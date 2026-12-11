@@ -96,6 +96,10 @@ typedef struct {
 	bool run_received;
 	bool run_ok;
 	char run_message[INDIGO_VALUE_SIZE];
+	// read at the run result: whether the wrapper refused the run because another sequence was running, whether the body started its own sequence, and the ends of sequences counted so far, which are not its own; Sequencer.js publishes the Busy of the body's sequence before the result and its end after it
+	bool run_refused;
+	bool run_started;
+	unsigned run_finish_events;
 	int estimate_token;
 	bool estimate_received;
 	bool estimate_ok;

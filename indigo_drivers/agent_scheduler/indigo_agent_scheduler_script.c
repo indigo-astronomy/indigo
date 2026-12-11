@@ -109,7 +109,13 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 	snprintf(report, sizeof(report), "var scheduler_report = function(result, message) { indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);
 	char counts[8192] = "";
 	char restore[128] = "";
-	if (estimate) {
+	// a run checks the sequencer in the same evaluation as its body, so no other script comes in between: a sequence that runs already refuses the run without evaluating the body, and the ok result confirms that the body started its own sequence
+	const char *refuse = "";
+	const char *confirm = "";
+	if (!estimate) {
+		refuse = "if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\nthrow \"Sequencer.js is not loaded\";\n}\nif (indigo_sequencer.sequence != null) {\nscheduler_report(\"" SCHEDULER_RESULT_BUSY "\", \"another sequence is running\");\nreturn;\n}\n";
+		confirm = "if (indigo_sequencer.sequence == null) {\nthrow \"the task did not start a sequence\";\n}\n";
+	} else {
 		// a Sequencer.js without estimate().slow counts its slow steps in operations, its slow counts are 0
 		char slow_values[1024] = "", slow_items[2048] = "";
 		for (int i = ESTIMATE_SLOW_FIRST; i < ESTIMATE_VALUE_COUNT; i++) {
@@ -127,19 +133,21 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 		"%s"
 		"try {\n"
 		"%s"
+		"%s"
 		"try {\n"
 		"(function(scheduler_task) { eval(%s); })(scheduler_task);\n"
 		"} finally {\n"
 		"%s"
 		"}\n"
+		"%s"
 		"scheduler_report(\"ok\", \"\");\n"
 		"} catch (error) {\n"
 		"scheduler_report(\"error\", String(error));\n"
 		"}\n"
 		"})();\n";
-	size_t size = strlen(format) + strlen(body) + strlen(name) + strlen(target) + strlen(report) + strlen(counts) + strlen(restore) + 256;
+	size_t size = strlen(format) + strlen(body) + strlen(name) + strlen(target) + strlen(report) + strlen(counts) + strlen(restore) + strlen(refuse) + strlen(confirm) + 256;
 	char *script = indigo_safe_malloc(size);
-	snprintf(script, size, format, name, target, task->run, token, estimate ? ", estimate: true" : "", report, counts, body, restore);
+	snprintf(script, size, format, name, target, task->run, token, estimate ? ", estimate: true" : "", report, refuse, counts, body, restore, confirm);
 	free(body);
 	free(name);
 	free(scripting);

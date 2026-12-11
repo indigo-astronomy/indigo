@@ -22,7 +22,8 @@
 // knows them, the task and estimate wrapper scripts, the take and release scripts of the sequencer, the load of the
 // library embedded in the Scripting Agent and the reading of an estimate answer, see
 // indigo_drivers/agent_scheduler/doc/SCHEDULER.md "Running a task". The expected wrapper, take and release scripts
-// were produced by the code before it moved into indigo_agent_scheduler_script.c; they must stay byte for byte.
+// were produced by the code before it moved into indigo_agent_scheduler_script.c; they must stay byte for byte, apart from
+// the checks of indigo_sequencer.sequence before and after the body that the run wrapper gained since.
 
 #include <math.h>
 #include <stdio.h>
@@ -40,9 +41,19 @@ static const char *wrapper_local =
 	"var scheduler_task = { name: \"Plain\", run: 1, token: 1 };\n"
 	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"1\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
 	"try {\n"
+	"if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
+	"throw \"Sequencer.js is not loaded\";\n"
+	"}\n"
+	"if (indigo_sequencer.sequence != null) {\n"
+	"scheduler_report(\"busy\", \"another sequence is running\");\n"
+	"return;\n"
+	"}\n"
 	"try {\n"
 	"(function(scheduler_task) { eval(\"await wait(1);\\n\"); })(scheduler_task);\n"
 	"} finally {\n"
+	"}\n"
+	"if (indigo_sequencer.sequence == null) {\n"
+	"throw \"the task did not start a sequence\";\n"
 	"}\n"
 	"scheduler_report(\"ok\", \"\");\n"
 	"} catch (error) {\n"
@@ -80,9 +91,19 @@ static const char *wrapper_remote =
 	"var scheduler_task = { name: \"M 31 \\\"Andromeda\\\" \\\\ \\u2028\", ra: 0.71230833, dec: 41.26875000, run: 3, token: 42 };\n"
 	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"42\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
 	"try {\n"
+	"if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
+	"throw \"Sequencer.js is not loaded\";\n"
+	"}\n"
+	"if (indigo_sequencer.sequence != null) {\n"
+	"scheduler_report(\"busy\", \"another sequence is running\");\n"
+	"return;\n"
+	"}\n"
 	"try {\n"
 	"(function(scheduler_task) { eval(\"var s = \\\"a\\\\\\\\b\\\";\\n\\u2029\\tawait wait(1);\\n\"); })(scheduler_task);\n"
 	"} finally {\n"
+	"}\n"
+	"if (indigo_sequencer.sequence == null) {\n"
+	"throw \"the task did not start a sequence\";\n"
 	"}\n"
 	"scheduler_report(\"ok\", \"\");\n"
 	"} catch (error) {\n"

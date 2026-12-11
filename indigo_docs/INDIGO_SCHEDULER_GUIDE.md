@@ -1311,7 +1311,7 @@ See also: [Sky conditions](#sky-conditions).
 
 An urgent task never ignores its own constraints. An urgent target below its `@altitude` waits until it rises. The running task is not touched meanwhile.
 
-**A sequence started by hand.** When a sequence started outside the scheduler occupies the Scripting Agent, `REASON` is `another sequence is running`. An urgent task that can run aborts that sequence.
+**A sequence started by hand.** When a sequence started outside the scheduler occupies the Scripting Agent, `REASON` is `another sequence is running`. An urgent task that can run aborts that sequence. A sequence that another client starts just when the scheduler starts a task or hook does not become that run: the scheduler says `Task '<name>' not started, another sequence is running` (`Hook '<name>' ...`), the task uses no retry and no run number and gets no history row, and it runs once that sequence ended.
 
 **One-off urgent tasks.** `@repeat` and `@retry` have no effect. The task is removed when it ends: succeeded, failed, aborted or expired. `ABORT` discards it, and a server restart loses it. It cannot have `@priority hook`.
 
@@ -1464,7 +1464,7 @@ See also: [Tasks](#tasks).
 | `IDLE_CHECK_INTERVAL` | s | 30 | 1–3600 | How often the scheduler checks the constraints while it waits, and checks for urgent tasks while a task runs |
 | `IDLE_HOOK_DELAY` | min | 30 | 0–1440 | Wait without a task start before the `IDLE` hook runs |
 | `STOP_TIMEOUT` | s | 60 | 1–3600 | Time allowed for an aborted sequence and its agents to stop |
-| `START_TIMEOUT` | s | 10 | 1–600 | Time allowed for the sequence of a started task to begin |
+| `START_TIMEOUT` | s | 10 | 1–600 | Time allowed for the Scripting Agent to report that the sequence of a started task began |
 | `SETTING_WEIGHT` | — | 1 | 0–4 | How strongly tasks whose constraints end soon are preferred within a class. Under `VISIBILITY`, only for the `COMPACT` plan that `VISIBILITY` starts from, and for the fallbacks |
 | `ALTITUDE_WEIGHT` | — | 1 | 0–4 | How strongly targets near their culmination are preferred within a class. Under `VISIBILITY`, only for the `COMPACT` plan that `VISIBILITY` starts from, and for the fallbacks |
 | `VISIBILITY_FLIP_PENALTY` | min | 10 | 0–120 | `VISIBILITY` only: the minutes of full-quality imaging you give up to avoid one meridian flip. 0 switches the cost off. Ignored while the flip is disabled |
@@ -1737,6 +1737,7 @@ The scheduler reports events as INDIGO messages of the device "Scheduler Agent".
 | `Task 'M51 LRGB' fails its sky conditions, transparency: cirrus, task requires clear, the run is aborted` | `@conditions abort` stops a run |
 | `Task 'M51 LRGB' aborted by the sky conditions, it will be retried`, `... and failed` | The run stopped by `@conditions abort` ended |
 | `A sequence started by hand was aborted by unsafe conditions` | The unsafe hold aborted a sequence you started by hand |
+| `Task 'M31 LRGB' not started, another sequence is running`, `Hook 'Evening' not started, another sequence is running` | Another client started a sequence just before the task or hook could start; it runs later, without a retry used |
 | `Safe conditions, the unsafe hold ends`, `..., the scheduler continues in standby`, `Safe conditions, the scheduler starts` | The unsafe hold ends |
 | `Unsafe conditions, the start waits for safe conditions` | `START` while the conditions are unsafe |
 | `The unsafe hook failed, the scheduler stopped`, `The safe hook failed, the scheduler stopped` | The `UNSAFE` or `SAFE` hook failed. `SHUTDOWN` ran |

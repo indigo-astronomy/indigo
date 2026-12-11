@@ -83,7 +83,8 @@ typedef enum {
 	TASK_EVENT_DELAY_PASSED,
 	TASK_EVENT_EXPIRE,
 	TASK_EVENT_RESET,
-	TASK_EVENT_CONDITIONS
+	TASK_EVENT_CONDITIONS,
+	TASK_EVENT_REFUSED
 } scheduler_task_event;
 
 // the message the agent sends for a transition; the texts stay with the agent
@@ -225,6 +226,10 @@ extern scheduler_task_outcome scheduler_task_select(scheduler_task *task, bool e
 /** A start as an ordinary task: RUNNING.
  */
 extern scheduler_task_outcome scheduler_task_start(scheduler_task *task);
+
+/** A start the wrapper refused because another sequence was running: no run took place, the task is QUEUED again without a retry used and is selected at a later decision.
+ */
+extern scheduler_task_outcome scheduler_task_refuse(scheduler_task *task);
 
 /** The end of a run: a success counts the run and measures it from run_start, which the caller shifts by the paused seconds of the run, then DONE or REPEAT after @repeat every; a failure uses a retry and becomes RETRY after @retry after, or FAILED without retries left. A one-off urgent task leaves the list and is counted.
  */

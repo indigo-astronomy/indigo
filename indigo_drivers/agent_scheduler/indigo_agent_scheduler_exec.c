@@ -809,7 +809,7 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->observed.run_token = token;
 	PRIVATE_DATA->observed.run_received = false;
 	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
-	PRIVATE_DATA->result_received = false;
+	PRIVATE_DATA->start_standby = PRIVATE_DATA->standby;
 	// the new sequence starts without a pause, see forward_pause()
 	PRIVATE_DATA->pause_forwarded = false;
 	PRIVATE_DATA->current = slot;
@@ -1013,42 +1013,99 @@ static bool all_tasks_finished(indigo_device *device) {
 
 // -------------------------------------------------------------------------------- State machine
 
-static void process_starting(indigo_device *device) {
+// the wrapper refused the run because another sequence was running: no run took place. The run number goes back to the task and the running record is dropped, so the history has neither a row nor a gap for it; the task keeps its retries and is QUEUED again, a hook is due again as before its start, and both are selected at a later decision
+static void refuse_start(indigo_device *device) {
+	int slot = PRIVATE_DATA->current;
+	scheduler_task *task = PRIVATE_DATA->tasks + slot;
+	run_kind kind = PRIVATE_DATA->kind;
+	restore_context(device);
+	task->next_run = PRIVATE_DATA->run_id;
+	PRIVATE_DATA->records.running_valid = false;
+	scheduler_records_touch(&PRIVATE_DATA->records);
+	// the hold ended before the refused safe hook, the scheduler continues in standby as without one, so the resume hook prepares before the next task
+	PRIVATE_DATA->standby = kind == RUN_SAFE_HOOK ? true : PRIVATE_DATA->start_standby;
+	switch (kind) {
+		case RUN_STARTUP_HOOK:
+			PRIVATE_DATA->startup_pending = true;
+			break;
+		case RUN_SHUTDOWN_HOOK:
+			PRIVATE_DATA->shutdown_ran = false;
+			break;
+		case RUN_UNSAFE_HOOK:
+			PRIVATE_DATA->unsafe_hook_done = false;
+			break;
+		case RUN_NIGHT_START_HOOK:
+		case RUN_NIGHT_END_HOOK:
+			PRIVATE_DATA->night_state = PRIVATE_DATA->night_decided;
+			break;
+		case RUN_IDLE_HOOK:
+		case RUN_RESUME_HOOK:
+		case RUN_SAFE_HOOK:
+		case RUN_TASK:
+			break;
+	}
+	set_phase(device, RUN_IDLE);
+	PRIVATE_DATA->current = -1;
+	PRIVATE_DATA->kind = RUN_TASK;
+	PRIVATE_DATA->chain_slot = -1;
+	// the Busy update of the other sequence may still be on its way, so the next decision comes at the regular check, not at once
+	PRIVATE_DATA->due.next_check = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+	PRIVATE_DATA->due.plan_dirty = true;
+	set_reason(device, "another sequence is running");
+	if (kind == RUN_TASK) {
+		scheduler_task_refuse(task);
+		indigo_send_message(device, NULL, "Task '%s' not started, another sequence is running", task->header.name);
+	} else {
+		indigo_send_message(device, NULL, "Hook '%s' not started, another sequence is running", task->header.name);
+	}
+	apply_pending_edit(device, task, slot);
+	schedule_save(device);
+}
+
+// true when the wrapper refused the run
+static bool process_starting(indigo_device *device) {
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	pthread_mutex_lock(&observed->mutex);
 	bool result = observed->run_received;
 	bool result_ok = observed->run_ok;
+	bool refused = observed->run_refused;
+	bool own_started = observed->run_started;
+	unsigned result_finish_events = observed->run_finish_events;
 	char message[INDIGO_VALUE_SIZE];
 	INDIGO_COPY_VALUE(message, observed->run_message);
 	bool started = observed->busy_events != PRIVATE_DATA->busy_baseline;
 	pthread_mutex_unlock(&observed->mutex);
 	if (result) {
-		PRIVATE_DATA->result_received = true;
+		if (refused) {
+			refuse_start(device);
+			return true;
+		}
+		// only the result tells whether the body started its own sequence: a Busy transition before it may belong to a sequence another client started, and the ends counted before it are not this run's
+		PRIVATE_DATA->finish_baseline = result_finish_events;
 		if (!result_ok) {
-			if (started) {
+			if (own_started) {
 				// the body threw after starting its sequence, which must not keep running unowned
 				INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, message);
 				begin_stop(device, STOP_FAILURE);
 			} else {
 				finish_task(device, false, message);
 			}
-			return;
+			return false;
 		}
-	}
-	if (PRIVATE_DATA->result_received && started) {
 		set_phase(device, RUN_RUNNING);
 		// a run started while the scheduler is paused, or paused while it was starting, waits on the Scripting Agent
 		forward_pause(device);
-		return;
+		return false;
 	}
 	if (indigo_monotonic_time() > PRIVATE_DATA->deadline) {
 		if (started) {
 			INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "no result from the Scripting Agent");
 			begin_stop(device, STOP_FAILURE);
 		} else {
-			finish_task(device, false, PRIVATE_DATA->result_received ? "the sequence was not started" : "no result from the Scripting Agent");
+			finish_task(device, false, "no result from the Scripting Agent");
 		}
 	}
+	return false;
 }
 
 static void process_running(indigo_device *device, time_t now) {
@@ -1095,14 +1152,19 @@ static void process_stopping(indigo_device *device) {
 	bool started = observed->busy_events != PRIVATE_DATA->busy_baseline;
 	bool finished = observed->finish_events != PRIVATE_DATA->finish_baseline;
 	bool result = observed->run_received;
+	bool own_started = observed->run_started;
+	bool own_finished = observed->finish_events != observed->run_finish_events;
 	bool sequence_idle = observed->sequence_state != INDIGO_BUSY_STATE;
 	bool agents_idle = observed->agents_busy == 0;
 	pthread_mutex_unlock(&observed->mutex);
 	if (PRIVATE_DATA->current >= 0) {
-		if (started) {
+		if (result) {
+			// the result tells whether the body started its own sequence, whose end comes after the result; a sequence of another client is not waited for
+			sequence_idle = !own_started || own_finished;
+		} else if (started) {
 			// the state of the sequence may be stale, its end is counted
 			sequence_idle = finished;
-		} else if (PRIVATE_DATA->stop_waits_for_start && !result) {
+		} else if (PRIVATE_DATA->stop_waits_for_start) {
 			// the body has not reported yet, its sequence may still start
 			sequence_idle = false;
 		}
@@ -1484,7 +1546,7 @@ static const scheduler_idle_step idle_steps[] = { idle_not_started, idle_cancel_
 
 // -------------------------------------------------------------------------------- Pass
 
-// what a pass reads at its start and carries from one step to the next: its time, whether the plan is due, and whether a stop finished in it
+// what a pass reads at its start and carries from one step to the next: its time, whether the plan is due, and whether a stop finished or a start was refused in it
 typedef struct {
 	time_t now;
 	bool plan;
@@ -1570,11 +1632,11 @@ static void step_safety(indigo_device *device, scheduler_pass_state *pass) {
 	}
 }
 
-// a stop finished in this pass lets late updates of the aborted sequence arrive before the next start
+// a stop finished in this pass lets late updates of the aborted sequence arrive before the next start, a start the wrapper refused the update of the other sequence
 static void step_phase(indigo_device *device, scheduler_pass_state *pass) {
 	switch (PRIVATE_DATA->phase) {
 		case RUN_STARTING:
-			process_starting(device);
+			pass->stopped_now = process_starting(device);
 			break;
 		case RUN_RUNNING:
 			process_running(device, pass->now);

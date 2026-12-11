@@ -787,6 +787,21 @@ static void test_saved_form_of_running_and_waiting_tasks(void) {
 	ASSERT_EQ_INT(TASK_QUEUED, task.state);
 }
 
+// a start the wrapper refused is no run: the task is QUEUED again with its runs and retries as they were, no message, kept
+static void test_refused_start_keeps_the_counters(void) {
+	transition_task(TASK_QUEUED, true);
+	task.runs = 2;
+	task.retries_used = 1;
+	scheduler_task_start(&task);
+	scheduler_task_outcome outcome = scheduler_task_refuse(&task);
+	ASSERT_EQ_INT(TASK_QUEUED, task.state);
+	ASSERT_EQ_INT(TASK_QUEUED, outcome.state);
+	ASSERT_EQ_INT(TASK_MESSAGE_NONE, outcome.message);
+	ASSERT_EQ_INT(TASK_KEEP, outcome.removal);
+	ASSERT_EQ_INT(2, task.runs);
+	ASSERT_EQ_INT(1, task.retries_used);
+}
+
 static bool row_hit[64][TASK_STATE_COUNT][2];
 
 // checks that the table lists the transition made and marks the rows that match it
@@ -831,6 +846,8 @@ static void test_transition_table_matches_the_functions(void) {
 			record_transition(TASK_EVENT_EDIT, from, scheduler_task_edit(&task, "text", &header), stored);
 			free_text();
 			if (from == TASK_RUNNING) {
+				transition_task(from, stored);
+				record_transition(TASK_EVENT_REFUSED, from, scheduler_task_refuse(&task), stored);
 				for (int left = 0; left < 2; left++) {
 					transition_task(from, stored);
 					task.runs = left ? 0 : 2;
@@ -940,6 +957,7 @@ int main(void) {
 		{ "reset_queues_and_clears_the_counters", test_reset_queues_and_clears_the_counters },
 		{ "saved_form_of_running_and_waiting_tasks", test_saved_form_of_running_and_waiting_tasks },
 		{ "sky_conditions_track", test_sky_conditions_track },
+		{ "refused_start_keeps_the_counters", test_refused_start_keeps_the_counters },
 		{ "transition_table_matches_the_functions", test_transition_table_matches_the_functions },
 	};
 	return indigo_run_tests("test_agent_scheduler_task", cases, sizeof(cases) / sizeof(cases[0]));

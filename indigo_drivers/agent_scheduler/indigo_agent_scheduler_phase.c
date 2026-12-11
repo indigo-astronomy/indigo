@@ -36,11 +36,11 @@ const scheduler_phase_transition scheduler_phase_transitions[] = {
 	{ PHASE_BIT(RUN_IDLE), 0, RUN_STARTING, 0 },
 	// an eligible urgent task while a sequence started by hand runs; the hold begins while one runs
 	{ PHASE_BIT(RUN_IDLE), 0, RUN_STOPPING, STOP_BIT(STOP_PREEMPT) | STOP_BIT(STOP_UNSAFE) },
-	// the ok result and a Busy transition seen
+	// the ok result, which confirms the start of the body's own sequence
 	{ PHASE_BIT(RUN_STARTING), 0, RUN_RUNNING, 0 },
-	// the error result before a start, the deadline without a start
+	// the busy result of a run the wrapper refused, the error result before a start, the deadline without a start
 	{ PHASE_BIT(RUN_STARTING), 0, RUN_IDLE, 0 },
-	// the error result after the start, the deadline after the start
+	// the error result after the start, the deadline after a Busy transition
 	{ PHASE_BIT(RUN_STARTING), 0, RUN_STOPPING, STOP_BIT(STOP_FAILURE) },
 	// ABORT, the delete of the running task, the hold (not for the shutdown, night end and unsafe hooks)
 	{ PHASE_BIT(RUN_STARTING) | PHASE_BIT(RUN_RUNNING), 0, RUN_STOPPING, STOP_BIT(STOP_ABORT) | STOP_BIT(STOP_DELETE) | STOP_BIT(STOP_UNSAFE) },
