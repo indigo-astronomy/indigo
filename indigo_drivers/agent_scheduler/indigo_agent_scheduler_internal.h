@@ -389,7 +389,7 @@ typedef struct {
 	int current;
 	stop_reason stop;
 	char stop_message[INDIGO_VALUE_SIZE];
-	// a stop that began while the run was starting sends the abort only once the wrapper's result tells that the run is not refused, see process_stopping()
+	// a stop that began while the run was starting, without the wrapper's result confirming the body's own sequence, sends the abort only once the result confirms it, see process_stopping()
 	bool stop_awaits_result;
 	int token;
 	double deadline;

@@ -1463,7 +1463,7 @@ See also: [Tasks](#tasks).
 |---|---|---|---|---|
 | `IDLE_CHECK_INTERVAL` | s | 30 | 1–3600 | How often the scheduler checks the constraints while it waits, and checks for urgent tasks while a task runs |
 | `IDLE_HOOK_DELAY` | min | 30 | 0–1440 | Wait without a task start before the `IDLE` hook runs |
-| `STOP_TIMEOUT` | s | 60 | 1–3600 | Time allowed for an aborted sequence and its agents to stop |
+| `STOP_TIMEOUT` | s | 60 | 1–3600 | Time allowed for an aborted sequence and its agents to stop, and for the Scripting Agent to report a run stopped while it is starting |
 | `START_TIMEOUT` | s | 10 | 1–600 | Time allowed for the Scripting Agent to report that the sequence of a started task began |
 | `SETTING_WEIGHT` | — | 1 | 0–4 | How strongly tasks whose constraints end soon are preferred within a class. Under `VISIBILITY`, only for the `COMPACT` plan that `VISIBILITY` starts from, and for the fallbacks |
 | `ALTITUDE_WEIGHT` | — | 1 | 0–4 | How strongly targets near their culmination are preferred within a class. Under `VISIBILITY`, only for the `COMPACT` plan that `VISIBILITY` starts from, and for the fallbacks |
@@ -1732,6 +1732,7 @@ The scheduler reports events as INDIGO messages of the device "Scheduler Agent".
 | `The Sun does not go below the night limit within a day, the night hooks do not run` | No night at the night limit, for example near the poles in summer |
 | `The Sun does not rise above the night limit, the night does not end` | A polar night. `NIGHT_END` does not run until it ends |
 | `The sequence or an agent did not stop in time, the scheduler stopped` | An aborted sequence did not stop within `STOP_TIMEOUT` |
+| `No result from the Scripting Agent, a running sequence was not aborted, the scheduler stopped` | A task or hook stopped while it was starting, or started without a result within `START_TIMEOUT`, and the Scripting Agent did not report within `STOP_TIMEOUT` whether the run started its own sequence. A sequence that runs may belong to another client, so it was not aborted; check it and abort it by hand if it is the scheduler's |
 | `Unsafe conditions, the scheduler holds`, `No safety information, treated as unsafe, the scheduler holds` | The unsafe hold starts |
 | `Task 'M31 LRGB' aborted by unsafe conditions, it will be retried`, `... and failed`, `Hook 'Evening' aborted by unsafe conditions` | The unsafe hold aborted a run |
 | `Task 'M51 LRGB' fails its sky conditions, transparency: cirrus, task requires clear, the run is aborted` | `@conditions abort` stops a run |
@@ -1812,7 +1813,7 @@ See also: [Starting, stopping and restarting](#starting-stopping-and-restarting)
 | A task shows `1h00 default` | The duration cannot be estimated from the sequence. Set `@duration`. See [Task duration](#task-duration) |
 | `another sequence is running` | A sequence started by hand occupies the Scripting Agent. Stop it, or submit an urgent task, which aborts it |
 | `REASON` stays `loading Sequencer.js` after the message `The Scripting Agent '<name>' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client` | The Scripting Agent, usually one on another server, comes from an older INDIGO without the embedded `Sequencer.js`. Update INDIGO on its host, or load `Sequencer.js` into it from a client. The scheduler tries again every 30 seconds and uses the library as soon as it is there |
-| The scheduler stopped with Alert | Check the messages. Causes are `ABORT`, a failed `STARTUP`, `NIGHT_START`, `RESUME`, `UNSAFE`, `SAFE` or `SHUTDOWN` hook, or a sequence that did not stop within `STOP_TIMEOUT` |
+| The scheduler stopped with Alert | Check the messages. Causes are `ABORT`, a failed `STARTUP`, `NIGHT_START`, `RESUME`, `UNSAFE`, `SAFE` or `SHUTDOWN` hook, a sequence that did not stop within `STOP_TIMEOUT`, or no result from the Scripting Agent |
 | Nothing runs and `REASON` is `unsafe conditions` or `no safety information, treated as unsafe` | The Auxiliary Agent reports unsafe conditions, or there is no safety information and `AGENT_SCHEDULER_SAFETY_MISSING` is `UNSAFE`. See [Unsafe conditions](#unsafe-conditions) |
 | The night start hook does not run | No task can run that night, the hook names no task, there is no night at the night limit, or the site is unknown. It runs later if a task becomes able to run. See [Hooks and the night](#hooks-and-the-night) |
 | The night start hook runs too late for the camera to cool | Set a negative `NIGHT_START_OFFSET`, for example −30 |

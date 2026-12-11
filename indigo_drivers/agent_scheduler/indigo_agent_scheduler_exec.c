@@ -722,7 +722,7 @@ static void finish_stop(indigo_device *device) {
 	}
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	if (PRIVATE_DATA->stop == STOP_FAILURE) {
-		// the sequence the failed body had started was aborted, the failure follows the retry rules
+		// the sequence the failed body had started was aborted, or not confirmed as its own and left running, see process_stopping(); the failure follows the retry rules
 		finish_task(device, false, PRIVATE_DATA->stop_message);
 		return;
 	}
@@ -776,8 +776,11 @@ static void send_abort(indigo_device *device) {
 }
 
 void begin_stop(indigo_device *device, stop_reason reason) {
-	// ABORT, the delete or the hold while the run is starting: the wrapper may have refused the run because a sequence of another client runs, which the abort must not hit, so the abort waits for the result; a failure of the start has its result or has waited for it until START_TIMEOUT
-	PRIVATE_DATA->stop_awaits_result = PRIVATE_DATA->phase == RUN_STARTING && reason != STOP_FAILURE;
+	// the abort goes only to a sequence the wrapper's result confirmed as the run's own: while the run is starting without that result, a Busy sequence may be another client's, and the wrapper may have refused the run or started nothing, so the abort waits for the result; this includes the failure at START_TIMEOUT after a Busy transition
+	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+	bool confirmed = PRIVATE_DATA->observed.run_received && PRIVATE_DATA->observed.run_started;
+	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+	PRIVATE_DATA->stop_awaits_result = PRIVATE_DATA->phase == RUN_STARTING && !confirmed;
 	assert(scheduler_phase_transition_listed(PRIVATE_DATA->phase, PRIVATE_DATA->stop, RUN_STOPPING, reason));
 	PRIVATE_DATA->stop = reason;
 	PRIVATE_DATA->phase = RUN_STOPPING;
@@ -1158,45 +1161,49 @@ static void finish_refused_stop(indigo_device *device) {
 static void process_stopping(indigo_device *device) {
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	pthread_mutex_lock(&observed->mutex);
-	bool started = observed->busy_events != PRIVATE_DATA->busy_baseline;
-	bool finished = observed->finish_events != PRIVATE_DATA->finish_baseline;
 	bool result = observed->run_received;
 	bool refused = observed->run_refused;
 	bool own_started = observed->run_started;
 	bool own_finished = observed->finish_events != observed->run_finish_events;
 	bool sequence_idle = observed->sequence_state != INDIGO_BUSY_STATE;
 	bool agents_idle = observed->agents_busy == 0;
+	char message[INDIGO_VALUE_SIZE];
+	INDIGO_COPY_VALUE(message, observed->run_message);
 	pthread_mutex_unlock(&observed->mutex);
 	if (PRIVATE_DATA->current >= 0) {
-		bool no_result = false;
 		if (result && refused) {
 			finish_refused_stop(device);
 			return;
 		}
+		if (result && !own_started) {
+			// the body started no sequence, the run has nothing to stop: a sequence or an agent that runs is another client's and is not aborted, as in process_starting(); a failure at START_TIMEOUT takes the error of the late result
+			if (PRIVATE_DATA->stop == STOP_FAILURE) {
+				INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, message);
+			}
+			finish_stop(device);
+			return;
+		}
 		if (PRIVATE_DATA->stop_awaits_result) {
-			if (!result && indigo_monotonic_time() <= PRIVATE_DATA->deadline) {
-				// a Busy transition before the result may belong to a sequence of another client, only the result tells
+			if (!result) {
+				if (indigo_monotonic_time() <= PRIVATE_DATA->deadline) {
+					// a Busy transition before the result may belong to a sequence of another client, only the result tells
+					return;
+				}
+				// no result in STOP_TIMEOUT: whose a running sequence is stays unknown, so it is not aborted. The run ends, a later end of a sequence is not counted for it, and the scheduler stops, so that no run starts while it runs and the operator decides about it
+				if (PRIVATE_DATA->stop != STOP_FAILURE) {
+					INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "no result from the Scripting Agent");
+				}
+				finish_stop(device);
+				stop_scheduler(device, INDIGO_ALERT_STATE, "No result from the Scripting Agent, a running sequence was not aborted, the scheduler stopped");
 				return;
 			}
-			// the result came and the run is not refused, or no result came in STOP_TIMEOUT: the body's sequence may run, the abort goes now; after the result the stop has STOP_TIMEOUT from now, without it the deadline has passed
+			// the result confirms the body's own sequence, the abort goes now and the stop has STOP_TIMEOUT from now
 			PRIVATE_DATA->stop_awaits_result = false;
 			send_abort(device);
-			if (result) {
-				PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTINGS_STOP_TIMEOUT_ITEM->number.value;
-			} else {
-				no_result = true;
-			}
+			PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTINGS_STOP_TIMEOUT_ITEM->number.value;
 		}
-		if (result) {
-			// the result tells whether the body started its own sequence, whose end comes after the result; a sequence of another client is not waited for
-			sequence_idle = !own_started || own_finished;
-		} else if (no_result) {
-			// the body's sequence may still start, the deadline has passed
-			sequence_idle = false;
-		} else if (started) {
-			// a failure at START_TIMEOUT after a Busy transition: the state of the sequence may be stale, its end is counted
-			sequence_idle = finished;
-		}
+		// every stop of a run has the result by now, which confirmed the body's own sequence; its end comes after the result, a sequence of another client is not waited for
+		sequence_idle = own_finished;
 	}
 	if (sequence_idle && agents_idle) {
 		finish_stop(device);
