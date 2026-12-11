@@ -1068,7 +1068,7 @@ See also: [Tasks](#tasks).
 | `@repeat` | `count`, optionally `every minutes` | Number of successful runs, 1–10000, with an optional pause of 0–100000 minutes between them | `1` |
 | `@retry` | `count`, optionally `after minutes` | Number of reruns after failures, 0–100, with an optional delay of 0–100000 minutes | `0` |
 | `@preempted` | `retry` or `fail` | What happens to this task when an urgent task, the unsafe hold or its own `@conditions abort` interrupts it | `retry` |
-| `@enabled` | `yes` or `no` | A disabled task is kept but never selected | `yes` |
+| `@enabled` | `yes` or `no` | A disabled task is kept but never selected. Edit the task to change it; it is the only way to enable or disable a task | `yes` |
 | `@folder` | `name` or `none` | The folder for the frames of this task, 1–40 bytes. Several tasks may share it. `none` gives the task no folder of its own | set by `FOLDER` |
 | `@observer` | text | The observer, written as the FITS header `OBSERVER`, 1–56 characters. A quote counts as two | no header |
 | `@pi` | text | The principal investigator, written as the FITS header `PI_NAME`. Same rules as `@observer` | no header |
@@ -1240,13 +1240,13 @@ A hook aborted by the unsafe hold is not a failure. Its history entry has the re
 - A hook item takes the task name or the task ID, for example `SHUTDOWN=#4`. The ID keeps naming the task after a rename. Clients and scripts should prefer the ID: an ID never moves to another task, and a task named by a hook cannot be deleted, so an ID item cannot be broken by a rename made at the same time from another client. A name item written while another client renames the task can end up with the old name, naming no task or another task that took that name meanwhile.
 - To remove a hook, set its item to an empty value: `indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HOOKS.IDLE="`. Its task then becomes an ordinary task, unless it has `@priority hook`.
 
-**Disabled hook tasks.** A hook task disabled with `AGENT_SCHEDULER_DISABLE_TASK` or `@enabled no` does not run. The scheduler sends a message such as `The idle hook 'Park' is disabled, skipped`, once per idle period. It continues as for a hook that names no task. The night plan leaves the hook out. The task list shows it as, for example for `Park` named as the `SHUTDOWN` and `IDLE` hook, `#4 | Park | QUEUED | disabled,hook | hook shutdown | - | - | 0h05 set | - | #4.2 SUCCEEDED | -`: the priority column names the first of its hooks. `AGENT_SCHEDULER_ENABLE_TASK` makes the hook run again from the next occasion.
+**Disabled hook tasks.** A hook task disabled with `@enabled no` in its header does not run. The scheduler sends a message such as `The idle hook 'Park' is disabled, skipped`, once per idle period. It continues as for a hook that names no task. The night plan leaves the hook out. The task list shows it as, for example for `Park` named as the `SHUTDOWN` and `IDLE` hook, `#4 | Park | QUEUED | disabled,hook | hook shutdown | - | - | 0h05 set | - | #4.2 SUCCEEDED | -`: the priority column names the first of its hooks. An edit of the header to `@enabled yes` makes the hook run again from the next occasion. This holds for a task with `@priority hook` too.
 
 **`@priority hook`.** Such a task is a hook task even while no hook names it. It is never scheduled as an ordinary task. Upload it before you name it in `AGENT_SCHEDULER_HOOKS`, so that it does not start at once on a running scheduler.
 
 - It takes no level, and the header does not name the hook role.
-- These keys are header errors with it, because a hook never uses them: `@repeat`, `@retry`, `@enabled`, `@window`, `@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination`, `@twilight` and `@preempted`.
-- `@duration`, `@target` and the data keys stay valid. `@duration` places a night hook in the night plan. Of the data keys, a hook run uses only `@folder <name>`.
+- These keys are header errors with it, because a hook never uses them: `@repeat`, `@retry`, `@window`, `@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination`, `@twilight` and `@preempted`.
+- `@enabled`, `@duration`, `@target` and the data keys stay valid. `@enabled no` disables the hook task, see **Disabled hook tasks** above. `@duration` places a night hook in the night plan. Of the data keys, a hook run uses only `@folder <name>`.
 - A task submitted through `AGENT_SCHEDULER_URGENT_TASK` cannot be a hook.
 
 See also: [Hooks and the night](#hooks-and-the-night).
@@ -1387,7 +1387,7 @@ See also: [Tasks](#tasks), [Meridian flips](#meridian-flips).
 **Task commands.** Each command for one task is its own property. Write the task to its `NAME` item:
 
 ```
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_DISABLE_TASK.NAME=M31 LRGB"
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_RESET_TASK.NAME=M31 LRGB"
 ```
 
 `NAME` takes the task name or the task ID, for example `#3`. A task name never starts with `#`. The command and the task travel in one request, so commands of several clients never mix up their tasks. The agent empties `NAME` after each request. When no task matches, the property turns Alert with the message `Task '<name>' not found`.
@@ -1395,10 +1395,8 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_DISABLE_TASK.NAME=M31 LRGB
 | Property | What it does |
 |---|---|
 | `AGENT_SCHEDULER_RESET_TASK` | Puts the task back to `QUEUED` and clears its run and retry counters. Use it to run a `DONE`, `FAILED` or `EXPIRED` task again, or to retry a task after a script error. A running task cannot be reset |
-| `AGENT_SCHEDULER_DISABLE_TASK` | Keeps the task but never selects it. A running task finishes its run first. A disabled hook task is skipped like a hook that names no task |
-| `AGENT_SCHEDULER_ENABLE_TASK` | Undoes a disable. A task with `@enabled no` in its header stays disabled until you edit the header |
 
-Enabling an enabled task or disabling a disabled one changes nothing. The commands for all tasks are the items of `AGENT_SCHEDULER_TASK_COMMAND`:
+To disable or enable a task, edit `@enabled` in its header, see **Editing a task** below. The commands for all tasks are the items of `AGENT_SCHEDULER_TASK_COMMAND`:
 
 | Command | What it does |
 |---|---|
@@ -1436,8 +1434,9 @@ indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK=m31.
 
 - An edit is checked like an upload. An invalid edit is rejected, and the stored task stays unchanged.
 - An edit may rename the task by changing `@task`. The new name must be unique. The task keeps its ID.
-- An edit keeps the task's state and counters, but resets its measured duration. The edited task is a different task that has not run yet, so until its next successful run its duration comes from `@duration` or a new estimate. To run a finished task again, reset it with `AGENT_SCHEDULER_RESET_TASK`.
+- An edit turns a `WAITING` task into `QUEUED` and keeps the other states and the counters, but resets its measured duration. The edited task is a different task that has not run yet, so until its next successful run its duration comes from `@duration` or a new estimate. To run a finished task again, reset it with `AGENT_SCHEDULER_RESET_TASK`.
 - An edit of a running task takes effect when the run ends. Until then the property is Busy.
+- To disable a task, set `@enabled no` in its header; `@enabled yes` enables it again. There is no command for it, and the scheduler never changes the text itself. This is an ordinary edit: the state becomes what any edit gives (a `WAITING` task becomes `QUEUED`, the other states and the counters stay), and the edit of a running task waits until the run ends. A disabled task is never selected or planned, and a hook that names it is skipped, also when it has `@priority hook`.
 - The state of the property shows the check of the text: Busy from the upload, the restore from the configuration and every accepted edit until the duration estimate of the text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...` when the body has an error. A reset of a task with a script error makes it Busy again until the new estimate. While no Scripting Agent is present the property stays Busy; an estimate that times out leaves it Ok.
 
 Keep your task files, which are the easiest copy to edit. `indigo_prop_tool get` prints only the first 80 characters of a long text; with `-f` it prints the whole text, for example `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK" > m31.task`. An INDIGO client shows the full text too.
@@ -1618,7 +1617,7 @@ The examples of the night of 2026-11-20 in this guide are snapshots taken at dif
 
 | Flag | Meaning |
 |---|---|
-| `disabled` | `@enabled no`, or disabled by command. A disabled hook task has it too, with its hook in the priority column |
+| `disabled` | `@enabled no` in the header. A disabled hook task has it too, with its hook in the priority column |
 | `script error` | The body has an error. Fix it with an edit |
 | `unreachable` | The target can never stand within the altitude limits. The reason column gives the numbers. Change the limits or the task. A hook task never has it |
 | `hook` | The task is named in `AGENT_SCHEDULER_HOOKS` or has `@priority hook`. Its state is not tracked |
@@ -1821,8 +1820,6 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_URGENT_TASK` | text | `TASK` | Submit a one-off urgent task |
 | `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task, by name or `#<id>`; a task named in `AGENT_SCHEDULER_HOOKS` is not deleted |
 | `AGENT_SCHEDULER_RESET_TASK` | text | `NAME` | Reset a task, by name or `#<id>` |
-| `AGENT_SCHEDULER_ENABLE_TASK` | text | `NAME` | Enable a task, by name or `#<id>` |
-| `AGENT_SCHEDULER_DISABLE_TASK` | text | `NAME` | Disable a task, by name or `#<id>` |
 | `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET_ALL`, `DELETE_ALL` | Commands for all tasks; both ask for a confirmation |
 | `AGENT_START_PROCESS` | switch | `START`, `GRACEFUL_STOP` | Start the scheduler, or stop it after the running task. Busy while the scheduler runs |
 | `AGENT_ABORT_PROCESS` | switch | `ABORT` | Abort the running task and stop the scheduler. Busy until the scheduler has stopped |

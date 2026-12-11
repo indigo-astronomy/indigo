@@ -25,7 +25,7 @@ Two ideas are taken from the Planner Agent:
 - IDs run from 1 to 2147483646. Once the last one is given, the IDs are used up and `ADD_TASK` and `URGENT_TASK` are refused with `Task rejected: the task IDs are used up` (`Urgent task rejected: ...`).
 - It never changes. A rename keeps the ID, so the history stays linked.
 - The name stays the display name taken from `@task`, 1–40 bytes, unique among stored and urgent tasks, compared without regard to case. `|` and control characters are refused in names. A name starting with `#` is refused, so `#<n>` in a command always means a task ID.
-- `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK`, `AGENT_SCHEDULER_ENABLE_TASK`, `AGENT_SCHEDULER_DISABLE_TASK` and the items of `AGENT_SCHEDULER_HOOKS` accept `#42` or the name.
+- `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK` and the items of `AGENT_SCHEDULER_HOOKS` accept `#42` or the name.
 - **The agent never changes a task text.** It stores the text and returns it byte for byte as the client uploaded or edited it. The ID is not written into the text; it is the number in the name of the task's property, `AGENT_SCHEDULER_TASK_42` (section 5.2), and it appears in the task list and in the saved status. A task copied to another agent or profile therefore carries no ID and simply gets a new one there.
 - **The ID is also the tie order.** Where the score, or the value of a `VISIBILITY` plan, ties, the task with the lower ID wins, that is the older task. A preference between tasks is expressed by the priority level (0–100 within a class); there are no commands that move a task.
 
@@ -136,7 +136,7 @@ and rows with flags and reasons:
 ```
 
 - `STATE` is the state of the state machine only: `QUEUED`, `WAITING`, `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`.
-- `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled`, `script error`, `unreachable`, `hook`, `unplanned`, in this order; `-` for none. A hook task never has `unreachable` or `unplanned`.
+- `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled` (`@enabled no` in the header, the only enabled state of a task), `script error`, `unreachable`, `hook`, `unplanned`, in this order; `-` for none. A hook task never has `unreachable` or `unplanned`.
 - `PRIORITY` is `<class> <level>`, `urgent`, the first hook the task serves (`hook startup` … `hook safe`), or `hook` for a task with `@priority hook` that no hook names.
 - `RUNS` is `<done>/<repeat>`, `RETRIES` the retries left, both `-` for a hook. `DURATION` is `<h>h<mm>` and its source: `set`, `measured`, `estimated` or `default`.
 - `NEXT` is the planned start of the task's next run, from the planned records.
@@ -150,7 +150,7 @@ and rows with flags and reasons:
 One property per stored task, item `TASK`, group "Tasks", label equal to the task name, named by the task ID: `AGENT_SCHEDULER_TASK_42` is task `#42`.
 
 - **Read:** a client reads the property. `TASK` holds the text exactly as uploaded or edited.
-- **Edit:** a client writes `TASK`. The new text replaces the old one unchanged, and the ID stays. A rename through `@task` changes the label, so the property is defined again under the same name.
+- **Edit:** a client writes `TASK`. The new text replaces the old one unchanged, and the ID stays. A rename through `@task` changes the label, so the property is defined again under the same name. An edit of `@enabled yes|no` is the only way to enable or disable a task.
 - **Add:** after `ADD_TASK` the agent defines the new property and reports `Task #43 'M31' added`. If two clients add tasks at once, each finds its own by name, because names are unique.
 - **State:** Busy from the upload, the restore from the configuration and every accepted edit or reset of a script error until the duration estimate of its text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...`; it stays Busy while no Scripting Agent is present, an estimate that times out leaves it Ok. An edit of a running task keeps it Busy until the edit is applied and estimated.
 - **Delete:** deleting a task deletes its property. An ID never returns for another task, so a client may cache tasks by property name.
@@ -230,7 +230,7 @@ From the agent, the whole timeline right after the `GRACEFUL_STOP` of the exampl
 |---|---|
 | `AGENT_SCHEDULER_CURRENT` | `CURRENT` is the running run by its run ID and name, `#42.2 Orion Nebula`, empty when nothing runs |
 | `AGENT_SCHEDULER_TASK_PROGRESS` | `PROGRESS` of the running run, 0 when nothing runs; not saved, see SCHEDULER.md "Progress" |
-| `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK`, `AGENT_SCHEDULER_ENABLE_TASK`, `AGENT_SCHEDULER_DISABLE_TASK`, `AGENT_SCHEDULER_HOOKS` | accept `#42` or a name; the four commands name their task in `NAME` of the same request |
+| `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK`, `AGENT_SCHEDULER_HOOKS` | accept `#42` or a name; the two commands name their task in `NAME` of the same request |
 | `AGENT_SCHEDULER_TASK_COMMAND` | `RESET_ALL`, `DELETE_ALL`; ties are broken by the task ID |
 | `AGENT_SCHEDULER_ADD_TASK` | `STATUS` carries the saved status with `id` and `next_run`, section 6.1; clients leave it empty |
 | `AGENT_SCHEDULER_RESTORE_STATE` | restore-only: the ID counters, the urgent counters and the safety state, section 6.1 |
@@ -243,7 +243,7 @@ Apart from one text property per stored task, which changes only with an edit of
 ### 6.1 Configuration
 
 - The configuration file is `Scheduler_Agent.config` in the INDIGO configuration folder, with the usual profile and port suffixes, and everything in it is a saved property change (see [SCHEDULER.md, Persistence](SCHEDULER.md#persistence)). The history is not in it.
-- It holds one `AGENT_SCHEDULER_ADD_TASK` change per stored task, in task ID order, with the text in `TASK` and the status in `STATUS`, for example `state=DONE runs=1 retries=0 disabled=0 measured=10 id=1 next_run=2`. A restored task keeps its ID unless another task has it, then it gets a new one.
+- It holds one `AGENT_SCHEDULER_ADD_TASK` change per stored task, in task ID order, with the text in `TASK` and the status in `STATUS`, for example `state=DONE runs=1 retries=0 measured=10 id=1 next_run=2`. A restored task keeps its ID unless another task has it, then it gets a new one.
 - The ID counters, the urgent counters and the safety state are saved in the restore-only text property `AGENT_SCHEDULER_RESTORE_STATE`, with the items:
   - `NEXT_TASK_ID` and `NEXT_EVENT_ID`, the next free task and event IDs;
   - `URGENT_DONE` and `URGENT_FAILED`, the urgent counters of `AGENT_SCHEDULER_STATE`; `CLEAR_HISTORY` resets them to 0;

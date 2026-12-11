@@ -163,7 +163,7 @@ Most surprises come from one key changing what another means.
 
 ### `@priority` changes which keys are allowed
 
-- `hook` rejects `@enabled`, `@window`, `@repeat`, `@retry`, `@preempted`, every geometry key and every measured key. It keeps `@target`, `@duration` and the data keys; only `@folder` takes effect.
+- `hook` rejects `@window`, `@repeat`, `@retry`, `@preempted`, every geometry key and every measured key. It keeps `@enabled` (`no` disables the hook task), `@target`, `@duration` and the data keys; of the data keys only `@folder` takes effect.
 - `urgent` ignores the level but keeps every constraint, measured ones included.
 - A one-off urgent task (`AGENT_SCHEDULER_URGENT_TASK`) ignores `@repeat` and `@retry` and cannot be a hook.
 - Within a class: score = level + setting + altitude + lookahead bonuses. Raise the level of a task that keeps losing.

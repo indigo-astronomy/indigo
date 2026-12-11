@@ -90,10 +90,6 @@
 #define TASKS_HEADER_ITEM					(TASKS_PROPERTY->items + 0)
 #define RESET_TASK_PROPERTY				(PRIVATE_DATA->reset_task_property)
 #define RESET_TASK_NAME_ITEM			(RESET_TASK_PROPERTY->items + 0)
-#define ENABLE_TASK_PROPERTY			(PRIVATE_DATA->enable_task_property)
-#define ENABLE_TASK_NAME_ITEM			(ENABLE_TASK_PROPERTY->items + 0)
-#define DISABLE_TASK_PROPERTY			(PRIVATE_DATA->disable_task_property)
-#define DISABLE_TASK_NAME_ITEM		(DISABLE_TASK_PROPERTY->items + 0)
 #define TASK_COMMAND_PROPERTY			(PRIVATE_DATA->task_command_property)
 #define TASK_COMMAND_RESET_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 0)
 #define TASK_COMMAND_DELETE_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 1)
@@ -260,8 +256,6 @@ typedef struct {
 	indigo_property *urgent_task_property;
 	indigo_property *tasks_property;
 	indigo_property *reset_task_property;
-	indigo_property *enable_task_property;
-	indigo_property *disable_task_property;
 	indigo_property *task_command_property;
 	indigo_property *start_process_property;
 	indigo_property *abort_process_property;

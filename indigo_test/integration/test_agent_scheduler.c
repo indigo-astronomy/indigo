@@ -818,13 +818,53 @@ static bool urgent(const char *text) {
 	return change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, text, INDIGO_OK_STATE, NULL);
 }
 
-// AGENT_SCHEDULER_RESET_TASK, AGENT_SCHEDULER_ENABLE_TASK or AGENT_SCHEDULER_DISABLE_TASK, each with the item NAME
+// AGENT_SCHEDULER_RESET_TASK with the item NAME
 static bool command_with_reply(const char *task, const char *property, indigo_property_state expected, char *message) {
 	return change_text(property, AGENT_SCHEDULER_RESET_TASK_NAME_ITEM_NAME, task, expected, message);
 }
 
 static bool command(const char *task, const char *property) {
 	return command_with_reply(task, property, INDIGO_OK_STATE, NULL);
+}
+
+// enables or disables a task that does not run, named by "#<id>" or by its name, the only way a client can: an edit of @enabled in its header, the line replaced or added after the first one; returns once the property has the new text
+static bool set_enabled(const char *reference, bool enabled) {
+	view_header header;
+	char row[ROW_SIZE], id[ROW_SIZE], name[INDIGO_NAME_SIZE];
+	CHECK(task_row(reference, &header, row) && row_value(&header, row, "ID", id));
+	snprintf(name, sizeof(name), "AGENT_SCHEDULER_TASK_%d", atoi(id + 1));
+	indigo_property *property = snapshot(name);
+	CHECK(property != NULL);
+	const char *old = indigo_get_text_item_value(property->items);
+	const char *line = strstr(old, "// @enabled ");
+	const char *rest;
+	if (line != NULL) {
+		rest = strchr(line, '\n');
+		rest = rest ? rest + 1 : line + strlen(line);
+	} else {
+		rest = strchr(old, '\n');
+		rest = rest ? rest + 1 : old + strlen(old);
+		line = rest;
+	}
+	size_t size = strlen(old) + 32;
+	char *text = indigo_safe_malloc(size);
+	snprintf(text, size, "%.*s// @enabled %s\n%s", (int)(line - old), old, enabled ? "yes" : "no", rest);
+	indigo_release_property(property);
+	send_text(name, AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, text);
+	bool edited = false;
+	for (int i = 0; i < 1000 && !edited; i++) {
+		property = snapshot(name);
+		edited = property != NULL && !strcmp(indigo_get_text_item_value(property->items), text);
+		indigo_release_property(property);
+		if (!edited) {
+			indigo_usleep(10000);
+		}
+	}
+	if (!edited) {
+		fprintf(stderr, "Timeout waiting for the edit of @enabled of '%s', messages:\n%s\n", reference, messages);
+	}
+	free(text);
+	return edited;
 }
 
 // the requests are seen handled by what the agent always publishes for them, without another request, which would add a pass of the agent:
@@ -1838,6 +1878,8 @@ static bool waits_with_reason(const char *name, const char *reason, const char *
 static void hhmm(time_t t, char *text);
 static bool all_command(const char *item, indigo_property_state expected, char *message);
 static bool saved_configuration_contains(const char *text, double timeout);
+static const char *saved_configuration(void);
+static bool edit_saved_configuration(const char *from, const char *to);
 static bool wait_hooks_state(indigo_property_state state, const char *message, double timeout);
 
 static void store_edit_and_delete(void) {
@@ -1939,37 +1981,19 @@ static void commands_by_id_and_name(void) {
 	REQUIRE(upload("// @task Three\n" BODY_WAIT(1)));
 	ASSERT_TRUE(task_list_is((const int[]){ 1, 2, 3 }, (const char *[]){ "One", "Two", "Three" }, 3));
 	ASSERT_EQ_INT(3, check_task_list());
-	// each command names its task by ID or by name, compared without regard to case, and the agent empties NAME after the request
-	REQUIRE(command("#2", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
-	ASSERT_TRUE(wait_task_state("Two", "DISABLED", 2));
-	ASSERT_TRUE(task_name_emptied(AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
-	REQUIRE(command("two", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
-	ASSERT_TRUE(wait_task_state("Two", "QUEUED", 2));
-	ASSERT_TRUE(task_name_emptied(AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
-	REQUIRE(command("Three", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
-	ASSERT_TRUE(wait_task_state("Three", "DISABLED", 2));
-	// disabling a disabled task and enabling an enabled one change nothing
-	REQUIRE(command("#3", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
-	ASSERT_TRUE(wait_task_state("Three", "DISABLED", 2));
-	REQUIRE(command("#3", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
-	ASSERT_TRUE(wait_task_state("Three", "QUEUED", 2));
-	REQUIRE(command("three", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
-	ASSERT_TRUE(wait_task_state("Three", "QUEUED", 2));
+	// the reset names its task by ID or by name, compared without regard to case, and the agent empties NAME after the request
 	REQUIRE(command("#1", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
 	ASSERT_TRUE(task_name_emptied(AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
 	REQUIRE(command("ONE", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
-	// an ID that names no task, or a malformed one, or an unknown name is not found, by every command, and NAME is emptied too
-	const char *properties[] = { AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME };
-	for (int i = 0; i < 3; i++) {
-		ASSERT_TRUE(command_with_reply("#7", properties[i], INDIGO_ALERT_STATE, message));
-		ASSERT_STREQ("Task '#7' not found", message);
-		ASSERT_TRUE(task_name_emptied(properties[i]));
-		ASSERT_TRUE(command_with_reply("#2x", properties[i], INDIGO_ALERT_STATE, message));
-		ASSERT_STREQ("Task '#2x' not found", message);
-		ASSERT_TRUE(command_with_reply("Nobody", properties[i], INDIGO_ALERT_STATE, message));
-		ASSERT_STREQ("Task 'Nobody' not found", message);
-		ASSERT_TRUE(task_name_emptied(properties[i]));
-	}
+	// an ID that names no task, or a malformed one, or an unknown name is not found, and NAME is emptied too
+	ASSERT_TRUE(command_with_reply("#7", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task '#7' not found", message);
+	ASSERT_TRUE(task_name_emptied(AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
+	ASSERT_TRUE(command_with_reply("#2x", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task '#2x' not found", message);
+	ASSERT_TRUE(command_with_reply("Nobody", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Nobody' not found", message);
+	ASSERT_TRUE(task_name_emptied(AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
 	ASSERT_TRUE(task_matches("One", "STATE=QUEUED;FLAGS=-") && task_matches("Two", "STATE=QUEUED;FLAGS=-") && task_matches("Three", "STATE=QUEUED;FLAGS=-"));
 	// a delete by ID, then by name
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#3", INDIGO_OK_STATE, NULL));
@@ -2376,9 +2400,8 @@ static void stop_timeout_stops_the_scheduler(void) {
 
 static void persistence_across_restart(void) {
 	REQUIRE(upload("// @task Kept\n// @priority high\n" BODY_WAIT(1)));
-	REQUIRE(upload("// @task Sleeping\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Sleeping\n// @priority low\n// @enabled no\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Third\n// @priority low 10\n" BODY_WAIT(1)));
-	REQUIRE(command("Sleeping", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Third", "DONE", 20));
 	ASSERT_TRUE(wait_task_state("Kept", "DONE", 20));
@@ -2395,11 +2418,16 @@ static void persistence_across_restart(void) {
 	REQUIRE(set_night_limit(AGENT_SCHEDULER_NIGHT_ASTRONOMICAL_ITEM_NAME));
 	// the save is delayed, the shutdown right after the last change still writes it
 	stop_scheduler();
+	// the status has no disabled flag; a disabled= key, as AGENT_SCHEDULER_DISABLE_TASK of an earlier version would have saved, is an unknown key, ignored silently
+	const char *saved = saved_configuration();
+	ASSERT_TRUE(saved != NULL && strstr(saved, "disabled=") == NULL);
+	REQUIRE(edit_saved_configuration("id=3 next_run=", "disabled=1 id=3 next_run="));
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(start_scheduler());
 	ASSERT_TRUE(wait_task_state("Kept", "DONE", 5));
 	ASSERT_TRUE(wait_task_state("Sleeping", "DISABLED", 5));
 	ASSERT_TRUE(wait_task_state("Third", "DONE", 5));
+	ASSERT_EQ_INT(0, count_messages("disabled"));
 	// the tasks keep their IDs and the list keeps the ID order
 	ASSERT_TRUE(task_list_is((const int[]){ 1, 2, 3 }, (const char *[]){ "Kept", "Sleeping", "Third" }, 3));
 	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
@@ -2537,7 +2565,7 @@ static void task_ids_used_up_refuse_new_tasks(void) {
 	ASSERT_STREQ("Task rejected: the task IDs are used up", message);
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task D\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_STREQ("Urgent task rejected: the task IDs are used up", message);
-	REQUIRE(command("#2147483646", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("#2147483646", false));
 	ASSERT_TRUE(wait_task_state("B", "DISABLED", 5));
 	// the used-up counter and the last ID are saved and restored
 	stop_scheduler();
@@ -2818,17 +2846,16 @@ static void hooks_run_at_start_idle_and_stop(void) {
 }
 
 static void disabled_startup_hook_is_skipped_until_enabled(void) {
-	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Prepare\n// @enabled no\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Prepare", "", ""));
-	REQUIRE(command("Prepare", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
 	ASSERT_TRUE(wait_task("Prepare", "FLAGS=disabled,hook;PRIORITY=hook startup", 5));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_TRUE(wait_message("The startup hook 'Prepare' is disabled, skipped", 1, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Prepare'"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Prepare'"));
-	REQUIRE(command("Prepare", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Prepare", true));
 	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
@@ -2841,11 +2868,10 @@ static void disabled_idle_hook_is_skipped_and_reported_once(void) {
 	utc(now - now % 60 + 7200, future);
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, 0));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
-	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Park\n// @enabled no\n" BODY_WAIT(1)));
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "", "Park"));
-	REQUIRE(command("Park", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
 	ASSERT_TRUE(wait_task("Park", "FLAGS=disabled,hook;PRIORITY=hook idle", 5));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
@@ -2862,21 +2888,50 @@ static void disabled_night_hook_is_not_planned(void) {
 	char start[32], future[32], text[256];
 	utc(dusk, start);
 	utc(dusk + 2 * 86400, future);
-	REQUIRE(upload("// @task Evening\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Evening\n// @enabled no\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Morning\n" BODY_WAIT(1)));
 	snprintf(text, sizeof(text), "// @task Work\n// @window %s ..\n" BODY_WAIT(1), start);
 	REQUIRE(upload(text));
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
-	REQUIRE(command("Evening", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
 	ASSERT_TRUE(wait_task("Evening", "FLAGS=disabled,hook;PRIORITY=hook night start", 5));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 15));
 	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", false, 5));
-	REQUIRE(command("Evening", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Evening", true));
 	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", true, 15));
+}
+
+// @enabled no disables a @priority hook task like any task a hook names: the hooks naming it are skipped with their message and the night plan leaves it out; an edit to @enabled yes makes it run at the next occasion
+static void disabled_hook_priority_task_is_skipped_until_enabled(void) {
+	time_t dusk = minute_ahead(30);
+	char start[32], text[256];
+	utc(dusk, start);
+	REQUIRE(upload("// @task Prepare\n// @priority hook\n// @enabled no\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Morning\n" BODY_WAIT(1)));
+	snprintf(text, sizeof(text), "// @task Work\n// @window %s ..\n" BODY_WAIT(1), start);
+	REQUIRE(upload(text));
+	REQUIRE(set_hooks("Prepare", "", ""));
+	REQUIRE(set_night_hooks("Prepare", "Morning", ""));
+	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=disabled,hook;PRIORITY=hook startup", 5));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("The startup hook 'Prepare' is disabled, skipped", 1, 15));
+	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 15));
+	ASSERT_TRUE(wait_plan_contains("NAME=Prepare", false, 5));
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Prepare'"));
+	// enabled by an edit before the night starts, it is planned and runs as the night start hook, before the work of the night
+	REQUIRE(set_enabled("Prepare", true));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Prepare;KIND=hook;PRIORITY=hook night start", true, 15));
+	ASSERT_TRUE(time(NULL) < dusk);
+	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 150));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 30));
+	ASSERT_TRUE(message_position("Hook 'Prepare' completed") < message_position("Starting task 'Work'"));
+	ASSERT_EQ_INT(1, count_messages("The startup hook 'Prepare' is disabled, skipped"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Prepare'"));
 }
 
 static void failed_startup_hook_stops_the_scheduler(void) {
@@ -3669,31 +3724,21 @@ static void urgent_tasks_are_counted(void) {
 static void commands_of_two_clients_reach_their_tasks(void) {
 	REQUIRE(upload("// @task One\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Two\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Three\n" BODY_WAIT(1)));
 	indigo_client other;
 	memset(&other, 0, sizeof(other));
 	strcpy(other.name, "Scheduler second client");
 	other.version = INDIGO_VERSION_CURRENT;
 	REQUIRE(indigo_attach_client(&other) == INDIGO_OK);
-	const char *items[] = { AGENT_SCHEDULER_DISABLE_TASK_NAME_ITEM_NAME };
-	const char *one[] = { "One" };
-	const char *two[] = { "#2" };
+	const char *reset_items[] = { AGENT_SCHEDULER_RESET_TASK_NAME_ITEM_NAME };
+	const char *delete_items[] = { AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME };
+	// the first client deletes One and resets Two by its name, the second client resets Two and deletes Three by their IDs in between
 	bool held = hold();
 	if (held) {
-		indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME, 1, items, one);
-		indigo_change_text_property(&other, AGENT, AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME, 1, items, two);
-	}
-	release_hold();
-	if (held) {
-		ASSERT_TRUE(wait_task_state("One", "DISABLED", 5));
-		ASSERT_TRUE(wait_task_state("Two", "DISABLED", 5));
-		// the second client resets Two between the enable of One by the first client and its disable of Two
-		held = hold();
-	}
-	if (held) {
-		indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME, 1, items, (const char *[]){ "#1" });
-		indigo_change_text_property(&other, AGENT, AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, 1, items, (const char *[]){ "Two" });
-		indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME, 1, items, (const char *[]){ "Two" });
-		indigo_change_text_property(&other, AGENT, AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME, 1, items, (const char *[]){ "One" });
+		indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, 1, delete_items, (const char *[]){ "One" });
+		indigo_change_text_property(&other, AGENT, AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, 1, reset_items, (const char *[]){ "#2" });
+		indigo_change_text_property(&other, AGENT, AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, 1, delete_items, (const char *[]){ "#3" });
+		indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, 1, reset_items, (const char *[]){ "Two" });
 	}
 	release_hold();
 	indigo_detach_client(&other);
@@ -3702,18 +3747,14 @@ static void commands_of_two_clients_reach_their_tasks(void) {
 	char message[INDIGO_VALUE_SIZE];
 	REQUIRE(command_with_reply("Barrier", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, INDIGO_ALERT_STATE, message));
 	ASSERT_STREQ("Task 'Barrier' not found", message);
-	// the disable of Two reaching One, or an enable reaching Two, would leave One disabled or Two enabled
-	ASSERT_TRUE(task_matches("One", "STATE=QUEUED;FLAGS=-"));
-	ASSERT_TRUE(task_matches("Two", "STATE=QUEUED;FLAGS=disabled"));
+	// a delete reaching Two, or a command reaching another task than the one it names, would leave another list or a not found
+	ASSERT_TRUE(task_list_is((const int[]){ 2 }, (const char *[]){ "Two" }, 1));
+	ASSERT_TRUE(task_matches("Two", "STATE=QUEUED;FLAGS=-"));
 	ASSERT_EQ_INT(1, count_messages("not found"));
-	const char *properties[] = { AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME };
-	for (int i = 0; i < 2; i++) {
-		indigo_property *property = snapshot(properties[i]);
-		REQUIRE(property != NULL);
-		ASSERT_EQ_INT(INDIGO_OK_STATE, property->state);
-		indigo_release_property(property);
-		ASSERT_TRUE(task_name_emptied(properties[i]));
-	}
+	// the barrier left the reset Alert; the deletes are Ok and both NAME items are empty
+	ASSERT_EQ_INT(INDIGO_OK_STATE, property_state(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME));
+	ASSERT_TRUE(task_name_emptied(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME));
+	ASSERT_TRUE(task_name_emptied(AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
 }
 
 // a command for all tasks
@@ -3824,8 +3865,8 @@ static void hook_priority_class_rejects_a_level_and_scheduling_keys(void) {
 	char message[INDIGO_VALUE_SIZE];
 	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Level\n// @priority hook 50\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "line 2: @priority: expected") != NULL);
-	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Disabled hook\n// @priority hook\n// @enabled no\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
-	ASSERT_TRUE(strstr(message, "line 3: @enabled: not allowed with @priority hook") != NULL);
+	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Repeated hook\n// @priority hook\n// @repeat 2\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "line 3: @repeat: not allowed with @priority hook") != NULL);
 	ASSERT_EQ_INT(0, task_count());
 }
 
@@ -4061,8 +4102,7 @@ static void start_is_refused_while_a_hook_names_no_task(void) {
 // a hook that names a disabled task names a task: AGENT_SCHEDULER_HOOKS stays Ok, START is accepted and the hook is skipped with a notice when it is due
 static void disabled_hook_task_does_not_block_start(void) {
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
-	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
-	REQUIRE(command("Park", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(upload("// @task Park\n// @enabled no\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Park", ""));
 	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
@@ -4192,6 +4232,23 @@ static void pending_rename_of_a_running_hook_updates_the_hooks(void) {
 	ASSERT_EQ_INT(1, renamed);
 }
 
+// DELETE_ALL keeps a @priority hook task with @enabled no, named by a hook item or not: disabled, it is still a hook-only task
+static void delete_all_keeps_disabled_hook_priority_tasks(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Prepare\n// @priority hook\n// @enabled no\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Other\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Spare\n// @priority hook\n// @enabled no\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prepare", "", ""));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=disabled,hook;PRIORITY=hook startup", 5));
+	ASSERT_TRUE(wait_task("Spare", "FLAGS=disabled,hook;PRIORITY=hook", 5));
+	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Tasks deleted: 1, hook tasks kept: 2", message);
+	ASSERT_TRUE(wait_task_gone("Other", 5));
+	ASSERT_TRUE(task_list_is((const int[]){ 1, 3 }, (const char *[]){ "Prepare", "Spare" }, 2));
+	ASSERT_TRUE(task_matches("Prepare", "FLAGS=disabled,hook;PRIORITY=hook startup"));
+	ASSERT_TRUE(task_matches("Spare", "FLAGS=disabled,hook;PRIORITY=hook"));
+}
+
 static void delete_all_keeps_hooks_and_needs_a_stopped_scheduler(void) {
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
@@ -4252,8 +4309,7 @@ static void reset_all_runs_finished_work_again(void) {
 	REQUIRE(upload("// @task Twice\n// @repeat 2\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Broken\n// @priority low\n// @retry 1\nif (!scheduler_task.estimate) { throw new Error(\"broken body\"); }\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Syntax\n// @priority low 10\nvar = ;\n"));
-	REQUIRE(upload("// @task Off\n// @priority low 20\n" BODY_WAIT(1)));
-	REQUIRE(command("Off", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(upload("// @task Off\n// @priority low 20\n// @enabled no\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
@@ -4811,13 +4867,9 @@ static void disabled_in_the_header_stays_disabled(void) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Active", "DONE", 15));
 	ASSERT_TRUE(wait_task_state("Parked", "DISABLED", 5));
-	// ENABLE clears only the command flag
-	REQUIRE(command("Parked", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
-	indigo_usleep(2000000);
-	ASSERT_TRUE(wait_task_state("Parked", "DISABLED", 5));
-	ASSERT_EQ_INT(0, count_messages("Starting task 'Parked'"));
-	// the disabled task does not keep the scheduler running
+	// the disabled task does not keep the scheduler running and never starts
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 10));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Parked'"));
 	// an edit of the header enables it
 	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Parked\n// @enabled yes\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
@@ -5372,7 +5424,7 @@ static void full_task_table_add_delete_restart_and_night(void) {
 	ASSERT_TRUE(wait_plan_contains("ID=#1020.1;NAME=Last1020;STATE=PLANNED", true, 10));
 	ASSERT_TRUE(task_matches("Last1020", "FLAGS=-"));
 	// it would hold back the night until its estimate, after those of the 1014 tasks before it; it runs in plan_takes_every_task_and_tells_its_run_limit
-	REQUIRE(command("Last1020", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Last1020", false));
 	// the shortened night: the eight tasks run once each, the tasks with a window wait for it
 	started = indigo_monotonic_time();
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
@@ -5632,12 +5684,12 @@ static void task_list_is_defined_again_only_on_add_and_delete(void) {
 	REQUIRE(upload("// @task Second\n// @repeat 2\n" BODY_WAIT(1)));
 	ASSERT_EQ_INT(tasks + 1, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
 	tasks = defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
-	// an edit with a rename, a command, the runs and the end of the scheduler change rows only
+	// edits with a rename and of @enabled, the runs and the end of the scheduler change rows only
 	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Renamed\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_task("#1", "NAME=Renamed", 5));
-	REQUIRE(command("Second", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Second", false));
 	ASSERT_TRUE(wait_task("Second", "FLAGS=disabled", 5));
-	REQUIRE(command("Second", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Second", true));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_task("Second", "STATE=DONE;RUNS=2/2;LAST=#2.2 SUCCEEDED", 5));
@@ -6177,8 +6229,7 @@ static void views_parse_back_by_their_header(void) {
 	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Good\n// @repeat 2\n// @retry 1\n// @duration 1\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Bad\n// @priority low\n// @duration 1\nif (!scheduler_task.estimate) { throw new Error(\"a | b \" + new Array(700).join(\"x\")); }\n" BODY_WAIT(1)));
-	REQUIRE(upload("// @task Off\n// @duration 1\n" BODY_WAIT(1)));
-	REQUIRE(command("Off", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(upload("// @task Off\n// @duration 1\n// @enabled no\n" BODY_WAIT(1)));
 	// a window that opens in three days; a target that never rises would be UNREACHABLE with a reason in degrees, which is not ASCII
 	char window[32], later[256];
 	utc(time(NULL) + 3 * 86400, window);
@@ -6243,8 +6294,8 @@ static void duration_estimated_measured_and_set(void) {
 	ASSERT_TRUE(wait_message("The duration of task 'Unknown' cannot be estimated", 1, 5));
 	REQUIRE(upload("// @task Set\n// @priority low 10\n// @duration 7\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_task("Set", "DURATION=0h07 set", 15));
-	REQUIRE(command("Unknown", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
-	REQUIRE(command("Set", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Unknown", false));
+	REQUIRE(set_enabled("Set", false));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// the measured 1 s run counts as the 1 minute minimum
 	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h01 measured", 15));
@@ -6329,8 +6380,7 @@ static void plan_lists_the_night(void) {
 	REQUIRE(upload("// @task Normal\n// @priority normal 10\n// @duration 5\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task High\n// @priority high 0\n// @duration 20\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Twice\n// @priority low 0\n// @repeat 2\n// @duration 1\n" BODY_WAIT(1)));
-	REQUIRE(upload("// @task Off\n// @duration 1\n" BODY_WAIT(1)));
-	REQUIRE(command("Off", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(upload("// @task Off\n// @duration 1\n// @enabled no\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task South\n// @target 06:00:00 -89:00:00\n// @twilight none\n// @duration 1\n" BODY_WAIT(1)));
 	// the plan is a preview, it is shown before the scheduler starts; it lists only the planned runs, not the disabled and the unreachable task
 	ASSERT_TRUE(wait_plan(5, "NAME=High", 10));
@@ -6365,7 +6415,7 @@ static void plan_lists_the_night(void) {
 	ASSERT_TRUE(wait_plan(6, "NAME=Top;REPEAT=0/1;PRIORITY=high 50", 5));
 	REQUIRE(urgent("// @task Rush\n// @priority low\n// @duration 1\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_plan(7, "NAME=Rush;REPEAT=0/1;PRIORITY=urgent", 5));
-	REQUIRE(command("Off", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Off", true));
 	ASSERT_TRUE(wait_plan_item(8, 3, "NAME=Off;REPEAT=0/1;PRIORITY=normal 50", 5));
 	REQUIRE(plan_rows(&header, rows, 16) == 8);
 	ASSERT_TRUE(row_matches(&header, rows[0], "NAME=Rush;KIND=urgent;REPEAT=0/1;PRIORITY=urgent"));
@@ -6419,12 +6469,12 @@ static void plan_gives_the_reasons(void) {
 	ASSERT_EQ_INT(1, count_plan_items("STATE=PLANNED"));
 	ASSERT_EQ_INT(0, count_plan_items("NAME=Later"));
 	// with the long task disabled the other one is planned and no longer UNPLANNED, the disabled task is not UNPLANNED
-	REQUIRE(command("Endless", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Endless", false));
 	ASSERT_TRUE(wait_plan(1, "NAME=Later;REPEAT=0/1;PRIORITY=normal 50", 5));
 	ASSERT_TRUE(wait_task_reason("Later", "QUEUED", "-", 5));
 	ASSERT_TRUE(wait_task_reason("Endless", "DISABLED", "-", 5));
 	// enabled again it has the higher priority, the other one is UNPLANNED once more
-	REQUIRE(command("Endless", AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_enabled("Endless", true));
 	ASSERT_TRUE(wait_task_reason("Later", "UNPLANNED", "no time left tonight", 5));
 	ASSERT_TRUE(wait_task_reason("Endless", "QUEUED", "-", 5));
 	// a running and a finished task are never UNPLANNED
@@ -6514,15 +6564,15 @@ static void urgent_insertion_fails_the_preempted_task(void) {
 // requests still queued when the agent shuts down are released; the sanitizer build reports them as leaks otherwise
 static void commands_queued_at_shutdown_are_released(void) {
 	REQUIRE(upload("// @task Kept\n" BODY_WAIT(1)));
-	const char *items[] = { AGENT_SCHEDULER_ENABLE_TASK_NAME_ITEM_NAME };
+	const char *items[] = { AGENT_SCHEDULER_RESET_TASK_NAME_ITEM_NAME };
 	const char *values[] = { "Kept" };
 	// every handler also runs a scheduling pass, so many requests are still queued when the shutdown starts
 	for (int i = 0; i < 2000; i++) {
-		indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME, 1, items, values);
+		indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, 1, items, values);
 	}
 	stop_scheduler();
 	// a request sent after the agent is gone does not reach it
-	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME, 1, items, values);
+	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, 1, items, values);
 #if defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer)
 	// the case runs in a child that ends with _exit(), so the leak check is made here
 	ASSERT_EQ_INT(0, __lsan_do_recoverable_leak_check());
@@ -6534,13 +6584,13 @@ static void commands_queued_at_shutdown_are_released(void) {
 // a shutdown while a task runs and requests keep the handler busy stops the queue before the client is freed; under the sanitizer build a handler using the freed client or a leaked request fails the case
 static void repeated_shutdown_during_a_running_task(void) {
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
-	const char *items[] = { AGENT_SCHEDULER_ENABLE_TASK_NAME_ITEM_NAME };
+	const char *items[] = { AGENT_SCHEDULER_RESET_TASK_NAME_ITEM_NAME };
 	const char *values[] = { "Long" };
 	for (int round = 0; round < 3; round++) {
 		REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 		ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 		for (int i = 0; i < 200; i++) {
-			indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_ENABLE_TASK_PROPERTY_NAME, 1, items, values);
+			indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, 1, items, values);
 		}
 		stop_scheduler();
 		// the sequence the scheduler started keeps running in the Scripting Agent, the next round starts it again
@@ -7980,6 +8030,31 @@ static void missing_unsafe_hook_is_reported(void) {
 	ASSERT_EQ_INT(0, count_messages("the scheduler stopped"));
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// a disabled task named by the unsafe, the safe and the resume hook is skipped with the notice of each role and never runs: the hold aborts Work without the unsafe hook, the safe hook is skipped and the scheduler continues in standby, then the resume hook is skipped and Work starts again
+static void disabled_unsafe_safe_and_resume_hooks_are_skipped(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Secure\n// @enabled no\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Reopen\n// @enabled no\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Resume\n// @enabled no\n" BODY_WAIT(1)));
+	REQUIRE(set_safety_hooks("Secure", "Reopen"));
+	REQUIRE(set_night_hooks("", "", "Resume"));
+	site_in_night();
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(start_with_work_running());
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("The unsafe hook 'Secure' is disabled, skipped", 1, 15));
+	set_safety(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("The safe hook 'Reopen' is disabled, skipped", 1, 10));
+	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends, the scheduler continues in standby", 1, 5));
+	ASSERT_TRUE(wait_message("The resume hook 'Resume' is disabled, skipped", 1, 10));
+	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
+	ASSERT_TRUE(message_position("The safe hook 'Reopen' is disabled, skipped") < message_position("The resume hook 'Resume' is disabled, skipped"));
+	ASSERT_EQ_INT(0, count_messages("Starting hook"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Secure'") + count_messages("Starting task 'Reopen'") + count_messages("Starting task 'Resume'"));
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
@@ -9762,7 +9837,7 @@ static void configuration_that_cannot_be_saved_is_logged(void) {
 	ASSERT_TRUE(wait_log("Failed to save the configuration", 10));
 	indigo_log_message_handler = NULL;
 	REQUIRE(rmdir(path) == 0);
-	REQUIRE(command("Unsaved", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(command("Unsaved", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
 	struct stat info;
 	bool saved = false;
 	for (int i = 0; i < 1000 && !saved; i++) {
@@ -10604,6 +10679,7 @@ static const indigo_test_case cases[] = {
 	{ "disabled_startup_hook_is_skipped_until_enabled", disabled_startup_hook_is_skipped_until_enabled },
 	{ "disabled_idle_hook_is_skipped_and_reported_once", disabled_idle_hook_is_skipped_and_reported_once },
 	{ "disabled_night_hook_is_not_planned", disabled_night_hook_is_not_planned },
+	{ "disabled_hook_priority_task_is_skipped_until_enabled", disabled_hook_priority_task_is_skipped_until_enabled },
 	{ "hook_priority_class_keeps_a_task_from_running", hook_priority_class_keeps_a_task_from_running },
 	{ "hook_priority_class_rejects_a_level_and_scheduling_keys", hook_priority_class_rejects_a_level_and_scheduling_keys },
 	{ "hook_priority_class_task_is_not_planned_or_counted", hook_priority_class_task_is_not_planned_or_counted },
@@ -10670,6 +10746,7 @@ static const indigo_test_case cases[] = {
 	{ "delete_all_keeps_the_hooks_state", delete_all_keeps_the_hooks_state },
 	{ "finished_urgent_task_named_by_hooks_turns_them_alert", finished_urgent_task_named_by_hooks_turns_them_alert },
 	{ "delete_all_keeps_hooks_and_needs_a_stopped_scheduler", delete_all_keeps_hooks_and_needs_a_stopped_scheduler },
+	{ "delete_all_keeps_disabled_hook_priority_tasks", delete_all_keeps_disabled_hook_priority_tasks },
 	{ "reset_all_runs_finished_work_again", reset_all_runs_finished_work_again },
 	{ "delete_all_waits_for_the_shutdown_hook", delete_all_waits_for_the_shutdown_hook },
 	{ "altitude_limit_decides_and_follows_the_sky", altitude_limit_decides_and_follows_the_sky },
@@ -10790,6 +10867,7 @@ static const indigo_test_case cases[] = {
 	{ "failed_unsafe_hook_stops_the_scheduler", failed_unsafe_hook_stops_the_scheduler },
 	{ "failed_safe_hook_stops_the_scheduler", failed_safe_hook_stops_the_scheduler },
 	{ "missing_unsafe_hook_is_reported", missing_unsafe_hook_is_reported },
+	{ "disabled_unsafe_safe_and_resume_hooks_are_skipped", disabled_unsafe_safe_and_resume_hooks_are_skipped },
 	{ "missing_safety_counts_as_safe_by_default", missing_safety_counts_as_safe_by_default },
 	{ "missing_safety_counts_as_unsafe_when_selected", missing_safety_counts_as_unsafe_when_selected },
 	{ "missing_safety_is_awaited_without_safe_delay", missing_safety_is_awaited_without_safe_delay },
