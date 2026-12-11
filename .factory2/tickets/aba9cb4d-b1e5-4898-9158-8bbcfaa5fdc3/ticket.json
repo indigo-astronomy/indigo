@@ -1,17 +1,176 @@
 {
   "schema_version": 1,
   "ticket_id": "aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3",
-  "revision": 1,
+  "revision": 34,
   "title": "Guider Agent: streaming acquisition and dark frame subtraction",
   "description": "Add streaming acquisition and dark frame subtraction to the Guider Agent (indigo_drivers/agent_guider/indigo_agent_guider.c).\n\nMotivation: forum thread \"MCP Agent\" (https://bb.cloudmakers.eu/viewtopic.php?t=1416, post p=11278). A user with an SBIG ST-7XE and an AO-7 (move settles in about 10 ms) built his own AO agent with streaming and dark subtraction, because the Guider Agent loop is too slow for fast AO correction and warm pixels on a small guide sensor (TC211) confuse the star detector. The Guider Agent now drives AO through AGENT_GUIDER_OUTPUT (GUIDER / AO / BOTH), so both features belong there.\n\nCurrent state (source inspection):\n- capture_frame() (around line 917) requests one CCD_EXPOSURE per guiding cycle; the agent never uses CCD_STREAMING. Per-frame overhead of exposure start, download and BLOB transfer limits the loop rate.\n- The agent has no dark frame handling. Star selection (indigo_find_stars_precise_clipped) and the centroid/donuts digests run on the raw frame, so hot or warm pixels can be selected as stars or bias the centroid.\n\nRequested behavior:\n1. Streaming: an optional acquisition mode in which the guiding, and at least the AO guiding loop, consumes frames from CCD_STREAMING of the selected camera instead of single exposures, with frame-by-frame correction. Define how calibration, preview, dithering, settle detection, abort and camera disconnect behave in this mode; fall back to single exposures when the camera has no CCD_STREAMING. Corrections must not queue up behind frames (drop or skip stale frames rather than accumulate latency).\n2. Darks: acquiring a master dark for the current exposure, binning and frame (shutter closed where the camera supports CCD_FRAME_TYPE DARK; otherwise ask the user to cover the scope), storing it per camera/exposure/binning, subtracting it from each guiding frame before star detection and digest, and invalidating it when exposure, binning, frame size or camera change. Expose its state and a way to clear it.\n3. Property additions follow the repository rules: names with the AGENT_GUIDER_ prefix, update indigo_docs/PROPERTIES.md in the same change, and bump the agent version.\n\nTests: extend indigo_test/integration/test_agent_guider.c (CCD simulator, AO simulator) to cover streaming guiding with GUIDER, AO and BOTH outputs, fallback without CCD_STREAMING, abort and disconnect during streaming, dark acquisition, invalidation on parameter change, and that a frame with injected hot pixels selects the real star only with the dark applied.\n\nOpen design points for the design stage: whether streaming applies to GUIDER output (mount pulse durations usually exceed frame intervals) or only to AO; dark storage (memory only or persisted to disk); whether dark acquisition is a new AGENT_START_PROCESS item or a separate property; measured loop rate target, to be reported with simulator timings.",
   "type": "change",
   "discovered_at": null,
   "created_at": "2026-12-06T19:45:30.118296Z",
-  "status": "open",
+  "status": "in_progress",
   "branch": null,
   "related_ticket_id": null,
   "config_overrides": {},
-  "tasks": [],
+  "tasks": [
+    {
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7a783a01-8762-443e-9c22-73703e7dafab",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-11T08:55:39.385629Z",
+          "last_activity_at": "2026-12-11T09:29:04.072055Z",
+          "ended_at": "2026-12-11T09:29:04.072055Z",
+          "outcome": {
+            "summary": "Owner feedback on the design (revise design.md accordingly):\n1. Do not add new properties unless absolutely necessary. Reuse existing ones.\n2. Streaming vs single exposure: no AGENT_GUIDER_ACQUISITION property; use a new item in AGENT_PROCESS_FEATURES (ANY_OF_MANY switch, items 0-7 exist).\n3. STREAM_SKIP_FRAMES goes into AGENT_GUIDER_SETTINGS as a new item, not a separate property.\n4. Rename the AGENT_START_PROCESS item DARK to CAPTURE_DARK.\n5. Dark capture flow: with a camera that can take darks (CCD_FRAME_TYPE DARK) the process starts capturing immediately. With a camera that cannot, the first CAPTURE_DARK start only sends a request to cover the camera via indigo_send_message and ends; the next CAPTURE_DARK start captures. No confirm property. This 'cover requested' flag is reset whenever any other process is started.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2004686.426,
+          "tokens": null
+        },
+        {
+          "attempt_id": "96773434-5cd8-49f1-8c71-07deedd9024b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-11T09:37:50.763554Z",
+          "last_activity_at": "2026-12-11T09:37:50.763588Z",
+          "ended_at": "2026-12-11T09:37:50.763588Z",
+          "outcome": {
+            "summary": "Owner answer to Q17 (dark validity): keep the dark selection as the AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (no AGENT_GUIDER_DARK_MODE property). Turning either item on is accepted only when a master dark exists and is usable for the current camera, exposure, binning and frame; otherwise the item stays off, AGENT_PROCESS_FEATURES goes to ALERT and a message names the reason. When a selected dark becomes unusable while in use (exposure, binning, camera change etc.), the agent turns the item off, sets AGENT_PROCESS_FEATURES to ALERT with a message and continues guiding without the dark. Reconsider whether the AGENT_GUIDER_STATS dark state item is still needed given this rule (no new items unless necessary).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.034,
+          "tokens": null
+        },
+        {
+          "attempt_id": "10a36086-1774-4b09-9b60-96142833f17d",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-11T09:44:47.602491Z",
+          "last_activity_at": "2026-12-11T09:44:47.602525Z",
+          "ended_at": "2026-12-11T09:44:47.602525Z",
+          "outcome": {
+            "summary": "Owner constraint: minimize changes to the existing calibration and guiding code; it is well debugged and must not be broken. Keep the single-exposure path (capture_frame, its polling and the CCD_IMAGE hand-off) unchanged in behavior when streaming is off; put streaming into a separate acquisition path that the guiding/calibration code reaches through as narrow a hook as possible; apply darks at one point after a frame is received. The design must list every existing function it touches, with the reason and why a smaller change is not possible.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.034,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b7194d36-1bda-4aec-82b2-63c809921d12",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T10:47:12.773580Z",
+          "last_activity_at": "2026-12-11T10:47:12.773611Z",
+          "ended_at": "2026-12-11T10:47:12.773611Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.031,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T08:55:39.385629Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-11T09:29:04.072055Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Owner feedback on the design (revise design.md accordingly):\n1. Do not add new properties unless absolutely necessary. Reuse existing ones.\n2. Streaming vs single exposure: no AGENT_GUIDER_ACQUISITION property; use a new item in AGENT_PROCESS_FEATURES (ANY_OF_MANY switch, items 0-7 exist).\n3. STREAM_SKIP_FRAMES goes into AGENT_GUIDER_SETTINGS as a new item, not a separate property.\n4. Rename the AGENT_START_PROCESS item DARK to CAPTURE_DARK.\n5. Dark capture flow: with a camera that can take darks (CCD_FRAME_TYPE DARK) the process starts capturing immediately. With a camera that cannot, the first CAPTURE_DARK start only sends a request to cover the camera via indigo_send_message and ends; the next CAPTURE_DARK start captures. No confirm property. This 'cover requested' flag is reset whenever any other process is started."
+        },
+        {
+          "at": "2026-12-11T09:37:50.763554Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design presented"
+        },
+        {
+          "at": "2026-12-11T09:37:50.763588Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Owner answer to Q17 (dark validity): keep the dark selection as the AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (no AGENT_GUIDER_DARK_MODE property). Turning either item on is accepted only when a master dark exists and is usable for the current camera, exposure, binning and frame; otherwise the item stays off, AGENT_PROCESS_FEATURES goes to ALERT and a message names the reason. When a selected dark becomes unusable while in use (exposure, binning, camera change etc.), the agent turns the item off, sets AGENT_PROCESS_FEATURES to ALERT with a message and continues guiding without the dark. Reconsider whether the AGENT_GUIDER_STATS dark state item is still needed given this rule (no new items unless necessary)."
+        },
+        {
+          "at": "2026-12-11T09:44:47.602491Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design presented"
+        },
+        {
+          "at": "2026-12-11T09:44:47.602525Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Owner constraint: minimize changes to the existing calibration and guiding code; it is well debugged and must not be broken. Keep the single-exposure path (capture_frame, its polling and the CCD_IMAGE hand-off) unchanged in behavior when streaming is off; put streaming into a separate acquisition path that the guiding/calibration code reaches through as narrow a hook as possible; apply darks at one point after a frame is received. The design must list every existing function it touches, with the reason and why a smaller change is not possible."
+        },
+        {
+          "at": "2026-12-11T10:47:12.773580Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design presented"
+        },
+        {
+          "at": "2026-12-11T10:47:12.773611Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2004686.525,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
   "history": [
     {
       "event_id": "ba749397-2145-473c-9ae2-33024262b7a5",
@@ -21,6 +180,322 @@
       "priority": "medium",
       "severity": "medium",
       "profile": "full"
+    },
+    {
+      "event_id": "c002ffbd-37e6-4ee1-80aa-b8a713c10ce1",
+      "event": "ticket/note",
+      "at": "2026-12-11T08:54:18.292493Z",
+      "actor": "human/Peter Polakovic",
+      "text": "CCD simulator hot pixel support (checked in indigo_drivers/ccd_simulator/indigo_ccd_simulator.c): SIMULATION_SETUP has IMAGE_HOTPIXELS (0-1500, default 0), IMAGE_HOTCOL and IMAGE_HOTROW. Positions are drawn once at attach and stay fixed for the session, identical in LIGHT and DARK frames, at least 100 px from the edges, and binning/subframe are mapped correctly. A DARK frame on the guider camera has no stars but keeps noise, offset and hot pixels. The guider camera supports CCD_STREAMING.\nLimitations for this ticket: every hot pixel is saturated (0xFFFF) and independent of exposure and temperature; there are no warm pixels and no fixed-pattern noise (noise is IMAGE_NOISE_FIX + rand() % IMAGE_NOISE_VAR). The star detector already removes isolated hot pixels: clear_hot_pixel_16/8() in indigo_libs/indigo_raw_utils.c replaces a pixel with the median when it is the maximum of its 3x3 diagonal window and exceeds twice the second maximum, in star detection and in the digests. A test with the existing simulator hot pixels would therefore likely pass without the dark and prove nothing.\nThat filter is relative only: with an offset of 500 a warm pixel of 900 passes it while being far above the detection threshold, and 2x2 clusters and edge pixels also pass. This is the likely failure on the TC211.\nRequired test infrastructure: add warm pixels to the CCD simulator (fixed positions, value offset + k * exposure below saturation, e.g. items IMAGE_WARMPIXELS and IMAGE_WARMPIXEL_LEVEL, optionally 2x2 clusters), so the test shows a false star selected without the dark (or hot pixel map) and the real star selected with it. This changes the shipped ccd_simulator driver: bump its version and update indigo_docs/PROPERTIES.md.\nDesign option to evaluate together with dark subtraction: a hot pixel (defect) map derived from the master dark, which does not depend on exposure, adds no noise and survives exposure/binning changes; the user could choose dark subtraction or hot pixel masking.",
+      "tokens": null
+    },
+    {
+      "event_id": "2e5aa6a1-b27f-485d-b4ca-dd217f22a685",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T08:55:07.060524Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "23d14b1f-840d-4a8c-90d1-b36dbcbe249c",
+      "event": "task/progress",
+      "at": "2026-12-11T08:55:39.386110Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Design started"
+    },
+    {
+      "event_id": "4d1f3df9-7b19-4bd5-ab12-0e5bc50b92d2",
+      "event": "stage/started",
+      "at": "2026-12-11T08:55:39.387791Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a"
+    },
+    {
+      "event_id": "1110a4e4-afb1-4c72-9a8a-09fba234b59d",
+      "event": "task/progress",
+      "at": "2026-12-11T08:56:11.438680Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Design worker launched",
+      "attempt_id": "7a783a01-8762-443e-9c22-73703e7dafab",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fdf58b40-8fe4-4104-abba-a29a7ce10de3",
+      "event": "task/progress",
+      "at": "2026-12-11T08:56:20.292429Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Reading agent_guider sources: properties, capture_frame, processes"
+    },
+    {
+      "event_id": "90dd7ffc-382f-4078-a2a4-22fed7772361",
+      "event": "task/progress",
+      "at": "2026-12-11T08:56:49.043085Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Inspecting CCD streaming in indigo_ccd_driver.c, agent_imager and ccd_simulator"
+    },
+    {
+      "event_id": "50acaf06-894e-4ae9-adb8-68178e1e83b3",
+      "event": "task/progress",
+      "at": "2026-12-11T09:02:16.986374Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Writing design.md"
+    },
+    {
+      "event_id": "ff41bdb0-b1a8-449d-a5bf-fa51b41e2348",
+      "event": "task/progress",
+      "at": "2026-12-11T09:04:36.907087Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "design.md written"
+    },
+    {
+      "event_id": "73562e23-48dc-41c5-9889-f01dc5a974d6",
+      "event": "stage/presented",
+      "at": "2026-12-11T09:04:56.228984Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "a38c6fee-a769-4b88-94ec-538f454133c1",
+      "event": "task/progress",
+      "at": "2026-12-11T09:29:04.072145Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Design returned by the owner"
+    },
+    {
+      "event_id": "4ee679d7-ebf4-4caf-a07d-8119c8bee72d",
+      "event": "stage/returned",
+      "at": "2026-12-11T09:29:04.074350Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "file": "design.md"
+    },
+    {
+      "event_id": "9396e3de-a084-4b74-8711-50f5913e54d5",
+      "event": "ticket/note",
+      "at": "2026-12-11T09:29:04.193881Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner feedback on the design (revise design.md accordingly):\n1. Do not add new properties unless absolutely necessary. Reuse existing ones.\n2. Streaming vs single exposure: no AGENT_GUIDER_ACQUISITION property; use a new item in AGENT_PROCESS_FEATURES (ANY_OF_MANY switch, items 0-7 exist).\n3. STREAM_SKIP_FRAMES goes into AGENT_GUIDER_SETTINGS as a new item, not a separate property.\n4. Rename the AGENT_START_PROCESS item DARK to CAPTURE_DARK.\n5. Dark capture flow: with a camera that can take darks (CCD_FRAME_TYPE DARK) the process starts capturing immediately. With a camera that cannot, the first CAPTURE_DARK start only sends a request to cover the camera via indigo_send_message and ends; the next CAPTURE_DARK start captures. No confirm property. This 'cover requested' flag is reset whenever any other process is started.",
+      "tokens": null
+    },
+    {
+      "event_id": "9285d381-3dd4-477b-baec-849aa345681e",
+      "event": "task/progress",
+      "at": "2026-12-11T09:29:16.132506Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Revising design.md per owner feedback (reuse properties)"
+    },
+    {
+      "event_id": "30888c79-265c-477c-a977-5c9035c46431",
+      "event": "task/progress",
+      "at": "2026-12-11T09:31:30.492613Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "design.md revised: no new properties, CAPTURE_DARK two-step cover flow"
+    },
+    {
+      "event_id": "d0e2bb52-460c-4a8e-90ce-13fc4b87d6f7",
+      "event": "stage/presented",
+      "at": "2026-12-11T09:31:41.538433Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "97c11a32-f34a-4991-b1d3-b071e9e28f39",
+      "event": "task/progress",
+      "at": "2026-12-11T09:37:50.763644Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Design returned by the owner"
+    },
+    {
+      "event_id": "ecbb4a01-0c5f-4124-b310-e2d8dde2612b",
+      "event": "stage/returned",
+      "at": "2026-12-11T09:37:50.765536Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "file": "design.md"
+    },
+    {
+      "event_id": "a28f4c46-a65a-468d-af84-b305ad5eebf6",
+      "event": "ticket/note",
+      "at": "2026-12-11T09:37:50.881344Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner answer to Q17 (dark validity): keep the dark selection as the AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (no AGENT_GUIDER_DARK_MODE property). Turning either item on is accepted only when a master dark exists and is usable for the current camera, exposure, binning and frame; otherwise the item stays off, AGENT_PROCESS_FEATURES goes to ALERT and a message names the reason. When a selected dark becomes unusable while in use (exposure, binning, camera change etc.), the agent turns the item off, sets AGENT_PROCESS_FEATURES to ALERT with a message and continues guiding without the dark. Reconsider whether the AGENT_GUIDER_STATS dark state item is still needed given this rule (no new items unless necessary).",
+      "tokens": null
+    },
+    {
+      "event_id": "ea75058c-29bd-42eb-bc7f-d2da87fa87c7",
+      "event": "task/progress",
+      "at": "2026-12-11T09:37:56.503734Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Revising design.md: dark features validated on selection (Q17)"
+    },
+    {
+      "event_id": "2ff3feda-2bd5-44da-9a54-4902b1c9abc6",
+      "event": "task/progress",
+      "at": "2026-12-11T09:39:05.110165Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "design.md revised for Q17: dark items validated, no dark STATS items"
+    },
+    {
+      "event_id": "b7dfb684-1d6b-4370-923a-d5f9d68b0324",
+      "event": "stage/presented",
+      "at": "2026-12-11T09:39:14.399223Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "ab1ab6e8-7386-4f2b-86bb-8e4ba9d8d075",
+      "event": "task/progress",
+      "at": "2026-12-11T09:44:47.602583Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Design returned by the owner"
+    },
+    {
+      "event_id": "1de1f3f6-6cc5-40fd-aaa4-4adc9d7991da",
+      "event": "stage/returned",
+      "at": "2026-12-11T09:44:47.604616Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "file": "design.md"
+    },
+    {
+      "event_id": "bb2752b8-4219-4949-a330-f2302946a924",
+      "event": "ticket/note",
+      "at": "2026-12-11T09:44:47.716924Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner constraint: minimize changes to the existing calibration and guiding code; it is well debugged and must not be broken. Keep the single-exposure path (capture_frame, its polling and the CCD_IMAGE hand-off) unchanged in behavior when streaming is off; put streaming into a separate acquisition path that the guiding/calibration code reaches through as narrow a hook as possible; apply darks at one point after a frame is received. The design must list every existing function it touches, with the reason and why a smaller change is not possible.",
+      "tokens": null
+    },
+    {
+      "event_id": "91df3dcc-1336-448c-bef3-16a9028328ff",
+      "event": "task/progress",
+      "at": "2026-12-11T09:44:51.709812Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Revising design.md: minimal changes to existing calibration/guiding code"
+    },
+    {
+      "event_id": "ea0ee6ba-c59a-4e74-9387-041d312fb9bb",
+      "event": "ticket/note",
+      "at": "2026-12-11T09:46:08.000023Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner changes Q19 (supersedes the Q17 acceptance rule): SUBTRACT_DARK and USE_DARK_DEFECT_MAP in AGENT_PROCESS_FEATURES are always accepted, including on config restore. Instead, starting calibration or guiding fails (ALERT with a message) when the selected item has no valid dark or defect map for the current camera, exposure, binning and frame.",
+      "tokens": null
+    },
+    {
+      "event_id": "ad7b1635-2c6b-44a9-b7b8-b04c6a5422d9",
+      "event": "task/progress",
+      "at": "2026-12-11T09:48:50.244395Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "design.md revised: separate stream path behind capture_frame hook, start-time dark check, changes-to-existing-code section"
+    },
+    {
+      "event_id": "8bb71651-4669-4c03-925c-53a76dbc5b6c",
+      "event": "ticket/note",
+      "at": "2026-12-11T09:48:55.246153Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions on the follow-up dark questions: preview (and find stars) behaves like calibration and guiding: it fails at start (ALERT with a message) when the selected dark or defect map is not valid. A dark that becomes invalid while calibration or guiding runs is ignored for now: no special handling in this ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "167f1a48-7f46-4962-ae27-8f266514b27c",
+      "event": "task/progress",
+      "at": "2026-12-11T09:49:00.529130Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Revising design.md: dark start check for all analysing processes, mid-run invalidation as limitation"
+    },
+    {
+      "event_id": "da74cb4f-e851-448d-b277-e8e0c0647484",
+      "event": "task/progress",
+      "at": "2026-12-11T09:49:37.458136Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "design.md revised: Q21/Q22 answered"
+    },
+    {
+      "event_id": "53e45c40-c0f0-476b-92f5-edc92211a777",
+      "event": "stage/presented",
+      "at": "2026-12-11T09:49:49.860430Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "7dd3595f-bac9-4d94-a9ad-5f93fd4af250",
+      "event": "ticket/note",
+      "at": "2026-12-11T10:45:22.096224Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner answer to Q4: persist master darks on disk in the darks subfolder of the INDIGO configuration directory (~/.indigo/darks/).",
+      "tokens": null
+    },
+    {
+      "event_id": "8a151c62-aeec-4dfd-b71e-85591175a5f9",
+      "event": "task/progress",
+      "at": "2026-12-11T10:45:26.231979Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Revising design.md: dark persistence in ~/.indigo/darks (Q4)"
+    },
+    {
+      "event_id": "c2b1db47-33fd-4272-bcdb-288d2d289777",
+      "event": "task/progress",
+      "at": "2026-12-11T10:46:05.146819Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "design.md revised: Q4 answered, darks folder persistence"
+    },
+    {
+      "event_id": "5abd6a6d-4a5a-4a9e-a5dc-5a83f27fa2bf",
+      "event": "stage/presented",
+      "at": "2026-12-11T10:46:11.029834Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "be500383-fe02-4fe0-ad35-0cb1c022c97f",
+      "event": "task/progress",
+      "at": "2026-12-11T10:47:12.773669Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "16af8119-5dbc-4692-9204-b22987f72420",
+      "event": "stage/approved",
+      "at": "2026-12-11T10:47:12.775761Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
+      "file": "design.md"
     }
   ],
   "closure": null,
@@ -28,7 +503,125 @@
   "severity": "medium",
   "difficulty": "high",
   "flow": {
-    "profile": "full"
+    "profile": "full",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": false,
+        "text": "Owner feedback on the design (revise design.md accordingly):\n1. Do not add new properties unless absolutely necessary. Reuse existing ones.\n2. Streaming vs single exposure: no AGENT_GUIDER_ACQUISITION property; use a new item in AGENT_PROCESS_FEATURES (ANY_OF_MANY switch, items 0-7 exist).\n3. STREAM_SKIP_FRAMES goes into AGENT_GUIDER_SETTINGS as a new item, not a separate property.\n4. Rename the AGENT_START_PROCESS item DARK to CAPTURE_DARK.\n5. Dark capture flow: with a camera that can take darks (CCD_FRAME_TYPE DARK) the process starts capturing immediately. With a camera that cannot, the first CAPTURE_DARK start only sends a request to cover the camera via indigo_send_message and ends; the next CAPTURE_DARK start captures. No confirm property. This 'cover requested' flag is reset whenever any other process is started.",
+        "sha256": "1bcb0fca95ebf4763ed8fcce7c460be46675b76c96973ddd6b10c00cc187d456",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T09:29:04.070491Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": false,
+        "text": "Owner answer to Q17 (dark validity): keep the dark selection as the AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (no AGENT_GUIDER_DARK_MODE property). Turning either item on is accepted only when a master dark exists and is usable for the current camera, exposure, binning and frame; otherwise the item stays off, AGENT_PROCESS_FEATURES goes to ALERT and a message names the reason. When a selected dark becomes unusable while in use (exposure, binning, camera change etc.), the agent turns the item off, sets AGENT_PROCESS_FEATURES to ALERT with a message and continues guiding without the dark. Reconsider whether the AGENT_GUIDER_STATS dark state item is still needed given this rule (no new items unless necessary).",
+        "sha256": "5d3d0e4ece76367ab1b7d6b424f0840a75d9d14b3a135d90c89396e4ad946c86",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T09:37:50.762070Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": false,
+        "text": "Owner constraint: minimize changes to the existing calibration and guiding code; it is well debugged and must not be broken. Keep the single-exposure path (capture_frame, its polling and the CCD_IMAGE hand-off) unchanged in behavior when streaming is off; put streaming into a separate acquisition path that the guiding/calibration code reaches through as narrow a hook as possible; apply darks at one point after a frame is received. The design must list every existing function it touches, with the reason and why a smaller change is not possible.",
+        "sha256": "3f030db3421bec8eeebd7ad2601536595829f7d089b9696da2d27354682e261c",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T09:44:47.601080Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "86187ebfccebaf9ff952b5c77a0398206bd7cfde5232f3b87c2022efb1452d7f",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T10:47:12.771991Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-11T08:54:18.289129Z",
+        "actor": "human/Peter Polakovic",
+        "text": "CCD simulator hot pixel support (checked in indigo_drivers/ccd_simulator/indigo_ccd_simulator.c): SIMULATION_SETUP has IMAGE_HOTPIXELS (0-1500, default 0), IMAGE_HOTCOL and IMAGE_HOTROW. Positions are drawn once at attach and stay fixed for the session, identical in LIGHT and DARK frames, at least 100 px from the edges, and binning/subframe are mapped correctly. A DARK frame on the guider camera has no stars but keeps noise, offset and hot pixels. The guider camera supports CCD_STREAMING.\nLimitations for this ticket: every hot pixel is saturated (0xFFFF) and independent of exposure and temperature; there are no warm pixels and no fixed-pattern noise (noise is IMAGE_NOISE_FIX + rand() % IMAGE_NOISE_VAR). The star detector already removes isolated hot pixels: clear_hot_pixel_16/8() in indigo_libs/indigo_raw_utils.c replaces a pixel with the median when it is the maximum of its 3x3 diagonal window and exceeds twice the second maximum, in star detection and in the digests. A test with the existing simulator hot pixels would therefore likely pass without the dark and prove nothing.\nThat filter is relative only: with an offset of 500 a warm pixel of 900 passes it while being far above the detection threshold, and 2x2 clusters and edge pixels also pass. This is the likely failure on the TC211.\nRequired test infrastructure: add warm pixels to the CCD simulator (fixed positions, value offset + k * exposure below saturation, e.g. items IMAGE_WARMPIXELS and IMAGE_WARMPIXEL_LEVEL, optionally 2x2 clusters), so the test shows a false star selected without the dark (or hot pixel map) and the real star selected with it. This changes the shipped ccd_simulator driver: bump its version and update indigo_docs/PROPERTIES.md.\nDesign option to evaluate together with dark subtraction: a hot pixel (defect) map derived from the master dark, which does not depend on exposure, adds no noise and survives exposure/binning changes; the user could choose dark subtraction or hot pixel masking.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T09:29:04.192401Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner feedback on the design (revise design.md accordingly):\n1. Do not add new properties unless absolutely necessary. Reuse existing ones.\n2. Streaming vs single exposure: no AGENT_GUIDER_ACQUISITION property; use a new item in AGENT_PROCESS_FEATURES (ANY_OF_MANY switch, items 0-7 exist).\n3. STREAM_SKIP_FRAMES goes into AGENT_GUIDER_SETTINGS as a new item, not a separate property.\n4. Rename the AGENT_START_PROCESS item DARK to CAPTURE_DARK.\n5. Dark capture flow: with a camera that can take darks (CCD_FRAME_TYPE DARK) the process starts capturing immediately. With a camera that cannot, the first CAPTURE_DARK start only sends a request to cover the camera via indigo_send_message and ends; the next CAPTURE_DARK start captures. No confirm property. This 'cover requested' flag is reset whenever any other process is started.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T09:37:50.879825Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner answer to Q17 (dark validity): keep the dark selection as the AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (no AGENT_GUIDER_DARK_MODE property). Turning either item on is accepted only when a master dark exists and is usable for the current camera, exposure, binning and frame; otherwise the item stays off, AGENT_PROCESS_FEATURES goes to ALERT and a message names the reason. When a selected dark becomes unusable while in use (exposure, binning, camera change etc.), the agent turns the item off, sets AGENT_PROCESS_FEATURES to ALERT with a message and continues guiding without the dark. Reconsider whether the AGENT_GUIDER_STATS dark state item is still needed given this rule (no new items unless necessary).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T09:44:47.715424Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner constraint: minimize changes to the existing calibration and guiding code; it is well debugged and must not be broken. Keep the single-exposure path (capture_frame, its polling and the CCD_IMAGE hand-off) unchanged in behavior when streaming is off; put streaming into a separate acquisition path that the guiding/calibration code reaches through as narrow a hook as possible; apply darks at one point after a frame is received. The design must list every existing function it touches, with the reason and why a smaller change is not possible.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T09:46:07.997502Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner changes Q19 (supersedes the Q17 acceptance rule): SUBTRACT_DARK and USE_DARK_DEFECT_MAP in AGENT_PROCESS_FEATURES are always accepted, including on config restore. Instead, starting calibration or guiding fails (ALERT with a message) when the selected item has no valid dark or defect map for the current camera, exposure, binning and frame.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T09:48:55.244616Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions on the follow-up dark questions: preview (and find stars) behaves like calibration and guiding: it fails at start (ALERT with a message) when the selected dark or defect map is not valid. A dark that becomes invalid while calibration or guiding runs is ignored for now: no special handling in this ticket.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T10:45:22.092973Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner answer to Q4: persist master darks on disk in the darks subfolder of the INDIGO configuration directory (~/.indigo/darks/).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T09:04:56.227034Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T09:31:41.536405Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T09:39:14.397659Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T09:49:49.858696Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-11T10:46:11.028082Z"
+      }
+    ]
   },
   "proposal": {
     "priority": "medium",
@@ -36,11 +629,11 @@
     "profile": "full",
     "at": "2026-12-06T19:45:30.118296Z",
     "actor": "human/Peter Polakovic",
-    "confirmed_at": null,
-    "confirmed_by": null
+    "confirmed_at": "2026-12-11T08:55:07.060155Z",
+    "confirmed_by": "human/Peter Polakovic"
   },
   "metrics": {
-    "duration_ms": 0.0,
+    "duration_ms": 2004686.525,
     "duration_basis": "sum_of_completed_attempt_wall_times",
     "running_attempts": 0,
     "unknown_duration_attempts": 0,
@@ -53,11 +646,11 @@
       "known_total": null,
       "complete": false,
       "measured_attempts": 0,
-      "total_attempts": 0
+      "total_attempts": 4
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "073878e7de6d431187fddcc91274fe495ab458d02e90a5bed6a57988e760e510"
+    "entries": 44,
+    "sha256": "b72813d63525f03c2cd8b1cd0595aca954a480871237b38536c226dcf0c7de9f"
   }
 }

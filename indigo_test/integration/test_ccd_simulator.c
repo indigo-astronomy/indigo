@@ -538,6 +538,7 @@ static void ccd_ao_passes_compliance_checks(void) {
 indigo_device *sim_test_imager_device(void);
 void sim_test_prepare_hotpixel_edges(indigo_device *device);
 bool sim_test_hotpixel_guard_intact(indigo_device *device);
+void sim_test_place_warmpixels(indigo_device *device, int count, const int (*positions)[2], double rate);
 
 static bool sim_fast_temperature;
 static indigo_timer **sim_temperature_timer;
@@ -557,7 +558,7 @@ bool sim_test_reschedule_timer(indigo_device *device, double delay, indigo_timer
 // Extra scenarios observe the production simulator, never its built-in image arrays.
 static atomic_int sim_frames, sim_bad_frames;
 static atomic_int sim_countdown_ticks;
-static const char *sim_properties[] = { "BAHTINOV_SETTINGS", "CCD_ABORT_EXPOSURE", "CCD_BIN", "CCD_COOLER", "CCD_EXPOSURE", "CCD_FRAME", "CCD_IMAGE_FORMAT", "CCD_LOCAL_MODE", "CCD_STREAMING", "CCD_TEMPERATURE", "CCD_UPLOAD_MODE", "CONNECTION", "DSLR_APERTURE", "DSLR_ISO", "DSLR_PROGRAM", "DSLR_SHUTTER", "GUIDER_MODE", "SIMULATION_SETUP" };
+static const char *sim_properties[] = { "BAHTINOV_SETTINGS", "CCD_ABORT_EXPOSURE", "CCD_BIN", "CCD_COOLER", "CCD_EXPOSURE", "CCD_FRAME", "CCD_FRAME_TYPE", "CCD_IMAGE_FORMAT", "CCD_LOCAL_MODE", "CCD_STREAMING", "CCD_TEMPERATURE", "CCD_UPLOAD_MODE", "CONNECTION", "DSLR_APERTURE", "DSLR_ISO", "DSLR_PROGRAM", "DSLR_SHUTTER", "GUIDER_MODE", "SIMULATION_SETUP" };
 static atomic_int sim_revisions[ARRAY_SIZE(sim_properties)];
 
 static int sim_property_index(const char *name) {
@@ -838,6 +839,63 @@ static void simulator_hot_pixels_respect_subframe_edges(void) {
 		SIM_CHECK(sim_test_hotpixel_guard_intact(device));
 	}
 cleanup:
+	atomic_store(&sim_capture, false);
+	free(sim_image);
+	sim_image = NULL;
+	sim_end(&ccd_imager_simulator);
+}
+
+static bool sim_expose_for(double seconds) {
+	int before = atomic_load(&sim_frames);
+	return sim_number("CCD_EXPOSURE", 1, (const char *[]){ "EXPOSURE" }, (double []){ seconds }, INDIGO_OK_STATE) && atomic_load(&sim_frames) == before + 1 && !atomic_load(&sim_bad_frames);
+}
+
+// Warm pixels gain IMAGE_WARMPIXEL_RATE ADU per second of exposure, also in dark frames, at their sensor position in a
+// subframe, and a binned pixel gets the mean of its block; every third of four is a 2 x 2 and every fourth a 3 x 3 cluster.
+// The imager's dark frame is noise below 128 ADU, so a warm pixel stands out by its level alone.
+static void simulator_warm_pixels_follow_exposure_subframe_and_bin(void) {
+	sim_begin(&ccd_imager_simulator);
+	atomic_store(&sim_capture, true);
+	indigo_device *device = sim_test_imager_device();
+	const int positions[][2] = { { 130, 130 }, { 140, 134 }, { 150, 150 }, { 160, 160 } };
+	SIM_CHECK(device != NULL);
+	SIM_CHECK(sim_switch("CCD_FRAME_TYPE", "DARK", INDIGO_OK_STATE));
+	SIM_CHECK(sim_number("CCD_FRAME", 4, (const char *[]){ "LEFT", "TOP", "WIDTH", "HEIGHT" }, (double []){ 128, 128, 64, 64 }, INDIGO_OK_STATE));
+	// none by default
+	SIM_CHECK(sim_expose_for(0.1));
+	SIM_CHECK(sim_image != NULL && sim_image[2 * 64 + 2] < 128 && sim_image[34 * 64 + 34] < 128);
+	sim_test_place_warmpixels(device, 4, positions, 10000);
+	for (int step = 1; step <= 2; step++) {
+		double level = 10000 * 0.1 * step;
+		SIM_CHECK(sim_expose_for(0.1 * step));
+		SIM_CHECK(atomic_load(&sim_width) == 64 && atomic_load(&sim_height) == 64);
+		// single pixels at [2, 2] and [12, 6], a 2 x 2 cluster from [22, 22] and a 3 x 3 cluster from [32, 32]
+		const int warm[][2] = { { 2, 2 }, { 12, 6 }, { 22, 22 }, { 23, 23 }, { 32, 32 }, { 34, 34 } };
+		for (int i = 0; i < 6; i++) {
+			uint16_t pixel = sim_image[warm[i][1] * 64 + warm[i][0]];
+			SIM_CHECK(pixel >= level && pixel < level + 128);
+		}
+		const int cold[][2] = { { 3, 2 }, { 24, 24 }, { 35, 35 }, { 0, 0 } };
+		for (int i = 0; i < 4; i++) {
+			SIM_CHECK(sim_image[cold[i][1] * 64 + cold[i][0]] < 128);
+		}
+	}
+	// a subframe moves them with the sensor
+	SIM_CHECK(sim_number("CCD_FRAME", 4, (const char *[]){ "LEFT", "TOP", "WIDTH", "HEIGHT" }, (double []){ 136, 128, 64, 64 }, INDIGO_OK_STATE));
+	SIM_CHECK(sim_expose_for(0.1));
+	SIM_CHECK(sim_image[6 * 64 + 4] >= 1000 && sim_image[2 * 64 + 2] < 128);
+	// at bin 2 the 3 x 3 cluster from [160, 160] fills the binned pixel [16, 16] and a quarter of [17, 17]
+	SIM_CHECK(sim_number("CCD_BIN", 2, (const char *[]){ "HORIZONTAL", "VERTICAL" }, (double []){ 2, 2 }, INDIGO_OK_STATE));
+	SIM_CHECK(sim_number("CCD_FRAME", 4, (const char *[]){ "LEFT", "TOP", "WIDTH", "HEIGHT" }, (double []){ 128, 128, 64, 64 }, INDIGO_OK_STATE));
+	SIM_CHECK(sim_expose_for(0.1));
+	SIM_CHECK(atomic_load(&sim_width) == 32 && atomic_load(&sim_height) == 32);
+	SIM_CHECK(sim_image[16 * 32 + 16] >= 1000 && sim_image[16 * 32 + 16] < 1000 + 128);
+	SIM_CHECK(sim_image[17 * 32 + 17] >= 250 && sim_image[17 * 32 + 17] < 250 + 128);
+	SIM_CHECK(sim_image[18 * 32 + 18] < 128);
+cleanup:
+	if (device != NULL) {
+		sim_test_place_warmpixels(device, 0, positions, 200);
+	}
 	atomic_store(&sim_capture, false);
 	free(sim_image);
 	sim_image = NULL;
@@ -1766,6 +1824,7 @@ int main(int argc, char **argv) {
 		{ "simulator_local_mode_subdir_saves_below_dir", simulator_local_mode_subdir_saves_below_dir },
 		{ "simulator_raw_geometry_and_bins", simulator_raw_geometry_and_bins },
 		{ "simulator_hot_pixels_respect_subframe_edges", simulator_hot_pixels_respect_subframe_edges },
+		{ "simulator_warm_pixels_follow_exposure_subframe_and_bin", simulator_warm_pixels_follow_exposure_subframe_and_bin },
 		{ "simulator_imager_binning_averages_the_bin_block", simulator_imager_binning_averages_the_bin_block },
 		{ "simulator_guider_binning_scales_the_star_profile", simulator_guider_binning_scales_the_star_profile },
 		{ "simulator_stream_abort_and_reconnect", simulator_stream_abort_and_reconnect },

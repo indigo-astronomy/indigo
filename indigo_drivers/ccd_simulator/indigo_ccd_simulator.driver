@@ -20,7 +20,7 @@ driver simulator {
 	label = "Camera Simulator";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 47;
+	version = 48;
 	multi_device_support = true;
 	include {
 		#include <limits.h>
@@ -53,6 +53,7 @@ driver simulator {
 		int side_of_pier, star_count, star_a[GUIDER_MAX_STARS];
 		double star_x[GUIDER_MAX_STARS], star_y[GUIDER_MAX_STARS];
 		int hotpixel_x[GUIDER_MAX_HOTPIXELS + 1], hotpixel_y[GUIDER_MAX_HOTPIXELS + 1], eclipse;
+		int warmpixel_x[GUIDER_MAX_HOTPIXELS], warmpixel_y[GUIDER_MAX_HOTPIXELS];
 		double exposure_deadline[5], streaming_deadline[5];
 		bool exposure_active[5], streaming_active[5];
 		double target_temperature, current_temperature;
@@ -632,6 +633,23 @@ driver simulator {
 					}
 				}
 		
+				// warm pixels gain IMAGE_WARMPIXEL_RATE ADU per second of exposure in every frame type; every fourth is a 2 x 2
+				// and every fourth a 3 x 3 cluster, a binned pixel gets the mean of the unbinned pixels of its block
+				double warm_level = IMAGE_WARMPIXEL_RATE_ITEM->number.target * (CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE ? CCD_STREAMING_EXPOSURE_ITEM->number.target : CCD_EXPOSURE_ITEM->number.target) / (horizontal_bin * vertical_bin);
+				for (int i = 0; i < IMAGE_WARMPIXELS_ITEM->number.target && i < GUIDER_MAX_HOTPIXELS; i++) {
+					int cluster = i % 4 == 2 ? 2 : i % 4 == 3 ? 3 : 1;
+					for (int cy = 0; cy < cluster; cy++) {
+						for (int cx = 0; cx < cluster; cx++) {
+							int x = (PRIVATE_DATA->warmpixel_x[i] + cx) / horizontal_bin - frame_left;
+							int y = (PRIVATE_DATA->warmpixel_y[i] + cy) / vertical_bin - frame_top;
+							if (x < 0 || x >= frame_width || y < 0 || y >= frame_height) {
+								continue;
+							}
+							double value = raw[y * frame_width + x] + warm_level;
+							raw[y * frame_width + x] = value > 65535 ? 65535 : (uint16_t)value;
+						}
+					}
+				}
 				for (int i = 0; i <= IMAGE_HOTPIXELS_ITEM->number.target; i++) {
 					int x = PRIVATE_DATA->hotpixel_x[i] / horizontal_bin - frame_left;
 					int y = PRIVATE_DATA->hotpixel_y[i] / vertical_bin - frame_top;
@@ -832,6 +850,14 @@ driver simulator {
 				for (int i = 0; i <= GUIDER_MAX_HOTPIXELS; i++) {
 					PRIVATE_DATA->hotpixel_x[i] = rand() % (width - 200) + 100;
 					PRIVATE_DATA->hotpixel_y[i] = rand() % (height - 200) + 100;
+				}
+				// a generator of its own keeps the rand() sequence, and so the images with no warm pixels, as before
+				unsigned warm_seed = 12345;
+				for (int i = 0; i < GUIDER_MAX_HOTPIXELS; i++) {
+					warm_seed = warm_seed * 1103515245 + 12345;
+					PRIVATE_DATA->warmpixel_x[i] = (int)((warm_seed >> 8) % (unsigned)(width - 200)) + 100;
+					warm_seed = warm_seed * 1103515245 + 12345;
+					PRIVATE_DATA->warmpixel_y[i] = (int)((warm_seed >> 8) % (unsigned)(height - 200)) + 100;
 				}
 				if (kind == 0) {
 					CCD_COOLER_PROPERTY->hidden = CCD_TEMPERATURE_PROPERTY->hidden = CCD_COOLER_POWER_PROPERTY->hidden = false;
@@ -1056,6 +1082,8 @@ driver simulator {
 			item ALT_POLAR_ERROR { name = "ALT_POLAR_ERROR"; label = "Altitude polar error"; min = -30; max = 30; step = 0; value = 0; }
 			item AZ_POLAR_ERROR { name = "AZ_POLAR_ERROR"; label = "Azimuth polar error"; min = -30; max = 30; step = 0; value = 0; }
 			item IMAGE_AGE { name = "IMAGE_AGE"; label = "Max image age (s)"; min = 0; max = 3600; step = 0; value = 0.0166667; }
+			item IMAGE_WARMPIXELS { name = "IMAGE_WARMPIXELS"; label = "Warm pixel count"; min = 0; max = 1500; step = 0; value = 0; }
+			item IMAGE_WARMPIXEL_RATE { name = "IMAGE_WARMPIXEL_RATE"; label = "Warm pixel dark current (ADU/s)"; min = 0; max = 10000; step = 0; value = 200; }
 			on_change {
 			if (EPOCH_ITEM->number.target != 0 && EPOCH_ITEM->number.target != 2000) {
 				EPOCH_ITEM->number.value = EPOCH_ITEM->number.target = 2000;

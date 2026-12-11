@@ -31,6 +31,7 @@ BENCHMARKS = \
 	$(BENCHMARK_BUILD)/bench_planner_plan \
 	$(BENCHMARK_BUILD)/bench_guider_asi_timing \
 	$(BENCHMARK_BUILD)/bench_ccd_simulator_guider_timing \
+	$(BENCHMARK_BUILD)/bench_agent_guider_streaming_timing \
 	$(BENCHMARK_BUILD)/bench_mount_simulator_timing \
 	$(BENCHMARK_BUILD)/bench_mount_nexstar_guider_timing
 UNIT_TESTS = \
@@ -2596,6 +2597,9 @@ $(INTEGRATION_BUILD)/agent_guider_driver.o: ../indigo_drivers/agent_guider/indig
 
 $(INTEGRATION_BUILD)/test_agent_guider: integration/test_agent_guider.c test_runner.h $(INTEGRATION_BUILD)/agent_guider_framework.o $(INTEGRATION_BUILD)/agent_guider_filter.o $(INTEGRATION_BUILD)/agent_guider_driver.o ../build/drivers/indigo_ccd_simulator.a $(BUILD_LIB)/libindigo.a $(BUILD_LIB)/libindigocat.a | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(GUIDER_TEST_FLAGS) $< $(INTEGRATION_BUILD)/agent_guider_framework.o $(INTEGRATION_BUILD)/agent_guider_filter.o $(INTEGRATION_BUILD)/agent_guider_driver.o ../build/drivers/indigo_ccd_simulator.a -o $@ $(LDFLAGS) $(GUIDER_TEST_FLAGS) $(BUILD_LIB)/libindigo.a $(BUILD_LIB)/libindigocat.a $(BUILD_LIB)/libjpeg.a $(BUILD_LIB)/libtiff.a $(BUILD_LIB)/libraw.a -lusb-1.0 $(if $(filter Darwin,$(OS_DETECTED)),-lhidapi,-lhidapi-libusb -ludev -ldns_sd -lavahi-client -lavahi-common) -lz -lstdc++ -lm -lpthread -Wl,-rpath,$(BUILD_LIB)
+
+$(BENCHMARK_BUILD)/bench_agent_guider_streaming_timing: integration/test_agent_guider.c test_runner.h $(INTEGRATION_BUILD)/agent_guider_framework.o $(INTEGRATION_BUILD)/agent_guider_filter.o $(INTEGRATION_BUILD)/agent_guider_driver.o ../build/drivers/indigo_ccd_simulator.a $(BUILD_LIB)/libindigo.a $(BUILD_LIB)/libindigocat.a | $(BENCHMARK_BUILD) $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) $(GUIDER_TEST_FLAGS) -DAGENT_GUIDER_STREAMING_BENCHMARK $< $(INTEGRATION_BUILD)/agent_guider_framework.o $(INTEGRATION_BUILD)/agent_guider_filter.o $(INTEGRATION_BUILD)/agent_guider_driver.o ../build/drivers/indigo_ccd_simulator.a -o $@ $(LDFLAGS) $(GUIDER_TEST_FLAGS) $(BUILD_LIB)/libindigo.a $(BUILD_LIB)/libindigocat.a $(BUILD_LIB)/libjpeg.a $(BUILD_LIB)/libtiff.a $(BUILD_LIB)/libraw.a -lusb-1.0 $(if $(filter Darwin,$(OS_DETECTED)),-lhidapi,-lhidapi-libusb -ludev -ldns_sd -lavahi-client -lavahi-common) -lz -lstdc++ -lm -lpthread -Wl,-rpath,$(BUILD_LIB)
 
 .PHONY: test-agent-guider
 test-agent-guider: check-lib $(INTEGRATION_BUILD)/test_agent_guider

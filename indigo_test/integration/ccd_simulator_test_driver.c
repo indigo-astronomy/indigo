@@ -71,3 +71,13 @@ bool sim_test_hotpixel_guard_intact(indigo_device *device) {
 	}
 	return true;
 }
+
+// Warm pixels at known sensor positions: count of them, each the top-left pixel of its cluster (see create_frame()), rate in ADU/s
+void sim_test_place_warmpixels(indigo_device *device, int count, const int (*positions)[2], double rate) {
+	for (int i = 0; i < count; i++) {
+		PRIVATE_DATA->warmpixel_x[i] = positions[i][0];
+		PRIVATE_DATA->warmpixel_y[i] = positions[i][1];
+	}
+	IMAGE_WARMPIXELS_ITEM->number.target = IMAGE_WARMPIXELS_ITEM->number.value = count;
+	IMAGE_WARMPIXEL_RATE_ITEM->number.target = IMAGE_WARMPIXEL_RATE_ITEM->number.value = rate;
+}

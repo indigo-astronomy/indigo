@@ -40,6 +40,7 @@
 #define CAMERA "CCD Guider Simulator"
 #define GUIDER "CCD Guider Simulator (guider)"
 #define AO "CCD Guider Simulator (AO)"
+#define IMAGER "CCD Imager Simulator"
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define REQUIRE(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); indigo_test_failures++; return false; } } while (0)
 
@@ -55,7 +56,7 @@ static char config_folder[] = "/tmp/indigo_guider_test_XXXXXX";
 static bool bus_started, client_attached, simulator_started, agent_started;
 static atomic_int camera_requests;
 static atomic_int camera_abort_requests;
-static _Atomic(indigo_device *) camera_device, guider_device, agent_device;
+static _Atomic(indigo_device *) camera_device, guider_device, agent_device, imager_device;
 static indigo_result (*camera_change)(indigo_device *, indigo_client *, indigo_property *);
 static atomic_int exposure_failures;
 static _Atomic(indigo_device *) ao_device;
@@ -63,7 +64,9 @@ static indigo_result (*ao_change)(indigo_device *, indigo_client *, indigo_prope
 
 // Ordered log of what reached the AO, the camera and the guider, for the AO cases.
 // EVENT_AO_ABS_RA / EVENT_AO_ABS_DEC carry the target of an absolute request (+ = west/north), see make_ao_absolute()
-typedef enum { EVENT_AO_RA, EVENT_AO_DEC, EVENT_AO_RESET, EVENT_EXPOSURE, EVENT_GUIDER_RA, EVENT_GUIDER_DEC, EVENT_AO_ABS_RA, EVENT_AO_ABS_DEC } event_type;
+// EVENT_STREAM is a CCD_STREAMING request with its exposure, EVENT_IMAGE a CCD_IMAGE with a BLOB of the camera as the client got it
+// once a stream was requested, EVENT_UPDATE_LIMIT a CCD_STREAMING_SETTINGS UPDATE_LIMIT request that reached the camera
+typedef enum { EVENT_AO_RA, EVENT_AO_DEC, EVENT_AO_RESET, EVENT_EXPOSURE, EVENT_GUIDER_RA, EVENT_GUIDER_DEC, EVENT_AO_ABS_RA, EVENT_AO_ABS_DEC, EVENT_STREAM, EVENT_IMAGE, EVENT_UPDATE_LIMIT } event_type;
 typedef struct {
 	event_type type;
 	double value, time;
@@ -166,6 +169,9 @@ static indigo_result observe(indigo_device *device, indigo_property *property, b
 	if (!strcmp(property->device, CAMERA)) {
 		camera_device = device;
 	}
+	if (!strcmp(property->device, IMAGER)) {
+		imager_device = device;
+	}
 	if (!strcmp(property->device, AO)) {
 		ao_device = device;
 	}
@@ -237,7 +243,15 @@ static indigo_result defined(indigo_client *client, indigo_device *device, indig
 	return observe(device, property, false);
 }
 
+static void sample_client_image(indigo_property *property);
+static void record_update_message(indigo_property *property, const char *message);
+
+static void record_stream_image(indigo_property *property);
+
 static indigo_result updated(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	sample_client_image(property);
+	record_stream_image(property);
+	record_update_message(property, message);
 	return observe(device, property, true);
 }
 
@@ -307,10 +321,37 @@ static indigo_result message(indigo_client *client, indigo_device *device, indig
 	return INDIGO_OK;
 }
 
+static char update_messages[16384]; // the messages of the agent's property updates, for the dark frame cases
+
+static void record_update_message(indigo_property *property, const char *message) {
+	if (message && *message && !strcmp(property->device, AGENT)) {
+		pthread_mutex_lock(&messages_mutex);
+		size_t length = strlen(update_messages);
+		snprintf(update_messages + length, sizeof(update_messages) - length, "%s\n", message);
+		pthread_mutex_unlock(&messages_mutex);
+	}
+}
+
 static void clear_messages(void) {
 	pthread_mutex_lock(&messages_mutex);
-	messages[0] = agent_messages[0] = 0;
+	messages[0] = agent_messages[0] = update_messages[0] = 0;
 	pthread_mutex_unlock(&messages_mutex);
+}
+
+// Whether a message the agent sent or attached to a property update contains text
+static bool saw_agent_text(const char *text) {
+	pthread_mutex_lock(&messages_mutex);
+	bool found = strstr(messages, text) != NULL || strstr(update_messages, text) != NULL;
+	pthread_mutex_unlock(&messages_mutex);
+	return found;
+}
+
+// The same, waiting up to 2 s: the message of an update may come after the update itself
+static bool got_agent_text(const char *text) {
+	for (int i = 0; i < 200 && !saw_agent_text(text); i++) {
+		indigo_usleep(10000);
+	}
+	return saw_agent_text(text);
 }
 
 // Whether a message the agent sent so far contains text
@@ -426,6 +467,37 @@ static _Atomic double minimum_moving_pulse = 0; // ms; shorter pulses do not mov
 static _Atomic double extended_amplitude = 30000;
 static double pulse_ra, pulse_dec, maximum_pulse;
 static unsigned ra_commands, dec_commands, east_commands;
+// Warm pixels of the dark frame cases: 3 x 3 clusters fixed on the sensor (top-left corners in unbinned sensor pixels), each
+// pixel gaining warm_rate ADU per second of exposure in every frame type. The first lies inside the selection radius of the
+// star at [110, 100], the second away from all stars. 0 = no warm pixels, as in all other cases.
+static _Atomic double warm_rate;
+static const int warm_clusters[][2] = { { 104, 99 }, { 200, 250 } };
+#define WARM_PIXELS (9 * (int)ARRAY_SIZE(warm_clusters))
+static atomic_int dark_requests; // CCD_EXPOSURE requests that reached the camera with CCD_FRAME_TYPE DARK selected
+static _Atomic double client_warm_sample = NAN; // the camera's CCD_IMAGE pixel at the centre of the second cluster, as the client got it
+
+static void sample_client_image(indigo_property *property) {
+	if (!strcmp(property->device, CAMERA) && !strcmp(property->name, "CCD_IMAGE") && property->state == INDIGO_OK_STATE && property->items[0].blob.value != NULL && property->items[0].blob.size > sizeof(indigo_raw_header)) {
+		indigo_raw_header *header = property->items[0].blob.value;
+		int x = warm_clusters[1][0] + 1, y = warm_clusters[1][1] + 1;
+		if (header->signature == INDIGO_RAW_MONO16 && x < header->width && y < header->height && sizeof(indigo_raw_header) + ((size_t)y * header->width + x + 1) * 2 <= property->items[0].blob.size) {
+			client_warm_sample = ((uint16_t *)(header + 1))[y * header->width + x];
+		}
+	}
+}
+
+// warm_rate share of the binned pixel whose top-left sensor pixel is [sx, sy]
+static double warm_fraction(int sx, int sy, int bin) {
+	int count = 0;
+	for (int i = 0; i < ARRAY_SIZE(warm_clusters); i++) {
+		for (int y = sy; y < sy + bin; y++) {
+			for (int x = sx; x < sx + bin; x++) {
+				count += x >= warm_clusters[i][0] && x < warm_clusters[i][0] + 3 && y >= warm_clusters[i][1] && y < warm_clusters[i][1] + 3;
+			}
+		}
+	}
+	return count / (double)(bin * bin);
+}
 
 static void synthetic_frame(indigo_device *device) {
 	int bin = CCD_BIN_HORIZONTAL_ITEM->number.value;
@@ -440,11 +512,16 @@ static void synthetic_frame(indigo_device *device) {
 		dy += ao_geometry[0][1] * ao_geometry_position[0] + ao_geometry[1][1] * ao_geometry_position[1];
 	}
 	pthread_mutex_unlock(&motion_mutex);
-	bool blank = atomic_load(&blank_image);
+	// a dark frame has no stars
+	bool blank = atomic_load(&blank_image) || CCD_FRAME_TYPE_DARK_ITEM->sw.value;
+	double warm_level = warm_rate * CCD_EXPOSURE_ITEM->number.target;
 	const double stars[][3] = { { 110, 100, 30000 }, { 210, 170, 23000 }, { 290, 90, 19000 }, { 80, 220, 14000 } };
 	for (int y = 0; y < height; y++) {
 		for (int x = 0; x < width; x++) {
 			double v = 500 + (x * 17 + y * 13) % 3;
+			if (warm_level > 0) {
+				v += warm_level * warm_fraction(x * bin + left, y * bin + top, bin);
+			}
 			if (extended_image && !blank) {
 				double xx = x * bin + left - 200 - dx, yy = y * bin + top - 150 - dy;
 				v += extended_amplitude * exp(-(xx * xx + yy * yy) / 1800);
@@ -573,7 +650,50 @@ static void synthetic_abort_handler(indigo_device *device) {
 	}
 }
 
+// Streaming cases: CCD_STREAMING requests that reached the camera; with stream_stall the spy keeps the stream BUSY
+// without starting the simulator's stream, a camera that stops delivering frames
+static atomic_int stream_requests;
+static atomic_bool stream_stall;
+
+// Camera images are recorded only after a stream was requested, so the event patterns of the single exposure cases stay as they are
+static void record_stream_image(indigo_property *property) {
+	if (stream_requests > 0 && !strcmp(property->device, CAMERA) && !strcmp(property->name, "CCD_IMAGE") && property->state == INDIGO_OK_STATE && property->items[0].blob.value != NULL) {
+		record_event(EVENT_IMAGE, 0);
+	}
+}
+
 static indigo_result camera_spy(indigo_device *device, indigo_client *sender, indigo_property *property) {
+	if (!strcmp(property->name, "CCD_STREAMING_SETTINGS")) {
+		for (int i = 0; i < property->count; i++) {
+			if (!strcmp(property->items[i].name, CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME)) {
+				record_event(EVENT_UPDATE_LIMIT, property->items[i].number.value);
+			}
+		}
+	}
+	if (!strcmp(property->name, "CCD_STREAMING")) {
+		double exposure = NAN;
+		for (int i = 0; i < property->count; i++) {
+			if (!strcmp(property->items[i].name, CCD_STREAMING_EXPOSURE_ITEM_NAME)) {
+				exposure = property->items[i].number.value;
+			}
+		}
+		record_event(EVENT_STREAM, exposure);
+		atomic_fetch_add(&stream_requests, 1);
+		if (stream_stall) {
+			indigo_property_copy_values(CCD_STREAMING_PROPERTY, property, false);
+			CCD_STREAMING_PROPERTY->state = INDIGO_BUSY_STATE;
+			indigo_update_property(device, CCD_STREAMING_PROPERTY, NULL);
+			return INDIGO_OK;
+		}
+	}
+	if (stream_stall && !strcmp(property->name, "CCD_ABORT_EXPOSURE") && CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE) {
+		atomic_fetch_add(&camera_abort_requests, 1);
+		CCD_STREAMING_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, CCD_STREAMING_PROPERTY, NULL);
+		CCD_ABORT_EXPOSURE_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, CCD_ABORT_EXPOSURE_PROPERTY, NULL);
+		return INDIGO_OK;
+	}
 	if (!strcmp(property->name, "CCD_ABORT_EXPOSURE")) {
 		atomic_fetch_add(&camera_abort_requests, 1);
 		if (synthetic) {
@@ -583,6 +703,9 @@ static indigo_result camera_spy(indigo_device *device, indigo_client *sender, in
 	if (!strcmp(property->name, "CCD_EXPOSURE")) {
 		record_event(EVENT_EXPOSURE, 0);
 		atomic_fetch_add(&camera_requests, 1);
+		if (CCD_FRAME_TYPE_DARK_ITEM->sw.value) {
+			atomic_fetch_add(&dark_requests, 1);
+		}
 		if (atomic_load(&exposure_failures) > 0) {
 			atomic_fetch_sub(&exposure_failures, 1);
 			indigo_property_copy_values(CCD_EXPOSURE_PROPERTY, property, false);
@@ -5866,6 +5989,1116 @@ static void config_load_after_instances(void) {
 	ASSERT_TRUE(strstr(saved, "<oneNumber name='RADIUS'>17</oneNumber>") != NULL);
 }
 
+// -------------------------------------------------------------------------------- Dark frame and defect map
+
+#define DARK_FILE_100MS "Guider_Agent__CCD_Guider_Simulator__100ms_1x1_BIN_1x1.dark"
+#define DARK_FILE_200MS "Guider_Agent__CCD_Guider_Simulator__200ms_1x1_BIN_1x1.dark"
+
+static void dark_path(const char *name, char *path, size_t size) {
+	snprintf(path, size, "%s/.indigo/darks/%s", config_folder, name);
+}
+
+static int unlink_dark(const char *name) {
+	char path[PATH_MAX];
+	dark_path(name, path, sizeof(path));
+	return unlink(path);
+}
+
+static bool dark_file_exists(const char *name) {
+	char path[PATH_MAX];
+	dark_path(name, path, sizeof(path));
+	struct stat buffer;
+	return stat(path, &buffer) == 0 && S_ISREG(buffer.st_mode);
+}
+
+static int dark_files(void) {
+	char path[PATH_MAX];
+	dark_path("", path, sizeof(path));
+	DIR *dir = opendir(path);
+	int count = 0;
+	if (dir) {
+		struct dirent *entry;
+		while ((entry = readdir(dir))) {
+			count += strstr(entry->d_name, ".dark") != NULL;
+		}
+		closedir(dir);
+	}
+	return count;
+}
+
+// The synthetic camera with warm pixels, a captured master when frames > 0
+static bool dark_scene(int frames) {
+	REQUIRE(configured_guiding());
+	warm_rate = 150000;
+	if (frames > 0) {
+		REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", frames));
+		int before = dark_requests;
+		REQUIRE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		REQUIRE(dark_requests - before == frames);
+		REQUIRE(got_agent_text("Dark frame captured"));
+	}
+	return true;
+}
+
+// Deletes a property of a camera, as a camera that does not have it
+static bool hide_property_of(const char *camera, const char *name) {
+	indigo_device *device = strcmp(camera, CAMERA) ? imager_device : camera_device;
+	REQUIRE(device != NULL);
+	indigo_property *property = NULL;
+	if (!strcmp(name, "CCD_FRAME_TYPE")) {
+		property = CCD_FRAME_TYPE_PROPERTY;
+	} else if (!strcmp(name, "CCD_MODE")) {
+		property = CCD_MODE_PROPERTY;
+	}
+	REQUIRE(property != NULL);
+	indigo_delete_property(device, property, NULL);
+	double deadline = indigo_monotonic_time() + 5;
+	while (indigo_monotonic_time() < deadline && revision(AGENT, name) != 0) {
+		indigo_usleep(1000);
+	}
+	REQUIRE(revision(AGENT, name) == 0);
+	return true;
+}
+
+static bool hide_camera_property(const char *name) {
+	return hide_property_of(CAMERA, name);
+}
+
+static bool restart_agent(void) {
+	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL) == INDIGO_OK);
+	agent_started = false;
+	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	agent_started = true;
+	REQUIRE(wait_state(AGENT, "AGENT_START_PROCESS", 0, INDIGO_OK_STATE));
+	REQUIRE(connect_guider());
+	return true;
+}
+
+// A start that the dark check refuses: ALERT with the reason, and no exposure reaches the camera
+static bool dark_start_refused(const char *process, const char *reason) {
+	clear_messages();
+	int before = camera_requests;
+	REQUIRE(sw(AGENT, "AGENT_START_PROCESS", process, true, INDIGO_ALERT_STATE));
+	REQUIRE(value(AGENT, "AGENT_START_PROCESS", process) == 0);
+	REQUIRE(got_agent_text(reason));
+	indigo_usleep(300000);
+	REQUIRE(camera_requests == before);
+	return true;
+}
+
+// Measured drift of a star moved by 2 sensor px, the motion frozen, on the selection digest with the star at [x, y] of the
+// frame unless detection is given
+static bool moved_star_drift_at(const char *detection, double x, double y, double *drift) {
+	if (detection) {
+		REQUIRE(sw(AGENT, "AGENT_GUIDER_DETECTION_MODE", detection, true, INDIGO_OK_STATE));
+	} else {
+		REQUIRE(num(AGENT, "AGENT_GUIDER_SELECTION", "X", x));
+		REQUIRE(num(AGENT, "AGENT_GUIDER_SELECTION", "Y", y));
+	}
+	freeze_motion = true;
+	move_image(0, 0);
+	REQUIRE(run("GUIDING", INDIGO_BUSY_STATE));
+	REQUIRE(frames(3));
+	move_image(2, 0);
+	double frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	REQUIRE(frames(frame + 4));
+	*drift = value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X");
+	REQUIRE(abort_running());
+	return true;
+}
+
+static bool moved_star_drift(const char *detection, double *drift) {
+	return moved_star_drift_at(detection, 110, 100, drift);
+}
+
+// Whether find stars reports a star within 3 px of [x, y] (frame pixels)
+static bool star_near(double x, double y, bool *found) {
+	REQUIRE(sw(AGENT, "AGENT_GUIDER_STARS", "REFRESH", true, INDIGO_OK_STATE));
+	indigo_property *stars = snapshot(AGENT, "AGENT_GUIDER_STARS");
+	REQUIRE(stars != NULL);
+	*found = false;
+	for (int i = 1; i < stars->count; i++) {
+		if (getenv("INDIGO_TEST_TRACE")) {
+			fprintf(stderr, "star %s\n", stars->items[i].label);
+		}
+		int sx, sy;
+		if (sscanf(stars->items[i].label, "[%d, %d]", &sx, &sy) == 2 && fabs(sx - x) <= 3 && fabs(sy - y) <= 3) {
+			*found = true;
+		}
+	}
+	indigo_release_property(stars);
+	return true;
+}
+
+static void capture_dark(void) {
+	ASSERT_TRUE(dark_scene(0));
+	// a subframe the agent did not choose: the capture uses the full frame and puts this one back, the selection stays
+	const char *names[] = { "LEFT", "TOP", "WIDTH", "HEIGHT" };
+	const double subframe[] = { 40, 20, 200, 160 };
+	unsigned before = revision(AGENT, "CCD_FRAME");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_FRAME", 4, names, subframe));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_FRAME", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	// an include region 10 px from the subframe edge: inside the 5 % margin of the 400 x 300 chip (15 px), outside the one of
+	// the 200 x 160 subframe (8 px), so it stays only while the agent sizes the margin from the subframe
+	const char *include[] = { "INCLUDE_LEFT", "INCLUDE_TOP", "INCLUDE_WIDTH", "INCLUDE_HEIGHT" };
+	const double region[] = { 10, 10, 100, 100 };
+	before = revision(AGENT, "AGENT_GUIDER_SELECTION");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "AGENT_GUIDER_SELECTION", 4, include, region));
+	ASSERT_TRUE(wait_state(AGENT, "AGENT_GUIDER_SELECTION", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(region[i], value(AGENT, "AGENT_GUIDER_SELECTION", include[i]));
+	}
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SELECTION", "X", 70));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SELECTION", "Y", 80));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 3));
+	clear_messages();
+	int requests = camera_requests;
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(3, camera_requests - requests);
+	ASSERT_EQ_INT(3, dark_requests);
+	ASSERT_FALSE(saw_agent_text("Cover the guide camera"));
+	ASSERT_TRUE(got_agent_text("Dark frame captured: 3 frames of 0.1 s, binning 1x1, temperature unknown"));
+	ASSERT_EQ_INT(3, value(AGENT, "AGENT_GUIDER_STATS", "FRAME"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CAPTURE_DARK"));
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_FRAME_TYPE", "LIGHT"));
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(subframe[i], value(AGENT, "CCD_FRAME", names[i]));
+	}
+	ASSERT_EQ_INT(70, value(AGENT, "AGENT_GUIDER_SELECTION", "X"));
+	ASSERT_EQ_INT(80, value(AGENT, "AGENT_GUIDER_SELECTION", "Y"));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	// the master is the full frame: the subframe lies inside it, a start with the dark is accepted
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	// the frame after the capture is sized from the subframe again: the include region is not moved
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(region[i], value(AGENT, "AGENT_GUIDER_SELECTION", include[i]));
+	}
+}
+
+static void capture_dark_cover_request(void) {
+	ASSERT_TRUE(dark_scene(0));
+	ASSERT_TRUE(hide_camera_property("CCD_FRAME_TYPE"));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 2));
+	for (int round = 0; round < 2; round++) {
+		clear_messages();
+		int requests = camera_requests;
+		ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		ASSERT_TRUE(got_agent_text("Cover the guide camera and start CAPTURE_DARK again"));
+		indigo_usleep(300000);
+		ASSERT_EQ_INT(requests, camera_requests);
+		ASSERT_FALSE(dark_file_exists(DARK_FILE_100MS));
+		clear_messages();
+		ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		ASSERT_EQ_INT(2, camera_requests - requests);
+		ASSERT_FALSE(saw_agent_text("Cover the guide camera"));
+		ASSERT_TRUE(got_agent_text("uncover the guide camera"));
+		ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+		ASSERT_EQ_INT(0, unlink_dark(DARK_FILE_100MS));
+	}
+}
+
+static void capture_dark_cover_request_reset(void) {
+	ASSERT_TRUE(dark_scene(0));
+	ASSERT_TRUE(hide_camera_property("CCD_FRAME_TYPE"));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 1));
+	const char *others[] = { "PREVIEW_1", "CLEAR_SELECTION", "CLEAR_DARK", "camera" };
+	for (int i = 0; i < ARRAY_SIZE(others); i++) {
+		ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		if (!strcmp(others[i], "camera")) {
+			// a request for one camera does not let another one capture
+			ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", IMAGER, true, INDIGO_OK_STATE));
+			ASSERT_TRUE(hide_property_of(IMAGER, "CCD_FRAME_TYPE"));
+		} else {
+			ASSERT_TRUE(run(others[i], INDIGO_OK_STATE));
+		}
+		clear_messages();
+		int requests = camera_requests;
+		ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		ASSERT_TRUE(got_agent_text("Cover the guide camera and start CAPTURE_DARK again"));
+		ASSERT_EQ_INT(requests, camera_requests);
+	}
+}
+
+static void capture_dark_abort(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	double width = value(AGENT, "CCD_FRAME", "WIDTH");
+	const char *names[] = { "LEFT", "TOP", "WIDTH", "HEIGHT" };
+	const double subframe[] = { 40, 20, 200, 160 };
+	unsigned before = revision(AGENT, "CCD_FRAME");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_FRAME", 4, names, subframe));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_FRAME", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 50));
+	int requests = dark_requests;
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(2));
+	ASSERT_TRUE(value(AGENT, "CCD_FRAME", "WIDTH") == width);
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(dark_requests - requests < 50);
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_FRAME_TYPE", "LIGHT"));
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(subframe[i], value(AGENT, "CCD_FRAME", names[i]));
+	}
+	// the previous master stays in use
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+}
+
+static void dark_start_fails_without_master(void) {
+	ASSERT_TRUE(dark_scene(0));
+	const char *features[] = { "SUBTRACT_DARK", "USE_DARK_DEFECT_MAP" };
+	const char *reasons[] = { "Dark frame not usable: no dark frame captured with " CAMERA, "Dark defect map not usable: no dark frame captured with " CAMERA };
+	const char *processes[] = { "PREVIEW_1", "PREVIEW", "CALIBRATION", "CALIBRATION_AND_GUIDING", "GUIDING" };
+	for (int f = 0; f < ARRAY_SIZE(features); f++) {
+		ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", features[f], true, INDIGO_OK_STATE));
+		for (int i = 0; i < ARRAY_SIZE(processes); i++) {
+			ASSERT_TRUE(dark_start_refused(processes[i], reasons[f]));
+		}
+		clear_messages();
+		int before = camera_requests;
+		ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_STARS", "REFRESH", true, INDIGO_ALERT_STATE));
+		ASSERT_TRUE(got_agent_text(reasons[f]));
+		ASSERT_EQ_INT(before, camera_requests);
+	}
+}
+
+static void dark_start_fails_on_mismatch(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.2));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: captured for exposure 0.1 s, current 0.2 s"));
+	ASSERT_TRUE(dark_start_refused("PREVIEW", "Dark frame not usable: captured for exposure 0.1 s, current 0.2 s"));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.1));
+	const char *bins[] = { "HORIZONTAL", "VERTICAL" };
+	const double binned[] = { 2, 2 }, unbinned[] = { 1, 1 };
+	unsigned before = revision(AGENT, "CCD_BIN");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_BIN", 2, bins, binned));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_BIN", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: captured at binning 1x1, current 2x2"));
+	before = revision(AGENT, "CCD_BIN");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_BIN", 2, bins, unbinned));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_BIN", before, INDIGO_OK_STATE));
+	// back to the settings of the master: accepted and applied, the warm cluster is gone
+	bool found = true;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", IMAGER, true, INDIGO_OK_STATE));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: captured with " CAMERA ", current camera " IMAGER));
+	ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", CAMERA, true, INDIGO_OK_STATE));
+	ASSERT_TRUE(hide_camera_property("CCD_MODE"));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: captured in mode BIN_1x1, current none"));
+}
+
+static void dark_persistence(void) {
+	ASSERT_TRUE(dark_scene(2));
+	char folder[PATH_MAX];
+	dark_path("", folder, sizeof(folder));
+	ASSERT_TRUE(!strncmp(folder, config_folder, strlen(config_folder)));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	// the agent loads the master in the background once the camera is selected: with the file moved away before the start, the
+	// start still finds it in memory, so the start does not read the file
+	indigo_usleep(1500000);
+	char path[PATH_MAX], moved[PATH_MAX + 8];
+	dark_path(DARK_FILE_100MS, path, sizeof(path));
+	snprintf(moved, sizeof(moved), "%s.moved", path);
+	ASSERT_EQ_INT(0, rename(path, moved));
+	int requests = dark_requests;
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, rename(moved, path));
+	ASSERT_EQ_INT(requests, dark_requests);
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.2));
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_200MS));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	// a truncated master is ignored with a warning
+	ASSERT_EQ_INT(0, truncate(path, 1000));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: no dark frame captured"));
+	ASSERT_TRUE(got_agent_text("ignored, it is incomplete or belongs to other settings"));
+}
+
+static void dark_subtract_warm_pixels(void) {
+	ASSERT_TRUE(dark_scene(3));
+	double without, with;
+	ASSERT_TRUE(moved_star_drift(NULL, &without));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(moved_star_drift(NULL, &with));
+	printf("    selection drift of a 2 px move: %.3f px without the dark, %.3f px with it\n", without, with);
+	ASSERT_TRUE(fabs(without - 2) > 0.2);
+	ASSERT_NEAR(2, with, 0.1);
+}
+
+static void dark_donuts_warm_pixels(void) {
+	ASSERT_TRUE(dark_scene(3));
+	double without, with;
+	ASSERT_TRUE(moved_star_drift("DONUTS", &without));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(moved_star_drift("DONUTS", &with));
+	printf("    DONUTS drift of a 2 px move: %.3f px without the dark, %.3f px with it\n", without, with);
+	ASSERT_TRUE(fabs(with - 2) < fabs(without - 2));
+	ASSERT_NEAR(2, with, 0.15);
+}
+
+static void dark_defect_map_warm_pixels(void) {
+	ASSERT_TRUE(dark_scene(3));
+	char text[64];
+	snprintf(text, sizeof(text), ", %d defect pixels", WARM_PIXELS);
+	ASSERT_TRUE(got_agent_text(text));
+	double without, with;
+	ASSERT_TRUE(moved_star_drift(NULL, &without));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(moved_star_drift(NULL, &with));
+	printf("    selection drift of a 2 px move: %.3f px without the defect map, %.3f px with it\n", without, with);
+	ASSERT_TRUE(fabs(without - 2) > 0.2);
+	ASSERT_NEAR(2, with, 0.15);
+	bool found = true;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+}
+
+static void dark_features_exclusive(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP", true, INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP"));
+	// changed while guiding: accepted, the guiding goes on
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", false, INDIGO_OK_STATE));
+	double frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	ASSERT_TRUE(frames(frame + 2));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP"));
+}
+
+// The bin 2 master cropped to a subframe: with a misaligned crop the first cluster, 2.5 binned px left of the star, would
+// stay or leave a hole and bias the drift of the star
+static void dark_cropped_to_subframe(void) {
+	ASSERT_TRUE(dark_scene(0));
+	warm_rate = 300000;
+	const char *bins[] = { "HORIZONTAL", "VERTICAL" };
+	const double binned[] = { 2, 2 };
+	unsigned before = revision(AGENT, "CCD_BIN");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_BIN", 2, bins, binned));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_BIN", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 2));
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_TRUE(got_agent_text("binning 2x2"));
+	const char *names[] = { "LEFT", "TOP", "WIDTH", "HEIGHT" };
+	const double subframe[] = { 40, 40, 200, 160 };
+	before = revision(AGENT, "CCD_FRAME");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_FRAME", 4, names, subframe));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_FRAME", before, INDIGO_OK_STATE));
+	// the star at [110, 100] is at [(110 - 40) / 2, (100 - 40) / 2] of the binned subframe and moves by 1 binned px
+	double without, with;
+	ASSERT_TRUE(moved_star_drift_at(NULL, 35, 30, &without));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(moved_star_drift_at(NULL, 35, 30, &with));
+	printf("    binned subframe drift of a 1 px move: %.3f px without the dark, %.3f px with it\n", without, with);
+	ASSERT_TRUE(fabs(without - 1) > 0.1);
+	ASSERT_NEAR(1, with, 0.08);
+}
+
+static void dark_temperature(void) {
+	ASSERT_TRUE(dark_scene(0));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 2));
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_TRUE(got_agent_text("temperature unknown"));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	ASSERT_FALSE(saw_agent_text("Warning: dark frame captured at"));
+	// the imager publishes CCD_TEMPERATURE
+	ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", IMAGER, true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "CCD_UPLOAD_MODE", "CLIENT", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "CCD_IMAGE_FORMAT", "RAW", true, INDIGO_OK_STATE));
+	double temperature = value(IMAGER, "CCD_TEMPERATURE", "TEMPERATURE");
+	ASSERT_TRUE(isfinite(temperature));
+	clear_messages();
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	char text[64];
+	snprintf(text, sizeof(text), "temperature %.1f°C", temperature);
+	ASSERT_TRUE(got_agent_text(text));
+	// the master from another temperature: applied with a warning
+	char name[PATH_MAX], path[PATH_MAX];
+	snprintf(name, sizeof(name), "Guider_Agent__CCD_Imager_Simulator__100ms_1x1_BIN_1x1.dark");
+	dark_path(name, path, sizeof(path));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", IMAGER, true, INDIGO_OK_STATE));
+	FILE *file = fopen(path, "r+b");
+	ASSERT_TRUE(file != NULL);
+	double colder = temperature - 10;
+	// the header's temperature follows magic (8), eight 32-bit fields and the exposure
+	ASSERT_EQ_INT(0, fseek(file, 48, SEEK_SET));
+	ASSERT_EQ_INT(1, fwrite(&colder, sizeof(colder), 1, file));
+	fclose(file);
+	clear_messages();
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	snprintf(text, sizeof(text), "Warning: dark frame captured at %.1f°C", colder);
+	ASSERT_TRUE(got_agent_text(text));
+}
+
+static void dark_client_image_unchanged(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	client_warm_sample = NAN;
+	bool found = true;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+	// the agent analysed the corrected copy, the client got the camera's frame with the warm pixels
+	ASSERT_TRUE(client_warm_sample > 500 + 0.9 * warm_rate * 0.1);
+}
+
+static void dark_features_survive_process_start(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP", true, INDIGO_OK_STATE));
+	const char *processes[] = { "PREVIEW", "CALIBRATION", "GUIDING" };
+	for (int i = 0; i < ARRAY_SIZE(processes); i++) {
+		ASSERT_TRUE(run(processes[i], INDIGO_BUSY_STATE));
+		ASSERT_TRUE(abort_running());
+		ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP"));
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+		ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	}
+	ASSERT_TRUE(run("RESET", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_EQ_INT(10, value(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES"));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+}
+
+static void dark_not_checked_for_other_items(void) {
+	ASSERT_TRUE(dark_scene(0));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 1));
+	const char *items[] = { "CLEAR_DARK", "CLEAR_SELECTION", "CAPTURE_DARK", "RESET" };
+	for (int i = 0; i < ARRAY_SIZE(items); i++) {
+		ASSERT_TRUE(run(items[i], INDIGO_OK_STATE));
+	}
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+}
+
+static void dark_items_restored(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 7));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_PROCESS_FEATURES"));
+	ASSERT_EQ_INT(7, value(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES"));
+	bool found = true;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, unlink_dark(DARK_FILE_100MS));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: no dark frame captured"));
+}
+
+static void clear_dark_files(void) {
+	ASSERT_TRUE(run("CLEAR_DARK", INDIGO_OK_STATE));
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.2));
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(2, dark_files());
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("CLEAR_DARK", INDIGO_OK_STATE));
+	ASSERT_FALSE(dark_file_exists(DARK_FILE_200MS));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: no dark frame captured"));
+	// without a master in memory, the file for the current settings
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.1));
+	ASSERT_TRUE(run("CLEAR_DARK", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, dark_files());
+}
+
+static void preview_with_usable_dark(void) {
+	ASSERT_TRUE(dark_scene(2));
+	bool found = false;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_TRUE(found);
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(wait_images(3));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+	ASSERT_TRUE(star_near(110, 100, &found));
+	ASSERT_TRUE(found);
+}
+
+// -------------------------------------------------------------------------------- Streaming acquisition (USE_STREAMING)
+
+static bool streaming(bool enabled) {
+	REQUIRE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_STREAMING", enabled, INDIGO_OK_STATE));
+	REQUIRE(value(AGENT, "AGENT_PROCESS_FEATURES", "USE_STREAMING") == enabled);
+	return true;
+}
+
+// Starts a process that streams; run() would wait for a CCD_EXPOSURE request that never comes
+static bool start_process(const char *process) {
+	REQUIRE(sw(AGENT, "AGENT_START_PROCESS", process, true, INDIGO_BUSY_STATE));
+	return true;
+}
+
+static bool camera_streaming(void) {
+	return state(CAMERA, "CCD_STREAMING") == INDIGO_BUSY_STATE;
+}
+
+static bool wait_stream_stopped(void) {
+	double deadline = indigo_monotonic_time() + 5;
+	while (camera_streaming() && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	REQUIRE(!camera_streaming());
+	return true;
+}
+
+// AO guiding with a preset AO (and for both outputs guider) calibration and USE_STREAMING on
+static bool ao_streaming(bool both) {
+	REQUIRE(both ? ao_both() : ao_only());
+	if (both) {
+		REQUIRE(preset_guider_calibration());
+	}
+	REQUIRE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	REQUIRE(streaming(true));
+	return true;
+}
+
+static double stream_request_exposure(int index) {
+	int found = 0;
+	for (int i = 0; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_STREAM && found++ == index) {
+			return e.value;
+		}
+	}
+	return NAN;
+}
+
+static int images_between(double from, double to) {
+	int result = 0;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = 0; i < event_count; i++) {
+		result += events[i].type == EVENT_IMAGE && events[i].time > from && events[i].time < to;
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// Time of the first guiding statistics of the frame after the one published first after time t, 0 when there is none: the
+// frame of the cycle that made a correction at t is published first, the next frame is the first one captured after it
+static double next_frame_time(double t) {
+	double result = 0, frame = -1;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = 0; i < stats_count && result == 0; i++) {
+		if (stats_log[i].time <= t) {
+			continue;
+		}
+		if (frame < 0) {
+			frame = stats_log[i].frame;
+		} else if (stats_log[i].frame > frame) {
+			result = stats_log[i].time;
+		}
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// Deletes CCD_STREAMING of the camera, as a camera that cannot stream
+static bool hide_camera_streaming(void) {
+	indigo_device *device = camera_device;
+	REQUIRE(device != NULL);
+	indigo_delete_property(device, CCD_STREAMING_PROPERTY, NULL);
+	double deadline = indigo_monotonic_time() + 5;
+	while (indigo_monotonic_time() < deadline && revision(AGENT, "CCD_STREAMING") != 0) {
+		indigo_usleep(1000);
+	}
+	REQUIRE(revision(AGENT, "CCD_STREAMING") == 0);
+	return true;
+}
+
+// Runs on the camera's queue: the camera ends its stream on its own, as one that failed
+static void end_stream_handler(indigo_device *device) {
+	if (CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE) {
+		CCD_STREAMING_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, CCD_STREAMING_PROPERTY, "Injected stream end");
+	}
+}
+
+static bool wait_process_end(int final_state, double seconds) {
+	double deadline = indigo_monotonic_time() + seconds;
+	while (state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	REQUIRE(state(AGENT, "AGENT_START_PROCESS") == final_state);
+	return true;
+}
+
+static void streaming_feature_default_off(void) {
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_STREAMING"));
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "STREAM_SKIP_FRAMES"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_STATS", "SKIPPED_FRAMES"));
+	ASSERT_TRUE(connect_guider());
+	ASSERT_TRUE(streaming(true));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "STREAM_SKIP_FRAMES", 3));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_STREAMING"));
+	ASSERT_EQ_INT(3, value(AGENT, "AGENT_GUIDER_SETTINGS", "STREAM_SKIP_FRAMES"));
+	ASSERT_TRUE(run("RESET", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_STREAMING"));
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "STREAM_SKIP_FRAMES"));
+}
+
+static void ao_guiding_without_streaming(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	int requests = camera_requests;
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	ASSERT_TRUE(camera_requests - requests >= 4);
+	ASSERT_EQ_INT(0, stream_requests);
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, stream_requests);
+}
+
+static void ao_streaming_change_while_running(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	int requests = camera_requests;
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	// accepted while guiding, other items stay editable, the running process keeps streaming
+	ASSERT_TRUE(streaming(false));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_INCLUDE_FOR_DONUTS", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_INCLUDE_FOR_DONUTS", false, INDIGO_OK_STATE));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 20));
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_EQ_INT(1, stream_requests);
+	ASSERT_TRUE(camera_streaming());
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+	// the next process uses the new value
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_EQ_INT(1, stream_requests);
+	ASSERT_TRUE(abort_running());
+}
+
+static void ao_streaming_guiding(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	int requests = camera_requests;
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	ASSERT_TRUE(camera_streaming());
+	ASSERT_NEAR(0.2, stream_request_exposure(0), 1e-6);
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 6));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 10, 30));
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X")) < 1);
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_Y")) < 1);
+	// the AO took the offset up
+	ASSERT_TRUE(ao_offset_px() > 3);
+	ASSERT_TRUE(value(AGENT, "AGENT_GUIDER_STATS", "SKIPPED_FRAMES") > 0);
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_EQ_INT(1, stream_requests);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_DONE, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+}
+
+static void ao_both_streaming_offload(void) {
+	ASSERT_TRUE(ao_streaming(true));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 5));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MAX_PULSE", 3));
+	int requests = camera_requests;
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	int first = events_now();
+	pthread_mutex_lock(&events_mutex);
+	int first_ok = guider_ok_count;
+	pthread_mutex_unlock(&events_mutex);
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12));
+	double deadline = indigo_monotonic_time() + 60;
+	while (indigo_monotonic_time() < deadline && guider_ok_count == first_ok) {
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC) > 0);
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 5, 30));
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_EQ_INT(1, stream_requests);
+	ASSERT_TRUE(value(AGENT, "AGENT_GUIDER_STATS", "SKIPPED_FRAMES") >= 1);
+	// the frame used after an offload pulse ended arrived after the pulse end, one exposure and STREAM_SKIP_FRAMES (1) more
+	pthread_mutex_lock(&events_mutex);
+	double pulse_end = guider_ok_times[first_ok];
+	pthread_mutex_unlock(&events_mutex);
+	double used = next_frame_time(pulse_end);
+	ASSERT_TRUE(used > 0);
+	fprintf(stderr, "Offload pulse ended %.3f s, next frame used %.3f s later, %d stream frames between\n", pulse_end, used - pulse_end, images_between(pulse_end, used));
+	ASSERT_TRUE(images_between(pulse_end, used) >= 2);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+}
+
+// Frames between each AO correction and the next frame used, with STREAM_SKIP_FRAMES skip
+static bool stream_skip_run(int skip) {
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "STREAM_SKIP_FRAMES", skip));
+	REQUIRE(start_process("GUIDING"));
+	REQUIRE(guiding_frames(3, 20));
+	int first = events_now();
+	REQUIRE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", value(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET") + 6));
+	REQUIRE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 8, 40));
+	double skipped = value(AGENT, "AGENT_GUIDER_STATS", "SKIPPED_FRAMES");
+	REQUIRE(abort_running());
+	int checked = 0, fewest = INT_MAX;
+	double previous = 0;
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		// the RA and Dec requests of one correction count once
+		if ((e.type != EVENT_AO_RA && e.type != EVENT_AO_DEC) || e.time - previous < 0.05) {
+			continue;
+		}
+		previous = e.time;
+		double used = next_frame_time(e.time);
+		if (used > 0) {
+			int images = images_between(e.time, used);
+			fewest = images < fewest ? images : fewest;
+			checked++;
+		}
+	}
+	fprintf(stderr, "STREAM_SKIP_FRAMES %d: %d corrections, fewest stream frames before the next frame used %d, SKIPPED_FRAMES %g\n", skip, checked, fewest, skipped);
+	REQUIRE(checked > 0);
+	REQUIRE(fewest >= skip + 1);
+	REQUIRE(skipped >= skip);
+	return true;
+}
+
+static void ao_streaming_skip_frames(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	ASSERT_TRUE(stream_skip_run(0));
+	ASSERT_TRUE(stream_skip_run(3));
+	ASSERT_TRUE(wait_stream_stopped());
+}
+
+static void streaming_guider_output_single_exposures(void) {
+	ASSERT_TRUE(configured_guiding());
+	ASSERT_TRUE(output("GUIDER"));
+	ASSERT_TRUE(streaming(true));
+	int requests = camera_requests;
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(4));
+	ASSERT_TRUE(camera_requests - requests >= 4);
+	ASSERT_EQ_INT(0, stream_requests);
+	ASSERT_FALSE(saw_message("CCD_STREAMING"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, stream_requests);
+}
+
+static void streaming_preview(void) {
+	ASSERT_TRUE(connect_camera());
+	ASSERT_TRUE(streaming(true));
+	ASSERT_TRUE(sw(AGENT, "CCD_UPLOAD_MODE", "LOCAL", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "CCD_IMAGE_FORMAT", "FITS", true, INDIGO_OK_STATE));
+	int requests = camera_requests;
+	unsigned agent_images = blobs(AGENT);
+	ASSERT_TRUE(start_process("PREVIEW"));
+	// the frames reach the agent: its own CCD_IMAGE, the copy the agent analyses, follows the stream
+	double deadline = indigo_monotonic_time() + 15;
+	while (blobs(AGENT) < agent_images + 5 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(blobs(AGENT) >= agent_images + 5);
+	ASSERT_TRUE(camera_streaming());
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_UPLOAD_MODE", "CLIENT"));
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_IMAGE_FORMAT", "RAW"));
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_EQ_INT(1, stream_requests);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_DONE, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_UPLOAD_MODE", "LOCAL"));
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_IMAGE_FORMAT", "FITS"));
+	ASSERT_EQ_INT(requests, camera_requests);
+}
+
+static void streaming_update_limit_overridden(void) {
+	ASSERT_TRUE(connect_camera());
+	ASSERT_TRUE(streaming(true));
+	ASSERT_TRUE(num(AGENT, "CCD_STREAMING_SETTINGS", CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME, 1));
+	unsigned images = blobs(CAMERA);
+	int first = events_now();
+	ASSERT_TRUE(start_process("PREVIEW"));
+	ASSERT_TRUE(wait_images(images + 3));
+	ASSERT_EQ_INT(0, value(AGENT, "CCD_STREAMING_SETTINGS", CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME));
+	// an exposure change restarts the stream within the process, UPDATE_LIMIT stays 0
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.3));
+	double deadline = indigo_monotonic_time() + 10;
+	while (stream_requests < 2 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_EQ_INT(2, stream_requests);
+	images = blobs(CAMERA);
+	ASSERT_TRUE(wait_images(images + 3));
+	ASSERT_EQ_INT(0, value(AGENT, "CCD_STREAMING_SETTINGS", CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+	ASSERT_TRUE(wait_value(AGENT, "CCD_STREAMING_SETTINGS", CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME, 1, 5));
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_STREAMING_SETTINGS", CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME));
+	// the requests the agent sent: 0 for each start, never the user's value in between, and the user's value once at the end
+	char requests[16] = "";
+	for (int i = first; i < events_now() && strlen(requests) < sizeof(requests) - 1; i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_UPDATE_LIMIT) {
+			strcat(requests, e.value == 0 ? "0" : e.value == 1 ? "1" : "?");
+		}
+	}
+	fprintf(stderr, "UPDATE_LIMIT requests %s\n", requests);
+	ASSERT_EQ_INT(0, strcmp(requests, "001"));
+}
+
+static void ao_streaming_fallback(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	ASSERT_TRUE(hide_camera_streaming());
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	ASSERT_EQ_INT(0, stream_requests);
+	ASSERT_TRUE(saw_message("The camera has no CCD_STREAMING, using single exposures"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+}
+
+static void ao_streaming_abort(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 1));
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(2, 30));
+	ASSERT_TRUE(camera_streaming());
+	int aborts = camera_abort_requests;
+	unsigned before = revision(AGENT, "AGENT_START_PROCESS");
+	double requested = indigo_monotonic_time();
+	ASSERT_TRUE(sw(AGENT, "AGENT_ABORT_PROCESS", "ABORT", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_state(AGENT, "AGENT_START_PROCESS", before, -1));
+	double stopped = indigo_monotonic_time() - requested;
+	fprintf(stderr, "Streaming guiding ended %.3f s after the abort request\n", stopped);
+	ASSERT_TRUE(stopped < 1);
+	ASSERT_TRUE(wait_stream_stopped());
+	ASSERT_TRUE(camera_abort_requests > aborts);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_DONE, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_ABORT_PROCESS", "ABORT"));
+}
+
+static void ao_streaming_camera_disconnect(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	clear_messages();
+	unsigned before = revision(AGENT, "AGENT_START_PROCESS");
+	ASSERT_TRUE(sw(CAMERA, "CONNECTION", "DISCONNECTED", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_state(AGENT, "AGENT_START_PROCESS", before, INDIGO_ALERT_STATE));
+	ASSERT_TRUE(wait_process_end(INDIGO_ALERT_STATE, 10));
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_FAILED, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	ASSERT_TRUE(saw_message("Camera stream ended"));
+	// the capture made while the process ends (subframe restore) fails, it does not fall back to single exposures
+	ASSERT_FALSE(saw_message("The camera has no CCD_STREAMING, using single exposures"));
+	ASSERT_EQ_INT(1, stream_requests);
+	ASSERT_TRUE(real_camera());
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(camera_streaming());
+	ASSERT_EQ_INT(2, stream_requests);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+}
+
+static void ao_streaming_ended_by_camera(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	clear_messages();
+	indigo_execute_handler(camera_device, end_stream_handler);
+	ASSERT_TRUE(wait_process_end(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(saw_message("Camera stream ended"));
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_FAILED, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	ASSERT_FALSE(camera_streaming());
+	ASSERT_EQ_INT(1, stream_requests);
+}
+
+static void ao_streaming_stall(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	stream_stall = true;
+	ASSERT_TRUE(start_process("GUIDING"));
+	// no frame within exposure + 10 s: one restart, then the capture fails after the same time again
+	ASSERT_TRUE(wait_message("No frame from the camera stream", 30));
+	double starts[2] = { 0 };
+	int found = 0;
+	for (int i = 0; i < events_now() && found < 2; i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_STREAM) {
+			starts[found++] = e.time;
+		}
+	}
+	ASSERT_EQ_INT(2, found);
+	// the restart came after exposure (0.2 s) + STREAM_FRAME_TIMEOUT (10 s) without a frame
+	ASSERT_NEAR(10.2, starts[1] - starts[0], 0.5);
+	// guide_ao() captures in check_selection() and again in its loop; each failed capture is one start, one restart and the
+	// message, the second one ends the process through the existing capture failure path
+	ASSERT_TRUE(wait_process_end(INDIGO_ALERT_STATE, 30));
+	ASSERT_EQ_INT(4, count_events(0, EVENT_STREAM));
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_FAILED, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	ASSERT_FALSE(camera_streaming());
+	stream_stall = false;
+}
+
+static void ao_streaming_exposure_change_restarts(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	int requests = camera_requests;
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	int aborts = camera_abort_requests;
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 1));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 30));
+	ASSERT_EQ_INT(2, stream_requests);
+	ASSERT_NEAR(0.2, stream_request_exposure(0), 1e-6);
+	ASSERT_NEAR(1, stream_request_exposure(1), 1e-6);
+	// the first stream was stopped before the second one started
+	ASSERT_TRUE(camera_abort_requests > aborts);
+	double restarted = 0;
+	for (int i = 0, found = 0; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_STREAM && ++found == 2) {
+			restarted = e.time;
+		}
+	}
+	ASSERT_TRUE(restarted > 0);
+	// the worker waits in the capture from the restart on, so the first statistics after it come from a frame of the new
+	// stream, which takes the new exposure; a 0.2 s frame of the old stream would come far earlier
+	pthread_mutex_lock(&events_mutex);
+	double first_after = 0;
+	for (int i = 0; i < stats_count && first_after == 0; i++) {
+		if (stats_log[i].time > restarted) {
+			first_after = stats_log[i].time;
+		}
+	}
+	pthread_mutex_unlock(&events_mutex);
+	fprintf(stderr, "First statistics %.3f s after the stream restart with 1 s exposure\n", first_after - restarted);
+	ASSERT_TRUE(first_after > 0);
+	ASSERT_TRUE(first_after - restarted > 0.95);
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+}
+
+static void ao_streaming_subframe(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SELECTION", "SUBFRAME", 4));
+	double width = value(AGENT, "CCD_FRAME", "WIDTH"), height = value(AGENT, "CCD_FRAME", "HEIGHT");
+	int requests = camera_requests;
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(5, 30));
+	ASSERT_TRUE(value(AGENT, "CCD_FRAME", "WIDTH") < width);
+	// the stream was restarted for the subframe and guiding goes on with its frames
+	ASSERT_TRUE(stream_requests >= 2);
+	ASSERT_TRUE(camera_streaming());
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X")) < 1);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+	ASSERT_TRUE(wait_value(AGENT, "CCD_FRAME", "WIDTH", width, 5));
+	ASSERT_EQ_INT(width, value(AGENT, "CCD_FRAME", "WIDTH"));
+	ASSERT_EQ_INT(height, value(AGENT, "CCD_FRAME", "HEIGHT"));
+}
+
+static void ao_streaming_dither(void) {
+	ASSERT_TRUE(ao_streaming(true));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DITHERING_MAX_AMOUNT", 3));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_ERROR", 0.5));
+	int requests = camera_requests;
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(6, 20));
+	double reference_x = value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_X"), reference_y = value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_Y");
+	double skipped = value(AGENT, "AGENT_GUIDER_STATS", "SKIPPED_FRAMES");
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_DITHER", "TRIGGER", true, INDIGO_OK_STATE));
+	double dither_x = value(AGENT, "AGENT_GUIDER_DITHERING_OFFSETS", "X"), dither_y = value(AGENT, "AGENT_GUIDER_DITHERING_OFFSETS", "Y");
+	ASSERT_TRUE(hypot(dither_x, dither_y) > 0);
+	ASSERT_NEAR(reference_x + dither_x, value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_X"), 0.01);
+	ASSERT_NEAR(reference_y + dither_y, value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_Y"), 0.01);
+	pthread_mutex_lock(&events_mutex);
+	double settled = dither_end_time;
+	pthread_mutex_unlock(&events_mutex);
+	ASSERT_TRUE(settled > 0);
+	// the frames exposed during the dither move were skipped
+	ASSERT_TRUE(value(AGENT, "AGENT_GUIDER_STATS", "SKIPPED_FRAMES") > skipped);
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_EQ_INT(1, stream_requests);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+}
+
+// Right after a published AGENT_GUIDER_STATS (a frame the agent analysed): its FRAME and SKIPPED_FRAMES and the number of
+// camera images the client received so far
+static bool hand_off_snapshot(double *frame, double *skipped, unsigned *images) {
+	unsigned before = revision(AGENT, "AGENT_GUIDER_STATS");
+	double deadline = indigo_monotonic_time() + 5;
+	while (revision(AGENT, "AGENT_GUIDER_STATS") == before && indigo_monotonic_time() < deadline) {
+		indigo_usleep(500);
+	}
+	REQUIRE(revision(AGENT, "AGENT_GUIDER_STATS") != before);
+	*images = blobs(CAMERA);
+	*frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	*skipped = value(AGENT, "AGENT_GUIDER_STATS", "SKIPPED_FRAMES");
+	return true;
+}
+
+static void streaming_frame_hand_off(void) {
+	ASSERT_TRUE(ao_streaming(false));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_WIDTH", 400));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_HEIGHT", 300));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.05));
+	// no AO correction, so no frame is discarded by the correction gate: every frame goes through the hand-off alone
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_MIN_ERROR", 5));
+	ASSERT_TRUE(start_process("GUIDING"));
+	ASSERT_TRUE(guiding_frames(5, 20));
+	double frame[2], skipped[2];
+	unsigned images[2];
+	ASSERT_TRUE(hand_off_snapshot(frame, skipped, images));
+	int first = events_now();
+	indigo_usleep(3000000);
+	ASSERT_TRUE(hand_off_snapshot(frame + 1, skipped + 1, images + 1));
+	int delivered = images[1] - images[0], analysed = frame[1] - frame[0], dropped = skipped[1] - skipped[0];
+	fprintf(stderr, "Stream frames delivered %d, analysed by the agent %d, not analysed %d\n", delivered, analysed, dropped);
+	ASSERT_EQ_INT(0, count_events(first, EVENT_AO_RA) + count_events(first, EVENT_AO_DEC));
+	ASSERT_TRUE(delivered >= 30);
+	// every CCD_IMAGE the camera delivered went through the agent's slot and was analysed or counted as not analysed; the
+	// snapshots are not atomic with the image count, hence the small tolerance
+	ASSERT_TRUE(abs(analysed + dropped - delivered) <= 3);
+	// the worker is woken for each frame: a lost wake-up leaves it in its 100 ms wait while newer 50 ms frames replace the slot
+	ASSERT_TRUE(dropped * 5 <= delivered);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(1, stream_requests);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_stream_stopped());
+}
+
 static const indigo_test_case tests[] = {
 	{ "empty start", empty_start },
 	{ "config save request", config_save_request },
@@ -6039,8 +7272,162 @@ static const indigo_test_case tests[] = {
 	{ "AO output both needs guider and AO", ao_output_both_needs_both },
 	{ "AO output guider leaves a selected AO untouched", ao_output_guider_ignores_ao },
 	{ "AO output AO leaves a selected guider untouched", ao_output_ao_ignores_guider },
-	{ "AO disconnect fails guiding with both outputs", ao_disconnect_fails_both_guiding }
+	{ "AO disconnect fails guiding with both outputs", ao_disconnect_fails_both_guiding },
+	{ "capture dark", capture_dark },
+	{ "capture dark cover request", capture_dark_cover_request },
+	{ "capture dark cover request reset", capture_dark_cover_request_reset },
+	{ "capture dark abort", capture_dark_abort },
+	{ "dark start fails without master", dark_start_fails_without_master },
+	{ "dark start fails on mismatch", dark_start_fails_on_mismatch },
+	{ "dark persistence", dark_persistence },
+	{ "dark subtract warm pixels", dark_subtract_warm_pixels },
+	{ "dark donuts warm pixels", dark_donuts_warm_pixels },
+	{ "dark defect map warm pixels", dark_defect_map_warm_pixels },
+	{ "dark features exclusive", dark_features_exclusive },
+	{ "dark cropped to subframe", dark_cropped_to_subframe },
+	{ "dark temperature", dark_temperature },
+	{ "client image unchanged", dark_client_image_unchanged },
+	{ "dark features survive process start", dark_features_survive_process_start },
+	{ "dark not checked for non-analysing items", dark_not_checked_for_other_items },
+	{ "dark items restored", dark_items_restored },
+	{ "clear dark", clear_dark_files },
+	{ "preview with usable dark", preview_with_usable_dark },
+	{ "streaming feature default off", streaming_feature_default_off },
+	{ "AO guiding without streaming uses single exposures", ao_guiding_without_streaming },
+	{ "AO streaming feature change while running", ao_streaming_change_while_running },
+	{ "AO streaming guiding", ao_streaming_guiding },
+	{ "AO both streaming offload", ao_both_streaming_offload },
+	{ "AO streaming skip frames", ao_streaming_skip_frames },
+	{ "streaming guider output keeps single exposures", streaming_guider_output_single_exposures },
+	{ "streaming preview", streaming_preview },
+	{ "AO streaming fallback without CCD_STREAMING", ao_streaming_fallback },
+	{ "AO streaming abort", ao_streaming_abort },
+	{ "AO streaming camera disconnect", ao_streaming_camera_disconnect },
+	{ "AO streaming ended by camera", ao_streaming_ended_by_camera },
+	{ "AO streaming stall", ao_streaming_stall },
+	{ "AO streaming exposure change restarts", ao_streaming_exposure_change_restarts },
+	{ "AO streaming subframe", ao_streaming_subframe },
+	{ "AO streaming dither", ao_streaming_dither },
+	{ "streaming update limit overridden", streaming_update_limit_overridden },
+	{ "AO streaming frame hand-off no drop", streaming_frame_hand_off }
 };
+
+#ifdef AGENT_GUIDER_STREAMING_BENCHMARK
+
+// Loop-rate benchmark: AO guiding on the simulator with single exposures and with the camera stream. It reports, never asserts.
+
+static int compare_double(const void *left, const void *right) {
+	double a = *(const double *)left;
+	double b = *(const double *)right;
+	return (a > b) - (a < b);
+}
+
+static void report_timing(const char *mode, double exposure, const char *metric, double *samples, int count) {
+	if (count == 0) {
+		printf("TIMING mode=%s exposure_s=%.2f metric=%s n=0\n", mode, exposure, metric);
+		return;
+	}
+	double sum = 0, squares = 0;
+	for (int i = 0; i < count; i++) {
+		sum += samples[i];
+		squares += samples[i] * samples[i];
+	}
+	qsort(samples, count, sizeof(double), compare_double);
+	double mean = sum / count;
+	double sd = sqrt(fmax(0, squares / count - mean * mean));
+	double median = count % 2 ? samples[count / 2] : (samples[count / 2 - 1] + samples[count / 2]) / 2;
+	printf("TIMING mode=%s exposure_s=%.2f metric=%s n=%d ms min=%.1f mean=%.1f median=%.1f p95=%.1f p99=%.1f max=%.1f sd=%.1f\n", mode, exposure, metric, count, samples[0] * 1000, mean * 1000, median * 1000, samples[(int)(0.95 * (count - 1))] * 1000, samples[(int)(0.99 * (count - 1))] * 1000, samples[count - 1] * 1000, sd * 1000);
+}
+
+static bool measure_ao_loop(bool stream, double exposure) {
+	static double latencies[4096], intervals[4096];
+	const char *mode = stream ? "stream" : "single";
+	REQUIRE(ao_only());
+	REQUIRE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", exposure));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DELAY", 0));
+	REQUIRE(streaming(stream));
+	REQUIRE(start_process("GUIDING"));
+	REQUIRE(guiding_frames(3, 30));
+	double window = fmax(10, 40 * exposure);
+	int first_event = events_now();
+	int first_stats = stats_now();
+	double first_frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	double started = indigo_monotonic_time();
+	// the image moves by 3 px and back every second, each move needs AO corrections
+	for (int step = 0; indigo_monotonic_time() < started + window; step++) {
+		REQUIRE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", step % 2 ? 0 : 3));
+		indigo_usleep(1000000);
+	}
+	double elapsed = indigo_monotonic_time() - started;
+	double frames = value(AGENT, "AGENT_GUIDER_STATS", "FRAME") - first_frame;
+	double skipped = value(AGENT, "AGENT_GUIDER_STATS", "SKIPPED_FRAMES");
+	REQUIRE(abort_running());
+	int latency_count = 0, interval_count = 0;
+	double previous = 0;
+	for (int i = first_event; i < events_now() && latency_count < ARRAY_SIZE(latencies); i++) {
+		event e = event_at(i);
+		if ((e.type != EVENT_AO_RA && e.type != EVENT_AO_DEC) || e.time - previous < 0.05 || e.time > started + elapsed) {
+			continue;
+		}
+		previous = e.time;
+		double used = next_frame_time(e.time);
+		if (used > 0) {
+			latencies[latency_count++] = used - e.time;
+		}
+	}
+	pthread_mutex_lock(&events_mutex);
+	double last_time = 0, last_frame = -1;
+	for (int i = first_stats; i < stats_count && interval_count < ARRAY_SIZE(intervals); i++) {
+		if (stats_log[i].frame > last_frame) {
+			if (last_frame >= 0 && stats_log[i].frame == last_frame + 1) {
+				intervals[interval_count++] = stats_log[i].time - last_time;
+			}
+			last_frame = stats_log[i].frame;
+			last_time = stats_log[i].time;
+		}
+	}
+	pthread_mutex_unlock(&events_mutex);
+	printf("TIMING mode=%s exposure_s=%.2f window_s=%.1f frames=%.0f frames_per_s=%.2f exposure_limit_per_s=%.2f stream_starts=%d skipped_frames=%.0f\n", mode, exposure, elapsed, frames, frames / elapsed, 1 / exposure, (int)stream_requests, skipped);
+	report_timing(mode, exposure, "frame-interval", intervals, interval_count);
+	report_timing(mode, exposure, "correction-to-next-frame", latencies, latency_count);
+	return true;
+}
+
+int main(void) {
+	setvbuf(stdout, NULL, _IONBF, 0);
+	// the cases stay referenced so that the benchmark build compiles the same file without unused-function warnings
+	(void)tests;
+	static const double exposures[] = { 0.05, 0.1, 0.5 };
+	for (int i = 0; i < ARRAY_SIZE(exposures); i++) {
+		for (int stream = 0; stream < 2; stream++) {
+			strcpy(config_folder, "/tmp/indigo_guider_test_XXXXXX");
+			if (!indigo_test_mkdtemp_home(config_folder)) {
+				perror("mkdtemp");
+				return 0;
+			}
+			pid_t child = fork();
+			if (child == 0) {
+				alarm(240);
+				bool complete = setup() && measure_ao_loop(stream, exposures[i]);
+				cleanup();
+				if (!complete) {
+					printf("TIMING mode=%s exposure_s=%.2f status=incomplete\n", stream ? "stream" : "single", exposures[i]);
+				}
+				exit(0);
+			}
+			int status = -1;
+			if (child < 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status)) {
+				printf("TIMING mode=%s exposure_s=%.2f status=crashed\n", stream ? "stream" : "single", exposures[i]);
+			}
+			remove_test_files();
+		}
+	}
+	printf("TIMING status=complete (simulator software timing of the AO guiding loop, not hardware throughput)\n");
+	return 0;
+}
+
+#else
 
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -6084,3 +7471,5 @@ int main(int argc, char **argv) {
 	}
 	return executed ? result : 2;
 }
+
+#endif

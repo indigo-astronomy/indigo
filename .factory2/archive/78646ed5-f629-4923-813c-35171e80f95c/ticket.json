@@ -1,0 +1,361 @@
+{
+  "schema_version": 1,
+  "ticket_id": "78646ed5-f629-4923-813c-35171e80f95c",
+  "revision": 12,
+  "title": "Factory rule: reviewers never repeat tests the implementer already passed",
+  "description": "Owner request (2026-12-11): add a project-owned rule to .factory2/project-rules.json so that a reviewer NEVER re-runs a test (test binary, suite, case or flow check) that the implementer already ran successfully on the same source tree. Motivation: in ticket 20f6d051 both reviewers re-ran the full test_agent_guider suite (210 cases, about 20-25 min) and test_agent_guider_cleanup although the implementer had already run them with success on the identical tree, which cost time and gave no new information; this has happened repeatedly.\n\nRule content (to be worded in the rule file):\n- The reviewer relies on the implementer's recorded successful runs and flow check results for the same tree; it does not repeat them, in whole or in part.\n- The reviewer runs a test only when no successful run on the current tree exists for it (for example a new or changed case the implementer did not run after the last edit), or to demonstrate a concrete suspected defect with a targeted case or a temporary probe; it states which and why.\n- When the implementer's evidence is missing or doubtful, the reviewer reports that as a finding instead of re-running the suite.\n- The coordinator's reviewer briefs must not invite re-running the implementer's suites.\n\nScope: .factory2/project-rules.json only (project-owned rule; the Factory rules.json is not edited). Verify that flow brief --role review prints the new rule. No product code changes.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T20:05:59.100275Z",
+  "status": "closed",
+  "branch": "ticket/78646ed5-f629-4923-813c-35171e80f95c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "19d3649b-3fc0-4399-96c1-fb54b47f9c57",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3f09c39c-ebe8-425b-bbdd-7f794b825cc4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T20:06:56.851026Z",
+          "last_activity_at": "2026-12-11T20:07:24.105890Z",
+          "ended_at": "2026-12-11T20:07:24.105890Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 27254.864,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T20:06:56.851026Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/78646ed5-f629-4923-813c-35171e80f95c"
+        },
+        {
+          "at": "2026-12-11T20:07:24.105890Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 27254.864,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "c155d598-3fc4-4c98-8731-7f1d067ba6fb",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a9dc49c3-66ba-4ba7-87b1-9aa9adf64672",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T20:07:24.106034Z",
+          "last_activity_at": "2026-12-11T20:07:45.394204Z",
+          "ended_at": "2026-12-11T20:07:45.394204Z",
+          "outcome": {
+            "summary": "Rule project/review-test-reuse reviewed: JSON valid, one-line entry formatted like siblings (previous last entry gained a comma), English, scope limited to project-rules.json. Wording is enforceable: bans rerunning test binary/suite/case/benchmark/flow check with a recorded pass on the current tree (evidence sources named), exceptions are narrow (no successful run on current tree; targeted case or temporary probe for a concrete suspected defect, with stated reason, never widened to the suite), missing/stale/doubtful evidence becomes a finding with the implementer rerunning, and coordinator briefs must not invite reruns. No conflict with rules checks/review/tests/full-suite; consistent with 'run targeted checks before final review' and 'old success does not verify changed source' (stale evidence is an exception). Minor non-blocking: 'in whole or in part' plus the targeted-case exception is slightly in tension but the exception is explicit. No tests run.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 21288.17,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T20:07:24.106034Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T20:07:45.394204Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Rule project/review-test-reuse reviewed: JSON valid, one-line entry formatted like siblings (previous last entry gained a comma), English, scope limited to project-rules.json. Wording is enforceable: bans rerunning test binary/suite/case/benchmark/flow check with a recorded pass on the current tree (evidence sources named), exceptions are narrow (no successful run on current tree; targeted case or temporary probe for a concrete suspected defect, with stated reason, never widened to the suite), missing/stale/doubtful evidence becomes a finding with the implementer rerunning, and coordinator briefs must not invite reruns. No conflict with rules checks/review/tests/full-suite; consistent with 'run targeted checks before final review' and 'old success does not verify changed source' (stale evidence is an exception). Minor non-blocking: 'in whole or in part' plus the targeted-case exception is slightly in tension but the exception is explicit. No tests run."
+        }
+      ],
+      "result": {
+        "summary": "Rule project/review-test-reuse reviewed: JSON valid, one-line entry formatted like siblings (previous last entry gained a comma), English, scope limited to project-rules.json. Wording is enforceable: bans rerunning test binary/suite/case/benchmark/flow check with a recorded pass on the current tree (evidence sources named), exceptions are narrow (no successful run on current tree; targeted case or temporary probe for a concrete suspected defect, with stated reason, never widened to the suite), missing/stale/doubtful evidence becomes a finding with the implementer rerunning, and coordinator briefs must not invite reruns. No conflict with rules checks/review/tests/full-suite; consistent with 'run targeted checks before final review' and 'old success does not verify changed source' (stale evidence is an exception). Minor non-blocking: 'in whole or in part' plus the targeted-case exception is slightly in tension but the exception is explicit. No tests run.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 21288.17,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e29c5a9c-f93c-4a32-b0c2-b6b3db50f381",
+      "event": "ticket/created",
+      "at": "2026-12-11T20:05:59.101023Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a7c75361-f221-47a4-bdb8-9a65c373ddf3",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T20:06:51.237932Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "08b94642-1d5f-4e91-961f-d4de6acdb1e2",
+      "event": "task/progress",
+      "at": "2026-12-11T20:06:56.851387Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "19d3649b-3fc0-4399-96c1-fb54b47f9c57",
+      "text": "Implementation started on branch ticket/78646ed5-f629-4923-813c-35171e80f95c"
+    },
+    {
+      "event_id": "89506eba-49d9-49ee-92b9-f5f97784e3b8",
+      "event": "ticket/started",
+      "at": "2026-12-11T20:06:56.853247Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/78646ed5-f629-4923-813c-35171e80f95c",
+      "base": "master"
+    },
+    {
+      "event_id": "4c6961ce-a05d-4e04-b013-9a1bacfbd55b",
+      "event": "task/progress",
+      "at": "2026-12-11T20:07:12.556636Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "19d3649b-3fc0-4399-96c1-fb54b47f9c57",
+      "text": "Coordinator added project/review-test-reuse rule",
+      "attempt_id": "3f09c39c-ebe8-425b-bbdd-7f794b825cc4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f0ff4531-dbbf-4045-ba14-6b39c8615cf5",
+      "event": "task/progress",
+      "at": "2026-12-11T20:07:17.702087Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "19d3649b-3fc0-4399-96c1-fb54b47f9c57",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0e112d24-e257-4446-b591-8a1669573f62",
+      "event": "task/progress",
+      "at": "2026-12-11T20:07:17.725920Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "19d3649b-3fc0-4399-96c1-fb54b47f9c57",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "69974d8e-e393-458f-8047-862f8aca9409",
+      "event": "check/passed",
+      "at": "2026-12-11T20:07:17.727494Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b8d590b01c978d1ca51d425ef9119a05cea65ece",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c67238b5-790e-4cae-99d7-a438fe8ebf9d",
+      "event": "task/progress",
+      "at": "2026-12-11T20:07:24.106102Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c155d598-3fc4-4c98-8731-7f1d067ba6fb",
+      "text": "Review started"
+    },
+    {
+      "event_id": "26f064c9-dbb9-47ee-9f4b-c4d6901c33b8",
+      "event": "review/started",
+      "at": "2026-12-11T20:07:24.107342Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "51748d8b-b7f2-408f-b0d3-0cf26bba8f87",
+      "event": "task/progress",
+      "at": "2026-12-11T20:07:24.234385Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c155d598-3fc4-4c98-8731-7f1d067ba6fb",
+      "text": "Reviewer launched",
+      "attempt_id": "a9dc49c3-66ba-4ba7-87b1-9aa9adf64672",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f05d010a-e1f7-4fb0-963d-d75811463d22",
+      "event": "task/progress",
+      "at": "2026-12-11T20:07:45.394310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c155d598-3fc4-4c98-8731-7f1d067ba6fb",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "32ff0ad3-5cb3-41aa-a809-8bcfa50554fc",
+      "event": "review/passed",
+      "at": "2026-12-11T20:07:45.395559Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c155d598-3fc4-4c98-8731-7f1d067ba6fb",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b8d590b01c978d1ca51d425ef9119a05cea65ece"
+    },
+    {
+      "event_id": "c76f8bd3-27a5-4b34-b68e-6ef45885a8e7",
+      "event": "ticket/closed",
+      "at": "2026-12-11T20:09:46.184369Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-11T20:09:46.184342Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5d69adb4f6fde397a189110bb7ed2a56ee90262d"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b8d590b01c978d1ca51d425ef9119a05cea65ece",
+        "tree": "a1698882c719a04b90c62811e22fe11c6a0b43df",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T20:07:17.725121Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/78646ed5-f629-4923-813c-35171e80f95c/a1698882c719-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Rule project/review-test-reuse reviewed: JSON valid, one-line entry formatted like siblings (previous last entry gained a comma), English, scope limited to project-rules.json. Wording is enforceable: bans rerunning test binary/suite/case/benchmark/flow check with a recorded pass on the current tree (evidence sources named), exceptions are narrow (no successful run on current tree; targeted case or temporary probe for a concrete suspected defect, with stated reason, never widened to the suite), missing/stale/doubtful evidence becomes a finding with the implementer rerunning, and coordinator briefs must not invite reruns. No conflict with rules checks/review/tests/full-suite; consistent with 'run targeted checks before final review' and 'old success does not verify changed source' (stale evidence is an exception). Minor non-blocking: 'in whole or in part' plus the targeted-case exception is slightly in tension but the exception is explicit. No tests run.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "b8d590b01c978d1ca51d425ef9119a05cea65ece",
+        "tree": "a1698882c719a04b90c62811e22fe11c6a0b43df",
+        "at": "2026-12-11T20:07:45.394057Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5d69adb4f6fde397a189110bb7ed2a56ee90262d",
+      "tree": "a1698882c719a04b90c62811e22fe11c6a0b43df",
+      "base": "master",
+      "at": "2026-12-11T20:09:46.108540Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-11T20:05:59.100275Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-11T20:06:51.237807Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 48543.034,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 18,
+    "sha256": "911a74cfc351334b81d02ab89ed9071a17f0f555580de49b21b9e902ea6a07a9"
+  }
+}
