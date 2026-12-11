@@ -1,0 +1,964 @@
+{
+  "schema_version": 1,
+  "ticket_id": "38f564c2-ff1d-443d-8ccc-a585243c3fdf",
+  "revision": 48,
+  "title": "Guider Agent: dark frame subtraction and hot pixel map",
+  "description": "Sub-ticket 1 of aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3. Implement the dark / defect map part of the owner-approved design in .factory2/tickets/aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3/design.md (parent ticket directory; archived with the parent as design.md). The design is authoritative; follow it, including the owner decisions recorded as notes on the parent ticket.\n\nScope (design sections 2.1-2.3 dark items, 3.2 wrapper with dark application only, 4.1-4.5, 5.1, 6, 7, 8 cases 18-36, 9):\n- AGENT_START_PROCESS items CAPTURE_DARK and CLEAR_DARK; AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (always accepted, mutually exclusive); AGENT_GUIDER_SETTINGS item DARK_FRAMES. No new property.\n- CAPTURE_DARK: with CCD_FRAME_TYPE DARK capture immediately; otherwise the first start only sends a cover request via indigo_send_message and ends, the next start captures; the request is reset when any other process starts or the camera changes. Full-chip median master, cropped to the current frame.\n- Masters persisted in indigo_uni_config_folder()/darks (~/.indigo/darks), atomic write; CLEAR_DARK frees the master and deletes its file.\n- The start of every frame-analysing process (PREVIEW_1, PREVIEW, CALIBRATION, CALIBRATION_AND_GUIDING, GUIDING, find stars) fails with ALERT and a message when the selected dark or map is not valid for the current camera, exposure, binning, mode and frame. A dark becoming invalid mid-run is a documented limitation (only a bounds check).\n- Dark applied at one point: capture_frame() renamed capture_single_frame() unchanged, a new capture_frame() wrapper applies the dark to the agent's internal copy; clients keep the original CCD_IMAGE.\n- Minimal changes to existing calibration and guiding code: only the functions listed in design section 7.\n- CCD simulator warm pixels (IMAGE_WARMPIXELS, IMAGE_WARMPIXEL_RATE, level growing with exposure, 2x2 and 3x3 clusters) in the .driver source with regenerated outputs and a version bump.\n- indigo_docs/PROPERTIES.md item lists, AO_GUIDING.md and mcp/agents/guider.md updated; agent DRIVER_VERSION 0x03000045 -> 0x03000046.\n- Tests: design cases 18-36 in indigo_test/integration/test_agent_guider.c plus the simulator case; all existing guider tests pass unchanged.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T10:47:52.224703Z",
+  "status": "closed",
+  "branch": "ticket/38f564c2-ff1d-443d-8ccc-a585243c3fdf",
+  "related_ticket_id": "aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c20ee7f5-02c2-4af4-b1ce-5dcef8fb5023",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T10:49:13.427900Z",
+          "last_activity_at": "2026-12-11T11:39:07.720801Z",
+          "ended_at": "2026-12-11T11:39:07.720801Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2994292.901,
+          "tokens": null
+        },
+        {
+          "attempt_id": "baf4ec26-ad2b-4491-b5b9-68c41b3d5ac5",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T12:35:41.607073Z",
+          "last_activity_at": "2026-12-11T13:17:43.819726Z",
+          "ended_at": "2026-12-11T13:17:43.819726Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2522212.653,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T10:49:13.427900Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/38f564c2-ff1d-443d-8ccc-a585243c3fdf"
+        },
+        {
+          "at": "2026-12-11T11:39:07.720801Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-11T12:35:41.607073Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-11T13:17:43.819726Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 5516505.554,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d3bc3622-dd15-4c49-a93a-e20345358a55",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-11T11:39:07.721534Z",
+          "last_activity_at": "2026-12-11T12:35:41.606944Z",
+          "ended_at": "2026-12-11T12:35:41.606944Z",
+          "outcome": {
+            "summary": "DEFECT (medium): stale last_width/last_height after CAPTURE_DARK with a non-full CCD_FRAME corrupts the include region. capture_dark_process (indigo_agent_guider.c:4410) captures full frames through capture_single_frame(), which sets DEVICE_PRIVATE_DATA->last_width/last_height to the full chip (line 1048). dark_restore_frame (1490, called at 4467) restores CCD_FRAME while autosubframing is true, so snoop_changes() does not recompute last_width/height. On the next CCD_IMAGE, agent_update_property() calls validate_include_region() with the full-chip dimensions while the frame is the user's subframe: the 5 % safety margin is computed from the full chip, INCLUDE_LEFT/TOP are pushed to it (e.g. 51 px instead of 8 px for a 200x160 frame on a 1280x1024 chip) and an empty region is set to full-chip size and later clipped on the right only. The selection region is changed persistently: a behaviour change of existing code outside design section 7. The existing restore_subframe() avoids this by capturing a frame after the restore. Correction: in capture_dark_process save last_width/last_height before the capture and restore them after dark_restore_frame (or set them from saved_frame / bin). Add an assertion to the 'capture dark' case that the INCLUDE_* items are unchanged after the capture and one later PREVIEW_1.\n\nVerified OK: capture_single_frame body byte-identical to master capture_frame; existing-code changes limited to design section 7 (start/stars/features handlers, attach counts, detach free, rename); simulator .c/.h/_main.c byte-identical to regenerating the .driver; versions bumped (agent 0x03000046, simulator 48); PROPERTIES.md, AO_GUIDING.md, guider.md updated; no README, no new files. Windows: binary open flags and MoveFileEx replace confirmed in indigo_uni_io.c. Bounds in dark_apply/dark_load checked; header layout identical on LP64/ILP32 (no padding). Tests: test_agent_guider 192/192, test_ccd_simulator all passed, test_agent_guider_cleanup 4/4. Warm-pixel cases",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3393885.41,
+          "tokens": null
+        },
+        {
+          "attempt_id": "26eee979-6a55-43d6-8d7f-f4818116e68b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T13:17:43.819742Z",
+          "last_activity_at": "2026-12-11T13:17:43.819792Z",
+          "ended_at": "2026-12-11T13:17:43.819792Z",
+          "outcome": {
+            "summary": "Round 2: round-1 defect fixed. Since 5e2f4c06b only two hunks changed (339a6ea84; worktree clean): capture_dark_process (indigo_agent_guider.c:4433, 4472) saves last_width/last_height before dark_full_frame() and restores them right after dark_restore_frame(). Every exit path after the frame switch (capture failure, size/format mismatch, abort, memory failure, success) leaves the loop with break and reaches this restore; there is no early return between the switch and the restore. When the frame was not changed the full-frame values are the current frame, so not restoring them is correct. Test 'capture dark' now sets a 200x160 subframe and include region 10,10,100,100 (inside the 15 px chip margin, outside the 8 px subframe margin) and asserts INCLUDE_* unchanged after CAPTURE_DARK plus PREVIEW_1, so it discriminates the defect. Rebuilt and reran test_agent_guider: 192/192 passed; test-clean done. The out-of-scope observations from round 1 still stand for the owner.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.05,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c327df15-f4ac-4f32-b7ef-40a3f9390ab4",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T13:49:10.779668Z",
+          "last_activity_at": "2026-12-11T13:49:10.779717Z",
+          "ended_at": "2026-12-11T13:49:10.779717Z",
+          "outcome": {
+            "summary": "Round 3 (delta e6d7e9deb vs 339a6ea84, worktree clean). (a) No dark file I/O or analysis remains in bus callbacks: dark_usable only compares; loading happens in dark_preload (0.5 s timer), dark_check (start/refresh workers) and clear_dark_process. Minimal-change: with SUBTRACT_DARK and USE_DARK_DEFECT_MAP off, START_PROCESS and STARS dispatch exactly the same timers as on master (preview_1/preview/calibrate/calibrate_and_guide/guide/find_stars_process); with one on, dark_checked_start/dark_checked_find_stars call the same unchanged process functions inside their timer after the check. BUSY is published in the handler as before; the start stays BUSY until the worker finishes, so there are no double starts; an abort before the worker starts is seen by the process as before; the no-camera branch is unchanged. Locking: dark_mutex is never held together with last_image_mutex; preload uses trylock and runs only while no process, START or STARS is BUSY; dark_check, capture-dark replacement and clear hold it; no lock-order cycle. Detach calls indigo_cancel_timer_sync before stop_process; that clears a pending reschedule and waits for a running callback; then the mutex is destroyed. Docs: the Bayer-before-dark limitation is stated in AO_GUIDING.md and guider.md, recommending USE_DARK_DEFECT_MAP for OSC cameras. Tests (filtered, as the owner asked): all 18 dark cases, client image unchanged, single preview, preview abort and restart, continuous preview abort, calibration abort (+AO), guiding delay abort, calibration and guiding abort at handover (+AO both), stars abort and failure, empty start: all PASS; test_agent_guider_cleanup all passed; test-clean done. LOW observation (not blocking): timers run on separate threads, so a preload that passed its idle check and is still loading a large file can race with dark_apply only if the user turns both dark items off, starts a process (no dark_check), then turns an item on during the run before the load ends; dark_apply then reads t",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.049,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3b86a55e-6980-42be-864a-1eddaebef6a5",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T16:54:37.345235Z",
+          "last_activity_at": "2026-12-11T16:54:37.345285Z",
+          "ended_at": "2026-12-11T16:54:37.345285Z",
+          "outcome": {
+            "summary": "Round 4 (a53e6483e, worktree clean, code read only). capture_frame() now holds dark_mutex around dark_apply() when SUBTRACT_DARK or USE_DARK_DEFECT_MAP is on. This closes the round-3 race: dark_load() swaps the master only from dark_prepare(), and dark_prepare() always runs under dark_mutex (preload with trylock, dark_check with lock). The capture-dark swap and clear_dark_process also hold it. dark_preload never blocks (trylock), so the worker waits at most for one bounded file load already in progress. No deadlock: dark_check unlocks before the process runs; capture_dark_process uses capture_single_frame and locks only for the swap; clear holds no other lock; last_image_mutex is released inside capture_single_frame before this lock; nothing calls capture_frame with dark_mutex held (non-recursive mutex is safe). With both items off the path is unchanged: dark_apply returned immediately in that case before too. An item toggled between the check and the lock is harmless because dark_apply re-reads the items.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.05,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T11:39:07.721534Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T12:35:41.606944Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "DEFECT (medium): stale last_width/last_height after CAPTURE_DARK with a non-full CCD_FRAME corrupts the include region. capture_dark_process (indigo_agent_guider.c:4410) captures full frames through capture_single_frame(), which sets DEVICE_PRIVATE_DATA->last_width/last_height to the full chip (line 1048). dark_restore_frame (1490, called at 4467) restores CCD_FRAME while autosubframing is true, so snoop_changes() does not recompute last_width/height. On the next CCD_IMAGE, agent_update_property() calls validate_include_region() with the full-chip dimensions while the frame is the user's subframe: the 5 % safety margin is computed from the full chip, INCLUDE_LEFT/TOP are pushed to it (e.g. 51 px instead of 8 px for a 200x160 frame on a 1280x1024 chip) and an empty region is set to full-chip size and later clipped on the right only. The selection region is changed persistently: a behaviour change of existing code outside design section 7. The existing restore_subframe() avoids this by capturing a frame after the restore. Correction: in capture_dark_process save last_width/last_height before the capture and restore them after dark_restore_frame (or set them from saved_frame / bin). Add an assertion to the 'capture dark' case that the INCLUDE_* items are unchanged after the capture and one later PREVIEW_1.\n\nVerified OK: capture_single_frame body byte-identical to master capture_frame; existing-code changes limited to design section 7 (start/stars/features handlers, attach counts, detach free, rename); simulator .c/.h/_main.c byte-identical to regenerating the .driver; versions bumped (agent 0x03000046, simulator 48); PROPERTIES.md, AO_GUIDING.md, guider.md updated; no README, no new files. Windows: binary open flags and MoveFileEx replace confirmed in indigo_uni_io.c. Bounds in dark_apply/dark_load checked; header layout identical on LP64/ILP32 (no padding). Tests: test_agent_guider 192/192, test_ccd_simulator all passed, test_agent_guider_cleanup 4/4. Warm-pixel cases"
+        },
+        {
+          "at": "2026-12-11T13:17:43.819742Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T13:17:43.819792Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2: round-1 defect fixed. Since 5e2f4c06b only two hunks changed (339a6ea84; worktree clean): capture_dark_process (indigo_agent_guider.c:4433, 4472) saves last_width/last_height before dark_full_frame() and restores them right after dark_restore_frame(). Every exit path after the frame switch (capture failure, size/format mismatch, abort, memory failure, success) leaves the loop with break and reaches this restore; there is no early return between the switch and the restore. When the frame was not changed the full-frame values are the current frame, so not restoring them is correct. Test 'capture dark' now sets a 200x160 subframe and include region 10,10,100,100 (inside the 15 px chip margin, outside the 8 px subframe margin) and asserts INCLUDE_* unchanged after CAPTURE_DARK plus PREVIEW_1, so it discriminates the defect. Rebuilt and reran test_agent_guider: 192/192 passed; test-clean done. The out-of-scope observations from round 1 still stand for the owner."
+        },
+        {
+          "at": "2026-12-11T13:49:10.779668Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T13:49:10.779717Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 3 (delta e6d7e9deb vs 339a6ea84, worktree clean). (a) No dark file I/O or analysis remains in bus callbacks: dark_usable only compares; loading happens in dark_preload (0.5 s timer), dark_check (start/refresh workers) and clear_dark_process. Minimal-change: with SUBTRACT_DARK and USE_DARK_DEFECT_MAP off, START_PROCESS and STARS dispatch exactly the same timers as on master (preview_1/preview/calibrate/calibrate_and_guide/guide/find_stars_process); with one on, dark_checked_start/dark_checked_find_stars call the same unchanged process functions inside their timer after the check. BUSY is published in the handler as before; the start stays BUSY until the worker finishes, so there are no double starts; an abort before the worker starts is seen by the process as before; the no-camera branch is unchanged. Locking: dark_mutex is never held together with last_image_mutex; preload uses trylock and runs only while no process, START or STARS is BUSY; dark_check, capture-dark replacement and clear hold it; no lock-order cycle. Detach calls indigo_cancel_timer_sync before stop_process; that clears a pending reschedule and waits for a running callback; then the mutex is destroyed. Docs: the Bayer-before-dark limitation is stated in AO_GUIDING.md and guider.md, recommending USE_DARK_DEFECT_MAP for OSC cameras. Tests (filtered, as the owner asked): all 18 dark cases, client image unchanged, single preview, preview abort and restart, continuous preview abort, calibration abort (+AO), guiding delay abort, calibration and guiding abort at handover (+AO both), stars abort and failure, empty start: all PASS; test_agent_guider_cleanup all passed; test-clean done. LOW observation (not blocking): timers run on separate threads, so a preload that passed its idle check and is still loading a large file can race with dark_apply only if the user turns both dark items off, starts a process (no dark_check), then turns an item on during the run before the load ends; dark_apply then reads t"
+        },
+        {
+          "at": "2026-12-11T16:54:37.345235Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T16:54:37.345285Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 4 (a53e6483e, worktree clean, code read only). capture_frame() now holds dark_mutex around dark_apply() when SUBTRACT_DARK or USE_DARK_DEFECT_MAP is on. This closes the round-3 race: dark_load() swaps the master only from dark_prepare(), and dark_prepare() always runs under dark_mutex (preload with trylock, dark_check with lock). The capture-dark swap and clear_dark_process also hold it. dark_preload never blocks (trylock), so the worker waits at most for one bounded file load already in progress. No deadlock: dark_check unlocks before the process runs; capture_dark_process uses capture_single_frame and locks only for the swap; clear holds no other lock; last_image_mutex is released inside capture_single_frame before this lock; nothing calls capture_frame with dark_mutex held (non-recursive mutex is safe). With both items off the path is unchanged: dark_apply returned immediately in that case before too. An item toggled between the check and the lock is harmless because dark_apply re-reads the items."
+        }
+      ],
+      "result": {
+        "summary": "Round 4 (a53e6483e, worktree clean, code read only). capture_frame() now holds dark_mutex around dark_apply() when SUBTRACT_DARK or USE_DARK_DEFECT_MAP is on. This closes the round-3 race: dark_load() swaps the master only from dark_prepare(), and dark_prepare() always runs under dark_mutex (preload with trylock, dark_check with lock). The capture-dark swap and clear_dark_process also hold it. dark_preload never blocks (trylock), so the worker waits at most for one bounded file load already in progress. No deadlock: dark_check unlocks before the process runs; capture_dark_process uses capture_single_frame and locks only for the swap; clear holds no other lock; last_image_mutex is released inside capture_single_frame before this lock; nothing calls capture_frame with dark_mutex held (non-recursive mutex is safe). With both items off the path is unchanged: dark_apply returned immediately in that case before too. An item toggled between the check and the lock is harmless because dark_apply re-reads the items.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3393885.559,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "61ece6b1-599b-4cfb-951a-de4563cef71f",
+      "event": "ticket/created",
+      "at": "2026-12-11T10:47:52.225479Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "6891c858-158b-430f-a23e-86529510b0e6",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T10:48:30.704950Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "e9cd9c4c-9231-4e34-8d2c-e42e5c223b65",
+      "event": "task/progress",
+      "at": "2026-12-11T10:49:13.428516Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Implementation started on branch ticket/38f564c2-ff1d-443d-8ccc-a585243c3fdf"
+    },
+    {
+      "event_id": "5ccfbb94-0591-493d-b851-eac1a0b87afe",
+      "event": "ticket/started",
+      "at": "2026-12-11T10:49:13.431913Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/38f564c2-ff1d-443d-8ccc-a585243c3fdf",
+      "base": "master"
+    },
+    {
+      "event_id": "29848594-8a73-4c69-81cd-f1c2d055d85e",
+      "event": "task/progress",
+      "at": "2026-12-11T10:49:41.756422Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Implementer launched",
+      "attempt_id": "c20ee7f5-02c2-4af4-b1ce-5dcef8fb5023",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "03c392bb-fb9d-4ac2-84b6-fd29ab2199c4",
+      "event": "task/progress",
+      "at": "2026-12-11T11:10:31.756401Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Running the new dark cases of test_agent_guider (filter dark/capture dark/clear dark/client image/preview with usable dark)"
+    },
+    {
+      "event_id": "4e68d9db-273b-431e-b640-3d7794aeaefd",
+      "event": "task/progress",
+      "at": "2026-12-11T11:15:14.149767Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Running the full test_agent_guider suite (existing cases plus 19 dark cases)"
+    },
+    {
+      "event_id": "a023ba47-56d2-46d0-9b58-7a5a00376996",
+      "event": "task/progress",
+      "at": "2026-12-11T11:15:50.766515Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Running test_ccd_simulator warm pixel case"
+    },
+    {
+      "event_id": "4296f328-0acb-4894-8dfd-43ab047f535f",
+      "event": "task/progress",
+      "at": "2026-12-11T11:34:46.671067Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Running full test_ccd_simulator and test_agent_guider_cleanup"
+    },
+    {
+      "event_id": "d2f1a1f5-82dd-4844-a788-e0f8671ae3d4",
+      "event": "task/progress",
+      "at": "2026-12-11T11:36:53.511338Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0e7706b5-1735-4b78-9c18-40ae13c2cceb",
+      "event": "task/progress",
+      "at": "2026-12-11T11:36:53.555144Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2f113e1e-8cef-49a2-9c38-84afb6109af3",
+      "event": "task/progress",
+      "at": "2026-12-11T11:36:53.557494Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "48d90d6b-7181-4b40-bf32-681309efdbb7",
+      "event": "task/progress",
+      "at": "2026-12-11T11:38:06.176524Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "62373bd8-f5e1-4152-b8de-175d1ab2b946",
+      "event": "check/failed",
+      "at": "2026-12-11T11:38:06.179254Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "5e2f4c06b081cad9ce13453a51d5a01d5db1de85",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "74cbc08f-ee9a-49ac-a717-d4237c57abe9",
+      "event": "task/progress",
+      "at": "2026-12-11T11:38:33.973114Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Implementation done; guider 192/192, simulator 32/32, cleanup 4/4 pass. flow check: whitespace pass, unit fails only in test_agent_scheduler_plan_differential (4 plans differ, deterministic, scheduler code untouched)"
+    },
+    {
+      "event_id": "6e15470b-9b1e-4ebb-b00d-44823d7bf948",
+      "event": "task/progress",
+      "at": "2026-12-11T11:39:07.722078Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ac8c1e82-57f2-48a0-a2a9-9538c0089384",
+      "event": "review/started",
+      "at": "2026-12-11T11:39:07.725139Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "97312265-4dcb-4091-b8cf-98a3be90229e",
+      "event": "task/progress",
+      "at": "2026-12-11T11:39:12.356995Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Coordinator paused before review (usage limit); unit failure in scheduler test being checked on master"
+    },
+    {
+      "event_id": "37fb897e-d5ea-430a-ad96-2df66421e954",
+      "event": "ticket/note",
+      "at": "2026-12-11T11:41:50.872101Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Unit check failure is a baseline failure, not caused by this ticket: on a clean checkout of master 544259471 the same unit suite command fails identically in test_agent_scheduler_plan_differential (unit/test_agent_scheduler_plan_differential.c:438: expected 0, got 4). This ticket changes no scheduler file; it only adds defines to indigo_names.h.",
+      "tokens": null
+    },
+    {
+      "event_id": "22db4108-7f52-4538-a112-9263d4fa7dd5",
+      "event": "task/progress",
+      "at": "2026-12-11T12:10:43.617340Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Reviewer launched",
+      "attempt_id": "d3bc3622-dd15-4c49-a93a-e20345358a55",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "eca6ef2f-ce33-4b99-8b8d-ed3188c5ffbb",
+      "event": "task/progress",
+      "at": "2026-12-11T12:13:18.736289Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Running test_agent_guider, test_ccd_simulator, test_agent_guider_cleanup in worktree"
+    },
+    {
+      "event_id": "d266c508-4446-4b90-bfc3-d8e8d089d3c7",
+      "event": "task/progress",
+      "at": "2026-12-11T12:35:41.607067Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "2cf51cf0-eaf3-4509-bae8-1221a68c4362",
+      "event": "task/progress",
+      "at": "2026-12-11T12:35:41.607097Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "cd7ba138-6db3-4906-a54f-a141ccadb002",
+      "event": "review/changes_requested",
+      "at": "2026-12-11T12:35:41.609689Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "5e2f4c06b081cad9ce13453a51d5a01d5db1de85"
+    },
+    {
+      "event_id": "b6daedbf-c3c0-4d2f-9500-93d117b15e13",
+      "event": "task/progress",
+      "at": "2026-12-11T12:37:08.949174Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Review fix: restore last_width/last_height after the dark capture; rerunning full test_agent_guider and test_agent_guider_cleanup"
+    },
+    {
+      "event_id": "10b542f2-be1e-4373-a131-8f3e6eb6c7ab",
+      "event": "task/progress",
+      "at": "2026-12-11T12:56:32.664208Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "218644af-1614-4b00-9406-beb20278ed10",
+      "event": "task/progress",
+      "at": "2026-12-11T12:56:32.710333Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "518e47c1-94fe-405f-8983-eaca83277008",
+      "event": "task/progress",
+      "at": "2026-12-11T12:56:32.713179Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "94e2883a-c9bf-492b-bacd-a7271e6fdd02",
+      "event": "task/progress",
+      "at": "2026-12-11T12:57:40.698278Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e849d34-fdfc-490d-850d-e0326391ca58",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "c0cf6886-f70d-4fbe-84af-694ff899ee9c",
+      "event": "check/failed",
+      "at": "2026-12-11T12:57:40.704344Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "339a6ea84afdc423501c0adf8679f5e53a059cbf",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "ea799eb1-457c-4da9-ab94-e9aa6688187e",
+      "event": "task/progress",
+      "at": "2026-12-11T12:58:04.633499Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Round 2: rebuilding and running test_agent_guider"
+    },
+    {
+      "event_id": "87b12b46-50c1-4d85-8fd8-7a349abda6ac",
+      "event": "task/progress",
+      "at": "2026-12-11T13:17:43.819879Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "04202bca-5cde-4b75-ae6b-1f3e4d0d2a4e",
+      "event": "review/passed",
+      "at": "2026-12-11T13:17:43.822646Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "339a6ea84afdc423501c0adf8679f5e53a059cbf"
+    },
+    {
+      "event_id": "b661f57c-16cf-4c9d-af33-9a77bb952374",
+      "event": "ticket/note",
+      "at": "2026-12-11T13:22:04.632610Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions on open points: (1) scheduler test failure (test_agent_scheduler_plan_differential, baseline on master) is ignored, no ticket; (2) Bayer equalisation before dark subtraction: documented as a limitation in the guider docs within this ticket; (3) all dark frames held in memory during capture: accepted, recorded here; (4) dark_usable() file I/O and histogram in the bus callback: fixed in this ticket by loading the master right after capture and when the camera or its settings change, not in the callback; (5) pre-existing last_image read after mutex release: separate ticket; (6) dark features exclusive test not checking next-frame effect: dropped; (7) raw struct .dark header: dropped.",
+      "tokens": null
+    },
+    {
+      "event_id": "3bbaa592-311f-4be5-9e73-98887787f79d",
+      "event": "task/progress",
+      "at": "2026-12-11T13:26:23.851715Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Owner points: master loading moved out of bus callbacks (preload timer + worker check), Bayer limitation documented; rerunning full test_agent_guider and cleanup"
+    },
+    {
+      "event_id": "bc7129a0-77f3-4f24-8bab-35f7e4bd2e6f",
+      "event": "task/progress",
+      "at": "2026-12-11T13:43:42.305905Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8b1bad0d-9aa1-4461-96ac-a81bfbccc97a",
+      "event": "task/progress",
+      "at": "2026-12-11T13:43:42.351058Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e171e2f6-5474-494f-88d3-e0bb0dd07fac",
+      "event": "task/progress",
+      "at": "2026-12-11T13:43:42.354064Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "58858a2e-b06b-4150-abd2-3d74793cb4ea",
+      "event": "task/progress",
+      "at": "2026-12-11T13:44:53.646735Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "4d7b748d-9406-4c96-b29e-b8a3a3538950",
+      "event": "check/failed",
+      "at": "2026-12-11T13:44:53.653227Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e6d7e9deb1db00b25a51de9b0fed0be35970215c",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "2de22f5c-a455-46fe-9e03-303193f1921e",
+      "event": "task/progress",
+      "at": "2026-12-11T13:46:14.062878Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Round 3: reviewing dark preload/worker delta"
+    },
+    {
+      "event_id": "a9026e5e-3a5e-429f-a528-050bf5b429cf",
+      "event": "task/progress",
+      "at": "2026-12-11T13:46:58.241401Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Round 3: running filtered guider cases (dark, client image, preview/calibration/guiding abort)"
+    },
+    {
+      "event_id": "22a239b2-176c-4581-a720-8876483613e7",
+      "event": "task/progress",
+      "at": "2026-12-11T13:49:10.779805Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "05b7a8e7-ec6e-46cd-bb52-9e62246107f6",
+      "event": "review/passed",
+      "at": "2026-12-11T13:49:10.782548Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e6d7e9deb1db00b25a51de9b0fed0be35970215c"
+    },
+    {
+      "event_id": "3c554c3b-c4e4-4fdb-babf-2b9ec1350135",
+      "event": "ticket/note",
+      "at": "2026-12-11T16:51:52.436812Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions before closing: the low-severity race between the background dark load and dark_apply (reported in review round 3) is fixed in this ticket by locking dark_mutex in dark_apply. Closing: the owner merges the ticket branch manually outside Factory because the unit check fails on the master baseline test_agent_scheduler_plan_differential; the ticket is then closed with flow close --unresolved and that reason.",
+      "tokens": null
+    },
+    {
+      "event_id": "344a2c59-ceae-4758-9499-92830bf563bc",
+      "event": "task/progress",
+      "at": "2026-12-11T16:52:06.239100Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Review round 3: dark_apply under dark_mutex; running dark cases and client image unchanged"
+    },
+    {
+      "event_id": "97d33926-639c-45f3-9f3d-5a7d8929f648",
+      "event": "task/progress",
+      "at": "2026-12-11T16:53:05.051120Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "621a686f-49b6-469f-8710-bf5096411e29",
+      "event": "task/progress",
+      "at": "2026-12-11T16:53:05.132524Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4feff546-3f2d-423e-8b70-2b93ad7ef84c",
+      "event": "task/progress",
+      "at": "2026-12-11T16:53:05.136929Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "cdf91767-ba3e-4c6c-b66d-ce98ba0fba1d",
+      "event": "task/progress",
+      "at": "2026-12-11T16:54:13.534022Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "466cf11c-5051-4616-8026-906d139c8327",
+      "event": "check/failed",
+      "at": "2026-12-11T16:54:13.540325Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "a53e6483e4cf7c26de033482239b2590be06d44f",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "ae3e60d9-8627-455c-9d91-c06ef7965a20",
+      "event": "task/progress",
+      "at": "2026-12-11T16:54:37.126408Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Round 4: code review of dark_mutex in capture_frame (a53e6483e)"
+    },
+    {
+      "event_id": "07fc3e21-5481-4739-9200-be6934dfb454",
+      "event": "task/progress",
+      "at": "2026-12-11T16:54:37.345384Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6935e3d5-77fc-4b23-90ba-7007109538be",
+      "event": "review/passed",
+      "at": "2026-12-11T16:54:37.347180Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3923f5e2-a406-4a29-9a63-829d247dd26a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a53e6483e4cf7c26de033482239b2590be06d44f"
+    },
+    {
+      "event_id": "78aeabbe-f04a-4610-952c-b6efa184134a",
+      "event": "ticket/closed",
+      "at": "2026-12-11T17:13:07.142027Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Change merged into master manually as eeba64b5b on the owner's instruction: the unit check fails on test_agent_scheduler_plan_differential, a baseline failure on master unrelated to this ticket, so Factory could not land it. Code review passed (rounds 2-4).",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-11T17:13:07.141856Z",
+    "reason": "Change merged into master manually as eeba64b5b on the owner's instruction: the unit check fails on test_agent_scheduler_plan_differential, a baseline failure on master unrelated to this ticket, so Factory could not land it. Code review passed (rounds 2-4).",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5e2f4c06b081cad9ce13453a51d5a01d5db1de85",
+        "tree": "722460df57f8687f833c809a6d9a47617dc8c4d8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T11:36:53.554252Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/38f564c2-ff1d-443d-8ccc-a585243c3fdf/722460df57f8-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "5e2f4c06b081cad9ce13453a51d5a01d5db1de85",
+        "tree": "722460df57f8687f833c809a6d9a47617dc8c4d8",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-11T11:38:06.174975Z",
+        "duration_s": 72.6,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/38f564c2-ff1d-443d-8ccc-a585243c3fdf/722460df57f8-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "339a6ea84afdc423501c0adf8679f5e53a059cbf",
+        "tree": "48492756408f4f4b14aa43f051cda8a355196f49",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T12:56:32.709117Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/38f564c2-ff1d-443d-8ccc-a585243c3fdf/48492756408f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "339a6ea84afdc423501c0adf8679f5e53a059cbf",
+        "tree": "48492756408f4f4b14aa43f051cda8a355196f49",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-11T12:57:40.692823Z",
+        "duration_s": 68.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/38f564c2-ff1d-443d-8ccc-a585243c3fdf/48492756408f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e6d7e9deb1db00b25a51de9b0fed0be35970215c",
+        "tree": "1348a83317a6426e2c64988e8bf4046a34420452",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T13:43:42.349062Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/38f564c2-ff1d-443d-8ccc-a585243c3fdf/1348a83317a6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e6d7e9deb1db00b25a51de9b0fed0be35970215c",
+        "tree": "1348a83317a6426e2c64988e8bf4046a34420452",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-11T13:44:53.641299Z",
+        "duration_s": 71.3,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/38f564c2-ff1d-443d-8ccc-a585243c3fdf/1348a83317a6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a53e6483e4cf7c26de033482239b2590be06d44f",
+        "tree": "67b9b67797ebac3e959d652c06320e4ef40ea2c8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T16:53:05.127459Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/38f564c2-ff1d-443d-8ccc-a585243c3fdf/67b9b67797eb-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a53e6483e4cf7c26de033482239b2590be06d44f",
+        "tree": "67b9b67797ebac3e959d652c06320e4ef40ea2c8",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-11T16:54:13.528826Z",
+        "duration_s": 68.4,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/38f564c2-ff1d-443d-8ccc-a585243c3fdf/67b9b67797eb-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "DEFECT (medium): stale last_width/last_height after CAPTURE_DARK with a non-full CCD_FRAME corrupts the include region. capture_dark_process (indigo_agent_guider.c:4410) captures full frames through capture_single_frame(), which sets DEVICE_PRIVATE_DATA->last_width/last_height to the full chip (line 1048). dark_restore_frame (1490, called at 4467) restores CCD_FRAME while autosubframing is true, so snoop_changes() does not recompute last_width/height. On the next CCD_IMAGE, agent_update_property() calls validate_include_region() with the full-chip dimensions while the frame is the user's subframe: the 5 % safety margin is computed from the full chip, INCLUDE_LEFT/TOP are pushed to it (e.g. 51 px instead of 8 px for a 200x160 frame on a 1280x1024 chip) and an empty region is set to full-chip size and later clipped on the right only. The selection region is changed persistently: a behaviour change of existing code outside design section 7. The existing restore_subframe() avoids this by capturing a frame after the restore. Correction: in capture_dark_process save last_width/last_height before the capture and restore them after dark_restore_frame (or set them from saved_frame / bin). Add an assertion to the 'capture dark' case that the INCLUDE_* items are unchanged after the capture and one later PREVIEW_1.\n\nVerified OK: capture_single_frame body byte-identical to master capture_frame; existing-code changes limited to design section 7 (start/stars/features handlers, attach counts, detach free, rename); simulator .c/.h/_main.c byte-identical to regenerating the .driver; versions bumped (agent 0x03000046, simulator 48); PROPERTIES.md, AO_GUIDING.md, guider.md updated; no README, no new files. Windows: binary open flags and MoveFileEx replace confirmed in indigo_uni_io.c. Bounds in dark_apply/dark_load checked; header layout identical on LP64/ILP32 (no padding). Tests: test_agent_guider 192/192, test_ccd_simulator all passed, test_agent_guider_cleanup 4/4. Warm-pixel cases are effective (drift without/with: 1.715/2.000, DONUTS 1.851/2.000, defect map 1.715/2.069, bin2 subframe 0.839/1.000).\n\nImplementer deviations judged acceptable: item indices 8,9/53 (streaming not in this ticket; config is by name); 5x5 fallback; case 29 via drift; deleting CCD_FRAME_TYPE/CCD_MODE in tests.\n\nOUT OF SCOPE (owner decision, not required here): (1) Bayer equalisation (content-dependent per-channel scaling) runs in capture_single_frame before dark_apply, so SUBTRACT_DARK on an OSC camera with a coloured background leaves (scale-1) x dark residuals; forced by the unchanged-body constraint, could be documented. (2) All DARK_FRAMES frames held in memory (up to 100 x full frame; with overcommit malloc may succeed and OOM later). (3) dark_usable() does lazy file I/O and histogram analysis in the change_property callback (design-sanctioned, but against the no-long-work-on-bus-callbacks guideline for large sensors). (4) Raw struct header is ABI/endian dependent (fine on current targets). (5) Pre-existing: last_image read after mutex unlock can race with a late CCD_IMAGE (not introduced). (6) Test 'dark features exclusive' does not verify the switch applies from the next frame.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "5e2f4c06b081cad9ce13453a51d5a01d5db1de85",
+        "tree": "722460df57f8687f833c809a6d9a47617dc8c4d8",
+        "at": "2026-12-11T12:35:41.606405Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2: round-1 defect fixed. Since 5e2f4c06b only two hunks changed (339a6ea84; worktree clean): capture_dark_process (indigo_agent_guider.c:4433, 4472) saves last_width/last_height before dark_full_frame() and restores them right after dark_restore_frame(). Every exit path after the frame switch (capture failure, size/format mismatch, abort, memory failure, success) leaves the loop with break and reaches this restore; there is no early return between the switch and the restore. When the frame was not changed the full-frame values are the current frame, so not restoring them is correct. Test 'capture dark' now sets a 200x160 subframe and include region 10,10,100,100 (inside the 15 px chip margin, outside the 8 px subframe margin) and asserts INCLUDE_* unchanged after CAPTURE_DARK plus PREVIEW_1, so it discriminates the defect. Rebuilt and reran test_agent_guider: 192/192 passed; test-clean done. The out-of-scope observations from round 1 still stand for the owner.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "339a6ea84afdc423501c0adf8679f5e53a059cbf",
+        "tree": "48492756408f4f4b14aa43f051cda8a355196f49",
+        "at": "2026-12-11T13:17:43.819517Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3 (delta e6d7e9deb vs 339a6ea84, worktree clean). (a) No dark file I/O or analysis remains in bus callbacks: dark_usable only compares; loading happens in dark_preload (0.5 s timer), dark_check (start/refresh workers) and clear_dark_process. Minimal-change: with SUBTRACT_DARK and USE_DARK_DEFECT_MAP off, START_PROCESS and STARS dispatch exactly the same timers as on master (preview_1/preview/calibrate/calibrate_and_guide/guide/find_stars_process); with one on, dark_checked_start/dark_checked_find_stars call the same unchanged process functions inside their timer after the check. BUSY is published in the handler as before; the start stays BUSY until the worker finishes, so there are no double starts; an abort before the worker starts is seen by the process as before; the no-camera branch is unchanged. Locking: dark_mutex is never held together with last_image_mutex; preload uses trylock and runs only while no process, START or STARS is BUSY; dark_check, capture-dark replacement and clear hold it; no lock-order cycle. Detach calls indigo_cancel_timer_sync before stop_process; that clears a pending reschedule and waits for a running callback; then the mutex is destroyed. Docs: the Bayer-before-dark limitation is stated in AO_GUIDING.md and guider.md, recommending USE_DARK_DEFECT_MAP for OSC cameras. Tests (filtered, as the owner asked): all 18 dark cases, client image unchanged, single preview, preview abort and restart, continuous preview abort, calibration abort (+AO), guiding delay abort, calibration and guiding abort at handover (+AO both), stars abort and failure, empty start: all PASS; test_agent_guider_cleanup all passed; test-clean done. LOW observation (not blocking): timers run on separate threads, so a preload that passed its idle check and is still loading a large file can race with dark_apply only if the user turns both dark items off, starts a process (no dark_check), then turns an item on during the run before the load ends; dark_apply then reads the master while it is being replaced. Taking dark_mutex in dark_apply (or re-checking state under the mutex before the swap in dark_load) would close it.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e6d7e9deb1db00b25a51de9b0fed0be35970215c",
+        "tree": "1348a83317a6426e2c64988e8bf4046a34420452",
+        "at": "2026-12-11T13:49:10.779151Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 4 (a53e6483e, worktree clean, code read only). capture_frame() now holds dark_mutex around dark_apply() when SUBTRACT_DARK or USE_DARK_DEFECT_MAP is on. This closes the round-3 race: dark_load() swaps the master only from dark_prepare(), and dark_prepare() always runs under dark_mutex (preload with trylock, dark_check with lock). The capture-dark swap and clear_dark_process also hold it. dark_preload never blocks (trylock), so the worker waits at most for one bounded file load already in progress. No deadlock: dark_check unlocks before the process runs; capture_dark_process uses capture_single_frame and locks only for the swap; clear holds no other lock; last_image_mutex is released inside capture_single_frame before this lock; nothing calls capture_frame with dark_mutex held (non-recursive mutex is safe). With both items off the path is unchanged: dark_apply returned immediately in that case before too. An item toggled between the check and the lock is harmless because dark_apply re-reads the items.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "a53e6483e4cf7c26de033482239b2590be06d44f",
+        "tree": "67b9b67797ebac3e959d652c06320e4ef40ea2c8",
+        "at": "2026-12-11T16:54:37.344999Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T11:41:50.869498Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Unit check failure is a baseline failure, not caused by this ticket: on a clean checkout of master 544259471 the same unit suite command fails identically in test_agent_scheduler_plan_differential (unit/test_agent_scheduler_plan_differential.c:438: expected 0, got 4). This ticket changes no scheduler file; it only adds defines to indigo_names.h.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T13:22:04.629760Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions on open points: (1) scheduler test failure (test_agent_scheduler_plan_differential, baseline on master) is ignored, no ticket; (2) Bayer equalisation before dark subtraction: documented as a limitation in the guider docs within this ticket; (3) all dark frames held in memory during capture: accepted, recorded here; (4) dark_usable() file I/O and histogram in the bus callback: fixed in this ticket by loading the master right after capture and when the camera or its settings change, not in the callback; (5) pre-existing last_image read after mutex release: separate ticket; (6) dark features exclusive test not checking next-frame effect: dropped; (7) raw struct .dark header: dropped.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T16:51:52.434423Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions before closing: the low-severity race between the background dark load and dark_apply (reported in review round 3) is fixed in this ticket by locking dark_mutex in dark_apply. Closing: the owner merges the ticket branch manually outside Factory because the unit check fails on the master baseline test_agent_scheduler_plan_differential; the ticket is then closed with flow close --unresolved and that reason.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-11T10:47:52.224703Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-11T10:48:30.704642Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 8910391.113,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 64,
+    "sha256": "07635ebfac97ddc41c3a498069022f77f50dbb9ed54ae4c52f2e96c19580e066"
+  }
+}
