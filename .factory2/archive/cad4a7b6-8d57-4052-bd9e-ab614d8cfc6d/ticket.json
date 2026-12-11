@@ -1,0 +1,1162 @@
+{
+  "schema_version": 1,
+  "ticket_id": "cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d",
+  "revision": 59,
+  "title": "indigo_test: test_agent_scheduler_plan_differential compares plan values with a small relative tolerance so FMA contraction on arm64 does not report identical plans as different",
+  "description": "On Apple M3 (arm64) test_agent_scheduler_plan_differential fails with '250 nights, 1497 plans compared, 4 differ' although the reference and the library produce the same tasks, runs, starts, ends and values equal to 9 decimal places. same_result() (indigo_test/unit/test_agent_scheduler_plan_differential.c:217) and the value check at line 252 compare value and compact_value with exact !=. With -O3 on arm64 clang contracts a*b+c into FMA (default -ffp-contract=on) differently in the library and in the test's reference copy, so the doubles differ in the last bits. Evidence: the same universal binary run as x86_64 under Rosetta gives 0 differ and PASS; an arm64 build of the library and the test with -ffp-contract=off gives 0 differ and PASS. Fix the test only: compare value and compact_value with a small relative tolerance (e.g. 1e-9), keep exact comparison of stored, result, runs, compact_runs, work and every run's task, hook, run, start, end and running; keep the coverage loop from ticket 4c4a57f1. No planner change and no change under indigo_drivers/agent_scheduler or its build flags. Verify on arm64 and on x86_64 (arch -x86_64). Note: indigo_test does not rebuild build/drivers/indigo_agent_scheduler.a; rebuild the agent first (make -C indigo_drivers -f ../Makefile.drvs OP=all agent_scheduler/).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T21:06:44.256266Z",
+  "status": "closed",
+  "branch": "ticket/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a40815ba-f1d7-4142-bf14-d60220798ecb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T21:09:28.235147Z",
+          "last_activity_at": "2026-12-11T21:13:41.847801Z",
+          "ended_at": "2026-12-11T21:13:41.847801Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 253612.654,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4042aed3-134a-408b-aaa8-cb81b7f549b8",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T21:28:55.100897Z",
+          "last_activity_at": "2026-12-11T21:31:48.388242Z",
+          "ended_at": "2026-12-11T21:31:48.388242Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 173287.345,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T21:09:28.235147Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d"
+        },
+        {
+          "at": "2026-12-11T21:13:41.847801Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-11T21:28:55.100897Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-11T21:31:48.388242Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 426899.999,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "94c250cb-dd59-40fc-aed3-15a1fb45a495",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T21:13:41.847954Z",
+          "last_activity_at": "2026-12-11T21:14:15.013967Z",
+          "ended_at": "2026-12-11T21:14:15.013967Z",
+          "outcome": {
+            "summary": "Pass. Diff touches only indigo_test/unit/test_agent_scheduler_plan_differential.c; nothing under indigo_drivers/agent_scheduler. same_value() uses |a-b| <= 1e-9 * max(1, |a|, |b|) and is applied only to info.value and info.compact_value (same_result and the LOOKAHEAD_WEIGHT 1 value_changes count). stored, result, runs, compact_runs, work and every run's task, hook, run, start, end and running remain exact, so any real planner divergence in the chosen runs or decision still fails. Values are percent of transit altitude times hours (plan.h:107), i.e. tens to thousands, so the bound is about 1e-6 or less absolute; FMA noise is a few ulps, while a real scoring difference that leaves all runs and starts identical yet moves the value by under 1e-9 relative is not plausible. Using the tolerance in value_changes is correct: it keeps FMA noise from counting as a lookahead change, and MIN_HITS still requires real changes. The header comment accurately describes the tolerance and the FMA cause. Formatting: single-line calls, braces, spaces around operators, static helper; VALUE_TOLERANCE is separated by one tab because the name is longer than the aligned column, which is the closest alignment possible without touching the other defines. Coverage loop from 4c4a57f1 unchanged. Relied on recorded whitespace, unit and command-1 (arm64 and x86_64, 0 differ, PASS) checks at 78d7d68e65; reran nothing. No defects found.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 33166.013,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fb73486a-8420-4585-8d78-5948fa21bb37",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T21:22:03.633166Z",
+          "last_activity_at": "2026-12-11T21:24:12.141496Z",
+          "ended_at": "2026-12-11T21:24:12.141496Z",
+          "outcome": {
+            "summary": "Pass. (a) Tolerance comparison is limited to value/compact_value as required; other fields stay exact. (b) indigo_test/Makefile: .SECONDEXPANSION is safe in GNU Make 3.81 here: the only prerequisite lists containing $$ or automatic variables are the two new rules, so no earlier or later rule changes meaning. The define recipe expands correctly ($$dir to shell $dir; $* and $@ at recipe time; the leading @ covers the whole backslash-continued line). No driver folder name exists in more than one indigo_*drivers root, so firstword/wildcard is unambiguous. Off-limits drivers are only built: agent_scheduler.a and mount_asi.a are linked by tests, and the rule only runs their unchanged Makefile.drv. Probe (make -n -W on system_alpaca main.c, no files touched) confirmed the rule fires and relinks. Non-blocking observations for the owner, not defects in the ticket scope: (1) agent_imager, ccd_simulator and ccd_svb archives are referenced both as $(BUILD_DRIVERS)/... and ../build/drivers/...; make sees two targets, so a parallel (-j) run needing both names with a stale archive could start two sub-makes in the same driver folder; the suite is run serially (the unit check uses plain make -C indigo_test), so this is latent. (2) DRIVER_SOURCES includes indigo_<driver>_main.c, which Makefile.drv does not put into the .a; if only main.c becomes newer than the archive, the sub-make leaves the archive unchanged and every later make re-runs it and relinks the dependent tests until another archive source changes (correct result, extra work); filtering %_main.c out of DRIVER_SOURCES would avoid it. (c) MAKEFILES.md describes the delivered behavior accurately.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 128508.33,
+          "tokens": null
+        },
+        {
+          "attempt_id": "7b880b19-06bd-41c3-8334-4aeb39139d62",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-11T21:27:35.498924Z",
+          "last_activity_at": "2026-12-11T21:28:55.100790Z",
+          "ended_at": "2026-12-11T21:28:55.100790Z",
+          "outcome": {
+            "summary": "(a) tolerance compare and (c) doc are correct; the -j duplicate-target fix and the _main stub filter are correct (every driver referenced by indigo_test has exactly one folder under indigo_*drivers and only the standard indigo_<driver>_main.c stub, so filter-out drops no archive source; a stale existing archive named only relatively is remade via the chain, make -n -W indigo_drivers/ccd_ptp/indigo_ccd_ptp.c ../build/drivers/indigo_ccd_ptp.a runs the driver make). Defect in indigo_test/Makefile: for an archive that the tests name only as ../build/drivers/indigo_X.a (aux_asiair, aux_rpio, ccd_asi, ccd_dsi, ccd_iidc, ccd_libcamera, ccd_mi, ccd_pentax, ccd_playerone, ccd_ptp, ccd_sx, ccd_uvc), $(BUILD_DRIVERS)/indigo_X.a is never mentioned explicitly, so GNU make (3.81 and 4.x) treats it as an intermediate file of the chained pattern rules and deletes it at the end of the run when it was missing before. Evidence (GNU Make 3.81, missing aux_asiair archive): make -n ../build/drivers/indigo_aux_asiair.a ends with 'rm <worktree>/build/drivers/indigo_aux_asiair.a' after the driver build. Impact: the freshly built archive is removed after the test links, so every later make rebuilds it and relinks the test, contradicting the MAKEFILES.md claim and the second make being up to date; the earlier verification used ccd_simulator, which is also named via $(BUILD_DRIVERS) and so is not intermediate. Fix: add '.PRECIOUS: $(BUILD_DRIVERS)/indigo_%.a' next to the rules (verified with an extra makefile: the rm disappears on 3.81), or name the absolute archive explicitly; re-verify the missing-archive case with a relatively named driver.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 79601.866,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8e3af8ac-8815-4dcb-8834-dff63a399a00",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T21:31:48.388381Z",
+          "last_activity_at": "2026-12-11T21:33:31.333921Z",
+          "ended_at": "2026-12-11T21:33:31.333921Z",
+          "outcome": {
+            "summary": "Pass. Reviewed git diff master...HEAD (test tolerance, indigo_test/Makefile archive rules, MAKEFILES.md Test makefile section). .PRECIOUS fix: the pattern $(BUILD_DRIVERS)/indigo_%.a is textually identical to the rule target, which GNU Make 3.81 and 4.x both accept for implicit-rule intermediates; make -n ../build/drivers/indigo_aux_asiair.a (archive missing, 3.81) runs the driver build and ends with ':' and no rm; make -d -n shows no removal. Staleness still works through the relative name: -W on the absolute indigo_ccd_simulator.c triggers the driver recipe, -W on indigo_ccd_simulator_main.c reports up to date. Interrupted build: .PRECIOUS only stops the parent make from deleting; the archive is written by the driver sub-make ($(AR) $@ in Makefile.drv, which has no .PRECIOUS/.SECONDARY), so on Ctrl-C the sub-make still deletes its own partial target as before; no new stale-looking archive. .SECONDEXPANSION: no other prerequisite line in the Makefile contains $$, so 3.81's file-wide secondary expansion changes nothing else; no competing pattern rule matches the archives. Test: same_value() is relative 1e-9 with absolute floor below 1, applied only to value and compact_value; stored, result, runs, compact_runs, work and per-run fields stay exact; math.h included. MAKEFILES.md matches the rules (main stub exclusion, ../build/drivers via $(BUILD_DRIVERS), libindigo not rebuilt). No concrete defects. Coverage limit: only GNU Make 3.81 available locally; 4.x judged from documented semantics. Checks not rerun (recorded passes on current tree).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 102945.54,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T21:13:41.847954Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T21:14:15.013967Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. Diff touches only indigo_test/unit/test_agent_scheduler_plan_differential.c; nothing under indigo_drivers/agent_scheduler. same_value() uses |a-b| <= 1e-9 * max(1, |a|, |b|) and is applied only to info.value and info.compact_value (same_result and the LOOKAHEAD_WEIGHT 1 value_changes count). stored, result, runs, compact_runs, work and every run's task, hook, run, start, end and running remain exact, so any real planner divergence in the chosen runs or decision still fails. Values are percent of transit altitude times hours (plan.h:107), i.e. tens to thousands, so the bound is about 1e-6 or less absolute; FMA noise is a few ulps, while a real scoring difference that leaves all runs and starts identical yet moves the value by under 1e-9 relative is not plausible. Using the tolerance in value_changes is correct: it keeps FMA noise from counting as a lookahead change, and MIN_HITS still requires real changes. The header comment accurately describes the tolerance and the FMA cause. Formatting: single-line calls, braces, spaces around operators, static helper; VALUE_TOLERANCE is separated by one tab because the name is longer than the aligned column, which is the closest alignment possible without touching the other defines. Coverage loop from 4c4a57f1 unchanged. Relied on recorded whitespace, unit and command-1 (arm64 and x86_64, 0 differ, PASS) checks at 78d7d68e65; reran nothing. No defects found."
+        },
+        {
+          "at": "2026-12-11T21:22:03.633166Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T21:24:12.141496Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. (a) Tolerance comparison is limited to value/compact_value as required; other fields stay exact. (b) indigo_test/Makefile: .SECONDEXPANSION is safe in GNU Make 3.81 here: the only prerequisite lists containing $$ or automatic variables are the two new rules, so no earlier or later rule changes meaning. The define recipe expands correctly ($$dir to shell $dir; $* and $@ at recipe time; the leading @ covers the whole backslash-continued line). No driver folder name exists in more than one indigo_*drivers root, so firstword/wildcard is unambiguous. Off-limits drivers are only built: agent_scheduler.a and mount_asi.a are linked by tests, and the rule only runs their unchanged Makefile.drv. Probe (make -n -W on system_alpaca main.c, no files touched) confirmed the rule fires and relinks. Non-blocking observations for the owner, not defects in the ticket scope: (1) agent_imager, ccd_simulator and ccd_svb archives are referenced both as $(BUILD_DRIVERS)/... and ../build/drivers/...; make sees two targets, so a parallel (-j) run needing both names with a stale archive could start two sub-makes in the same driver folder; the suite is run serially (the unit check uses plain make -C indigo_test), so this is latent. (2) DRIVER_SOURCES includes indigo_<driver>_main.c, which Makefile.drv does not put into the .a; if only main.c becomes newer than the archive, the sub-make leaves the archive unchanged and every later make re-runs it and relinks the dependent tests until another archive source changes (correct result, extra work); filtering %_main.c out of DRIVER_SOURCES would avoid it. (c) MAKEFILES.md describes the delivered behavior accurately."
+        },
+        {
+          "at": "2026-12-11T21:27:35.498924Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T21:28:55.100790Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "(a) tolerance compare and (c) doc are correct; the -j duplicate-target fix and the _main stub filter are correct (every driver referenced by indigo_test has exactly one folder under indigo_*drivers and only the standard indigo_<driver>_main.c stub, so filter-out drops no archive source; a stale existing archive named only relatively is remade via the chain, make -n -W indigo_drivers/ccd_ptp/indigo_ccd_ptp.c ../build/drivers/indigo_ccd_ptp.a runs the driver make). Defect in indigo_test/Makefile: for an archive that the tests name only as ../build/drivers/indigo_X.a (aux_asiair, aux_rpio, ccd_asi, ccd_dsi, ccd_iidc, ccd_libcamera, ccd_mi, ccd_pentax, ccd_playerone, ccd_ptp, ccd_sx, ccd_uvc), $(BUILD_DRIVERS)/indigo_X.a is never mentioned explicitly, so GNU make (3.81 and 4.x) treats it as an intermediate file of the chained pattern rules and deletes it at the end of the run when it was missing before. Evidence (GNU Make 3.81, missing aux_asiair archive): make -n ../build/drivers/indigo_aux_asiair.a ends with 'rm <worktree>/build/drivers/indigo_aux_asiair.a' after the driver build. Impact: the freshly built archive is removed after the test links, so every later make rebuilds it and relinks the test, contradicting the MAKEFILES.md claim and the second make being up to date; the earlier verification used ccd_simulator, which is also named via $(BUILD_DRIVERS) and so is not intermediate. Fix: add '.PRECIOUS: $(BUILD_DRIVERS)/indigo_%.a' next to the rules (verified with an extra makefile: the rm disappears on 3.81), or name the absolute archive explicitly; re-verify the missing-archive case with a relatively named driver."
+        },
+        {
+          "at": "2026-12-11T21:31:48.388381Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T21:33:31.333921Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. Reviewed git diff master...HEAD (test tolerance, indigo_test/Makefile archive rules, MAKEFILES.md Test makefile section). .PRECIOUS fix: the pattern $(BUILD_DRIVERS)/indigo_%.a is textually identical to the rule target, which GNU Make 3.81 and 4.x both accept for implicit-rule intermediates; make -n ../build/drivers/indigo_aux_asiair.a (archive missing, 3.81) runs the driver build and ends with ':' and no rm; make -d -n shows no removal. Staleness still works through the relative name: -W on the absolute indigo_ccd_simulator.c triggers the driver recipe, -W on indigo_ccd_simulator_main.c reports up to date. Interrupted build: .PRECIOUS only stops the parent make from deleting; the archive is written by the driver sub-make ($(AR) $@ in Makefile.drv, which has no .PRECIOUS/.SECONDARY), so on Ctrl-C the sub-make still deletes its own partial target as before; no new stale-looking archive. .SECONDEXPANSION: no other prerequisite line in the Makefile contains $$, so 3.81's file-wide secondary expansion changes nothing else; no competing pattern rule matches the archives. Test: same_value() is relative 1e-9 with absolute floor below 1, applied only to value and compact_value; stored, result, runs, compact_runs, work and per-run fields stay exact; math.h included. MAKEFILES.md matches the rules (main stub exclusion, ../build/drivers via $(BUILD_DRIVERS), libindigo not rebuilt). No concrete defects. Coverage limit: only GNU Make 3.81 available locally; 4.x judged from documented semantics. Checks not rerun (recorded passes on current tree)."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Reviewed git diff master...HEAD (test tolerance, indigo_test/Makefile archive rules, MAKEFILES.md Test makefile section). .PRECIOUS fix: the pattern $(BUILD_DRIVERS)/indigo_%.a is textually identical to the rule target, which GNU Make 3.81 and 4.x both accept for implicit-rule intermediates; make -n ../build/drivers/indigo_aux_asiair.a (archive missing, 3.81) runs the driver build and ends with ':' and no rm; make -d -n shows no removal. Staleness still works through the relative name: -W on the absolute indigo_ccd_simulator.c triggers the driver recipe, -W on indigo_ccd_simulator_main.c reports up to date. Interrupted build: .PRECIOUS only stops the parent make from deleting; the archive is written by the driver sub-make ($(AR) $@ in Makefile.drv, which has no .PRECIOUS/.SECONDARY), so on Ctrl-C the sub-make still deletes its own partial target as before; no new stale-looking archive. .SECONDEXPANSION: no other prerequisite line in the Makefile contains $$, so 3.81's file-wide secondary expansion changes nothing else; no competing pattern rule matches the archives. Test: same_value() is relative 1e-9 with absolute floor below 1, applied only to value and compact_value; stored, result, runs, compact_runs, work and per-run fields stay exact; math.h included. MAKEFILES.md matches the rules (main stub exclusion, ../build/drivers via $(BUILD_DRIVERS), libindigo not rebuilt). No concrete defects. Coverage limit: only GNU Make 3.81 available locally; 4.x judged from documented semantics. Checks not rerun (recorded passes on current tree).",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 344221.749,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ccb2a34d-a7c8-4d51-945c-e42056776416",
+      "event": "ticket/created",
+      "at": "2026-12-11T21:06:44.257597Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e815cfc5-965c-49fc-9cd9-4d6069ea39a4",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T21:09:22.625029Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2b70e062-ec4a-4701-ab1e-45dabba199f8",
+      "event": "task/progress",
+      "at": "2026-12-11T21:09:28.235540Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Implementation started on branch ticket/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d"
+    },
+    {
+      "event_id": "25d68708-8755-46ca-baeb-18787f4788c2",
+      "event": "ticket/started",
+      "at": "2026-12-11T21:09:28.237346Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d",
+      "base": "master"
+    },
+    {
+      "event_id": "b654b246-8484-497a-a444-4240df38503c",
+      "event": "task/progress",
+      "at": "2026-12-11T21:09:31.738588Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Coordinator implements: tolerant value comparison in the differential test",
+      "attempt_id": "a40815ba-f1d7-4142-bf14-d60220798ecb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f167d448-c268-4278-96f8-7eec35c5081d",
+      "event": "task/progress",
+      "at": "2026-12-11T21:09:55.641676Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Running flow check (whitespace, unit)"
+    },
+    {
+      "event_id": "095fe0d4-7f62-4bd7-9733-2653a849b69a",
+      "event": "task/progress",
+      "at": "2026-12-11T21:09:56.146497Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d44650ed-9d32-4713-b3cb-2d25ed921da3",
+      "event": "task/progress",
+      "at": "2026-12-11T21:09:56.169716Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1e19fa3e-8cde-4edc-83f5-e945e703b91a",
+      "event": "task/progress",
+      "at": "2026-12-11T21:09:56.171563Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0297aa76-3fea-4252-9e1d-9cefba893889",
+      "event": "task/progress",
+      "at": "2026-12-11T21:13:11.168924Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "6277d5ac-ab7e-45db-855e-64ff354a8e1c",
+      "event": "check/passed",
+      "at": "2026-12-11T21:13:11.172786Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "78d7d68e65d7f0abf80eeb3386582751ff5b9ce8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "239897ab-1190-4933-87bb-3172536909e2",
+      "event": "task/progress",
+      "at": "2026-12-11T21:13:25.085398Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check command-1 started: cd indigo_test && arch -arm64 ./build/unit/test_agent_scheduler_plan_differential && arch -x86_64 ./build/unit/test_agent_scheduler_plan_differential"
+    },
+    {
+      "event_id": "4e20cbe6-d99f-46d2-a936-3a5e18898a62",
+      "event": "task/progress",
+      "at": "2026-12-11T21:13:34.965006Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "2fce54de-a24e-4fee-9825-fcf9b7740918",
+      "event": "check/passed",
+      "at": "2026-12-11T21:13:34.966731Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "78d7d68e65d7f0abf80eeb3386582751ff5b9ce8",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "f7b20da9-6dd1-43b1-92de-51c3b5b27be2",
+      "event": "ticket/note",
+      "at": "2026-12-11T21:13:41.754299Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction (master 46be009f7, Apple M3 Pro, arm64): test_agent_scheduler_plan_differential reported '250 nights, 1497 plans compared, 4 differ', FAIL visibility_matches_reference; the printed reference and library plans were identical, values equal to 9 decimals. Same binary as x86_64 (Rosetta): 0 differ, PASS. arm64 build of the library and the test with -ffp-contract=off: 0 differ, PASS, so FMA contraction is the cause. After the fix: arm64 and x86_64 both 0 differ, PASS visibility_matches_reference and lookahead_changes_plans, same counters as before (recorded --command check). Limitation: the configured unit check builds but does not run test_agent_scheduler_* because of the local unit-no-scheduler.mk, hence the separate --command check.",
+      "tokens": null
+    },
+    {
+      "event_id": "5cb23c10-1822-4120-8434-bc5b128d3551",
+      "event": "task/progress",
+      "at": "2026-12-11T21:13:41.848020Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4971b788-e11f-458b-aaf9-0c7589b80d86",
+      "event": "review/started",
+      "at": "2026-12-11T21:13:41.849241Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "038051a2-cebe-470a-b666-466d73775976",
+      "event": "task/progress",
+      "at": "2026-12-11T21:13:54.706466Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Reviewing the tolerance change in the plan differential test",
+      "attempt_id": "94c250cb-dd59-40fc-aed3-15a1fb45a495",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ff92cfe9-3234-48de-998b-52e289f3ce47",
+      "event": "task/progress",
+      "at": "2026-12-11T21:14:15.014085Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "698ae454-aeff-464b-965c-33d60c86d18a",
+      "event": "review/passed",
+      "at": "2026-12-11T21:14:15.015553Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "78d7d68e65d7f0abf80eeb3386582751ff5b9ce8"
+    },
+    {
+      "event_id": "cac1ffe5-b397-4167-bc03-6cbb9bb4d342",
+      "event": "ticket/note",
+      "at": "2026-12-11T21:16:25.380154Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner extended the scope: (1) the configured unit check must run the test_agent_scheduler_* unit tests again instead of only building them (local unit-no-scheduler.mk exclusion), (2) indigo_test must rebuild a stale build/drivers/indigo_agent_scheduler.a (and other driver libraries it links) instead of failing to link against an old archive. agent_scheduler sources stay unchanged.",
+      "tokens": null
+    },
+    {
+      "event_id": "82d50081-7ead-47d7-821f-807e4ccce42d",
+      "event": "task/progress",
+      "at": "2026-12-11T21:16:25.476007Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running all test_agent_scheduler_* unit tests in the worktree"
+    },
+    {
+      "event_id": "b5e7a553-4398-4667-ad04-b0cabb65a8ec",
+      "event": "task/progress",
+      "at": "2026-12-11T21:19:26.562762Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running flow check with scheduler unit tests enabled"
+    },
+    {
+      "event_id": "e24e30fb-9159-4eda-8a02-49ebadca1747",
+      "event": "task/progress",
+      "at": "2026-12-11T21:19:26.882470Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e4d01155-5d25-4ac4-b42f-2824cc7e89dc",
+      "event": "task/progress",
+      "at": "2026-12-11T21:19:26.905826Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5b3865e0-7e99-49c8-81c4-1ae403791aef",
+      "event": "task/progress",
+      "at": "2026-12-11T21:19:26.907883Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9f5ac616-44e8-40ee-8d28-34d69327fe21",
+      "event": "task/progress",
+      "at": "2026-12-11T21:21:45.296268Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "04447153-20fc-4beb-90a5-caf6daf80795",
+      "event": "check/passed",
+      "at": "2026-12-11T21:21:45.300112Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f696fb5512cf6a65b9cb31bb30b48d8fab41999f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8283cbfe-4e52-458b-9f66-cf0e66d34b62",
+      "event": "task/progress",
+      "at": "2026-12-11T21:21:45.490276Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: cd indigo_test && arch -arm64 ./build/unit/test_agent_scheduler_plan_differential && arch -x86_64 ./build/unit/test_agent_scheduler_plan_differential"
+    },
+    {
+      "event_id": "99ee6166-0005-421a-81c6-e000a83303a0",
+      "event": "task/progress",
+      "at": "2026-12-11T21:21:54.401496Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "d9402de8-f008-46a4-96cc-20377d4570b9",
+      "event": "check/passed",
+      "at": "2026-12-11T21:21:54.403680Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f696fb5512cf6a65b9cb31bb30b48d8fab41999f",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "919ec6be-9c0e-4859-816f-71268f951e62",
+      "event": "ticket/note",
+      "at": "2026-12-11T21:22:03.534301Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Scope extension done. (1) Local layer: removed the 'checks' override with unit-no-scheduler.mk from .factory2/local/config.json (gitignored) and deleted the .mk; dropped only the 'ignore agent_scheduler test failures' sentence from local/agent-scheduler-off-limits, the no-change rule stays. Before that, all 13 test_agent_scheduler_* unit tests were run in the worktree and passed. The project unit check now runs them: 13 executed, all passed. (2) indigo_test/Makefile: pattern rules for $(BUILD_DRIVERS)/indigo_%.a and ../build/drivers/indigo_%.a depend on the driver folder's .c/.cpp/.m/.h and run its Makefile or Makefile.drv. Verified: archive aged with touch -t is rebuilt and the test relinked, second make is up to date; missing ccd_simulator archive built via the relative name; ccd_ptp built via its own Makefile; make -n test-unit and benchmark resolve (benchmark failed before on the missing relative ccd_simulator archive). make -n test-integration still stops on missing ../build/bin/indigo_generator, unrelated and unchanged. Documented in indigo_docs/MAKEFILES.md (Test makefile).",
+      "tokens": null
+    },
+    {
+      "event_id": "6ec9ec1c-2c5a-4191-b424-538b59c84712",
+      "event": "task/progress",
+      "at": "2026-12-11T21:22:03.633387Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a3eb498d-2d5b-4d8a-bda8-8177fe8e43f8",
+      "event": "review/started",
+      "at": "2026-12-11T21:22:03.634775Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "844b9271-ced2-40b4-8075-debc19c29e64",
+      "event": "task/progress",
+      "at": "2026-12-11T21:22:18.820895Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Reviewer started: reading diff, focus on indigo_test/Makefile driver archive rules",
+      "attempt_id": "fb73486a-8420-4585-8d78-5948fa21bb37",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cd00fd8d-8597-48fd-808c-b8e06c608feb",
+      "event": "task/progress",
+      "at": "2026-12-11T21:23:34.542998Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Probe: make -n -W on system_alpaca main.c to check archive rule idempotence"
+    },
+    {
+      "event_id": "c1dd6b93-ce02-4199-9eba-e4a797467cc8",
+      "event": "task/progress",
+      "at": "2026-12-11T21:24:12.141596Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4b521701-d054-4fde-8896-b190908efae9",
+      "event": "review/passed",
+      "at": "2026-12-11T21:24:12.143083Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f696fb5512cf6a65b9cb31bb30b48d8fab41999f"
+    },
+    {
+      "event_id": "39f41ed1-2805-49c2-b261-dfbd39b82a42",
+      "event": "ticket/note",
+      "at": "2026-12-11T21:25:15.708326Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Second review passed with two non-blocking observations on the new archive rule, both fixed: (1) archives named both as $(BUILD_DRIVERS)/... and ../build/drivers/... (agent_imager, ccd_simulator, ccd_svb) were two make targets, so a -j run could start two driver builds in one folder; the ../build/drivers rule now only depends on the $(BUILD_DRIVERS) target. Verified: stale ccd_simulator archive requested under both names with -j4 is built once. (2) the _main.c/_main.cpp stub, not part of the archive, made the archive look stale forever; it is filtered out of DRIVER_SOURCES. Verified with make -d -n -W: newer system_alpaca main.c -> no remake, newer indigo_system_alpaca.c -> remake. MAKEFILES.md updated.",
+      "tokens": null
+    },
+    {
+      "event_id": "3ec18546-5ccb-45fb-bc19-1538382099fa",
+      "event": "task/progress",
+      "at": "2026-12-11T21:25:16.022406Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7383ddeb-0a9a-4421-a92c-9c385fbeb4d0",
+      "event": "task/progress",
+      "at": "2026-12-11T21:25:16.046350Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "eeceb5ba-5ab8-4733-bd4c-dba9c70a7e14",
+      "event": "task/progress",
+      "at": "2026-12-11T21:25:16.048583Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b623a4b6-ff88-4d92-bfe5-56449b803d4a",
+      "event": "task/progress",
+      "at": "2026-12-11T21:27:23.874456Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "dbd53487-4464-49c3-824f-3b5f84c17e71",
+      "event": "check/passed",
+      "at": "2026-12-11T21:27:23.878679Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "49d47b3e414e459bad86d2099dd9a074383c7479",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6edf126b-1740-4384-b850-4de9455d2448",
+      "event": "task/progress",
+      "at": "2026-12-11T21:27:24.074319Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: cd indigo_test && arch -arm64 ./build/unit/test_agent_scheduler_plan_differential && arch -x86_64 ./build/unit/test_agent_scheduler_plan_differential"
+    },
+    {
+      "event_id": "dde65c2d-a54e-44af-9b44-aec05b1dee11",
+      "event": "task/progress",
+      "at": "2026-12-11T21:27:32.778057Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "5a53911a-1abb-46c4-bdba-4c537d909a30",
+      "event": "check/passed",
+      "at": "2026-12-11T21:27:32.780562Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "49d47b3e414e459bad86d2099dd9a074383c7479",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "77609abf-bcdc-420b-bc71-17446643f86e",
+      "event": "task/progress",
+      "at": "2026-12-11T21:27:35.499184Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "106e2496-1693-4aa6-9ca2-50feac06ab41",
+      "event": "review/started",
+      "at": "2026-12-11T21:27:35.500767Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "9c1a6cab-6c48-4759-b6f2-d6be4e9b1206",
+      "event": "task/progress",
+      "at": "2026-12-11T21:27:50.757108Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Reviewing diff: archive rebuild rules, tolerance compare, MAKEFILES.md",
+      "attempt_id": "7b880b19-06bd-41c3-8334-4aeb39139d62",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9d151ca9-a115-44e3-9724-5765ca9b1fed",
+      "event": "task/progress",
+      "at": "2026-12-11T21:28:55.100891Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "1de52e83-92e0-4dc3-99c4-c8fb69337ce4",
+      "event": "task/progress",
+      "at": "2026-12-11T21:28:55.100918Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "1cc810fb-10c6-4778-b713-36250e2f976e",
+      "event": "review/changes_requested",
+      "at": "2026-12-11T21:28:55.102464Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "49d47b3e414e459bad86d2099dd9a074383c7479"
+    },
+    {
+      "event_id": "64aa0c11-c41e-45ef-acdb-2efa0e19c792",
+      "event": "ticket/note",
+      "at": "2026-12-11T21:29:29.625131Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Third review (changes): an archive named only as ../build/drivers/indigo_X.a made $(BUILD_DRIVERS)/indigo_X.a an intermediate file of the chained pattern rules, deleted at the end of the run when it was missing before. Fixed with .PRECIOUS: $(BUILD_DRIVERS)/indigo_%.a. Verified on GNU Make 3.81: make -n ../build/drivers/indigo_aux_asiair.a (archive missing) no longer ends with rm; ccd_ptp archive moved away, make ../build/drivers/indigo_ccd_ptp.a built it, the archive stayed, and the next make reported it up to date.",
+      "tokens": null
+    },
+    {
+      "event_id": "c704a8c0-5b73-42b0-96d0-8717a0747cc0",
+      "event": "task/progress",
+      "at": "2026-12-11T21:29:29.958144Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e8f125a0-42ba-4dfa-a4ca-38780d98138d",
+      "event": "task/progress",
+      "at": "2026-12-11T21:29:29.983118Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6edefef2-7b36-4218-96ac-07c3437e8f48",
+      "event": "task/progress",
+      "at": "2026-12-11T21:29:29.985752Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d317bc3f-d942-473a-a85f-35c107d5ae2f",
+      "event": "task/progress",
+      "at": "2026-12-11T21:31:39.070843Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "aa53113d-d539-4888-8cab-373e0992de00",
+      "event": "check/passed",
+      "at": "2026-12-11T21:31:39.075578Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4e1bd6c1bf23fc01f6daed5dc66d0a8873792375",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "35e5701e-0389-49c4-a8e0-bfe39bbe0310",
+      "event": "task/progress",
+      "at": "2026-12-11T21:31:39.279345Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check command-1 started: cd indigo_test && arch -arm64 ./build/unit/test_agent_scheduler_plan_differential && arch -x86_64 ./build/unit/test_agent_scheduler_plan_differential"
+    },
+    {
+      "event_id": "f6c2c504-2c07-478f-ae1a-34b53720dc03",
+      "event": "task/progress",
+      "at": "2026-12-11T21:31:48.265951Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d5a2c271-6f1d-4930-8fdb-f8239debaf28",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "b9304b21-154f-42d2-8a08-68f7a9a06aff",
+      "event": "check/passed",
+      "at": "2026-12-11T21:31:48.268777Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4e1bd6c1bf23fc01f6daed5dc66d0a8873792375",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "eade7e11-45b3-4824-970d-21e77f0b3525",
+      "event": "task/progress",
+      "at": "2026-12-11T21:31:48.388467Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4afdcb4b-db44-4705-b6ba-e0e1a3bef5f5",
+      "event": "review/started",
+      "at": "2026-12-11T21:31:48.389853Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "1823f5de-ae31-46b2-bd95-0c42ecb31655",
+      "event": "task/progress",
+      "at": "2026-12-11T21:32:08.404670Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Reviewing .PRECIOUS fix for driver archive rules",
+      "attempt_id": "8e3af8ac-8815-4dcb-8834-dff63a399a00",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9c7241b3-35d2-42b2-8015-f9c4ae260bf7",
+      "event": "task/progress",
+      "at": "2026-12-11T21:33:31.334015Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "45f0ffbe-021b-4d80-abec-14a7613f1750",
+      "event": "review/passed",
+      "at": "2026-12-11T21:33:31.335536Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2678f440-3c4e-440a-b12a-e8fdd407995c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4e1bd6c1bf23fc01f6daed5dc66d0a8873792375"
+    },
+    {
+      "event_id": "1ebde186-eb3b-47b3-927f-ffa155d183ea",
+      "event": "ticket/closed",
+      "at": "2026-12-11T21:36:02.872898Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-11T21:36:02.872875Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "645bdd26d259135fe79ebef0e09492e2ac2782c9"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-11T21:06:44.256266Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-11T21:09:22.624907Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 771121.748,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 80,
+    "sha256": "cda17b24db45646d74e619b854bedf50581920c7720afe8560deb7f88423d2ff"
+  },
+  "flow": {
+    "profile": null,
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "78d7d68e65d7f0abf80eeb3386582751ff5b9ce8",
+        "tree": "a0365d92871fe73a5b5e2e5a0440f33d4427cd61",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:09:56.168936Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/a0365d92871f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test -f Makefile -f /Users/polakovic/Development/indigo/.factory2/local/unit-no-scheduler.mk test-unit",
+        "commit": "78d7d68e65d7f0abf80eeb3386582751ff5b9ce8",
+        "tree": "a0365d92871fe73a5b5e2e5a0440f33d4427cd61",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:13:11.166133Z",
+        "duration_s": 195.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/a0365d92871f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "cd indigo_test && arch -arm64 ./build/unit/test_agent_scheduler_plan_differential && arch -x86_64 ./build/unit/test_agent_scheduler_plan_differential",
+        "commit": "78d7d68e65d7f0abf80eeb3386582751ff5b9ce8",
+        "tree": "a0365d92871fe73a5b5e2e5a0440f33d4427cd61",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:13:34.964171Z",
+        "duration_s": 9.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/a0365d92871f-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f696fb5512cf6a65b9cb31bb30b48d8fab41999f",
+        "tree": "9a0d30ab45c73fc6a58921dc586f0518c9baffa9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:19:26.904948Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/9a0d30ab45c7-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f696fb5512cf6a65b9cb31bb30b48d8fab41999f",
+        "tree": "9a0d30ab45c73fc6a58921dc586f0518c9baffa9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:21:45.293985Z",
+        "duration_s": 138.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/9a0d30ab45c7-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "cd indigo_test && arch -arm64 ./build/unit/test_agent_scheduler_plan_differential && arch -x86_64 ./build/unit/test_agent_scheduler_plan_differential",
+        "commit": "f696fb5512cf6a65b9cb31bb30b48d8fab41999f",
+        "tree": "9a0d30ab45c73fc6a58921dc586f0518c9baffa9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:21:54.400501Z",
+        "duration_s": 8.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/9a0d30ab45c7-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "49d47b3e414e459bad86d2099dd9a074383c7479",
+        "tree": "8e0ac6c1d885cf58629308390ccc659ffbed7d8c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:25:16.045165Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/8e0ac6c1d885-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "49d47b3e414e459bad86d2099dd9a074383c7479",
+        "tree": "8e0ac6c1d885cf58629308390ccc659ffbed7d8c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:27:23.872032Z",
+        "duration_s": 127.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/8e0ac6c1d885-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "cd indigo_test && arch -arm64 ./build/unit/test_agent_scheduler_plan_differential && arch -x86_64 ./build/unit/test_agent_scheduler_plan_differential",
+        "commit": "49d47b3e414e459bad86d2099dd9a074383c7479",
+        "tree": "8e0ac6c1d885cf58629308390ccc659ffbed7d8c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:27:32.776965Z",
+        "duration_s": 8.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/8e0ac6c1d885-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4e1bd6c1bf23fc01f6daed5dc66d0a8873792375",
+        "tree": "c57b20e794ccbe96540cebd7491bf6d649133530",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:29:29.981965Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/c57b20e794cc-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4e1bd6c1bf23fc01f6daed5dc66d0a8873792375",
+        "tree": "c57b20e794ccbe96540cebd7491bf6d649133530",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:31:39.068443Z",
+        "duration_s": 129.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/c57b20e794cc-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "cd indigo_test && arch -arm64 ./build/unit/test_agent_scheduler_plan_differential && arch -x86_64 ./build/unit/test_agent_scheduler_plan_differential",
+        "commit": "4e1bd6c1bf23fc01f6daed5dc66d0a8873792375",
+        "tree": "c57b20e794ccbe96540cebd7491bf6d649133530",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:31:48.264564Z",
+        "duration_s": 9.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cad4a7b6-8d57-4052-bd9e-ab614d8cfc6d/c57b20e794cc-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Diff touches only indigo_test/unit/test_agent_scheduler_plan_differential.c; nothing under indigo_drivers/agent_scheduler. same_value() uses |a-b| <= 1e-9 * max(1, |a|, |b|) and is applied only to info.value and info.compact_value (same_result and the LOOKAHEAD_WEIGHT 1 value_changes count). stored, result, runs, compact_runs, work and every run's task, hook, run, start, end and running remain exact, so any real planner divergence in the chosen runs or decision still fails. Values are percent of transit altitude times hours (plan.h:107), i.e. tens to thousands, so the bound is about 1e-6 or less absolute; FMA noise is a few ulps, while a real scoring difference that leaves all runs and starts identical yet moves the value by under 1e-9 relative is not plausible. Using the tolerance in value_changes is correct: it keeps FMA noise from counting as a lookahead change, and MIN_HITS still requires real changes. The header comment accurately describes the tolerance and the FMA cause. Formatting: single-line calls, braces, spaces around operators, static helper; VALUE_TOLERANCE is separated by one tab because the name is longer than the aligned column, which is the closest alignment possible without touching the other defines. Coverage loop from 4c4a57f1 unchanged. Relied on recorded whitespace, unit and command-1 (arm64 and x86_64, 0 differ, PASS) checks at 78d7d68e65; reran nothing. No defects found.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "78d7d68e65d7f0abf80eeb3386582751ff5b9ce8",
+        "tree": "a0365d92871fe73a5b5e2e5a0440f33d4427cd61",
+        "at": "2026-12-11T21:14:15.013787Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. (a) Tolerance comparison is limited to value/compact_value as required; other fields stay exact. (b) indigo_test/Makefile: .SECONDEXPANSION is safe in GNU Make 3.81 here: the only prerequisite lists containing $$ or automatic variables are the two new rules, so no earlier or later rule changes meaning. The define recipe expands correctly ($$dir to shell $dir; $* and $@ at recipe time; the leading @ covers the whole backslash-continued line). No driver folder name exists in more than one indigo_*drivers root, so firstword/wildcard is unambiguous. Off-limits drivers are only built: agent_scheduler.a and mount_asi.a are linked by tests, and the rule only runs their unchanged Makefile.drv. Probe (make -n -W on system_alpaca main.c, no files touched) confirmed the rule fires and relinks. Non-blocking observations for the owner, not defects in the ticket scope: (1) agent_imager, ccd_simulator and ccd_svb archives are referenced both as $(BUILD_DRIVERS)/... and ../build/drivers/...; make sees two targets, so a parallel (-j) run needing both names with a stale archive could start two sub-makes in the same driver folder; the suite is run serially (the unit check uses plain make -C indigo_test), so this is latent. (2) DRIVER_SOURCES includes indigo_<driver>_main.c, which Makefile.drv does not put into the .a; if only main.c becomes newer than the archive, the sub-make leaves the archive unchanged and every later make re-runs it and relinks the dependent tests until another archive source changes (correct result, extra work); filtering %_main.c out of DRIVER_SOURCES would avoid it. (c) MAKEFILES.md describes the delivered behavior accurately.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "f696fb5512cf6a65b9cb31bb30b48d8fab41999f",
+        "tree": "9a0d30ab45c73fc6a58921dc586f0518c9baffa9",
+        "at": "2026-12-11T21:24:12.141342Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "(a) tolerance compare and (c) doc are correct; the -j duplicate-target fix and the _main stub filter are correct (every driver referenced by indigo_test has exactly one folder under indigo_*drivers and only the standard indigo_<driver>_main.c stub, so filter-out drops no archive source; a stale existing archive named only relatively is remade via the chain, make -n -W indigo_drivers/ccd_ptp/indigo_ccd_ptp.c ../build/drivers/indigo_ccd_ptp.a runs the driver make). Defect in indigo_test/Makefile: for an archive that the tests name only as ../build/drivers/indigo_X.a (aux_asiair, aux_rpio, ccd_asi, ccd_dsi, ccd_iidc, ccd_libcamera, ccd_mi, ccd_pentax, ccd_playerone, ccd_ptp, ccd_sx, ccd_uvc), $(BUILD_DRIVERS)/indigo_X.a is never mentioned explicitly, so GNU make (3.81 and 4.x) treats it as an intermediate file of the chained pattern rules and deletes it at the end of the run when it was missing before. Evidence (GNU Make 3.81, missing aux_asiair archive): make -n ../build/drivers/indigo_aux_asiair.a ends with 'rm <worktree>/build/drivers/indigo_aux_asiair.a' after the driver build. Impact: the freshly built archive is removed after the test links, so every later make rebuilds it and relinks the test, contradicting the MAKEFILES.md claim and the second make being up to date; the earlier verification used ccd_simulator, which is also named via $(BUILD_DRIVERS) and so is not intermediate. Fix: add '.PRECIOUS: $(BUILD_DRIVERS)/indigo_%.a' next to the rules (verified with an extra makefile: the rm disappears on 3.81), or name the absolute archive explicitly; re-verify the missing-archive case with a relatively named driver.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "49d47b3e414e459bad86d2099dd9a074383c7479",
+        "tree": "8e0ac6c1d885cf58629308390ccc659ffbed7d8c",
+        "at": "2026-12-11T21:28:55.100628Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Reviewed git diff master...HEAD (test tolerance, indigo_test/Makefile archive rules, MAKEFILES.md Test makefile section). .PRECIOUS fix: the pattern $(BUILD_DRIVERS)/indigo_%.a is textually identical to the rule target, which GNU Make 3.81 and 4.x both accept for implicit-rule intermediates; make -n ../build/drivers/indigo_aux_asiair.a (archive missing, 3.81) runs the driver build and ends with ':' and no rm; make -d -n shows no removal. Staleness still works through the relative name: -W on the absolute indigo_ccd_simulator.c triggers the driver recipe, -W on indigo_ccd_simulator_main.c reports up to date. Interrupted build: .PRECIOUS only stops the parent make from deleting; the archive is written by the driver sub-make ($(AR) $@ in Makefile.drv, which has no .PRECIOUS/.SECONDARY), so on Ctrl-C the sub-make still deletes its own partial target as before; no new stale-looking archive. .SECONDEXPANSION: no other prerequisite line in the Makefile contains $$, so 3.81's file-wide secondary expansion changes nothing else; no competing pattern rule matches the archives. Test: same_value() is relative 1e-9 with absolute floor below 1, applied only to value and compact_value; stored, result, runs, compact_runs, work and per-run fields stay exact; math.h included. MAKEFILES.md matches the rules (main stub exclusion, ../build/drivers via $(BUILD_DRIVERS), libindigo not rebuilt). No concrete defects. Coverage limit: only GNU Make 3.81 available locally; 4.x judged from documented semantics. Checks not rerun (recorded passes on current tree).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4e1bd6c1bf23fc01f6daed5dc66d0a8873792375",
+        "tree": "c57b20e794ccbe96540cebd7491bf6d649133530",
+        "at": "2026-12-11T21:33:31.333768Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T21:13:41.753000Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction (master 46be009f7, Apple M3 Pro, arm64): test_agent_scheduler_plan_differential reported '250 nights, 1497 plans compared, 4 differ', FAIL visibility_matches_reference; the printed reference and library plans were identical, values equal to 9 decimals. Same binary as x86_64 (Rosetta): 0 differ, PASS. arm64 build of the library and the test with -ffp-contract=off: 0 differ, PASS, so FMA contraction is the cause. After the fix: arm64 and x86_64 both 0 differ, PASS visibility_matches_reference and lookahead_changes_plans, same counters as before (recorded --command check). Limitation: the configured unit check builds but does not run test_agent_scheduler_* because of the local unit-no-scheduler.mk, hence the separate --command check.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T21:16:25.378776Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner extended the scope: (1) the configured unit check must run the test_agent_scheduler_* unit tests again instead of only building them (local unit-no-scheduler.mk exclusion), (2) indigo_test must rebuild a stale build/drivers/indigo_agent_scheduler.a (and other driver libraries it links) instead of failing to link against an old archive. agent_scheduler sources stay unchanged.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T21:22:03.532807Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Scope extension done. (1) Local layer: removed the 'checks' override with unit-no-scheduler.mk from .factory2/local/config.json (gitignored) and deleted the .mk; dropped only the 'ignore agent_scheduler test failures' sentence from local/agent-scheduler-off-limits, the no-change rule stays. Before that, all 13 test_agent_scheduler_* unit tests were run in the worktree and passed. The project unit check now runs them: 13 executed, all passed. (2) indigo_test/Makefile: pattern rules for $(BUILD_DRIVERS)/indigo_%.a and ../build/drivers/indigo_%.a depend on the driver folder's .c/.cpp/.m/.h and run its Makefile or Makefile.drv. Verified: archive aged with touch -t is rebuilt and the test relinked, second make is up to date; missing ccd_simulator archive built via the relative name; ccd_ptp built via its own Makefile; make -n test-unit and benchmark resolve (benchmark failed before on the missing relative ccd_simulator archive). make -n test-integration still stops on missing ../build/bin/indigo_generator, unrelated and unchanged. Documented in indigo_docs/MAKEFILES.md (Test makefile).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T21:25:15.706901Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Second review passed with two non-blocking observations on the new archive rule, both fixed: (1) archives named both as $(BUILD_DRIVERS)/... and ../build/drivers/... (agent_imager, ccd_simulator, ccd_svb) were two make targets, so a -j run could start two driver builds in one folder; the ../build/drivers rule now only depends on the $(BUILD_DRIVERS) target. Verified: stale ccd_simulator archive requested under both names with -j4 is built once. (2) the _main.c/_main.cpp stub, not part of the archive, made the archive look stale forever; it is filtered out of DRIVER_SOURCES. Verified with make -d -n -W: newer system_alpaca main.c -> no remake, newer indigo_system_alpaca.c -> remake. MAKEFILES.md updated.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T21:29:29.623681Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Third review (changes): an archive named only as ../build/drivers/indigo_X.a made $(BUILD_DRIVERS)/indigo_X.a an intermediate file of the chained pattern rules, deleted at the end of the run when it was missing before. Fixed with .PRECIOUS: $(BUILD_DRIVERS)/indigo_%.a. Verified on GNU Make 3.81: make -n ../build/drivers/indigo_aux_asiair.a (archive missing) no longer ends with rm; ccd_ptp archive moved away, make ../build/drivers/indigo_ccd_ptp.a built it, the archive stayed, and the next make reported it up to date.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "645bdd26d259135fe79ebef0e09492e2ac2782c9",
+      "tree": "c57b20e794ccbe96540cebd7491bf6d649133530",
+      "base": "master",
+      "at": "2026-12-11T21:36:02.797719Z"
+    }
+  }
+}
