@@ -1,0 +1,469 @@
+{
+  "schema_version": 1,
+  "ticket_id": "626ee5bf-67f2-428d-b563-fccb6fe9fb71",
+  "revision": 23,
+  "title": "indigo_agent_scheduler: fix a stop during a refused start recording a run that never ran",
+  "description": "Found in the review of ticket 981ef5b6-6afc-461a-8517-00d4539e0680 (2026-12-11), by source inspection; the same behaviour exists before that ticket.\n\nSince 981ef5b6 the task wrapper of the Scheduler Agent reports RESULT \"busy\" without evaluating the body when another sequence is running, and refuse_start() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c gives the run number back, drops the running record and returns the task to QUEUED without a retry.\n\nProblem: when ABORT, the delete of the running task or the unsafe hold (and a preemption, if it can reach that phase) arrives while the run is STARTING, after the wrapper refused but before its \"busy\" result reaches the scheduler, the stop path finishes the run instead of the refusal path:\n- the refused run gets an ABORTED or UNSAFE history row and uses its run number, although it never ran;\n- with UNSAFE and @preempted fail the task becomes FAILED although it never ran;\n- before the result arrives, begin_stop() (exec.c around line 782) and process_stopping() (exec.c around lines 1162-1166) still use any Busy transition, possibly that of another client's sequence, to decide whether to wait for the sequence to stop. An \"error\" result during the stop is handled the same way.\nThe window is narrow (between the wrapper's evaluation and the arrival of its result).\n\nProposed fix: in process_stopping(), when the wrapper's result has arrived and reports the refusal (run_refused), finish the stop like refuse_start() for the stop reasons ABORT, UNSAFE (and PREEMPT, if applicable): no history row, run number given back, no retry used, no FAILED; DELETE removes the task as now. Before the result arrives, do not treat a Busy transition that the wrapper has not confirmed as the run's sequence; decide and document whether the stop waits for the result (bounded by START_TIMEOUT/STOP_TIMEOUT) before deciding. Check the transition tables (indigo_agent_scheduler_task.c, indigo_agent_scheduler_phase.c) and the scheduler state reported in AGENT_SCHEDULER_CURRENT.\n\nTests: integration tests in indigo_test/integration/test_agent_scheduler.c that refuse a start (a foreign sequence started ahead of the wrapper, as in task_waits_for_a_sequence_started_ahead_of_its_wrapper) and request ABORT, the delete and the unsafe hold before the busy result arrives; verify no history row, no used run number or retry, the task state, and that the foreign sequence is not aborted by ABORT of the task. Update SCHEDULER.md (run phase and stop) and increment DRIVER_VERSION.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T19:35:09.237423Z",
+  "status": "closed",
+  "branch": "ticket/626ee5bf-67f2-428d-b563-fccb6fe9fb71",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b3c402c9-e2cd-4e9a-80be-d76115ccc4be",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T19:36:56.824179Z",
+          "last_activity_at": "2026-12-11T19:57:56.304449Z",
+          "ended_at": "2026-12-11T19:57:56.304449Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1259480.27,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T19:36:56.824179Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/626ee5bf-67f2-428d-b563-fccb6fe9fb71"
+        },
+        {
+          "at": "2026-12-11T19:57:56.304449Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1259480.27,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "91629c9e-2a76-43f0-94b8-d9a9a7e7758d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "363a4ceb-82e9-488b-86d4-2f1b0c7f28ce",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T19:57:56.304500Z",
+          "last_activity_at": "2026-12-11T20:10:42.468537Z",
+          "ended_at": "2026-12-11T20:10:42.468537Z",
+          "outcome": {
+            "summary": "Independent review of ee5b40646 (claude-opus-5-5, high). No blocking defects. Code: begin_stop() defers the abort only for a stop begun in RUN_STARTING with a reason other than STOP_FAILURE; later ABORT/DELETE/hold during STOPPING go through set_stop_reason() and keep stop_awaits_result. process_stopping(): a busy result ends via finish_refused_stop() = refuse_start() (run number back, running record dropped, scheduler_task_refuse -> QUEUED, no history row, no retry, @preempted not applied) for ABORT/UNSAFE/DELETE, DELETE then remove_task(); before the result no Busy transition is used (early return until STOP_TIMEOUT); ok/error result sends the abort and restarts STOP_TIMEOUT; no result at the deadline sends the abort and ends with the did-not-stop Alert as before. PREEMPT cannot reach STARTING (only from RUNNING, or IDLE with current=-1, where the flag is false). STOPPING->IDLE is listed in phase.c, so refuse_start()'s set_phase assert holds. UNSAFE resetting hand_abort_done matches enter_hold() for a hold entered while IDLE and process_hold() 'aborted once' semantics. Changed test stop_before_the_body_reported_waits_for_its_sequence: justified by the ticket (an unconfirmed Busy must not be taken as the run's sequence); it still covers the wait for the late ok result, the abort after it and the wait for the sequence end, and adds the no-abort-before-result assertion. Docs (SCHEDULER.md transition table, stop paragraph, test list; GUIDE) match the code. DRIVER_VERSION 0x03000053->0x03000054; formatting and git diff --check clean; no README/Xcode changes. Ran: the 3 new cases against master's scheduler archive (test source of HEAD linked with an archive built from master sources): all 3 FAIL; updated case FAILs on master at test_agent_scheduler.c:9694 (abort sent before the result). On HEAD: new cases 5x repeated 15/15 PASS; stop_before_the_body, *_ahead_of_its_wrapper, pause_while_starting PASS; full test_agent_scheduler 309 run, 309 passed, 0 failed; 13 scheduler ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 766164.037,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T19:57:56.304500Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T20:10:42.468537Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independent review of ee5b40646 (claude-opus-5-5, high). No blocking defects. Code: begin_stop() defers the abort only for a stop begun in RUN_STARTING with a reason other than STOP_FAILURE; later ABORT/DELETE/hold during STOPPING go through set_stop_reason() and keep stop_awaits_result. process_stopping(): a busy result ends via finish_refused_stop() = refuse_start() (run number back, running record dropped, scheduler_task_refuse -> QUEUED, no history row, no retry, @preempted not applied) for ABORT/UNSAFE/DELETE, DELETE then remove_task(); before the result no Busy transition is used (early return until STOP_TIMEOUT); ok/error result sends the abort and restarts STOP_TIMEOUT; no result at the deadline sends the abort and ends with the did-not-stop Alert as before. PREEMPT cannot reach STARTING (only from RUNNING, or IDLE with current=-1, where the flag is false). STOPPING->IDLE is listed in phase.c, so refuse_start()'s set_phase assert holds. UNSAFE resetting hand_abort_done matches enter_hold() for a hold entered while IDLE and process_hold() 'aborted once' semantics. Changed test stop_before_the_body_reported_waits_for_its_sequence: justified by the ticket (an unconfirmed Busy must not be taken as the run's sequence); it still covers the wait for the late ok result, the abort after it and the wait for the sequence end, and adds the no-abort-before-result assertion. Docs (SCHEDULER.md transition table, stop paragraph, test list; GUIDE) match the code. DRIVER_VERSION 0x03000053->0x03000054; formatting and git diff --check clean; no README/Xcode changes. Ran: the 3 new cases against master's scheduler archive (test source of HEAD linked with an archive built from master sources): all 3 FAIL; updated case FAILs on master at test_agent_scheduler.c:9694 (abort sent before the result). On HEAD: new cases 5x repeated 15/15 PASS; stop_before_the_body, *_ahead_of_its_wrapper, pause_while_starting PASS; full test_agent_scheduler 309 run, 309 passed, 0 failed; 13 scheduler "
+        }
+      ],
+      "result": {
+        "summary": "Independent review of ee5b40646 (claude-opus-5-5, high). No blocking defects. Code: begin_stop() defers the abort only for a stop begun in RUN_STARTING with a reason other than STOP_FAILURE; later ABORT/DELETE/hold during STOPPING go through set_stop_reason() and keep stop_awaits_result. process_stopping(): a busy result ends via finish_refused_stop() = refuse_start() (run number back, running record dropped, scheduler_task_refuse -> QUEUED, no history row, no retry, @preempted not applied) for ABORT/UNSAFE/DELETE, DELETE then remove_task(); before the result no Busy transition is used (early return until STOP_TIMEOUT); ok/error result sends the abort and restarts STOP_TIMEOUT; no result at the deadline sends the abort and ends with the did-not-stop Alert as before. PREEMPT cannot reach STARTING (only from RUNNING, or IDLE with current=-1, where the flag is false). STOPPING->IDLE is listed in phase.c, so refuse_start()'s set_phase assert holds. UNSAFE resetting hand_abort_done matches enter_hold() for a hold entered while IDLE and process_hold() 'aborted once' semantics. Changed test stop_before_the_body_reported_waits_for_its_sequence: justified by the ticket (an unconfirmed Busy must not be taken as the run's sequence); it still covers the wait for the late ok result, the abort after it and the wait for the sequence end, and adds the no-abort-before-result assertion. Docs (SCHEDULER.md transition table, stop paragraph, test list; GUIDE) match the code. DRIVER_VERSION 0x03000053->0x03000054; formatting and git diff --check clean; no README/Xcode changes. Ran: the 3 new cases against master's scheduler archive (test source of HEAD linked with an archive built from master sources): all 3 FAIL; updated case FAILs on master at test_agent_scheduler.c:9694 (abort sent before the result). On HEAD: new cases 5x repeated 15/15 PASS; stop_before_the_body, *_ahead_of_its_wrapper, pause_while_starting PASS; full test_agent_scheduler 309 run, 309 passed, 0 failed; 13 scheduler ",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 766164.037,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ecd179e5-a78e-47b5-bb41-8989256b098a",
+      "event": "ticket/created",
+      "at": "2026-12-11T19:35:09.238910Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "37293a0a-f4b8-455a-ac22-e195dc17cee8",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T19:35:13.755138Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "4f966309-76b8-4fe6-88e6-673e0eeb6ab8",
+      "event": "task/progress",
+      "at": "2026-12-11T19:36:56.824287Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "text": "Implementation started on branch ticket/626ee5bf-67f2-428d-b563-fccb6fe9fb71"
+    },
+    {
+      "event_id": "9b69dfdd-f38d-47c0-a0bd-7b0cc430852e",
+      "event": "ticket/started",
+      "at": "2026-12-11T19:36:56.824972Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/626ee5bf-67f2-428d-b563-fccb6fe9fb71",
+      "base": "master"
+    },
+    {
+      "event_id": "537c5fbd-aa8b-4a03-aeff-8b76e36f2b13",
+      "event": "task/progress",
+      "at": "2026-12-11T19:37:15.680044Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "text": "Implementer launched; reading the stop and refusal paths",
+      "attempt_id": "b3c402c9-e2cd-4e9a-80be-d76115ccc4be",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "15175561-8a30-4339-bdaf-3e77fed82683",
+      "event": "task/progress",
+      "at": "2026-12-11T19:39:54.308776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "text": "Writing integration tests for ABORT, delete and unsafe hold during a refused start"
+    },
+    {
+      "event_id": "b660162c-5bea-4c29-891b-f8d5e5661a33",
+      "event": "task/progress",
+      "at": "2026-12-11T19:42:39.732177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "text": "Reproducing: running the new refused-start stop cases on unfixed code"
+    },
+    {
+      "event_id": "40f435ef-f662-4c24-9394-635e22b26bcc",
+      "event": "task/progress",
+      "at": "2026-12-11T19:45:42.352725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "text": "Verifying: running the refused-start and stop cases on the fixed code"
+    },
+    {
+      "event_id": "d62a6c06-952e-42e6-b2c2-0074243806b8",
+      "event": "task/progress",
+      "at": "2026-12-11T19:48:20.824975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "text": "Running the full test_agent_scheduler integration suite"
+    },
+    {
+      "event_id": "fb72eeef-5aad-4325-ade5-53be61078289",
+      "event": "task/progress",
+      "at": "2026-12-11T19:57:17.015262Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c313100f-e470-4322-a359-0be24fa4f961",
+      "event": "task/progress",
+      "at": "2026-12-11T19:57:17.055473Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f965c78-6dfc-40e2-b01c-5e8109412e7c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "64011f8f-a850-415f-aacc-3aa85d099bc4",
+      "event": "check/passed",
+      "at": "2026-12-11T19:57:17.060582Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ee5b40646854e414ca1f6e787e9cb33100b33047",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "064691f4-c352-4813-8349-0c60e130fdc2",
+      "event": "ticket/note",
+      "at": "2026-12-11T19:57:31.093418Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (unfixed code, worktree build, INDIGO_TEST_CASE_FILTER on build/integration/test_agent_scheduler): new cases abort_of_a_refused_start_records_no_run, delete_of_a_refused_start_records_no_run and unsafe_hold_during_a_refused_start_records_no_run all FAILED. The messages were 'Task Victim aborted' (ABORTED row, run number used), 'Task Victim aborted and deleted', and 'Task Victim aborted by unsafe conditions and failed' (@preempted fail made the task FAILED although the wrapper refused the run). No refusal message appeared in any case. The test client's message hook requests ABORT, the delete or safety Alert on 'Starting task' in the scheduler thread, before RUN_SCRIPT, while another sequence is started ahead of the wrapper. Fix: begin_stop() no longer sends the abort while the run is STARTING (except STOP_FAILURE); process_stopping() waits for the wrapper result, bounded by STOP_TIMEOUT. A busy result finishes like refuse_start(): no history row, run number given back, no retry, task QUEUED; DELETE removes the task; UNSAFE clears hand_abort_done so the hold treats the other sequence as one started by hand. An ok or error result sends the abort and restarts STOP_TIMEOUT. With no result the abort goes at the deadline and the stop times out as before. A Busy transition before the result is no longer used. stop_before_the_body_reported_waits_for_its_sequence (remote stand-in) was updated to the new contract: no abort before the result, even after a Busy transition, and the abort and the wait for the end after a late ok result. After the fix: all 3 new cases plus the updated one PASS. Full test_agent_scheduler: 309 run, 309 passed, 0 failed (8m50s). flow check passed (only the whitespace check was selected; unit was not selected for these paths). DRIVER_VERSION 0x03000053 -> 0x03000054.",
+      "tokens": null
+    },
+    {
+      "event_id": "7d8c3386-9d7f-4b38-b04a-81a078d857dd",
+      "event": "task/progress",
+      "at": "2026-12-11T19:57:56.304581Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "91629c9e-2a76-43f0-94b8-d9a9a7e7758d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "82423cc6-dd8e-44a3-843e-bfd3e77c8460",
+      "event": "review/started",
+      "at": "2026-12-11T19:57:56.305345Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "abf3cb5f-24ba-4bd0-9ed4-718384f62cb1",
+      "event": "task/progress",
+      "at": "2026-12-11T19:58:10.646624Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "91629c9e-2a76-43f0-94b8-d9a9a7e7758d",
+      "text": "Reviewer launched: reading the diff",
+      "attempt_id": "363a4ceb-82e9-488b-86d4-2f1b0c7f28ce",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "98253410-d7e8-48fc-9e63-55b0358cb3bc",
+      "event": "task/progress",
+      "at": "2026-12-11T19:59:06.721882Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "91629c9e-2a76-43f0-94b8-d9a9a7e7758d",
+      "text": "Building the scheduler and running the refused-start cases"
+    },
+    {
+      "event_id": "9f493549-03c2-42fb-9448-e8f8c5d681db",
+      "event": "task/progress",
+      "at": "2026-12-11T20:00:24.902026Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "91629c9e-2a76-43f0-94b8-d9a9a7e7758d",
+      "text": "Running the new cases against master's scheduler archive"
+    },
+    {
+      "event_id": "f409b9ae-4ebd-4af2-a4bb-2ef4109ad2f7",
+      "event": "task/progress",
+      "at": "2026-12-11T20:00:51.356387Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "91629c9e-2a76-43f0-94b8-d9a9a7e7758d",
+      "text": "Running full test_agent_scheduler and scheduler unit tests"
+    },
+    {
+      "event_id": "a8ea5ab4-ab29-481f-b1b6-f4e2c4dd3b1d",
+      "event": "task/progress",
+      "at": "2026-12-11T20:10:42.468620Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "91629c9e-2a76-43f0-94b8-d9a9a7e7758d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "62f7e21f-e523-4868-9388-4a8ccf49477b",
+      "event": "review/passed",
+      "at": "2026-12-11T20:10:42.469304Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "91629c9e-2a76-43f0-94b8-d9a9a7e7758d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ee5b40646854e414ca1f6e787e9cb33100b33047"
+    },
+    {
+      "event_id": "e4370854-903f-4b85-be61-44c401bfe12d",
+      "event": "ticket/note",
+      "at": "2026-12-11T20:26:59.118774Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point (review): no test covers a stop that waits for the wrapper result and gets none before STOP_TIMEOUT, nor an error result during such a stop.",
+      "tokens": null
+    },
+    {
+      "event_id": "aafedbed-e49a-4f67-bbfd-fa0f4c8703c1",
+      "event": "ticket/note",
+      "at": "2026-12-11T20:26:59.303775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point (review, pre-existing): during a hold, a refused shutdown, night-end or unsafe hook leaves hand_abort_done true, so the other client's sequence is not aborted, unlike the UNSAFE stop of a refused task run.",
+      "tokens": null
+    },
+    {
+      "event_id": "4650a2a6-ead7-4df1-86c8-19d2713e7c39",
+      "event": "ticket/title_changed",
+      "at": "2026-12-11T20:26:59.665251Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: a stop requested while a refused start is reported records a run that never ran",
+      "title": "indigo_agent_scheduler: fix a stop during a refused start recording a run that never ran"
+    },
+    {
+      "event_id": "11140b15-ff6d-4ff4-8dab-ab2df68390d2",
+      "event": "ticket/closed",
+      "at": "2026-12-11T20:27:00.108760Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-11T20:27:00.108710Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "06fe07e5608b4f4554eb612755df19820b99a58f"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ee5b40646854e414ca1f6e787e9cb33100b33047",
+        "tree": "97af84c489b03d0ca29faf0499a32a68eaded412",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T19:57:17.054766Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/626ee5bf-67f2-428d-b563-fccb6fe9fb71/97af84c489b0-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of ee5b40646 (claude-opus-5-5, high). No blocking defects. Code: begin_stop() defers the abort only for a stop begun in RUN_STARTING with a reason other than STOP_FAILURE; later ABORT/DELETE/hold during STOPPING go through set_stop_reason() and keep stop_awaits_result. process_stopping(): a busy result ends via finish_refused_stop() = refuse_start() (run number back, running record dropped, scheduler_task_refuse -> QUEUED, no history row, no retry, @preempted not applied) for ABORT/UNSAFE/DELETE, DELETE then remove_task(); before the result no Busy transition is used (early return until STOP_TIMEOUT); ok/error result sends the abort and restarts STOP_TIMEOUT; no result at the deadline sends the abort and ends with the did-not-stop Alert as before. PREEMPT cannot reach STARTING (only from RUNNING, or IDLE with current=-1, where the flag is false). STOPPING->IDLE is listed in phase.c, so refuse_start()'s set_phase assert holds. UNSAFE resetting hand_abort_done matches enter_hold() for a hold entered while IDLE and process_hold() 'aborted once' semantics. Changed test stop_before_the_body_reported_waits_for_its_sequence: justified by the ticket (an unconfirmed Busy must not be taken as the run's sequence); it still covers the wait for the late ok result, the abort after it and the wait for the sequence end, and adds the no-abort-before-result assertion. Docs (SCHEDULER.md transition table, stop paragraph, test list; GUIDE) match the code. DRIVER_VERSION 0x03000053->0x03000054; formatting and git diff --check clean; no README/Xcode changes. Ran: the 3 new cases against master's scheduler archive (test source of HEAD linked with an archive built from master sources): all 3 FAIL; updated case FAILs on master at test_agent_scheduler.c:9694 (abort sent before the result). On HEAD: new cases 5x repeated 15/15 PASS; stop_before_the_body, *_ahead_of_its_wrapper, pause_while_starting PASS; full test_agent_scheduler 309 run, 309 passed, 0 failed; 13 scheduler unit binaries (incl. test_agent_scheduler_phase, _task) all passed. Non-blocking: (1) after an error result with no own sequence (own_started false) send_abort() still goes to the Scripting Agent, which is unnecessary and could hit a sequence another client started after the wrapper ran (same as master; outside the ticket's window). (2) Not covered by tests: the no-result timeout path of a stop awaiting the result, and an error result during such a stop. (3) Refusal of a shutdown/night-end/unsafe hook (not stopped by the hold) leaves hand_abort_done true, so that foreign sequence is not aborted, unlike the UNSAFE stop case; pre-existing, out of scope.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ee5b40646854e414ca1f6e787e9cb33100b33047",
+        "tree": "97af84c489b03d0ca29faf0499a32a68eaded412",
+        "at": "2026-12-11T20:10:42.468509Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T19:57:31.092870Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (unfixed code, worktree build, INDIGO_TEST_CASE_FILTER on build/integration/test_agent_scheduler): new cases abort_of_a_refused_start_records_no_run, delete_of_a_refused_start_records_no_run and unsafe_hold_during_a_refused_start_records_no_run all FAILED. The messages were 'Task Victim aborted' (ABORTED row, run number used), 'Task Victim aborted and deleted', and 'Task Victim aborted by unsafe conditions and failed' (@preempted fail made the task FAILED although the wrapper refused the run). No refusal message appeared in any case. The test client's message hook requests ABORT, the delete or safety Alert on 'Starting task' in the scheduler thread, before RUN_SCRIPT, while another sequence is started ahead of the wrapper. Fix: begin_stop() no longer sends the abort while the run is STARTING (except STOP_FAILURE); process_stopping() waits for the wrapper result, bounded by STOP_TIMEOUT. A busy result finishes like refuse_start(): no history row, run number given back, no retry, task QUEUED; DELETE removes the task; UNSAFE clears hand_abort_done so the hold treats the other sequence as one started by hand. An ok or error result sends the abort and restarts STOP_TIMEOUT. With no result the abort goes at the deadline and the stop times out as before. A Busy transition before the result is no longer used. stop_before_the_body_reported_waits_for_its_sequence (remote stand-in) was updated to the new contract: no abort before the result, even after a Busy transition, and the abort and the wait for the end after a late ok result. After the fix: all 3 new cases plus the updated one PASS. Full test_agent_scheduler: 309 run, 309 passed, 0 failed (8m50s). flow check passed (only the whitespace check was selected; unit was not selected for these paths). DRIVER_VERSION 0x03000053 -> 0x03000054.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T20:26:59.118153Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point (review): no test covers a stop that waits for the wrapper result and gets none before STOP_TIMEOUT, nor an error result during such a stop.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T20:26:59.302986Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point (review, pre-existing): during a hold, a refused shutdown, night-end or unsafe hook leaves hand_abort_done true, so the other client's sequence is not aborted, unlike the UNSAFE stop of a refused task run.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "06fe07e5608b4f4554eb612755df19820b99a58f",
+      "tree": "97af84c489b03d0ca29faf0499a32a68eaded412",
+      "base": "master",
+      "at": "2026-12-11T20:26:59.929320Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-11T19:35:09.237423Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-11T19:35:13.755110Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2025644.307,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 29,
+    "sha256": "9c5a3c6adab940d13753fa38795c1b552812e8139538e23354ecace5b38c2957"
+  }
+}
