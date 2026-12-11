@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "ticket_id": "aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3",
-  "revision": 34,
+  "revision": 35,
   "title": "Guider Agent: streaming acquisition and dark frame subtraction",
   "description": "Add streaming acquisition and dark frame subtraction to the Guider Agent (indigo_drivers/agent_guider/indigo_agent_guider.c).\n\nMotivation: forum thread \"MCP Agent\" (https://bb.cloudmakers.eu/viewtopic.php?t=1416, post p=11278). A user with an SBIG ST-7XE and an AO-7 (move settles in about 10 ms) built his own AO agent with streaming and dark subtraction, because the Guider Agent loop is too slow for fast AO correction and warm pixels on a small guide sensor (TC211) confuse the star detector. The Guider Agent now drives AO through AGENT_GUIDER_OUTPUT (GUIDER / AO / BOTH), so both features belong there.\n\nCurrent state (source inspection):\n- capture_frame() (around line 917) requests one CCD_EXPOSURE per guiding cycle; the agent never uses CCD_STREAMING. Per-frame overhead of exposure start, download and BLOB transfer limits the loop rate.\n- The agent has no dark frame handling. Star selection (indigo_find_stars_precise_clipped) and the centroid/donuts digests run on the raw frame, so hot or warm pixels can be selected as stars or bias the centroid.\n\nRequested behavior:\n1. Streaming: an optional acquisition mode in which the guiding, and at least the AO guiding loop, consumes frames from CCD_STREAMING of the selected camera instead of single exposures, with frame-by-frame correction. Define how calibration, preview, dithering, settle detection, abort and camera disconnect behave in this mode; fall back to single exposures when the camera has no CCD_STREAMING. Corrections must not queue up behind frames (drop or skip stale frames rather than accumulate latency).\n2. Darks: acquiring a master dark for the current exposure, binning and frame (shutter closed where the camera supports CCD_FRAME_TYPE DARK; otherwise ask the user to cover the scope), storing it per camera/exposure/binning, subtracting it from each guiding frame before star detection and digest, and invalidating it when exposure, binning, frame size or camera change. Expose its state and a way to clear it.\n3. Property additions follow the repository rules: names with the AGENT_GUIDER_ prefix, update indigo_docs/PROPERTIES.md in the same change, and bump the agent version.\n\nTests: extend indigo_test/integration/test_agent_guider.c (CCD simulator, AO simulator) to cover streaming guiding with GUIDER, AO and BOTH outputs, fallback without CCD_STREAMING, abort and disconnect during streaming, dark acquisition, invalidation on parameter change, and that a frame with injected hot pixels selects the real star only with the dark applied.\n\nOpen design points for the design stage: whether streaming applies to GUIDER output (mount pulse durations usually exceed frame intervals) or only to AO; dark storage (memory only or persisted to disk); whether dark acquisition is a new AGENT_START_PROCESS item or a separate property; measured loop rate target, to be reported with simulator timings.",
   "type": "change",
   "discovered_at": null,
   "created_at": "2026-12-06T19:45:30.118296Z",
-  "status": "in_progress",
+  "status": "closed",
   "branch": null,
   "related_ticket_id": null,
   "config_overrides": {},
@@ -496,9 +496,24 @@
       "stage": "design",
       "task_id": "2ff0476b-bced-4faf-93a3-90144e848b4a",
       "file": "design.md"
+    },
+    {
+      "event_id": "795b5950-bcdb-4524-9a9f-ad1077a94576",
+      "event": "ticket/closed",
+      "at": "2026-12-11T20:21:26.790833Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Owner decision: resolved through sub-tickets 38f564c2-ff1d-443d-8ccc-a585243c3fdf (dark frame subtraction, commit eeba64b5b) and 20f6d051-70c1-4255-91bd-e716bb88938a (streaming acquisition, commit b63297659), both closed with checks and review; the parent's approved design.md is archived with it. No separate parent change.",
+      "resolution": "resolved"
     }
   ],
-  "closure": null,
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-11T20:21:26.790722Z",
+    "reason": "Owner decision: resolved through sub-tickets 38f564c2-ff1d-443d-8ccc-a585243c3fdf (dark frame subtraction, commit eeba64b5b) and 20f6d051-70c1-4255-91bd-e716bb88938a (streaming acquisition, commit b63297659), both closed with checks and review; the parent's approved design.md is archived with it. No separate parent change.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
   "priority": "medium",
   "severity": "medium",
   "difficulty": "high",
@@ -650,7 +665,7 @@
     }
   },
   "journal": {
-    "entries": 44,
-    "sha256": "b72813d63525f03c2cd8b1cd0595aca954a480871237b38536c226dcf0c7de9f"
+    "entries": 45,
+    "sha256": "ce93c9a4af4c291fb9c018be6b0aa801580f834f308275777489ba917da79151"
   }
 }
