@@ -47,6 +47,7 @@ Source: [Guider implementation](../../../indigo_drivers/agent_guider/indigo_agen
 | GDR-20 | Read drift, correction, RMSE, response and model statistics | [Statistics](#statistics) |
 | GDR-21 | Abort and recover a running operation | [Abort and recovery](#abort-and-recovery) |
 | GDR-22 | Reset defaults, save/restore settings, manage instances | [Reset and instances](#reset-and-instances) |
+| GDR-23 | Capture, use and clear a master dark or defect map | [Dark frame and defect map](#dark-frame-and-defect-map) |
 
 This inventory covers all Guider-specific writable branches and shared preparation functions. Scalar settings configure a process; they do not start a process. Read-only statistics are observations, not a separate command. There is no Guider `AGENT_PAUSE_PROCESS` command in this implementation: “waiting for stars” is an internal recovery state, not an Imager-style user pause.
 
@@ -141,6 +142,12 @@ Near the celestial pole the RA estimate is less reliable (the code warns within 
 Observe GUIDING phase, increasing FRAME, drift/correction/RMSE and camera/output states. RA/Dec correction durations are computed internally from the chosen controllers, calibration, current declination and configured pulse constraints. Camera exposure plus readout/transfer/correction/delay determine cadence; EXPOSURE alone is not loop period. Do not send simultaneous manual guide pulses as a fallback or correction supplement.
 
 Normal guiding runs until `AGENT_ABORT_PROCESS.ABORT=true` or an unrecovered error. Aborting reports DONE/OK with a “Guiding aborted” message; failure reports FAILED/ALERT. It stops logging, records predictive model stop time, restores saved camera modes and, where used, subframe geometry. Start again only after confirming cleanup and actual camera/mount state.
+
+## Dark frame and defect map
+
+**GDR-23.** With the guide camera selected and idle, set `AGENT_GUIDER_SETTINGS.DARK_FRAMES` (1-100, default 10) and start `AGENT_START_PROCESS.CAPTURE_DARK=true`. It captures that many full frames with the current guiding `EXPOSURE`, `CCD_BIN` and `CCD_MODE`, combines them into a per-pixel median and restores frame type, `CCD_FRAME` and the selection; `AGENT_GUIDER_STATS.FRAME` counts the frames. A camera without a `DARK` item in `CCD_FRAME_TYPE` is not captured at once: the first start only sends "Cover the guide camera and start CAPTURE_DARK again" and ends OK; cover the camera and start CAPTURE_DARK again, then uncover it. Any other start or another camera cancels that request. The completion message reports frames, exposure, binning, temperature and defect pixel count. An abort or failure keeps the previous master. Masters are saved per agent, camera, exposure, binning and mode in the `darks` folder of the INDIGO configuration folder and loaded again when the settings match.
+
+Turn on `AGENT_PROCESS_FEATURES.SUBTRACT_DARK` (subtracts the master, keeping its median as background) or `USE_DARK_DEFECT_MAP` (replaces pixels more than 5 robust sigma above the master median by the median of their good neighbours); they are mutually exclusive and always accepted. While one is on, PREVIEW_1, PREVIEW, CALIBRATION, CALIBRATION_AND_GUIDING, GUIDING and `AGENT_GUIDER_STARS.REFRESH` end in ALERT with the reason when no master matches the selected camera, guiding exposure, binning, mode and pixel size, or the frame does not lie inside it; capture a master or change the settings back, then start again. A temperature difference over 2 °C only warns. Only the agent's analysed copy is corrected; clients still receive the camera's own image. A master that stops matching during a run stays applied until the next start checks it. Limitation: on one-shot-colour cameras the Bayer channels are equalised before the dark is applied, so `SUBTRACT_DARK` may leave part of a warm pixel; prefer `USE_DARK_DEFECT_MAP` there. `AGENT_START_PROCESS.CLEAR_DARK=true` removes the master in memory and its file (or the file for the current settings); RESET turns both feature items off but keeps the files.
 
 ## Correction controllers
 

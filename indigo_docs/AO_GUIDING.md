@@ -95,6 +95,10 @@ The agent continues exposures and AO corrections throughout a mount pulse. A suc
 
 The message **"AO mount offload does not keep up with the drift"** appears once per offload episode after three completed offload pulses without a fall in actual travel used, or immediately at 90% actual travel. It is a warning: guiding and offload continue. Check polar alignment, actual mount guide rate, mount calibration, permitted Dec directions and pulse limits. A one-direction or disabled mount Dec output may be unable to offload the displacement that the AO can correct.
 
+### Dark frame and defect map
+
+Warm pixels and clusters near the guide star shift its measured position and make AO corrections chase a fixed pattern. Capture a master dark with `AGENT_START_PROCESS.CAPTURE_DARK` at the guiding exposure, binning and mode, and turn on `SUBTRACT_DARK` or `USE_DARK_DEFECT_MAP` in `AGENT_PROCESS_FEATURES`. The correction applies to every frame the agent analyses, in all outputs, including AO calibration. A process does not start (ALERT with the reason) while the selected item has no master for the current camera, exposure, binning, mode and frame. A master that stops matching while guiding runs, for example after an exposure change, stays applied until the next start checks it again. On one-shot-colour cameras the agent equalises the Bayer channels before the dark is applied, so `SUBTRACT_DARK` may leave part of a warm pixel; use `USE_DARK_DEFECT_MAP` with such cameras. See the guider agent section of [PROPERTIES.md](PROPERTIES.md) for the capture and storage details.
+
 ## Dithering
 
 Mount-only and combined guiding support the normal dither trigger and its settling process. The strategy, amount and settling controls remain those described in [Dithering](INDIGO_GUIDER_DITHERING.md). With combined guiding, the AO **holds its current position during the active dither** and mount pulses move the field to the new reference. AO correction resumes when dithering finishes. This prevents AO from absorbing the requested field shift instead of moving the mount.

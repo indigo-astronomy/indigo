@@ -40,6 +40,7 @@
 #define CAMERA "CCD Guider Simulator"
 #define GUIDER "CCD Guider Simulator (guider)"
 #define AO "CCD Guider Simulator (AO)"
+#define IMAGER "CCD Imager Simulator"
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define REQUIRE(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); indigo_test_failures++; return false; } } while (0)
 
@@ -55,7 +56,7 @@ static char config_folder[] = "/tmp/indigo_guider_test_XXXXXX";
 static bool bus_started, client_attached, simulator_started, agent_started;
 static atomic_int camera_requests;
 static atomic_int camera_abort_requests;
-static _Atomic(indigo_device *) camera_device, guider_device, agent_device;
+static _Atomic(indigo_device *) camera_device, guider_device, agent_device, imager_device;
 static indigo_result (*camera_change)(indigo_device *, indigo_client *, indigo_property *);
 static atomic_int exposure_failures;
 static _Atomic(indigo_device *) ao_device;
@@ -166,6 +167,9 @@ static indigo_result observe(indigo_device *device, indigo_property *property, b
 	if (!strcmp(property->device, CAMERA)) {
 		camera_device = device;
 	}
+	if (!strcmp(property->device, IMAGER)) {
+		imager_device = device;
+	}
 	if (!strcmp(property->device, AO)) {
 		ao_device = device;
 	}
@@ -237,7 +241,12 @@ static indigo_result defined(indigo_client *client, indigo_device *device, indig
 	return observe(device, property, false);
 }
 
+static void sample_client_image(indigo_property *property);
+static void record_update_message(indigo_property *property, const char *message);
+
 static indigo_result updated(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	sample_client_image(property);
+	record_update_message(property, message);
 	return observe(device, property, true);
 }
 
@@ -307,10 +316,37 @@ static indigo_result message(indigo_client *client, indigo_device *device, indig
 	return INDIGO_OK;
 }
 
+static char update_messages[16384]; // the messages of the agent's property updates, for the dark frame cases
+
+static void record_update_message(indigo_property *property, const char *message) {
+	if (message && *message && !strcmp(property->device, AGENT)) {
+		pthread_mutex_lock(&messages_mutex);
+		size_t length = strlen(update_messages);
+		snprintf(update_messages + length, sizeof(update_messages) - length, "%s\n", message);
+		pthread_mutex_unlock(&messages_mutex);
+	}
+}
+
 static void clear_messages(void) {
 	pthread_mutex_lock(&messages_mutex);
-	messages[0] = agent_messages[0] = 0;
+	messages[0] = agent_messages[0] = update_messages[0] = 0;
 	pthread_mutex_unlock(&messages_mutex);
+}
+
+// Whether a message the agent sent or attached to a property update contains text
+static bool saw_agent_text(const char *text) {
+	pthread_mutex_lock(&messages_mutex);
+	bool found = strstr(messages, text) != NULL || strstr(update_messages, text) != NULL;
+	pthread_mutex_unlock(&messages_mutex);
+	return found;
+}
+
+// The same, waiting up to 2 s: the message of an update may come after the update itself
+static bool got_agent_text(const char *text) {
+	for (int i = 0; i < 200 && !saw_agent_text(text); i++) {
+		indigo_usleep(10000);
+	}
+	return saw_agent_text(text);
 }
 
 // Whether a message the agent sent so far contains text
@@ -426,6 +462,37 @@ static _Atomic double minimum_moving_pulse = 0; // ms; shorter pulses do not mov
 static _Atomic double extended_amplitude = 30000;
 static double pulse_ra, pulse_dec, maximum_pulse;
 static unsigned ra_commands, dec_commands, east_commands;
+// Warm pixels of the dark frame cases: 3 x 3 clusters fixed on the sensor (top-left corners in unbinned sensor pixels), each
+// pixel gaining warm_rate ADU per second of exposure in every frame type. The first lies inside the selection radius of the
+// star at [110, 100], the second away from all stars. 0 = no warm pixels, as in all other cases.
+static _Atomic double warm_rate;
+static const int warm_clusters[][2] = { { 104, 99 }, { 200, 250 } };
+#define WARM_PIXELS (9 * (int)ARRAY_SIZE(warm_clusters))
+static atomic_int dark_requests; // CCD_EXPOSURE requests that reached the camera with CCD_FRAME_TYPE DARK selected
+static _Atomic double client_warm_sample = NAN; // the camera's CCD_IMAGE pixel at the centre of the second cluster, as the client got it
+
+static void sample_client_image(indigo_property *property) {
+	if (!strcmp(property->device, CAMERA) && !strcmp(property->name, "CCD_IMAGE") && property->state == INDIGO_OK_STATE && property->items[0].blob.value != NULL && property->items[0].blob.size > sizeof(indigo_raw_header)) {
+		indigo_raw_header *header = property->items[0].blob.value;
+		int x = warm_clusters[1][0] + 1, y = warm_clusters[1][1] + 1;
+		if (header->signature == INDIGO_RAW_MONO16 && x < header->width && y < header->height && sizeof(indigo_raw_header) + ((size_t)y * header->width + x + 1) * 2 <= property->items[0].blob.size) {
+			client_warm_sample = ((uint16_t *)(header + 1))[y * header->width + x];
+		}
+	}
+}
+
+// warm_rate share of the binned pixel whose top-left sensor pixel is [sx, sy]
+static double warm_fraction(int sx, int sy, int bin) {
+	int count = 0;
+	for (int i = 0; i < ARRAY_SIZE(warm_clusters); i++) {
+		for (int y = sy; y < sy + bin; y++) {
+			for (int x = sx; x < sx + bin; x++) {
+				count += x >= warm_clusters[i][0] && x < warm_clusters[i][0] + 3 && y >= warm_clusters[i][1] && y < warm_clusters[i][1] + 3;
+			}
+		}
+	}
+	return count / (double)(bin * bin);
+}
 
 static void synthetic_frame(indigo_device *device) {
 	int bin = CCD_BIN_HORIZONTAL_ITEM->number.value;
@@ -440,11 +507,16 @@ static void synthetic_frame(indigo_device *device) {
 		dy += ao_geometry[0][1] * ao_geometry_position[0] + ao_geometry[1][1] * ao_geometry_position[1];
 	}
 	pthread_mutex_unlock(&motion_mutex);
-	bool blank = atomic_load(&blank_image);
+	// a dark frame has no stars
+	bool blank = atomic_load(&blank_image) || CCD_FRAME_TYPE_DARK_ITEM->sw.value;
+	double warm_level = warm_rate * CCD_EXPOSURE_ITEM->number.target;
 	const double stars[][3] = { { 110, 100, 30000 }, { 210, 170, 23000 }, { 290, 90, 19000 }, { 80, 220, 14000 } };
 	for (int y = 0; y < height; y++) {
 		for (int x = 0; x < width; x++) {
 			double v = 500 + (x * 17 + y * 13) % 3;
+			if (warm_level > 0) {
+				v += warm_level * warm_fraction(x * bin + left, y * bin + top, bin);
+			}
 			if (extended_image && !blank) {
 				double xx = x * bin + left - 200 - dx, yy = y * bin + top - 150 - dy;
 				v += extended_amplitude * exp(-(xx * xx + yy * yy) / 1800);
@@ -583,6 +655,9 @@ static indigo_result camera_spy(indigo_device *device, indigo_client *sender, in
 	if (!strcmp(property->name, "CCD_EXPOSURE")) {
 		record_event(EVENT_EXPOSURE, 0);
 		atomic_fetch_add(&camera_requests, 1);
+		if (CCD_FRAME_TYPE_DARK_ITEM->sw.value) {
+			atomic_fetch_add(&dark_requests, 1);
+		}
 		if (atomic_load(&exposure_failures) > 0) {
 			atomic_fetch_sub(&exposure_failures, 1);
 			indigo_property_copy_values(CCD_EXPOSURE_PROPERTY, property, false);
@@ -5866,6 +5941,560 @@ static void config_load_after_instances(void) {
 	ASSERT_TRUE(strstr(saved, "<oneNumber name='RADIUS'>17</oneNumber>") != NULL);
 }
 
+// -------------------------------------------------------------------------------- Dark frame and defect map
+
+#define DARK_FILE_100MS "Guider_Agent__CCD_Guider_Simulator__100ms_1x1_BIN_1x1.dark"
+#define DARK_FILE_200MS "Guider_Agent__CCD_Guider_Simulator__200ms_1x1_BIN_1x1.dark"
+
+static void dark_path(const char *name, char *path, size_t size) {
+	snprintf(path, size, "%s/.indigo/darks/%s", config_folder, name);
+}
+
+static int unlink_dark(const char *name) {
+	char path[PATH_MAX];
+	dark_path(name, path, sizeof(path));
+	return unlink(path);
+}
+
+static bool dark_file_exists(const char *name) {
+	char path[PATH_MAX];
+	dark_path(name, path, sizeof(path));
+	struct stat buffer;
+	return stat(path, &buffer) == 0 && S_ISREG(buffer.st_mode);
+}
+
+static int dark_files(void) {
+	char path[PATH_MAX];
+	dark_path("", path, sizeof(path));
+	DIR *dir = opendir(path);
+	int count = 0;
+	if (dir) {
+		struct dirent *entry;
+		while ((entry = readdir(dir))) {
+			count += strstr(entry->d_name, ".dark") != NULL;
+		}
+		closedir(dir);
+	}
+	return count;
+}
+
+// The synthetic camera with warm pixels, a captured master when frames > 0
+static bool dark_scene(int frames) {
+	REQUIRE(configured_guiding());
+	warm_rate = 150000;
+	if (frames > 0) {
+		REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", frames));
+		int before = dark_requests;
+		REQUIRE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		REQUIRE(dark_requests - before == frames);
+		REQUIRE(got_agent_text("Dark frame captured"));
+	}
+	return true;
+}
+
+// Deletes a property of a camera, as a camera that does not have it
+static bool hide_property_of(const char *camera, const char *name) {
+	indigo_device *device = strcmp(camera, CAMERA) ? imager_device : camera_device;
+	REQUIRE(device != NULL);
+	indigo_property *property = NULL;
+	if (!strcmp(name, "CCD_FRAME_TYPE")) {
+		property = CCD_FRAME_TYPE_PROPERTY;
+	} else if (!strcmp(name, "CCD_MODE")) {
+		property = CCD_MODE_PROPERTY;
+	}
+	REQUIRE(property != NULL);
+	indigo_delete_property(device, property, NULL);
+	double deadline = indigo_monotonic_time() + 5;
+	while (indigo_monotonic_time() < deadline && revision(AGENT, name) != 0) {
+		indigo_usleep(1000);
+	}
+	REQUIRE(revision(AGENT, name) == 0);
+	return true;
+}
+
+static bool hide_camera_property(const char *name) {
+	return hide_property_of(CAMERA, name);
+}
+
+static bool restart_agent(void) {
+	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL) == INDIGO_OK);
+	agent_started = false;
+	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	agent_started = true;
+	REQUIRE(wait_state(AGENT, "AGENT_START_PROCESS", 0, INDIGO_OK_STATE));
+	REQUIRE(connect_guider());
+	return true;
+}
+
+// A start that the dark check refuses: ALERT with the reason, and no exposure reaches the camera
+static bool dark_start_refused(const char *process, const char *reason) {
+	clear_messages();
+	int before = camera_requests;
+	REQUIRE(sw(AGENT, "AGENT_START_PROCESS", process, true, INDIGO_ALERT_STATE));
+	REQUIRE(value(AGENT, "AGENT_START_PROCESS", process) == 0);
+	REQUIRE(got_agent_text(reason));
+	indigo_usleep(300000);
+	REQUIRE(camera_requests == before);
+	return true;
+}
+
+// Measured drift of a star moved by 2 sensor px, the motion frozen, on the selection digest with the star at [x, y] of the
+// frame unless detection is given
+static bool moved_star_drift_at(const char *detection, double x, double y, double *drift) {
+	if (detection) {
+		REQUIRE(sw(AGENT, "AGENT_GUIDER_DETECTION_MODE", detection, true, INDIGO_OK_STATE));
+	} else {
+		REQUIRE(num(AGENT, "AGENT_GUIDER_SELECTION", "X", x));
+		REQUIRE(num(AGENT, "AGENT_GUIDER_SELECTION", "Y", y));
+	}
+	freeze_motion = true;
+	move_image(0, 0);
+	REQUIRE(run("GUIDING", INDIGO_BUSY_STATE));
+	REQUIRE(frames(3));
+	move_image(2, 0);
+	double frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	REQUIRE(frames(frame + 4));
+	*drift = value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X");
+	REQUIRE(abort_running());
+	return true;
+}
+
+static bool moved_star_drift(const char *detection, double *drift) {
+	return moved_star_drift_at(detection, 110, 100, drift);
+}
+
+// Whether find stars reports a star within 3 px of [x, y] (frame pixels)
+static bool star_near(double x, double y, bool *found) {
+	REQUIRE(sw(AGENT, "AGENT_GUIDER_STARS", "REFRESH", true, INDIGO_OK_STATE));
+	indigo_property *stars = snapshot(AGENT, "AGENT_GUIDER_STARS");
+	REQUIRE(stars != NULL);
+	*found = false;
+	for (int i = 1; i < stars->count; i++) {
+		if (getenv("INDIGO_TEST_TRACE")) {
+			fprintf(stderr, "star %s\n", stars->items[i].label);
+		}
+		int sx, sy;
+		if (sscanf(stars->items[i].label, "[%d, %d]", &sx, &sy) == 2 && fabs(sx - x) <= 3 && fabs(sy - y) <= 3) {
+			*found = true;
+		}
+	}
+	indigo_release_property(stars);
+	return true;
+}
+
+static void capture_dark(void) {
+	ASSERT_TRUE(dark_scene(0));
+	// a subframe the agent did not choose: the capture uses the full frame and puts this one back, the selection stays
+	const char *names[] = { "LEFT", "TOP", "WIDTH", "HEIGHT" };
+	const double subframe[] = { 40, 20, 200, 160 };
+	unsigned before = revision(AGENT, "CCD_FRAME");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_FRAME", 4, names, subframe));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_FRAME", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	// an include region 10 px from the subframe edge: inside the 5 % margin of the 400 x 300 chip (15 px), outside the one of
+	// the 200 x 160 subframe (8 px), so it stays only while the agent sizes the margin from the subframe
+	const char *include[] = { "INCLUDE_LEFT", "INCLUDE_TOP", "INCLUDE_WIDTH", "INCLUDE_HEIGHT" };
+	const double region[] = { 10, 10, 100, 100 };
+	before = revision(AGENT, "AGENT_GUIDER_SELECTION");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "AGENT_GUIDER_SELECTION", 4, include, region));
+	ASSERT_TRUE(wait_state(AGENT, "AGENT_GUIDER_SELECTION", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(region[i], value(AGENT, "AGENT_GUIDER_SELECTION", include[i]));
+	}
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SELECTION", "X", 70));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SELECTION", "Y", 80));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 3));
+	clear_messages();
+	int requests = camera_requests;
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(3, camera_requests - requests);
+	ASSERT_EQ_INT(3, dark_requests);
+	ASSERT_FALSE(saw_agent_text("Cover the guide camera"));
+	ASSERT_TRUE(got_agent_text("Dark frame captured: 3 frames of 0.1 s, binning 1x1, temperature unknown"));
+	ASSERT_EQ_INT(3, value(AGENT, "AGENT_GUIDER_STATS", "FRAME"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CAPTURE_DARK"));
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_FRAME_TYPE", "LIGHT"));
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(subframe[i], value(AGENT, "CCD_FRAME", names[i]));
+	}
+	ASSERT_EQ_INT(70, value(AGENT, "AGENT_GUIDER_SELECTION", "X"));
+	ASSERT_EQ_INT(80, value(AGENT, "AGENT_GUIDER_SELECTION", "Y"));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	// the master is the full frame: the subframe lies inside it, a start with the dark is accepted
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	// the frame after the capture is sized from the subframe again: the include region is not moved
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(region[i], value(AGENT, "AGENT_GUIDER_SELECTION", include[i]));
+	}
+}
+
+static void capture_dark_cover_request(void) {
+	ASSERT_TRUE(dark_scene(0));
+	ASSERT_TRUE(hide_camera_property("CCD_FRAME_TYPE"));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 2));
+	for (int round = 0; round < 2; round++) {
+		clear_messages();
+		int requests = camera_requests;
+		ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		ASSERT_TRUE(got_agent_text("Cover the guide camera and start CAPTURE_DARK again"));
+		indigo_usleep(300000);
+		ASSERT_EQ_INT(requests, camera_requests);
+		ASSERT_FALSE(dark_file_exists(DARK_FILE_100MS));
+		clear_messages();
+		ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		ASSERT_EQ_INT(2, camera_requests - requests);
+		ASSERT_FALSE(saw_agent_text("Cover the guide camera"));
+		ASSERT_TRUE(got_agent_text("uncover the guide camera"));
+		ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+		ASSERT_EQ_INT(0, unlink_dark(DARK_FILE_100MS));
+	}
+}
+
+static void capture_dark_cover_request_reset(void) {
+	ASSERT_TRUE(dark_scene(0));
+	ASSERT_TRUE(hide_camera_property("CCD_FRAME_TYPE"));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 1));
+	const char *others[] = { "PREVIEW_1", "CLEAR_SELECTION", "CLEAR_DARK", "camera" };
+	for (int i = 0; i < ARRAY_SIZE(others); i++) {
+		ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		if (!strcmp(others[i], "camera")) {
+			// a request for one camera does not let another one capture
+			ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", IMAGER, true, INDIGO_OK_STATE));
+			ASSERT_TRUE(hide_property_of(IMAGER, "CCD_FRAME_TYPE"));
+		} else {
+			ASSERT_TRUE(run(others[i], INDIGO_OK_STATE));
+		}
+		clear_messages();
+		int requests = camera_requests;
+		ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+		ASSERT_TRUE(got_agent_text("Cover the guide camera and start CAPTURE_DARK again"));
+		ASSERT_EQ_INT(requests, camera_requests);
+	}
+}
+
+static void capture_dark_abort(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	double width = value(AGENT, "CCD_FRAME", "WIDTH");
+	const char *names[] = { "LEFT", "TOP", "WIDTH", "HEIGHT" };
+	const double subframe[] = { 40, 20, 200, 160 };
+	unsigned before = revision(AGENT, "CCD_FRAME");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_FRAME", 4, names, subframe));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_FRAME", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 50));
+	int requests = dark_requests;
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(2));
+	ASSERT_TRUE(value(AGENT, "CCD_FRAME", "WIDTH") == width);
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(dark_requests - requests < 50);
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_FRAME_TYPE", "LIGHT"));
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(subframe[i], value(AGENT, "CCD_FRAME", names[i]));
+	}
+	// the previous master stays in use
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+}
+
+static void dark_start_fails_without_master(void) {
+	ASSERT_TRUE(dark_scene(0));
+	const char *features[] = { "SUBTRACT_DARK", "USE_DARK_DEFECT_MAP" };
+	const char *reasons[] = { "Dark frame not usable: no dark frame captured with " CAMERA, "Dark defect map not usable: no dark frame captured with " CAMERA };
+	const char *processes[] = { "PREVIEW_1", "PREVIEW", "CALIBRATION", "CALIBRATION_AND_GUIDING", "GUIDING" };
+	for (int f = 0; f < ARRAY_SIZE(features); f++) {
+		ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", features[f], true, INDIGO_OK_STATE));
+		for (int i = 0; i < ARRAY_SIZE(processes); i++) {
+			ASSERT_TRUE(dark_start_refused(processes[i], reasons[f]));
+		}
+		clear_messages();
+		int before = camera_requests;
+		ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_STARS", "REFRESH", true, INDIGO_ALERT_STATE));
+		ASSERT_TRUE(got_agent_text(reasons[f]));
+		ASSERT_EQ_INT(before, camera_requests);
+	}
+}
+
+static void dark_start_fails_on_mismatch(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.2));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: captured for exposure 0.1 s, current 0.2 s"));
+	ASSERT_TRUE(dark_start_refused("PREVIEW", "Dark frame not usable: captured for exposure 0.1 s, current 0.2 s"));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.1));
+	const char *bins[] = { "HORIZONTAL", "VERTICAL" };
+	const double binned[] = { 2, 2 }, unbinned[] = { 1, 1 };
+	unsigned before = revision(AGENT, "CCD_BIN");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_BIN", 2, bins, binned));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_BIN", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: captured at binning 1x1, current 2x2"));
+	before = revision(AGENT, "CCD_BIN");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_BIN", 2, bins, unbinned));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_BIN", before, INDIGO_OK_STATE));
+	// back to the settings of the master: accepted and applied, the warm cluster is gone
+	bool found = true;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", IMAGER, true, INDIGO_OK_STATE));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: captured with " CAMERA ", current camera " IMAGER));
+	ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", CAMERA, true, INDIGO_OK_STATE));
+	ASSERT_TRUE(hide_camera_property("CCD_MODE"));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: captured in mode BIN_1x1, current none"));
+}
+
+static void dark_persistence(void) {
+	ASSERT_TRUE(dark_scene(2));
+	char folder[PATH_MAX];
+	dark_path("", folder, sizeof(folder));
+	ASSERT_TRUE(!strncmp(folder, config_folder, strlen(config_folder)));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	// the agent loads the master in the background once the camera is selected: with the file moved away before the start, the
+	// start still finds it in memory, so the start does not read the file
+	indigo_usleep(1500000);
+	char path[PATH_MAX], moved[PATH_MAX + 8];
+	dark_path(DARK_FILE_100MS, path, sizeof(path));
+	snprintf(moved, sizeof(moved), "%s.moved", path);
+	ASSERT_EQ_INT(0, rename(path, moved));
+	int requests = dark_requests;
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, rename(moved, path));
+	ASSERT_EQ_INT(requests, dark_requests);
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.2));
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_200MS));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	// a truncated master is ignored with a warning
+	ASSERT_EQ_INT(0, truncate(path, 1000));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: no dark frame captured"));
+	ASSERT_TRUE(got_agent_text("ignored, it is incomplete or belongs to other settings"));
+}
+
+static void dark_subtract_warm_pixels(void) {
+	ASSERT_TRUE(dark_scene(3));
+	double without, with;
+	ASSERT_TRUE(moved_star_drift(NULL, &without));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(moved_star_drift(NULL, &with));
+	printf("    selection drift of a 2 px move: %.3f px without the dark, %.3f px with it\n", without, with);
+	ASSERT_TRUE(fabs(without - 2) > 0.2);
+	ASSERT_NEAR(2, with, 0.1);
+}
+
+static void dark_donuts_warm_pixels(void) {
+	ASSERT_TRUE(dark_scene(3));
+	double without, with;
+	ASSERT_TRUE(moved_star_drift("DONUTS", &without));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(moved_star_drift("DONUTS", &with));
+	printf("    DONUTS drift of a 2 px move: %.3f px without the dark, %.3f px with it\n", without, with);
+	ASSERT_TRUE(fabs(with - 2) < fabs(without - 2));
+	ASSERT_NEAR(2, with, 0.15);
+}
+
+static void dark_defect_map_warm_pixels(void) {
+	ASSERT_TRUE(dark_scene(3));
+	char text[64];
+	snprintf(text, sizeof(text), ", %d defect pixels", WARM_PIXELS);
+	ASSERT_TRUE(got_agent_text(text));
+	double without, with;
+	ASSERT_TRUE(moved_star_drift(NULL, &without));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(moved_star_drift(NULL, &with));
+	printf("    selection drift of a 2 px move: %.3f px without the defect map, %.3f px with it\n", without, with);
+	ASSERT_TRUE(fabs(without - 2) > 0.2);
+	ASSERT_NEAR(2, with, 0.15);
+	bool found = true;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+}
+
+static void dark_features_exclusive(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP", true, INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP"));
+	// changed while guiding: accepted, the guiding goes on
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", false, INDIGO_OK_STATE));
+	double frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	ASSERT_TRUE(frames(frame + 2));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP"));
+}
+
+// The bin 2 master cropped to a subframe: with a misaligned crop the first cluster, 2.5 binned px left of the star, would
+// stay or leave a hole and bias the drift of the star
+static void dark_cropped_to_subframe(void) {
+	ASSERT_TRUE(dark_scene(0));
+	warm_rate = 300000;
+	const char *bins[] = { "HORIZONTAL", "VERTICAL" };
+	const double binned[] = { 2, 2 };
+	unsigned before = revision(AGENT, "CCD_BIN");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_BIN", 2, bins, binned));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_BIN", before, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 2));
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_TRUE(got_agent_text("binning 2x2"));
+	const char *names[] = { "LEFT", "TOP", "WIDTH", "HEIGHT" };
+	const double subframe[] = { 40, 40, 200, 160 };
+	before = revision(AGENT, "CCD_FRAME");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&client, AGENT, "CCD_FRAME", 4, names, subframe));
+	ASSERT_TRUE(wait_state(AGENT, "CCD_FRAME", before, INDIGO_OK_STATE));
+	// the star at [110, 100] is at [(110 - 40) / 2, (100 - 40) / 2] of the binned subframe and moves by 1 binned px
+	double without, with;
+	ASSERT_TRUE(moved_star_drift_at(NULL, 35, 30, &without));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(moved_star_drift_at(NULL, 35, 30, &with));
+	printf("    binned subframe drift of a 1 px move: %.3f px without the dark, %.3f px with it\n", without, with);
+	ASSERT_TRUE(fabs(without - 1) > 0.1);
+	ASSERT_NEAR(1, with, 0.08);
+}
+
+static void dark_temperature(void) {
+	ASSERT_TRUE(dark_scene(0));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 2));
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_TRUE(got_agent_text("temperature unknown"));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	ASSERT_FALSE(saw_agent_text("Warning: dark frame captured at"));
+	// the imager publishes CCD_TEMPERATURE
+	ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", IMAGER, true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "CCD_UPLOAD_MODE", "CLIENT", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "CCD_IMAGE_FORMAT", "RAW", true, INDIGO_OK_STATE));
+	double temperature = value(IMAGER, "CCD_TEMPERATURE", "TEMPERATURE");
+	ASSERT_TRUE(isfinite(temperature));
+	clear_messages();
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	char text[64];
+	snprintf(text, sizeof(text), "temperature %.1f°C", temperature);
+	ASSERT_TRUE(got_agent_text(text));
+	// the master from another temperature: applied with a warning
+	char name[PATH_MAX], path[PATH_MAX];
+	snprintf(name, sizeof(name), "Guider_Agent__CCD_Imager_Simulator__100ms_1x1_BIN_1x1.dark");
+	dark_path(name, path, sizeof(path));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_TRUE(sw(AGENT, "FILTER_CCD_LIST", IMAGER, true, INDIGO_OK_STATE));
+	FILE *file = fopen(path, "r+b");
+	ASSERT_TRUE(file != NULL);
+	double colder = temperature - 10;
+	// the header's temperature follows magic (8), eight 32-bit fields and the exposure
+	ASSERT_EQ_INT(0, fseek(file, 48, SEEK_SET));
+	ASSERT_EQ_INT(1, fwrite(&colder, sizeof(colder), 1, file));
+	fclose(file);
+	clear_messages();
+	ASSERT_TRUE(run("PREVIEW_1", INDIGO_OK_STATE));
+	snprintf(text, sizeof(text), "Warning: dark frame captured at %.1f°C", colder);
+	ASSERT_TRUE(got_agent_text(text));
+}
+
+static void dark_client_image_unchanged(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	client_warm_sample = NAN;
+	bool found = true;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+	// the agent analysed the corrected copy, the client got the camera's frame with the warm pixels
+	ASSERT_TRUE(client_warm_sample > 500 + 0.9 * warm_rate * 0.1);
+}
+
+static void dark_features_survive_process_start(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP", true, INDIGO_OK_STATE));
+	const char *processes[] = { "PREVIEW", "CALIBRATION", "GUIDING" };
+	for (int i = 0; i < ARRAY_SIZE(processes); i++) {
+		ASSERT_TRUE(run(processes[i], INDIGO_BUSY_STATE));
+		ASSERT_TRUE(abort_running());
+		ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP"));
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+		ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	}
+	ASSERT_TRUE(run("RESET", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_EQ_INT(10, value(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES"));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+}
+
+static void dark_not_checked_for_other_items(void) {
+	ASSERT_TRUE(dark_scene(0));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 1));
+	const char *items[] = { "CLEAR_DARK", "CLEAR_SELECTION", "CAPTURE_DARK", "RESET" };
+	for (int i = 0; i < ARRAY_SIZE(items); i++) {
+		ASSERT_TRUE(run(items[i], INDIGO_OK_STATE));
+	}
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+}
+
+static void dark_items_restored(void) {
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES", 7));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_PROCESS_FEATURES"));
+	ASSERT_EQ_INT(7, value(AGENT, "AGENT_GUIDER_SETTINGS", "DARK_FRAMES"));
+	bool found = true;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, unlink_dark(DARK_FILE_100MS));
+	ASSERT_TRUE(restart_agent());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: no dark frame captured"));
+}
+
+static void clear_dark_files(void) {
+	ASSERT_TRUE(run("CLEAR_DARK", INDIGO_OK_STATE));
+	ASSERT_TRUE(dark_scene(2));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.2));
+	ASSERT_TRUE(run("CAPTURE_DARK", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(2, dark_files());
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("CLEAR_DARK", INDIGO_OK_STATE));
+	ASSERT_FALSE(dark_file_exists(DARK_FILE_200MS));
+	ASSERT_TRUE(dark_file_exists(DARK_FILE_100MS));
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK"));
+	ASSERT_TRUE(dark_start_refused("GUIDING", "Dark frame not usable: no dark frame captured"));
+	// without a master in memory, the file for the current settings
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.1));
+	ASSERT_TRUE(run("CLEAR_DARK", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, dark_files());
+}
+
+static void preview_with_usable_dark(void) {
+	ASSERT_TRUE(dark_scene(2));
+	bool found = false;
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_TRUE(found);
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "SUBTRACT_DARK", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("PREVIEW", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(wait_images(3));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(star_near(warm_clusters[1][0] + 1, warm_clusters[1][1] + 1, &found));
+	ASSERT_FALSE(found);
+	ASSERT_TRUE(star_near(110, 100, &found));
+	ASSERT_TRUE(found);
+}
+
 static const indigo_test_case tests[] = {
 	{ "empty start", empty_start },
 	{ "config save request", config_save_request },
@@ -6039,7 +6668,26 @@ static const indigo_test_case tests[] = {
 	{ "AO output both needs guider and AO", ao_output_both_needs_both },
 	{ "AO output guider leaves a selected AO untouched", ao_output_guider_ignores_ao },
 	{ "AO output AO leaves a selected guider untouched", ao_output_ao_ignores_guider },
-	{ "AO disconnect fails guiding with both outputs", ao_disconnect_fails_both_guiding }
+	{ "AO disconnect fails guiding with both outputs", ao_disconnect_fails_both_guiding },
+	{ "capture dark", capture_dark },
+	{ "capture dark cover request", capture_dark_cover_request },
+	{ "capture dark cover request reset", capture_dark_cover_request_reset },
+	{ "capture dark abort", capture_dark_abort },
+	{ "dark start fails without master", dark_start_fails_without_master },
+	{ "dark start fails on mismatch", dark_start_fails_on_mismatch },
+	{ "dark persistence", dark_persistence },
+	{ "dark subtract warm pixels", dark_subtract_warm_pixels },
+	{ "dark donuts warm pixels", dark_donuts_warm_pixels },
+	{ "dark defect map warm pixels", dark_defect_map_warm_pixels },
+	{ "dark features exclusive", dark_features_exclusive },
+	{ "dark cropped to subframe", dark_cropped_to_subframe },
+	{ "dark temperature", dark_temperature },
+	{ "client image unchanged", dark_client_image_unchanged },
+	{ "dark features survive process start", dark_features_survive_process_start },
+	{ "dark not checked for non-analysing items", dark_not_checked_for_other_items },
+	{ "dark items restored", dark_items_restored },
+	{ "clear dark", clear_dark_files },
+	{ "preview with usable dark", preview_with_usable_dark }
 };
 
 int main(int argc, char **argv) {

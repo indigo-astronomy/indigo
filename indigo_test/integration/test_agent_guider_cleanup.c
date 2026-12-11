@@ -47,10 +47,22 @@ static void observe_release(indigo_property *property) {
 	indigo_release_property(property);
 }
 
+static void *live_dark_pixels, *live_dark_defects;
+static unsigned dark_releases;
+
+static void observe_free(void *pointer) {
+	if (pointer != NULL && (pointer == live_dark_pixels || pointer == live_dark_defects)) {
+		dark_releases++;
+	}
+	indigo_safe_free(pointer);
+}
+
 // Use real agent initialization, callback shutdown and detach; count its actual property ownership.
 #define indigo_init_switch_property observe_switch_allocation
 #define indigo_release_property observe_release
+#define indigo_safe_free observe_free
 #include "../../indigo_drivers/agent_guider/indigo_agent_guider.c"
+#undef indigo_safe_free
 #undef indigo_release_property
 #undef indigo_init_switch_property
 
@@ -66,6 +78,59 @@ static void reset_property_lifecycle(void) {
 		ASSERT_EQ_INT(cycle + 1, reset_releases);
 	}
 	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
+// Detach releases the master dark and its defect map
+static void detach_releases_dark_master(void) {
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_INIT, NULL));
+	indigo_device *device = agent_device;
+	ASSERT_TRUE(device != NULL);
+	guider_dark *dark = &DEVICE_PRIVATE_DATA->dark;
+	dark->width = 4;
+	dark->height = 2;
+	dark->signature = INDIGO_RAW_MONO16;
+	dark->pixels = live_dark_pixels = indigo_safe_malloc(4 * 2 * 2);
+	dark_analyse(dark);
+	live_dark_defects = dark->defects;
+	ASSERT_TRUE(live_dark_defects != NULL);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL));
+	ASSERT_EQ_INT(2, dark_releases);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
+// Median, defect map and the file name of a master, computed by the agent's own helpers
+static void dark_master_analysis_and_file_name(void) {
+	guider_dark dark = { 0 };
+	dark.width = 8;
+	dark.height = 6;
+	dark.signature = INDIGO_RAW_MONO16;
+	uint16_t *pixels = indigo_safe_malloc(8 * 6 * sizeof(uint16_t));
+	for (int i = 0; i < 48; i++) {
+		pixels[i] = 100 + i % 3;
+	}
+	pixels[2 * 8 + 3] = pixels[2 * 8 + 4] = 5000;
+	pixels[4 * 8 + 6] = 9000;
+	pixels[5 * 8 + 1] = 104; // within 5 robust sigma (at least 1 ADU) of the median: not a defect
+	dark.pixels = pixels;
+	dark_analyse(&dark);
+	ASSERT_EQ_INT(101, (int)dark.median);
+	ASSERT_EQ_INT(3, dark.defect_count);
+	ASSERT_TRUE(dark.defects[2 * 8 + 3] && dark.defects[2 * 8 + 4] && dark.defects[4 * 8 + 6]);
+	ASSERT_FALSE(dark.defects[5 * 8 + 1]);
+	dark_free(&dark);
+	ASSERT_TRUE(dark.pixels == NULL && dark.defects == NULL);
+	unsigned odd[] = { 9, 1, 5, 3, 7 }, even[] = { 8, 2, 6, 4 };
+	ASSERT_EQ_INT(5, dark_median(odd, 5));
+	ASSERT_EQ_INT(5, dark_median(even, 4));
+	indigo_device device = { .name = "Guider Agent" };
+	guider_dark settings = { .camera = "Cam/1: \"x\"", .mode = "RAW 16", .exposure = 1.5, .bin_x = 2, .bin_y = 2 };
+	char path[PATH_MAX], folder[PATH_MAX];
+	dark_file_name(&device, &settings, path, sizeof(path));
+	dark_file_name(&device, NULL, folder, sizeof(folder));
+	ASSERT_TRUE(!strncmp(path, folder, strlen(folder)));
+	ASSERT_STREQ("Guider_Agent__Cam_1___x___1500ms_2x2_RAW_16.dark", path + strlen(folder));
+	ASSERT_TRUE(strstr(folder, indigo_uni_config_folder()) == folder);
 }
 
 static void ao_axis_angle_boundaries(void) {
@@ -92,7 +157,9 @@ int main(void) {
 	if (!indigo_test_use_private_home()) return 1;
 	indigo_test_case cases[] = {
 		{ "five attach detach cycles release each MKGP reset allocation", reset_property_lifecycle },
-		{ "AO fitted axes accept inclusive perpendicular boundaries", ao_axis_angle_boundaries }
+		{ "AO fitted axes accept inclusive perpendicular boundaries", ao_axis_angle_boundaries },
+		{ "detach releases the master dark and its defect map", detach_releases_dark_master },
+		{ "master dark median, defect map and file name", dark_master_analysis_and_file_name }
 	};
 	int result = indigo_run_tests("Guider Agent lifecycle and calibration", cases, sizeof(cases) / sizeof(cases[0]));
 	indigo_test_remove_private_home();

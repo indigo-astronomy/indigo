@@ -54,7 +54,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300002F
+#define DRIVER_VERSION       0x03000030
 #define DRIVER_NAME          "indigo_ccd_simulator"
 #define DRIVER_LABEL         "Camera Simulator"
 #define IMAGER_CCD_DEVICE_NAME "CCD Imager Simulator"
@@ -119,6 +119,8 @@
 #define ALT_POLAR_ERROR_ITEM           (SIMULATION_SETUP_PROPERTY->items + 21)
 #define AZ_POLAR_ERROR_ITEM            (SIMULATION_SETUP_PROPERTY->items + 22)
 #define IMAGE_AGE_ITEM                 (SIMULATION_SETUP_PROPERTY->items + 23)
+#define IMAGE_WARMPIXELS_ITEM          (SIMULATION_SETUP_PROPERTY->items + 24)
+#define IMAGE_WARMPIXEL_RATE_ITEM      (SIMULATION_SETUP_PROPERTY->items + 25)
 
 #define SIMULATION_SETUP_PROPERTY_NAME "SIMULATION_SETUP"
 #define IMAGE_WIDTH_ITEM_NAME          "IMAGE_WIDTH"
@@ -145,6 +147,8 @@
 #define ALT_POLAR_ERROR_ITEM_NAME      "ALT_POLAR_ERROR"
 #define AZ_POLAR_ERROR_ITEM_NAME       "AZ_POLAR_ERROR"
 #define IMAGE_AGE_ITEM_NAME            "IMAGE_AGE"
+#define IMAGE_WARMPIXELS_ITEM_NAME     "IMAGE_WARMPIXELS"
+#define IMAGE_WARMPIXEL_RATE_ITEM_NAME "IMAGE_WARMPIXEL_RATE"
 
 #define BAHTINOV_SETTINGS_PROPERTY      (PRIVATE_DATA->bahtinov_settings_property)
 #define ROTATION_ITEM                   (BAHTINOV_SETTINGS_PROPERTY->items + 0)
@@ -267,6 +271,7 @@ typedef struct {
 	int side_of_pier, star_count, star_a[GUIDER_MAX_STARS];
 	double star_x[GUIDER_MAX_STARS], star_y[GUIDER_MAX_STARS];
 	int hotpixel_x[GUIDER_MAX_HOTPIXELS + 1], hotpixel_y[GUIDER_MAX_HOTPIXELS + 1], eclipse;
+	int warmpixel_x[GUIDER_MAX_HOTPIXELS], warmpixel_y[GUIDER_MAX_HOTPIXELS];
 	double exposure_deadline[5], streaming_deadline[5];
 	bool exposure_active[5], streaming_active[5];
 	double target_temperature, current_temperature;
@@ -851,6 +856,23 @@ static void create_frame(indigo_device *device) {
 			}
 		}
 
+		// warm pixels gain IMAGE_WARMPIXEL_RATE ADU per second of exposure in every frame type; every fourth is a 2 x 2
+		// and every fourth a 3 x 3 cluster, a binned pixel gets the mean of the unbinned pixels of its block
+		double warm_level = IMAGE_WARMPIXEL_RATE_ITEM->number.target * (CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE ? CCD_STREAMING_EXPOSURE_ITEM->number.target : CCD_EXPOSURE_ITEM->number.target) / (horizontal_bin * vertical_bin);
+		for (int i = 0; i < IMAGE_WARMPIXELS_ITEM->number.target && i < GUIDER_MAX_HOTPIXELS; i++) {
+			int cluster = i % 4 == 2 ? 2 : i % 4 == 3 ? 3 : 1;
+			for (int cy = 0; cy < cluster; cy++) {
+				for (int cx = 0; cx < cluster; cx++) {
+					int x = (PRIVATE_DATA->warmpixel_x[i] + cx) / horizontal_bin - frame_left;
+					int y = (PRIVATE_DATA->warmpixel_y[i] + cy) / vertical_bin - frame_top;
+					if (x < 0 || x >= frame_width || y < 0 || y >= frame_height) {
+						continue;
+					}
+					double value = raw[y * frame_width + x] + warm_level;
+					raw[y * frame_width + x] = value > 65535 ? 65535 : (uint16_t)value;
+				}
+			}
+		}
 		for (int i = 0; i <= IMAGE_HOTPIXELS_ITEM->number.target; i++) {
 			int x = PRIVATE_DATA->hotpixel_x[i] / horizontal_bin - frame_left;
 			int y = PRIVATE_DATA->hotpixel_y[i] / vertical_bin - frame_top;
@@ -1051,6 +1073,14 @@ static void configure_ccd(indigo_device *device, int kind) {
 		for (int i = 0; i <= GUIDER_MAX_HOTPIXELS; i++) {
 			PRIVATE_DATA->hotpixel_x[i] = rand() % (width - 200) + 100;
 			PRIVATE_DATA->hotpixel_y[i] = rand() % (height - 200) + 100;
+		}
+		// a generator of its own keeps the rand() sequence, and so the images with no warm pixels, as before
+		unsigned warm_seed = 12345;
+		for (int i = 0; i < GUIDER_MAX_HOTPIXELS; i++) {
+			warm_seed = warm_seed * 1103515245 + 12345;
+			PRIVATE_DATA->warmpixel_x[i] = (int)((warm_seed >> 8) % (unsigned)(width - 200)) + 100;
+			warm_seed = warm_seed * 1103515245 + 12345;
+			PRIVATE_DATA->warmpixel_y[i] = (int)((warm_seed >> 8) % (unsigned)(height - 200)) + 100;
 		}
 		if (kind == 0) {
 			CCD_COOLER_PROPERTY->hidden = CCD_TEMPERATURE_PROPERTY->hidden = CCD_COOLER_POWER_PROPERTY->hidden = false;
@@ -1527,7 +1557,7 @@ static indigo_result guider_ccd_attach(indigo_device *device) {
 		indigo_init_switch_item(FLIPPED_STARS_ITEM, FLIPPED_STARS_ITEM_NAME, "Stars (flipped)", false);
 		indigo_init_switch_item(SUN_ITEM, SUN_ITEM_NAME, "Sun", false);
 		indigo_init_switch_item(ECLIPSE_ITEM, ECLIPSE_ITEM_NAME, "Eclipse", false);
-		SIMULATION_SETUP_PROPERTY = indigo_init_number_property(NULL, device->name, SIMULATION_SETUP_PROPERTY_NAME, MAIN_GROUP, "Simulation Setup", INDIGO_OK_STATE, INDIGO_RW_PERM, 24);
+		SIMULATION_SETUP_PROPERTY = indigo_init_number_property(NULL, device->name, SIMULATION_SETUP_PROPERTY_NAME, MAIN_GROUP, "Simulation Setup", INDIGO_OK_STATE, INDIGO_RW_PERM, 26);
 		if (SIMULATION_SETUP_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -1555,6 +1585,8 @@ static indigo_result guider_ccd_attach(indigo_device *device) {
 		indigo_init_number_item(ALT_POLAR_ERROR_ITEM, ALT_POLAR_ERROR_ITEM_NAME, "Altitude polar error", -30, 30, 0, 0);
 		indigo_init_number_item(AZ_POLAR_ERROR_ITEM, AZ_POLAR_ERROR_ITEM_NAME, "Azimuth polar error", -30, 30, 0, 0);
 		indigo_init_number_item(IMAGE_AGE_ITEM, IMAGE_AGE_ITEM_NAME, "Max image age (s)", 0, 3600, 0, 0.0166667);
+		indigo_init_number_item(IMAGE_WARMPIXELS_ITEM, IMAGE_WARMPIXELS_ITEM_NAME, "Warm pixel count", 0, 1500, 0, 0);
+		indigo_init_number_item(IMAGE_WARMPIXEL_RATE_ITEM, IMAGE_WARMPIXEL_RATE_ITEM_NAME, "Warm pixel dark current (ADU/s)", 0, 10000, 0, 200);
 		INDIGO_DEVICE_ATTACH_LOG(DRIVER_NAME, device->name);
 		return guider_ccd_enumerate_properties(device, NULL, NULL);
 	}
