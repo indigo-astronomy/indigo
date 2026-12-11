@@ -1,0 +1,698 @@
+{
+  "schema_version": 1,
+  "ticket_id": "981ef5b6-6afc-461a-8517-00d4539e0680",
+  "revision": 38,
+  "title": "indigo_agent_scheduler: fix a sequence started by another client being taken as the run of a scheduler task",
+  "description": "Found by source inspection while comparing the Scheduler and Planner client APIs (2026-12-11); not reproduced at runtime.\n\nProblem: the task wrapper of the Scheduler Agent does not check indigo_sequencer.sequence before or after it evaluates the task body (wrapper_script() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_script.c). start_task() in indigo_agent_scheduler_exec.c stores busy_baseline from observed.busy_events and sends the wrapper; process_starting() treats an ok result together with any not-Busy -> Busy transition of SEQUENCE_STATE after the baseline as the start of its own run.\n\nIf another client's script is ahead of the wrapper in the Scripting Agent and starts a sequence after the baseline was taken, that sequence's Busy transition is counted, the body's start() only sends \"Other sequence is executed\" (Sequencer.js indigo_sequencer.start()), and the wrapper still reports ok. The scheduler then marks its task RUNNING on the foreign sequence: it records that sequence's outcome as the task result and a preemption, the unsafe hold or ABORT would abort the foreign sequence as the task's.\n\nMilder variant: when the foreign Busy arrives before the baseline, no transition is counted, the start times out after START_TIMEOUT with \"the sequence was not started\" and the run is a FAILURE that uses a retry, although the task never ran.\n\nThe Planner Agent already avoids this: its wrapper refuses in the same evaluation with \"Another sequence is running\" when indigo_sequencer.sequence is not null before the body, and reports \"The task did not start a sequence\" when it is still null afterwards; a refused dispatch returns the execution without using a retry (indigo_drivers/agent_planner/doc/DESIGN.md 8.2, 9.4).\n\nProposed fix:\n1. wrapper_script() (run mode only, not estimation): before evaluating the body, when indigo_sequencer.sequence is not null, report a distinct result, e.g. RESULT \"busy\" with MESSAGE \"another sequence is running\", without evaluating the body; after the body, report an error when indigo_sequencer.sequence is still null (\"the task did not start a sequence\"). Both checks run in the same evaluation under the interpreter mutex, so no other script can come in between.\n2. process_starting(): a \"busy\" result ends the STARTING phase without a run: the task (or hook) is not failed, uses no retry, keeps its state and is selected again at a later decision with REASON \"another sequence is running\"; decide what happens to the taken run number and the run record begun by begin_run_record() (no history row for a run that never started, or a documented one). Update the transition tables in indigo_agent_scheduler_task.c and indigo_agent_scheduler_phase.c if a new row is needed.\n3. Count only a start the wrapper confirmed: the ok result of the wrapper now proves that its own sequence started, so a Busy transition before that result is not taken as this run's start.\n4. Documentation: SCHEDULER.md \"Running a task\" (result of a run), the scheduler user guide if it describes start failures.\n5. Tests: an integration test in indigo_test/integration that starts a sequence from another script immediately before the scheduler starts a task (for example by holding the scheduler's wrapper behind a script that starts a long sequence), verifying that the task does not become RUNNING on the foreign sequence, uses no retry and runs after the foreign sequence ends; a unit test of the wrapper text for both checks; the same for a hook run.\n\nIncrement the Scheduler Agent driver version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-11T14:24:28.432445Z",
+  "status": "closed",
+  "branch": "ticket/981ef5b6-6afc-461a-8517-00d4539e0680",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "855bf696-c718-4e35-b6f9-333a26965d20",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T14:27:43.961146Z",
+          "last_activity_at": "2026-12-11T15:22:43.736857Z",
+          "ended_at": "2026-12-11T15:22:43.736857Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3299775.711,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T14:27:43.961146Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/981ef5b6-6afc-461a-8517-00d4539e0680"
+        },
+        {
+          "at": "2026-12-11T15:22:43.736857Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3299775.711,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "79debdc0-f50f-4edf-a694-9cdf3fe69f49",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T15:22:43.736891Z",
+          "last_activity_at": "2026-12-11T15:37:52.572545Z",
+          "ended_at": "2026-12-11T15:37:52.572545Z",
+          "outcome": {
+            "summary": "Independent review of bb6e3baef against master. Correct for the ticket's scope. Wrapper (script.c:109-150): in run mode the busy refusal and the after-body null check run in the same evaluation, under the interpreter mutex. In estimate mode refuse/confirm are empty, so the estimate wrapper is byte-identical. Sequencer.js start() sets sequence and queues the Busy update synchronously, and steps run from a timer, so the confirm check is sound and the order Busy < result < end holds on the agent queue. process_starting: a Busy seen before the result no longer starts the run. refuse_start puts back next_run, drops running_valid (no history row, no gap), sends REFUSED RUNNING->QUEUED (table row present and covered by the table test), and re-arms startup/shutdown/unsafe/night (night_decided)/standby. Phase table rows match. The changed expectation for timer-started bodies is the fix the ticket asks for. Evidence: the new ahead_of_its_wrapper tests FAIL on master (2/2, built in a scratch worktree with the new test file) and PASS on the candidate. Full test_agent_scheduler: 306/306. Unit script/observe/task/phase pass. DRIVER_VERSION 0x52->0x53. Docs match the code. No README or Xcode changes needed. Non-blocking: (1) pause_while_starting_reaches_the_sequence no longer proves the pause arrived in STARTING; set_paused also calls forward_pause in RUNNING, so the test passes either way. It could assert the scheduler's 'Scheduler paused' comes before the Scripting Agent's 'Sequence started'. (2) A stop (ABORT/DELETE/UNSAFE) requested in STARTING still goes through the stop path. If the result later turns out to be busy, the refused run gets an ABORTED/UNSAFE history row and uses its run number, and with UNSAFE + @preempted fail the task becomes FAILED although it never ran. Before the result, begin_stop/process_stopping still use a Busy transition (possibly another client's) to decide whether to wait. The same holds on master and for an error result, the window is narrow, and i",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 908835.654,
+          "tokens": null
+        },
+        {
+          "attempt_id": "274d44fd-7a8d-450e-9ffe-d002aa7e9091",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T16:38:53.155892Z",
+          "last_activity_at": "2026-12-11T16:38:53.155918Z",
+          "ended_at": "2026-12-11T16:38:53.155918Z",
+          "outcome": {
+            "summary": "Re-review of 39eab5050. Since bb6e3baef the only change is in indigo_test/integration/test_agent_scheduler.c, and the worktree is clean. Point 1 of the previous review is fixed: pause_while_starting_reaches_the_sequence now proves the pause is handled in STARTING. CURRENT.STATE (scheduler_current_state_of, phase.c:129) puts PAUSED ahead of STARTING and RUNNING. It is published at the end of every pass and request (publish_views/update_current), and only when it changes. So a pause handled after the pass that reached RUNNING would leave the trace STARTING, RUNNING, PAUSED. The adjacent STARTING then PAUSED that the test asserts appears only when the pause came in STARTING. This matches the implementer's report that the old JS trigger failed 3/3 with that trace. Determinism: the pause is requested from the test client's message callback, synchronously in the scheduler's thread when it sends 'Starting task', which is before RUN_SCRIPT is sent. Waiting for the estimate first removes a queued pass ahead of the request. The observer additions are guarded by cache_mutex, are inert while pause_on_message is empty, and the trace is reset before START. Evidence: the case passed 6/6 in my reruns, and the full suite was 306/306 at bb6e3baef. The observer change is inert for the other cases; that is my assessment, I did not rerun the suite. Point 2 (a stop requested while STARTING that crosses a busy result) and point 3 (the START_TIMEOUT abort) of the previous review stay open, out of scope, for the owner.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T15:22:43.736891Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T15:37:52.572545Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independent review of bb6e3baef against master. Correct for the ticket's scope. Wrapper (script.c:109-150): in run mode the busy refusal and the after-body null check run in the same evaluation, under the interpreter mutex. In estimate mode refuse/confirm are empty, so the estimate wrapper is byte-identical. Sequencer.js start() sets sequence and queues the Busy update synchronously, and steps run from a timer, so the confirm check is sound and the order Busy < result < end holds on the agent queue. process_starting: a Busy seen before the result no longer starts the run. refuse_start puts back next_run, drops running_valid (no history row, no gap), sends REFUSED RUNNING->QUEUED (table row present and covered by the table test), and re-arms startup/shutdown/unsafe/night (night_decided)/standby. Phase table rows match. The changed expectation for timer-started bodies is the fix the ticket asks for. Evidence: the new ahead_of_its_wrapper tests FAIL on master (2/2, built in a scratch worktree with the new test file) and PASS on the candidate. Full test_agent_scheduler: 306/306. Unit script/observe/task/phase pass. DRIVER_VERSION 0x52->0x53. Docs match the code. No README or Xcode changes needed. Non-blocking: (1) pause_while_starting_reaches_the_sequence no longer proves the pause arrived in STARTING; set_paused also calls forward_pause in RUNNING, so the test passes either way. It could assert the scheduler's 'Scheduler paused' comes before the Scripting Agent's 'Sequence started'. (2) A stop (ABORT/DELETE/UNSAFE) requested in STARTING still goes through the stop path. If the result later turns out to be busy, the refused run gets an ABORTED/UNSAFE history row and uses its run number, and with UNSAFE + @preempted fail the task becomes FAILED although it never ran. Before the result, begin_stop/process_stopping still use a Busy transition (possibly another client's) to decide whether to wait. The same holds on master and for an error result, the window is narrow, and i"
+        },
+        {
+          "at": "2026-12-11T16:38:53.155892Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T16:38:53.155918Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 39eab5050. Since bb6e3baef the only change is in indigo_test/integration/test_agent_scheduler.c, and the worktree is clean. Point 1 of the previous review is fixed: pause_while_starting_reaches_the_sequence now proves the pause is handled in STARTING. CURRENT.STATE (scheduler_current_state_of, phase.c:129) puts PAUSED ahead of STARTING and RUNNING. It is published at the end of every pass and request (publish_views/update_current), and only when it changes. So a pause handled after the pass that reached RUNNING would leave the trace STARTING, RUNNING, PAUSED. The adjacent STARTING then PAUSED that the test asserts appears only when the pause came in STARTING. This matches the implementer's report that the old JS trigger failed 3/3 with that trace. Determinism: the pause is requested from the test client's message callback, synchronously in the scheduler's thread when it sends 'Starting task', which is before RUN_SCRIPT is sent. Waiting for the estimate first removes a queued pass ahead of the request. The observer additions are guarded by cache_mutex, are inert while pause_on_message is empty, and the trace is reset before START. Evidence: the case passed 6/6 in my reruns, and the full suite was 306/306 at bb6e3baef. The observer change is inert for the other cases; that is my assessment, I did not rerun the suite. Point 2 (a stop requested while STARTING that crosses a busy result) and point 3 (the START_TIMEOUT abort) of the previous review stay open, out of scope, for the owner."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 39eab5050. Since bb6e3baef the only change is in indigo_test/integration/test_agent_scheduler.c, and the worktree is clean. Point 1 of the previous review is fixed: pause_while_starting_reaches_the_sequence now proves the pause is handled in STARTING. CURRENT.STATE (scheduler_current_state_of, phase.c:129) puts PAUSED ahead of STARTING and RUNNING. It is published at the end of every pass and request (publish_views/update_current), and only when it changes. So a pause handled after the pass that reached RUNNING would leave the trace STARTING, RUNNING, PAUSED. The adjacent STARTING then PAUSED that the test asserts appears only when the pause came in STARTING. This matches the implementer's report that the old JS trigger failed 3/3 with that trace. Determinism: the pause is requested from the test client's message callback, synchronously in the scheduler's thread when it sends 'Starting task', which is before RUN_SCRIPT is sent. Waiting for the estimate first removes a queued pass ahead of the request. The observer additions are guarded by cache_mutex, are inert while pause_on_message is empty, and the trace is reset before START. Evidence: the case passed 6/6 in my reruns, and the full suite was 306/306 at bb6e3baef. The observer change is inert for the other cases; that is my assessment, I did not rerun the suite. Point 2 (a stop requested while STARTING that crosses a busy result) and point 3 (the START_TIMEOUT abort) of the previous review stay open, out of scope, for the owner.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 908835.68,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3e24d6ec-79d5-4f78-bf64-eda3788f3294",
+      "event": "ticket/created",
+      "at": "2026-12-11T14:24:28.433201Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e742e0c8-2819-4d41-8e02-8d53e379de27",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T14:27:33.098666Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "037a3301-2025-41ba-b8e7-ca2a32d7f05b",
+      "event": "task/progress",
+      "at": "2026-12-11T14:27:43.961240Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Implementation started on branch ticket/981ef5b6-6afc-461a-8517-00d4539e0680"
+    },
+    {
+      "event_id": "2d419cee-7274-48fa-a25e-e258ff47235f",
+      "event": "ticket/started",
+      "at": "2026-12-11T14:27:43.961933Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/981ef5b6-6afc-461a-8517-00d4539e0680",
+      "base": "master"
+    },
+    {
+      "event_id": "c386aec1-def3-4671-bdde-682e276f4cd2",
+      "event": "task/progress",
+      "at": "2026-12-11T14:28:08.040902Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Implementer started",
+      "attempt_id": "855bf696-c718-4e35-b6f9-333a26965d20",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a7a8895a-5070-443a-a697-2b5e2a60fe23",
+      "event": "task/progress",
+      "at": "2026-12-11T14:32:41.976638Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Writing the reproduction integration tests"
+    },
+    {
+      "event_id": "e2541eaa-17ab-4105-8bae-6a0d4321b914",
+      "event": "task/progress",
+      "at": "2026-12-11T14:34:30.273244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Running reproduction: test_agent_scheduler new cases on unchanged code"
+    },
+    {
+      "event_id": "bffb65f8-0a81-42dd-a2e8-21c53c5c25cf",
+      "event": "ticket/note",
+      "at": "2026-12-11T14:36:06.695439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (unchanged agent code, new integration cases in indigo_test/integration/test_agent_scheduler.c): task_waits_for_a_sequence_started_ahead_of_its_wrapper - another client's script holds the Scripting Agent 3 s, then starts a 5 s 'Manual' sequence; the scheduler's wrapper queued behind it. Observed messages: 'Starting task Victim' once, then 'Task Victim completed' when the foreign Manual sequence ended - the task was taken as RUNNING on the foreign sequence and its own body never ran (its start() only sent 'Other sequence is executed'). The hook variant (startup hook Prep) behaves the same; a body without start() fails only after START_TIMEOUT with 'the sequence was not started'. All three new cases FAIL on the unchanged code.",
+      "tokens": null
+    },
+    {
+      "event_id": "7a968ebf-0808-438f-bf67-3e64859230d5",
+      "event": "task/progress",
+      "at": "2026-12-11T14:36:09.051034Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Implementing the wrapper checks and the refused start in the scheduler"
+    },
+    {
+      "event_id": "dcbba331-3922-4d6a-b9ee-8b1104b451ff",
+      "event": "task/progress",
+      "at": "2026-12-11T14:38:07.778120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Running test_agent_scheduler new cases after the fix"
+    },
+    {
+      "event_id": "4c6f70ed-6b06-4bf8-a0b4-7a819e3cb32b",
+      "event": "task/progress",
+      "at": "2026-12-11T14:52:23.343085Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Running scheduler unit tests (script, observe, task, phase)"
+    },
+    {
+      "event_id": "e113d724-17af-4486-93e2-0dfe88d4394e",
+      "event": "task/progress",
+      "at": "2026-12-11T14:53:42.070561Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Running the full test_agent_scheduler integration suite"
+    },
+    {
+      "event_id": "811fd662-b344-4d71-9fb1-b1f7617980a9",
+      "event": "task/progress",
+      "at": "2026-12-11T15:05:42.347453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Rerunning the full test_agent_scheduler suite after reworking pause_while_starting"
+    },
+    {
+      "event_id": "d45aaccc-23ac-407a-83fa-a88a359dc290",
+      "event": "ticket/note",
+      "at": "2026-12-11T15:15:27.972896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (final mechanism): a JS on_message handler on the scheduler's 'Starting task/hook' message starts a foreign Sequencer.js sequence before the wrapper is evaluated. Unchanged driver: task_waits_for_a_sequence_started_ahead_of_its_wrapper and hook_waits_for_a_sequence_started_ahead_of_its_wrapper fail - 'Task Victim completed' on the foreign sequence, its body never ran (scripting reports 'Other sequence is executed'). After fix: wrapper reports 'busy' when indigo_sequencer.sequence is set and 'error: the task did not start a sequence' when the body leaves it null; scheduler returns the task to QUEUED (TASK_EVENT_REFUSED), no retry used, run number given back, no history row, REASON 'another sequence is running', hooks re-armed. Full test_agent_scheduler: 306 run, 306 passed, 0 failed; unit script/observe/task/phase pass. pause_while_starting_reaches_the_sequence was rewritten: its body started the sequence from a timer, which the new confirm check rejects; it now triggers the pause from a JS handler on the 'Starting task' message, same end assertions.",
+      "tokens": null
+    },
+    {
+      "event_id": "34474622-a4e1-4ae4-82a4-f3db417d7d15",
+      "event": "task/progress",
+      "at": "2026-12-11T15:15:28.301407Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d4f6c65d-b3b8-4c19-b3e9-861e15f6c2eb",
+      "event": "task/progress",
+      "at": "2026-12-11T15:15:28.339216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "16f3fbbb-d731-4d81-954a-8764c267aaa6",
+      "event": "task/progress",
+      "at": "2026-12-11T15:15:28.344535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "02112776-1c47-4eff-8f32-2c60149b7094",
+      "event": "task/progress",
+      "at": "2026-12-11T15:22:12.186938Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be52578a-300f-4db9-af28-31c4696638a2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "448cc9d9-8cc6-48fe-bceb-50c7f5a733ed",
+      "event": "check/passed",
+      "at": "2026-12-11T15:22:12.191677Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bb6e3baef2ecc424e3d0a96f92e2b0022a88b413",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2300aaf7-d782-4fab-a543-5fda87748e50",
+      "event": "task/progress",
+      "at": "2026-12-11T15:22:43.736956Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1091bda6-1512-499f-84d2-8c1ea36fb1c0",
+      "event": "review/started",
+      "at": "2026-12-11T15:22:43.737531Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "d4e33133-1a11-4987-92db-1cb51560f4e7",
+      "event": "task/progress",
+      "at": "2026-12-11T15:22:58.468706Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "text": "Reviewer started",
+      "attempt_id": "79debdc0-f50f-4edf-a694-9cdf3fe69f49",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c5b796a9-33f9-4724-b596-800389ccb0e1",
+      "event": "task/progress",
+      "at": "2026-12-11T15:25:51.270604Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "text": "Building and running scheduler unit + integration tests in the worktree"
+    },
+    {
+      "event_id": "17c3ffb6-caea-4816-82fd-cda53cbd5741",
+      "event": "task/progress",
+      "at": "2026-12-11T15:29:05.488656Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "text": "Running full test_agent_scheduler integration suite on the candidate"
+    },
+    {
+      "event_id": "a087ccc6-34f3-4aee-a7d1-d7e125b8097e",
+      "event": "task/progress",
+      "at": "2026-12-11T15:37:52.572624Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a3dca257-3e63-4ea1-8d7c-63ebd7d61487",
+      "event": "review/passed",
+      "at": "2026-12-11T15:37:52.573280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "bb6e3baef2ecc424e3d0a96f92e2b0022a88b413"
+    },
+    {
+      "event_id": "4ea0d5ae-f24a-4d29-9737-654b1315de36",
+      "event": "task/progress",
+      "at": "2026-12-11T16:09:28.916839Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Strengthening pause_while_starting_reaches_the_sequence: assert the pause precedes the sequence start"
+    },
+    {
+      "event_id": "ac52dd1a-1e9a-456a-a50d-9b99a33357d4",
+      "event": "task/progress",
+      "at": "2026-12-11T16:20:15.802867Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running the full test_agent_scheduler suite after strengthening pause_while_starting"
+    },
+    {
+      "event_id": "91844582-ae5c-44ce-b423-964a08fd9fbd",
+      "event": "ticket/note",
+      "at": "2026-12-11T16:30:22.583322Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "pause_while_starting_reaches_the_sequence strengthened: it now asserts that AGENT_SCHEDULER_CURRENT.STATE went from STARTING directly to PAUSED, with no RUNNING in between. Before the change the pause was actually handled in RUNNING: the JS handler's request reached the scheduler only through the Scripting Agent queue, and a pass queued by the estimate take ran first. The test client now requests the pause synchronously in its own message callback on 'Starting task', and the test waits for the estimate before START. The new assertion failed 3/3 with the old trigger and passes 5/5 now. Full test_agent_scheduler: 306/306.",
+      "tokens": null
+    },
+    {
+      "event_id": "dab91e6d-d6dc-4bd7-a5af-9c754cb6abd5",
+      "event": "task/progress",
+      "at": "2026-12-11T16:30:22.886909Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5776f179-e2c7-4fb6-8d3a-a9a2bfd9a07e",
+      "event": "task/progress",
+      "at": "2026-12-11T16:30:22.925246Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "57479d3a-8fde-4291-857d-6f13fda3a766",
+      "event": "task/progress",
+      "at": "2026-12-11T16:30:22.930720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "de1d11b3-4b28-43e0-9ff0-55950208e427",
+      "event": "task/progress",
+      "at": "2026-12-11T16:37:02.565732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a4424897-4f22-41cd-9979-3ca23269048e",
+      "event": "check/passed",
+      "at": "2026-12-11T16:37:02.573790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "39eab5050a785331dc773ba4dd0c34932f5ccff1",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "129527a7-1888-42a3-bfe9-cda7e6fc39bf",
+      "event": "task/progress",
+      "at": "2026-12-11T16:37:28.890627Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "text": "Re-review: pause_while_starting test change since bb6e3baef"
+    },
+    {
+      "event_id": "41e61688-de7c-416f-9b8a-730b6eb7d895",
+      "event": "task/progress",
+      "at": "2026-12-11T16:38:53.155984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "971aae98-a1a0-48a8-82c1-6968cdabec91",
+      "event": "review/passed",
+      "at": "2026-12-11T16:38:53.156690Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82681870-f9cc-415b-9a75-d2c837a803a2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "39eab5050a785331dc773ba4dd0c34932f5ccff1"
+    },
+    {
+      "event_id": "01bc2884-6af4-4d4a-83f0-f7a61bc2cf45",
+      "event": "ticket/note",
+      "at": "2026-12-11T19:35:14.071825Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point (review): when START_TIMEOUT expires, the scheduler aborts the running sequence, which may be another client's sequence that started after the wrapper's check; not fixed here.",
+      "tokens": null
+    },
+    {
+      "event_id": "f92f3265-a35d-4f29-a856-eb65af264b4b",
+      "event": "ticket/note",
+      "at": "2026-12-11T19:35:14.248733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point (review): refuse_start() restores night_decided and start_standby of a refused hook, but not idle_since and idle_hook_done; an idle hook refused once may not be repeated until the next idle period; not fixed here.",
+      "tokens": null
+    },
+    {
+      "event_id": "f6832c3c-b81c-4a8f-b43e-54536fa59ad7",
+      "event": "ticket/title_changed",
+      "at": "2026-12-11T19:35:18.973820Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: a sequence started by another client can be taken as the run of a scheduler task",
+      "title": "indigo_agent_scheduler: fix a sequence started by another client being taken as the run of a scheduler task"
+    },
+    {
+      "event_id": "9d7e2196-ca8c-4b81-842d-9f0fed195255",
+      "event": "ticket/closed",
+      "at": "2026-12-11T19:35:23.592089Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-11T19:35:23.591968Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "329a75595e8c57b6df3682052960cdca4bd46a24"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bb6e3baef2ecc424e3d0a96f92e2b0022a88b413",
+        "tree": "22fd2afc9fef1dea517cbc997d892510c8bd8b42",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T15:15:28.338465Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/981ef5b6-6afc-461a-8517-00d4539e0680/22fd2afc9fef-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "bb6e3baef2ecc424e3d0a96f92e2b0022a88b413",
+        "tree": "22fd2afc9fef1dea517cbc997d892510c8bd8b42",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T15:22:12.186153Z",
+        "duration_s": 403.8,
+        "log": "/tmp/factory-flow/981ef5b6-6afc-461a-8517-00d4539e0680/22fd2afc9fef-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "39eab5050a785331dc773ba4dd0c34932f5ccff1",
+        "tree": "073753224b6dbd5a72eaea135240652ae969b251",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T16:30:22.924306Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/981ef5b6-6afc-461a-8517-00d4539e0680/073753224b6d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "39eab5050a785331dc773ba4dd0c34932f5ccff1",
+        "tree": "073753224b6dbd5a72eaea135240652ae969b251",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T16:37:02.564724Z",
+        "duration_s": 399.6,
+        "log": "/tmp/factory-flow/981ef5b6-6afc-461a-8517-00d4539e0680/073753224b6d-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of bb6e3baef against master. Correct for the ticket's scope. Wrapper (script.c:109-150): in run mode the busy refusal and the after-body null check run in the same evaluation, under the interpreter mutex. In estimate mode refuse/confirm are empty, so the estimate wrapper is byte-identical. Sequencer.js start() sets sequence and queues the Busy update synchronously, and steps run from a timer, so the confirm check is sound and the order Busy < result < end holds on the agent queue. process_starting: a Busy seen before the result no longer starts the run. refuse_start puts back next_run, drops running_valid (no history row, no gap), sends REFUSED RUNNING->QUEUED (table row present and covered by the table test), and re-arms startup/shutdown/unsafe/night (night_decided)/standby. Phase table rows match. The changed expectation for timer-started bodies is the fix the ticket asks for. Evidence: the new ahead_of_its_wrapper tests FAIL on master (2/2, built in a scratch worktree with the new test file) and PASS on the candidate. Full test_agent_scheduler: 306/306. Unit script/observe/task/phase pass. DRIVER_VERSION 0x52->0x53. Docs match the code. No README or Xcode changes needed. Non-blocking: (1) pause_while_starting_reaches_the_sequence no longer proves the pause arrived in STARTING; set_paused also calls forward_pause in RUNNING, so the test passes either way. It could assert the scheduler's 'Scheduler paused' comes before the Scripting Agent's 'Sequence started'. (2) A stop (ABORT/DELETE/UNSAFE) requested in STARTING still goes through the stop path. If the result later turns out to be busy, the refused run gets an ABORTED/UNSAFE history row and uses its run number, and with UNSAFE + @preempted fail the task becomes FAILED although it never ran. Before the result, begin_stop/process_stopping still use a Busy transition (possibly another client's) to decide whether to wait. The same holds on master and for an error result, the window is narrow, and it is outside the ticket's STARTING scope, so it goes to the owner. (3) The START_TIMEOUT deadline with a Busy transition but no result still aborts that sequence, which may belong to another client. This is documented and pre-existing.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "bb6e3baef2ecc424e3d0a96f92e2b0022a88b413",
+        "tree": "22fd2afc9fef1dea517cbc997d892510c8bd8b42",
+        "at": "2026-12-11T15:37:52.572516Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 39eab5050. Since bb6e3baef the only change is in indigo_test/integration/test_agent_scheduler.c, and the worktree is clean. Point 1 of the previous review is fixed: pause_while_starting_reaches_the_sequence now proves the pause is handled in STARTING. CURRENT.STATE (scheduler_current_state_of, phase.c:129) puts PAUSED ahead of STARTING and RUNNING. It is published at the end of every pass and request (publish_views/update_current), and only when it changes. So a pause handled after the pass that reached RUNNING would leave the trace STARTING, RUNNING, PAUSED. The adjacent STARTING then PAUSED that the test asserts appears only when the pause came in STARTING. This matches the implementer's report that the old JS trigger failed 3/3 with that trace. Determinism: the pause is requested from the test client's message callback, synchronously in the scheduler's thread when it sends 'Starting task', which is before RUN_SCRIPT is sent. Waiting for the estimate first removes a queued pass ahead of the request. The observer additions are guarded by cache_mutex, are inert while pause_on_message is empty, and the trace is reset before START. Evidence: the case passed 6/6 in my reruns, and the full suite was 306/306 at bb6e3baef. The observer change is inert for the other cases; that is my assessment, I did not rerun the suite. Point 2 (a stop requested while STARTING that crosses a busy result) and point 3 (the START_TIMEOUT abort) of the previous review stay open, out of scope, for the owner.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "39eab5050a785331dc773ba4dd0c34932f5ccff1",
+        "tree": "073753224b6dbd5a72eaea135240652ae969b251",
+        "at": "2026-12-11T16:38:53.155868Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T14:36:06.694884Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (unchanged agent code, new integration cases in indigo_test/integration/test_agent_scheduler.c): task_waits_for_a_sequence_started_ahead_of_its_wrapper - another client's script holds the Scripting Agent 3 s, then starts a 5 s 'Manual' sequence; the scheduler's wrapper queued behind it. Observed messages: 'Starting task Victim' once, then 'Task Victim completed' when the foreign Manual sequence ended - the task was taken as RUNNING on the foreign sequence and its own body never ran (its start() only sent 'Other sequence is executed'). The hook variant (startup hook Prep) behaves the same; a body without start() fails only after START_TIMEOUT with 'the sequence was not started'. All three new cases FAIL on the unchanged code.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T15:15:27.972306Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (final mechanism): a JS on_message handler on the scheduler's 'Starting task/hook' message starts a foreign Sequencer.js sequence before the wrapper is evaluated. Unchanged driver: task_waits_for_a_sequence_started_ahead_of_its_wrapper and hook_waits_for_a_sequence_started_ahead_of_its_wrapper fail - 'Task Victim completed' on the foreign sequence, its body never ran (scripting reports 'Other sequence is executed'). After fix: wrapper reports 'busy' when indigo_sequencer.sequence is set and 'error: the task did not start a sequence' when the body leaves it null; scheduler returns the task to QUEUED (TASK_EVENT_REFUSED), no retry used, run number given back, no history row, REASON 'another sequence is running', hooks re-armed. Full test_agent_scheduler: 306 run, 306 passed, 0 failed; unit script/observe/task/phase pass. pause_while_starting_reaches_the_sequence was rewritten: its body started the sequence from a timer, which the new confirm check rejects; it now triggers the pause from a JS handler on the 'Starting task' message, same end assertions.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T16:30:22.582680Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "pause_while_starting_reaches_the_sequence strengthened: it now asserts that AGENT_SCHEDULER_CURRENT.STATE went from STARTING directly to PAUSED, with no RUNNING in between. Before the change the pause was actually handled in RUNNING: the JS handler's request reached the scheduler only through the Scripting Agent queue, and a pass queued by the estimate take ran first. The test client now requests the pause synchronously in its own message callback on 'Starting task', and the test waits for the estimate before START. The new assertion failed 3/3 with the old trigger and passes 5/5 now. Full test_agent_scheduler: 306/306.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T19:35:14.071113Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point (review): when START_TIMEOUT expires, the scheduler aborts the running sequence, which may be another client's sequence that started after the wrapper's check; not fixed here.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T19:35:14.247736Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point (review): refuse_start() restores night_decided and start_standby of a refused hook, but not idle_since and idle_hook_done; an idle hook refused once may not be repeated until the next idle period; not fixed here.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "329a75595e8c57b6df3682052960cdca4bd46a24",
+      "tree": "073753224b6dbd5a72eaea135240652ae969b251",
+      "base": "master",
+      "at": "2026-12-11T19:35:23.273627Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-11T14:24:28.432445Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-11T14:27:33.098637Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4208611.391,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 46,
+    "sha256": "7c5a555f007c65e97e1b3b28a7e4946451a8d911f0d089c580bc6cc7587ec90b"
+  }
+}
