@@ -1,0 +1,999 @@
+{
+  "schema_version": 1,
+  "ticket_id": "20f6d051-70c1-4255-91bd-e716bb88938a",
+  "revision": 53,
+  "title": "Guider Agent: streaming acquisition for AO guiding",
+  "description": "Sub-ticket 2 of aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3. Implement the streaming part of the owner-approved design in .factory2/tickets/aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3/design.md (parent ticket directory; archived with the parent as design.md). The design is authoritative; follow it, including the owner decisions recorded as notes on the parent ticket. Builds on sub-ticket 38f564c2-ff1d-443d-8ccc-a585243c3fdf (dark frame subtraction), which introduces the capture_frame() wrapper; start this one after that one is closed.\n\nScope (design sections 2.1-2.4 streaming items, 3.1-3.8, 5.2, 6, 7, 8 cases 1-17 and benchmark, 9):\n- AGENT_PROCESS_FEATURES item USE_STREAMING (read at process start; a change during a run applies to the next process); AGENT_GUIDER_SETTINGS item STREAM_SKIP_FRAMES; AGENT_GUIDER_STATS item SKIPPED_FRAMES. No new property.\n- Streaming only for AO and BOTH outputs and for PREVIEW; GUIDER output, PREVIEW_1, calibration and CAPTURE_DARK stay on single exposures. Fallback to single exposures with a message when the camera has no CCD_STREAMING.\n- Separate stream path dispatched from the capture_frame() wrapper, with its own latest-frame slot (mutex, condition variable, sequence number) alongside the unchanged single-exposure hand-off; stale frames dropped, never queued.\n- Stream control after the Imager Agent pattern; UPDATE_LIMIT set to 0 for the stream and restored; restart on exposure, CCD_BIN, CCD_FRAME or CCD_MODE change; abort through CCD_ABORT_EXPOSURE wakes the waiting worker; camera disconnect, stream end or stall ends the process in ALERT.\n- Frames exposed during an AO move, mount offload or dither skipped in the stream path only (STREAM_SKIP_FRAMES, default 1, plus a one-exposure time guard); bump_next_frame, settle and dither logic unchanged. DELAY honoured as today (documented: set 0 when streaming). Remote cameras best effort.\n- Minimal changes to existing calibration and guiding code: only the functions listed in design section 7; with USE_STREAMING off the behaviour is identical to today.\n- indigo_docs/PROPERTIES.md item lists, AO_GUIDING.md and mcp/agents/guider.md updated; agent DRIVER_VERSION bumped above the value left by sub-ticket 1.\n- Tests: design cases 1-17 in indigo_test/integration/test_agent_guider.c (GUIDER, AO and BOTH outputs, fallback, abort and disconnect during streaming) and the loop-rate benchmark with simulator timings recorded in the ticket; all existing guider tests pass unchanged.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T10:48:06.441266Z",
+  "status": "closed",
+  "branch": "ticket/20f6d051-70c1-4255-91bd-e716bb88938a",
+  "related_ticket_id": "aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "897c7f05-b984-4dce-acf5-db7ab24ff7d4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T17:57:45.082030Z",
+          "last_activity_at": "2026-12-11T19:00:21.318796Z",
+          "ended_at": "2026-12-11T19:00:21.318796Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3756236.766,
+          "tokens": null
+        },
+        {
+          "attempt_id": "17d2494f-4b9c-45f7-9e21-e55306e7da4c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T19:06:41.699491Z",
+          "last_activity_at": "2026-12-11T19:37:24.768000Z",
+          "ended_at": "2026-12-11T19:37:24.768000Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1843068.509,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T17:57:45.082030Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/20f6d051-70c1-4255-91bd-e716bb88938a"
+        },
+        {
+          "at": "2026-12-11T19:00:21.318796Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-11T19:06:41.699491Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-11T19:37:24.768000Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 5599305.275,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f103a7bd-7af2-4b06-8392-759a72da53f7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-11T19:00:21.318996Z",
+          "last_activity_at": "2026-12-11T19:06:41.699394Z",
+          "ended_at": "2026-12-11T19:06:41.699394Z",
+          "outcome": {
+            "summary": "Independent review of master...eb673867f. Scope respected: only capture_frame wrapper, agent_update_property early branch, START_PROCESS dispatch (3 wrappers + SKIPPED_FRAMES reset), dark_checked_start dispatch, attach/detach changed; with USE_STREAMING off the path is identical (stream_store_frame only locks/records, stream_stop no-op). Slot locking, sequence/gate logic, abort, disconnect, stall, restart on EXPOSURE/CCD_FRAME/CCD_BIN/CCD_MODE, fallback, UPDATE_LIMIT restore (stream_stop on every exit incl. failed start and stall restart), detach release, PROPERTIES.md/AO_GUIDING.md/guider.md, DRIVER_VERSION 0x03000047, names in indigo_names.h all OK. Ran: test_agent_guider_cleanup (all pass), test_agent_guider filter 'streaming' 18/18 and 'AO guiding without streaming' 1/1 on macOS; full suite not rerun (implementer reports 210/210).\nREQUIRED (test does not test its claim): indigo_test/integration/test_agent_guider.c:7001-7019 'streaming frame hand-off no drop' (design case 17: sequence counter equals CCD_IMAGE OK count, no lost wakeups). It counts blobs(CAMERA), i.e. frames the camera delivered to the test client, not frames the agent stored or consumed; the agent-side assertions cannot fail within the 3 s window because 'No frame from the camera stream' needs exposure+10 s (line 7015). A broken stream_store_frame()/condvar wakeup would pass. Assert on the agent: e.g. compare DEVICE_PRIVATE_DATA->stream_seq (or frames processed via AGENT_GUIDER_STATS/preview count) with the CCD_IMAGE OK count over the window and check the worker took frames at about the arrival rate.\nLOW (optional, new code): (a) indigo_agent_guider.c:2365-2367 restore_subframe() masks the abort state and calls capture_frame() at the end of a streamed AO run with SUBFRAME>0; phase is still GUIDING so a new full-frame stream is started for that one frame, and after a camera disconnect stream_start() returns STREAM_UNAVAILABLE so stream_capture_frame() (line 1805) sends the misleading 'The camera ha",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 380380.398,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0892020c-16cb-49b8-a7d7-a166653d988f",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T19:37:24.768134Z",
+          "last_activity_at": "2026-12-11T20:03:03.977465Z",
+          "ended_at": "2026-12-11T20:03:03.977465Z",
+          "outcome": {
+            "summary": "Second-round independent review of master...d0b8c25c6 (agent, indigo_names.h, docs, tests, Makefile benchmark target). All four round-1 requests fixed: (1) case 17 'AO streaming frame hand-off no drop' (test_agent_guider.c:7044) now checks the agent's own accounting: FRAME + SKIPPED_FRAMES delta vs CCD_IMAGE count (60 delivered / 60 analysed / 0 skipped on macOS), with no AO correction so the gate is not involved, and a lost-wakeup bound; (2) stream_capture_frame() returns false without the fallback message when !has_camera (indigo_agent_guider.c:1799), asserted in the camera disconnect case; (3) SKIPPED_FRAMES now counts every unanalysed stream frame, seq - stream_used_seq - 1 (1708), docs match; (4) case 13 asserts the first statistics after the restart come >0.95 s later at 1 s exposure (measured 1.045 s) and case 7 waits for the agent's own CCD_IMAGE. Re-checked afresh: slot under stream_mutex with broadcast, no lock-order cycle (stream_control_mutex never taken in callbacks); abort via capture_aborted() within 100 ms; disconnect/ended/stall -> messages and stream_stop; UPDATE_LIMIT saved/restored on every exit path; restart on EXPOSURE/CCD_FRAME/CCD_BIN/CCD_MODE; fallback; detach frees the slot and destroys the cond/mutexes; with USE_STREAMING off stream_store_frame only records state and stream_stop is a no-op, so the single path is unchanged; changes limited to the section-7 functions; DRIVER_VERSION 0x03000047; PROPERTIES.md/AO_GUIDING.md/guider.md updated incl. variant-C limitation. Ran: test_agent_guider_cleanup all pass; test_agent_guider full 210/210 pass (macOS); test-clean afterwards. Optional (no change required): LOW a) stream_stop() (1606) restores UPDATE_LIMIT and stream_start() (1620-1626) immediately re-reads the cached value; with a remote/asynchronous camera the cache can still show 0, so a restarted stream (exposure/geometry change, stall restart) may run with the user's UPDATE_LIMIT. Local drivers update synchronously, so not reproducible on ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1539209.331,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c7008eb8-c2dc-4396-9054-91628b850e4a",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T20:16:47.943118Z",
+          "last_activity_at": "2026-12-11T20:17:52.482295Z",
+          "ended_at": "2026-12-11T20:17:52.482295Z",
+          "outcome": {
+            "summary": "Round 3 review of delta d0b8c25c6..85b5603d7 (UPDATE_LIMIT saved once per process). No defects. Restore once: stream_restore_limit() (indigo_agent_guider.c:1610) runs only from stream_process() (:1837) after process() and stream_stop(), so every exit path of PREVIEW/GUIDING/CALIBRATION_AND_GUIDING (success, failure, abort, disconnect, stall restart failure :1743-1748, start failure :1654, fallback :1814 where stream_start returns before touching the limit) restores exactly once; stream_limit_changed is cleared under stream_control_mutex so nothing leaks into the next process; stream_start (:1631-1637) saves only when the flag is clear and re-sends 0 on each restart. Locking: stream_control_mutex taken only on the worker thread (stream_start/stop/restore), never in client callbacks; restore is called after stream_stop released it, no nesting, no deadlock. Detach: stop_process() aborts and the wrapper restores as before; no new lifetime risk beyond the pre-existing stream_stop at the same point. Side effect: UPDATE_LIMIT 0 during restore_subframe/single-exposure phases of the same process is harmless, the CCD base driver applies it only while streaming (indigo_libs/indigo_ccd_driver.c:1921, :2544). USE_STREAMING off: flag never set, restore is a no-op lock/unlock; non-streaming cases are unaffected, the new EVENT_UPDATE_LIMIT recording (test_agent_guider.c:666-672) fires only on CCD_STREAMING_SETTINGS requests, which no non-streaming case sends, so the earlier 210/210 full-suite result stays representative. Case 16 (test_agent_guider.c:6842-6875) records requests reaching the camera (change_property spy), excludes the test's own setting via events_now() before start, forces a restart by EXPOSURE change and asserts stream_requests==2 and the sequence 001; the old code would produce 0101, so the test discriminates. Info: the restore happens in the same post-OK window as the stream stop, covered by the owner-accepted documented limitation and the docs' 'restored afterwar",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 64539.177,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T19:00:21.318996Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T19:06:41.699394Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of master...eb673867f. Scope respected: only capture_frame wrapper, agent_update_property early branch, START_PROCESS dispatch (3 wrappers + SKIPPED_FRAMES reset), dark_checked_start dispatch, attach/detach changed; with USE_STREAMING off the path is identical (stream_store_frame only locks/records, stream_stop no-op). Slot locking, sequence/gate logic, abort, disconnect, stall, restart on EXPOSURE/CCD_FRAME/CCD_BIN/CCD_MODE, fallback, UPDATE_LIMIT restore (stream_stop on every exit incl. failed start and stall restart), detach release, PROPERTIES.md/AO_GUIDING.md/guider.md, DRIVER_VERSION 0x03000047, names in indigo_names.h all OK. Ran: test_agent_guider_cleanup (all pass), test_agent_guider filter 'streaming' 18/18 and 'AO guiding without streaming' 1/1 on macOS; full suite not rerun (implementer reports 210/210).\nREQUIRED (test does not test its claim): indigo_test/integration/test_agent_guider.c:7001-7019 'streaming frame hand-off no drop' (design case 17: sequence counter equals CCD_IMAGE OK count, no lost wakeups). It counts blobs(CAMERA), i.e. frames the camera delivered to the test client, not frames the agent stored or consumed; the agent-side assertions cannot fail within the 3 s window because 'No frame from the camera stream' needs exposure+10 s (line 7015). A broken stream_store_frame()/condvar wakeup would pass. Assert on the agent: e.g. compare DEVICE_PRIVATE_DATA->stream_seq (or frames processed via AGENT_GUIDER_STATS/preview count) with the CCD_IMAGE OK count over the window and check the worker took frames at about the arrival rate.\nLOW (optional, new code): (a) indigo_agent_guider.c:2365-2367 restore_subframe() masks the abort state and calls capture_frame() at the end of a streamed AO run with SUBFRAME>0; phase is still GUIDING so a new full-frame stream is started for that one frame, and after a camera disconnect stream_start() returns STREAM_UNAVAILABLE so stream_capture_frame() (line 1805) sends the misleading 'The camera ha"
+        },
+        {
+          "at": "2026-12-11T19:37:24.768134Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T20:03:03.977465Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Second-round independent review of master...d0b8c25c6 (agent, indigo_names.h, docs, tests, Makefile benchmark target). All four round-1 requests fixed: (1) case 17 'AO streaming frame hand-off no drop' (test_agent_guider.c:7044) now checks the agent's own accounting: FRAME + SKIPPED_FRAMES delta vs CCD_IMAGE count (60 delivered / 60 analysed / 0 skipped on macOS), with no AO correction so the gate is not involved, and a lost-wakeup bound; (2) stream_capture_frame() returns false without the fallback message when !has_camera (indigo_agent_guider.c:1799), asserted in the camera disconnect case; (3) SKIPPED_FRAMES now counts every unanalysed stream frame, seq - stream_used_seq - 1 (1708), docs match; (4) case 13 asserts the first statistics after the restart come >0.95 s later at 1 s exposure (measured 1.045 s) and case 7 waits for the agent's own CCD_IMAGE. Re-checked afresh: slot under stream_mutex with broadcast, no lock-order cycle (stream_control_mutex never taken in callbacks); abort via capture_aborted() within 100 ms; disconnect/ended/stall -> messages and stream_stop; UPDATE_LIMIT saved/restored on every exit path; restart on EXPOSURE/CCD_FRAME/CCD_BIN/CCD_MODE; fallback; detach frees the slot and destroys the cond/mutexes; with USE_STREAMING off stream_store_frame only records state and stream_stop is a no-op, so the single path is unchanged; changes limited to the section-7 functions; DRIVER_VERSION 0x03000047; PROPERTIES.md/AO_GUIDING.md/guider.md updated incl. variant-C limitation. Ran: test_agent_guider_cleanup all pass; test_agent_guider full 210/210 pass (macOS); test-clean afterwards. Optional (no change required): LOW a) stream_stop() (1606) restores UPDATE_LIMIT and stream_start() (1620-1626) immediately re-reads the cached value; with a remote/asynchronous camera the cache can still show 0, so a restarted stream (exposure/geometry change, stall restart) may run with the user's UPDATE_LIMIT. Local drivers update synchronously, so not reproducible on "
+        },
+        {
+          "at": "2026-12-11T20:16:47.943118Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T20:17:52.482295Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 3 review of delta d0b8c25c6..85b5603d7 (UPDATE_LIMIT saved once per process). No defects. Restore once: stream_restore_limit() (indigo_agent_guider.c:1610) runs only from stream_process() (:1837) after process() and stream_stop(), so every exit path of PREVIEW/GUIDING/CALIBRATION_AND_GUIDING (success, failure, abort, disconnect, stall restart failure :1743-1748, start failure :1654, fallback :1814 where stream_start returns before touching the limit) restores exactly once; stream_limit_changed is cleared under stream_control_mutex so nothing leaks into the next process; stream_start (:1631-1637) saves only when the flag is clear and re-sends 0 on each restart. Locking: stream_control_mutex taken only on the worker thread (stream_start/stop/restore), never in client callbacks; restore is called after stream_stop released it, no nesting, no deadlock. Detach: stop_process() aborts and the wrapper restores as before; no new lifetime risk beyond the pre-existing stream_stop at the same point. Side effect: UPDATE_LIMIT 0 during restore_subframe/single-exposure phases of the same process is harmless, the CCD base driver applies it only while streaming (indigo_libs/indigo_ccd_driver.c:1921, :2544). USE_STREAMING off: flag never set, restore is a no-op lock/unlock; non-streaming cases are unaffected, the new EVENT_UPDATE_LIMIT recording (test_agent_guider.c:666-672) fires only on CCD_STREAMING_SETTINGS requests, which no non-streaming case sends, so the earlier 210/210 full-suite result stays representative. Case 16 (test_agent_guider.c:6842-6875) records requests reaching the camera (change_property spy), excludes the test's own setting via events_now() before start, forces a restart by EXPOSURE change and asserts stream_requests==2 and the sequence 001; the old code would produce 0101, so the test discriminates. Info: the restore happens in the same post-OK window as the stream stop, covered by the owner-accepted documented limitation and the docs' 'restored afterwar"
+        }
+      ],
+      "result": {
+        "summary": "Round 3 review of delta d0b8c25c6..85b5603d7 (UPDATE_LIMIT saved once per process). No defects. Restore once: stream_restore_limit() (indigo_agent_guider.c:1610) runs only from stream_process() (:1837) after process() and stream_stop(), so every exit path of PREVIEW/GUIDING/CALIBRATION_AND_GUIDING (success, failure, abort, disconnect, stall restart failure :1743-1748, start failure :1654, fallback :1814 where stream_start returns before touching the limit) restores exactly once; stream_limit_changed is cleared under stream_control_mutex so nothing leaks into the next process; stream_start (:1631-1637) saves only when the flag is clear and re-sends 0 on each restart. Locking: stream_control_mutex taken only on the worker thread (stream_start/stop/restore), never in client callbacks; restore is called after stream_stop released it, no nesting, no deadlock. Detach: stop_process() aborts and the wrapper restores as before; no new lifetime risk beyond the pre-existing stream_stop at the same point. Side effect: UPDATE_LIMIT 0 during restore_subframe/single-exposure phases of the same process is harmless, the CCD base driver applies it only while streaming (indigo_libs/indigo_ccd_driver.c:1921, :2544). USE_STREAMING off: flag never set, restore is a no-op lock/unlock; non-streaming cases are unaffected, the new EVENT_UPDATE_LIMIT recording (test_agent_guider.c:666-672) fires only on CCD_STREAMING_SETTINGS requests, which no non-streaming case sends, so the earlier 210/210 full-suite result stays representative. Case 16 (test_agent_guider.c:6842-6875) records requests reaching the camera (change_property spy), excludes the test's own setting via events_now() before start, forces a restart by EXPOSURE change and asserts stream_requests==2 and the sequence 001; the old code would produce 0101, so the test discriminates. Info: the restore happens in the same post-OK window as the stream stop, covered by the owner-accepted documented limitation and the docs' 'restored afterwar",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1984128.906,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a9026c09-abbb-465b-b74e-f76d1d3911ce",
+      "event": "ticket/created",
+      "at": "2026-12-11T10:48:06.442139Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "8a0fdb31-4a35-4918-a645-56d1a3f15422",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T10:48:30.810146Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fca5e207-bbad-42ab-99e4-f7c940d8da8c",
+      "event": "task/progress",
+      "at": "2026-12-11T17:57:45.082415Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Implementation started on branch ticket/20f6d051-70c1-4255-91bd-e716bb88938a"
+    },
+    {
+      "event_id": "437ae735-3a80-4ec2-ba37-a3f347bf6faa",
+      "event": "ticket/started",
+      "at": "2026-12-11T17:57:45.084707Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/20f6d051-70c1-4255-91bd-e716bb88938a",
+      "base": "master"
+    },
+    {
+      "event_id": "09f46c3d-244f-4838-8b17-5a73cd150053",
+      "event": "task/progress",
+      "at": "2026-12-11T17:57:51.549781Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Implementer launched",
+      "attempt_id": "897c7f05-b984-4dce-acf5-db7ab24ff7d4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0686b3e3-bf0b-4431-b26c-8d5a1cb8a26b",
+      "event": "task/progress",
+      "at": "2026-12-11T17:58:15.634717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Reading agent_guider source and design for the streaming path",
+      "attempt_id": "897c7f05-b984-4dce-acf5-db7ab24ff7d4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9bd0debe-cab5-4e6d-97da-39097a269c63",
+      "event": "task/progress",
+      "at": "2026-12-11T18:06:55.521740Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Stream path implemented in the agent; building library and guider test"
+    },
+    {
+      "event_id": "0a1df847-6f90-4999-a0d6-f3d9654e862c",
+      "event": "task/progress",
+      "at": "2026-12-11T18:11:59.018792Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Running new streaming cases: test_agent_guider filter 'stream'"
+    },
+    {
+      "event_id": "6af76911-d38d-40d7-beda-1429fce188d1",
+      "event": "task/progress",
+      "at": "2026-12-11T18:19:11.374633Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Running the full test_agent_guider suite (existing cases unchanged, streaming cases added)"
+    },
+    {
+      "event_id": "b15dcd36-f4ea-4e2c-8e76-2522edae17f6",
+      "event": "task/progress",
+      "at": "2026-12-11T18:34:16.605139Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Rerunning the full test_agent_guider suite after gating stream image events"
+    },
+    {
+      "event_id": "715fd708-b74b-4f4d-87de-64b5341dc057",
+      "event": "task/progress",
+      "at": "2026-12-11T18:55:12.285397Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Running bench_agent_guider_streaming_timing (single vs stream, 0.05/0.1/0.5 s)"
+    },
+    {
+      "event_id": "33f779a3-daf4-4260-94f8-8b57132c4a69",
+      "event": "ticket/note",
+      "at": "2026-12-11T18:56:56.991926Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Loop-rate benchmark (indigo_test build/benchmark/bench_agent_guider_streaming_timing, CCD Guider Simulator + AO, AO output, DELAY 0, default STREAM_SKIP_FRAMES 1, image stepped 3 px every second, macOS, simulator software timing). frames/s single vs stream: 0.05 s 11.31 vs 13.27; 0.1 s 6.62 vs 4.59; 0.5 s 1.79 vs 0.75. Frame interval median ms single vs stream: 0.05 s 87.8 vs 50.3 (stream p95 149.8); 0.1 s 149.4 vs 295.0; 0.5 s 548.9 vs 1497.4. Correction-to-next-frame median ms single vs stream: 0.05 s 91.7 vs 150.6; 0.1 s 152.0 vs 299.8; 0.5 s 551.5 vs 1499.4. Streaming removes the ~40-50 ms per-frame start/readout overhead (uncorrected stream frames arrive every exposure), but after each correction the gate waits for the frame exposed after the move plus STREAM_SKIP_FRAMES (1) more, i.e. ~3 exposures; in this benchmark nearly every frame produces an AO correction, so streaming wins only at 0.05 s. With STREAM_SKIP_FRAMES 0 a correction costs ~1-2 exposures (integration case 'AO streaming skip frames': fewest frames before the next used frame 1 at skip 0, 4 at skip 3). Owner decision on the default skip may be worth revisiting with hardware data.",
+      "tokens": null
+    },
+    {
+      "event_id": "0312e34b-2ab3-4692-866d-7b6184deeb82",
+      "event": "task/progress",
+      "at": "2026-12-11T18:57:00.939319Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6fd32069-7c9a-4686-84ee-5a58acfb824b",
+      "event": "task/progress",
+      "at": "2026-12-11T18:57:00.963245Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ed67761a-9e0b-4e14-ba9d-64ac8df26036",
+      "event": "task/progress",
+      "at": "2026-12-11T18:57:00.964995Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0c464a44-14e2-452f-9f5c-867213d167c5",
+      "event": "task/progress",
+      "at": "2026-12-11T18:59:38.641325Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c677ffb5-9876-4b34-92e7-4aaec5f42212",
+      "event": "check/passed",
+      "at": "2026-12-11T18:59:38.646613Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "eb673867f9162a62fec2a159c4cd65a2bd972dc4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7aff10d1-ba85-4e81-b69e-85c5ac76b5fe",
+      "event": "task/progress",
+      "at": "2026-12-11T18:59:44.520664Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Implementation done: full guider suite 210/210, cleanup test passed, flow check passed, benchmark recorded in note"
+    },
+    {
+      "event_id": "0a2a799b-8a02-4934-b25e-4b7a217b31a5",
+      "event": "task/progress",
+      "at": "2026-12-11T19:00:21.319076Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Review started"
+    },
+    {
+      "event_id": "62e25759-8ea5-4f24-8a69-b23bf490109e",
+      "event": "review/started",
+      "at": "2026-12-11T19:00:21.320403Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "023dcbbc-4cc7-4916-a335-63805ea1fbff",
+      "event": "task/progress",
+      "at": "2026-12-11T19:00:21.463812Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Reviewer launched",
+      "attempt_id": "f103a7bd-7af2-4b06-8392-759a72da53f7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c026f890-9f55-4119-88d1-5b547cca8cac",
+      "event": "task/progress",
+      "at": "2026-12-11T19:00:36.141347Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Reviewing streaming diff against design",
+      "attempt_id": "f103a7bd-7af2-4b06-8392-759a72da53f7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9faa0648-245c-467f-bece-f2799f5d095d",
+      "event": "task/progress",
+      "at": "2026-12-11T19:04:16.326196Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Building and running test_agent_guider streaming cases and cleanup test"
+    },
+    {
+      "event_id": "5152bdc9-d846-4108-b261-7f9ea1eb4276",
+      "event": "task/progress",
+      "at": "2026-12-11T19:06:41.699487Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "6547758c-491b-4ae4-82ac-1f08574daa04",
+      "event": "task/progress",
+      "at": "2026-12-11T19:06:41.699512Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "a227104e-a473-441b-91fe-892ff5de8ac5",
+      "event": "review/changes_requested",
+      "at": "2026-12-11T19:06:41.700833Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "eb673867f9162a62fec2a159c4cd65a2bd972dc4"
+    },
+    {
+      "event_id": "cd433175-a48d-4277-9949-71ef041b0bc2",
+      "event": "task/progress",
+      "at": "2026-12-11T19:11:07.310314Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Review fixes: running the streaming cases of test_agent_guider"
+    },
+    {
+      "event_id": "b95619c9-08df-4181-abb2-8e6173acd82e",
+      "event": "task/progress",
+      "at": "2026-12-11T19:13:34.712081Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Review fixes: full test_agent_guider and test_agent_guider_cleanup"
+    },
+    {
+      "event_id": "0493ee85-55ea-4d35-b0c9-b437a0c41885",
+      "event": "ticket/note",
+      "at": "2026-12-11T19:25:38.330618Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (variant C): the window between the process publishing AGENT_START_PROCESS OK/ALERT (and restoring upload mode/format) and the wrapper stopping the stream, in which a CAPTURE_DARK started immediately could meet a still-running stream, is not fixed in code. Document it as a known limitation in indigo_docs/AO_GUIDING.md (Camera stream section) and indigo_docs/mcp/agents/guider.md.",
+      "tokens": null
+    },
+    {
+      "event_id": "8b98fb3d-ab0c-4630-a968-37ac8464d1d4",
+      "event": "task/progress",
+      "at": "2026-12-11T19:34:36.687096Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8a8af20a-fc70-4fb5-b318-5e8fd275d6be",
+      "event": "task/progress",
+      "at": "2026-12-11T19:34:36.718015Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9408a599-9e1b-4a93-ba86-10016ed712d1",
+      "event": "task/progress",
+      "at": "2026-12-11T19:34:36.720056Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "65734466-2431-4ef3-82e9-68e5f99004a2",
+      "event": "task/progress",
+      "at": "2026-12-11T19:37:05.607720Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "92e9beef-9e66-4cd8-a42c-d6a589e2a5ee",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "de59040f-be68-4b92-9127-db9f91eb0cfd",
+      "event": "check/passed",
+      "at": "2026-12-11T19:37:05.610371Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d0b8c25c65ab8abbbc47e2ec3bea8acc328ab46c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "983faf32-956a-485e-b925-398ada572d03",
+      "event": "task/progress",
+      "at": "2026-12-11T19:37:24.768213Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Review started"
+    },
+    {
+      "event_id": "de4b55f9-8b78-42eb-b4f7-3099a8dcc26a",
+      "event": "review/started",
+      "at": "2026-12-11T19:37:24.769535Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "5e0fe882-0bec-4d45-a848-ba860752529e",
+      "event": "task/progress",
+      "at": "2026-12-11T19:37:24.909013Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Second reviewer launched",
+      "attempt_id": "0892020c-16cb-49b8-a7d7-a166653d988f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c20a91fe-a243-4021-8181-6153d0568df9",
+      "event": "task/progress",
+      "at": "2026-12-11T19:37:38.052592Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Second-round review: reading diff and design",
+      "attempt_id": "0892020c-16cb-49b8-a7d7-a166653d988f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "180e8354-d7d2-40fb-95f9-b6fa07e4f7ca",
+      "event": "task/progress",
+      "at": "2026-12-11T19:40:01.312656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Running guider tests: test_agent_guider (streaming cases) and test_agent_guider_cleanup"
+    },
+    {
+      "event_id": "b4bbb1d7-245f-4016-a43a-c3a617582b3d",
+      "event": "task/progress",
+      "at": "2026-12-11T20:03:03.977558Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "1a50a8a7-6101-4a3b-8e31-7a21d8d01c13",
+      "event": "review/passed",
+      "at": "2026-12-11T20:03:03.978921Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d0b8c25c65ab8abbbc47e2ec3bea8acc328ab46c"
+    },
+    {
+      "event_id": "f1812276-d782-4b7b-afa8-3f028b398252",
+      "event": "ticket/note",
+      "at": "2026-12-11T20:10:45.743144Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision: fix in this ticket the remote-camera case where a stream restarted mid-process (exposure/CCD_FRAME/CCD_BIN/CCD_MODE change or stall restart) may run with the user's UPDATE_LIMIT instead of 0, because stream_stop() sends the restore and stream_start() reads the cached value immediately; keep the saved UPDATE_LIMIT across restarts within one process.",
+      "tokens": null
+    },
+    {
+      "event_id": "c59905b9-7f54-455c-86e9-57341f57e418",
+      "event": "ticket/note",
+      "at": "2026-12-11T20:10:45.834611Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point recorded on owner decision (not fixed): at the end of a streamed run with SUBFRAME > 0, the unchanged restore_subframe() starts a full-frame stream for one frame because the phase is still GUIDING; works, costs about one exposure plus the skip wait.",
+      "tokens": null
+    },
+    {
+      "event_id": "fe2d9f60-44f6-467d-91d8-9f9bd8671663",
+      "event": "ticket/note",
+      "at": "2026-12-11T20:10:45.924048Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point recorded on owner decision (not fixed, outside this ticket): the CCD simulator reported CCD_STREAMING.EXPOSURE 0.5 s after a stream request with 1 s exposure (observed in case 13 by the implementer); possible simulator defect.",
+      "tokens": null
+    },
+    {
+      "event_id": "f16ffab9-e594-4039-91b9-a21c83a9538c",
+      "event": "ticket/note",
+      "at": "2026-12-11T20:10:46.018236Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point recorded on owner decision: revisit the STREAM_SKIP_FRAMES default of 1 when hardware data exist; in the simulator benchmark streaming with skip 1 is faster than single exposures only at 0.05 s exposure.",
+      "tokens": null
+    },
+    {
+      "event_id": "659a3512-9a51-4166-8c61-3a69be8e60a3",
+      "event": "task/progress",
+      "at": "2026-12-11T20:11:17.284660Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "UPDATE_LIMIT kept across stream restarts within a process"
+    },
+    {
+      "event_id": "f3cc352e-2cf0-4a88-af2a-39bceae14995",
+      "event": "task/progress",
+      "at": "2026-12-11T20:12:10.080198Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running test_agent_guider filter 'streaming' and test_agent_guider_cleanup"
+    },
+    {
+      "event_id": "9286a509-4b80-4cbf-b7c2-429ad43d967d",
+      "event": "task/progress",
+      "at": "2026-12-11T20:14:01.452341Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bc05988a-4616-4525-b66b-a8403ca88bca",
+      "event": "task/progress",
+      "at": "2026-12-11T20:14:01.476420Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f0540c08-58f6-4948-ac98-4d7edd59a91d",
+      "event": "task/progress",
+      "at": "2026-12-11T20:14:01.478746Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0dc30da7-4228-4223-807a-6bb5f2194d4b",
+      "event": "task/progress",
+      "at": "2026-12-11T20:16:32.156549Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d15302ec-e8ab-46c7-a464-cb70bc240d39",
+      "event": "check/passed",
+      "at": "2026-12-11T20:16:32.161950Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "85b5603d75234ba15177e6307a5740633e32eb70",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "14d93834-04c9-46cb-aac1-6d6b0ba0419c",
+      "event": "task/progress",
+      "at": "2026-12-11T20:16:32.461973Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "UPDATE_LIMIT fix tested: test_agent_guider filter 'streaming' 18/18 passed, test_agent_guider_cleanup 5/5 passed, flow check passed (whitespace, unit); full suite not rerun this round"
+    },
+    {
+      "event_id": "da5f81a6-4544-47e9-a213-9a197cf78ded",
+      "event": "task/progress",
+      "at": "2026-12-11T20:16:47.943333Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8266b376-e9d4-40e6-8355-b1511de37f6e",
+      "event": "review/started",
+      "at": "2026-12-11T20:16:47.944720Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "e8dbbb43-84e9-4918-a369-5a61ffefb279",
+      "event": "task/progress",
+      "at": "2026-12-11T20:16:48.082705Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Third reviewer launched (UPDATE_LIMIT restart fix)",
+      "attempt_id": "c7008eb8-c2dc-4396-9054-91628b850e4a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "76c55302-51fe-46e5-8c25-7182a9747ac4",
+      "event": "task/progress",
+      "at": "2026-12-11T20:17:04.433744Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Reviewing delta d0b8c25c6..85b5603d7 (UPDATE_LIMIT restore)",
+      "attempt_id": "c7008eb8-c2dc-4396-9054-91628b850e4a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "f4a8d890-1da5-488a-a619-d694ada1311e",
+      "event": "task/progress",
+      "at": "2026-12-11T20:17:52.482398Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fc6af50e-0fb2-4155-9353-8d01f399f2cd",
+      "event": "review/passed",
+      "at": "2026-12-11T20:17:52.483928Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d365cd45-b88a-43a0-8006-136879f36284",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "85b5603d75234ba15177e6307a5740633e32eb70"
+    },
+    {
+      "event_id": "471d1ad9-15a1-4e1e-80d2-0b2edb8b238b",
+      "event": "ticket/closed",
+      "at": "2026-12-11T20:21:05.779475Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-11T20:21:05.779446Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "b63297659fab30975c89c997ad34438a82881918"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "eb673867f9162a62fec2a159c4cd65a2bd972dc4",
+        "tree": "6d924a064667db6f02e41e833ab9eb656114d8ad",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T18:57:00.962523Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/20f6d051-70c1-4255-91bd-e716bb88938a/6d924a064667-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test -f Makefile -f /Users/polakovic/Development/indigo/.factory2/local/unit-no-scheduler.mk test-unit",
+        "commit": "eb673867f9162a62fec2a159c4cd65a2bd972dc4",
+        "tree": "6d924a064667db6f02e41e833ab9eb656114d8ad",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T18:59:38.636902Z",
+        "duration_s": 157.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/20f6d051-70c1-4255-91bd-e716bb88938a/6d924a064667-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d0b8c25c65ab8abbbc47e2ec3bea8acc328ab46c",
+        "tree": "b5fe59a44b82700e6c81b260b143b03f09d61364",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T19:34:36.717071Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/20f6d051-70c1-4255-91bd-e716bb88938a/b5fe59a44b82-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test -f Makefile -f /Users/polakovic/Development/indigo/.factory2/local/unit-no-scheduler.mk test-unit",
+        "commit": "d0b8c25c65ab8abbbc47e2ec3bea8acc328ab46c",
+        "tree": "b5fe59a44b82700e6c81b260b143b03f09d61364",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T19:37:05.606487Z",
+        "duration_s": 148.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/20f6d051-70c1-4255-91bd-e716bb88938a/b5fe59a44b82-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "85b5603d75234ba15177e6307a5740633e32eb70",
+        "tree": "c6e9569317f006fb85241a1debdc1e7439b95818",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T20:14:01.475332Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/20f6d051-70c1-4255-91bd-e716bb88938a/c6e9569317f0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test -f Makefile -f /Users/polakovic/Development/indigo/.factory2/local/unit-no-scheduler.mk test-unit",
+        "commit": "85b5603d75234ba15177e6307a5740633e32eb70",
+        "tree": "c6e9569317f006fb85241a1debdc1e7439b95818",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T20:16:32.153534Z",
+        "duration_s": 150.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/20f6d051-70c1-4255-91bd-e716bb88938a/c6e9569317f0-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Independent review of master...eb673867f. Scope respected: only capture_frame wrapper, agent_update_property early branch, START_PROCESS dispatch (3 wrappers + SKIPPED_FRAMES reset), dark_checked_start dispatch, attach/detach changed; with USE_STREAMING off the path is identical (stream_store_frame only locks/records, stream_stop no-op). Slot locking, sequence/gate logic, abort, disconnect, stall, restart on EXPOSURE/CCD_FRAME/CCD_BIN/CCD_MODE, fallback, UPDATE_LIMIT restore (stream_stop on every exit incl. failed start and stall restart), detach release, PROPERTIES.md/AO_GUIDING.md/guider.md, DRIVER_VERSION 0x03000047, names in indigo_names.h all OK. Ran: test_agent_guider_cleanup (all pass), test_agent_guider filter 'streaming' 18/18 and 'AO guiding without streaming' 1/1 on macOS; full suite not rerun (implementer reports 210/210).\nREQUIRED (test does not test its claim): indigo_test/integration/test_agent_guider.c:7001-7019 'streaming frame hand-off no drop' (design case 17: sequence counter equals CCD_IMAGE OK count, no lost wakeups). It counts blobs(CAMERA), i.e. frames the camera delivered to the test client, not frames the agent stored or consumed; the agent-side assertions cannot fail within the 3 s window because 'No frame from the camera stream' needs exposure+10 s (line 7015). A broken stream_store_frame()/condvar wakeup would pass. Assert on the agent: e.g. compare DEVICE_PRIVATE_DATA->stream_seq (or frames processed via AGENT_GUIDER_STATS/preview count) with the CCD_IMAGE OK count over the window and check the worker took frames at about the arrival rate.\nLOW (optional, new code): (a) indigo_agent_guider.c:2365-2367 restore_subframe() masks the abort state and calls capture_frame() at the end of a streamed AO run with SUBFRAME>0; phase is still GUIDING so a new full-frame stream is started for that one frame, and after a camera disconnect stream_start() returns STREAM_UNAVAILABLE so stream_capture_frame() (line 1805) sends the misleading 'The camera has no CCD_STREAMING, using single exposures' before the existing single-exposure timeout; consider failing instead of falling back when !has_camera. (b) SKIPPED_FRAMES (line 1704/1711) does not count frames overwritten in the slot before the call (first = stream_seq), so it undercounts 'discarded frames' as documented. (c) Case 13 (line 6935) does not assert that no old-exposure frame was used; case 7 (line 6807) 'images arrive' also counts camera output only.\nDESIGN-INHERENT (note only): the wrappers stop the stream after the process function has already published AGENT_START_PROCESS OK/ALERT and restored CCD_UPLOAD_MODE/CCD_IMAGE_FORMAT, so for a few ms the camera still streams with the user's upload mode and UPDATE_LIMIT 0; capture_dark_process (calls capture_single_frame directly) started in that window could hit a still-BUSY stream.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "eb673867f9162a62fec2a159c4cd65a2bd972dc4",
+        "tree": "6d924a064667db6f02e41e833ab9eb656114d8ad",
+        "at": "2026-12-11T19:06:41.699251Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Second-round independent review of master...d0b8c25c6 (agent, indigo_names.h, docs, tests, Makefile benchmark target). All four round-1 requests fixed: (1) case 17 'AO streaming frame hand-off no drop' (test_agent_guider.c:7044) now checks the agent's own accounting: FRAME + SKIPPED_FRAMES delta vs CCD_IMAGE count (60 delivered / 60 analysed / 0 skipped on macOS), with no AO correction so the gate is not involved, and a lost-wakeup bound; (2) stream_capture_frame() returns false without the fallback message when !has_camera (indigo_agent_guider.c:1799), asserted in the camera disconnect case; (3) SKIPPED_FRAMES now counts every unanalysed stream frame, seq - stream_used_seq - 1 (1708), docs match; (4) case 13 asserts the first statistics after the restart come >0.95 s later at 1 s exposure (measured 1.045 s) and case 7 waits for the agent's own CCD_IMAGE. Re-checked afresh: slot under stream_mutex with broadcast, no lock-order cycle (stream_control_mutex never taken in callbacks); abort via capture_aborted() within 100 ms; disconnect/ended/stall -> messages and stream_stop; UPDATE_LIMIT saved/restored on every exit path; restart on EXPOSURE/CCD_FRAME/CCD_BIN/CCD_MODE; fallback; detach frees the slot and destroys the cond/mutexes; with USE_STREAMING off stream_store_frame only records state and stream_stop is a no-op, so the single path is unchanged; changes limited to the section-7 functions; DRIVER_VERSION 0x03000047; PROPERTIES.md/AO_GUIDING.md/guider.md updated incl. variant-C limitation. Ran: test_agent_guider_cleanup all pass; test_agent_guider full 210/210 pass (macOS); test-clean afterwards. Optional (no change required): LOW a) stream_stop() (1606) restores UPDATE_LIMIT and stream_start() (1620-1626) immediately re-reads the cached value; with a remote/asynchronous camera the cache can still show 0, so a restarted stream (exposure/geometry change, stall restart) may run with the user's UPDATE_LIMIT. Local drivers update synchronously, so not reproducible on the simulator; remote cameras are best effort per design. Keeping the saved limit across an in-process restart would avoid it. LOW b) restore_subframe() (2365) at the end of a streamed run with SUBFRAME>0 still starts a full-frame stream for one frame (phase still GUIDING); works, costs about one exposure plus gate. Nit: case 7 counts the agent's mirrored CCD_IMAGE, which the filter updates even if the stream slot is not used; PREVIEW has no per-frame observable, so this is acceptable.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d0b8c25c65ab8abbbc47e2ec3bea8acc328ab46c",
+        "tree": "b5fe59a44b82700e6c81b260b143b03f09d61364",
+        "at": "2026-12-11T20:03:03.977317Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3 review of delta d0b8c25c6..85b5603d7 (UPDATE_LIMIT saved once per process). No defects. Restore once: stream_restore_limit() (indigo_agent_guider.c:1610) runs only from stream_process() (:1837) after process() and stream_stop(), so every exit path of PREVIEW/GUIDING/CALIBRATION_AND_GUIDING (success, failure, abort, disconnect, stall restart failure :1743-1748, start failure :1654, fallback :1814 where stream_start returns before touching the limit) restores exactly once; stream_limit_changed is cleared under stream_control_mutex so nothing leaks into the next process; stream_start (:1631-1637) saves only when the flag is clear and re-sends 0 on each restart. Locking: stream_control_mutex taken only on the worker thread (stream_start/stop/restore), never in client callbacks; restore is called after stream_stop released it, no nesting, no deadlock. Detach: stop_process() aborts and the wrapper restores as before; no new lifetime risk beyond the pre-existing stream_stop at the same point. Side effect: UPDATE_LIMIT 0 during restore_subframe/single-exposure phases of the same process is harmless, the CCD base driver applies it only while streaming (indigo_libs/indigo_ccd_driver.c:1921, :2544). USE_STREAMING off: flag never set, restore is a no-op lock/unlock; non-streaming cases are unaffected, the new EVENT_UPDATE_LIMIT recording (test_agent_guider.c:666-672) fires only on CCD_STREAMING_SETTINGS requests, which no non-streaming case sends, so the earlier 210/210 full-suite result stays representative. Case 16 (test_agent_guider.c:6842-6875) records requests reaching the camera (change_property spy), excludes the test's own setting via events_now() before start, forces a restart by EXPOSURE change and asserts stream_requests==2 and the sequence 001; the old code would produce 0101, so the test discriminates. Info: the restore happens in the same post-OK window as the stream stop, covered by the owner-accepted documented limitation and the docs' 'restored afterwards' wording. Owner notes respected (limit kept across restarts; open points left unfixed as decided). Tests: none run by reviewer; relied on recorded implementer evidence for 85b5603d7 (streaming 18/18, cleanup 5/5, flow check whitespace+unit).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "85b5603d75234ba15177e6307a5740633e32eb70",
+        "tree": "c6e9569317f006fb85241a1debdc1e7439b95818",
+        "at": "2026-12-11T20:17:52.482137Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T18:56:56.990573Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Loop-rate benchmark (indigo_test build/benchmark/bench_agent_guider_streaming_timing, CCD Guider Simulator + AO, AO output, DELAY 0, default STREAM_SKIP_FRAMES 1, image stepped 3 px every second, macOS, simulator software timing). frames/s single vs stream: 0.05 s 11.31 vs 13.27; 0.1 s 6.62 vs 4.59; 0.5 s 1.79 vs 0.75. Frame interval median ms single vs stream: 0.05 s 87.8 vs 50.3 (stream p95 149.8); 0.1 s 149.4 vs 295.0; 0.5 s 548.9 vs 1497.4. Correction-to-next-frame median ms single vs stream: 0.05 s 91.7 vs 150.6; 0.1 s 152.0 vs 299.8; 0.5 s 551.5 vs 1499.4. Streaming removes the ~40-50 ms per-frame start/readout overhead (uncorrected stream frames arrive every exposure), but after each correction the gate waits for the frame exposed after the move plus STREAM_SKIP_FRAMES (1) more, i.e. ~3 exposures; in this benchmark nearly every frame produces an AO correction, so streaming wins only at 0.05 s. With STREAM_SKIP_FRAMES 0 a correction costs ~1-2 exposures (integration case 'AO streaming skip frames': fewest frames before the next used frame 1 at skip 0, 4 at skip 3). Owner decision on the default skip may be worth revisiting with hardware data.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T19:25:38.328456Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (variant C): the window between the process publishing AGENT_START_PROCESS OK/ALERT (and restoring upload mode/format) and the wrapper stopping the stream, in which a CAPTURE_DARK started immediately could meet a still-running stream, is not fixed in code. Document it as a known limitation in indigo_docs/AO_GUIDING.md (Camera stream section) and indigo_docs/mcp/agents/guider.md.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T20:10:45.741593Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision: fix in this ticket the remote-camera case where a stream restarted mid-process (exposure/CCD_FRAME/CCD_BIN/CCD_MODE change or stall restart) may run with the user's UPDATE_LIMIT instead of 0, because stream_stop() sends the restore and stream_start() reads the cached value immediately; keep the saved UPDATE_LIMIT across restarts within one process.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T20:10:45.833151Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point recorded on owner decision (not fixed): at the end of a streamed run with SUBFRAME > 0, the unchanged restore_subframe() starts a full-frame stream for one frame because the phase is still GUIDING; works, costs about one exposure plus the skip wait.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T20:10:45.922498Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point recorded on owner decision (not fixed, outside this ticket): the CCD simulator reported CCD_STREAMING.EXPOSURE 0.5 s after a stream request with 1 s exposure (observed in case 13 by the implementer); possible simulator defect.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T20:10:46.016422Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point recorded on owner decision: revisit the STREAM_SKIP_FRAMES default of 1 when hardware data exist; in the simulator benchmark streaming with skip 1 is faster than single exposures only at 0.05 s exposure.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "b63297659fab30975c89c997ad34438a82881918",
+      "tree": "c6e9569317f006fb85241a1debdc1e7439b95818",
+      "base": "master",
+      "at": "2026-12-11T20:21:05.697758Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-11T10:48:06.441266Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-11T10:48:30.809991Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 7583434.181,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 70,
+    "sha256": "d2c65bfe482d10fe7cbe5f7d2d2f452fccf60f75820a4c7eaaa4940c8276a070"
+  }
+}
