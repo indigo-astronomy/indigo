@@ -25,7 +25,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>
 
 #include "indigo_agent_scheduler_select.h"
 
