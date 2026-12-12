@@ -1,0 +1,505 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d444e1b0-1e08-49d9-bc19-c008eab31a8e",
+  "revision": 26,
+  "title": "Guider Agent: last_image read after last_image_mutex is released",
+  "description": "Found by the reviewer of ticket 38f564c2-ff1d-443d-8ccc-a585243c3fdf; pre-existing on master, not introduced by that ticket.\n\nIn indigo_drivers/agent_guider/indigo_agent_guider.c, capture_frame() (master ~line 974-983) locks last_image_mutex only around the BLOB download and then reads DEVICE_PRIVATE_DATA->last_image (header and pixels) after pthread_mutex_unlock(); the frame analysis (~1048, ~1182) also reads last_image without the mutex. agent_update_property() for CCD_IMAGE (~4972-4985) takes the same mutex with trylock and may realloc/memcpy or free last_image. A late or unexpected CCD_IMAGE update (another client's exposure, a stream frame, a delayed BLOB) arriving while the worker analyses the frame can therefore reallocate or free the buffer under the reader: use-after-free or a torn frame.\n\nExpected: the buffer the worker analyses cannot be replaced or freed while it is in use. Keep the change minimal (the owner requires minimal changes to the well-debugged guiding code): e.g. hold the mutex across the analysis or hand the worker its own buffer, without changing guiding behaviour. Add an integration test in indigo_test/integration/test_agent_guider.c that delivers a CCD_IMAGE update during analysis (or a deterministic equivalent); bump the agent version.",
+  "type": "bug",
+  "discovered_at": "2026-12-11T12:35:00Z",
+  "created_at": "2026-12-11T13:22:18.146901Z",
+  "status": "closed",
+  "branch": "ticket/d444e1b0-1e08-49d9-bc19-c008eab31a8e",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f8162c3b-7f21-47d2-ae8f-f414d2368607",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T21:23:29.463161Z",
+          "last_activity_at": "2026-12-11T22:34:01.845125Z",
+          "ended_at": "2026-12-11T22:34:01.845125Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 4232381.964,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T21:23:29.463161Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/d444e1b0-1e08-49d9-bc19-c008eab31a8e"
+        },
+        {
+          "at": "2026-12-11T22:34:01.845125Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4232381.964,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "491dca98-102c-44af-9992-4e72030502c4",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "85f80d1a-b4fe-4bcf-8388-d6dfa9defde5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T22:34:01.845274Z",
+          "last_activity_at": "2026-12-11T22:35:41.190511Z",
+          "ended_at": "2026-12-11T22:35:41.190511Z",
+          "outcome": {
+            "summary": "Pass. indigo_agent_guider.c: agent_update_property() (6147-6161) now writes only received_image under last_image_mutex (trylock as before); last_image is written/freed only on the worker (capture_single_frame 1007-1064, stream_wait_frame 1786-1798, detach 6083). No other thread reads last_image (readers dark_apply 1435, stream_validate_frame 1680, find_stars 1962, capture_and_process_frame 2096, dark capture 4882 are worker paths). Frame selection equals master: master nulled last_image at capture start and took the newest CCD_IMAGE until the exposure turned OK; now received_image is cleared under the mutex at capture start (1012-1016) and taken over at 1052-1056, so a late frame received during analysis is discarded at the next capture and never analysed. Streaming is unaffected (stream_store_frame intercepts frames while stream_active; others land in received_image and are dropped). Locks: last_image_mutex is never held when capture_single_frame is entered, no nesting with dark_mutex/stream_mutex; the new start-of-capture lock is brief. No leak: received_image is freed at capture start, ownership moves to last_image on takeover, freed on detach (6085). Version 0x03000047 -> 0x03000048. Test 'stars late image during analysis' (test_agent_guider.c 671-712, 2489-2509) injects synchronously on the worker thread from the AGENT_GUIDER_STARS delete callback inside find_stars(), between caching header and analysis, so it is deterministic; recorded 4/4 failure on the unfixed agent and 211/211 on the current tree (015d66b154). git diff --check clean; formatting matches AGENTS.md. Observations (not required): the third REFRESH in the case cannot distinguish a missing start-of-capture clear because the real frame overwrites received_image anyway; injected_images is a never-reset global, fine for a single run; peak memory can now hold two frame copies (last_image + received_image) instead of one; pre-existing 'free (' spacing at 1008 untouched.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 99345.237,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T22:34:01.845274Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T22:35:41.190511Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. indigo_agent_guider.c: agent_update_property() (6147-6161) now writes only received_image under last_image_mutex (trylock as before); last_image is written/freed only on the worker (capture_single_frame 1007-1064, stream_wait_frame 1786-1798, detach 6083). No other thread reads last_image (readers dark_apply 1435, stream_validate_frame 1680, find_stars 1962, capture_and_process_frame 2096, dark capture 4882 are worker paths). Frame selection equals master: master nulled last_image at capture start and took the newest CCD_IMAGE until the exposure turned OK; now received_image is cleared under the mutex at capture start (1012-1016) and taken over at 1052-1056, so a late frame received during analysis is discarded at the next capture and never analysed. Streaming is unaffected (stream_store_frame intercepts frames while stream_active; others land in received_image and are dropped). Locks: last_image_mutex is never held when capture_single_frame is entered, no nesting with dark_mutex/stream_mutex; the new start-of-capture lock is brief. No leak: received_image is freed at capture start, ownership moves to last_image on takeover, freed on detach (6085). Version 0x03000047 -> 0x03000048. Test 'stars late image during analysis' (test_agent_guider.c 671-712, 2489-2509) injects synchronously on the worker thread from the AGENT_GUIDER_STARS delete callback inside find_stars(), between caching header and analysis, so it is deterministic; recorded 4/4 failure on the unfixed agent and 211/211 on the current tree (015d66b154). git diff --check clean; formatting matches AGENTS.md. Observations (not required): the third REFRESH in the case cannot distinguish a missing start-of-capture clear because the real frame overwrites received_image anyway; injected_images is a never-reset global, fine for a single run; peak memory can now hold two frame copies (last_image + received_image) instead of one; pre-existing 'free (' spacing at 1008 untouched."
+        }
+      ],
+      "result": {
+        "summary": "Pass. indigo_agent_guider.c: agent_update_property() (6147-6161) now writes only received_image under last_image_mutex (trylock as before); last_image is written/freed only on the worker (capture_single_frame 1007-1064, stream_wait_frame 1786-1798, detach 6083). No other thread reads last_image (readers dark_apply 1435, stream_validate_frame 1680, find_stars 1962, capture_and_process_frame 2096, dark capture 4882 are worker paths). Frame selection equals master: master nulled last_image at capture start and took the newest CCD_IMAGE until the exposure turned OK; now received_image is cleared under the mutex at capture start (1012-1016) and taken over at 1052-1056, so a late frame received during analysis is discarded at the next capture and never analysed. Streaming is unaffected (stream_store_frame intercepts frames while stream_active; others land in received_image and are dropped). Locks: last_image_mutex is never held when capture_single_frame is entered, no nesting with dark_mutex/stream_mutex; the new start-of-capture lock is brief. No leak: received_image is freed at capture start, ownership moves to last_image on takeover, freed on detach (6085). Version 0x03000047 -> 0x03000048. Test 'stars late image during analysis' (test_agent_guider.c 671-712, 2489-2509) injects synchronously on the worker thread from the AGENT_GUIDER_STARS delete callback inside find_stars(), between caching header and analysis, so it is deterministic; recorded 4/4 failure on the unfixed agent and 211/211 on the current tree (015d66b154). git diff --check clean; formatting matches AGENTS.md. Observations (not required): the third REFRESH in the case cannot distinguish a missing start-of-capture clear because the real frame overwrites received_image anyway; injected_images is a never-reset global, fine for a single run; peak memory can now hold two frame copies (last_image + received_image) instead of one; pre-existing 'free (' spacing at 1008 untouched.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 99345.237,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b219bbef-3ae5-478f-92b3-3ef12e922847",
+      "event": "ticket/created",
+      "at": "2026-12-11T13:22:18.147599Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "5ab027fb-d1bb-428f-b0be-8d7521adfcf9",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T21:23:14.210448Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "df49b044-7d83-4460-b661-0c83889c55de",
+      "event": "task/progress",
+      "at": "2026-12-11T21:23:29.463445Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Implementation started on branch ticket/d444e1b0-1e08-49d9-bc19-c008eab31a8e"
+    },
+    {
+      "event_id": "c4c9001c-59b9-41e6-997b-f5025d8245ad",
+      "event": "ticket/started",
+      "at": "2026-12-11T21:23:29.464979Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/d444e1b0-1e08-49d9-bc19-c008eab31a8e",
+      "base": "master"
+    },
+    {
+      "event_id": "3e1664e5-edff-474f-8a43-d8536d6a34a0",
+      "event": "task/progress",
+      "at": "2026-12-11T21:23:49.077271Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Implementer launched; reading guider agent and tests",
+      "attempt_id": "f8162c3b-7f21-47d2-ae8f-f414d2368607",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1caa47dd-9710-4089-96c7-7db32b5f2daa",
+      "event": "task/progress",
+      "at": "2026-12-11T21:27:22.835519Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Writing the late CCD_IMAGE during analysis reproducer in test_agent_guider.c"
+    },
+    {
+      "event_id": "ac693601-4612-4fd2-8ee7-bc18254b33dc",
+      "event": "task/progress",
+      "at": "2026-12-11T21:27:53.595451Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Building libindigo and ccd_simulator in the worktree for the reproducer"
+    },
+    {
+      "event_id": "33dd0dda-2af6-449f-85f3-336a254a7a4c",
+      "event": "task/progress",
+      "at": "2026-12-11T21:28:41.304511Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Running reproducer on unfixed agent: test_agent_guider 'late image'"
+    },
+    {
+      "event_id": "e97c5bed-d270-4933-9d23-891d4763d1e8",
+      "event": "task/progress",
+      "at": "2026-12-11T21:30:02.509813Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Fixing: CCD_IMAGE updates go to received_image, worker takes it under the mutex"
+    },
+    {
+      "event_id": "3b3979ff-4db7-4fb6-9225-5529f1440bfd",
+      "event": "task/progress",
+      "at": "2026-12-11T21:30:39.337158Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Running fixed agent: test_agent_guider 'late image' then the whole test_agent_guider"
+    },
+    {
+      "event_id": "bdff43b7-17d1-4836-a97e-bb61c302a46a",
+      "event": "ticket/note",
+      "at": "2026-12-11T21:51:58.128945Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction (unfixed agent 0x03000047, macOS arm64): new integration case 'stars late image during analysis' in indigo_test/integration/test_agent_guider.c arms an injection; the test client's delete_property callback for the agent's AGENT_GUIDER_STARS deletion that find_stars() makes on the worker thread (after it cached header = last_image, before indigo_find_stars_precise_clipped) publishes from the camera a blank MONO16 CCD_IMAGE of the same blob size. agent_update_property() takes last_image_mutex with trylock and realloc/memcpy's last_image under the analysis, so the worker analyses the injected blank frame: 'Guider Agent: No stars detected', case fails 4/4 runs (line 2500 REFRESH not OK, once line 2503 star count differs). Fix: agent_update_property() now copies CCD_IMAGE into a separate received_image; capture_single_frame() clears received_image under last_image_mutex at its start and, after the exposure, takes it over into last_image under the mutex (or downloads the URL as before). last_image is replaced/freed only by the worker (capture_single_frame, stream_wait_frame, detach). DRIVER_VERSION 0x03000047 -> 0x03000048. After fix: the new case passes 5/5 runs; full make -C indigo_test test-agent-guider: 211/211 cases passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "66161e9f-424b-47a9-b579-8b0755c07f7c",
+      "event": "task/progress",
+      "at": "2026-12-11T21:51:58.544700Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "187d82be-2879-4e35-8dba-eb7050ee437f",
+      "event": "task/progress",
+      "at": "2026-12-11T21:51:58.568820Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bc04b3ea-8546-4fbf-952d-ae5b29e75d3c",
+      "event": "check/passed",
+      "at": "2026-12-11T21:51:58.570606Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "015d66b1540781a40ae788c231d6c69e1c17e2eb",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "048982ec-7a7f-414d-ad4d-d545921e9f39",
+      "event": "task/progress",
+      "at": "2026-12-11T21:52:04.105026Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Check command-1 started: make -C indigo_test test-agent-guider"
+    },
+    {
+      "event_id": "165c1d87-a327-43ac-9d3b-a79d6aa77ff3",
+      "event": "task/progress",
+      "at": "2026-12-11T22:12:04.131950Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Check command-1 timed out after 1200 s"
+    },
+    {
+      "event_id": "ed7a5abf-b931-44f9-9079-8cf53cd7ab92",
+      "event": "check/failed",
+      "at": "2026-12-11T22:12:04.138523Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "015d66b1540781a40ae788c231d6c69e1c17e2eb",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "4060baca-0dfe-4027-9c51-2cd3224fe19a",
+      "event": "task/progress",
+      "at": "2026-12-11T22:12:20.866062Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Check command-1 started: make -C indigo_test test-agent-guider"
+    },
+    {
+      "event_id": "f9d6e46b-647c-4ada-a666-50888b44bc2d",
+      "event": "task/progress",
+      "at": "2026-12-11T22:33:33.010231Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e96954ee-0995-494a-9d81-a4da0f6f5fa4",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "9e333834-6008-420e-8355-10fb41c58eda",
+      "event": "check/passed",
+      "at": "2026-12-11T22:33:33.014863Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "015d66b1540781a40ae788c231d6c69e1c17e2eb",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3563b321-b467-4d01-a905-08243413b947",
+      "event": "ticket/note",
+      "at": "2026-12-11T22:33:43.787741Z",
+      "actor": "human/Peter Polakovic",
+      "text": "flow check on tree 71e374ffc2d7: configured 'whitespace' passed (unit not selected for these paths); --command 'make -C indigo_test test-agent-guider' passed, 211/211 cases, 1272 s. A first attempt with --timeout 1200 timed out at case 206/211 with no failure (the suite needs ~21 min on this Mac); rerun with --timeout 2700 passed. Limitations: no ASan build of the guider suite was run; the reproducer is a deterministic in-process injection (same-size realloc), not a sanitizer trace.",
+      "tokens": null
+    },
+    {
+      "event_id": "15682c5a-6d76-48f5-be17-fcdd46822390",
+      "event": "task/progress",
+      "at": "2026-12-11T22:34:01.845344Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "491dca98-102c-44af-9992-4e72030502c4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "440323f4-0ec7-412d-a65f-7048886f0cce",
+      "event": "review/started",
+      "at": "2026-12-11T22:34:01.846491Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "8f38dc5a-d9f4-4087-b648-b2a9486e7d34",
+      "event": "task/progress",
+      "at": "2026-12-11T22:34:19.961893Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "491dca98-102c-44af-9992-4e72030502c4",
+      "text": "Reviewer started: reading the diff and the guider agent image paths",
+      "attempt_id": "85f80d1a-b4fe-4bcf-8388-d6dfa9defde5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f5743496-7b6f-40f6-a6cc-4cfceb647df0",
+      "event": "task/progress",
+      "at": "2026-12-11T22:35:41.190641Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "491dca98-102c-44af-9992-4e72030502c4",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9f8cca19-d670-48e3-a120-9f6de2a3a9ca",
+      "event": "review/passed",
+      "at": "2026-12-11T22:35:41.192034Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "491dca98-102c-44af-9992-4e72030502c4",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "015d66b1540781a40ae788c231d6c69e1c17e2eb"
+    },
+    {
+      "event_id": "9091fb16-1be7-40c1-97a7-23ba2209d5ae",
+      "event": "ticket/note",
+      "at": "2026-12-12T06:29:13.989063Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open points at closure (owner decision 2026-12-12): (1) INDIGO_COPY_VALUE(last_image_url) in agent_update_property() is written outside last_image_mutex while the worker reads it under the mutex; a torn URL is possible for URL-only remote cameras; pre-existing, left unchanged. (2) No AddressSanitizer run; the reproducer relies on a same-size realloc staying in place (macOS/glibc). (3) The full guider integration suite takes about 21 minutes; flow check --command needs --timeout of about 1500 s or more. Dropped by owner: weak third REFRESH assertion, non-reset injected_images global, peak memory of two frame copies.",
+      "tokens": null
+    },
+    {
+      "event_id": "4e1a8446-5c07-40fc-afec-3e2e7aa3be4b",
+      "event": "ticket/closed",
+      "at": "2026-12-12T06:29:14.345052Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-12T06:29:14.345024Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "834e150ea7697ab2f9dae95c7b5ef7d805e18716"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "015d66b1540781a40ae788c231d6c69e1c17e2eb",
+        "tree": "71e374ffc2d7ba7565ffd635f03d00274562eb1f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T21:51:58.568084Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d444e1b0-1e08-49d9-bc19-c008eab31a8e/71e374ffc2d7-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-guider",
+        "commit": "015d66b1540781a40ae788c231d6c69e1c17e2eb",
+        "tree": "71e374ffc2d7ba7565ffd635f03d00274562eb1f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T22:33:33.008184Z",
+        "duration_s": 1272.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d444e1b0-1e08-49d9-bc19-c008eab31a8e/71e374ffc2d7-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. indigo_agent_guider.c: agent_update_property() (6147-6161) now writes only received_image under last_image_mutex (trylock as before); last_image is written/freed only on the worker (capture_single_frame 1007-1064, stream_wait_frame 1786-1798, detach 6083). No other thread reads last_image (readers dark_apply 1435, stream_validate_frame 1680, find_stars 1962, capture_and_process_frame 2096, dark capture 4882 are worker paths). Frame selection equals master: master nulled last_image at capture start and took the newest CCD_IMAGE until the exposure turned OK; now received_image is cleared under the mutex at capture start (1012-1016) and taken over at 1052-1056, so a late frame received during analysis is discarded at the next capture and never analysed. Streaming is unaffected (stream_store_frame intercepts frames while stream_active; others land in received_image and are dropped). Locks: last_image_mutex is never held when capture_single_frame is entered, no nesting with dark_mutex/stream_mutex; the new start-of-capture lock is brief. No leak: received_image is freed at capture start, ownership moves to last_image on takeover, freed on detach (6085). Version 0x03000047 -> 0x03000048. Test 'stars late image during analysis' (test_agent_guider.c 671-712, 2489-2509) injects synchronously on the worker thread from the AGENT_GUIDER_STARS delete callback inside find_stars(), between caching header and analysis, so it is deterministic; recorded 4/4 failure on the unfixed agent and 211/211 on the current tree (015d66b154). git diff --check clean; formatting matches AGENTS.md. Observations (not required): the third REFRESH in the case cannot distinguish a missing start-of-capture clear because the real frame overwrites received_image anyway; injected_images is a never-reset global, fine for a single run; peak memory can now hold two frame copies (last_image + received_image) instead of one; pre-existing 'free (' spacing at 1008 untouched.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "015d66b1540781a40ae788c231d6c69e1c17e2eb",
+        "tree": "71e374ffc2d7ba7565ffd635f03d00274562eb1f",
+        "at": "2026-12-11T22:35:41.190354Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T21:51:58.127394Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction (unfixed agent 0x03000047, macOS arm64): new integration case 'stars late image during analysis' in indigo_test/integration/test_agent_guider.c arms an injection; the test client's delete_property callback for the agent's AGENT_GUIDER_STARS deletion that find_stars() makes on the worker thread (after it cached header = last_image, before indigo_find_stars_precise_clipped) publishes from the camera a blank MONO16 CCD_IMAGE of the same blob size. agent_update_property() takes last_image_mutex with trylock and realloc/memcpy's last_image under the analysis, so the worker analyses the injected blank frame: 'Guider Agent: No stars detected', case fails 4/4 runs (line 2500 REFRESH not OK, once line 2503 star count differs). Fix: agent_update_property() now copies CCD_IMAGE into a separate received_image; capture_single_frame() clears received_image under last_image_mutex at its start and, after the exposure, takes it over into last_image under the mutex (or downloads the URL as before). last_image is replaced/freed only by the worker (capture_single_frame, stream_wait_frame, detach). DRIVER_VERSION 0x03000047 -> 0x03000048. After fix: the new case passes 5/5 runs; full make -C indigo_test test-agent-guider: 211/211 cases passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T22:33:43.786559Z",
+        "actor": "human/Peter Polakovic",
+        "text": "flow check on tree 71e374ffc2d7: configured 'whitespace' passed (unit not selected for these paths); --command 'make -C indigo_test test-agent-guider' passed, 211/211 cases, 1272 s. A first attempt with --timeout 1200 timed out at case 206/211 with no failure (the suite needs ~21 min on this Mac); rerun with --timeout 2700 passed. Limitations: no ASan build of the guider suite was run; the reproducer is a deterministic in-process injection (same-size realloc), not a sanitizer trace.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-12T06:29:13.987791Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open points at closure (owner decision 2026-12-12): (1) INDIGO_COPY_VALUE(last_image_url) in agent_update_property() is written outside last_image_mutex while the worker reads it under the mutex; a torn URL is possible for URL-only remote cameras; pre-existing, left unchanged. (2) No AddressSanitizer run; the reproducer relies on a same-size realloc staying in place (macOS/glibc). (3) The full guider integration suite takes about 21 minutes; flow check --command needs --timeout of about 1500 s or more. Dropped by owner: weak third REFRESH assertion, non-reset injected_images global, peak memory of two frame copies.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "834e150ea7697ab2f9dae95c7b5ef7d805e18716",
+      "tree": "71e374ffc2d7ba7565ffd635f03d00274562eb1f",
+      "base": "master",
+      "at": "2026-12-12T06:29:14.268586Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-11T13:22:18.146901Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-11T21:23:14.210285Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 4331727.201,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 32,
+    "sha256": "d4125722ad210af83723915525aa45dde8a7730524bcafcf33aac4386e1d4711"
+  }
+}
