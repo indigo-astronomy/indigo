@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "ticket_id": "809b1d92-852e-4bed-8226-5688c07beecb",
+  "revision": 6,
+  "title": "Ship indigo_agent_planner in the Debian packages",
+  "description": "Owner request (2026-12-12), follow-up to 67cb9546 (3.0-12, scheduler added to the packages): add the planner too.\n\nChange:\n- Makefile: move agent_planner from DEVELOPED_DRIVERS to STABLE_DRIVERS, leaving DEVELOPED_DRIVERS empty, so that 'make install' / 'make package' install indigo_agent_planner.so and its indigo_drivers metadata line.\n- Windows: indigo_windows.sln already builds indigo_agent_planner and indigo.iss packages every built *.dll, so no Windows change is expected.\n\nCheck: dry run of the drivers install, then make package on Linux amd64 and confirm indigo_agent_planner.so and its metadata line are in the package tree.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-12T12:00:52.525557Z",
+  "status": "in_progress",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "f7332b6c-3f11-48cd-b25b-936af0af6c79",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "running",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "390cd69b-0806-4650-935c-2624d65cec68",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "running",
+          "started_at": "2026-12-12T12:06:48.483491Z",
+          "last_activity_at": "2026-12-12T12:06:48.483491Z",
+          "ended_at": null,
+          "outcome": null,
+          "duration_ms": null,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-12T12:06:48.483491Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Owner-directed work in the primary checkout"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 0.0,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 1,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "df10e702-1249-461f-9025-1488fbab62b5",
+      "event": "ticket/created",
+      "at": "2026-12-12T12:00:52.533542Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "interactive"
+    },
+    {
+      "event_id": "710ca6fa-7d89-47ea-8667-0c45952cc97d",
+      "event": "ticket/confirmed",
+      "at": "2026-12-12T12:06:48.306305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "interactive",
+      "corrected": null
+    },
+    {
+      "event_id": "9b9ce10b-e97b-4ca3-8c53-803a10a73d49",
+      "event": "ticket/started",
+      "at": "2026-12-12T12:06:48.484429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "base": "master"
+    },
+    {
+      "event_id": "f7beb743-ddfd-425e-a461-3b72187d99b3",
+      "event": "task/progress",
+      "at": "2026-12-12T12:07:12.283590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7332b6c-3f11-48cd-b25b-936af0af6c79",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bd604742-3b4f-4b85-932c-f088f0643d9a",
+      "event": "task/progress",
+      "at": "2026-12-12T12:07:12.298294Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7332b6c-3f11-48cd-b25b-936af0af6c79",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d185492c-691f-4ec1-9844-e4c6e768a4e4",
+      "event": "check/passed",
+      "at": "2026-12-12T12:07:12.303467Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "94aca2d7098a11b9c66b202abf8664bfb3fb2794",
+      "checks": "whitespace passed"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "interactive",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "94aca2d7098a11b9c66b202abf8664bfb3fb2794",
+        "tree": "09c616b77c583ea39b43208e9bdd0bb03251ccc9e00caa5cbb49e156faf88552",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T12:07:12.297628Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/809b1d92-852e-4bed-8226-5688c07beecb/09c616b77c58-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "interactive",
+    "at": "2026-12-12T12:00:52.525557Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-12T12:06:48.306217Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 1,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 7,
+    "sha256": "1db87da34ddb52a5077cd372e1af4568ba96c357860281ac5989027da6c91792"
+  }
+}
