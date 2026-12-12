@@ -1,0 +1,1696 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c6eda504-825e-4036-b641-190f3c5a68db",
+  "revision": 101,
+  "title": "indigo_agent_mcp: state waiting, message log, image previews, access control and compact discovery",
+  "description": "Extend indigo_agent_mcp so that models can operate agents reliably and diagnose problems. INDIGO A1 will get its own Swift MCP server that must stay contract-compatible with this agent, so every tool contract added here is documented precisely in indigo_docs/mcp (tool names, arguments, result shape, errors).\n\n1. Freshness and waiting. Store a monotonic revision and an update timestamp for every cached property and return them from get_property and list_properties. Add a wait_property tool: device, property, a condition (state is no longer Busy, state equals X, or revision greater than N) and a bounded timeout; it returns the final snapshot or a timeout result. Add an optional wait argument to set_property that returns the final state instead of completion: not_confirmed. The existing acceptance-scenarios.md already names this gap.\n\n2. Messages. The cache currently drops the message text of define/update/delete/send_message. Keep a bounded ring buffer of messages (device, property, state, text, timestamp, revision) and add a get_messages tool filtered by device and since_revision, so a model can find out why solving, guiding or focusing failed.\n\n3. Image previews. BLOB items are only URLs today, so a model cannot see the image. Add a get_image tool (device, property, max_size) that returns a downscaled JPEG as MCP image content, using the existing INDIGO preview/JPEG code, plus the basic statistics the agents already publish where available. Bound size and memory.\n\n4. Access control. Today there is no authentication and readable token values are exposed. Add optional bearer token authentication, a read-only mode, an allow/deny list of devices and properties for writes (for example Server.DRIVERS and mount motion) configured by agent properties, and mask access token values in results.\n\n5. Compact discovery. Add a compact mode to list_properties (name, state, perm, type only) and a find_properties tool (substring search over device, property and item names and labels), to keep model context small with many devices.\n\nKeep the existing tool contracts backward compatible. Update the agent README (Status, Notes, Testing) and the embedded manuals where they describe the tools. Verify with the simulators and protocol tests; a Codex or Claude Code run against simulators is a plus.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-12T19:10:59.507598Z",
+  "status": "closed",
+  "branch": "ticket/c6eda504-825e-4036-b641-190f3c5a68db",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5613f071-e8ca-49bf-94c7-5ebf969c5751",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-12T19:14:40.693016Z",
+          "last_activity_at": "2026-12-12T20:08:14.507996Z",
+          "ended_at": "2026-12-12T20:08:14.507996Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3213814.98,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2b4a4fa8-8909-451c-9611-8752148fc36e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-12T20:15:33.330558Z",
+          "last_activity_at": "2026-12-12T20:26:40.969130Z",
+          "ended_at": "2026-12-12T20:26:40.969130Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 667638.572,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-12T19:14:40.693016Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/c6eda504-825e-4036-b641-190f3c5a68db"
+        },
+        {
+          "at": "2026-12-12T20:08:14.507996Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-12T20:15:33.330558Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-12T20:26:40.969130Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3881453.552,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e3b2cd22-d439-40f8-a616-0d404d6cee40",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-12T19:14:44.043498Z",
+          "last_activity_at": "2026-12-12T19:29:32.893926Z",
+          "ended_at": "2026-12-12T19:29:32.893926Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 888850.428,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-12T19:14:44.043498Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-12T19:29:32.893926Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 888850.428,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3ef761b2-2bcf-4d88-9f69-496742012d71",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-12T20:08:14.508144Z",
+          "last_activity_at": "2026-12-12T20:15:33.330455Z",
+          "ended_at": "2026-12-12T20:15:33.330455Z",
+          "outcome": {
+            "summary": "Changes requested (tree a0bdec5c). D1 HIGH indigo_agent_mcp.c:309-313,1591: wall_time() and the cond-wait slices use indigo_delay_to_time(), which is CLOCK_MONOTONIC whenever defined (indigo_timer.c:68-80,542-551). On Linux that is time since boot: every updated/timestamp is 1970-01-xx (contract rule 5), and pthread_cond_timedwait on cache_changed (PTHREAD_COND_INITIALIZER = CLOCK_REALTIME; compare indigo_timer.c:165-170) gets an abstime far in the past, returns at once, and wait_cached busy-spins for up to 50 s per wait (4 at once), taking cache_mutex against bus callbacks. macOS hides this because Darwin CLOCK_MONOTONIC is epoch-based (probe: CLOCK_MONOTONIC == time()); read_timestamp checks only the format. Fix: use gettimeofday()/CLOCK_REALTIME for wall time and for the slice abstime; assert that updated is near the current UTC time. D2 MEDIUM convert_jpeg 2057-2130: progressive or multi-scan JPEGs make libjpeg allocate and pre-zero a full-size coefficient buffer whatever scale_denom is (jdcoefct.c:706-715; jmemnobs.c:73-77 grants all). A tiny file declaring 65500x65500 needs ~13 GB while holding image_mutex, against design 5.4 and the 'bound memory' acceptance criterion. Fix: after jpeg_read_header refuse with too_large when the coefficient or pixel size exceeds a bound (e.g. MCP_IMAGE_SOURCE_LIMIT); test it with a crafted header. D3 LOW-MED cache_message 603-620: a standalone indigo_send_message(dev, P) after an update of P that carried no message (e.g. mount_simulator.c:571-575 after the Busy update) is recorded as event update with the old revision and state, against mcp.md ('message' for a separate message). Revision reuse, also for paired messages recorded after cache_mutex is released, means a client that saw latest_revision=R misses the message with since_revision=R. Fix: give every message a fresh revision (keep the event and state when paired) and update the docs. D4 LOW contract: messages sent with ALERT/OK/BUSY/IDLE_PROPERTY (indigo_bus.c:854-857, ~1",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 438822.311,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f2bd4fcf-c1d1-4deb-8231-c684bb5b6349",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-12T20:26:40.969143Z",
+          "last_activity_at": "2026-12-12T20:26:40.969176Z",
+          "ended_at": "2026-12-12T20:26:40.969176Z",
+          "outcome": {
+            "summary": "Re-review of tree 2d358375 (commits 6ddadaa7e, 4f0d5b372; diff from ba05fd291 read in full). D1 fixed: wall_time() and the per-slice cond deadline (wall_deadline) use gettimeofday(), the realtime clock the default condvar uses; the overall deadline stays monotonic. read_timestamp_is_now (+-5 s) now checks the values, not only the format. D2 fixed: after jpeg_read_header, width*height*components (x sizeof(JCOEF) for multi-scan) is limited to MCP_IMAGE_SOURCE_LIMIT before any decode or pass-through. This bound is conservative for subsampled images; tested with a patched 30000x30000 header. D3 fixed: every message gets a fresh revision greater than its event's. An update is paired only while property->do_update is set, which the bus clears in clear_previous_state() (indigo_bus.c:797) after the paired send_message, so a later standalone message becomes 'message' with the current state. The define/delete sequence limitation is documented. Tests cover both. D4 fixed: IDLE/OK/BUSY/ALERT pseudo-properties are matched by pointer and give property null with their state; documented and tested. D5 fixed: get_image copies local content under blob->mutext in the same critical section as the size check; the snapshot is used only for external URLs and is size-checked afterwards; mcp.md peak-memory figures corrected. No regressions found. Sanitize flake in incomplete_requests_are_admitted_then_drained_on_unload (test_agent_mcp.c:451-489): it runs before every new case in the private HOME; on its path the ticket adds only an access_mutex copy at the end of the headers (no token set) and a cache_mutex broadcast at shutdown, both negligible. Its 0.2 s windows for saturation, withdrawal and shutdown-not-done are timing-sensitive under ASan, so I judge it a pre-existing timing flake, not caused by this ticket; worth a separate note. Coverage limits: no Linux or Windows build. The Windows link of the IDLE/OK/BUSY/ALERT_PROPERTY data pointers from the INDIGO_WINDOWS_DLL agent is unverified",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.033,
+          "tokens": null
+        },
+        {
+          "attempt_id": "89e2f3c0-fe6f-41f1-8407-80c4ee4aac8d",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-12T20:50:01.864043Z",
+          "last_activity_at": "2026-12-12T20:50:01.864078Z",
+          "ended_at": "2026-12-12T20:50:01.864078Z",
+          "outcome": {
+            "summary": "Delta 4f0d5b372..029fc8ee4 (tree 21fde819) read in full. masked_item() now also exempts AGENT_PLANNER_DISPATCH.TOKEN, matching the exact property name and the exact item TOKEN, like SCHEDULER_RESULT.TOKEN, per the owner decision. Every other PASSWORD/_PASSWORD/TOKEN/_TOKEN item stays masked, including other items of the same property: the test asserts that OWNER_TOKEN is masked and that no 'secret-' text leaks. mcp.md, planner.md and the README Notes are consistent with the code. The only other changes are the README and TEST_SUMMARY record lines. No other code changed and no regressions. Tests read, not rerun.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.035,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-12T20:08:14.508144Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-12T20:15:33.330455Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested (tree a0bdec5c). D1 HIGH indigo_agent_mcp.c:309-313,1591: wall_time() and the cond-wait slices use indigo_delay_to_time(), which is CLOCK_MONOTONIC whenever defined (indigo_timer.c:68-80,542-551). On Linux that is time since boot: every updated/timestamp is 1970-01-xx (contract rule 5), and pthread_cond_timedwait on cache_changed (PTHREAD_COND_INITIALIZER = CLOCK_REALTIME; compare indigo_timer.c:165-170) gets an abstime far in the past, returns at once, and wait_cached busy-spins for up to 50 s per wait (4 at once), taking cache_mutex against bus callbacks. macOS hides this because Darwin CLOCK_MONOTONIC is epoch-based (probe: CLOCK_MONOTONIC == time()); read_timestamp checks only the format. Fix: use gettimeofday()/CLOCK_REALTIME for wall time and for the slice abstime; assert that updated is near the current UTC time. D2 MEDIUM convert_jpeg 2057-2130: progressive or multi-scan JPEGs make libjpeg allocate and pre-zero a full-size coefficient buffer whatever scale_denom is (jdcoefct.c:706-715; jmemnobs.c:73-77 grants all). A tiny file declaring 65500x65500 needs ~13 GB while holding image_mutex, against design 5.4 and the 'bound memory' acceptance criterion. Fix: after jpeg_read_header refuse with too_large when the coefficient or pixel size exceeds a bound (e.g. MCP_IMAGE_SOURCE_LIMIT); test it with a crafted header. D3 LOW-MED cache_message 603-620: a standalone indigo_send_message(dev, P) after an update of P that carried no message (e.g. mount_simulator.c:571-575 after the Busy update) is recorded as event update with the old revision and state, against mcp.md ('message' for a separate message). Revision reuse, also for paired messages recorded after cache_mutex is released, means a client that saw latest_revision=R misses the message with since_revision=R. Fix: give every message a fresh revision (keep the event and state when paired) and update the docs. D4 LOW contract: messages sent with ALERT/OK/BUSY/IDLE_PROPERTY (indigo_bus.c:854-857, ~1"
+        },
+        {
+          "at": "2026-12-12T20:26:40.969143Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-12T20:26:40.969176Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of tree 2d358375 (commits 6ddadaa7e, 4f0d5b372; diff from ba05fd291 read in full). D1 fixed: wall_time() and the per-slice cond deadline (wall_deadline) use gettimeofday(), the realtime clock the default condvar uses; the overall deadline stays monotonic. read_timestamp_is_now (+-5 s) now checks the values, not only the format. D2 fixed: after jpeg_read_header, width*height*components (x sizeof(JCOEF) for multi-scan) is limited to MCP_IMAGE_SOURCE_LIMIT before any decode or pass-through. This bound is conservative for subsampled images; tested with a patched 30000x30000 header. D3 fixed: every message gets a fresh revision greater than its event's. An update is paired only while property->do_update is set, which the bus clears in clear_previous_state() (indigo_bus.c:797) after the paired send_message, so a later standalone message becomes 'message' with the current state. The define/delete sequence limitation is documented. Tests cover both. D4 fixed: IDLE/OK/BUSY/ALERT pseudo-properties are matched by pointer and give property null with their state; documented and tested. D5 fixed: get_image copies local content under blob->mutext in the same critical section as the size check; the snapshot is used only for external URLs and is size-checked afterwards; mcp.md peak-memory figures corrected. No regressions found. Sanitize flake in incomplete_requests_are_admitted_then_drained_on_unload (test_agent_mcp.c:451-489): it runs before every new case in the private HOME; on its path the ticket adds only an access_mutex copy at the end of the headers (no token set) and a cache_mutex broadcast at shutdown, both negligible. Its 0.2 s windows for saturation, withdrawal and shutdown-not-done are timing-sensitive under ASan, so I judge it a pre-existing timing flake, not caused by this ticket; worth a separate note. Coverage limits: no Linux or Windows build. The Windows link of the IDLE/OK/BUSY/ALERT_PROPERTY data pointers from the INDIGO_WINDOWS_DLL agent is unverified"
+        },
+        {
+          "at": "2026-12-12T20:50:01.864043Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-12T20:50:01.864078Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Delta 4f0d5b372..029fc8ee4 (tree 21fde819) read in full. masked_item() now also exempts AGENT_PLANNER_DISPATCH.TOKEN, matching the exact property name and the exact item TOKEN, like SCHEDULER_RESULT.TOKEN, per the owner decision. Every other PASSWORD/_PASSWORD/TOKEN/_TOKEN item stays masked, including other items of the same property: the test asserts that OWNER_TOKEN is masked and that no 'secret-' text leaks. mcp.md, planner.md and the README Notes are consistent with the code. The only other changes are the README and TEST_SUMMARY record lines. No other code changed and no regressions. Tests read, not rerun."
+        }
+      ],
+      "result": {
+        "summary": "Delta 4f0d5b372..029fc8ee4 (tree 21fde819) read in full. masked_item() now also exempts AGENT_PLANNER_DISPATCH.TOKEN, matching the exact property name and the exact item TOKEN, like SCHEDULER_RESULT.TOKEN, per the owner decision. Every other PASSWORD/_PASSWORD/TOKEN/_TOKEN item stays masked, including other items of the same property: the test asserts that OWNER_TOKEN is masked and that no 'secret-' text leaks. mcp.md, planner.md and the README Notes are consistent with the code. The only other changes are the README and TEST_SUMMARY record lines. No other code changed and no regressions. Tests read, not rerun.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 438822.379,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e57610c3-004d-4497-a5ca-70f1a08d9978",
+      "event": "ticket/created",
+      "at": "2026-12-12T19:10:59.508988Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "a5cd20d8-cb3a-4d10-8008-2dc6c481017d",
+      "event": "ticket/note",
+      "at": "2026-12-12T19:14:12.453969Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions (2026-12-12): Point 5 (compact discovery) adds no INDIGO properties; it is implemented through MCP tool arguments only: an optional compact argument of list_properties and the new find_properties tool. Point 4 (access control) is configured by new driver-specific X_ properties of the MCP agent device (for example X_MCP_AUTH for the bearer token, X_MCP_ACCESS for read-write/read-only, X_MCP_WRITE_RULES for the write allow/deny list). Writes through MCP to the agent's own device are refused unconditionally, so a model cannot change or disable its own access rules. The bearer token value is never exposed in clear text: it is masked in MCP results, and the design decides whether the property is also write-only on the bus. Add the new properties to indigo_docs/PROPERTIES.md in the same change.",
+      "tokens": null
+    },
+    {
+      "event_id": "226af436-94b7-478d-85c8-1f92a278f03a",
+      "event": "ticket/confirmed",
+      "at": "2026-12-12T19:14:23.565066Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "4b7a72a8-b981-4c5b-a681-6168b63622a2",
+      "event": "task/progress",
+      "at": "2026-12-12T19:14:40.693353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Implementation started on branch ticket/c6eda504-825e-4036-b641-190f3c5a68db"
+    },
+    {
+      "event_id": "2dc843ee-5f66-43d9-80f5-7bcca578660b",
+      "event": "ticket/started",
+      "at": "2026-12-12T19:14:40.695023Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/c6eda504-825e-4036-b641-190f3c5a68db",
+      "base": "master"
+    },
+    {
+      "event_id": "9bd49349-24bb-4cc1-8b8c-2c084022acde",
+      "event": "task/progress",
+      "at": "2026-12-12T19:14:44.043691Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "text": "Design started"
+    },
+    {
+      "event_id": "34ea239c-3d6b-415b-b1e1-5045b0df3e3d",
+      "event": "stage/started",
+      "at": "2026-12-12T19:14:44.044764Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e"
+    },
+    {
+      "event_id": "ab7560ac-c4a5-4d01-8846-9e8f1434d703",
+      "event": "task/progress",
+      "at": "2026-12-12T19:15:04.915226Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "text": "Design worker started",
+      "attempt_id": "e3b2cd22-d439-40f8-a616-0d404d6cee40",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ccac080c-709d-436d-ae70-a3783671fa69",
+      "event": "task/progress",
+      "at": "2026-12-12T19:15:25.471443Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "text": "Reading agent_mcp source and INDIGO blob/JPEG/preview APIs"
+    },
+    {
+      "event_id": "af036fd1-f503-4a14-b7ff-04926be9cd29",
+      "event": "task/progress",
+      "at": "2026-12-12T19:15:25.561522Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "text": "Reading agent_mcp source and INDIGO blob/JPEG/preview APIs"
+    },
+    {
+      "event_id": "2cf2e924-4e7c-426c-8f4e-c2fc0b5d6ae6",
+      "event": "task/progress",
+      "at": "2026-12-12T19:23:24.986408Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "text": "Writing design.md: tool contracts, data structures, threading, tests, open questions"
+    },
+    {
+      "event_id": "28dcbfb0-2b5c-4895-8b06-07ddc96553c6",
+      "event": "task/progress",
+      "at": "2026-12-12T19:25:46.665291Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "text": "Design written to design.md with 10 open questions"
+    },
+    {
+      "event_id": "3e2f1661-f3b7-461d-88d0-24fc40318c12",
+      "event": "stage/presented",
+      "at": "2026-12-12T19:26:16.213552Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "e15f91f2-1e48-444f-ab5e-d14c3d068128",
+      "event": "ticket/note",
+      "at": "2026-12-12T19:29:32.802372Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner answers to design.md open questions (2026-12-12): Q1 mask PASSWORD, *_PASSWORD, TOKEN and *_TOKEN text items, with an exception for SCHEDULER_RESULT.TOKEN (sequence number, not a secret). Q2 agreed: X_MCP_AUTH is WO, its state shows whether authentication is on, the token is persisted in the agent configuration file. Q3 agreed: maximum wait 50 s, default 10 s for wait_property, at most 4 concurrent waits. Q4 FITS/XISF/TIFF are not supported by get_image in this ticket (unsupported_format; manuals point to RAW/CCD_PREVIEW_IMAGE). Q5 no own pixel statistics in get_image. Q6 yes: writes through MCP to proxied remote MCP agents (MCP Agent @ host) are refused as well. Q7 owner accepts the residual risks listed in design section 6.6; documentation states them. Q8 tool contracts go into indigo_docs/mcp/agents/mcp.md, no new embedded manual. Q9 no Codex/Claude Code run; the automated simulator test is enough. Q10 limits agreed: 256 messages, 128 MiB image source, 1 MiB JPEG output, quality 80, max_size 64-2048 default 1024, one conversion at a time.",
+      "tokens": null
+    },
+    {
+      "event_id": "aa6d65e7-509e-4393-b327-b40150893129",
+      "event": "task/progress",
+      "at": "2026-12-12T19:29:32.893985Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "28b9b303-d909-41e4-8d09-63d21af35a15",
+      "event": "stage/approved",
+      "at": "2026-12-12T19:29:32.895132Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "0e9d67ff-5adb-4932-ad87-d62f8c58a56e",
+      "file": "design.md"
+    },
+    {
+      "event_id": "3471eb2e-095c-4b05-92af-c7487b814250",
+      "event": "task/progress",
+      "at": "2026-12-12T19:29:51.974135Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Implementer started",
+      "attempt_id": "5613f071-e8ca-49bf-94c7-5ebf969c5751",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d5f07154-3b97-407c-9350-fc4795382e6e",
+      "event": "task/progress",
+      "at": "2026-12-12T19:31:04.582567Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Building INDIGO library in the worktree"
+    },
+    {
+      "event_id": "a2e9a17f-f624-42ec-8042-e78cd2133b23",
+      "event": "task/progress",
+      "at": "2026-12-12T19:36:29.638613Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Implementing revisions, waits, messages, images, access control and discovery in the agent"
+    },
+    {
+      "event_id": "0d607b13-11b9-40db-a219-32efbb01fe8b",
+      "event": "task/progress",
+      "at": "2026-12-12T19:44:24.069294Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Agent code complete and builds; extending the integration test"
+    },
+    {
+      "event_id": "07051e06-987e-451d-8bd2-31815b54cec2",
+      "event": "task/progress",
+      "at": "2026-12-12T19:50:40.554980Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Running make -C indigo_test test-agent-mcp with the extended suite"
+    },
+    {
+      "event_id": "a3cdab88-e6fe-4e80-9c64-b853c5c5afce",
+      "event": "task/progress",
+      "at": "2026-12-12T19:53:40.652641Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Extended MCP suite passes (47 cases); running the sanitizer build"
+    },
+    {
+      "event_id": "a41ade7e-6000-4176-bf2f-70d8205e2c51",
+      "event": "ticket/note",
+      "at": "2026-12-12T19:55:09.249780Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner scope addition (2026-12-12): add an MCP manual for the Planner Agent (indigo_drivers/agent_planner) as indigo_docs/mcp/agents/planner.md, written from the agent's source and README like the other agent manuals, embedded in indigo_agent_mcp like the existing manuals (build files: Makefile, vcxproj, Xcode project; the embedded-help test), listed in indigo_docs/mcp/agent-catalog.md and the manual index. This is the one exception to the Q8 answer: the new manual is the planner manual, not a separate contract document.",
+      "tokens": null
+    },
+    {
+      "event_id": "405128f6-8c3f-426c-99e5-5484032469ca",
+      "event": "task/progress",
+      "at": "2026-12-12T20:03:18.241310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Docs, PROPERTIES.md, planner manual embedding and build files updated; rebuilding and rerunning tests"
+    },
+    {
+      "event_id": "38d1d0c3-2217-4d99-806e-903221093a11",
+      "event": "task/progress",
+      "at": "2026-12-12T20:04:07.295472Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Final recorded run: python3 tools/run_driver_test.py agent_mcp"
+    },
+    {
+      "event_id": "9eb28949-7f06-4dfd-ad54-28131a425f10",
+      "event": "task/progress",
+      "at": "2026-12-12T20:04:16.588465Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0c321861-be8e-408e-81e1-cff3f29001d8",
+      "event": "task/progress",
+      "at": "2026-12-12T20:04:16.615689Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "effd3f42-fc22-46c0-9939-bf1ef84622fd",
+      "event": "task/progress",
+      "at": "2026-12-12T20:04:16.618050Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "70093658-3cf1-41fb-b105-ffcb87fa8984",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:13.212635Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d5b545b5-2168-4a6b-b891-671020bf258c",
+      "event": "check/passed",
+      "at": "2026-12-12T20:07:13.218405Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "82009806-d280-4198-b8c8-eec51261126e",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:20.366143Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Recording MCP test commands as flow checks"
+    },
+    {
+      "event_id": "f3d00c89-e329-4e6c-93ed-a70d8b4733d2",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:20.658157Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-1 started: make -C indigo_drivers/agent_mcp all"
+    },
+    {
+      "event_id": "7f2fba7e-861d-4ef7-b20c-8acf7f83164e",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:20.750137Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "6ffc7688-0d79-4ab6-87cd-92453f99f91e",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:20.752818Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-2 started: make -C indigo_test test-agent-mcp"
+    },
+    {
+      "event_id": "3836b88a-93bb-41b6-9958-3889cc7d0616",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:28.892868Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "97151218-32c9-4071-b123-141b5798847f",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:28.895400Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-3 started: make -C indigo_test test-agent-mcp-sanitize"
+    },
+    {
+      "event_id": "05a55d98-eb57-4e49-8d9d-f0bbfb2c07d2",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:36.311276Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "82f01799-eb6a-415a-8f29-8dffeefb1398",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:36.313625Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-4 started: make -C indigo_test test-agent-mcp-simulator"
+    },
+    {
+      "event_id": "443eb1e6-f81f-486c-b35f-4b2298a1d498",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:40.120776Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-4 passed"
+    },
+    {
+      "event_id": "837729f2-a9bc-49e8-80c1-ad49379b0b75",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:40.127441Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-5 started: python3 -m unittest indigo_test/buildsystem/test_embedded_file_dependencies.py"
+    },
+    {
+      "event_id": "76c49d85-678a-4294-a39e-74209c9da96e",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:40.706582Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-5 passed: 4 tests"
+    },
+    {
+      "event_id": "d00cadb5-f7b4-432a-aaab-e29a1be481e8",
+      "event": "check/passed",
+      "at": "2026-12-12T20:07:40.709515Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+      "checks": "command-1 passed, command-2 passed, command-3 passed, command-4 passed, command-5 passed"
+    },
+    {
+      "event_id": "c51997f2-3ef4-47fe-9a8e-b9c15483e58e",
+      "event": "task/progress",
+      "at": "2026-12-12T20:07:45.014507Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Implementation complete; all checks passed, recorded run 48/48 OK"
+    },
+    {
+      "event_id": "427bcfdc-5dc5-4043-b7d8-c4f804f1b8a6",
+      "event": "task/progress",
+      "at": "2026-12-12T20:08:14.508204Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "text": "Review started"
+    },
+    {
+      "event_id": "18c68a26-4fbd-4726-ab3d-5e4588b187ba",
+      "event": "review/started",
+      "at": "2026-12-12T20:08:14.509590Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "d4299dca-7ee1-47b4-8b6b-3074099dc865",
+      "event": "task/progress",
+      "at": "2026-12-12T20:08:30.051517Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "text": "Reviewer started",
+      "attempt_id": "3ef761b2-2bcf-4d88-9f69-496742012d71",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b6c1ebea-eac3-4f63-bb5a-f9bd6f846505",
+      "event": "task/progress",
+      "at": "2026-12-12T20:10:03.941262Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "text": "Probing indigo_delay_to_time clock base (suspected monotonic timestamps)"
+    },
+    {
+      "event_id": "b9ee68b6-286c-4217-9056-bf1a3b92222a",
+      "event": "task/progress",
+      "at": "2026-12-12T20:15:33.330554Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "2373af8c-8c7f-43b4-a3c6-7c9c9c4cf24c",
+      "event": "task/progress",
+      "at": "2026-12-12T20:15:33.330579Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "c5ca62e2-0c66-41af-8f99-81da1338779b",
+      "event": "review/changes_requested",
+      "at": "2026-12-12T20:15:33.332183Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254"
+    },
+    {
+      "event_id": "34a4301e-48ec-44a9-a2d1-aef1649a72f8",
+      "event": "task/progress",
+      "at": "2026-12-12T20:20:23.955106Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Review round 1 fixes D1-D5 applied; rebuilding and running MCP tests"
+    },
+    {
+      "event_id": "57775015-0664-4ac5-bad9-48c7da7717c4",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:25.615370Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-1 started: make -C indigo_drivers/agent_mcp all"
+    },
+    {
+      "event_id": "9ad88313-a9ea-4791-bcc7-9c021cb8938c",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:25.702426Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "cd0183a7-7da5-4bc9-b4be-ae3ec12906ab",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:25.705434Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-2 started: make -C indigo_test test-agent-mcp"
+    },
+    {
+      "event_id": "fb1de56a-da2c-49c1-81df-5dad8271f7d3",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:30.247844Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "9bfda8ed-73e4-4115-9b89-4165827bc2c3",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:30.250488Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-3 started: make -C indigo_test test-agent-mcp-sanitize"
+    },
+    {
+      "event_id": "0f4d5c51-3c50-4a40-872d-d49249e6615d",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:34.921900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "7b7eb0f2-cfe1-490e-8234-ce493b2840fa",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:34.925190Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-4 started: make -C indigo_test test-agent-mcp-simulator"
+    },
+    {
+      "event_id": "5326e5f4-a2e5-4853-a045-66aa21bd69d5",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:36.188791Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-4 passed"
+    },
+    {
+      "event_id": "a6e671c6-f4f6-44fe-a154-2c45a2342ae7",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:36.197012Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-5 started: python3 -m unittest indigo_test/buildsystem/test_embedded_file_dependencies.py"
+    },
+    {
+      "event_id": "7c0a3500-3ea4-42b1-b052-4a7146e3fbd6",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:36.776719Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-5 passed: 4 tests"
+    },
+    {
+      "event_id": "bff8e291-0347-458e-ad22-b2107f7ebbe0",
+      "event": "check/passed",
+      "at": "2026-12-12T20:21:36.780887Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6ddadaa7e7e1b4e99e71a6ec3c6fa4a12a0e29d1",
+      "checks": "command-1 passed, command-2 passed, command-3 passed, command-4 passed, command-5 passed"
+    },
+    {
+      "event_id": "1cdf831d-c349-4e1b-a8db-30bade153633",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:37.090853Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cdfc77d3-319e-43d2-90c5-2f5a34cd1cd6",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:37.139640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "15fd479d-86d2-47b4-bc4e-fb8d38410e2e",
+      "event": "check/passed",
+      "at": "2026-12-12T20:21:37.143202Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6ddadaa7e7e1b4e99e71a6ec3c6fa4a12a0e29d1",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "35fd957b-ecb3-45f1-ac8a-e8fd6bf78c88",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:43.216146Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Final recorded run after review fixes: python3 tools/run_driver_test.py agent_mcp"
+    },
+    {
+      "event_id": "2e891c13-d617-47f5-abe3-78d646edeed1",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:56.560209Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-1 started: make -C indigo_drivers/agent_mcp all"
+    },
+    {
+      "event_id": "582fe55f-5f1f-48e8-ae16-1ade9f3e2d4b",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:56.655692Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "0574639a-e7ed-41e4-aba8-2248e7fc60ea",
+      "event": "task/progress",
+      "at": "2026-12-12T20:21:56.659067Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-2 started: make -C indigo_test test-agent-mcp"
+    },
+    {
+      "event_id": "65697d42-1d49-44d3-89ee-81ef9ec6ca42",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:01.125601Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "798db5f6-53bc-4292-8b76-96c1c2e4119a",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:01.128464Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-3 started: make -C indigo_test test-agent-mcp-sanitize"
+    },
+    {
+      "event_id": "8c24d2c9-d706-46bb-8815-3599791551c7",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:05.753968Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "f8b56bcc-a0a0-4786-afd7-e548e4f84a19",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:05.756980Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-4 started: make -C indigo_test test-agent-mcp-simulator"
+    },
+    {
+      "event_id": "b11ab71b-d488-4a77-8398-267d5eabe199",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:07.018825Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-4 passed"
+    },
+    {
+      "event_id": "166fbfa7-f10f-4849-8217-4680271cd814",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:07.030569Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-5 started: python3 -m unittest indigo_test/buildsystem/test_embedded_file_dependencies.py"
+    },
+    {
+      "event_id": "131fdcd0-8fa6-47ca-b175-2e48eae455b1",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:07.575866Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check command-5 passed: 4 tests"
+    },
+    {
+      "event_id": "e4579396-691b-4b70-83fe-e96568f6ca6a",
+      "event": "check/passed",
+      "at": "2026-12-12T20:22:07.579183Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+      "checks": "command-1 passed, command-2 passed, command-3 passed, command-4 passed, command-5 passed"
+    },
+    {
+      "event_id": "0fac27c6-4bc2-4b4e-833d-05c42424d121",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:07.789441Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "715a1621-e3c7-45d8-9106-376343b47cc0",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:07.816500Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e8bd36a0-f5d8-45cd-8ac5-f6775e79e62a",
+      "event": "task/progress",
+      "at": "2026-12-12T20:22:07.819176Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ad9bc07c-57e2-4b7a-a9da-4fc628627d1b",
+      "event": "task/progress",
+      "at": "2026-12-12T20:24:11.756163Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "dfebfdce-bb89-4524-be72-f29104684158",
+      "event": "check/passed",
+      "at": "2026-12-12T20:24:11.759320Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "88f56e25-e3e4-4af4-884e-9fbae135db6f",
+      "event": "task/progress",
+      "at": "2026-12-12T20:24:16.557814Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Review round 1 fixes D1-D5 done; all checks passed on tree 2d358375, recorded run 48/48 OK"
+    },
+    {
+      "event_id": "8ba61b1a-7d44-4b66-8aab-2b603220cb26",
+      "event": "task/progress",
+      "at": "2026-12-12T20:24:49.711633Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14700617-8612-406e-832b-0eeff2d26c7a",
+      "text": "Re-review of D1-D5 fixes on tree 2d358375"
+    },
+    {
+      "event_id": "154f7ad3-a7f9-4163-bfc8-71a9ed5b3dfc",
+      "event": "task/progress",
+      "at": "2026-12-12T20:26:40.969249Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fa664d40-5a85-4dcd-943b-3a91423cb7a0",
+      "event": "review/passed",
+      "at": "2026-12-12T20:26:40.970630Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4f0d5b372f29d0c9db5531e97669206752f43724"
+    },
+    {
+      "event_id": "b93d6f11-28d9-4874-85a1-ef5c571b3f01",
+      "event": "ticket/note",
+      "at": "2026-12-12T20:46:32.090073Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions on open points before close (2026-12-12): (1) exempt AGENT_PLANNER_DISPATCH.TOKEN from masking like SCHEDULER_RESULT.TOKEN (a correlation id, not a secret); resolved in this ticket. (2) Linux and Windows builds were not verified; only macOS arm64 ran. The reviewer could not confirm that the Windows agent DLL links with references to IDLE/OK/BUSY/ALERT_PROPERTY (other Windows driver DLLs such as mount_simulator and agent_config use the same references). (3) The existing timing test incomplete_requests_are_admitted_then_drained_on_unload (test_agent_mcp.c, 0.2 s windows) flaked once in a manual ASan run and passed in five later runs; the reviewer judged it unrelated to this ticket; it may need wider windows. (5) indigo_docs/mcp/agents/sequencer.md and scripting.md still describe the embedded Sequencer source, and the Scheduler Agent has no MCP manual; out of scope. (6) External BLOB downloads through indigo_populate_http_blob_item are bounded only after the download, as the design accepted; out of scope. Point (4), documented wait/message/image limitations, was dropped because mcp.md already describes them.",
+      "tokens": null
+    },
+    {
+      "event_id": "f3140671-7177-411f-8e9c-9d64c89beead",
+      "event": "task/progress",
+      "at": "2026-12-12T20:46:57.297702Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Owner decision: AGENT_PLANNER_DISPATCH.TOKEN exempt from masking; final recorded run via run_driver_test.py"
+    },
+    {
+      "event_id": "dd19806b-8043-4403-b822-5ee1d363c2ae",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:15.532754Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_drivers/agent_mcp all"
+    },
+    {
+      "event_id": "42011c1c-f5a0-4d56-9eef-7da1068663a1",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:15.615335Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "1af666e1-f630-46f1-98b1-44fd6fb5cecd",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:15.618503Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make -C indigo_test test-agent-mcp"
+    },
+    {
+      "event_id": "9b2efdfa-8d26-43ab-8791-ab4d1c358494",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:20.081465Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "7427eec9-b081-44d1-be88-3b7726b72e1c",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:20.085189Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 started: make -C indigo_test test-agent-mcp-sanitize"
+    },
+    {
+      "event_id": "af42c9ee-b4fb-4e6b-b513-2e26a76f92ee",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:27.443763Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "7fc6f6a4-c9fe-47b0-aa8d-da1dc0087664",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:27.447544Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-4 started: make -C indigo_test test-agent-mcp-simulator"
+    },
+    {
+      "event_id": "897ff918-8367-4e84-b464-5e19c82794aa",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:28.611805Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-4 passed"
+    },
+    {
+      "event_id": "0091d219-8d6f-4180-9403-e452daf0cfe4",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:28.621645Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-5 started: python3 -m unittest indigo_test/buildsystem/test_embedded_file_dependencies.py"
+    },
+    {
+      "event_id": "e89cb823-b73a-4d4c-9e00-660c4ed4f5da",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:29.190228Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-5 passed: 4 tests"
+    },
+    {
+      "event_id": "66405a1f-37d4-4ede-ad14-fd258626731c",
+      "event": "check/passed",
+      "at": "2026-12-12T20:47:29.193962Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+      "checks": "command-1 passed, command-2 passed, command-3 passed, command-4 passed, command-5 passed"
+    },
+    {
+      "event_id": "fac473d4-ebc3-40bb-910c-bb176dd0ceeb",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:29.414973Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b32c948c-07dd-460b-b128-dd3e695cc9c8",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:29.460237Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cf53213e-1bba-4007-8a01-5843252e703c",
+      "event": "task/progress",
+      "at": "2026-12-12T20:47:29.463937Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bc64f00c-c0f4-4b3f-8248-cfa9d01e704b",
+      "event": "task/progress",
+      "at": "2026-12-12T20:49:32.818093Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "37c5b82f-d2d4-4566-8595-49c6cd06ef07",
+      "event": "check/passed",
+      "at": "2026-12-12T20:49:32.821106Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "47751f67-02f5-49cb-9762-639933af21ca",
+      "event": "task/progress",
+      "at": "2026-12-12T20:49:37.725007Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "AGENT_PLANNER_DISPATCH.TOKEN exemption done; all checks passed on tree 21fde819, recorded run 48/48 OK"
+    },
+    {
+      "event_id": "30677e7e-b736-4662-834a-c4cfb32cb3dc",
+      "event": "task/progress",
+      "at": "2026-12-12T20:50:01.864144Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "959c743e-57ff-4d4e-b292-a543d4949c63",
+      "event": "review/passed",
+      "at": "2026-12-12T20:50:01.865699Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "290fee84-48ea-483c-82fd-58d408014b94",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68"
+    },
+    {
+      "event_id": "6c9617c1-e8d1-4ba2-9d30-4b68ecacdd23",
+      "event": "ticket/closed",
+      "at": "2026-12-12T20:50:12.302160Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-12T20:50:12.302131Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "30030596cb0674d9953e134cb2584addbe181757"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+        "tree": "a0bdec5c7016f57c3ad791e63d6df431916338c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:04:16.614906Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/a0bdec5c7016-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+        "tree": "a0bdec5c7016f57c3ad791e63d6df431916338c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:07:13.209886Z",
+        "duration_s": 176.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/a0bdec5c7016-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_mcp all",
+        "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+        "tree": "a0bdec5c7016f57c3ad791e63d6df431916338c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:07:20.749064Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/a0bdec5c7016-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-mcp",
+        "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+        "tree": "a0bdec5c7016f57c3ad791e63d6df431916338c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:07:28.891612Z",
+        "duration_s": 8.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/a0bdec5c7016-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-mcp-sanitize",
+        "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+        "tree": "a0bdec5c7016f57c3ad791e63d6df431916338c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:07:36.310127Z",
+        "duration_s": 7.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/a0bdec5c7016-command-3.log"
+      },
+      {
+        "name": "command-4",
+        "command": "make -C indigo_test test-agent-mcp-simulator",
+        "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+        "tree": "a0bdec5c7016f57c3ad791e63d6df431916338c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:07:40.117628Z",
+        "duration_s": 3.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/a0bdec5c7016-command-4.log"
+      },
+      {
+        "name": "command-5",
+        "command": "python3 -m unittest indigo_test/buildsystem/test_embedded_file_dependencies.py",
+        "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+        "tree": "a0bdec5c7016f57c3ad791e63d6df431916338c1",
+        "exit_code": 0,
+        "counts": {
+          "executed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-12-12T20:07:40.705184Z",
+        "duration_s": 0.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/a0bdec5c7016-command-5.log"
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_mcp all",
+        "commit": "6ddadaa7e7e1b4e99e71a6ec3c6fa4a12a0e29d1",
+        "tree": "d96decbd700d1e81886e20a8b0dd084db993d700",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:21:25.701035Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/d96decbd700d-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-mcp",
+        "commit": "6ddadaa7e7e1b4e99e71a6ec3c6fa4a12a0e29d1",
+        "tree": "d96decbd700d1e81886e20a8b0dd084db993d700",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:21:30.246615Z",
+        "duration_s": 4.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/d96decbd700d-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-mcp-sanitize",
+        "commit": "6ddadaa7e7e1b4e99e71a6ec3c6fa4a12a0e29d1",
+        "tree": "d96decbd700d1e81886e20a8b0dd084db993d700",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:21:34.920426Z",
+        "duration_s": 4.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/d96decbd700d-command-3.log"
+      },
+      {
+        "name": "command-4",
+        "command": "make -C indigo_test test-agent-mcp-simulator",
+        "commit": "6ddadaa7e7e1b4e99e71a6ec3c6fa4a12a0e29d1",
+        "tree": "d96decbd700d1e81886e20a8b0dd084db993d700",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:21:36.184114Z",
+        "duration_s": 1.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/d96decbd700d-command-4.log"
+      },
+      {
+        "name": "command-5",
+        "command": "python3 -m unittest indigo_test/buildsystem/test_embedded_file_dependencies.py",
+        "commit": "6ddadaa7e7e1b4e99e71a6ec3c6fa4a12a0e29d1",
+        "tree": "d96decbd700d1e81886e20a8b0dd084db993d700",
+        "exit_code": 0,
+        "counts": {
+          "executed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-12-12T20:21:36.775195Z",
+        "duration_s": 0.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/d96decbd700d-command-5.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6ddadaa7e7e1b4e99e71a6ec3c6fa4a12a0e29d1",
+        "tree": "d96decbd700d1e81886e20a8b0dd084db993d700",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:21:37.138383Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/d96decbd700d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_mcp all",
+        "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+        "tree": "2d35837516f71e3cc107ddc43242f6754f6d4968",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:21:56.654414Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/2d35837516f7-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-mcp",
+        "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+        "tree": "2d35837516f71e3cc107ddc43242f6754f6d4968",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:22:01.124173Z",
+        "duration_s": 4.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/2d35837516f7-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-mcp-sanitize",
+        "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+        "tree": "2d35837516f71e3cc107ddc43242f6754f6d4968",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:22:05.752390Z",
+        "duration_s": 4.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/2d35837516f7-command-3.log"
+      },
+      {
+        "name": "command-4",
+        "command": "make -C indigo_test test-agent-mcp-simulator",
+        "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+        "tree": "2d35837516f71e3cc107ddc43242f6754f6d4968",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:22:07.012141Z",
+        "duration_s": 1.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/2d35837516f7-command-4.log"
+      },
+      {
+        "name": "command-5",
+        "command": "python3 -m unittest indigo_test/buildsystem/test_embedded_file_dependencies.py",
+        "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+        "tree": "2d35837516f71e3cc107ddc43242f6754f6d4968",
+        "exit_code": 0,
+        "counts": {
+          "executed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-12-12T20:22:07.574265Z",
+        "duration_s": 0.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/2d35837516f7-command-5.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+        "tree": "2d35837516f71e3cc107ddc43242f6754f6d4968",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:22:07.815276Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/2d35837516f7-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+        "tree": "2d35837516f71e3cc107ddc43242f6754f6d4968",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:24:11.754507Z",
+        "duration_s": 123.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/2d35837516f7-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_mcp all",
+        "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+        "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:47:15.613873Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/21fde81931e1-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-mcp",
+        "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+        "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:47:20.079606Z",
+        "duration_s": 4.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/21fde81931e1-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-mcp-sanitize",
+        "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+        "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:47:27.442064Z",
+        "duration_s": 7.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/21fde81931e1-command-3.log"
+      },
+      {
+        "name": "command-4",
+        "command": "make -C indigo_test test-agent-mcp-simulator",
+        "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+        "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:47:28.606640Z",
+        "duration_s": 1.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/21fde81931e1-command-4.log"
+      },
+      {
+        "name": "command-5",
+        "command": "python3 -m unittest indigo_test/buildsystem/test_embedded_file_dependencies.py",
+        "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+        "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+        "exit_code": 0,
+        "counts": {
+          "executed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-12-12T20:47:29.188347Z",
+        "duration_s": 0.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/21fde81931e1-command-5.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+        "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:47:29.458777Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/21fde81931e1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+        "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T20:49:32.816505Z",
+        "duration_s": 123.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6eda504-825e-4036-b641-190f3c5a68db/21fde81931e1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Changes requested (tree a0bdec5c). D1 HIGH indigo_agent_mcp.c:309-313,1591: wall_time() and the cond-wait slices use indigo_delay_to_time(), which is CLOCK_MONOTONIC whenever defined (indigo_timer.c:68-80,542-551). On Linux that is time since boot: every updated/timestamp is 1970-01-xx (contract rule 5), and pthread_cond_timedwait on cache_changed (PTHREAD_COND_INITIALIZER = CLOCK_REALTIME; compare indigo_timer.c:165-170) gets an abstime far in the past, returns at once, and wait_cached busy-spins for up to 50 s per wait (4 at once), taking cache_mutex against bus callbacks. macOS hides this because Darwin CLOCK_MONOTONIC is epoch-based (probe: CLOCK_MONOTONIC == time()); read_timestamp checks only the format. Fix: use gettimeofday()/CLOCK_REALTIME for wall time and for the slice abstime; assert that updated is near the current UTC time. D2 MEDIUM convert_jpeg 2057-2130: progressive or multi-scan JPEGs make libjpeg allocate and pre-zero a full-size coefficient buffer whatever scale_denom is (jdcoefct.c:706-715; jmemnobs.c:73-77 grants all). A tiny file declaring 65500x65500 needs ~13 GB while holding image_mutex, against design 5.4 and the 'bound memory' acceptance criterion. Fix: after jpeg_read_header refuse with too_large when the coefficient or pixel size exceeds a bound (e.g. MCP_IMAGE_SOURCE_LIMIT); test it with a crafted header. D3 LOW-MED cache_message 603-620: a standalone indigo_send_message(dev, P) after an update of P that carried no message (e.g. mount_simulator.c:571-575 after the Busy update) is recorded as event update with the old revision and state, against mcp.md ('message' for a separate message). Revision reuse, also for paired messages recorded after cache_mutex is released, means a client that saw latest_revision=R misses the message with since_revision=R. Fix: give every message a fresh revision (keep the event and state when paired) and update the docs. D4 LOW contract: messages sent with ALERT/OK/BUSY/IDLE_PROPERTY (indigo_bus.c:854-857, ~1050 driver call sites) report property 'ALERT' etc.; this is undocumented (mcp.md says null when none) and untested. Map these to null or document them for the Swift server. D5 LOW: the peak-memory claim is wrong for RGB48. indigo_raw_to_jpeg_with_quality allocates 3*w*h*bpp/8 (75 MiB at 2048^2 RGB48). Also the source-size check before indigo_snapshot_blob is TOCTOU (caught only after the copy). Owner decision: AGENT_PLANNER_DISPATCH.TOKEN is a correlation id (planner_exec.c:267,306-307), not a secret, like SCHEDULER_RESULT.TOKEN; masking follows Q1 literally. Otherwise OK: constant-time bearer compare, 401 before body, duplicate header 400, token never published, own device and ' @ ' refusal, rule parsing, masking, compatibility of the five tools, vcxproj libjpeg list identical to platesolver, Makefile/Xcode/PROPERTIES/version. planner.md spot-checked against the source (version, settings, durations, phases). Limits: Linux and Windows not built; JPEG bomb not executed; tests read, not rerun.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ba05fd2916ee586534b34c04a9ac6fe0d00ae254",
+        "tree": "a0bdec5c7016f57c3ad791e63d6df431916338c1",
+        "at": "2026-12-12T20:15:33.330289Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of tree 2d358375 (commits 6ddadaa7e, 4f0d5b372; diff from ba05fd291 read in full). D1 fixed: wall_time() and the per-slice cond deadline (wall_deadline) use gettimeofday(), the realtime clock the default condvar uses; the overall deadline stays monotonic. read_timestamp_is_now (+-5 s) now checks the values, not only the format. D2 fixed: after jpeg_read_header, width*height*components (x sizeof(JCOEF) for multi-scan) is limited to MCP_IMAGE_SOURCE_LIMIT before any decode or pass-through. This bound is conservative for subsampled images; tested with a patched 30000x30000 header. D3 fixed: every message gets a fresh revision greater than its event's. An update is paired only while property->do_update is set, which the bus clears in clear_previous_state() (indigo_bus.c:797) after the paired send_message, so a later standalone message becomes 'message' with the current state. The define/delete sequence limitation is documented. Tests cover both. D4 fixed: IDLE/OK/BUSY/ALERT pseudo-properties are matched by pointer and give property null with their state; documented and tested. D5 fixed: get_image copies local content under blob->mutext in the same critical section as the size check; the snapshot is used only for external URLs and is size-checked afterwards; mcp.md peak-memory figures corrected. No regressions found. Sanitize flake in incomplete_requests_are_admitted_then_drained_on_unload (test_agent_mcp.c:451-489): it runs before every new case in the private HOME; on its path the ticket adds only an access_mutex copy at the end of the headers (no token set) and a cache_mutex broadcast at shutdown, both negligible. Its 0.2 s windows for saturation, withdrawal and shutdown-not-done are timing-sensitive under ASan, so I judge it a pre-existing timing flake, not caused by this ticket; worth a separate note. Coverage limits: no Linux or Windows build. The Windows link of the IDLE/OK/BUSY/ALERT_PROPERTY data pointers from the INDIGO_WINDOWS_DLL agent is unverified; it is the same pattern as mount_simulator and agent_config, unlike the earlier state-table link fix 85313ca07. Tests read, not rerun. AGENT_PLANNER_DISPATCH.TOKEN masking remains an owner decision.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4f0d5b372f29d0c9db5531e97669206752f43724",
+        "tree": "2d35837516f71e3cc107ddc43242f6754f6d4968",
+        "at": "2026-12-12T20:26:40.968979Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Delta 4f0d5b372..029fc8ee4 (tree 21fde819) read in full. masked_item() now also exempts AGENT_PLANNER_DISPATCH.TOKEN, matching the exact property name and the exact item TOKEN, like SCHEDULER_RESULT.TOKEN, per the owner decision. Every other PASSWORD/_PASSWORD/TOKEN/_TOKEN item stays masked, including other items of the same property: the test asserts that OWNER_TOKEN is masked and that no 'secret-' text leaks. mcp.md, planner.md and the README Notes are consistent with the code. The only other changes are the README and TEST_SUMMARY record lines. No other code changed and no regressions. Tests read, not rerun.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "029fc8ee42efff39ed8c5ec0925ed222658c4c68",
+        "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+        "at": "2026-12-12T20:50:01.863900Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "62155619070b9335ba43c8ecca16b9b30c14624e1b695c15c4c0611a0597ec3b",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-12T19:29:32.891840Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-12T19:14:12.452557Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions (2026-12-12): Point 5 (compact discovery) adds no INDIGO properties; it is implemented through MCP tool arguments only: an optional compact argument of list_properties and the new find_properties tool. Point 4 (access control) is configured by new driver-specific X_ properties of the MCP agent device (for example X_MCP_AUTH for the bearer token, X_MCP_ACCESS for read-write/read-only, X_MCP_WRITE_RULES for the write allow/deny list). Writes through MCP to the agent's own device are refused unconditionally, so a model cannot change or disable its own access rules. The bearer token value is never exposed in clear text: it is masked in MCP results, and the design decides whether the property is also write-only on the bus. Add the new properties to indigo_docs/PROPERTIES.md in the same change.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-12T19:29:32.801122Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner answers to design.md open questions (2026-12-12): Q1 mask PASSWORD, *_PASSWORD, TOKEN and *_TOKEN text items, with an exception for SCHEDULER_RESULT.TOKEN (sequence number, not a secret). Q2 agreed: X_MCP_AUTH is WO, its state shows whether authentication is on, the token is persisted in the agent configuration file. Q3 agreed: maximum wait 50 s, default 10 s for wait_property, at most 4 concurrent waits. Q4 FITS/XISF/TIFF are not supported by get_image in this ticket (unsupported_format; manuals point to RAW/CCD_PREVIEW_IMAGE). Q5 no own pixel statistics in get_image. Q6 yes: writes through MCP to proxied remote MCP agents (MCP Agent @ host) are refused as well. Q7 owner accepts the residual risks listed in design section 6.6; documentation states them. Q8 tool contracts go into indigo_docs/mcp/agents/mcp.md, no new embedded manual. Q9 no Codex/Claude Code run; the automated simulator test is enough. Q10 limits agreed: 256 messages, 128 MiB image source, 1 MiB JPEG output, quality 80, max_size 64-2048 default 1024, one conversion at a time.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-12T19:55:09.248358Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner scope addition (2026-12-12): add an MCP manual for the Planner Agent (indigo_drivers/agent_planner) as indigo_docs/mcp/agents/planner.md, written from the agent's source and README like the other agent manuals, embedded in indigo_agent_mcp like the existing manuals (build files: Makefile, vcxproj, Xcode project; the embedded-help test), listed in indigo_docs/mcp/agent-catalog.md and the manual index. This is the one exception to the Q8 answer: the new manual is the planner manual, not a separate contract document.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-12T20:46:32.088286Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions on open points before close (2026-12-12): (1) exempt AGENT_PLANNER_DISPATCH.TOKEN from masking like SCHEDULER_RESULT.TOKEN (a correlation id, not a secret); resolved in this ticket. (2) Linux and Windows builds were not verified; only macOS arm64 ran. The reviewer could not confirm that the Windows agent DLL links with references to IDLE/OK/BUSY/ALERT_PROPERTY (other Windows driver DLLs such as mount_simulator and agent_config use the same references). (3) The existing timing test incomplete_requests_are_admitted_then_drained_on_unload (test_agent_mcp.c, 0.2 s windows) flaked once in a manual ASan run and passed in five later runs; the reviewer judged it unrelated to this ticket; it may need wider windows. (5) indigo_docs/mcp/agents/sequencer.md and scripting.md still describe the embedded Sequencer source, and the Scheduler Agent has no MCP manual; out of scope. (6) External BLOB downloads through indigo_populate_http_blob_item are bounded only after the download, as the design accepted; out of scope. Point (4), documented wait/message/image limitations, was dropped because mcp.md already describes them.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-12T19:26:16.212212Z"
+      }
+    ],
+    "landing": {
+      "commit": "30030596cb0674d9953e134cb2584addbe181757",
+      "tree": "21fde81931e17d808ac61a7bcdfb79afd5754a13",
+      "base": "master",
+      "at": "2026-12-12T20:50:12.222099Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-12-12T19:10:59.507598Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-12T19:14:23.564933Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 5209126.359,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 118,
+    "sha256": "b3099a8b1e9b965acdd739a2a1a0c6523e666d399c4c8753113709463321e466"
+  }
+}
