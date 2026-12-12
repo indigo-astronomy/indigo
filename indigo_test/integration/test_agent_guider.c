@@ -248,14 +248,20 @@ static void record_update_message(indigo_property *property, const char *message
 
 static void record_stream_image(indigo_property *property);
 
+static void record_client_image_size(indigo_property *property);
+
+static void inject_image_during_analysis(indigo_property *property);
+
 static indigo_result updated(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
 	sample_client_image(property);
 	record_stream_image(property);
+	record_client_image_size(property);
 	record_update_message(property, message);
 	return observe(device, property, true);
 }
 
 static indigo_result deleted(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	inject_image_during_analysis(property);
 	pthread_mutex_lock(&cache_mutex);
 	for (int i = 0; i < ARRAY_SIZE(cache); i++) {
 		if (cache[i].property && !strcmp(cache[i].property->device, property->device) && (!*property->name || !strcmp(cache[i].property->name, property->name))) {
@@ -660,6 +666,49 @@ static void record_stream_image(indigo_property *property) {
 	if (stream_requests > 0 && !strcmp(property->device, CAMERA) && !strcmp(property->name, "CCD_IMAGE") && property->state == INDIGO_OK_STATE && property->items[0].blob.value != NULL) {
 		record_event(EVENT_IMAGE, 0);
 	}
+}
+
+// Late CCD_IMAGE case: once armed, the first deletion of AGENT_GUIDER_STARS after a further exposure request is the one find_stars()
+// makes on the agent's worker thread after it took the frame and before it analyses it; the client then publishes, on that thread,
+// a blank CCD_IMAGE of the same size from the camera, as another client's exposure or a late BLOB would deliver it
+static atomic_bool inject_image_armed;
+static atomic_int inject_image_after; // camera_requests when the case armed the injection
+static atomic_int injected_images;
+static atomic_long client_image_size; // size of the camera's last CCD_IMAGE the client got
+
+static void record_client_image_size(indigo_property *property) {
+	if (!strcmp(property->device, CAMERA) && !strcmp(property->name, "CCD_IMAGE") && property->state == INDIGO_OK_STATE && property->items[0].blob.size > sizeof(indigo_raw_header)) {
+		client_image_size = property->items[0].blob.size;
+	}
+}
+
+static void inject_image_during_analysis(indigo_property *property) {
+	if (!inject_image_armed || camera_requests <= inject_image_after || strcmp(property->device, AGENT) || strcmp(property->name, "AGENT_GUIDER_STARS") || !atomic_exchange(&inject_image_armed, false)) {
+		return;
+	}
+	indigo_device *device = camera_device;
+	int bin = CCD_BIN_HORIZONTAL_ITEM->number.value;
+	int width = CCD_FRAME_WIDTH_ITEM->number.value / bin, height = CCD_FRAME_HEIGHT_ITEM->number.value / bin;
+	long size = client_image_size;
+	if (size < (long)(sizeof(indigo_raw_header) + (size_t)width * height * 2)) {
+		fprintf(stderr, "CCD_IMAGE of %ld bytes does not hold a %d x %d MONO16 frame\n", size, width, height);
+		return;
+	}
+	indigo_raw_header *raw = indigo_safe_malloc(size);
+	*raw = (indigo_raw_header){ .signature = INDIGO_RAW_MONO16, .width = width, .height = height };
+	uint16_t *pixels = (uint16_t *)(raw + 1);
+	for (int i = 0; i < width * height; i++) {
+		pixels[i] = 500;
+	}
+	CCD_IMAGE_ITEM->blob.value = raw;
+	CCD_IMAGE_ITEM->blob.size = size;
+	strcpy(CCD_IMAGE_ITEM->blob.format, ".raw");
+	CCD_IMAGE_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, CCD_IMAGE_PROPERTY, NULL);
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(raw);
+	atomic_fetch_add(&injected_images, 1);
 }
 
 static indigo_result camera_spy(indigo_device *device, indigo_client *sender, indigo_property *property) {
@@ -2435,6 +2484,28 @@ static void stars_abort_and_failure(void) {
 	ASSERT_TRUE(wait_state(AGENT, "AGENT_GUIDER_STARS", 0, INDIGO_ALERT_STATE));
 	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.1));
 	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_STARS", "REFRESH", true, INDIGO_OK_STATE));
+}
+
+// A CCD_IMAGE update that arrives while the worker analyses its frame must neither replace nor free that frame: the stars come
+// from the frame the agent captured, and the late frame is not taken for the next capture either
+static void late_image_during_analysis(void) {
+	ASSERT_TRUE(model_camera());
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_STARS", "REFRESH", true, INDIGO_OK_STATE));
+	indigo_property *stars = snapshot(AGENT, "AGENT_GUIDER_STARS");
+	ASSERT_TRUE(stars && stars->count > 1);
+	int count = stars->count;
+	indigo_release_property(stars);
+	inject_image_after = camera_requests;
+	inject_image_armed = true;
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_STARS", "REFRESH", true, INDIGO_OK_STATE));
+	ASSERT_EQ_INT(1, injected_images);
+	stars = snapshot(AGENT, "AGENT_GUIDER_STARS");
+	ASSERT_TRUE(stars && stars->count == count);
+	indigo_release_property(stars);
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_STARS", "REFRESH", true, INDIGO_OK_STATE));
+	stars = snapshot(AGENT, "AGENT_GUIDER_STARS");
+	ASSERT_TRUE(stars && stars->count == count);
+	indigo_release_property(stars);
 }
 
 static void meridian_flip(void) {
@@ -7125,6 +7196,7 @@ static const indigo_test_case tests[] = {
 	{ "calibration ra only", calibration_ra_only },
 	{ "calibration star failure", calibration_star_failure },
 	{ "stars abort and failure", stars_abort_and_failure },
+	{ "stars late image during analysis", late_image_during_analysis },
 	{ "meridian flip", meridian_flip },
 	{ "declination scaling", declination_scaling },
 	{ "pulse thresholds", pulse_thresholds },

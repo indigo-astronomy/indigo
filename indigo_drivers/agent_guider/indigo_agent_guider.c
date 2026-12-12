@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000047
+#define DRIVER_VERSION 0x03000048
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -444,8 +444,10 @@ typedef struct {
 	double guide_cycle_time;                             /* smoothed measured duration of one guiding iteration (s), 0 until the first one completes */
 	double guide_cycle_nominal;                          /* exposure + delay the estimate was seeded against, to detect a settings change */
 	int guide_cycle_rejects;                             /* consecutive samples rejected as one-off stalls */
-	void *last_image;
+	void *last_image;                                    /* frame the worker analyses, only the worker replaces or frees it */
 	long last_image_size;
+	void *received_image;                                /* CCD_IMAGE copied by agent_update_property(), taken by capture_single_frame() */
+	long received_image_size;
 	char last_image_url[INDIGO_VALUE_SIZE];
 	pthread_mutex_t last_image_mutex;
 	int last_width;
@@ -1007,6 +1009,11 @@ static bool capture_single_frame(indigo_device *device) {
 		DEVICE_PRIVATE_DATA->last_image = NULL;
 		DEVICE_PRIVATE_DATA->last_image_size = 0;
 	}
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->last_image_mutex);
+	indigo_safe_free(DEVICE_PRIVATE_DATA->received_image);
+	DEVICE_PRIVATE_DATA->received_image = NULL;
+	DEVICE_PRIVATE_DATA->received_image_size = 0;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->last_image_mutex);
 	for (int exposure_attempt = 0; exposure_attempt < 3; exposure_attempt++) {
 		if (capture_aborted(device)) {
 			return false;
@@ -1041,7 +1048,12 @@ static bool capture_single_frame(indigo_device *device) {
 			indigo_sleep(1);
 			continue;
 		}
+		// the worker takes the received frame over, so a later CCD_IMAGE update cannot replace or free the frame it analyses
 		pthread_mutex_lock(&DEVICE_PRIVATE_DATA->last_image_mutex);
+		DEVICE_PRIVATE_DATA->last_image = DEVICE_PRIVATE_DATA->received_image;
+		DEVICE_PRIVATE_DATA->last_image_size = DEVICE_PRIVATE_DATA->received_image_size;
+		DEVICE_PRIVATE_DATA->received_image = NULL;
+		DEVICE_PRIVATE_DATA->received_image_size = 0;
 		if (DEVICE_PRIVATE_DATA->last_image == NULL) {
 			if (!indigo_download_blob(DEVICE_PRIVATE_DATA->last_image_url, &DEVICE_PRIVATE_DATA->last_image, &DEVICE_PRIVATE_DATA->last_image_size, NULL)) {
 				indigo_send_message(device, ALERT_PROPERTY, "Image download failed");
@@ -6070,6 +6082,8 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->last_image_mutex);
 	indigo_safe_free(DEVICE_PRIVATE_DATA->last_image);
 	DEVICE_PRIVATE_DATA->last_image_size = 0;
+	indigo_safe_free(DEVICE_PRIVATE_DATA->received_image);
+	DEVICE_PRIVATE_DATA->received_image_size = 0;
 	dark_free(&DEVICE_PRIVATE_DATA->dark);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->dark_mutex);
 	indigo_safe_free(DEVICE_PRIVATE_DATA->stream_image);
@@ -6133,16 +6147,16 @@ static indigo_result agent_update_property(indigo_client *client, indigo_device 
 				INDIGO_COPY_VALUE(CLIENT_PRIVATE_DATA->last_image_url, item->blob.url);
 				if (pthread_mutex_trylock(&DEVICE_PRIVATE_DATA->last_image_mutex) == 0) {
 					if (item->blob.value) {
-						CLIENT_PRIVATE_DATA->last_image = indigo_safe_realloc(CLIENT_PRIVATE_DATA->last_image, item->blob.size);
-						memcpy(CLIENT_PRIVATE_DATA->last_image, item->blob.value, item->blob.size);
-						CLIENT_PRIVATE_DATA->last_image_size = item->blob.size;
+						CLIENT_PRIVATE_DATA->received_image = indigo_safe_realloc(CLIENT_PRIVATE_DATA->received_image, item->blob.size);
+						memcpy(CLIENT_PRIVATE_DATA->received_image, item->blob.value, item->blob.size);
+						CLIENT_PRIVATE_DATA->received_image_size = item->blob.size;
 						if (validate_include_region(device, false)) {
 							indigo_update_property(device, AGENT_GUIDER_SELECTION_PROPERTY, NULL);
 						}
-					} else if (CLIENT_PRIVATE_DATA->last_image) {
-						free(CLIENT_PRIVATE_DATA->last_image);
-						CLIENT_PRIVATE_DATA->last_image_size = 0;
-						CLIENT_PRIVATE_DATA->last_image = NULL;
+					} else if (CLIENT_PRIVATE_DATA->received_image) {
+						free(CLIENT_PRIVATE_DATA->received_image);
+						CLIENT_PRIVATE_DATA->received_image_size = 0;
+						CLIENT_PRIVATE_DATA->received_image = NULL;
 					}
 					pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->last_image_mutex);
 				}
