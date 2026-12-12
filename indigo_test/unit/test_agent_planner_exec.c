@@ -392,6 +392,35 @@ static void dispatch_and_outcomes(void) {
 	planner_task_free(task);
 }
 
+// 9.6: the time a running record is paused is left out of its elapsed time and its run length, also a pause still in
+// progress at the end; a new run starts without paused time.
+static void paused_time_is_left_out_of_the_run_length(void) {
+	time_t t0 = at(T0);
+	planner_task *task = parse("// @name Paused\n// @executions 2\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	planner_task_add_execution(task, PLANNER_PLANNED);
+	planner_task_add_execution(task, PLANNER_PLANNED);
+	planner_exec_run(task, 0, t0);
+	planner_execution *execution = task->execution;
+	planner_exec_pause(task, 0, true, t0 + 10);
+	ASSERT_EQ_INT(10, (int)planner_exec_elapsed(execution, t0 + 25));
+	// A repeated pause or resume changes nothing.
+	planner_exec_pause(task, 0, true, t0 + 20);
+	planner_exec_pause(task, 0, false, t0 + 40);
+	planner_exec_pause(task, 0, false, t0 + 50);
+	ASSERT_EQ_INT(30, (int)planner_exec_elapsed(execution, t0 + 60));
+	ASSERT_EQ_INT(PLANNER_OUTCOME_SUCCEEDED, planner_exec_outcome(task, 0, true, "", PLANNER_CAUSE_NONE, false, NULL, t0 + 100));
+	ASSERT_NEAR(70, execution->ran, 1e-9);
+	ASSERT_NEAR(70, planner_task_duration(task, NULL), 1e-9);
+	// The second run ends while it is paused.
+	planner_exec_run(task, 1, t0 + 200);
+	ASSERT_TRUE(task->execution[1].paused == 0 && task->execution[1].pause_start == 0);
+	planner_exec_pause(task, 1, true, t0 + 250);
+	ASSERT_EQ_INT(PLANNER_OUTCOME_SUCCEEDED, planner_exec_outcome(task, 1, true, "", PLANNER_CAUSE_NONE, false, NULL, t0 + 280));
+	ASSERT_NEAR(50, task->execution[1].ran, 1e-9);
+	planner_task_free(task);
+}
+
 static void missed_windows_and_refused_dispatches(void) {
 	time_t t0 = at(T0);
 	planner_task *task = parse("// @name Missed\n// @duration 10\n" BODY);
@@ -909,6 +938,7 @@ int main(void) {
 		{ "estimate_slow_step_durations", estimate_slow_step_durations },
 		{ "estimate_without_slow_counts_uses_the_operation_overhead", estimate_without_slow_counts_uses_the_operation_overhead },
 		{ "dispatch_and_outcomes", dispatch_and_outcomes },
+		{ "paused_time_is_left_out_of_the_run_length", paused_time_is_left_out_of_the_run_length },
 		{ "missed_windows_and_refused_dispatches", missed_windows_and_refused_dispatches },
 		{ "earliest_record_and_automatic_stop", earliest_record_and_automatic_stop },
 		{ "dispatch_check_uses_fresh_constraints", dispatch_check_uses_fresh_constraints },

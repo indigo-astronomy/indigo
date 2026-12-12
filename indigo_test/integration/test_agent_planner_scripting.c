@@ -72,6 +72,7 @@
 #define IMAGER				"Imager Agent"
 #define TASKS					AGENT_PLANNER_TASKS_PROPERTY_NAME
 #define STATUS				AGENT_PLANNER_STATUS_PROPERTY_NAME
+#define PROGRESS			AGENT_PLANNER_TASK_PROGRESS_PROPERTY_NAME
 #define ADD						AGENT_PLANNER_ADD_TASK_PROPERTY_NAME
 #define START					AGENT_START_PROCESS_PROPERTY_NAME
 #define ABORT					AGENT_ABORT_PROCESS_PROPERTY_NAME
@@ -749,6 +750,8 @@ static int fake_mode_count = 0, fake_mode_next = 0;
 static int fake_aborts = 0;
 static int fake_estimates_ignored = 0;		// estimates the stand-in leaves without an answer
 static int fake_estimates = 0;						// estimates it received
+static char fake_waits[16] = "2";						// the waits, in seconds, of every estimate it answers
+static fake_mode fake_flush_mode = FAKE_START;	// how fake_flush() answers a held dispatch: FAKE_START or FAKE_ANOTHER
 static indigo_device *fake_device = NULL;
 // A remote Scripting Agent behind a slow link: the requests it receives are held and processed later in the order they
 // were sent, so the planner sees neither the answer nor the BUSY of a start before its own next requests are on the way.
@@ -814,7 +817,7 @@ static void fake_set_state(indigo_property_state state, const char *message) {
 }
 
 static void fake_answer(const char *token, const char *kind, const char *result, bool estimate) {
-	const char *values[] = { AGENT, token, kind, result, "", estimate ? "0" : "", estimate ? "0" : "", estimate ? "0" : "", estimate ? "2" : "", estimate ? "false" : "", estimate ? "true" : "" };
+	const char *values[] = { AGENT, token, kind, result, "", estimate ? "0" : "", estimate ? "0" : "", estimate ? "0" : "", estimate ? fake_waits : "", estimate ? "false" : "", estimate ? "true" : "" };
 	for (int i = 0; i < 11; i++) {
 		indigo_set_text_item_value(fake_dispatch->items + i, values[i]);
 	}
@@ -886,7 +889,7 @@ static void fake_run_script(const char *script, bool flushing) {
 			fake_answer(token, "estimate", "", true);
 		}
 	} else if (*token) {
-		fake_mode mode = flushing ? FAKE_START : fake_mode_next < fake_mode_count ? fake_modes[fake_mode_next++] : FAKE_START;
+		fake_mode mode = flushing ? fake_flush_mode : fake_mode_next < fake_mode_count ? fake_modes[fake_mode_next++] : FAKE_START;
 		switch (mode) {
 			case FAKE_START:
 				fake_set_state(INDIGO_BUSY_STATE, "");
@@ -1181,6 +1184,8 @@ static bool start_agents(scripting_kind scripting, bool stand_ins) {
 	}
 	fake_held_count = fake_releases_while_busy = 0;
 	fake_holding = fake_hold_prepare = false;
+	fake_flush_mode = FAKE_START;
+	snprintf(fake_waits, sizeof(fake_waits), "%s", "2");
 	REQUIRE(indigo_start() == INDIGO_OK);
 	REQUIRE(indigo_attach_client(&test_client) == INDIGO_OK);
 	REQUIRE(indigo_agent_mount(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
@@ -1584,8 +1589,9 @@ static void user_abort_and_the_stopping_procedure(void) {
 }
 
 // The start is not confirmed when the ABORT arrives: the dispatch is on its way, its answer and the BUSY of its sequence
-// have not reached the planner. The Scripting Agent processes the dispatch, the ABORT and the release in this order, so
-// the late sequence is aborted before the ownership is released; the record keeps the ABORT failure and the next
+// have not reached the planner. The wrapper may refuse the run because a sequence of another client runs, so the abort
+// waits for the answer: before it nothing is recorded and nothing is sent. The answer confirms the start, so the late
+// sequence is aborted then, before the ownership is released; the record keeps the ABORT failure and the next
 // EXECUTE_PLAN dispatches it again. A STOP in the same situation lets the late run finish.
 static void abort_and_stop_while_the_dispatch_is_unanswered(void) {
 	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
@@ -1603,25 +1609,27 @@ static void abort_and_stop_while_the_dispatch_is_unanswered(void) {
 	ASSERT_TRUE(wait_held(1, 5));
 	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STARTING", 5));
 	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	// Before the answer the record still runs, and only the dispatch is held: no abort, no release.
+	indigo_usleep(500000);
+	record_line record;
+	ASSERT_TRUE(record_of("Late", 0, &record));
+	ASSERT_STREQ("RUNNING", record.state);
+	ASSERT_EQ_INT(1, fake_held_requests());
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, ABORT));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, START));
+	fake_flush();
+	// The answer confirms the start: the late sequence is aborted, then the ownership is released.
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(10));
 	char message[INDIGO_VALUE_SIZE];
 	start_message(message, sizeof(message));
 	ASSERT_STREQ("Plan execution aborted", message);
-	record_line record;
 	ASSERT_TRUE(record_of("Late", 0, &record));
 	ASSERT_STREQ("FAILED", record.state);
 	ASSERT_STREQ("retry pending: aborted by user", record.description);
-	// The dispatch, the abort of its sequence and the release are held, in this order.
-	ASSERT_TRUE(wait_held(3, 5));
-	ASSERT_EQ_INT(3, fake_held_requests());
-	ASSERT_TRUE(fake_held[1].abort);
-	ASSERT_TRUE(fake_held[2].script != NULL && strstr(fake_held[2].script, "indigo_sequencer_release(") != NULL);
-	fake_flush();
-	// The late sequence started and was aborted before the release; the late answer and states change nothing.
 	ASSERT_EQ_INT(aborts + 1, fake_aborts);
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, fake_state->state);
-	ASSERT_EQ_INT(0, fake_releases_while_busy);
 	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
+	ASSERT_EQ_INT(0, fake_releases_while_busy);
 	indigo_usleep(500000);
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, property_state(AGENT, START));
 	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "IDLE"));
@@ -1647,6 +1655,84 @@ static void abort_and_stop_while_the_dispatch_is_unanswered(void) {
 	ASSERT_TRUE(task_contains("Late", " SUCCEEDED "));
 	ASSERT_EQ_INT(aborts + 1, fake_aborts);
 	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
+	stop_agents();
+}
+
+// ABORT while the dispatch is unanswered and the wrapper refuses the run, because a sequence of another client started
+// between the check and the dispatch: the run never ran, so the record returns to UNPLANNED as after any refused dispatch,
+// without the ABORT failure and without a retry used, and the sequence of the other client is not aborted. Without any
+// answer the abort waits for START_TIMEOUT, then the record fails as an unconfirmed start and the late sequence is aborted.
+static void abort_while_the_dispatch_is_refused_aborts_nothing(void) {
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	char text[512];
+	snprintf(text, sizeof(text), "// @name Refused\n// @twilight none\n// @retry 1\n\n" WAIT_BODY, 2);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task(text));
+	ASSERT_TRUE(estimated("Refused", "00:00:02"));
+	fake_modes[0] = FAKE_HELD;
+	fake_mode_count = 1;
+	fake_mode_next = 0;
+	int aborts = fake_aborts;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Refused", " RUNNING ", 10));
+	ASSERT_TRUE(wait_held(1, 5));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STARTING", 5));
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	indigo_usleep(500000);
+	record_line record;
+	ASSERT_TRUE(record_of("Refused", 0, &record));
+	ASSERT_STREQ("RUNNING", record.state);
+	ASSERT_EQ_INT(1, fake_held_requests());
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, ABORT));
+	// The held dispatch finds the sequence of another client running and is refused.
+	fake_flush_mode = FAKE_ANOTHER;
+	fake_flush();
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(10));
+	char message[INDIGO_VALUE_SIZE];
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("Plan execution aborted", message);
+	ASSERT_TRUE(record_of("Refused", 0, &record));
+	ASSERT_STREQ("UNPLANNED", record.state);
+	ASSERT_STREQ("dispatch refused: " PLANNER_RESULT_ANOTHER_SEQUENCE " (1 return)", record.description);
+	ASSERT_FALSE(task_contains("Refused", " FAILED ") || task_contains("Refused", "aborted by user"));
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
+	indigo_usleep(500000);
+	ASSERT_EQ_INT(aborts, fake_aborts);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, fake_state->state);
+	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "IDLE"));
+	// The other sequence ends; the same record runs at the next EXECUTE_PLAN, no retry was used.
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Refused", " RUNNING ", 10));
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	record_line again;
+	ASSERT_TRUE(record_of("Refused", 0, &again));
+	ASSERT_STREQ(record.uuid, again.uuid);
+	ASSERT_STREQ("SUCCEEDED", again.state);
+	ASSERT_EQ_INT(1, count_lines("Refused", "// @execution "));
+	ASSERT_EQ_INT(aborts, fake_aborts);
+	// No answer at all: the abort waits for START_TIMEOUT, then the late start is aborted and fails unconfirmed.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Silent", 2));
+	ASSERT_TRUE(estimated("Silent", "00:00:02"));
+	fake_modes[0] = FAKE_SILENT;
+	fake_mode_count = 1;
+	fake_mode_next = 0;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Silent", " RUNNING ", 10));
+	double started = indigo_monotonic_time();
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	indigo_usleep(500000);
+	ASSERT_TRUE(task_contains("Silent", " RUNNING "));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, ABORT));
+	ASSERT_EQ_INT(aborts, fake_aborts);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(15));
+	ASSERT_TRUE(indigo_monotonic_time() - started >= 3.5);
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("Plan execution aborted", message);
+	ASSERT_TRUE(record_of("Silent", 0, &record));
+	ASSERT_STREQ("FAILED", record.state);
+	ASSERT_STREQ("final: Sequence start not confirmed", record.description);
+	ASSERT_EQ_INT(aborts + 1, fake_aborts);
 	stop_agents();
 }
 
@@ -1802,6 +1888,132 @@ static void pause_holds_dispatch_and_pauses_the_sequence(void) {
 	ASSERT_EQ_INT(1, count_lines("Paused", "// @execution "));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, property_state(AGENT, PAUSE));
 	ASSERT_FALSE(switch_value(AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME));
+	stop_agents();
+}
+
+// The effective duration of a task in seconds and its source, from its @effective_duration line.
+static bool effective_duration(const char *name, int *seconds, char *source) {
+	char *text = task_named(name, NULL);
+	const char *line = text != NULL ? strstr(text, "// @effective_duration ") : NULL;
+	int h = 0, m = 0, s = 0;
+	bool found = line != NULL && sscanf(line, "// @effective_duration %d:%d:%d %31s", &h, &m, &s, source) == 4;
+	free(text);
+	*seconds = h * 3600 + m * 60 + s;
+	return found;
+}
+
+// 9.6: the time a running record was paused is left out of its run length, which later planning uses as the measured
+// duration of the task.
+static void pause_is_left_out_of_the_measured_duration(void) {
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Paused run", 2));
+	ASSERT_TRUE(estimated("Paused run", "00:00:02"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Paused run", " RUNNING ", 10));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+	indigo_usleep(1000000);
+	double paused = indigo_monotonic_time();
+	indigo_change_switch_property_1(&test_client, AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "PAUSED", 5));
+	indigo_usleep(5000000);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, false));
+	paused = indigo_monotonic_time() - paused;
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+	indigo_usleep(1000000);
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	record_line record;
+	ASSERT_TRUE(record_of("Paused run", 0, &record));
+	ASSERT_STREQ("SUCCEEDED", record.state);
+	time_t start, end;
+	ASSERT_TRUE(planner_parse_timestamp(record.start, &start) && planner_parse_timestamp(record.end, &end));
+	int measured;
+	char source[32];
+	ASSERT_TRUE(effective_duration("Paused run", &measured, source));
+	ASSERT_STREQ("measured", source);
+	printf("run of %ld s, paused %.1f s, measured %d s\n", (long)(end - start), paused, measured);
+	// Whole seconds at the start, the end and both ends of the pause.
+	ASSERT_TRUE(measured >= 1);
+	ASSERT_TRUE(measured <= (double)(end - start) - paused + 2);
+	stop_agents();
+}
+
+static double progress_value(void) {
+	indigo_property *property = snapshot(AGENT, PROGRESS);
+	indigo_item *item = find_item(property, AGENT_PLANNER_TASK_PROGRESS_PROGRESS_ITEM_NAME);
+	double value = item != NULL ? item->number.value : -1;
+	indigo_release_property(property);
+	return value;
+}
+
+static bool wait_progress(double at_least, double seconds) {
+	for (double waited = 0; waited < seconds; waited += STEP / 1e6) {
+		if (progress_value() >= at_least) {
+			return true;
+		}
+		indigo_usleep(STEP);
+	}
+	fprintf(stderr, "PROGRESS is %g, expected at least %g\n", progress_value(), at_least);
+	return false;
+}
+
+// 6.1: AGENT_PLANNER_TASK_PROGRESS is Ok with 0 without a running record; while a record runs it is Busy with the whole
+// percent of the duration the record was dispatched with, which stays, and is not published, while the record is
+// paused, reaches at most 99 when the run takes longer than expected, and is Ok with 0 again after the end.
+static void task_progress_follows_the_running_record(void) {
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	indigo_property *property = snapshot(AGENT, PROGRESS);
+	ASSERT_TRUE(property != NULL);
+	ASSERT_TRUE(property->type == INDIGO_NUMBER_VECTOR && property->perm == INDIGO_RO_PERM && property->count == 1);
+	ASSERT_STREQ(AGENT_PLANNER_TASK_PROGRESS_PROGRESS_ITEM_NAME, property->items[0].name);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, property->state);
+	ASSERT_TRUE(property->items[0].number.value == 0);
+	indigo_release_property(property);
+	// The stand-in estimates 20 s: 5 % per second.
+	snprintf(fake_waits, sizeof(fake_waits), "%s", "20");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Progress", 20));
+	ASSERT_TRUE(estimated("Progress", "00:00:20"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Progress", " RUNNING ", 10));
+	ASSERT_TRUE(wait_state(AGENT, PROGRESS, INDIGO_BUSY_STATE, 5));
+	ASSERT_TRUE(wait_progress(10, 5));
+	ASSERT_TRUE(progress_value() <= 30);
+	// Paused: still Busy, the percent stays and nothing is published.
+	indigo_change_switch_property_1(&test_client, AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "PAUSED", 5));
+	indigo_usleep(300000);
+	double frozen = progress_value();
+	unsigned paused_revision = revision(AGENT, PROGRESS);
+	indigo_usleep(3000000);
+	ASSERT_EQ_INT(paused_revision, revision(AGENT, PROGRESS));
+	ASSERT_TRUE(progress_value() == frozen);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, PROGRESS));
+	// Resumed: the percent goes on from where it stopped, the pause of more than 3 s (over 15 %) is left out.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, false));
+	indigo_usleep(300000);
+	ASSERT_TRUE(progress_value() <= frozen + 10);
+	ASSERT_TRUE(wait_progress(frozen + 5, 5));
+	// The end: Ok with 0.
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	ASSERT_TRUE(wait_state(AGENT, PROGRESS, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(progress_value() == 0);
+	// A run longer than its expected 2 s stays at 99 until it ends.
+	snprintf(fake_waits, sizeof(fake_waits), "%s", "2");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Overrun", 2));
+	ASSERT_TRUE(estimated("Overrun", "00:00:02"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Overrun", " RUNNING ", 10));
+	ASSERT_TRUE(wait_progress(99, 5));
+	unsigned capped_revision = revision(AGENT, PROGRESS);
+	indigo_usleep(1500000);
+	ASSERT_TRUE(progress_value() == 99);
+	ASSERT_EQ_INT(capped_revision, revision(AGENT, PROGRESS));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, PROGRESS));
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	ASSERT_TRUE(wait_state(AGENT, PROGRESS, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(progress_value() == 0);
 	stop_agents();
 }
 
@@ -2525,9 +2737,12 @@ int main(void) {
 		{ "outcomes_of_a_stand_in_scripting_agent", outcomes_of_a_stand_in_scripting_agent },
 		{ "user_abort_and_the_stopping_procedure", user_abort_and_the_stopping_procedure },
 		{ "abort_and_stop_while_the_dispatch_is_unanswered", abort_and_stop_while_the_dispatch_is_unanswered },
+		{ "abort_while_the_dispatch_is_refused_aborts_nothing", abort_while_the_dispatch_is_refused_aborts_nothing },
 		{ "abort_and_stop_while_the_prepare_is_unanswered", abort_and_stop_while_the_prepare_is_unanswered },
 		{ "stop_and_abort_items", stop_and_abort_items },
 		{ "pause_holds_dispatch_and_pauses_the_sequence", pause_holds_dispatch_and_pauses_the_sequence },
+		{ "pause_is_left_out_of_the_measured_duration", pause_is_left_out_of_the_measured_duration },
+		{ "task_progress_follows_the_running_record", task_progress_follows_the_running_record },
 		{ "missed_window_keeps_the_uuid", missed_window_keeps_the_uuid },
 		{ "slip_and_run_length_change_the_plan", slip_and_run_length_change_the_plan },
 		{ "multi_night_continuation_and_automatic_stop", multi_night_continuation_and_automatic_stop },

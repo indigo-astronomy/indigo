@@ -467,6 +467,26 @@ void planner_exec_run(planner_task *task, int index, time_t now) {
 	execution->latest = 0;
 	execution->body = task->body_hash;
 	execution->description[0] = 0;
+	execution->pause_start = execution->paused = 0;
+}
+
+// 9.6: a pause of a RUNNING record starts or ends; the time it was paused is left out of its run length and of
+// AGENT_PLANNER_TASK_PROGRESS.
+void planner_exec_pause(planner_task *task, int index, bool paused, time_t now) {
+	planner_execution *execution = task->execution + index;
+	if (paused && execution->pause_start == 0) {
+		execution->pause_start = now;
+	} else if (!paused && execution->pause_start != 0) {
+		execution->paused += now > execution->pause_start ? now - execution->pause_start : 0;
+		execution->pause_start = 0;
+	}
+}
+
+// The seconds a RUNNING record has run since its start, without the time it was paused, also a pause still in progress.
+time_t planner_exec_elapsed(const planner_execution *execution, time_t now) {
+	time_t paused = execution->paused + (execution->pause_start != 0 && now > execution->pause_start ? now - execution->pause_start : 0);
+	time_t elapsed = now - execution->start - paused;
+	return elapsed > 0 ? elapsed : 0;
 }
 
 static void hook_end(planner_task *task, int index, planner_execution_state state, const char *reason, time_t now);
@@ -521,7 +541,8 @@ static void hook_end(planner_task *task, int index, planner_execution_state stat
 	} else {
 		execution->timestamp = execution->end = now;
 		if (state == PLANNER_SUCCEEDED) {
-			execution->ran = now > execution->start ? (double)(now - execution->start) : 1;
+			time_t elapsed = planner_exec_elapsed(execution, now);
+			execution->ran = elapsed > 0 ? (double)elapsed : 1;
 		}
 	}
 	planner_copy_text(execution->description, text);
@@ -552,8 +573,9 @@ planner_outcome planner_exec_outcome(planner_task *task, int index, bool ok, con
 		}
 		execution->state = PLANNER_SUCCEEDED;
 		execution->disposition = PLANNER_NONE;
+		time_t elapsed = planner_exec_elapsed(execution, now);
 		execution->timestamp = execution->end = now;
-		execution->ran = now > execution->start ? (double)(now - execution->start) : 1;
+		execution->ran = elapsed > 0 ? (double)elapsed : 1;
 		execution->latest = 0;
 		execution->flip = false;
 		execution->description[0] = 0;

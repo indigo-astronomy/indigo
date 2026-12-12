@@ -29,4 +29,4 @@ indigo_server indigo_agent_scripting indigo_agent_mount indigo_agent_imager indi
 
 ## Testing
 
-- 2026-11-29 13:12 3.0.0.7 mac arm64 simulator 69/69 OK
+- 2026-12-11 23:19 3.0.0.19 mac arm64 simulator 113/113 OK

@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000012
+#define DRIVER_VERSION 0x03000013
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -71,6 +71,9 @@
 #define AGENT_PLANNER_TASKS_PROPERTY					(DEVICE_PRIVATE_DATA->tasks_property)
 
 #define AGENT_PLANNER_STATUS_PROPERTY					(DEVICE_PRIVATE_DATA->status_property)
+
+#define AGENT_PLANNER_TASK_PROGRESS_PROPERTY	(DEVICE_PRIVATE_DATA->task_progress_property)
+#define AGENT_PLANNER_TASK_PROGRESS_ITEM			(AGENT_PLANNER_TASK_PROGRESS_PROPERTY->items + 0)
 
 #define AGENT_PLANNER_SETTINGS_PROPERTY				(DEVICE_PRIVATE_DATA->settings_property)
 #define AGENT_PLANNER_MIN_ALTITUDE_ITEM				(AGENT_PLANNER_SETTINGS_PROPERTY->items + 0)
@@ -186,6 +189,7 @@ typedef struct {
 	indigo_property *add_task_property;
 	indigo_property *tasks_property;
 	indigo_property *status_property;
+	indigo_property *task_progress_property;
 	indigo_property *settings_property;
 	indigo_property *operation_durations_property;
 	planner_store store;
@@ -295,7 +299,7 @@ typedef struct {
 	double flip_offset;								// its OFFSET, hours
 	// Locking rule. The device queue is the only writer of the queue-owned properties (AGENT_START_PROCESS,
 	// AGENT_PAUSE_PROCESS, AGENT_ABORT_PROCESS, AGENT_PLANNER_ADD_TASK, AGENT_PLANNER_TASKS, AGENT_PLANNER_STATUS,
-	// AGENT_PROCESS_FEATURES, AGENT_PLANNER_SETTINGS) and of the AGENT_PLANNER_TASKS pointer; the bus thread reads them when it enumerates and
+	// AGENT_PLANNER_TASK_PROGRESS, AGENT_PROCESS_FEATURES, AGENT_PLANNER_SETTINGS) and of the AGENT_PLANNER_TASKS pointer; the bus thread reads them when it enumerates and
 	// matches change requests. This lock guards those reads against the queue's writes, and abort_generation, which the
 	// bus thread raises for every ABORT request and a planning run reads between its steps:
 	// - the queue holds it only while it changes or replaces property memory or reads abort_generation, and never calls
@@ -619,12 +623,52 @@ static void compute_status(indigo_device *device) {
 	set_status(device, STATUS_LAST_UNSAFE, DEVICE_PRIVATE_DATA->last_unsafe_published ? value : "");
 }
 
+static void progress_tick(indigo_device *device);
+
+// 6.1: AGENT_PLANNER_TASK_PROGRESS is Busy while a record of the planner runs, also while it is paused, with
+// min(99, 100 × elapsed / expected) in whole percent, where elapsed leaves out the time it was paused
+// (planner_exec_elapsed()) and expected is the duration it was dispatched with; otherwise Ok with 0. It is published
+// only when the percent or the state changes. While the record runs unpaused, progress_tick() comes back when the next
+// whole percent is reached.
+static void update_progress(indigo_device *device) {
+	indigo_cancel_pending_handler(device, progress_tick);
+	const char *uuid = *DEVICE_PRIVATE_DATA->record ? DEVICE_PRIVATE_DATA->record : DEVICE_PRIVATE_DATA->orphan;
+	planner_task *task = NULL;
+	int index = *uuid ? planner_exec_find(&DEVICE_PRIVATE_DATA->store, uuid, &task) : -1;
+	indigo_property_state state = INDIGO_OK_STATE;
+	double progress = 0;
+	if (index >= 0 && task->execution[index].state == PLANNER_RUNNING) {
+		planner_execution *execution = task->execution + index;
+		double expected = execution->end > execution->start ? (double)(execution->end - execution->start) : planner_task_duration(task, NULL);
+		double elapsed = (double)planner_exec_elapsed(execution, planner_time());
+		state = INDIGO_BUSY_STATE;
+		progress = fmin(99, floor(100 * elapsed / expected));
+		if (execution->pause_start == 0 && progress < 99) {
+			queue_handler(device, INDIGO_TASK_PRIORITY_TIME, fmax(1, ceil((progress + 1) * expected / 100) - elapsed), progress_tick);
+		}
+	}
+	if (AGENT_PLANNER_TASK_PROGRESS_PROPERTY->state == state && AGENT_PLANNER_TASK_PROGRESS_ITEM->number.value == progress) {
+		return;
+	}
+	PROPERTY_LOCK;
+	AGENT_PLANNER_TASK_PROGRESS_PROPERTY->state = state;
+	AGENT_PLANNER_TASK_PROGRESS_ITEM->number.value = progress;
+	PROPERTY_UNLOCK;
+	indigo_update_property(device, AGENT_PLANNER_TASK_PROGRESS_PROPERTY, NULL);
+}
+
+static void progress_tick(indigo_device *device) {
+	update_progress(device);
+}
+
+// The status, then the progress of the running record, which changes with the same events.
 static void publish_status(indigo_device *device) {
 	PROPERTY_LOCK;
 	compute_status(device);
 	AGENT_PLANNER_STATUS_PROPERTY->state = INDIGO_OK_STATE;
 	PROPERTY_UNLOCK;
 	indigo_update_property(device, AGENT_PLANNER_STATUS_PROPERTY, NULL);
+	update_progress(device);
 }
 
 // Additions and changes publish the tasks first, removals the status first, so the status never names a record
@@ -1889,7 +1933,8 @@ static const char *running_phase(indigo_device *device) {
 }
 
 // 7.6: PAUSE_WAIT is forwarded to the running sequence, and its record says so; a hook record keeps its triggers (9.1).
-// Nothing is forwarded to a hook that pause_exempt() exempts.
+// The time the record is paused is left out of its run length and its progress (planner_exec_pause()). Nothing is
+// forwarded to a hook that pause_exempt() exempts, and its time counts.
 static void forward_pause(indigo_device *device, bool paused) {
 	if (pause_exempt(device)) {
 		return;
@@ -1897,6 +1942,7 @@ static void forward_pause(indigo_device *device, bool paused) {
 	planner_task *task;
 	int index = planner_exec_find(&DEVICE_PRIVATE_DATA->store, DEVICE_PRIVATE_DATA->record, &task);
 	if (index >= 0 && task->execution[index].state == PLANNER_RUNNING) {
+		planner_exec_pause(task, index, paused, planner_time());
 		if (task->kind == PLANNER_HOOK) {
 			char text[INDIGO_VALUE_SIZE + 16];
 			planner_trigger_text(DEVICE_PRIVATE_DATA->hook_triggers, text, INDIGO_VALUE_SIZE);
@@ -1986,7 +2032,7 @@ static void finish_stop(indigo_device *device) {
 	finish_execute(device, state, message);
 }
 
-// After the outcome of an execution or a hook: an ownership loss ends the process, so does a STOP (also for an adopted
+// After the outcome of an execution or a hook: an ownership loss ends the process, so do an ABORT and a STOP (also for an adopted
 // orphan, whose start has not happened yet), an adopted orphan continues the start, otherwise the next decision follows
 // at once. An adopted SHUTDOWN hook that failed with a stopping failure ends the process ALERT at once; the failure of
 // any other adopted hook is kept for execute_started(), which runs SHUTDOWN and ends with it (9.2).
@@ -1999,6 +2045,9 @@ static void after_execution(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->hook_triggers = 0;
 	if (DEVICE_PRIVATE_DATA->ownership_lost) {
 		finish_execute(device, INDIGO_ALERT_STATE, "Sequencer ownership lost");
+	} else if (DEVICE_PRIVATE_DATA->aborting) {
+		// An ABORT that waited for the answer of a dispatch that started no sequence (execute_abort()).
+		finish_execute(device, INDIGO_ALERT_STATE, "Plan execution aborted");
 	} else if (DEVICE_PRIVATE_DATA->stop_requested) {
 		finish_stop(device);
 	} else if (DEVICE_PRIVATE_DATA->adopt_start && DEVICE_PRIVATE_DATA->occurrence_failed && (triggers & PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN))) {
@@ -2283,6 +2332,7 @@ static planner_safety safety_now(indigo_device *device) {
 
 static void dispatch(indigo_device *device, planner_task *task, int index, time_t now);
 static void running_checks(indigo_device *device);
+static void abort_running(indigo_device *device);
 
 // 10: the unsafe hold starts at once. It cancels the pending occurrences that UNSAFE cancels and an occurrence in progress
 // that it does not spare, queues UNSAFE once per hold (not for a postponed start, 7.1 step 8), stops a running execution
@@ -2453,6 +2503,11 @@ static void dispatch_answer(indigo_device *device, const planner_dispatch *dispa
 	if (*dispatch->warning) {
 		indigo_send_message(device, NULL, "Task %s: %s", task->uuid, dispatch->warning);
 	}
+	if (DEVICE_PRIVATE_DATA->aborting) {
+		// The ABORT waited for this answer (execute_abort()): the run started and is aborted now.
+		abort_running(device);
+		return;
+	}
 	DEVICE_PRIVATE_DATA->exec = EXEC_RUNNING;
 	if (DEVICE_PRIVATE_DATA->paused) {
 		forward_pause(device, true);
@@ -2554,7 +2609,8 @@ static void start_timed_out(indigo_device *device) {
 		record_changed(device);
 	}
 	DEVICE_PRIVATE_DATA->cause = PLANNER_CAUSE_NONE;
-	stop_sequence(device, "Sequence start not confirmed");
+	// An ABORT that waited for the answer ends with its own message once the late start is stopped (execute_abort()).
+	stop_sequence(device, DEVICE_PRIVATE_DATA->aborting ? "Plan execution aborted" : "Sequence start not confirmed");
 }
 
 // 7.5: the record returns to UNPLANNED with the same UUID and the plan becomes dirty.
@@ -3536,24 +3592,11 @@ static void start_handler(indigo_device *device, planner_request *request) {
 	reschedule_finalizer(device);
 }
 
-// 7.7: ABORT of EXECUTE_PLAN. A running execution fails with retry pending at once and the stopping procedure runs;
-// between executions nothing fails and the process ends at once. A second ABORT changes nothing.
-static void execute_abort(indigo_device *device) {
-	if (DEVICE_PRIVATE_DATA->aborting) {
-		publish_abort_state(device, INDIGO_BUSY_STATE, true, false, "The abort is already in progress");
-		return;
-	}
-	DEVICE_PRIVATE_DATA->aborting = true;
-	DEVICE_PRIVATE_DATA->stop_requested = false;
+// 7.7: the ABORT of a running record: it fails with retry pending at once and the stopping procedure runs.
+static void abort_running(indigo_device *device) {
 	int index;
 	planner_task *task = current_task(device, &index);
 	exec_state exec = DEVICE_PRIVATE_DATA->exec;
-	if (exec != EXEC_STARTING && exec != EXEC_RUNNING && exec != EXEC_STOPPING) {
-		publish_abort_state(device, INDIGO_BUSY_STATE, true, false, NULL);
-		finish_execute(device, INDIGO_ALERT_STATE, "Plan execution aborted");
-		return;
-	}
-	publish_abort_state(device, INDIGO_BUSY_STATE, true, false, NULL);
 	if (task != NULL && task->execution[index].state == PLANNER_RUNNING) {
 		planner_task_abort_by_user(task, index, planner_time());
 		DEVICE_PRIVATE_DATA->plan_dirty = true;
@@ -3569,11 +3612,35 @@ static void execute_abort(indigo_device *device) {
 	}
 }
 
+// 7.7: ABORT of EXECUTE_PLAN. A running execution is aborted (abort_running()); between executions nothing fails and the
+// process ends at once. While a dispatch is unanswered the wrapper may still refuse the run because a sequence of another
+// client runs, which the abort must not hit, and the run of a refused start never ran: the abort waits for the answer.
+// A refused start records nothing but its return to UNPLANNED and ends the process (after_execution()), a confirmed one
+// is aborted as a running record (dispatch_answer()), and without an answer the late start is stopped at START_TIMEOUT
+// (start_timed_out()). A second ABORT changes nothing.
+static void execute_abort(indigo_device *device) {
+	if (DEVICE_PRIVATE_DATA->aborting) {
+		publish_abort_state(device, INDIGO_BUSY_STATE, true, false, "The abort is already in progress");
+		return;
+	}
+	DEVICE_PRIVATE_DATA->aborting = true;
+	DEVICE_PRIVATE_DATA->stop_requested = false;
+	exec_state exec = DEVICE_PRIVATE_DATA->exec;
+	publish_abort_state(device, INDIGO_BUSY_STATE, true, false, NULL);
+	if (exec != EXEC_STARTING && exec != EXEC_RUNNING && exec != EXEC_STOPPING) {
+		finish_execute(device, INDIGO_ALERT_STATE, "Plan execution aborted");
+	} else if (exec != EXEC_STARTING) {
+		abort_running(device);
+	}
+}
+
 // 7.7 as changed by the owner decision of 2026-11-29: STOP of EXECUTE_PLAN. The record that runs (an execution, an urgent
 // execution or a hook, also a SHUTDOWN hook of the automatic stop) finishes and is recorded, then the process ends without
-// any hook (finish_stop()); with nothing running (waiting, standby, unsafe hold, a postponed or unconfirmed start, paused)
-// it ends at once. A record held by a forwarded pause stays paused until the pause is released or ABORT escalates the
-// STOP. STOP during an ABORT and a second STOP change nothing.
+// any hook (finish_stop()); with nothing running (waiting, standby, unsafe hold, a postponed or unconfirmed process start
+// in EXEC_PREPARING, paused) it ends at once. During a dispatch that is not answered yet (EXEC_STARTING) it waits for the
+// answer: a confirmed run finishes as above, a refused one is handled as always and after_execution() ends the process.
+// A record held by a forwarded pause stays paused until the pause is released or ABORT escalates the STOP. STOP during an
+// ABORT and a second STOP change nothing.
 static void execute_stop(indigo_device *device) {
 	if (DEVICE_PRIVATE_DATA->aborting) {
 		publish_abort_state(device, INDIGO_BUSY_STATE, true, false, "The abort is in progress, STOP changes nothing");
@@ -3714,6 +3781,12 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_PLANNED_AT, AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, "Planned at", "%s", "");
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_NIGHT, AGENT_PLANNER_STATUS_NIGHT_ITEM_NAME, "Night", "%s", "");
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_LAST_UNSAFE, AGENT_PLANNER_STATUS_LAST_UNSAFE_ITEM_NAME, "Last unsafe report", "%s", "");
+		// -------------------------------------------------------------------------------- AGENT_PLANNER_TASK_PROGRESS
+		AGENT_PLANNER_TASK_PROGRESS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_PLANNER_TASK_PROGRESS_PROPERTY_NAME, AGENT_MAIN_GROUP, "Task progress", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
+		if (AGENT_PLANNER_TASK_PROGRESS_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_number_item(AGENT_PLANNER_TASK_PROGRESS_ITEM, AGENT_PLANNER_TASK_PROGRESS_PROGRESS_ITEM_NAME, "Progress (%)", 0, 100, 1, 0);
 		// -------------------------------------------------------------------------------- AGENT_PLANNER_SETTINGS
 		AGENT_PLANNER_SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_PLANNER_SETTINGS_PROPERTY_NAME, SETTINGS_GROUP, "Settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 13);
 		if (AGENT_PLANNER_SETTINGS_PROPERTY == NULL) {
@@ -3771,6 +3844,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_ADD_TASK_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_TASKS_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_STATUS_PROPERTY);
+	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_TASK_PROGRESS_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_SETTINGS_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY);
 	PROPERTY_UNLOCK;
@@ -3789,6 +3863,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(AGENT_PLANNER_ADD_TASK_PROPERTY);
 	indigo_release_property(AGENT_PLANNER_TASKS_PROPERTY);
 	indigo_release_property(AGENT_PLANNER_STATUS_PROPERTY);
+	indigo_release_property(AGENT_PLANNER_TASK_PROGRESS_PROPERTY);
 	indigo_release_property(AGENT_PLANNER_SETTINGS_PROPERTY);
 	indigo_release_property(AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY);
 	planner_store_clear(&DEVICE_PRIVATE_DATA->store);

@@ -315,7 +315,7 @@ A constraint must hold for the **whole run** of an execution, not only at its st
 Planning needs to know how long an execution runs. The duration in use is shown in `@effective_duration` with its source:
 
 1. `set`: `@duration` in the header, in minutes or `HH:MM[:SS]`;
-2. `measured`: the run length of the last successful execution of the same body;
+2. `measured`: the run length of the last successful execution of the same body, without the time it was paused;
 3. `estimated`: an estimate of the body;
 4. `default`: 60 minutes.
 
@@ -391,7 +391,7 @@ With `AUTO_RESCHEDULE` off, only `RESCHEDULE_PLAN` assigns times. The process th
 
 **Late starts.** An execution may start late, up to its latest admissible start, while its constraints hold. A start that slips beyond `SLIP_TOLERANCE` (5 min), or a run that ends farther than `SLIP_TOLERANCE` away from its planned end, makes the plan dirty, so the rest is planned again. A run that ends 10 s or more off its planned end but within `SLIP_TOLERANCE` keeps the plan. With `AUTO_RESCHEDULE` on, the plan is then updated without a new search: after a late end the execution planned right after the run (back to back) starts at the actual end and the ones behind it move only as far as they must; after an early end the next execution starts at the actual end only when it was planned to start exactly at the run's planned end, the others keep their times; the order stays. With `AUTO_RESCHEDULE` off nothing is planned and the next execution simply starts late or at its planned time. The end of an `IDLE`, `RESUME`, `SAFE`, `UNSAFE` or `NIGHT_END` hook changes nothing in the plan; the end of a `STARTUP`, `NIGHT_START` or `SHUTDOWN` hook makes it dirty, and so does any hook aborted by the unsafe hold. An execution whose latest start has passed returns to `UNPLANNED` as a missed window and is planned again; this uses no retry.
 
-**What is visible while it runs.** `AGENT_PLANNER_STATUS.PHASE` is `RUNNING`, the task is `RUNNING` and its record carries the start. `AGENT_PLANNER_STATUS.REASON` says why nothing runs while the planner waits, for example `<execution uuid> starts at 21:05 UTC, as planned`.
+**What is visible while it runs.** `AGENT_PLANNER_STATUS.PHASE` is `RUNNING`, the task is `RUNNING` and its record carries the start. `AGENT_PLANNER_TASK_PROGRESS.PROGRESS` says how far the running execution or hook has come, see [Task progress](#task-progress). `AGENT_PLANNER_STATUS.REASON` says why nothing runs while the planner waits, for example `<execution uuid> starts at 21:05 UTC, as planned`.
 
 **Abort by another client.** When someone aborts the sequence of the planner in the Scripting Agent, the execution fails with `aborted externally`, and the planner pauses itself with `Execution <uuid> was aborted by another client, the planner is paused`. It continues when you turn the pause off.
 
@@ -403,9 +403,10 @@ With `AUTO_RESCHEDULE` off, only `RESCHEDULE_PLAN` assigns times. The process th
 | Stop | `AGENT_ABORT_PROCESS.STOP=ON` | the running execution or hook finishes and is recorded, then the process ends with `Plan execution stopped` |
 | Abort | `AGENT_ABORT_PROCESS.ABORT=ON` | the running sequence and the Guider Agent are aborted at once, and the process ends with Alert |
 
-- **Pause.** The hooks of `UNSAFE`, `NIGHT_END` and `SHUTDOWN` still run during a pause and are never paused, so a roof still closes. Windows can pass while paused; the executions then become missed windows and are planned again.
-- **Stop** runs no hook afterwards, not even `SHUTDOWN`. After a `STOP` parking and closing is up to you. With nothing running the process ends at once.
+- **Pause.** The hooks of `UNSAFE`, `NIGHT_END` and `SHUTDOWN` still run during a pause and are never paused, so a roof still closes. Windows can pass while paused; the executions then become missed windows and are planned again. The time an execution was paused does not count in its measured run length or its progress.
+- **Stop** runs no hook afterwards, not even `SHUTDOWN`. After a `STOP` parking and closing is up to you. With nothing running the process ends at once. During the start of an execution, until the Scripting Agent has answered its dispatch (`PHASE` `STARTING`), the stop waits for the answer: a started execution finishes and is recorded, a refused one is handled as without the stop, and then the process ends.
 - **Abort** fails a running execution as `retry pending: aborted by user`; the next planning run decides about the retry. The planner then waits up to `STOP_TIMEOUT` (60 s) for the Scripting, Imager, Mount, Guider and solver agents to become idle. No hook runs after an abort.
+- **Abort while an execution is starting.** Until the Scripting Agent has answered the dispatch (`PHASE` `STARTING`), the abort waits for that answer. The answer may say `Another sequence is running`: a sequence that another client started just before the dispatch. Then the execution never ran: it returns to `UNPLANNED` as after any refused dispatch, uses no retry, and the other client's sequence is left alone. Any other refusal, such as a script error, is handled as without the abort. The process then ends with `Plan execution aborted`, or with the library message when the Scripting Agent has no embedded Sequencer library. When the answer confirms the start, the execution is aborted as above. Without an answer within `START_TIMEOUT` the execution fails with `Sequence start not confirmed` and a late start is aborted.
 - `ABORT` during a `STOP` escalates it. Both items in one request are an `ABORT`.
 - `ABORT` during `RESCHEDULE_PLAN` ends it with `Planning aborted` and leaves every record as it was. Without a process `ABORT` changes nothing, and `STOP` is refused with `No process is running`.
 
@@ -761,6 +762,16 @@ A change of the strategy or the night makes the plan dirty. It never stops a run
 
 The running execution is the `RUNNING` record of the running task, and the next one is the earliest `PLANNED` record; both are in `AGENT_PLANNER_TASKS`.
 
+### Task progress
+
+`AGENT_PLANNER_TASK_PROGRESS` (read-only number) says how far the running execution, urgent execution or hook has come. Its one item, `PROGRESS`, is the time since the record started, without the time the planner was paused, as a whole percentage of the duration the record was dispatched with, its `@effective_duration` at that moment. It is Busy while a record runs, also while it is paused, and Ok with 0 when nothing runs. It is updated only when the percentage or the state changes.
+
+The progress is only as good as that duration: it compares the time since the start with it and does not follow the steps of the sequence. With `@duration` or a measured duration it is close, with an estimate it is as good as the estimate, and with the default of 60 min it is only a rough guide. A run that takes longer than expected stays at 99 % until it ends.
+
+```text
+indigo_prop_tool get "Planner Agent.AGENT_PLANNER_TASK_PROGRESS.PROGRESS"
+```
+
 ### Messages
 
 | Message | Meaning |
@@ -828,6 +839,7 @@ The running execution is the `RUNNING` record of the running task, and the next 
 | `AGENT_PLANNER_ADD_TASK` | `TASK` | add a task |
 | `AGENT_PLANNER_TASKS` | one item per task UUID | the tasks; write to edit or delete |
 | `AGENT_PLANNER_STATUS` | see [Planner state](#planner-state) | state of the planner |
+| `AGENT_PLANNER_TASK_PROGRESS` | `PROGRESS` | progress of the running execution or hook, see [Task progress](#task-progress) |
 | `AGENT_PLANNER_SETTINGS` | see [Settings](#settings) | numbers |
 | `AGENT_PLANNER_OPERATION_DURATIONS` | see [Settings](#settings) | average durations of the slow steps |
 

@@ -1,12 +1,12 @@
 # INDIGO Planner Agent - Design
 
-Revision: 01.12.2026
+Revision: 11.12.2026
 
 Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000010`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000013`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -191,7 +191,7 @@ All `@record` lines follow all `@execution` lines (`after a @record line` otherw
 
 ### 5.1 Structures
 
-`planner_execution` (one record): UUID, state (`PLANNER_UNPLANNED`, `PLANNER_PLANNED`, `PLANNER_RUNNING`, `PLANNER_SUCCEEDED`, `PLANNER_FAILED`), disposition of a failure (`PLANNER_NONE`, `PLANNER_FINAL`, `PLANNER_RETRIED`, `PLANNER_PENDING`, `PLANNER_EXPIRED`), timestamp, first start (`started`), latest admissible start, last return (`returned`), number of returns, run length (`ran`), hash of the body it ran or was planned with, description.
+`planner_execution` (one record): UUID, state (`PLANNER_UNPLANNED`, `PLANNER_PLANNED`, `PLANNER_RUNNING`, `PLANNER_SUCCEEDED`, `PLANNER_FAILED`), disposition of a failure (`PLANNER_NONE`, `PLANNER_FINAL`, `PLANNER_RETRIED`, `PLANNER_PENDING`, `PLANNER_EXPIRED`), timestamp, first start (`started`), latest admissible start, last return (`returned`), number of returns, run length (`ran`, without the time it was paused), hash of the body it ran or was planned with, description; while it runs, also the start of a pause in progress (`pause_start`) and the seconds it was paused before (`paused`), which are not stored.
 
 `planner_task`: identity, kind, enabled, priority, executions, spacing, retry count and delay, set duration, target and constraints, window, interrupt policy, trigger mask, created time, last event, body and its hash, estimate (value, state, message), derived reason, and the array of records. `planner_store` holds up to 128 tasks in `@created` order.
 
@@ -263,6 +263,7 @@ A `PLANNED` record exists only while `S + C + R < N`, because surplus records ar
 | `AGENT_ABORT_PROCESS` | switch, RW, at most one | `ABORT`, `STOP` | Agent |
 | `AGENT_PROCESS_FEATURES` | switch, RW, any of many | `OPTIMIZE_ALTITUDE`, `MISSING_SAFETY_IS_SAFE`, `AUTO_RESCHEDULE`, `NIGHT_CIVIL`, `NIGHT_NAUTICAL`, `NIGHT_ASTRONOMICAL` | Agent |
 | `AGENT_PLANNER_STATUS` | text, RO | `PHASE`, `REASON`, `PLAN`, `PLANNED_AT`, `NIGHT`, `LAST_UNSAFE` | Agent |
+| `AGENT_PLANNER_TASK_PROGRESS` | number, RO | `PROGRESS` (0 to 100, step 1) | Agent |
 | `AGENT_PLANNER_ADD_TASK` | text, RW | `TASK` | Tasks |
 | `AGENT_PLANNER_TASKS` | text, RW | one per task, named by UUID, labelled `@name` or the UUID | Tasks |
 | `AGENT_PLANNER_SETTINGS` | number, RW | 13 items | Settings |
@@ -275,6 +276,8 @@ The planner's own properties are named `AGENT_PLANNER_*`, following the agent co
 **Settings.** `settings_handler()` refuses `MIN_ALTITUDE` at or above `MAX_ALTITUDE` (`MIN_ALTITUDE must be below MAX_ALTITUDE`). Every accepted change dirties the plan, also for items that do not enter planning.
 
 **Reset.** `AGENT_START_PROCESS.RESET` (`AGENT_PLANNER_RESET_ITEM_NAME`, an alias of `AGENT_RESET_ITEM_NAME` as for the Imager, Guider, Mount and Platesolver agents) is handled by `start_handler()`: while a process runs it gets the answer of any start request, Busy with `A process is already running`, and changes nothing. Otherwise `reset_features_and_settings()` sets every item of `AGENT_PROCESS_FEATURES`, `AGENT_PLANNER_SETTINGS` and `AGENT_PLANNER_OPERATION_DURATIONS` to its default under the lock, publishes the three properties Ok, dirties the plan, lets the known estimates follow the default overheads (`estimates_follow_overheads()`, shared with `settings_handler()`), saves the configuration (`save_config()`, so a suspended save stays suspended) and re-evaluates safety; `AGENT_START_PROCESS` then ends Ok with `Reset to defaults` and every item off. The tasks and their records are user data and are kept, as the Imager Agent keeps its sequences.
+
+**Task progress.** `update_progress()` publishes `AGENT_PLANNER_TASK_PROGRESS` after every status publication and from `progress_tick()`: Busy while the current record (`record`, or the reconciled `orphan`) is `RUNNING`, also while it is paused, with `PROGRESS` = min(99, ⌊100 × elapsed / expected⌋), where elapsed is `planner_exec_elapsed()` (the time since `start` without the paused time) and expected is `end − start` of the record, the duration it was dispatched with (`planner_task_duration()` when that is empty); otherwise Ok with 0. It publishes only when the percent or the state changes, and while the record runs unpaused below 99 it queues `progress_tick()` for the time the next percent is reached. Owner decision: a separate property, not an item of `AGENT_PLANNER_STATUS`, as in the Scheduler Agent's `AGENT_SCHEDULER_TASK_PROGRESS`.
 
 **Abort, stop, pause.** `abort_handler()` reads the request items itself: both items on is an ABORT. During `EXECUTE_PLAN` it calls `execute_abort()` or `execute_stop()`; a request that changes nothing is answered with the current state and a message (`The abort is already in progress`, `The abort is in progress, STOP changes nothing`, `The stop is already in progress`, `Nothing to abort or stop`). Outside `EXECUTE_PLAN`, `ABORT` stops a running `RESCHEDULE_PLAN` and is answered Ok, also without a process; `STOP` without a process is refused with `No process is running`. `pause_handler()` refuses a pause without `EXECUTE_PLAN` (`No plan execution is running`) and answers redundant requests with `The plan execution is already paused` or `... is not paused`.
 
@@ -355,7 +358,7 @@ Both strategies set each record's start, end (start plus effective duration), la
 
 ### 7.9 Durations and estimation
 
-`planner_task_duration()` returns the first of: `@duration` (`set`); the run length of the latest `SUCCEEDED` record whose body hash equals the current body (`measured`); the estimate of the current body (`estimated`); 3600 s (`default`).
+`planner_task_duration()` returns the first of: `@duration` (`set`); the run length of the latest `SUCCEEDED` record whose body hash equals the current body, without the time it was paused (`measured`, 9.6); the estimate of the current body (`estimated`); 3600 s (`default`).
 
 Estimates (`estimator_kick()`, `planner_estimate_needed()`) run one at a time whenever a Scripting Agent is related, also during a running sequence: at ADD and body edit, at any edit of a task with a script error or a failed estimate, after the configuration restore for a task without an estimate of its body, and, for environment failures, when a Scripting Agent appears (`planner_estimate_retry_environment()`). Hooks get none.
 
@@ -449,14 +452,14 @@ The record becomes `RUNNING` (`planner_exec_run()`; an urgent dispatch takes or 
 ### 9.4 Outcome (`dispatch_answer()`, `sequence_event()`, `sequence_outcome()`, `planner_exec_outcome()`)
 
 - **`RESULT` non-empty**: `The Scripting Agent has no embedded Sequencer library` returns the record to `UNPLANNED` (`dispatch refused: ...`) and ends the process Alert; `Another sequence is running` returns it to `UNPLANNED` (a hook dispatch is retried at the next decision); any other result fails the record by the retry rules (`dispatch_refused()`).
-- **No confirmation** within `START_TIMEOUT`: any late start is aborted, the record fails `Sequence start not confirmed`, the process ends Alert.
+- **No confirmation** within `START_TIMEOUT`: any late start is aborted, the record fails `Sequence start not confirmed`, the process ends Alert (`Plan execution aborted` when an ABORT waited for the answer, 9.7).
 - **Started**: the outcome is the first `SEQUENCE_STATE` that is no longer Busy after it was seen Busy since the dispatch (`run_busy`), or after the confirmation when the Busy update was missed. The planner records its abort cause (`PLANNER_CAUSE_USER`, `_URGENT`, `_UNSAFE`) before it requests an abort.
 
 | `SEQUENCE_STATE` | `SEQUENCE_FAILURE.MESSAGE` | Cause | Result |
 | --- | --- | --- | --- |
 | Ok | | any but USER | `SUCCEEDED` with `ran` |
 | Alert | non-empty | any but USER | FAILED with the message, retry rules |
-| any | | USER | already FAILED `retry pending: aborted by user` at the ABORT; not revised |
+| any | | USER | already FAILED `retry pending: aborted by user` at the ABORT, or at the confirmation of a start the ABORT waited for (9.7); not revised |
 | Alert | empty | URGENT, UNSAFE | recorded `UNPLANNED`, `returns + 1`, no retry used (`interrupted by urgent task <uuid>`, `interrupted: unsafe`) |
 | Alert | empty | none | FAILED `aborted externally` when the Scripting Agent's abort was observed (the planner then turns `PAUSE_WAIT` on: `Execution <uuid> was aborted by another client, the planner is paused`), else `Sequence failed` |
 
@@ -468,12 +471,13 @@ A `PLANNED` record whose latest start has passed, or whose constraints fail at t
 
 ### 9.6 Pause (`pause_handler()`, `set_paused()`, `forward_pause()`)
 
-While waiting, dispatch is held. While a sequence runs, `PAUSE_WAIT` is forwarded to the Scripting Agent and the record shows `paused`; a resume continues the same execution. A sequence that ends during a pause is recorded and the planner stays paused. Hooks of `UNSAFE`, `NIGHT_END` and `SHUTDOWN` start while paused and are never paused (`pause_exempt()`, `PLANNER_TRIGGERS_NOT_PAUSED`). Unsafe transitions are handled while paused.
+While waiting, dispatch is held. While a sequence runs, `PAUSE_WAIT` is forwarded to the Scripting Agent and the record shows `paused`; a resume continues the same execution. A sequence that ends during a pause is recorded and the planner stays paused. Hooks of `UNSAFE`, `NIGHT_END` and `SHUTDOWN` start while paused and are never paused (`pause_exempt()`, `PLANNER_TRIGGERS_NOT_PAUSED`). Unsafe transitions are handled while paused. `forward_pause()` also marks the start and the end of the pause on the record (`planner_exec_pause()`), also when a dispatch is confirmed while paused, so the paused time is left out of `ran`, of the measured duration (7.9) and of `AGENT_PLANNER_TASK_PROGRESS`; a pause still in progress when the record ends counts up to the end. The time of an exempt hook counts, since it is not paused.
 
 ### 9.7 STOP and ABORT
 
-- **STOP** (`execute_stop()`, `finish_stop()`): no new dispatch; the record that runs (ordinary, urgent or hook, also a `SHUTDOWN` hook of the automatic stop) finishes with its outcome; then the process ends at once, without any hook, Ok `Plan execution stopped`. With nothing running it ends at once. PHASE is `STOPPING` while the record finishes. A stopping failure of the hook that ran when STOP arrived ends Alert with that failure; a STOP during the `SHUTDOWN` of the automatic stop keeps that end's message. Urgent tasks do not interrupt the execution STOP lets finish.
-- **ABORT** (`execute_abort()`): pending hooks are dropped; a running execution fails `retry pending: aborted by user` at once, a hook `<triggers>: aborted by user`; the stopping procedure runs; the ownership is released and the process ends Alert `Plan execution aborted`. No hook runs. An ABORT between executions fails nothing.
+- **STOP** (`execute_stop()`, `finish_stop()`): no new dispatch; the record that runs (ordinary, urgent or hook, also a `SHUTDOWN` hook of the automatic stop) finishes with its outcome; then the process ends at once, without any hook, Ok `Plan execution stopped`. With nothing running it ends at once, also during a process start that is not confirmed yet (`EXEC_PREPARING`) or postponed. During a dispatch that is not answered yet (`EXEC_STARTING`) it only sets `stop_requested` and waits: a confirmed run finishes as above, a refused dispatch is handled by `dispatch_refused()` and `after_execution()` then ends the process (`finish_stop()`; a missing embedded library ends it with the library message), and `start_timed_out()` ends it Alert `Sequence start not confirmed`. PHASE is `STOPPING` while the record finishes. A stopping failure of the hook that ran when STOP arrived ends Alert with that failure; a STOP during the `SHUTDOWN` of the automatic stop keeps that end's message. Urgent tasks do not interrupt the execution STOP lets finish.
+- **ABORT** (`execute_abort()`, `abort_running()`): pending hooks are dropped; a running execution fails `retry pending: aborted by user` at once, a hook `<triggers>: aborted by user`; the stopping procedure runs; the ownership is released and the process ends Alert `Plan execution aborted`. No hook runs. An ABORT between executions fails nothing.
+- **ABORT during a start** (`EXEC_STARTING`, the dispatch not answered yet): the wrapper may still refuse the run with `Another sequence is running`, a sequence of another client that the planner must not abort, and a refused run never ran. The ABORT is published Busy and waits for the answer: a refused dispatch is handled as always (`dispatch_refused()`, the record returns to `UNPLANNED` or fails by its result) without aborting anything, and `after_execution()` ends the process Alert `Plan execution aborted`, except after a refusal for a missing embedded library, which ends it with the library message (`finish_execute()` in `dispatch_refused()`, before `after_execution()`); a confirmed start is aborted as a running execution in `dispatch_answer()`; without an answer `start_timed_out()` fails the record `Sequence start not confirmed` and stops the late start with the abort's message. The wait is at most `START_TIMEOUT`.
 - ABORT escalates a STOP in progress; a STOP during an ABORT changes nothing; an Alert end requested while an Ok end is pending overrides it (`request_end()`).
 
 ### 9.8 Stopping a sequence (`stop_sequence()`, `stop_check()`, `agents_idle()`)
@@ -576,10 +580,10 @@ The process state is not persisted: after a restart the agent is `IDLE`, `EXECUT
 | `indigo_test/unit/test_agent_planner_sky.c` | ephemeris against independent reference values (Sun of date, Moon of Meeus ch. 47, a target precessed to the grid date), nights at southern sites and across the date line, reference times around 00:00 UTC, offsets that remove the night, horizon, constraints, reachability |
 | `indigo_test/unit/test_agent_planner_plan.c` | candidates, COMPACT, ordering, reasons |
 | `indigo_test/unit/test_agent_planner_altitude.c` | ALTITUDE, flip rule, stability, budget |
-| `indigo_test/unit/test_agent_planner_exec.c` | wrapper scripts, estimates, outcomes, urgent selection, hooks, safety helpers |
+| `indigo_test/unit/test_agent_planner_exec.c` | wrapper scripts, estimates, outcomes, paused time in the run length, urgent selection, hooks, safety helpers |
 | `indigo_test/integration/test_agent_planner_config.c` | properties, ADD/edit/delete, persistence and replay, CONFIG and PROFILE, `RESET` |
 | `indigo_test/integration/test_agent_planner_reschedule.c` | `RESCHEDULE_PLAN` on the bus, `RESET` refused while it runs, `MERIDIAN_FLIP` changed or deleted |
-| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, edits of a running task, library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver |
+| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, edits of a running task, library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: ABORT while a dispatch is unanswered (confirmed, refused, never answered), paused time left out of the measured duration, `AGENT_PLANNER_TASK_PROGRESS`, related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver |
 | `indigo_test/integration/test_agent_planner_hooks.c` | urgent tasks, hooks and their failures, standby, STOP |
 | `indigo_test/integration/test_agent_planner_safety.c` | unsafe hold with a stand-in Auxiliary Agent publishing `AGENT_AUX_SAFETY`, an urgent execution interrupted by the hold, a failing `SAFE` hook |
 | `indigo_test/integration/run_planner_simulators.py` | opt-in (`make -C indigo_test test-planner-simulators`): a private `indigo_server` with the real Scripting, Imager, Mount, Guider and Auxiliary agents and the CCD, mount and aux simulators; the embedded library loaded by the planner, guider calibration and a guided capture with the pointing in the frames, an `abort_current` urgent task interrupting a guided capture that then runs again, and the unsafe hold driven by the wind of the weather station with `UNSAFE` and `SAFE` hooks |

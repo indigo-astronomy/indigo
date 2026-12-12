@@ -168,7 +168,9 @@ typedef struct {
 	time_t returned;		// time of the last return to UNPLANNED
 	bool flip;					// the planned or running run is expected to flip
 	int returns;				// returns to UNPLANNED
-	double ran;					// run length of a SUCCEEDED record, seconds
+	double ran;					// run length of a SUCCEEDED record without the time it was paused, seconds
+	time_t pause_start;	// while a RUNNING record is paused, the start of the pause, otherwise 0; not stored
+	time_t paused;			// seconds a RUNNING record was paused before pause_start; not stored
 	uint32_t body;			// hash of the body the record ran or was planned with
 	char description[INDIGO_VALUE_SIZE];	// reason without the disposition prefix and the return count
 } planner_execution;
@@ -570,6 +572,8 @@ extern int planner_exec_earliest(const planner_store *store, planner_task **task
 extern bool planner_exec_has_planned(const planner_store *store);
 extern bool planner_exec_finished(const planner_store *store);
 extern void planner_exec_run(planner_task *task, int index, time_t now);
+extern void planner_exec_pause(planner_task *task, int index, bool paused, time_t now);
+extern time_t planner_exec_elapsed(const planner_execution *execution, time_t now);
 extern void planner_exec_return(planner_task *task, int index, const char *reason, time_t now);
 extern void planner_exec_missed(planner_task *task, int index, time_t now);
 extern bool planner_exec_fail(planner_task *task, int index, const char *reason, time_t now);
