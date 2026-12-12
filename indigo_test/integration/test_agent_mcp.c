@@ -30,9 +30,11 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <indigo/indigo_bus.h>
+#include <indigo/indigo_ccd_driver.h>
 #include <indigo/indigo_names.h>
 #include <indigo/indigo_server_tcp.h>
 #include <indigo/indigo_timer.h>
@@ -1497,10 +1499,1136 @@ static void self_unload_is_busy_and_connection_is_unavailable(void) {
 	read_fixture_end();
 }
 
+static uint64_t read_unsigned(const read_reply *reply, int index) {
+	if (index < 0 || reply->tokens[index].type != JSMN_PRIMITIVE) {
+		return UINT64_MAX;
+	}
+	return strtoull(reply->json + reply->tokens[index].start, NULL, 10);
+}
+
+// Tool errors carry the message as text content and the error code with the same message as structured content
+static bool read_tool_error(const read_reply *reply, const char *code) {
+	int error = read_field(reply, reply->structured, "error");
+	int message = read_field(reply, reply->structured, "message");
+	int content = read_field(reply, reply->result, "content");
+	if (!read_is_error(reply) || !read_json_is(reply, error, code) || message < 0 || content < 0 || reply->tokens[content].type != JSMN_ARRAY || reply->tokens[content].size != 1) {
+		return false;
+	}
+	int text = read_field(reply, content + 1, "text");
+	return text >= 0 && reply->tokens[text].end - reply->tokens[text].start == reply->tokens[message].end - reply->tokens[message].start && !memcmp(reply->json + reply->tokens[text].start, reply->json + reply->tokens[message].start, (size_t)(reply->tokens[text].end - reply->tokens[text].start));
+}
+
+static bool read_invalid_arguments(const read_reply *reply) {
+	int error = read_field(reply, 0, "error");
+	return read_json_is(reply, read_field(reply, error, "code"), "-32602");
+}
+
+static bool read_timestamp(const read_reply *reply, int index) {
+	if (index < 0 || reply->tokens[index].type != JSMN_STRING || reply->tokens[index].end - reply->tokens[index].start != 24) {
+		return false;
+	}
+	const char *text = reply->json + reply->tokens[index].start;
+	const char *pattern = "dddd-dd-ddTdd:dd:dd.dddZ";
+	for (int i = 0; i < 24; i++) {
+		if (pattern[i] == 'd' ? text[i] < '0' || text[i] > '9' : text[i] != pattern[i]) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool read_timestamp_is_now(const read_reply *reply, int index) {
+	if (!read_timestamp(reply, index)) {
+		return false;
+	}
+	int year, month, day, hour, minute, second;
+	if (sscanf(reply->json + reply->tokens[index].start, "%4d-%2d-%2dT%2d:%2d:%2d", &year, &month, &day, &hour, &minute, &second) != 6) {
+		return false;
+	}
+	// Days from the civil date (proleptic Gregorian), independent of timegm() availability
+	year -= month <= 2;
+	long long era = (year >= 0 ? year : year - 399) / 400;
+	long long year_of_era = year - era * 400;
+	long long day_of_year = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+	long long day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+	long long seconds = (era * 146097 + day_of_era - 719468) * 86400 + hour * 3600 + minute * 60 + second;
+	long long difference = seconds - (long long)time(NULL);
+	return difference > -5 && difference < 5;
+}
+
+static uint64_t read_revision(const char *property) {
+	read_reply reply;
+	if (!read_get(property, &reply)) {
+		return UINT64_MAX;
+	}
+	uint64_t revision = read_unsigned(&reply, read_field(&reply, reply.structured, "revision"));
+	read_reply_free(&reply);
+	return revision;
+}
+
+static indigo_property *read_find(const char *name) {
+	for (size_t i = 0; i < sizeof(read_properties) / sizeof(read_properties[0]); i++) {
+		if (read_properties[i] && !strcmp(read_properties[i]->name, name)) {
+			return read_properties[i];
+		}
+	}
+	return NULL;
+}
+
+typedef struct {
+	indigo_property *property;
+	indigo_property_state state;
+	double delay;
+	bool remove;
+	const char *message;
+} delayed_change;
+
+static void *delayed_change_worker(void *data) {
+	delayed_change *change = data;
+	indigo_usleep((unsigned)(change->delay * 1000000));
+	if (change->remove) {
+		indigo_delete_property(&read_fixture, change->property, change->message);
+	} else {
+		change->property->state = change->state;
+		indigo_update_property(&read_fixture, change->property, change->message);
+	}
+	return NULL;
+}
+
+static void revisions_timestamps_and_compact_listing(void) {
+	ASSERT_TRUE(read_fixture_begin());
+	indigo_property *property = read_text("X_REVISION", INDIGO_RO_PERM, "first");
+	ASSERT_TRUE(read_define(property));
+	read_reply reply;
+	ASSERT_TRUE(read_get("X_REVISION", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	uint64_t first = read_unsigned(&reply, read_field(&reply, reply.structured, "revision"));
+	ASSERT_TRUE(first > 0 && first < UINT64_MAX);
+	ASSERT_TRUE(read_timestamp_is_now(&reply, read_field(&reply, reply.structured, "updated")));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_revision("X_REVISION") == first);
+	indigo_set_text_item_value(property->items, "second");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_update_property(&read_fixture, property, NULL));
+	uint64_t second = read_revision("X_REVISION");
+	ASSERT_TRUE(second > first && second < UINT64_MAX);
+	ASSERT_TRUE(read_define(read_text("X_REVISION_OTHER", INDIGO_RO_PERM, "other")));
+	ASSERT_TRUE(read_revision("X_REVISION_OTHER") > second);
+	ASSERT_TRUE(read_revision("X_REVISION") == second);
+	ASSERT_TRUE(read_tool("list_properties", "{\"device\":\"" READ_FIXTURE_NAME "\"}", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	int properties = read_field(&reply, reply.structured, "properties");
+	int entry = read_json_named(&reply, properties, "name", "X_REVISION");
+	ASSERT_TRUE(read_unsigned(&reply, read_field(&reply, entry, "revision")) == second);
+	ASSERT_TRUE(read_timestamp(&reply, read_field(&reply, entry, "updated")));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("list_properties", "{\"device\":\"" READ_FIXTURE_NAME "\",\"compact\":true}", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	properties = read_field(&reply, reply.structured, "properties");
+	entry = read_json_named(&reply, properties, "name", "X_REVISION");
+	ASSERT_TRUE(entry >= 0);
+	ASSERT_EQ_INT(4, reply.tokens[entry].size);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, entry, "type"), "text"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, entry, "state"), "Ok"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, entry, "permission"), "ro"));
+	ASSERT_EQ_INT(-1, read_field(&reply, entry, "items"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("list_properties", "{\"device\":\"" READ_FIXTURE_NAME "\",\"compact\":false}", &reply));
+	properties = read_field(&reply, reply.structured, "properties");
+	ASSERT_TRUE(read_field(&reply, read_json_named(&reply, properties, "name", "X_REVISION"), "items") >= 0);
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("list_properties", "{\"device\":\"" READ_FIXTURE_NAME "\",\"compact\":1}", &reply));
+	ASSERT_TRUE(read_invalid_arguments(&reply));
+	read_reply_free(&reply);
+	read_fixture_end();
+}
+
+static void wait_property_reports_outcomes(void) {
+	ASSERT_TRUE(read_fixture_begin());
+	indigo_property *property = read_text("X_WAIT", INDIGO_RO_PERM, "value");
+	property->state = INDIGO_BUSY_STATE;
+	ASSERT_TRUE(read_define(property));
+	read_reply reply;
+	const char *invalid[] = { "{\"device\":\"" READ_FIXTURE_NAME "\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"until\":\"state\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"state\":\"Ok\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"until\":\"revision\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"revision\":1}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"timeout\":50.5}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"timeout\":-1}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"until\":\"done\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"until\":\"state\",\"state\":\"Done\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"until\":\"revision\",\"revision\":-1}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"extra\":1}" };
+	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+		ASSERT_TRUE(read_tool("wait_property", invalid[i], &reply));
+		ASSERT_TRUE(read_invalid_arguments(&reply));
+		read_reply_free(&reply);
+	}
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_MISSING\"}", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "not_found"));
+	read_reply_free(&reply);
+	double start = indigo_monotonic_time();
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"timeout\":0.3}", &reply));
+	double elapsed = indigo_monotonic_time() - start;
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "outcome"), "timeout"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "property"), "state"), "Busy"));
+	ASSERT_TRUE(elapsed >= 0.25 && elapsed < 2);
+	read_reply_free(&reply);
+	delayed_change change = { property, INDIGO_OK_STATE, 0.2, false, NULL };
+	pthread_t thread;
+	ASSERT_EQ_INT(0, pthread_create(&thread, NULL, delayed_change_worker, &change));
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"timeout\":5}", &reply));
+	pthread_join(thread, NULL);
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "outcome"), "satisfied"));
+	int snapshot = read_field(&reply, reply.structured, "property");
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, snapshot, "state"), "Ok"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_json_named(&reply, read_field(&reply, snapshot, "items"), "name", "VALUE"), "value"), "value"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"until\":\"state\",\"state\":\"Ok\",\"timeout\":0}", &reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "outcome"), "satisfied"));
+	read_reply_free(&reply);
+	uint64_t revision = read_revision("X_WAIT");
+	char arguments[512];
+	snprintf(arguments, sizeof(arguments), "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"until\":\"revision\",\"revision\":%llu,\"timeout\":5}", (unsigned long long)revision);
+	change = (delayed_change){ property, INDIGO_ALERT_STATE, 0.2, false, NULL };
+	ASSERT_EQ_INT(0, pthread_create(&thread, NULL, delayed_change_worker, &change));
+	ASSERT_TRUE(read_tool("wait_property", arguments, &reply));
+	pthread_join(thread, NULL);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "outcome"), "satisfied"));
+	ASSERT_TRUE(read_unsigned(&reply, read_field(&reply, read_field(&reply, reply.structured, "property"), "revision")) > revision);
+	read_reply_free(&reply);
+	change = (delayed_change){ property, INDIGO_OK_STATE, 0.2, true, NULL };
+	ASSERT_EQ_INT(0, pthread_create(&thread, NULL, delayed_change_worker, &change));
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WAIT\",\"until\":\"state\",\"state\":\"Idle\",\"timeout\":5}", &reply));
+	pthread_join(thread, NULL);
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "outcome"), "deleted"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "property"), "null"));
+	read_reply_free(&reply);
+	read_properties[0] = NULL;
+	indigo_release_property(property);
+	ASSERT_TRUE(read_define(read_text("X_WRITE_ONLY_WAIT", INDIGO_WO_PERM, "hidden value")));
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_WRITE_ONLY_WAIT\",\"timeout\":0}", &reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "outcome"), "satisfied"));
+	ASSERT_EQ_INT(-1, read_field(&reply, read_json_named(&reply, read_field(&reply, read_field(&reply, reply.structured, "property"), "items"), "name", "VALUE"), "value"));
+	ASSERT_TRUE(strstr(reply.json, "hidden value") == NULL);
+	read_reply_free(&reply);
+	read_fixture_end();
+}
+
+static void *wait_worker(void *data) {
+	read_reply *reply = data;
+	read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_BUSY\",\"timeout\":1.5}", reply);
+	return NULL;
+}
+
+static void concurrent_waits_are_bounded_and_interrupted(void) {
+	ASSERT_TRUE(read_fixture_begin());
+	indigo_property *property = read_text("X_BUSY", INDIGO_RO_PERM, "busy");
+	property->state = INDIGO_BUSY_STATE;
+	ASSERT_TRUE(read_define(property));
+	pthread_t threads[4];
+	read_reply replies[4];
+	for (int i = 0; i < 4; i++) {
+		memset(replies + i, 0, sizeof(read_reply));
+		ASSERT_EQ_INT(0, pthread_create(threads + i, NULL, wait_worker, replies + i));
+	}
+	indigo_usleep(500000);
+	read_reply reply;
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_BUSY\",\"timeout\":1}", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "busy"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_define(read_text("X_BUSY_WRITE", INDIGO_RW_PERM, "old")));
+	ASSERT_TRUE(write_set("X_BUSY_WRITE", "{\"VALUE\":\"x\"}", ",\"wait\":1", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "busy"));
+	ASSERT_EQ_INT(0, atomic_load(&read_fixture_writes));
+	read_reply_free(&reply);
+	for (int i = 0; i < 4; i++) {
+		pthread_join(threads[i], NULL);
+		ASSERT_TRUE(replies[i].json != NULL);
+		ASSERT_TRUE(read_json_is(replies + i, read_field(replies + i, replies[i].structured, "outcome"), "timeout"));
+		read_reply_free(replies + i);
+	}
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_BUSY\",\"timeout\":0}", &reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "outcome"), "timeout"));
+	read_reply_free(&reply);
+	memset(replies, 0, sizeof(read_reply));
+	ASSERT_EQ_INT(0, pthread_create(threads, NULL, wait_worker, replies));
+	indigo_usleep(300000);
+	double start = indigo_monotonic_time();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_mcp(INDIGO_DRIVER_SHUTDOWN, NULL));
+	agent_started = false;
+	pthread_join(threads[0], NULL);
+	ASSERT_TRUE(indigo_monotonic_time() - start < 1);
+	ASSERT_TRUE(replies[0].json != NULL);
+	ASSERT_TRUE(read_json_is(replies, read_field(replies, replies[0].structured, "outcome"), "interrupted"));
+	read_reply_free(replies);
+	ASSERT_TRUE(ensure_fixture());
+	read_fixture_end();
+}
+
+static void *delayed_completion_worker(void *data) {
+	delayed_change *change = data;
+	indigo_usleep((unsigned)(change->delay * 1000000));
+	change->property->state = change->state;
+	indigo_update_property(&read_fixture, change->property, change->message);
+	return NULL;
+}
+
+static void set_property_wait_reports_completion(void) {
+	ASSERT_TRUE(read_fixture_begin());
+	indigo_property *property = read_text("X_WAIT_WRITE", INDIGO_RW_PERM, "old");
+	ASSERT_TRUE(read_define(property));
+	write_capture = true;
+	read_reply reply;
+	const char *invalid[] = { ",\"wait\":0", ",\"wait\":50.01", ",\"wait\":\"1\"", ",\"wait\":true", ",\"wait\":-1" };
+	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+		ASSERT_TRUE(write_set("X_WAIT_WRITE", "{\"VALUE\":\"x\"}", invalid[i], &reply));
+		ASSERT_TRUE(read_invalid_arguments(&reply));
+		read_reply_free(&reply);
+	}
+	ASSERT_EQ_INT(0, atomic_load(&read_fixture_writes));
+	uint64_t baseline = read_revision("X_WAIT_WRITE");
+	double start = indigo_monotonic_time();
+	ASSERT_TRUE(write_set("X_WAIT_WRITE", "{\"VALUE\":\"x\"}", ",\"wait\":0.3", &reply));
+	ASSERT_TRUE(indigo_monotonic_time() - start >= 0.25);
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "dispatched"), "true"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "completion"), "timeout"));
+	ASSERT_TRUE(read_unsigned(&reply, read_field(&reply, reply.structured, "baseline_revision")) == baseline);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "property"), "state"), "Busy"));
+	ASSERT_EQ_INT(1, atomic_load(&read_fixture_writes));
+	read_reply_free(&reply);
+	delayed_change change = { property, INDIGO_OK_STATE, 0.2, false, "Value stored" };
+	pthread_t thread;
+	ASSERT_EQ_INT(0, pthread_create(&thread, NULL, delayed_completion_worker, &change));
+	ASSERT_TRUE(write_set("X_WAIT_WRITE", "{\"VALUE\":\"y\"}", ",\"wait\":5", &reply));
+	pthread_join(thread, NULL);
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "completion"), "finished"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "property"), "state"), "Ok"));
+	read_reply_free(&reply);
+	change = (delayed_change){ property, INDIGO_ALERT_STATE, 0.2, false, "Value rejected" };
+	ASSERT_EQ_INT(0, pthread_create(&thread, NULL, delayed_completion_worker, &change));
+	ASSERT_TRUE(write_set("X_WAIT_WRITE", "{\"VALUE\":\"z\"}", ",\"wait\":5", &reply));
+	pthread_join(thread, NULL);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "completion"), "finished"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "property"), "state"), "Alert"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("get_messages", "{\"device\":\"" READ_FIXTURE_NAME "\",\"limit\":1}", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	int message = read_field(&reply, reply.structured, "messages") + 1;
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, message, "text"), "Value rejected"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, message, "state"), "Alert"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, message, "event"), "update"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(write_set("X_WAIT_WRITE", "{\"VALUE\":\"w\"}", "", &reply));
+	ASSERT_TRUE(write_dispatched(&reply));
+	read_reply_free(&reply);
+	read_fixture_end();
+}
+
+static void messages_are_recorded_with_events(void) {
+	ASSERT_TRUE(read_fixture_begin());
+	indigo_property *property = read_text("X_MESSAGES", INDIGO_RO_PERM, "value");
+	ASSERT_TRUE(read_properties[0] == NULL);
+	read_properties[0] = property;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_define_property(&read_fixture, property, "Defined %d", 1));
+	property->state = INDIGO_ALERT_STATE;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_update_property(&read_fixture, property, "Update failed"));
+	uint64_t revision = read_revision("X_MESSAGES");
+	property->state = INDIGO_OK_STATE;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_update_property(&read_fixture, property, NULL));
+	uint64_t separate_after = read_revision("X_MESSAGES");
+	ASSERT_EQ_INT(INDIGO_OK, indigo_send_message(&read_fixture, property, "Separate message"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_send_message(&read_fixture, NULL, "Plain message"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_send_message(&read_fixture, ALERT_PROPERTY, "Pseudo alert"));
+	indigo_property *hidden = read_text("X_HIDDEN_MESSAGE", INDIGO_RO_PERM, "hidden");
+	hidden->hidden = true;
+	read_properties[1] = hidden;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_define_property(&read_fixture, hidden, "Hidden define"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_update_property(&read_fixture, hidden, "Hidden update"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_send_message(&read_fixture, NULL, "Invalid \xff\xfe UTF-8"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_delete_property(&read_fixture, property, "Removed"));
+	read_properties[0] = NULL;
+	indigo_release_property(property);
+	read_reply reply;
+	ASSERT_TRUE(read_tool("get_messages", "{\"device\":\"" READ_FIXTURE_NAME "\",\"limit\":7}", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	int messages = read_field(&reply, reply.structured, "messages");
+	ASSERT_EQ_INT(7, reply.tokens[messages].size);
+	const char *events[] = { "define", "update", "message", "message", "message", "message", "delete" };
+	const char *texts[] = { "Defined 1", "Update failed", "Separate message", "Plain message", "Pseudo alert", "Invalid ", "Removed" };
+	const char *states[] = { "Ok", "Alert", "Ok", "null", "Alert", "null", "null" };
+	const char *names[] = { "X_MESSAGES", "X_MESSAGES", "X_MESSAGES", "null", "null", "null", "X_MESSAGES" };
+	uint64_t previous = 0;
+	int message = messages + 1;
+	for (int i = 0; i < 7; i++) {
+		uint64_t current = read_unsigned(&reply, read_field(&reply, message, "revision"));
+		ASSERT_TRUE(current > previous);
+		previous = current;
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, message, "event"), events[i]));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, message, "text"), texts[i]));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, message, "state"), states[i]));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, message, "device"), READ_FIXTURE_NAME));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, message, "property"), names[i]));
+		ASSERT_TRUE(read_timestamp_is_now(&reply, read_field(&reply, message, "timestamp")));
+		if (i == 1) {
+			ASSERT_TRUE(current == revision + 1);
+		}
+		if (i == 2) {
+			ASSERT_TRUE(current > separate_after);
+		}
+		message = read_json_next(reply.tokens, reply.count, message);
+	}
+	ASSERT_TRUE(strstr(reply.json, "Hidden") == NULL);
+	uint64_t latest = read_unsigned(&reply, read_field(&reply, reply.structured, "latest_revision"));
+	ASSERT_TRUE(latest >= previous);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "more"), "false"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "truncated"), "false"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "reset"), "false"));
+	read_reply_free(&reply);
+	char arguments[256];
+	snprintf(arguments, sizeof(arguments), "{\"device\":\"" READ_FIXTURE_NAME "\",\"since_revision\":%llu,\"limit\":1}", (unsigned long long)revision);
+	ASSERT_TRUE(read_tool("get_messages", arguments, &reply));
+	ASSERT_EQ_INT(1, reply.tokens[read_field(&reply, reply.structured, "messages")].size);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "messages") + 1, "text"), "Update failed"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "more"), "true"));
+	read_reply_free(&reply);
+	snprintf(arguments, sizeof(arguments), "{\"since_revision\":%llu}", (unsigned long long)(latest + 1000));
+	ASSERT_TRUE(read_tool("get_messages", arguments, &reply));
+	ASSERT_EQ_INT(0, reply.tokens[read_field(&reply, reply.structured, "messages")].size);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "reset"), "true"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("get_messages", "{\"device\":\"No Such Device\"}", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	ASSERT_EQ_INT(0, reply.tokens[read_field(&reply, reply.structured, "messages")].size);
+	read_reply_free(&reply);
+	for (int i = 0; i < 300; i++) {
+		indigo_send_message(&read_fixture, NULL, "Overflow %d", i);
+	}
+	ASSERT_TRUE(read_tool("get_messages", "{\"since_revision\":0,\"limit\":256}", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	ASSERT_EQ_INT(256, reply.tokens[read_field(&reply, reply.structured, "messages")].size);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "truncated"), "true"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "messages") + 1, "text"), "Overflow 44"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("get_messages", "{}", &reply));
+	ASSERT_EQ_INT(50, reply.tokens[read_field(&reply, reply.structured, "messages")].size);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "messages") + 1, "text"), "Overflow 250"));
+	read_reply_free(&reply);
+	const char *invalid[] = { "{\"limit\":0}", "{\"limit\":257}", "{\"limit\":1.5}", "{\"since_revision\":-1}", "{\"since_revision\":\"1\"}", "{\"device\":\"\"}", "{\"other\":1}" };
+	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+		ASSERT_TRUE(read_tool("get_messages", invalid[i], &reply));
+		ASSERT_TRUE(read_invalid_arguments(&reply));
+		read_reply_free(&reply);
+	}
+	read_fixture_end();
+}
+
+static void secret_text_values_are_masked(void) {
+	ASSERT_TRUE(read_fixture_begin());
+	indigo_property *property = indigo_init_text_property(NULL, READ_FIXTURE_NAME, "X_SECRETS", "Read fixture", "Secrets", INDIGO_OK_STATE, INDIGO_RW_PERM, 6);
+	indigo_init_text_item_raw(property->items, "PASSWORD", "Password", "secret-one");
+	indigo_init_text_item_raw(property->items + 1, "DB_PASSWORD", "Database password", "secret-two");
+	indigo_init_text_item_raw(property->items + 2, "TOKEN", "Token", "secret-three");
+	indigo_init_text_item_raw(property->items + 3, "API_TOKEN", "API token", "secret-four");
+	indigo_init_text_item_raw(property->items + 4, "PASSWORDS", "Plain", "visible-one");
+	indigo_init_text_item_raw(property->items + 5, "USER", "User", "visible-two");
+	ASSERT_TRUE(read_define(property));
+	indigo_property *result = indigo_init_text_property(NULL, READ_FIXTURE_NAME, "SCHEDULER_RESULT", "Read fixture", "Result", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
+	indigo_init_text_item_raw(result->items, "TOKEN", "Token", "visible-three");
+	ASSERT_TRUE(read_define(result));
+	indigo_property *dispatch = indigo_init_text_property(NULL, READ_FIXTURE_NAME, "AGENT_PLANNER_DISPATCH", "Read fixture", "Dispatch", INDIGO_OK_STATE, INDIGO_RO_PERM, 2);
+	indigo_init_text_item_raw(dispatch->items, "TOKEN", "Token", "visible-four");
+	indigo_init_text_item_raw(dispatch->items + 1, "OWNER_TOKEN", "Owner token", "secret-five");
+	ASSERT_TRUE(read_define(dispatch));
+	read_reply reply;
+	ASSERT_TRUE(read_get("X_SECRETS", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	int items = read_field(&reply, reply.structured, "items");
+	const char *masked[] = { "PASSWORD", "DB_PASSWORD", "TOKEN", "API_TOKEN" };
+	for (int i = 0; i < 4; i++) {
+		int item = read_json_named(&reply, items, "name", masked[i]);
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, item, "value"), "********"));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, item, "masked"), "true"));
+	}
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_json_named(&reply, items, "name", "PASSWORDS"), "value"), "visible-one"));
+	ASSERT_EQ_INT(-1, read_field(&reply, read_json_named(&reply, items, "name", "USER"), "masked"));
+	ASSERT_TRUE(strstr(reply.json, "secret-") == NULL);
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_get("SCHEDULER_RESULT", &reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_json_named(&reply, read_field(&reply, reply.structured, "items"), "name", "TOKEN"), "value"), "visible-three"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_get("AGENT_PLANNER_DISPATCH", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	items = read_field(&reply, reply.structured, "items");
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_json_named(&reply, items, "name", "TOKEN"), "value"), "visible-four"));
+	ASSERT_EQ_INT(-1, read_field(&reply, read_json_named(&reply, items, "name", "TOKEN"), "masked"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_json_named(&reply, items, "name", "OWNER_TOKEN"), "value"), "********"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_json_named(&reply, items, "name", "OWNER_TOKEN"), "masked"), "true"));
+	ASSERT_TRUE(strstr(reply.json, "secret-") == NULL);
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("wait_property", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_SECRETS\",\"timeout\":0}", &reply));
+	ASSERT_TRUE(strstr(reply.json, "secret-") == NULL);
+	read_reply_free(&reply);
+	write_capture = true;
+	ASSERT_TRUE(write_set("X_SECRETS", "{\"PASSWORD\":\"new-secret\"}", ",\"wait\":0.1", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	ASSERT_TRUE(strstr(reply.json, "secret") == NULL);
+	ASSERT_STREQ("new-secret", indigo_get_text_item_value(write_request->items));
+	read_reply_free(&reply);
+	read_fixture_end();
+}
+
+static void find_properties_searches_names_and_labels(void) {
+	ASSERT_TRUE(read_fixture_begin());
+	indigo_property *property = indigo_init_number_property(NULL, READ_FIXTURE_NAME, "X_FIND_B", "Read fixture", "Focuser position", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+	indigo_init_number_item(property->items, "STEPS", "Absolute position", 0, 100, 1, 5);
+	indigo_init_number_item(property->items + 1, "BACKLASH", "Backlash", 0, 100, 1, 5);
+	ASSERT_TRUE(read_define(property));
+	indigo_property *other = read_text("X_FIND_A", INDIGO_RO_PERM, "Focus value is not searched");
+	ASSERT_TRUE(read_define(other));
+	read_reply reply;
+	ASSERT_TRUE(read_tool("find_properties", "{\"query\":\"POSITION\",\"device\":\"" READ_FIXTURE_NAME "\"}", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	int matches = read_field(&reply, reply.structured, "matches");
+	ASSERT_EQ_INT(1, reply.tokens[matches].size);
+	int match = matches + 1;
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, match, "name"), "X_FIND_B"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, match, "permission"), "rw"));
+	int matched = read_field(&reply, match, "matched");
+	ASSERT_EQ_INT(2, reply.tokens[matched].size);
+	ASSERT_TRUE(read_json_is(&reply, matched + 1, "label"));
+	ASSERT_TRUE(read_json_is(&reply, matched + 2, "item"));
+	int items = read_field(&reply, match, "items");
+	ASSERT_EQ_INT(1, reply.tokens[items].size);
+	ASSERT_TRUE(read_json_named(&reply, items, "name", "STEPS") >= 0);
+	ASSERT_EQ_INT(-1, read_field(&reply, items + 1, "value"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "truncated"), "false"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("find_properties", "{\"query\":\"x_find\",\"device\":\"" READ_FIXTURE_NAME "\"}", &reply));
+	matches = read_field(&reply, reply.structured, "matches");
+	ASSERT_EQ_INT(2, reply.tokens[matches].size);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, matches + 1, "name"), "X_FIND_A"));
+	ASSERT_TRUE(strstr(reply.json, "not searched") == NULL);
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("find_properties", "{\"query\":\"x_find\",\"device\":\"" READ_FIXTURE_NAME "\",\"limit\":1}", &reply));
+	ASSERT_EQ_INT(1, reply.tokens[read_field(&reply, reply.structured, "matches")].size);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "truncated"), "true"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("find_properties", "{\"query\":\"reader fixture\"}", &reply));
+	matches = read_field(&reply, reply.structured, "matches");
+	ASSERT_EQ_INT(2, reply.tokens[matches].size);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, matches + 1, "matched") + 1, "device"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("find_properties", "{\"query\":\"no such text anywhere\"}", &reply));
+	ASSERT_EQ_INT(0, reply.tokens[read_field(&reply, reply.structured, "matches")].size);
+	read_reply_free(&reply);
+	char long_query[1024];
+	strcpy(long_query, "{\"query\":\"");
+	for (int i = 0; i < 129; i++) {
+		strcat(long_query, "\\u00e9");
+	}
+	strcat(long_query, "\"}");
+	const char *invalid[] = { "{}", "{\"query\":\"\"}", "{\"query\":\"x\",\"limit\":0}", "{\"query\":\"x\",\"limit\":201}", "{\"query\":7}", "{\"query\":\"x\",\"other\":1}", long_query };
+	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+		ASSERT_TRUE(read_tool("find_properties", invalid[i], &reply));
+		ASSERT_TRUE(read_invalid_arguments(&reply));
+		read_reply_free(&reply);
+	}
+	long_query[strlen(long_query) - 8] = 0;
+	strcat(long_query, "\"}");
+	ASSERT_TRUE(read_tool("find_properties", long_query, &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	read_reply_free(&reply);
+	read_fixture_end();
+}
+
+static int base64_value(char c) {
+	return c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+}
+
+static unsigned char *base64_decode(const char *text, size_t length, size_t *size) {
+	unsigned char *result = malloc(length / 4 * 3 + 3);
+	if (!result || length % 4) {
+		free(result);
+		return NULL;
+	}
+	size_t used = 0;
+	for (size_t i = 0; i < length; i += 4) {
+		int values[4];
+		for (int j = 0; j < 4; j++) {
+			values[j] = text[i + j] == '=' ? 0 : base64_value(text[i + j]);
+			if (values[j] < 0) {
+				free(result);
+				return NULL;
+			}
+		}
+		unsigned bits = (unsigned)(values[0] << 18 | values[1] << 12 | values[2] << 6 | values[3]);
+		result[used++] = (unsigned char)(bits >> 16);
+		if (text[i + 2] != '=') {
+			result[used++] = (unsigned char)(bits >> 8);
+		}
+		if (text[i + 3] != '=') {
+			result[used++] = (unsigned char)bits;
+		}
+	}
+	*size = used;
+	return result;
+}
+
+static bool jpeg_dimensions(const unsigned char *data, size_t size, int *width, int *height) {
+	if (size < 4 || data[0] != 0xff || data[1] != 0xd8) {
+		return false;
+	}
+	size_t i = 2;
+	while (i + 9 < size) {
+		if (data[i] != 0xff) {
+			return false;
+		}
+		unsigned marker = data[i + 1];
+		size_t length = (size_t)data[i + 2] << 8 | data[i + 3];
+		if (marker >= 0xc0 && marker <= 0xc2) {
+			*height = data[i + 5] << 8 | data[i + 6];
+			*width = data[i + 7] << 8 | data[i + 8];
+			return true;
+		}
+		i += 2 + length;
+	}
+	return false;
+}
+
+typedef struct {
+	int width;
+	int height;
+	size_t size;
+	unsigned char *jpeg;
+} image_reply;
+
+// Checks the text and image content of a get_image result and decodes the JPEG
+static bool image_content(const read_reply *reply, image_reply *image) {
+	memset(image, 0, sizeof(*image));
+	int content = read_field(reply, reply->result, "content");
+	if (read_is_error(reply) || reply->structured < 0 || content < 0 || reply->tokens[content].type != JSMN_ARRAY || reply->tokens[content].size != 2) {
+		return false;
+	}
+	int text = read_field(reply, content + 1, "text");
+	int picture = read_json_next(reply->tokens, reply->count, content + 1);
+	int data = read_field(reply, picture, "data");
+	if (!read_json_is(reply, read_field(reply, content + 1, "type"), "text") || text < 0 || !read_json_is(reply, read_field(reply, picture, "type"), "image") || !read_json_is(reply, read_field(reply, picture, "mimeType"), "image/jpeg") || data < 0) {
+		return false;
+	}
+	char *decoded = read_json_string(reply->json, reply->tokens + text);
+	char *plain = decoded ? read_json_compact(decoded, strlen(decoded)) : NULL;
+	char *structured = read_json_compact(reply->json + reply->tokens[reply->structured].start, (size_t)(reply->tokens[reply->structured].end - reply->tokens[reply->structured].start));
+	bool same = plain && structured && !strcmp(plain, structured);
+	free(decoded);
+	free(plain);
+	free(structured);
+	image->jpeg = base64_decode(reply->json + reply->tokens[data].start, (size_t)(reply->tokens[data].end - reply->tokens[data].start), &image->size);
+	return same && image->jpeg && jpeg_dimensions(image->jpeg, image->size, &image->width, &image->height);
+}
+
+static indigo_property *image_property(const char *name, const char *format, void *data, long size) {
+	indigo_property *property = indigo_init_blob_property(NULL, READ_FIXTURE_NAME, name, "Image fixture", "Image", INDIGO_OK_STATE, 1);
+	property->perm = INDIGO_RO_PERM;
+	indigo_init_blob_item(property->items, "IMAGE", "Image");
+	strcpy(property->items[0].blob.format, format);
+	property->items[0].blob.value = data;
+	property->items[0].blob.size = size;
+	if (!read_define(property) || indigo_update_property(&read_fixture, property, NULL) != INDIGO_OK) {
+		return NULL;
+	}
+	return property;
+}
+
+static void *raw_image(uint32_t signature, int width, int height, long *size) {
+	int channels = signature == INDIGO_RAW_RGB24 || signature == INDIGO_RAW_RGB48 ? 3 : 1;
+	int bytes = signature == INDIGO_RAW_MONO16 || signature == INDIGO_RAW_RGB48 ? 2 : 1;
+	*size = (long)sizeof(indigo_raw_header) + (long)width * height * channels * bytes;
+	unsigned char *data = malloc((size_t)*size);
+	if (!data) {
+		return NULL;
+	}
+	indigo_raw_header header = { signature, (uint32_t)width, (uint32_t)height };
+	memcpy(data, &header, sizeof(header));
+	for (long i = 0; i < (long)width * height * channels; i++) {
+		unsigned value = (unsigned)((i * 37) % 251) * (bytes == 2 ? 200 : 1);
+		if (bytes == 2) {
+			((uint16_t *)(data + sizeof(header)))[i] = (uint16_t)value;
+		} else {
+			data[sizeof(header) + i] = (unsigned char)value;
+		}
+	}
+	return data;
+}
+
+static void *jpeg_image(int width, int height, int bpp, unsigned long *size) {
+	long raw_size;
+	unsigned char *raw = raw_image(bpp == 24 ? INDIGO_RAW_RGB24 : INDIGO_RAW_MONO8, width, height, &raw_size);
+	if (!raw) {
+		return NULL;
+	}
+	void *jpeg = NULL;
+	indigo_raw_to_jpeg_with_quality(NULL, raw + sizeof(indigo_raw_header), width, height, bpp, NULL, &jpeg, size, NULL, NULL, 0, 0, 0, 90);
+	free(raw);
+	return jpeg;
+}
+
+#define STATS_FIXTURE_NAME "MCP Stats Fixture"
+
+static indigo_property *stats_properties[2];
+
+static indigo_result stats_fixture_enumerate(indigo_device *device, indigo_client *client, indigo_property *filter) {
+	for (int i = 0; i < 2; i++) {
+		if (stats_properties[i] && indigo_property_match(stats_properties[i], filter)) {
+			indigo_define_property(device, stats_properties[i], NULL);
+		}
+	}
+	return INDIGO_OK;
+}
+
+static indigo_device stats_fixture = INDIGO_DEVICE_INITIALIZER(STATS_FIXTURE_NAME, NULL, stats_fixture_enumerate, NULL, NULL, read_fixture_detach);
+
+static bool image_request(const char *arguments, read_reply *reply, image_reply *image) {
+	char request[512];
+	snprintf(request, sizeof(request), "{\"device\":\"" READ_FIXTURE_NAME "\",%s}", arguments);
+	return read_tool("get_image", request, reply) && image_content(reply, image);
+}
+
+static int image_number(const read_reply *reply, const char *object, const char *name) {
+	int index = read_field(reply, read_field(reply, reply->structured, object), name);
+	return index < 0 ? -1 : (int)read_unsigned(reply, index);
+}
+
+static void get_image_converts_raw_and_jpeg(void) {
+	bool previous_caching = indigo_use_blob_caching;
+	indigo_use_blob_caching = true;
+	ASSERT_TRUE(read_fixture_begin());
+	struct {
+		uint32_t signature;
+		int width, height, max_size, out_width, out_height, bin, channels, bits;
+	} cases[] = {
+		{ INDIGO_RAW_MONO8, 300, 200, 100, 100, 67, 3, 1, 8 },
+		{ INDIGO_RAW_MONO16, 150, 100, 64, 50, 34, 3, 1, 16 },
+		{ INDIGO_RAW_RGB24, 129, 64, 64, 43, 22, 3, 3, 8 },
+		{ INDIGO_RAW_RGB48, 64, 64, 64, 64, 64, 1, 3, 16 }
+	};
+	read_reply reply;
+	image_reply image;
+	for (int i = 0; i < 4; i++) {
+		long size;
+		void *data = raw_image(cases[i].signature, cases[i].width, cases[i].height, &size);
+		ASSERT_TRUE(data != NULL);
+		char name[32], arguments[256];
+		snprintf(name, sizeof(name), "X_RAW_%d", i);
+		ASSERT_TRUE(image_property(name, ".raw", data, size) != NULL);
+		snprintf(arguments, sizeof(arguments), "\"property\":\"%s\",\"item\":\"IMAGE\",\"max_size\":%d", name, cases[i].max_size);
+		ASSERT_TRUE(image_request(arguments, &reply, &image));
+		ASSERT_EQ_INT(cases[i].out_width, image.width);
+		ASSERT_EQ_INT(cases[i].out_height, image.height);
+		ASSERT_EQ_INT(cases[i].out_width, image_number(&reply, "image", "width"));
+		ASSERT_EQ_INT(cases[i].out_height, image_number(&reply, "image", "height"));
+		ASSERT_EQ_INT(cases[i].bin, image_number(&reply, "image", "bin"));
+		ASSERT_EQ_INT((int)image.size, image_number(&reply, "image", "bytes"));
+		ASSERT_EQ_INT(cases[i].width, image_number(&reply, "source", "width"));
+		ASSERT_EQ_INT(cases[i].height, image_number(&reply, "source", "height"));
+		ASSERT_EQ_INT(cases[i].channels, image_number(&reply, "source", "channels"));
+		ASSERT_EQ_INT(cases[i].bits, image_number(&reply, "source", "bits"));
+		ASSERT_EQ_INT((int)size, image_number(&reply, "source", "bytes"));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "source"), "format"), ".raw"));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "image"), "stretched"), "true"));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "image"), "resampled"), cases[i].bin > 1 ? "true" : "false"));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "property"), name));
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, reply.structured, "item"), "IMAGE"));
+		ASSERT_TRUE(read_unsigned(&reply, read_field(&reply, reply.structured, "revision")) == read_revision(name));
+		ASSERT_TRUE(read_timestamp(&reply, read_field(&reply, reply.structured, "updated")));
+		free(image.jpeg);
+		read_reply_free(&reply);
+	}
+	unsigned long small_size;
+	void *small = jpeg_image(80, 60, 24, &small_size);
+	ASSERT_TRUE(small != NULL);
+	unsigned char *expected = malloc(small_size);
+	ASSERT_TRUE(expected != NULL);
+	memcpy(expected, small, small_size);
+	ASSERT_TRUE(image_property("X_JPEG_SMALL", ".JPG", small, (long)small_size) != NULL);
+	ASSERT_TRUE(image_request("\"property\":\"X_JPEG_SMALL\"", &reply, &image));
+	ASSERT_EQ_INT((int)small_size, (int)image.size);
+	ASSERT_TRUE(!memcmp(expected, image.jpeg, small_size));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "image"), "resampled"), "false"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "image"), "stretched"), "false"));
+	free(expected);
+	free(image.jpeg);
+	read_reply_free(&reply);
+	unsigned long large_size;
+	void *large = jpeg_image(600, 400, 8, &large_size);
+	ASSERT_TRUE(large != NULL);
+	ASSERT_TRUE(image_property("X_JPEG_LARGE", ".jpeg", large, (long)large_size) != NULL);
+	ASSERT_TRUE(image_request("\"property\":\"X_JPEG_LARGE\",\"max_size\":100", &reply, &image));
+	ASSERT_TRUE(image.width <= 100 && image.height <= 100 && image.width >= 64);
+	ASSERT_EQ_INT(600, image_number(&reply, "source", "width"));
+	ASSERT_EQ_INT(1, image_number(&reply, "source", "channels"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, reply.structured, "image"), "resampled"), "true"));
+	free(image.jpeg);
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("get_image", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_RAW_0\"}", &reply));
+	ASSERT_EQ_INT(0, reply.tokens[read_field(&reply, reply.structured, "statistics")].size);
+	read_reply_free(&reply);
+	indigo_property *own = indigo_init_number_property(NULL, READ_FIXTURE_NAME, AGENT_IMAGER_STATS_PROPERTY_NAME, "Image fixture", "Statistics", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
+	indigo_init_number_item(own->items, "HFD", "HFD", 0, 100, 0, 2.5);
+	ASSERT_TRUE(read_define(own));
+	stats_properties[0] = indigo_init_number_property(NULL, STATS_FIXTURE_NAME, AGENT_GUIDER_STATS_PROPERTY_NAME, "Agent", "Statistics", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
+	indigo_init_number_item(stats_properties[0]->items, "DRIFT_X", "Drift", -100, 100, 0, 1.25);
+	stats_properties[1] = indigo_init_switch_property(NULL, STATS_FIXTURE_NAME, FILTER_CCD_LIST_PROPERTY_NAME, "Agent", "Camera", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
+	indigo_init_switch_item(stats_properties[1]->items, "NONE", "None", false);
+	indigo_init_switch_item(stats_properties[1]->items + 1, READ_FIXTURE_NAME, READ_FIXTURE_NAME, true);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_attach_device(&stats_fixture));
+	indigo_define_property(&stats_fixture, stats_properties[0], NULL);
+	indigo_define_property(&stats_fixture, stats_properties[1], NULL);
+	ASSERT_TRUE(read_tool("get_image", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_RAW_0\"}", &reply));
+	int statistics = read_field(&reply, reply.structured, "statistics");
+	ASSERT_EQ_INT(2, reply.tokens[statistics].size);
+	int imager = read_json_named(&reply, statistics, "property", AGENT_IMAGER_STATS_PROPERTY_NAME);
+	int guider = read_json_named(&reply, statistics, "device", STATS_FIXTURE_NAME);
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, imager, "items"), "HFD"), "2.5"));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, guider, "property"), AGENT_GUIDER_STATS_PROPERTY_NAME));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_field(&reply, guider, "items"), "DRIFT_X"), "1.25"));
+	read_reply_free(&reply);
+	for (int i = 0; i < 2; i++) {
+		indigo_delete_property(&stats_fixture, stats_properties[i], NULL);
+	}
+	indigo_detach_device(&stats_fixture);
+	for (int i = 0; i < 2; i++) {
+		indigo_release_property(stats_properties[i]);
+		stats_properties[i] = NULL;
+	}
+	read_fixture_end();
+	indigo_use_blob_caching = previous_caching;
+}
+
+static void get_image_reports_errors(void) {
+	bool previous_caching = indigo_use_blob_caching;
+	indigo_use_blob_caching = true;
+	ASSERT_TRUE(read_fixture_begin());
+	ASSERT_TRUE(read_define(read_text("X_NOT_IMAGE", INDIGO_RO_PERM, "text")));
+	long size;
+	void *data = raw_image(INDIGO_RAW_MONO8, 32, 32, &size);
+	ASSERT_TRUE(image_property("X_FITS", ".fits", data, size) != NULL);
+	data = raw_image(INDIGO_RAW_MONO8, 32, 32, &size);
+	((indigo_raw_header *)data)->width = 64;
+	ASSERT_TRUE(image_property("X_BAD_RAW", ".raw", data, size) != NULL);
+	data = raw_image(INDIGO_RAW_MONO8, 32, 32, &size);
+	((indigo_raw_header *)data)->signature = 0x12345678;
+	ASSERT_TRUE(image_property("X_BAD_SIGNATURE", ".raw", data, size) != NULL);
+	data = malloc(64);
+	memset(data, 0x55, 64);
+	ASSERT_TRUE(image_property("X_BAD_JPEG", ".jpeg", data, 64) != NULL);
+	data = raw_image(INDIGO_RAW_MONO8, 2100, 2100, &size);
+	ASSERT_TRUE(image_property("X_TOO_LARGE", ".raw", data, size) != NULL);
+	// A small JPEG whose frame header declares 30000 x 30000 pixels; it must be refused before libjpeg allocates for that size
+	unsigned long bomb_size;
+	unsigned char *bomb = jpeg_image(80, 60, 24, &bomb_size);
+	ASSERT_TRUE(bomb != NULL);
+	bool patched = false;
+	for (unsigned long i = 2; i + 8 < bomb_size && !patched; i++) {
+		if (bomb[i] == 0xFF && bomb[i + 1] >= 0xC0 && bomb[i + 1] <= 0xC2) {
+			bomb[i + 5] = 30000 >> 8;
+			bomb[i + 6] = 30000 & 0xFF;
+			bomb[i + 7] = 30000 >> 8;
+			bomb[i + 8] = 30000 & 0xFF;
+			patched = true;
+		}
+	}
+	ASSERT_TRUE(patched);
+	ASSERT_TRUE(image_property("X_JPEG_BOMB", ".jpeg", bomb, (long)bomb_size) != NULL);
+	data = malloc(1500 * 1500 + sizeof(indigo_raw_header));
+	ASSERT_TRUE(data != NULL);
+	indigo_raw_header header = { INDIGO_RAW_MONO8, 1500, 1500 };
+	memcpy(data, &header, sizeof(header));
+	unsigned state = 12345;
+	for (long i = 0; i < 1500 * 1500; i++) {
+		state = state * 1103515245 + 12345;
+		((unsigned char *)data)[sizeof(header) + i] = (unsigned char)(state >> 16);
+	}
+	ASSERT_TRUE(image_property("X_NOISE", ".raw", data, 1500 * 1500 + sizeof(indigo_raw_header)) != NULL);
+	data = raw_image(INDIGO_RAW_MONO8, 32, 32, &size);
+	indigo_property *busy = image_property("X_BUSY_IMAGE", ".raw", data, size);
+	ASSERT_TRUE(busy != NULL);
+	busy->state = INDIGO_BUSY_STATE;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_update_property(&read_fixture, busy, NULL));
+	indigo_property *write_only = indigo_init_blob_property(NULL, READ_FIXTURE_NAME, "X_WO_IMAGE", "Image fixture", "Upload", INDIGO_OK_STATE, 1);
+	write_only->perm = INDIGO_WO_PERM;
+	indigo_init_blob_item(write_only->items, "IMAGE", "Image");
+	ASSERT_TRUE(read_define(write_only));
+	struct {
+		const char *arguments;
+		const char *code;
+	} cases[] = {
+		{ "\"property\":\"X_MISSING\"", "not_found" },
+		{ "\"property\":\"X_FITS\",\"item\":\"OTHER\"", "not_found" },
+		{ "\"property\":\"X_NOT_IMAGE\"", "invalid_type" },
+		{ "\"property\":\"X_BUSY_IMAGE\"", "not_ready" },
+		{ "\"property\":\"X_WO_IMAGE\"", "not_ready" },
+		{ "\"property\":\"X_FITS\"", "unsupported_format" },
+		{ "\"property\":\"X_BAD_SIGNATURE\"", "unsupported_format" },
+		{ "\"property\":\"X_BAD_RAW\"", "invalid_image" },
+		{ "\"property\":\"X_BAD_JPEG\"", "invalid_image" },
+		{ "\"property\":\"X_TOO_LARGE\"", "too_large" },
+		{ "\"property\":\"X_JPEG_BOMB\"", "too_large" },
+		{ "\"property\":\"X_NOISE\",\"max_size\":2048", "too_large" }
+	};
+	read_reply reply;
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		char arguments[256];
+		snprintf(arguments, sizeof(arguments), "{\"device\":\"" READ_FIXTURE_NAME "\",%s}", cases[i].arguments);
+		ASSERT_TRUE(read_tool("get_image", arguments, &reply));
+		if (!read_tool_error(&reply, cases[i].code)) {
+			fprintf(stderr, "get_image %s: expected %s, got %s\n", cases[i].arguments, cases[i].code, reply.json);
+		}
+		ASSERT_TRUE(read_tool_error(&reply, cases[i].code));
+		read_reply_free(&reply);
+	}
+	ASSERT_TRUE(read_tool("get_image", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_FITS\"}", &reply));
+	ASSERT_TRUE(strstr(reply.json, "CCD_PREVIEW_IMAGE") != NULL);
+	read_reply_free(&reply);
+	const char *invalid[] = { "{\"device\":\"" READ_FIXTURE_NAME "\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_FITS\",\"max_size\":63}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_FITS\",\"max_size\":2049}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_FITS\",\"max_size\":\"100\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_FITS\",\"item\":\"\"}", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_FITS\",\"other\":1}" };
+	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+		ASSERT_TRUE(read_tool("get_image", invalid[i], &reply));
+		ASSERT_TRUE(read_invalid_arguments(&reply));
+		read_reply_free(&reply);
+	}
+	indigo_use_blob_caching = false;
+	data = raw_image(INDIGO_RAW_MONO8, 32, 32, &size);
+	ASSERT_TRUE(image_property("X_UNCACHED", ".raw", data, size) != NULL);
+	ASSERT_TRUE(read_tool("get_image", "{\"device\":\"" READ_FIXTURE_NAME "\",\"property\":\"X_UNCACHED\"}", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "unavailable"));
+	read_reply_free(&reply);
+	read_fixture_end();
+	indigo_use_blob_caching = previous_caching;
+}
+
+static bool agent_change(const char *name, indigo_property_type type, int count, const char *items[], const char *values[]) {
+	indigo_property *property = type == INDIGO_TEXT_VECTOR ? indigo_init_text_property(NULL, MCP_AGENT_NAME, name, "Access", "Change", INDIGO_OK_STATE, INDIGO_RW_PERM, count) : indigo_init_switch_property(NULL, MCP_AGENT_NAME, name, "Access", "Change", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, count);
+	if (!property) {
+		return false;
+	}
+	for (int i = 0; i < count; i++) {
+		if (type == INDIGO_TEXT_VECTOR) {
+			indigo_init_text_item_raw(property->items + i, items[i], items[i], values[i]);
+		} else {
+			indigo_init_switch_item(property->items + i, items[i], items[i], !strcmp(values[i], "true"));
+		}
+	}
+	indigo_result result = indigo_change_property(NULL, property);
+	indigo_release_property(property);
+	return result == INDIGO_OK;
+}
+
+static bool agent_token(const char *token) {
+	const char *items[] = { "TOKEN" };
+	return agent_change("X_MCP_AUTH", INDIGO_TEXT_VECTOR, 1, items, &token);
+}
+
+static bool agent_rules(const char *allow, const char *deny) {
+	const char *items[] = { "ALLOW", "DENY" };
+	const char *values[] = { allow, deny };
+	return agent_change("X_MCP_WRITE_RULES", INDIGO_TEXT_VECTOR, 2, items, values);
+}
+
+static bool agent_read_only(bool read_only) {
+	const char *items[] = { "READ_WRITE", "READ_ONLY" };
+	const char *values[] = { read_only ? "false" : "true", read_only ? "true" : "false" };
+	return agent_change("X_MCP_ACCESS", INDIGO_SWITCH_VECTOR, 2, items, values);
+}
+
+static int authorized_ping(const char *authorization, char *response, size_t capacity) {
+	char headers[1024];
+	snprintf(headers, sizeof(headers), MCP_HEADERS "%s", authorization);
+	if (!post_body(ping_request, strlen(ping_request), headers, response, capacity)) {
+		return 0;
+	}
+	return response_status(response);
+}
+
+static bool agent_state(const char *property, const char *state) {
+	read_reply reply;
+	if (!read_tool("list_properties", "{\"device\":\"" MCP_AGENT_NAME "\"}", &reply)) {
+		return false;
+	}
+	int entry = read_json_named(&reply, read_field(&reply, reply.structured, "properties"), "name", property);
+	bool result = read_json_is(&reply, read_field(&reply, entry, "state"), state);
+	read_reply_free(&reply);
+	return result;
+}
+
+#define TEST_BEARER "mcp-test-bearer.7f3a~+/=="
+
+static void bearer_token_authentication(void) {
+	ASSERT_TRUE(ensure_fixture());
+	ASSERT_TRUE(agent_state("X_MCP_AUTH", "Idle"));
+	read_reply reply;
+	ASSERT_TRUE(read_tool("list_properties", "{\"device\":\"" MCP_AGENT_NAME "\"}", &reply));
+	int auth = read_json_named(&reply, read_field(&reply, reply.structured, "properties"), "name", "X_MCP_AUTH");
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, auth, "permission"), "wo"));
+	ASSERT_TRUE(read_json_named(&reply, read_field(&reply, reply.structured, "properties"), "name", "X_MCP_ACCESS") >= 0);
+	ASSERT_TRUE(read_json_named(&reply, read_field(&reply, reply.structured, "properties"), "name", "X_MCP_WRITE_RULES") >= 0);
+	read_reply_free(&reply);
+	ASSERT_TRUE(agent_token(TEST_BEARER));
+	char response[8192];
+	ASSERT_EQ_INT(401, authorized_ping("", response, sizeof(response)));
+	ASSERT_TRUE(strstr(response, "\r\nWWW-Authenticate: Bearer realm=\"INDIGO MCP\"\r\n") != NULL);
+	ASSERT_TRUE(strstr(response, "\r\nContent-Length: 0\r\n") != NULL);
+	ASSERT_EQ_INT(401, authorized_ping("Authorization: Bearer wrong-token\r\n", response, sizeof(response)));
+	ASSERT_TRUE(strstr(response, "\r\nWWW-Authenticate: Bearer realm=\"INDIGO MCP\", error=\"invalid_token\"\r\n") != NULL);
+	ASSERT_EQ_INT(401, authorized_ping("Authorization: Basic " TEST_BEARER "\r\n", response, sizeof(response)));
+	ASSERT_EQ_INT(401, authorized_ping("Authorization: Bearer " TEST_BEARER "x\r\n", response, sizeof(response)));
+	ASSERT_EQ_INT(401, authorized_ping("Authorization: Bearer mcp-test-bearer\r\n", response, sizeof(response)));
+	ASSERT_EQ_INT(400, authorized_ping("Authorization: Bearer " TEST_BEARER "\r\nAuthorization: Bearer " TEST_BEARER "\r\n", response, sizeof(response)));
+	ASSERT_EQ_INT(200, authorized_ping("Authorization: Bearer " TEST_BEARER "\r\n", response, sizeof(response)));
+	ASSERT_EQ_INT(200, authorized_ping("authorization: bearer   " TEST_BEARER "\r\n", response, sizeof(response)));
+	ASSERT_TRUE(agent_token("bad token!"));
+	ASSERT_EQ_INT(200, authorized_ping("Authorization: Bearer " TEST_BEARER "\r\n", response, sizeof(response)));
+	char long_token[300];
+	memset(long_token, 'a', 257);
+	long_token[257] = 0;
+	ASSERT_TRUE(agent_token(long_token));
+	ASSERT_EQ_INT(200, authorized_ping("Authorization: Bearer " TEST_BEARER "\r\n", response, sizeof(response)));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_mcp(INDIGO_DRIVER_SHUTDOWN, NULL));
+	agent_started = false;
+	ASSERT_TRUE(ensure_fixture());
+	ASSERT_EQ_INT(401, authorized_ping("", response, sizeof(response)));
+	ASSERT_EQ_INT(200, authorized_ping("Authorization: Bearer " TEST_BEARER "\r\n", response, sizeof(response)));
+	ASSERT_TRUE(agent_token(""));
+	ASSERT_EQ_INT(200, authorized_ping("", response, sizeof(response)));
+	ASSERT_TRUE(agent_state("X_MCP_AUTH", "Idle"));
+	ASSERT_TRUE(read_tool("list_properties", "{\"device\":\"" MCP_AGENT_NAME "\"}", &reply));
+	ASSERT_TRUE(strstr(reply.json, TEST_BEARER) == NULL);
+	auth = read_json_named(&reply, read_field(&reply, reply.structured, "properties"), "name", "X_MCP_AUTH");
+	ASSERT_EQ_INT(-1, read_field(&reply, read_json_named(&reply, read_field(&reply, auth, "items"), "name", "TOKEN"), "value"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("get_property", "{\"device\":\"" MCP_AGENT_NAME "\",\"property\":\"X_MCP_AUTH\"}", &reply));
+	ASSERT_TRUE(read_is_error(&reply));
+	read_reply_free(&reply);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_mcp(INDIGO_DRIVER_SHUTDOWN, NULL));
+	agent_started = false;
+	ASSERT_TRUE(ensure_fixture());
+	ASSERT_EQ_INT(200, authorized_ping("", response, sizeof(response)));
+}
+
+static void token_state_is_reported(void) {
+	ASSERT_TRUE(ensure_fixture());
+	ASSERT_TRUE(agent_token(TEST_BEARER));
+	char response[8192];
+	ASSERT_EQ_INT(401, authorized_ping("", response, sizeof(response)));
+	ASSERT_TRUE(agent_token(""));
+	ASSERT_TRUE(agent_state("X_MCP_AUTH", "Idle"));
+	ASSERT_TRUE(agent_token("bad token!"));
+	ASSERT_TRUE(agent_state("X_MCP_AUTH", "Alert"));
+	ASSERT_EQ_INT(200, authorized_ping("", response, sizeof(response)));
+	ASSERT_TRUE(agent_token(""));
+	ASSERT_TRUE(agent_state("X_MCP_AUTH", "Idle"));
+}
+
+static void read_only_mode_and_write_rules(void) {
+	ASSERT_TRUE(read_fixture_begin());
+	const char *names[] = { "X_RULE_A", "X_RULE_B2", "X_RULE_C" };
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(read_define(read_text(names[i], INDIGO_RW_PERM, "old")));
+	}
+	read_reply reply;
+	ASSERT_TRUE(agent_read_only(true));
+	ASSERT_TRUE(agent_state("X_MCP_ACCESS", "Ok"));
+	ASSERT_TRUE(write_set("X_RULE_A", "{\"VALUE\":\"x\"}", ",\"wait\":1", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "read_only"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_tool("set_property", "{\"device\":\"" MCP_AGENT_NAME "\",\"property\":\"X_MCP_ACCESS\",\"items\":{\"READ_WRITE\":true}}", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "read_only"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(read_get("X_RULE_A", &reply));
+	ASSERT_TRUE(read_success_is_consistent(&reply));
+	read_reply_free(&reply);
+	ASSERT_EQ_INT(0, atomic_load(&read_fixture_writes));
+	ASSERT_TRUE(agent_read_only(false));
+	ASSERT_TRUE(write_set("X_RULE_A", "{\"VALUE\":\"x\"}", "", &reply));
+	ASSERT_TRUE(write_dispatched(&reply));
+	read_reply_free(&reply);
+	ASSERT_EQ_INT(1, atomic_load(&read_fixture_writes));
+	const char *own[] = { "{\"device\":\"" MCP_AGENT_NAME "\",\"property\":\"X_MCP_ACCESS\",\"items\":{\"READ_ONLY\":true}}", "{\"device\":\"" MCP_AGENT_NAME "\",\"property\":\"X_MCP_AUTH\",\"items\":{\"TOKEN\":\"abc\"}}", "{\"device\":\"" MCP_AGENT_NAME " @ Remote\",\"property\":\"X_MCP_ACCESS\",\"items\":{\"READ_ONLY\":true}}" };
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(read_tool("set_property", own[i], &reply));
+		ASSERT_TRUE(read_tool_error(&reply, "access_denied"));
+		read_reply_free(&reply);
+	}
+	ASSERT_TRUE(read_tool("set_property", "{\"device\":\"" MCP_AGENT_NAME "x\",\"property\":\"X_MCP_ACCESS\",\"items\":{\"READ_ONLY\":true}}", &reply));
+	ASSERT_TRUE(read_is_error(&reply));
+	ASSERT_FALSE(read_json_is(&reply, read_field(&reply, reply.structured, "error"), "access_denied"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(agent_state("X_MCP_ACCESS", "Ok"));
+	ASSERT_TRUE(agent_rules(READ_FIXTURE_NAME ".X_RULE_A ;\n *.X_RULE_B*", ""));
+	ASSERT_TRUE(agent_state("X_MCP_WRITE_RULES", "Ok"));
+	const char *expected[] = { "dispatched", "dispatched", "access_denied" };
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(write_set(names[i], "{\"VALUE\":\"y\"}", "", &reply));
+		ASSERT_TRUE(i < 2 ? write_dispatched(&reply) : read_tool_error(&reply, expected[i]));
+		read_reply_free(&reply);
+	}
+	ASSERT_EQ_INT(3, atomic_load(&read_fixture_writes));
+	ASSERT_TRUE(agent_rules(READ_FIXTURE_NAME ".X_RULE_A ;\n *.X_RULE_B*", "*Fixture*.X_RULE_B2"));
+	ASSERT_TRUE(write_set("X_RULE_B2", "{\"VALUE\":\"z\"}", "", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "access_denied"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(agent_rules("", "MCP Reader*.X_RULE_?"));
+	ASSERT_TRUE(agent_state("X_MCP_WRITE_RULES", "Alert"));
+	ASSERT_TRUE(read_tool("get_property", "{\"device\":\"" MCP_AGENT_NAME "\",\"property\":\"X_MCP_WRITE_RULES\"}", &reply));
+	ASSERT_TRUE(read_json_is(&reply, read_field(&reply, read_json_named(&reply, read_field(&reply, reply.structured, "items"), "name", "DENY"), "value"), "*Fixture*.X_RULE_B2"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(write_set("X_RULE_B2", "{\"VALUE\":\"z\"}", "", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "access_denied"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(agent_rules("nodot", ""));
+	ASSERT_TRUE(agent_state("X_MCP_WRITE_RULES", "Alert"));
+	ASSERT_TRUE(agent_rules("", "X_RULE_C."));
+	ASSERT_TRUE(agent_state("X_MCP_WRITE_RULES", "Alert"));
+	ASSERT_TRUE(agent_rules("", "*.X_RULE_C"));
+	ASSERT_TRUE(agent_state("X_MCP_WRITE_RULES", "Ok"));
+	ASSERT_TRUE(write_set("X_RULE_B2", "{\"VALUE\":\"z\"}", "", &reply));
+	ASSERT_TRUE(write_dispatched(&reply));
+	read_reply_free(&reply);
+	ASSERT_TRUE(write_set("X_RULE_C", "{\"VALUE\":\"z\"}", "", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "access_denied"));
+	read_reply_free(&reply);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_mcp(INDIGO_DRIVER_SHUTDOWN, NULL));
+	agent_started = false;
+	ASSERT_TRUE(ensure_fixture());
+	ASSERT_TRUE(write_set("X_RULE_C", "{\"VALUE\":\"z\"}", "", &reply));
+	ASSERT_TRUE(read_tool_error(&reply, "access_denied"));
+	read_reply_free(&reply);
+	ASSERT_TRUE(agent_rules("", ""));
+	ASSERT_TRUE(write_set("X_RULE_C", "{\"VALUE\":\"z\"}", "", &reply));
+	ASSERT_TRUE(write_dispatched(&reply));
+	read_reply_free(&reply);
+	read_fixture_end();
+}
+
+static void catalog_lists_all_tools_in_order(void) {
+	ASSERT_TRUE(ensure_fixture());
+	read_reply reply;
+	ASSERT_TRUE(read_rpc("tools/list", "{}", &reply));
+	int tools = read_field(&reply, reply.result, "tools");
+	const char *names[] = { "get_help", "list_devices", "list_properties", "get_property", "set_property", "wait_property", "get_messages", "get_image", "find_properties" };
+	ASSERT_EQ_INT(9, reply.tokens[tools].size);
+	int tool = tools + 1;
+	for (int i = 0; i < 9; i++) {
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, tool, "name"), names[i]));
+		int schema = read_field(&reply, tool, "inputSchema");
+		ASSERT_TRUE(read_json_is(&reply, read_field(&reply, schema, "additionalProperties"), "false"));
+		tool = read_json_next(reply.tokens, reply.count, tool);
+	}
+	int set = read_json_named(&reply, tools, "name", "set_property");
+	ASSERT_TRUE(read_field(&reply, read_field(&reply, read_field(&reply, set, "inputSchema"), "properties"), "wait") >= 0);
+	int list = read_json_named(&reply, tools, "name", "list_properties");
+	ASSERT_TRUE(read_field(&reply, read_field(&reply, read_field(&reply, list, "inputSchema"), "properties"), "compact") >= 0);
+	read_reply_free(&reply);
+}
+
 static const char *help_topics[] = {
 	"README.md", "instructions.md", "server-and-devices.md", "agent-catalog.md", "acceptance-scenarios.md",
 	"agents/imager.md", "agents/guider.md", "agents/mount.md", "agents/platesolver.md", "agents/astrometry.md",
-	"agents/configuration.md", "agents/auxiliary.md", "agents/scripting.md", "agents/sequencer.md", "agents/alpaca.md", "agents/mcp.md", "agents/test.md", "reference/sequencer.md"
+	"agents/configuration.md", "agents/auxiliary.md", "agents/scripting.md", "agents/sequencer.md", "agents/alpaca.md", "agents/mcp.md", "agents/test.md", "reference/sequencer.md", "agents/planner.md"
 };
 
 static char *help_reply_text(const read_reply *reply, bool resource) {
@@ -1756,6 +2884,19 @@ int main(void) {
 		{ "explicit tokens and native locking", explicit_tokens_respect_native_locking },
 		{ "unsupported write types", unsupported_write_types_never_dispatch },
 		{ "self unload and unavailable connection", self_unload_is_busy_and_connection_is_unavailable },
+		{ "revisions timestamps and compact listing", revisions_timestamps_and_compact_listing },
+		{ "wait_property outcomes", wait_property_reports_outcomes },
+		{ "bounded and interrupted waits", concurrent_waits_are_bounded_and_interrupted },
+		{ "set_property wait completion", set_property_wait_reports_completion },
+		{ "message log events", messages_are_recorded_with_events },
+		{ "secret text masking", secret_text_values_are_masked },
+		{ "find_properties search", find_properties_searches_names_and_labels },
+		{ "get_image RAW and JPEG previews", get_image_converts_raw_and_jpeg },
+		{ "get_image errors", get_image_reports_errors },
+		{ "bearer token authentication", bearer_token_authentication },
+		{ "token state reporting", token_state_is_reported },
+		{ "read only mode and write rules", read_only_mode_and_write_rules },
+		{ "nine tool catalog", catalog_lists_all_tools_in_order },
 		{ "embedded help discovery", embedded_help_is_discoverable_on_initialize },
 		{ "all embedded resources and help aliases", all_embedded_resources_are_listed_and_readable },
 		{ "embedded help argument boundaries", embedded_help_rejects_invalid_targets_and_arguments },

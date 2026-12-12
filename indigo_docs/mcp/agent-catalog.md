@@ -4,7 +4,7 @@ Use the [model instructions](instructions.md) and [server preparation](server-an
 
 ## Coverage and limits
 
-All eleven in-tree native agent modules have a manual below. The optional Sequencer library is documented separately under Scripting; it is not another loadable native agent. Function inventories group related settings with their operation rather than claiming one function per property.
+Twelve of the thirteen in-tree native agent modules have a manual below; the Scheduler Agent (`indigo_agent_scheduler`) has none yet, so its functions must not be inferred from labels. The optional Sequencer library is documented separately under Scripting; it is not another loadable native agent. Function inventories group related settings with their operation rather than claiming one function per property.
 
 This is a source-grounded draft, not an operationally certified reference. Explicit remaining limits:
 
@@ -198,6 +198,28 @@ For algorithms and index construction, see the optional external [native INDIGO 
 | `scripting.blobs` | BLOB observation, enable/populate/save functions below | Explicit server-side BLOB fetch/save, distinct from MCP Agent's URL-only BLOB reads. |
 | `scripting.stop-recovery` | Script-managed timers/handlers and owning agent abort controls | No generic abort-script property or forced JavaScript interrupt is implemented. |
 
+## Planner Agent — multi-night task planning and execution
+
+[Read the complete manual](agents/planner.md). IDs are local to this manual.
+
+| Function ID | Exact interface | Meaning / result |
+| --- | --- | --- |
+| `planner.load` | Server `DRIVERS.indigo_agent_planner`, plus `indigo_agent_scripting` and `indigo_agent_mount` | Load the planner and the agents it needs; the agent works at once, its CONNECTION is hidden. |
+| `planner.relate` | `FILTER_RELATED_AGENT_LIST.<exact agent name>` | At most one agent per role (Scripting, Mount, Auxiliary, Imager, Guider, solver); frozen while a process runs; not saved. |
+| `planner.add-task` | `AGENT_PLANNER_ADD_TASK.TASK` | Add one task text (`// @key value` header, empty line, Sequencer.js body); Ok with `Task <uuid> added` or Alert with the first error. |
+| `planner.inspect` | `AGENT_PLANNER_TASKS.<task uuid>` | Published task with derived `@state`, `@reason`, `@effective_duration` and `@execution` records; the plan is the set of `PLANNED` records. |
+| `planner.edit-task` | `AGENT_PLANNER_TASKS.<task uuid> = <changed text>` | Replace editable keys and body; records kept; `@kind` cannot change. |
+| `planner.delete-task` | `AGENT_PLANNER_TASKS.<task uuid> = ""` | Delete; refused for a running task; the property is redefined. |
+| `planner.plan` | `AGENT_START_PROCESS.RESCHEDULE_PLAN` | Plan only; Ok with `Planned <p> of <q> outstanding executions until <time>` or Alert (`No site: ...`, `Planning aborted`). |
+| `planner.execute` | `AGENT_START_PROCESS.EXECUTE_PLAN` | Take the Scripting Agent's sequencer and run the plan over nights; Busy for the whole run, Alert at once when refused. |
+| `planner.pause` | `AGENT_PAUSE_PROCESS.PAUSE_WAIT` | Pause or resume `EXECUTE_PLAN`; Busy while paused. |
+| `planner.stop` | `AGENT_ABORT_PROCESS.STOP` | Let the running record finish, then end Ok with `Plan execution stopped`; no hook runs. |
+| `planner.abort` | `AGENT_ABORT_PROCESS.ABORT` | Abort the running sequence and the Guider Agent at once; ends Alert with `Plan execution aborted`; no hook runs. |
+| `planner.features` | `AGENT_PROCESS_FEATURES` | `OPTIMIZE_ALTITUDE`, `MISSING_SAFETY_IS_SAFE`, `AUTO_RESCHEDULE`, one of `NIGHT_CIVIL`/`NIGHT_NAUTICAL`/`NIGHT_ASTRONOMICAL`. |
+| `planner.settings` | `AGENT_PLANNER_SETTINGS`, `AGENT_PLANNER_OPERATION_DURATIONS` | Altitude band, night offsets, overheads, delays, timeouts and slow-step durations for estimates. |
+| `planner.reset` | `AGENT_START_PROCESS.RESET` | Features, settings and durations back to defaults; tasks kept; refused while a process runs. |
+| `planner.monitor` | `AGENT_PLANNER_STATUS`, `AGENT_PLANNER_TASK_PROGRESS`, task records, `get_messages` | Phase, reason, plan validity, night, progress, execution outcomes and failure reasons. |
+
 ## Alpaca Agent — ASCOM device bridge
 
 [Read the complete manual](agents/alpaca.md). IDs are local to this manual.
@@ -229,9 +251,15 @@ For algorithms and index construction, see the optional external [native INDIGO 
 | --- | --- | --- |
 | `mcp.lifecycle` | Server `DRIVERS.indigo_agent_mcp` when actually listed | Loading starts the MCP service immediately; unloading stops it. Verify `MCP Agent` exists and the endpoint responds. There is no agent CONNECTION toggle. |
 | `mcp.list-devices` | `list_devices({})` | Devices with visible properties, including WO schemas. Names preserve service suffixes and Unicode. |
-| `mcp.list-properties` | `list_properties({"device":"<exact name>"})` | Property/item schema, type, permission, state, labels; number limits/step/format and switch rule. Lists omit values/targets. |
-| `mcp.get-property` | `get_property({"device":"<exact name>","property":"<exact property>"})` | Latest observed visible RO/RW values/state; excludes WO. This is cache observation, not a hardware poll. |
-| `mcp.set-property` | `set_property({"device":"…","property":"…","items":{"ITEM":scalar},"token":"optional hex"})` | Partial typed writes to visible RW/WO text/number/switch properties. Unsupported light/BLOB/RO/hidden/missing targets fail explicitly. |
+| `mcp.list-properties` | `list_properties({"device":"<exact name>","compact":false})` | Property/item schema, type, permission, state, labels, revision and update time; number limits/step/format and switch rule. Lists omit values. `compact:true` returns only name, type, state and permission per property. |
+| `mcp.find-properties` | `find_properties({"query":"<text>","device":"optional","limit":50})` | Case-insensitive substring search over device, property and item names and labels; schemas without values. |
+| `mcp.get-property` | `get_property({"device":"<exact name>","property":"<exact property>"})` | Latest observed visible RO/RW values, state, revision and update time; excludes WO; password and token text values are masked. Cache observation, not a hardware poll. |
+| `mcp.set-property` | `set_property({"device":"…","property":"…","items":{"ITEM":scalar},"token":"optional hex","wait":optional seconds})` | Partial typed writes to visible RW/WO text/number/switch properties. With `wait` the result reports `finished`, `timeout`, `deleted` or `interrupted` and the property snapshot. Read-only mode, write rules and the agent's own device refuse writes before dispatch. |
+| `mcp.wait-property` | `wait_property({"device":"…","property":"…","until":"not_busy|state|revision","timeout":10})` | Wait up to 50 s for a property to leave Busy, reach a state or pass a revision; repeat for longer operations. |
+| `mcp.get-messages` | `get_messages({"device":"optional","since_revision":optional,"limit":50})` | Recent bus messages with device, property, state, event, revision and timestamp; the reason for failures. |
+| `mcp.get-image` | `get_image({"device":"…","property":"CCD_IMAGE","max_size":1024})` | JPEG preview of an INDIGO RAW or JPEG BLOB as MCP image content, with source metadata and Imager/Guider statistics. FITS, XISF and TIFF are not supported. |
+| `mcp.access` | `MCP Agent` properties `X_MCP_AUTH`, `X_MCP_ACCESS`, `X_MCP_WRITE_RULES` (native clients only) | Bearer token for the endpoint, read-only mode and write allow/deny rules; never writable through MCP. |
+| `mcp.help` | `get_help({"topic":"agents/imager.md"})`, `resources/list`, `resources/read` | Read 19 compiled Markdown manuals/references without agent loading or runtime filesystem/network access. |
 | `mcp.status-recovery` | Server driver lifecycle plus tool result/property state | Recover unavailable cache/service, observe real process progress, and avoid unsafe retries. |
 
 ## Test Agent — developer scaffold

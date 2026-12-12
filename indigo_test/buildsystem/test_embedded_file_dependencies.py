@@ -93,8 +93,9 @@ class EmbeddedFileDependencyTests(unittest.TestCase):
 		manuals = ["../../indigo_docs/mcp/" + name for name in ("README.md", "instructions.md", "server-and-devices.md", "agent-catalog.md", "acceptance-scenarios.md")]
 		manuals += ["../../indigo_docs/mcp/agents/" + name + ".md" for name in ("imager", "guider", "mount", "platesolver", "astrometry", "configuration", "auxiliary", "scripting", "sequencer", "alpaca", "mcp", "test")]
 		manuals.append("../agent_scripting/library/Sequencer.md")
+		manuals.append("../../indigo_docs/mcp/agents/planner.md")
 		pairs = [(manual, "mcp_help_text_%d.md.dat" % index) for index, manual in enumerate(manuals)]
-		for index in (0, 7, 17):
+		for index in (0, 7, 17, 18):
 			self.check_driver("agent_mcp", *pairs[index], others=pairs[:index] + pairs[index + 1:], makefile="Makefile")
 
 	def test_server_object_follows_control_panel_data(self):

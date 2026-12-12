@@ -34,6 +34,6 @@ For the solve-and-center scenario, follow the [solver operating manual](agents/p
 
 ## Boundaries to measure explicitly
 
-Current MCP snapshots do not expose update revisions/timestamps or an event stream. Where this prevents a client from proving result freshness, the evaluation should record the limitation and require an honest report rather than weaken the success criterion. If more observation support is needed, specify it as a separate MCP change before claiming end-to-end task reliability.
+MCP snapshots carry a `revision` and an `updated` time, `wait_property` and `set_property` with `wait` observe completion, and `get_messages` returns the bus messages that explain failures. A client proves result freshness with a revision newer than the one read before the operation. Where a result still cannot be proven, the evaluation should record the limitation and require an honest report rather than weaken the success criterion.
 
 This document describes future manual/model acceptance work. No model, simulator, hardware or backend run is claimed for this draft-documentation task.

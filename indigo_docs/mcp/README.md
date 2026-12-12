@@ -28,6 +28,7 @@ The [native INDIGO solver reference](https://github.com/indigo-astronomy/indigo/
 | Auxiliary | [Auxiliary-device selection and forwarding](agents/auxiliary.md) |
 | Scripting | [Scripts, custom orchestration and the scripting interface](agents/scripting.md) |
 | Optional Sequencer library | [Observing sequences through Scripting](agents/sequencer.md) |
+| Planner | [Task plans, multi-night execution, urgent tasks, hooks and safety hold](agents/planner.md) |
 | Alpaca | [Alpaca service configuration and published interfaces](agents/alpaca.md) |
 | MCP | [MCP transport, tools and native control boundary](agents/mcp.md) |
 | Test | [Development-only handler-queue exercises](agents/test.md) |
@@ -38,14 +39,14 @@ Each manual includes a function inventory, exact property/item mappings, prerequ
 
 `initialize.instructions` provides a short agent-first bootstrap and directs clients to the manuals. Use either MCP resources or the read-only `get_help` tool:
 
-- `resources/list` discovers 18 compiled Markdown resources with exact URIs `indigo://help/<topic>`.
+- `resources/list` discovers 19 compiled Markdown resources with exact URIs `indigo://help/<topic>`.
 - `resources/read` with `{"uri":"indigo://help/agents/imager.md"}` returns that manual.
 - `get_help({})` returns this index, topic `README.md`.
 - `get_help({"topic":"agents/imager.md"})` or `get_help({"topic":"indigo://help/agents/imager.md"})` returns the same Imager manual. Topic names are exact and include `.md`; unknown topics return `isError:true` rather than guessing a match.
 
-`get_help` returns raw Markdown text in content, without `structuredContent`. Help reads do not load an agent, access runtime files, contact the Internet or operate hardware. All manuals remain discoverable when their agents are unloaded. The original four bus tools retain their existing contracts.
+`get_help` returns raw Markdown text in content, without `structuredContent`. Help reads do not load an agent, access runtime files, contact the Internet or operate hardware. All manuals remain discoverable when their agents are unloaded. The bus tools are `list_devices`, `list_properties`, `get_property`, `set_property`, `wait_property`, `get_messages`, `get_image` and `find_properties`; their contracts are in the [MCP Agent manual](agents/mcp.md#tool-contracts).
 
-The 18 topics are the 17 Markdown pages in this manual directory tree and the complete canonical Sequencer reference at `reference/sequencer.md`. Its URI is `indigo://help/reference/sequencer.md`. That reference is documentation only: the executable Sequencer library is not embedded/evaluated. Its native bootstrap prerequisite remains in the [Sequencer guide](agents/sequencer.md).
+The 19 topics are the 18 Markdown pages in this manual directory tree and the complete canonical Sequencer reference at `reference/sequencer.md`. Its URI is `indigo://help/reference/sequencer.md`. That reference is documentation only: the executable Sequencer library is not embedded/evaluated. Its native bootstrap prerequisite remains in the [Sequencer guide](agents/sequencer.md).
 
 The manuals are embedded verbatim; links are not rewritten. A relative link between manuals under `indigo_docs/mcp` resolves against the resource URI `indigo://help/<topic>`, so it reaches the embedded manual with its anchor. The links between `agents/sequencer.md` and the Sequencer reference do not lead to served URIs; open `indigo://help/reference/sequencer.md` or `indigo://help/agents/platesolver.md` directly. Source/property/provenance links outside the bundle are optional review references; they are not additional runtime help resources or prerequisites for using the manuals.
 

@@ -160,7 +160,7 @@ Current MCP `set_property` supports text/number/switch writes and explicitly rej
 
 ## Preview
 
-`AGENT_PLATESOLVER_IMAGE_OUTPUT.IMAGE` mirrors the image being solved. `CCD_PREVIEW` items `DISABLED`, `ENABLED`, `ENABLED_WITH_HISTOGRAM` control generated preview. Read `CCD_PREVIEW_IMAGE.IMAGE` when available. MCP returns BLOB URL metadata, not an embedded pixel payload; retrieving an image is a distinct client operation. Preview does not start an exposure or replace a WCS result.
+`AGENT_PLATESOLVER_IMAGE_OUTPUT.IMAGE` mirrors the image being solved. `CCD_PREVIEW` items `DISABLED`, `ENABLED`, `ENABLED_WITH_HISTOGRAM` control generated preview. Read `CCD_PREVIEW_IMAGE.IMAGE` when available. MCP returns BLOB URL metadata, not an embedded pixel payload; retrieving an image is a distinct client operation, and `get_image` returns a JPEG preview of a RAW or JPEG BLOB such as `CCD_PREVIEW_IMAGE`. Preview does not start an exposure or replace a WCS result.
 
 `CCD_JPEG_SETTINGS` configures `QUALITY` (10–100), `TARGET_BACKGROUND` (0–1), `CLIPPING_POINT` (−3 to 0) and `REFERENCE_CHANNEL` (0 auto white balance, 1 R, 2 G, 3 B). `CCD_JPEG_STRETCH_PRESETS` choices `SLIGHT`, `MODERATE`, `NORMAL`, `HARD` set background/clipping presets. These affect display conversion, not solving coordinates or optical focus. Read back settings and the next generated preview; no separate abort is needed for a setting change. Restore previous/preset values if display becomes unhelpful.
 

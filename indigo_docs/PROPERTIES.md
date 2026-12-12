@@ -45,7 +45,7 @@ Properties CONNECTION through ADDITIONAL_INSTANCES are implemented by the driver
 
 ## MCP agent lifecycle
 
-MCP Agent hides the inherited `CONNECTION` property. Loading `indigo_agent_mcp` activates the MCP endpoint immediately; unloading it stops admission and drains active requests before releasing the internal bus client. There is no separate connect/disconnect control. Its `CONFIG`, `PROFILE` and `ADDITIONAL_INSTANCES` controls are also hidden; the visible `INFO` property identifies the agent.
+MCP Agent hides the inherited `CONNECTION` property. Loading `indigo_agent_mcp` activates the MCP endpoint immediately; unloading it stops admission and drains active requests before releasing the internal bus client. There is no separate connect/disconnect control. Its `CONFIG`, `PROFILE` and `ADDITIONAL_INSTANCES` controls are also hidden; the visible `INFO` property identifies the agent, and the access properties are listed under [MCP agent](#mcp-agent).
 
 Sources: [MCP agent](../indigo_drivers/agent_mcp/indigo_agent_mcp.c), [common driver properties](../indigo_libs/indigo_driver.c).
 
@@ -714,6 +714,18 @@ Source: `indigo_drivers/agent_imager/indigo_agent_imager.c`.
 | AGENT_DOME_FEATURE | switch | yes | SLEW, SYNC, PARK, OPEN | Capabilities detected from the selected dome. |
 
 Source: `indigo_drivers/agent_mount/indigo_agent_mount.c`.
+
+### MCP agent
+
+| Property name | Type | RO | Items | Comments |
+| ----- | ----- | ----- | ----- | ----- |
+| X_MCP_AUTH | text | write-only | TOKEN | Bearer token required by the `/mcp` endpoint; empty disables authentication (state Idle), a token enables it (state Ok). 1-256 characters of `A-Z a-z 0-9 - . _ ~ + /` with optional trailing `=`; an invalid value is refused with Alert. The value is never published and is saved in the agent's configuration file. |
+| X_MCP_ACCESS | switch | no | READ_WRITE, READ_ONLY | One of many. READ_ONLY refuses every MCP `set_property`; reads, waits, messages, images, discovery and help stay available. |
+| X_MCP_WRITE_RULES | text | no | ALLOW, DENY | `DEVICE.PROPERTY` entries separated by `;` or newline, `*` matches any text, at most 64 per item. A write is allowed when ALLOW is empty or matches and DENY does not match. Invalid syntax is refused with Alert and the previous rules stay. |
+
+All three are in group `Access` and are saved after every accepted change. MCP clients cannot change them: MCP writes to the agent's own device are always refused.
+
+Source: `indigo_drivers/agent_mcp/indigo_agent_mcp.c`.
 
 ### Planner agent
 

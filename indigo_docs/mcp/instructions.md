@@ -41,11 +41,17 @@ Read the corresponding manual; this table does not replace the complete function
 ## What the bus tools do
 
 - `list_devices` discovers bus-visible device and agent names.
-- `list_properties(device)` returns current property/item schemas, including WO schemas and property states.
-- `get_property(device, property)` returns the latest cached readable property values and state. It does not trigger a new measurement and cannot read WO values.
-- `set_property(device, property, items, token?)` dispatches a partial text, number or switch request through the native bus. `items` maps exact item names to typed JSON values. BLOB and light writes are unsupported.
+- `list_properties(device, compact?)` returns current property/item schemas, including WO schemas, property states, revisions and update times. With `compact: true` it returns only name, type, state and permission of each property; use it for devices with many properties.
+- `find_properties(query, device?, limit?)` finds properties whose device, property or item name or label contains the text, without values.
+- `get_property(device, property)` returns the latest cached readable property values, state, `revision` and `updated`. It does not trigger a new measurement and cannot read WO values. Password and token text values are returned as `********` with `masked: true`.
+- `set_property(device, property, items, token?, wait?)` dispatches a partial text, number or switch request through the native bus. `items` maps exact item names to typed JSON values. BLOB and light writes are unsupported. With `wait` (seconds, at most 50) it also waits for the result of the write.
+- `wait_property(device, property, until?, state?, revision?, timeout?)` waits at most 50 s until a property is not Busy, has a given state or has a revision greater than a given one.
+- `get_messages(device?, since_revision?, limit?)` returns recent bus messages with device, property, state, revision and timestamp, for example why solving or focusing failed.
+- `get_image(device, property, item?, max_size?)` returns a JPEG preview of an INDIGO RAW or JPEG BLOB as image content, with source metadata and Imager/Guider statistics.
 
-`get_help({"topic":"agents/imager.md"})` reads a compiled manual without operating hardware. Omit `topic` to read `README.md`; use an exact relative topic including `.md` or its full `indigo://help/` URI. Discover all 18 topics with `resources/list`, then read an exact URI through `resources/read`. Unknown help topics produce a tool result with `isError:true`. Help is raw Markdown text, without `structuredContent`, and remains available when the documented agent is unloaded.
+Writes can be refused by the MCP Agent's own access control: `read_only` when the owner set read-only mode, `access_denied` for the MCP Agent's own properties or a write rule. These are deliberate settings of the owner; report them instead of trying to work around them. The exact tool contracts are in the [MCP Agent manual](agents/mcp.md#tool-contracts).
+
+`get_help({"topic":"agents/imager.md"})` reads a compiled manual without operating hardware. Omit `topic` to read `README.md`; use an exact relative topic including `.md` or its full `indigo://help/` URI. Discover all 19 topics with `resources/list`, then read an exact URI through `resources/read`. Unknown help topics produce a tool result with `isError:true`. Help is raw Markdown text, without `structuredContent`, and remains available when the documented agent is unloaded.
 
 Use full exact names. A text value is a JSON string, a number is a finite JSON number and a switch is a boolean. Send only the items being changed. Do not send an entire discovery result back as a write. Number `value` is observed data; `target` can remain different while an operation runs. Read the function's documented units; a numeric display format is not a unit definition.
 
@@ -53,17 +59,17 @@ For `OneOfMany`, select one item; for `AtMostOne`, at most one; for `AnyOfMany`,
 
 ## Completion, failures and retries
 
-A successful `set_property` result reports `dispatched: true` and `completion: "not_confirmed"`. Native bus success can include a request that was not accepted by a target or was denied by native token policy. Establish success from the documented resulting values, process state, statistics and result data.
+Without `wait`, a successful `set_property` result reports `dispatched: true` and `completion: "not_confirmed"`. Native bus success can include a request that was not accepted by a target or was denied by native token policy. With `wait`, `completion: "finished"` means a newer update of the same property that is not Busy arrived; check `property.state`, as `Alert` is a failure. `timeout` means no such update came within the wait. Establish success from the documented resulting values, process state, statistics and result data.
 
 `Busy` indicates work in progress. `Ok` describes the current property state, not necessarily proof that this request caused a new result. `Alert` indicates a problem; inspect the relevant process/selector/device state. `Idle` does not establish successful completion. Some function-specific failure details require more than a single state flag; follow the manual.
 
-Poll at sensible intervals with a task-appropriate deadline. Current MCP snapshots have no event history, revision or timestamp. A short operation can complete between polls, and a BLOB URL may be reused. Do not claim a new exposure, solution or physical arrival solely from an unchanged `Ok` or URL. If evidence is insufficient, say what cannot be established.
+Wait with `wait_property` instead of polling. Every property snapshot carries a `revision` that increases with each update, so `until: "revision"` with the revision read before an operation proves a newer result; for an operation that finishes in another property (for example an exposure that ends in `CCD_IMAGE`) wait on that property. Waits last at most 50 s; repeat the call for longer operations. When an operation ends in `Alert`, read `get_messages` for the device (with `since_revision` set to the `baseline_revision` of the write) to learn why. Do not claim a new exposure, solution or physical arrival solely from an unchanged `Ok` or URL. If evidence is insufficient, say what cannot be established.
 
 After a connection error, inspect current state before repeating a write that can start work. Repeating an exposure, slew, script or configuration operation may have side effects. Use the owning agent's abort/stop command when requested; an HTTP disconnect does not cancel a process. Agents differ in pause/resume behavior.
 
 ## Images and other results
 
-BLOB items contain a URL, format and size. Resolve a server-relative URL against the server that produced it. A loopback URL may be accessible only to the local client, not a cloud browser. Receiving a URL does not mean the model has downloaded or inspected the image. Report a link or access limitation when the client cannot fetch it. Current MCP does not upload BLOBs.
+BLOB items contain a URL, format and size. Resolve a server-relative URL against the server that produced it. A loopback URL may be accessible only to the local client, not a cloud browser. Receiving a URL does not mean the model has downloaded or inspected the image. To look at an image, call `get_image`; it supports INDIGO RAW and JPEG, so select `CCD_IMAGE_FORMAT` RAW or use `CCD_PREVIEW_IMAGE` (FITS, XISF and TIFF are not converted). The preview is downscaled and stretched for viewing; use the statistics it returns, not the preview's pixel values, for measurements. Current MCP does not upload BLOBs.
 
 Use the function manual to distinguish live image data, locally stored files, agent downloads and solved coordinates/statistics. Downloading and deleting a stored image are different actions. Do not delete or overwrite results as implicit cleanup.
 
@@ -73,6 +79,6 @@ Normal observing operations belong to agents. Direct device access is reserved f
 
 Server controls can load/unload modules or stop services. Configuration, profile and script operations can persist data or affect other devices. Execute these according to the requested task and the manual's side-effect description. Do not unload the MCP agent as routine preparation or cleanup: that removes this control endpoint.
 
-Only pass an access token explicitly supplied for this operation; the MCP agent does not automatically inherit process device/master tokens. Do not put tokens or secrets in URLs or summaries. Native bus policy remains authoritative; guidance does not add an authentication layer.
+Only pass an access token explicitly supplied for this operation; the MCP agent does not automatically inherit process device/master tokens. Do not put tokens or secrets in URLs or summaries. Native bus policy remains authoritative. The endpoint may require a bearer token configured by the owner; that is client configuration, never a value to request or reveal in a task.
 
 If a requested function, backend prerequisite, driver or required semantic help is unavailable, identify the missing prerequisite. Do not improvise meanings from property names or silently claim a narrower task succeeded. A simulator demonstrates software behavior, not physical hardware performance.

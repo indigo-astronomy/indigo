@@ -69,7 +69,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\indigo_libs\bin_externals\pthreads4w\include\;..\..\indigo_libs\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\indigo_libs\bin_externals\pthreads4w\include\;..\..\indigo_libs\externals\libjpeg;..\..\indigo_libs\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -100,7 +100,8 @@
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\alpaca.md" "$(MSBuildProjectDirectory)\mcp_help_text_14.md.dat"
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mcp.md" "$(MSBuildProjectDirectory)\mcp_help_text_15.md.dat"
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\test.md" "$(MSBuildProjectDirectory)\mcp_help_text_16.md.dat"
-"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"</Command>
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\planner.md" "$(MSBuildProjectDirectory)\mcp_help_text_18.md.dat"</Command>
       <Message>Generating mcp_help_text_*.md.dat with indigo_hexdump</Message>
     </PreBuildEvent>
   </ItemDefinitionGroup>
@@ -114,7 +115,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\indigo_libs\bin_externals\pthreads4w\include\;..\..\indigo_libs\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\indigo_libs\bin_externals\pthreads4w\include\;..\..\indigo_libs\externals\libjpeg;..\..\indigo_libs\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -147,7 +148,8 @@
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\alpaca.md" "$(MSBuildProjectDirectory)\mcp_help_text_14.md.dat"
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mcp.md" "$(MSBuildProjectDirectory)\mcp_help_text_15.md.dat"
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\test.md" "$(MSBuildProjectDirectory)\mcp_help_text_16.md.dat"
-"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"</Command>
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\planner.md" "$(MSBuildProjectDirectory)\mcp_help_text_18.md.dat"</Command>
       <Message>Generating mcp_help_text_*.md.dat with indigo_hexdump</Message>
     </PreBuildEvent>
   </ItemDefinitionGroup>
@@ -159,7 +161,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\indigo_libs\bin_externals\pthreads4w\include\;..\..\indigo_libs\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\indigo_libs\bin_externals\pthreads4w\include\;..\..\indigo_libs\externals\libjpeg;..\..\indigo_libs\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -190,7 +192,8 @@
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\alpaca.md" "$(MSBuildProjectDirectory)\mcp_help_text_14.md.dat"
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mcp.md" "$(MSBuildProjectDirectory)\mcp_help_text_15.md.dat"
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\test.md" "$(MSBuildProjectDirectory)\mcp_help_text_16.md.dat"
-"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"</Command>
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\planner.md" "$(MSBuildProjectDirectory)\mcp_help_text_18.md.dat"</Command>
       <Message>Generating mcp_help_text_*.md.dat with indigo_hexdump</Message>
     </PreBuildEvent>
   </ItemDefinitionGroup>
@@ -204,7 +207,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>
       </PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>..\..\indigo_libs\bin_externals\pthreads4w\include\;..\..\indigo_libs\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\indigo_libs\bin_externals\pthreads4w\include\;..\..\indigo_libs\externals\libjpeg;..\..\indigo_libs\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -237,13 +240,66 @@
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\alpaca.md" "$(MSBuildProjectDirectory)\mcp_help_text_14.md.dat"
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mcp.md" "$(MSBuildProjectDirectory)\mcp_help_text_15.md.dat"
 "$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\test.md" "$(MSBuildProjectDirectory)\mcp_help_text_16.md.dat"
-"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"</Command>
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\planner.md" "$(MSBuildProjectDirectory)\mcp_help_text_18.md.dat"</Command>
       <Message>Generating mcp_help_text_*.md.dat with indigo_hexdump</Message>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\indigo_windows\dllmain.cpp" />
     <ClCompile Include="indigo_agent_mcp.c" />
+  </ItemGroup>
+  <!-- libjpeg is linked into indigo.dll, but declares its entry points with a plain
+       extern (see externals\libjpeg\jmorecfg.h), so they never reach indigo.lib.
+       Compile it into this driver instead. jconfig.h is generated by the indigo
+       project's pre-build step, which runs first through the ProjectReference below. -->
+  <ItemGroup>
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jaricom.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcapimin.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcapistd.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcarith.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jccoefct.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jccolor.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcdctmgr.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jchuff.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcinit.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcmainct.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcmarker.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcmaster.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcomapi.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcparam.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcprepct.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jcsample.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jctrans.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdapimin.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdapistd.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdarith.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdatadst.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdatasrc.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdcoefct.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdcolor.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jddctmgr.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdhuff.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdinput.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdmainct.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdmarker.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdmaster.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdmerge.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdpostct.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdsample.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jdtrans.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jerror.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jfdctflt.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jfdctfst.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jfdctint.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jidctflt.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jidctfst.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jidctint.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jmemmgr.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jmemnobs.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jquant1.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jquant2.c" />
+    <ClCompile Include="..\..\indigo_libs\externals\libjpeg\jutils.c" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\indigo_libs\indigo.vcxproj">

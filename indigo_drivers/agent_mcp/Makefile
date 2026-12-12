@@ -4,7 +4,7 @@ include ../../Makefile.drv
 # it is missing or older. The object includes the generated files; a dependency of the .c file would not rebuild it, the .c
 # file itself has no recipe and keeps its timestamp. The tool is an order-only prerequisite, so a rebuilt tool does not by
 # itself regenerate the files.
-MCP_HELP_DAT = $(addprefix mcp_help_text_, $(addsuffix .md.dat, 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17))
+MCP_HELP_DAT = $(addprefix mcp_help_text_, $(addsuffix .md.dat, 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18))
 
 indigo_agent_mcp.o: $(MCP_HELP_DAT)
 
@@ -61,6 +61,9 @@ mcp_help_text_16.md.dat: ../../indigo_docs/mcp/agents/test.md | $(BUILD_BIN)/ind
 
 mcp_help_text_17.md.dat: ../agent_scripting/library/Sequencer.md | $(BUILD_BIN)/indigo_hexdump
 	$(BUILD_BIN)/indigo_hexdump ../agent_scripting/library/Sequencer.md mcp_help_text_17.md.dat
+
+mcp_help_text_18.md.dat: ../../indigo_docs/mcp/agents/planner.md | $(BUILD_BIN)/indigo_hexdump
+	$(BUILD_BIN)/indigo_hexdump ../../indigo_docs/mcp/agents/planner.md mcp_help_text_18.md.dat
 
 $(BUILD_BIN)/indigo_hexdump: ../../indigo_tools/indigo_hexdump.c
 	$(MAKE) -C ../../indigo_tools $(BUILD_BIN)/indigo_hexdump
