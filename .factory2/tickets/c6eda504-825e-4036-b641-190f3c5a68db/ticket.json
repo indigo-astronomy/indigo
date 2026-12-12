@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c6eda504-825e-4036-b641-190f3c5a68db",
+  "revision": 1,
+  "title": "indigo_agent_mcp: state waiting, message log, image previews, access control and compact discovery",
+  "description": "Extend indigo_agent_mcp so that models can operate agents reliably and diagnose problems. INDIGO A1 will get its own Swift MCP server that must stay contract-compatible with this agent, so every tool contract added here is documented precisely in indigo_docs/mcp (tool names, arguments, result shape, errors).\n\n1. Freshness and waiting. Store a monotonic revision and an update timestamp for every cached property and return them from get_property and list_properties. Add a wait_property tool: device, property, a condition (state is no longer Busy, state equals X, or revision greater than N) and a bounded timeout; it returns the final snapshot or a timeout result. Add an optional wait argument to set_property that returns the final state instead of completion: not_confirmed. The existing acceptance-scenarios.md already names this gap.\n\n2. Messages. The cache currently drops the message text of define/update/delete/send_message. Keep a bounded ring buffer of messages (device, property, state, text, timestamp, revision) and add a get_messages tool filtered by device and since_revision, so a model can find out why solving, guiding or focusing failed.\n\n3. Image previews. BLOB items are only URLs today, so a model cannot see the image. Add a get_image tool (device, property, max_size) that returns a downscaled JPEG as MCP image content, using the existing INDIGO preview/JPEG code, plus the basic statistics the agents already publish where available. Bound size and memory.\n\n4. Access control. Today there is no authentication and readable token values are exposed. Add optional bearer token authentication, a read-only mode, an allow/deny list of devices and properties for writes (for example Server.DRIVERS and mount motion) configured by agent properties, and mask access token values in results.\n\n5. Compact discovery. Add a compact mode to list_properties (name, state, perm, type only) and a find_properties tool (substring search over device, property and item names and labels), to keep model context small with many devices.\n\nKeep the existing tool contracts backward compatible. Update the agent README (Status, Notes, Testing) and the embedded manuals where they describe the tools. Verify with the simulators and protocol tests; a Codex or Claude Code run against simulators is a plus.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-12T19:10:59.507598Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "e57610c3-004d-4497-a5ca-70f1a08d9978",
+      "event": "ticket/created",
+      "at": "2026-12-12T19:10:59.508988Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-12-12T19:10:59.507598Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "9b75ffb4c1fa1e3d07500dadbf7218a63d91f5e9379028f8a1eb346f655a9288"
+  }
+}
