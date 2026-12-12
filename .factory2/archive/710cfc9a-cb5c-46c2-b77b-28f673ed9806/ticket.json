@@ -1,0 +1,826 @@
+{
+  "schema_version": 1,
+  "ticket_id": "710cfc9a-cb5c-46c2-b77b-28f673ed9806",
+  "revision": 38,
+  "title": "indigo_ccd_simulator: configurable AO step scale, one AO step moves the guider image by a fixed 1 px",
+  "description": "The guider simulator AO (CCD Guider Simulator (AO)) moves the star field by exactly 1 px per AO step: create_frame() adds ao_ra_offset / ao_dec_offset (in steps, clamped to +-100) rotated by AO_ANGLE with no scale. The guider agent AO calibration therefore measures AO_SCALE_RA = AO_SCALE_DEC = 1.000 px/unit. That is correctly measured but far coarser than real AO units (typically a few tenths of a pixel or less per step), so AO guiding in the simulator does not resemble a real setup: corrections below 1 px only accumulate in the quantisation remainder and AO_MIN_ERROR has practically no effect.\n\nChange: add an item to the guider camera SIMULATION_SETUP property, e.g. AO_SCALE 'AO scale (px/step)', used as the image shift per AO step in create_frame(). Default 1 keeps the current behaviour and existing tests; the owner may choose a different default. Consider whether the +-100 step travel limit should stay as is or become a setting as well (with a small scale +-100 steps is only a few px of travel).\n\nDone: the item is defined and applied to both axes (with AO_ANGLE rotation), indigo_docs/PROPERTIES.md updated, driver version incremented in the .driver source and outputs regenerated, a simulator test checks that the guider agent AO calibration measures the configured scale (e.g. 0.2 and 1), and the narrowest affected tests pass through tools/run_driver_test.py.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-12T18:10:53.595700Z",
+  "status": "closed",
+  "branch": "ticket/710cfc9a-cb5c-46c2-b77b-28f673ed9806",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2df7087d-0fd2-4be2-bd7f-5f31353be985",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-12T18:12:18.957187Z",
+          "last_activity_at": "2026-12-12T18:40:05.443322Z",
+          "ended_at": "2026-12-12T18:40:05.443322Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1666486.135,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5d5f2f45-746f-4874-a042-39eaa874cf9a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-12T18:48:30.655965Z",
+          "last_activity_at": "2026-12-12T18:49:18.821164Z",
+          "ended_at": "2026-12-12T18:49:18.821164Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 48165.199,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-12T18:12:18.957187Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/710cfc9a-cb5c-46c2-b77b-28f673ed9806"
+        },
+        {
+          "at": "2026-12-12T18:40:05.443322Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-12T18:48:30.655965Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-12T18:49:18.821164Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1714651.334,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "91e66a75-10fe-498a-91cb-ec58f8200bb2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-12T18:40:05.443508Z",
+          "last_activity_at": "2026-12-12T18:41:53.660501Z",
+          "ended_at": "2026-12-12T18:41:53.660501Z",
+          "outcome": {
+            "summary": "Pass. create_frame() scales both AO rotation terms (ao_sin/ao_cos) by AO_SCALE target, so both axes and the AO_ANGLE rotation are covered; target use matches AO_ANGLE/IMAGE_ROTATION_ANGLE. Regenerating indigo_ccd_simulator.driver in a scratch dir with the unchanged generator gives byte-identical .c/.h/_main.c (no hand edits). Version 48->49 (0x31). PROPERTIES.md item list/order, range 0.01-10, default 0.1, AO_ANGLE default 74 and the +-100 clamp match the driver. connect_ao() setting AO_SCALE=1 cannot leak: every case runs setup() with a fresh driver and a new mkdtemp config home. New cases' 3 % tolerance is ~9 sigma for 0.1 px/step (6-point fit over +-50 steps, ~0.03 px centroid jitter). README/TEST_SUMMARY records match the run timestamps in the journal (UTC+1) and versions (ccd_simulator 49, agent_guider 0x48=72); source mtimes predate the runs. Non-blocking notes: the new PROPERTIES.md section lists only SIMULATION_SETUP as custom though the driver also has GUIDER_MODE, BAHTINOV_SETTINGS, FILE_NAME, BAYERPAT, FOCUSER_SETUP (pre-existing gap, not introduced behavior); the default-scale case sets 0.1 explicitly after connect_ao() forced 1, so the untouched default is checked only by value, not by calibration. No tests rerun.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 108216.993,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1811245a-8381-4a7c-9fc2-3cad3d563695",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-12T18:47:32.635709Z",
+          "last_activity_at": "2026-12-12T18:48:30.655863Z",
+          "ended_at": "2026-12-12T18:48:30.655863Z",
+          "outcome": {
+            "summary": "Diff since e19b06458c touches only indigo_docs/PROPERTIES.md (ccd_simulator section); property inventory complete (6 custom properties, no indigo_init_*_property in .driver), names/devices/ranges/defaults/persistence/always_defined and the hidden/perm/count claims match indigo_ccd_simulator.driver; format and Source note consistent with neighbours. Two factual inaccuracies: (1) PROPERTIES.md:1217 describes IMAGE_AGE as '(0-3600 s) how long a computed field is reused', but search_stars() compares it with a difference of indigo_lst() values (.driver:125-126, PRIVATE_DATA->lst = lst at :197), and indigo_lst returns local sidereal time in decimal hours (indigo_libs/indigo/indigo_align.h:249-251); the value is therefore in sidereal hours (default 0.0166667 = 1 min, .driver:1085). The item label 'Max image age (s)' is itself wrong (driver issue, out of scope; owner decision whether to fix label or only the doc). Doc should state the effective unit/default instead of s. (2) PROPERTIES.md:1214 gives IMAGE_HOTCOL (0-1200 px) and IMAGE_HOTROW (0-1600 px) as fixed ranges, but SIMULATION_SETUP on_change sets IMAGE_HOTCOL max to the image height and IMAGE_HOTROW max to the image width (.driver:1096-1097), the same rule the doc already states for IMAGE_RA_OFFSET/IMAGE_DEC_OFFSET at :1215. Doc should say the maxima follow the image height/width.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 58020.154,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2f3a6868-83a0-4357-b6b2-2924e5ff7c5e",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-12T18:49:18.821177Z",
+          "last_activity_at": "2026-12-12T18:49:18.821213Z",
+          "ended_at": "2026-12-12T18:49:18.821213Z",
+          "outcome": {
+            "summary": "Round 3: only indigo_docs/PROPERTIES.md changed since 3a282d7cc (2 lines). IMAGE_AGE now documented as sidereal hours (default 0.0166667, about 1 min) compared with elapsed LST, with the misleading 's' label noted - matches .driver:125-126,197,1085 and indigo_align.h:249-251. IMAGE_HOTCOL/IMAGE_HOTROW maxima now follow image height/width on SIMULATION_SETUP change - matches .driver:1096-1097; declared 1200/1600 equal the default height/width. No new inaccuracies. Out-of-scope observation for the owner: the driver item label 'Max image age (s)' is wrong (unit is sidereal hours).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.036,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b543c9fa-ee16-4efd-930c-406ac86f7fad",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-12T18:54:41.039085Z",
+          "last_activity_at": "2026-12-12T18:54:41.039126Z",
+          "ended_at": "2026-12-12T18:54:41.039126Z",
+          "outcome": {
+            "summary": "Round 4 (80a0fb8aa..e7b522fa1, tree 27acabde): 5 one-line changes only. IMAGE_AGE label 'Max image age (s)' -> '(h)' in .driver:1085 and identically in generated indigo_ccd_simulator.c:1590 (no other generated diff, generator untouched; no other references to the old label). Version 49 vs master 48. PROPERTIES.md:1217 now drops the label caveat and stays accurate (sidereal hours, default 0.0166667, ~1 min). README ## Testing and TEST_SUMMARY.md record the same rerun consistently (2026-12-12 19:52, 3.0.0.49, mac arm64, simulator, 32/32 OK), replacing the 19:16 line of this unmerged ticket. Nothing else changed. No findings.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.041,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-12T18:40:05.443508Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-12T18:41:53.660501Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. create_frame() scales both AO rotation terms (ao_sin/ao_cos) by AO_SCALE target, so both axes and the AO_ANGLE rotation are covered; target use matches AO_ANGLE/IMAGE_ROTATION_ANGLE. Regenerating indigo_ccd_simulator.driver in a scratch dir with the unchanged generator gives byte-identical .c/.h/_main.c (no hand edits). Version 48->49 (0x31). PROPERTIES.md item list/order, range 0.01-10, default 0.1, AO_ANGLE default 74 and the +-100 clamp match the driver. connect_ao() setting AO_SCALE=1 cannot leak: every case runs setup() with a fresh driver and a new mkdtemp config home. New cases' 3 % tolerance is ~9 sigma for 0.1 px/step (6-point fit over +-50 steps, ~0.03 px centroid jitter). README/TEST_SUMMARY records match the run timestamps in the journal (UTC+1) and versions (ccd_simulator 49, agent_guider 0x48=72); source mtimes predate the runs. Non-blocking notes: the new PROPERTIES.md section lists only SIMULATION_SETUP as custom though the driver also has GUIDER_MODE, BAHTINOV_SETTINGS, FILE_NAME, BAYERPAT, FOCUSER_SETUP (pre-existing gap, not introduced behavior); the default-scale case sets 0.1 explicitly after connect_ao() forced 1, so the untouched default is checked only by value, not by calibration. No tests rerun."
+        },
+        {
+          "at": "2026-12-12T18:47:32.635709Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-12T18:48:30.655863Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Diff since e19b06458c touches only indigo_docs/PROPERTIES.md (ccd_simulator section); property inventory complete (6 custom properties, no indigo_init_*_property in .driver), names/devices/ranges/defaults/persistence/always_defined and the hidden/perm/count claims match indigo_ccd_simulator.driver; format and Source note consistent with neighbours. Two factual inaccuracies: (1) PROPERTIES.md:1217 describes IMAGE_AGE as '(0-3600 s) how long a computed field is reused', but search_stars() compares it with a difference of indigo_lst() values (.driver:125-126, PRIVATE_DATA->lst = lst at :197), and indigo_lst returns local sidereal time in decimal hours (indigo_libs/indigo/indigo_align.h:249-251); the value is therefore in sidereal hours (default 0.0166667 = 1 min, .driver:1085). The item label 'Max image age (s)' is itself wrong (driver issue, out of scope; owner decision whether to fix label or only the doc). Doc should state the effective unit/default instead of s. (2) PROPERTIES.md:1214 gives IMAGE_HOTCOL (0-1200 px) and IMAGE_HOTROW (0-1600 px) as fixed ranges, but SIMULATION_SETUP on_change sets IMAGE_HOTCOL max to the image height and IMAGE_HOTROW max to the image width (.driver:1096-1097), the same rule the doc already states for IMAGE_RA_OFFSET/IMAGE_DEC_OFFSET at :1215. Doc should say the maxima follow the image height/width."
+        },
+        {
+          "at": "2026-12-12T18:49:18.821177Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-12T18:49:18.821213Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 3: only indigo_docs/PROPERTIES.md changed since 3a282d7cc (2 lines). IMAGE_AGE now documented as sidereal hours (default 0.0166667, about 1 min) compared with elapsed LST, with the misleading 's' label noted - matches .driver:125-126,197,1085 and indigo_align.h:249-251. IMAGE_HOTCOL/IMAGE_HOTROW maxima now follow image height/width on SIMULATION_SETUP change - matches .driver:1096-1097; declared 1200/1600 equal the default height/width. No new inaccuracies. Out-of-scope observation for the owner: the driver item label 'Max image age (s)' is wrong (unit is sidereal hours)."
+        },
+        {
+          "at": "2026-12-12T18:54:41.039085Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-12T18:54:41.039126Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 4 (80a0fb8aa..e7b522fa1, tree 27acabde): 5 one-line changes only. IMAGE_AGE label 'Max image age (s)' -> '(h)' in .driver:1085 and identically in generated indigo_ccd_simulator.c:1590 (no other generated diff, generator untouched; no other references to the old label). Version 49 vs master 48. PROPERTIES.md:1217 now drops the label caveat and stays accurate (sidereal hours, default 0.0166667, ~1 min). README ## Testing and TEST_SUMMARY.md record the same rerun consistently (2026-12-12 19:52, 3.0.0.49, mac arm64, simulator, 32/32 OK), replacing the 19:16 line of this unmerged ticket. Nothing else changed. No findings."
+        }
+      ],
+      "result": {
+        "summary": "Round 4 (80a0fb8aa..e7b522fa1, tree 27acabde): 5 one-line changes only. IMAGE_AGE label 'Max image age (s)' -> '(h)' in .driver:1085 and identically in generated indigo_ccd_simulator.c:1590 (no other generated diff, generator untouched; no other references to the old label). Version 49 vs master 48. PROPERTIES.md:1217 now drops the label caveat and stays accurate (sidereal hours, default 0.0166667, ~1 min). README ## Testing and TEST_SUMMARY.md record the same rerun consistently (2026-12-12 19:52, 3.0.0.49, mac arm64, simulator, 32/32 OK), replacing the 19:16 line of this unmerged ticket. Nothing else changed. No findings.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 166237.224,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "9775a27b-1f4a-4489-9db8-b42cab03d736",
+      "event": "ticket/created",
+      "at": "2026-12-12T18:10:53.597279Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "cceab183-97e0-4ac7-b666-ab331764b8fd",
+      "event": "ticket/note",
+      "at": "2026-12-12T18:12:13.169266Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-12-12: the default AO_SCALE is 0.1 px/step (not 1). Existing tests that rely on 1 px per AO step must be adapted or set AO_SCALE explicitly.",
+      "tokens": null
+    },
+    {
+      "event_id": "1a538013-d61d-4fa1-bf14-3d9f721f43f5",
+      "event": "ticket/confirmed",
+      "at": "2026-12-12T18:12:13.247902Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "565d263e-756b-49ae-b894-ace9d950aa48",
+      "event": "task/progress",
+      "at": "2026-12-12T18:12:18.957526Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Implementation started on branch ticket/710cfc9a-cb5c-46c2-b77b-28f673ed9806"
+    },
+    {
+      "event_id": "9f828e29-cf14-4c3b-a03f-1248e2cd4c77",
+      "event": "ticket/started",
+      "at": "2026-12-12T18:12:18.959289Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/710cfc9a-cb5c-46c2-b77b-28f673ed9806",
+      "base": "master"
+    },
+    {
+      "event_id": "f571f7c0-899d-4a11-8924-5fe09e3652a3",
+      "event": "task/progress",
+      "at": "2026-12-12T18:12:45.986597Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Implementer launched",
+      "attempt_id": "2df7087d-0fd2-4be2-bd7f-5f31353be985",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2ba321fb-84ad-44bf-9230-a50ae822994c",
+      "event": "task/progress",
+      "at": "2026-12-12T18:13:49.239143Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Adding AO_SCALE item to ccd_simulator SIMULATION_SETUP"
+    },
+    {
+      "event_id": "8d185a42-823c-4d27-b168-c7de3dfbcbdc",
+      "event": "task/progress",
+      "at": "2026-12-12T18:14:55.684892Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Building libindigo, ccd_simulator and test_agent_guider in the worktree"
+    },
+    {
+      "event_id": "f98c49b9-2de6-4a84-a346-c83bc25d035e",
+      "event": "task/progress",
+      "at": "2026-12-12T18:15:56.953245Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Running test_agent_guider 'AO calibration measures' cases"
+    },
+    {
+      "event_id": "cf186fac-4573-42f9-ad05-c97a7b231b9c",
+      "event": "task/progress",
+      "at": "2026-12-12T18:16:23.766899Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Recorded non-interactive simulator run: run_driver_test.py ccd_simulator"
+    },
+    {
+      "event_id": "ff34a7a0-8d7d-40ef-9492-77c80a568200",
+      "event": "task/progress",
+      "at": "2026-12-12T18:18:32.983216Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Recorded non-interactive simulator run: run_driver_test.py agent_guider"
+    },
+    {
+      "event_id": "a936c007-c38a-4996-b0a8-5caec75496b0",
+      "event": "task/progress",
+      "at": "2026-12-12T18:39:41.620957Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "acfb3c9f-602e-4723-b326-ace7eba40f58",
+      "event": "task/progress",
+      "at": "2026-12-12T18:39:41.644922Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b71b584c-82bd-4a25-92d0-cfb286bf0b1f",
+      "event": "check/passed",
+      "at": "2026-12-12T18:39:41.646927Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e19b06458c308a5af230e6acf32d451948034ddc",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "58ff5a59-7549-4de9-9330-8cf4e2b780d7",
+      "event": "task/progress",
+      "at": "2026-12-12T18:40:05.443585Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d3b5fdae-ba03-4c93-b148-79f3c1225d21",
+      "event": "review/started",
+      "at": "2026-12-12T18:40:05.444912Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "3a7d289b-fb43-4416-acca-47a9a70668dd",
+      "event": "task/progress",
+      "at": "2026-12-12T18:40:20.889817Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "text": "Reviewing AO_SCALE diff",
+      "attempt_id": "91e66a75-10fe-498a-91cb-ec58f8200bb2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "75f4e111-53ec-4d7c-9342-cd8ea7d6d1a1",
+      "event": "task/progress",
+      "at": "2026-12-12T18:41:53.660602Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3d799ff2-a0a0-42d4-a180-897e8506bb3f",
+      "event": "review/passed",
+      "at": "2026-12-12T18:41:53.661855Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e19b06458c308a5af230e6acf32d451948034ddc"
+    },
+    {
+      "event_id": "1454daf5-7bdf-4928-aa6c-5c1627bab40e",
+      "event": "task/progress",
+      "at": "2026-12-12T18:46:11.358514Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Completing ccd_simulator section in PROPERTIES.md (documentation only)"
+    },
+    {
+      "event_id": "cc6e9353-b220-493a-a05c-c3386ccdfc11",
+      "event": "task/progress",
+      "at": "2026-12-12T18:47:08.398963Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "ccd_simulator PROPERTIES.md section completed; running flow check"
+    },
+    {
+      "event_id": "5a7b23f3-27d4-4a10-b390-12639e9c1de6",
+      "event": "task/progress",
+      "at": "2026-12-12T18:47:08.791900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dec47ac0-c33e-41cd-af64-873d5256ccfe",
+      "event": "task/progress",
+      "at": "2026-12-12T18:47:08.815830Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "16fd680a-4eec-44e4-9171-f41af3334637",
+      "event": "check/passed",
+      "at": "2026-12-12T18:47:08.817883Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "3a282d7cca2c5502448b3803ec07c070c510d3b2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "ffcfd017-58ae-405c-99ea-07c2ee862fdc",
+      "event": "task/progress",
+      "at": "2026-12-12T18:47:32.635957Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7a6b98f0-018c-4abc-9dbd-1d20f1f8224a",
+      "event": "review/started",
+      "at": "2026-12-12T18:47:32.637530Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "3b29f655-80a2-4206-bbee-78f97fdefee6",
+      "event": "task/progress",
+      "at": "2026-12-12T18:47:35.721102Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "text": "Reviewing ccd_simulator PROPERTIES.md section against the .driver",
+      "attempt_id": "1811245a-8381-4a7c-9fc2-3cad3d563695",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a8927cf2-8534-426f-ae7a-8f2c6f1b5e47",
+      "event": "task/progress",
+      "at": "2026-12-12T18:48:30.655960Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "84711170-24d9-4f1c-98ff-f9b129e9df54",
+      "event": "task/progress",
+      "at": "2026-12-12T18:48:30.655984Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "ae6fb3f1-a8e0-4cc0-9015-c49814650203",
+      "event": "review/changes_requested",
+      "at": "2026-12-12T18:48:30.657357Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "3a282d7cca2c5502448b3803ec07c070c510d3b2"
+    },
+    {
+      "event_id": "5fe22e6c-c47f-46a3-9cb2-3e5c122db8bd",
+      "event": "task/progress",
+      "at": "2026-12-12T18:49:00.627101Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Review round 2: fixed IMAGE_AGE units and IMAGE_HOTCOL/HOTROW maxima in PROPERTIES.md; flow check"
+    },
+    {
+      "event_id": "df52eda4-27f6-47b8-a40e-57f997fd9cf7",
+      "event": "task/progress",
+      "at": "2026-12-12T18:49:00.932517Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7055c82c-157f-4c29-bc78-e060417beeb0",
+      "event": "task/progress",
+      "at": "2026-12-12T18:49:00.956495Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1b49aab-5049-4bdf-876b-69c938b69b17",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1c2294c3-54ea-4ed1-9b69-263a638a0e60",
+      "event": "check/passed",
+      "at": "2026-12-12T18:49:00.958887Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "80a0fb8aa11ea82d2cd05cb5d3b4ed6a4357b8b7",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2732d524-39d2-49a1-bbb6-387a68067b32",
+      "event": "task/progress",
+      "at": "2026-12-12T18:49:18.821286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ec484e7d-bb3b-4c92-b123-8944f91adc89",
+      "event": "review/passed",
+      "at": "2026-12-12T18:49:18.822701Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "80a0fb8aa11ea82d2cd05cb5d3b4ed6a4357b8b7"
+    },
+    {
+      "event_id": "fce48e2d-4b10-4ac3-be1b-677b2392a1f2",
+      "event": "ticket/note",
+      "at": "2026-12-12T18:49:33.462454Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open points recorded on the owner's decision (2026-12-12): (a) the ccd_simulator suite has no direct test that one AO step shifts the star by AO_SCALE px; AO_SCALE is covered only through the agent_guider AO calibration cases. (b) SIMULATION_SETUP, GUIDER_MODE, BAHTINOV_SETTINGS, FOCUSER_SETUP, FILE_NAME and BAYERPAT predate this ticket and lack the X_ prefix required for driver-specific property names; renaming would change the public API. (c) the agent_guider case for the default AO scale asserts the untouched AO_SCALE is 0.1 but calibrates after connect_ao() set 1 and the case set 0.1 back, so calibration runs on an explicitly set 0.1. Also kept by owner decision: the agent_guider README test record lands in the same change commit as ccd_simulator.",
+      "tokens": null
+    },
+    {
+      "event_id": "f6239ff2-a317-4b19-b0ba-ef0128a56319",
+      "event": "task/progress",
+      "at": "2026-12-12T18:52:03.773635Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Changing IMAGE_AGE label to hours, regenerating ccd_simulator"
+    },
+    {
+      "event_id": "a1cb636a-d830-413c-af62-3936f4870dbb",
+      "event": "task/progress",
+      "at": "2026-12-12T18:52:10.365269Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Recorded non-interactive simulator run: run_driver_test.py ccd_simulator (label fix)"
+    },
+    {
+      "event_id": "f1d0012b-c6a1-44a1-9bb9-375b82be9d60",
+      "event": "task/progress",
+      "at": "2026-12-12T18:54:19.331172Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4db09e76-0518-49cc-ab79-494647cd04aa",
+      "event": "task/progress",
+      "at": "2026-12-12T18:54:19.356007Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "522bbc30-78d3-468e-8964-c1361bcbef0d",
+      "event": "check/passed",
+      "at": "2026-12-12T18:54:19.358601Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e7b522fa1b72ba9617e0accbfdb9b2a4696b429f",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "3cd9e675-5d6b-4841-bd1f-2a0fe9b92693",
+      "event": "task/progress",
+      "at": "2026-12-12T18:54:41.039204Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "18911ebd-dcce-4821-8058-0826e60310d0",
+      "event": "review/passed",
+      "at": "2026-12-12T18:54:41.040687Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c5494b9b-5bf5-43a5-8632-c6a69a92e30b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e7b522fa1b72ba9617e0accbfdb9b2a4696b429f"
+    },
+    {
+      "event_id": "daae0e68-1228-4ad3-bacc-a5dbe0103a81",
+      "event": "ticket/closed",
+      "at": "2026-12-12T18:54:49.611355Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-12T18:54:49.611326Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ddbcf0526820e1352a703a976b4aef77fad7fb7a"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e19b06458c308a5af230e6acf32d451948034ddc",
+        "tree": "36449e7e18ef43ea602244bbfb0382433cba426f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T18:39:41.644153Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/710cfc9a-cb5c-46c2-b77b-28f673ed9806/36449e7e18ef-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3a282d7cca2c5502448b3803ec07c070c510d3b2",
+        "tree": "4f94ec56c82c36fb7a8818bb3e557dcf82c14b3e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T18:47:08.814981Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/710cfc9a-cb5c-46c2-b77b-28f673ed9806/4f94ec56c82c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "80a0fb8aa11ea82d2cd05cb5d3b4ed6a4357b8b7",
+        "tree": "eb0b1d160241cef89d6d2920ec202d5a0a14d6a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T18:49:00.955574Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/710cfc9a-cb5c-46c2-b77b-28f673ed9806/eb0b1d160241-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e7b522fa1b72ba9617e0accbfdb9b2a4696b429f",
+        "tree": "27acabde9a8b8a65dafc5078677e520662bc991e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T18:54:19.354875Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/710cfc9a-cb5c-46c2-b77b-28f673ed9806/27acabde9a8b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. create_frame() scales both AO rotation terms (ao_sin/ao_cos) by AO_SCALE target, so both axes and the AO_ANGLE rotation are covered; target use matches AO_ANGLE/IMAGE_ROTATION_ANGLE. Regenerating indigo_ccd_simulator.driver in a scratch dir with the unchanged generator gives byte-identical .c/.h/_main.c (no hand edits). Version 48->49 (0x31). PROPERTIES.md item list/order, range 0.01-10, default 0.1, AO_ANGLE default 74 and the +-100 clamp match the driver. connect_ao() setting AO_SCALE=1 cannot leak: every case runs setup() with a fresh driver and a new mkdtemp config home. New cases' 3 % tolerance is ~9 sigma for 0.1 px/step (6-point fit over +-50 steps, ~0.03 px centroid jitter). README/TEST_SUMMARY records match the run timestamps in the journal (UTC+1) and versions (ccd_simulator 49, agent_guider 0x48=72); source mtimes predate the runs. Non-blocking notes: the new PROPERTIES.md section lists only SIMULATION_SETUP as custom though the driver also has GUIDER_MODE, BAHTINOV_SETTINGS, FILE_NAME, BAYERPAT, FOCUSER_SETUP (pre-existing gap, not introduced behavior); the default-scale case sets 0.1 explicitly after connect_ao() forced 1, so the untouched default is checked only by value, not by calibration. No tests rerun.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e19b06458c308a5af230e6acf32d451948034ddc",
+        "tree": "36449e7e18ef43ea602244bbfb0382433cba426f",
+        "at": "2026-12-12T18:41:53.660344Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Diff since e19b06458c touches only indigo_docs/PROPERTIES.md (ccd_simulator section); property inventory complete (6 custom properties, no indigo_init_*_property in .driver), names/devices/ranges/defaults/persistence/always_defined and the hidden/perm/count claims match indigo_ccd_simulator.driver; format and Source note consistent with neighbours. Two factual inaccuracies: (1) PROPERTIES.md:1217 describes IMAGE_AGE as '(0-3600 s) how long a computed field is reused', but search_stars() compares it with a difference of indigo_lst() values (.driver:125-126, PRIVATE_DATA->lst = lst at :197), and indigo_lst returns local sidereal time in decimal hours (indigo_libs/indigo/indigo_align.h:249-251); the value is therefore in sidereal hours (default 0.0166667 = 1 min, .driver:1085). The item label 'Max image age (s)' is itself wrong (driver issue, out of scope; owner decision whether to fix label or only the doc). Doc should state the effective unit/default instead of s. (2) PROPERTIES.md:1214 gives IMAGE_HOTCOL (0-1200 px) and IMAGE_HOTROW (0-1600 px) as fixed ranges, but SIMULATION_SETUP on_change sets IMAGE_HOTCOL max to the image height and IMAGE_HOTROW max to the image width (.driver:1096-1097), the same rule the doc already states for IMAGE_RA_OFFSET/IMAGE_DEC_OFFSET at :1215. Doc should say the maxima follow the image height/width.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "3a282d7cca2c5502448b3803ec07c070c510d3b2",
+        "tree": "4f94ec56c82c36fb7a8818bb3e557dcf82c14b3e",
+        "at": "2026-12-12T18:48:30.655701Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3: only indigo_docs/PROPERTIES.md changed since 3a282d7cc (2 lines). IMAGE_AGE now documented as sidereal hours (default 0.0166667, about 1 min) compared with elapsed LST, with the misleading 's' label noted - matches .driver:125-126,197,1085 and indigo_align.h:249-251. IMAGE_HOTCOL/IMAGE_HOTROW maxima now follow image height/width on SIMULATION_SETUP change - matches .driver:1096-1097; declared 1200/1600 equal the default height/width. No new inaccuracies. Out-of-scope observation for the owner: the driver item label 'Max image age (s)' is wrong (unit is sidereal hours).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "80a0fb8aa11ea82d2cd05cb5d3b4ed6a4357b8b7",
+        "tree": "eb0b1d160241cef89d6d2920ec202d5a0a14d6a5",
+        "at": "2026-12-12T18:49:18.821012Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 4 (80a0fb8aa..e7b522fa1, tree 27acabde): 5 one-line changes only. IMAGE_AGE label 'Max image age (s)' -> '(h)' in .driver:1085 and identically in generated indigo_ccd_simulator.c:1590 (no other generated diff, generator untouched; no other references to the old label). Version 49 vs master 48. PROPERTIES.md:1217 now drops the label caveat and stays accurate (sidereal hours, default 0.0166667, ~1 min). README ## Testing and TEST_SUMMARY.md record the same rerun consistently (2026-12-12 19:52, 3.0.0.49, mac arm64, simulator, 32/32 OK), replacing the 19:16 line of this unmerged ticket. Nothing else changed. No findings.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e7b522fa1b72ba9617e0accbfdb9b2a4696b429f",
+        "tree": "27acabde9a8b8a65dafc5078677e520662bc991e",
+        "at": "2026-12-12T18:54:41.038937Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-12T18:12:13.168014Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-12-12: the default AO_SCALE is 0.1 px/step (not 1). Existing tests that rely on 1 px per AO step must be adapted or set AO_SCALE explicitly.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-12T18:49:33.460369Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open points recorded on the owner's decision (2026-12-12): (a) the ccd_simulator suite has no direct test that one AO step shifts the star by AO_SCALE px; AO_SCALE is covered only through the agent_guider AO calibration cases. (b) SIMULATION_SETUP, GUIDER_MODE, BAHTINOV_SETTINGS, FOCUSER_SETUP, FILE_NAME and BAYERPAT predate this ticket and lack the X_ prefix required for driver-specific property names; renaming would change the public API. (c) the agent_guider case for the default AO scale asserts the untouched AO_SCALE is 0.1 but calibrates after connect_ao() set 1 and the case set 0.1 back, so calibration runs on an explicitly set 0.1. Also kept by owner decision: the agent_guider README test record lands in the same change commit as ccd_simulator.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ddbcf0526820e1352a703a976b4aef77fad7fb7a",
+      "tree": "27acabde9a8b8a65dafc5078677e520662bc991e",
+      "base": "master",
+      "at": "2026-12-12T18:54:49.529146Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-12T18:10:53.595700Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-12T18:12:13.247780Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1880888.558,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 55,
+    "sha256": "62e1c6dea7a3097d6d23ad2a9211111890ea699a04190239c56442be91e01e8a"
+  }
+}
