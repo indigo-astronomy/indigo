@@ -20,7 +20,7 @@ driver simulator {
 	label = "Camera Simulator";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 48;
+	version = 49;
 	multi_device_support = true;
 	include {
 		#include <limits.h>
@@ -517,8 +517,9 @@ driver simulator {
 					double guider_angle = M_PI * IMAGE_ROTATION_ANGLE_ITEM->number.target / 180.0 + (SIDE_OF_PIER_ITEM->number.value == 1 ? M_PI : 0);
 					double guider_sin = sin(guider_angle);
 					double guider_cos = cos(guider_angle);
-					double ao_sin = sin(M_PI * AO_ANGLE_ITEM->number.target / 180.0);
-					double ao_cos = cos(M_PI * AO_ANGLE_ITEM->number.target / 180.0);
+					// AO_SCALE is the image shift (px) of one AO step, the AO_ANGLE rotation turns both axes
+					double ao_sin = AO_SCALE_ITEM->number.target * sin(M_PI * AO_ANGLE_ITEM->number.target / 180.0);
+					double ao_cos = AO_SCALE_ITEM->number.target * cos(M_PI * AO_ANGLE_ITEM->number.target / 180.0);
 					double x_offset = ra_offset * guider_cos + IMAGE_DEC_OFFSET_ITEM->number.value * guider_sin + PRIVATE_DATA->ao_ra_offset * ao_cos - PRIVATE_DATA->ao_dec_offset * ao_sin + (rand() / (double)RAND_MAX)/10.0 - 0.1;
 					double y_offset = -ra_offset * guider_sin + IMAGE_DEC_OFFSET_ITEM->number.value * guider_cos + PRIVATE_DATA->ao_ra_offset * ao_sin + PRIVATE_DATA->ao_dec_offset * ao_cos + (rand() / (double)RAND_MAX)/10.0 - 0.1;
 					bool y_flip = FLIPPED_STARS_ITEM->sw.value;
@@ -1081,9 +1082,10 @@ driver simulator {
 			item MAGNITUDE_LIMIT { name = "MAGNITUDE_LIMIT"; label = "Magnitude limit"; min = -2; max = 12; step = 0.5; value = 8.5; }
 			item ALT_POLAR_ERROR { name = "ALT_POLAR_ERROR"; label = "Altitude polar error"; min = -30; max = 30; step = 0; value = 0; }
 			item AZ_POLAR_ERROR { name = "AZ_POLAR_ERROR"; label = "Azimuth polar error"; min = -30; max = 30; step = 0; value = 0; }
-			item IMAGE_AGE { name = "IMAGE_AGE"; label = "Max image age (s)"; min = 0; max = 3600; step = 0; value = 0.0166667; }
+			item IMAGE_AGE { name = "IMAGE_AGE"; label = "Max image age (h)"; min = 0; max = 3600; step = 0; value = 0.0166667; }
 			item IMAGE_WARMPIXELS { name = "IMAGE_WARMPIXELS"; label = "Warm pixel count"; min = 0; max = 1500; step = 0; value = 0; }
 			item IMAGE_WARMPIXEL_RATE { name = "IMAGE_WARMPIXEL_RATE"; label = "Warm pixel dark current (ADU/s)"; min = 0; max = 10000; step = 0; value = 200; }
+			item AO_SCALE { name = "AO_SCALE"; label = "AO scale (px/step)"; min = 0.01; max = 10; step = 0; value = 0.1; }
 			on_change {
 			if (EPOCH_ITEM->number.target != 0 && EPOCH_ITEM->number.target != 2000) {
 				EPOCH_ITEM->number.value = EPOCH_ITEM->number.target = 2000;

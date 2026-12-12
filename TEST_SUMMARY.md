@@ -30,7 +30,7 @@
 | agent_config | 2026-09-24 12:56 | 3.0.0.28 | linux x64 | simulator | 56 / 56 | ✅ OK |
 |  | 2026-09-27 19:42 | 3.0.0.28 | mac arm64 | simulator | 56 / 56 | ✅ OK |
 | agent_guider | 2026-10-25 17:30 | 3.0.0.54 | linux x64 | simulator | 95 / 95 | ✅ OK |
-|  | 2026-11-28 16:51 | 3.0.0.62 | mac arm64 | simulator | 155 / 155 | ✅ OK |
+|  | 2026-12-12 19:18 | 3.0.0.72 | mac arm64 | simulator | 219 / 219 | ✅ OK |
 | agent_imager | 2026-09-24 12:56 | 3.0.0.61 | linux x64 | simulator | 53 / 53 | ✅ OK |
 |  | 2026-10-24 20:43 | 3.0.0.66 | mac arm64 | simulator | 63 / 63 | ✅ OK |
 | agent_mcp | 2026-11-04 15:51 | 3.0.0.0 | mac arm64 | Codex CLI 0.166.0-alpha.5.1 (simulators) | 8 / 8 | ✅ OK |
@@ -227,7 +227,7 @@
 | ccd_sbig | 2026-11-28 14:05 | 3.0.0.20 | mac x64 | EthSim2 | 10 / 10 | ✅ OK |
 |  | 2026-11-28 15:24 | 3.0.0.21 | mac arm64 | fake SDK | 138 / 138 | ✅ OK |
 | ccd_simulator | 2026-10-25 19:48 | 3.0.0.43 | linux x64 | simulator | 26 / 26 | ✅ OK |
-|  | 2026-11-02 20:55 | 3.0.0.46 | mac arm64 | simulator | 29 / 29 | ✅ OK |
+|  | 2026-12-12 19:52 | 3.0.0.49 | mac arm64 | simulator | 32 / 32 | ✅ OK |
 | ccd_ssag | 2026-09-22 10:13 | 3.0.0.14 | mac arm64 | QHY5 | 1 / 1 | ✅ OK |
 |  | 2026-09-27 21:53 | 3.0.0.16 | mac arm64 | fake SDK | 13 / 13 | ✅ OK |
 | ccd_ssg | 2026-09-27 21:53 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |

@@ -32,4 +32,4 @@ indigo_server -s
 ## Testing
 
 - 2026-10-25 19:48 3.0.0.43 linux x64 simulator 26/26 OK
-- 2026-11-02 20:55 3.0.0.46 mac arm64 simulator 29/29 OK
+- 2026-12-12 19:52 3.0.0.49 mac arm64 simulator 32/32 OK

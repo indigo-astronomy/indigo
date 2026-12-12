@@ -54,7 +54,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000030
+#define DRIVER_VERSION       0x03000031
 #define DRIVER_NAME          "indigo_ccd_simulator"
 #define DRIVER_LABEL         "Camera Simulator"
 #define IMAGER_CCD_DEVICE_NAME "CCD Imager Simulator"
@@ -121,6 +121,7 @@
 #define IMAGE_AGE_ITEM                 (SIMULATION_SETUP_PROPERTY->items + 23)
 #define IMAGE_WARMPIXELS_ITEM          (SIMULATION_SETUP_PROPERTY->items + 24)
 #define IMAGE_WARMPIXEL_RATE_ITEM      (SIMULATION_SETUP_PROPERTY->items + 25)
+#define AO_SCALE_ITEM                  (SIMULATION_SETUP_PROPERTY->items + 26)
 
 #define SIMULATION_SETUP_PROPERTY_NAME "SIMULATION_SETUP"
 #define IMAGE_WIDTH_ITEM_NAME          "IMAGE_WIDTH"
@@ -149,6 +150,7 @@
 #define IMAGE_AGE_ITEM_NAME            "IMAGE_AGE"
 #define IMAGE_WARMPIXELS_ITEM_NAME     "IMAGE_WARMPIXELS"
 #define IMAGE_WARMPIXEL_RATE_ITEM_NAME "IMAGE_WARMPIXEL_RATE"
+#define AO_SCALE_ITEM_NAME             "AO_SCALE"
 
 #define BAHTINOV_SETTINGS_PROPERTY      (PRIVATE_DATA->bahtinov_settings_property)
 #define ROTATION_ITEM                   (BAHTINOV_SETTINGS_PROPERTY->items + 0)
@@ -740,8 +742,9 @@ static void create_frame(indigo_device *device) {
 			double guider_angle = M_PI * IMAGE_ROTATION_ANGLE_ITEM->number.target / 180.0 + (SIDE_OF_PIER_ITEM->number.value == 1 ? M_PI : 0);
 			double guider_sin = sin(guider_angle);
 			double guider_cos = cos(guider_angle);
-			double ao_sin = sin(M_PI * AO_ANGLE_ITEM->number.target / 180.0);
-			double ao_cos = cos(M_PI * AO_ANGLE_ITEM->number.target / 180.0);
+			// AO_SCALE is the image shift (px) of one AO step, the AO_ANGLE rotation turns both axes
+			double ao_sin = AO_SCALE_ITEM->number.target * sin(M_PI * AO_ANGLE_ITEM->number.target / 180.0);
+			double ao_cos = AO_SCALE_ITEM->number.target * cos(M_PI * AO_ANGLE_ITEM->number.target / 180.0);
 			double x_offset = ra_offset * guider_cos + IMAGE_DEC_OFFSET_ITEM->number.value * guider_sin + PRIVATE_DATA->ao_ra_offset * ao_cos - PRIVATE_DATA->ao_dec_offset * ao_sin + (rand() / (double)RAND_MAX)/10.0 - 0.1;
 			double y_offset = -ra_offset * guider_sin + IMAGE_DEC_OFFSET_ITEM->number.value * guider_cos + PRIVATE_DATA->ao_ra_offset * ao_sin + PRIVATE_DATA->ao_dec_offset * ao_cos + (rand() / (double)RAND_MAX)/10.0 - 0.1;
 			bool y_flip = FLIPPED_STARS_ITEM->sw.value;
@@ -1557,7 +1560,7 @@ static indigo_result guider_ccd_attach(indigo_device *device) {
 		indigo_init_switch_item(FLIPPED_STARS_ITEM, FLIPPED_STARS_ITEM_NAME, "Stars (flipped)", false);
 		indigo_init_switch_item(SUN_ITEM, SUN_ITEM_NAME, "Sun", false);
 		indigo_init_switch_item(ECLIPSE_ITEM, ECLIPSE_ITEM_NAME, "Eclipse", false);
-		SIMULATION_SETUP_PROPERTY = indigo_init_number_property(NULL, device->name, SIMULATION_SETUP_PROPERTY_NAME, MAIN_GROUP, "Simulation Setup", INDIGO_OK_STATE, INDIGO_RW_PERM, 26);
+		SIMULATION_SETUP_PROPERTY = indigo_init_number_property(NULL, device->name, SIMULATION_SETUP_PROPERTY_NAME, MAIN_GROUP, "Simulation Setup", INDIGO_OK_STATE, INDIGO_RW_PERM, 27);
 		if (SIMULATION_SETUP_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -1584,9 +1587,10 @@ static indigo_result guider_ccd_attach(indigo_device *device) {
 		indigo_init_number_item(MAGNITUDE_LIMIT_ITEM, MAGNITUDE_LIMIT_ITEM_NAME, "Magnitude limit", -2, 12, 0.5, 8.5);
 		indigo_init_number_item(ALT_POLAR_ERROR_ITEM, ALT_POLAR_ERROR_ITEM_NAME, "Altitude polar error", -30, 30, 0, 0);
 		indigo_init_number_item(AZ_POLAR_ERROR_ITEM, AZ_POLAR_ERROR_ITEM_NAME, "Azimuth polar error", -30, 30, 0, 0);
-		indigo_init_number_item(IMAGE_AGE_ITEM, IMAGE_AGE_ITEM_NAME, "Max image age (s)", 0, 3600, 0, 0.0166667);
+		indigo_init_number_item(IMAGE_AGE_ITEM, IMAGE_AGE_ITEM_NAME, "Max image age (h)", 0, 3600, 0, 0.0166667);
 		indigo_init_number_item(IMAGE_WARMPIXELS_ITEM, IMAGE_WARMPIXELS_ITEM_NAME, "Warm pixel count", 0, 1500, 0, 0);
 		indigo_init_number_item(IMAGE_WARMPIXEL_RATE_ITEM, IMAGE_WARMPIXEL_RATE_ITEM_NAME, "Warm pixel dark current (ADU/s)", 0, 10000, 0, 200);
+		indigo_init_number_item(AO_SCALE_ITEM, AO_SCALE_ITEM_NAME, "AO scale (px/step)", 0.01, 10, 0, 0.1);
 		INDIGO_DEVICE_ATTACH_LOG(DRIVER_NAME, device->name);
 		return guider_ccd_enumerate_properties(device, NULL, NULL);
 	}

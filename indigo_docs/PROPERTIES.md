@@ -1198,6 +1198,31 @@ The "SBIG Ethernet Device" publishes `DEVICE_PORT` (IP address or host name of a
 
 Source: `indigo_drivers/ccd_sbig/indigo_ccd_sbig.driver`.
 
+### ccd_simulator
+
+Custom properties: `GUIDER_MODE`, `SIMULATION_SETUP` (CCD Guider Simulator), `BAHTINOV_SETTINGS` (CCD Bahtinov Mask Simulator), `FILE_NAME`, `BAYERPAT` (CCD File Simulator), `FOCUSER_SETUP` (CCD Imager Simulator (focuser)).
+
+Driver-specific use of existing properties: `SIMULATION` (read-only, enabled, on every camera), `CCD_INFO`, `CCD_FRAME`, `CCD_BIN`, `CCD_MODE`, `CCD_IMAGE_FORMAT`, `CCD_STREAMING`, `CCD_STREAMING_SETTINGS`, `CCD_GAIN`, `CCD_OFFSET`, `CCD_GAMMA`, `CCD_COOLER`, `CCD_COOLER_POWER`, `CCD_TEMPERATURE`, `CCD_EGAIN`, `CCD_LENS`, `CCD_JPEG_SETTINGS`, `CCD_UPLOAD_MODE`, `DSLR_PROGRAM`, `DSLR_CAPTURE_MODE`, `DSLR_SHUTTER`, `DSLR_APERTURE`, `DSLR_COMPRESSION`, `DSLR_ISO`, `DSLR_BATTERY_LEVEL`, `WHEEL_SLOT`, `WHEEL_SLOT_NAME`, `WHEEL_SLOT_OFFSET`, `FOCUSER_POSITION`, `FOCUSER_STEPS`, `FOCUSER_ON_POSITION_SET`, `FOCUSER_TEMPERATURE`, `FOCUSER_COMPENSATION`, `FOCUSER_MODE`, `FOCUSER_BACKLASH`, `GUIDER_GUIDE_RA`, `GUIDER_GUIDE_DEC`, `GUIDER_RATE`, `AO_GUIDE_RA`, `AO_GUIDE_DEC`, `AO_RESET`.
+
+The imager and guider cameras publish `CCD_MODE` with three modes (1x1, 2x2 and 4x4 binning) and up to 4x4 `CCD_BIN`; only the imager has a cooler (`CCD_COOLER`, `CCD_COOLER_POWER`, `CCD_TEMPERATURE`) and `CCD_EGAIN`. The Bahtinov and DSLR cameras have a read-only `CCD_FRAME` and no binning, gain, offset, gamma or cooler; the DSLR Simulator has no `CCD_JPEG_SETTINGS`, four `CCD_UPLOAD_MODE` items and hides `DSLR_SHUTTER` in the bulb program. The CCD File Simulator hides `CCD_BIN` and `CCD_INFO` and has a read-only `CCD_FRAME` of the size of the loaded image.
+
+- `GUIDER_MODE` (switch, one of many, persistent; CCD Guider Simulator): `STARS` (default) renders the star field, `FLIPPED_STARS` the same field mirrored vertically, `SUN` a solar disk and `ECLIPSE` a solar disk crossed by a moving dark disk.
+- `SIMULATION_SETUP` (number, persistent; CCD Guider Simulator) configures the synthetic guider image:
+  - `IMAGE_WIDTH` (400–16000 px, default 1600) and `IMAGE_HEIGHT` (300–12000 px, default 1200) set the sensor size; a change updates `CCD_INFO`, `CCD_FRAME` and the `CCD_MODE` labels;
+  - `IMAGE_NOISE_FIX` (0–5000, default 500) and `IMAGE_NOISE_VAR` (1–1000, default 100) the background level and noise range, `IMAGE_GRADIENT` (0–0.5, default 0.2) a background gradient;
+  - `PER_ERR_CYCLE` (0–1800 s, default 432, 0 disables) and `PER_ERR_VAL` (0–10 px, default 2) a sinusoidal periodic error in RA;
+  - `IMAGE_ROTATION_ANGLE` (0–360°, default 36) rotates the star field and the RA/Dec offsets in the image;
+  - `AO_ANGLE` (0–360°, default 74) and `AO_SCALE` (0.01–10 px/step, default 0.1) map the "CCD Guider Simulator (AO)" offsets to the image: each `AO_GUIDE_RA` / `AO_GUIDE_DEC` step moves the image by `AO_SCALE` px along the AO axes rotated by `AO_ANGLE`; the AO offset is limited to ±100 steps per axis (Alert at the limit) and `AO_RESET` centres it;
+  - `IMAGE_HOTPIXELS` (0–1500), `IMAGE_HOTCOL` (px, maximum the image height) and `IMAGE_HOTROW` (px, maximum the image width) add hot pixels and a hot column and row of the given length, the maxima following `IMAGE_HEIGHT` and `IMAGE_WIDTH` when `SIMULATION_SETUP` changes, `IMAGE_WARMPIXELS` (0–1500) warm pixels gaining `IMAGE_WARMPIXEL_RATE` (0–10000 ADU/s, default 200) per second of exposure;
+  - `IMAGE_RA_OFFSET` and `IMAGE_DEC_OFFSET` (px, default 0, maximum the image height) shift the star field; "CCD Guider Simulator (guider)" pulses change them at the guide rate unless a mount simulator connected in the same process is guided instead;
+  - `LAT`, `LONG`, `RA` (h), `DEC` (°), `SIDE_OF_PIER` (0 east, 1 west, which turns the field by 180°) and `EPOCH` (0 for JNow or 2000, any other value is stored as 2000) select the star field taken from the catalog, `MAGNITUDE_LIMIT` (-2–12, default 8.5) the faintest star shown, `ALT_POLAR_ERROR` and `AZ_POLAR_ERROR` (-30–30°, default 0) a polar alignment error, and `IMAGE_AGE` (0–3600 sidereal hours, default 0.0166667, about 1 minute) how long a computed field is reused, compared with the elapsed local sidereal time in hours; a mount simulator connected in the same process overrides the pointing items.
+- `BAHTINOV_SETTINGS` (number, persistent; CCD Bahtinov Mask Simulator): `ROTATION` (0–180°, step 1, default 35) rotates the Bahtinov mask pattern, whose spikes follow the position of the imager focuser.
+- `FILE_NAME` (text, persistent, always defined; CCD File Simulator): `PATH` of an INDIGO RAW image (mono 8/16 bit or RGB 24/48 bit) loaded on connect, the connection fails when it cannot be read; every exposure returns that image.
+- `BAYERPAT` (text, persistent, always defined; CCD File Simulator): `BAYERPAT` is written as the FITS `BAYERPAT` keyword when it has four characters (for example `RGGB`).
+- `FOCUSER_SETUP` (number, persistent, always defined; CCD Imager Simulator (focuser)): `FOCUS` (0–1000000 steps, default 0) is the defocus of the simulated optics, which focuser moves change and 0 is in focus; `BACKLASH` (0–1000 steps, default 0) the mechanical backlash taken up on a reversal before `FOCUS` changes; `BLUR_SCALE` (1–1000, step 1, default 15) the number of steps per pixel of star blur.
+
+Source: `indigo_drivers/ccd_simulator/indigo_ccd_simulator.driver`.
+
 ### ccd_ssag
 
 Driver-specific use of existing properties: `CCD_ABORT_EXPOSURE`, `CCD_BIN`, `CCD_EXPOSURE`, `CCD_FRAME`, `CCD_GAIN`, `CCD_INFO`, `GUIDER_GUIDE_DEC`, `GUIDER_GUIDE_RA`.

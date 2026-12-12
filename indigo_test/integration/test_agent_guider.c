@@ -3119,6 +3119,8 @@ static void empty_start(void) {
 #define AO_SIMULATOR_ANGLE 74         // default AO_ANGLE of the simulator
 #define AO_AGENT_ANGLE (180 - AO_SIMULATOR_ANGLE) // AO_ANGLE the agent measures for it, its west move lowers the AO offset
 #define AO_SIMULATOR_TRAVEL 100       // the simulator clamps the AO offset at +-100 units
+#define AO_SIMULATOR_SCALE 1          // AO_SCALE (px/step) the AO cases set on the simulator, its default is 0.1
+#define AO_SIMULATOR_DEFAULT_SCALE 0.1 // default AO_SCALE of the simulator
 #define AO_SELECTION_RADIUS 20        // the 1/3 steps of the 50 px safe range of the simulator
 #define AO_CALIBRATION_TIME 90        // longest time (s) an AO calibration may take on the simulator
 #define PRESET_GUIDER_ANGLE 36        // the guider calibration a real calibrate() gives on the simulator, GUIDER_RATE 90
@@ -3143,6 +3145,8 @@ static bool connect_ao(void) {
 	REQUIRE(!isnan(value(AGENT, "AO_GUIDE_RA", "WEST")));
 	REQUIRE(ao_device != NULL);
 	install_ao_spy();
+	// the AO cases are dimensioned for an image shift of 1 px per AO step
+	REQUIRE(num(CAMERA, "SIMULATION_SETUP", "AO_SCALE", AO_SIMULATOR_SCALE));
 	return true;
 }
 
@@ -3485,6 +3489,31 @@ static void ao_calibration_mirrored(void) {
 	ASSERT_NEAR(-150, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 1);
 	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.03);
 	ASSERT_NEAR(-1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.03);
+}
+
+// The AO calibration measures the image shift per AO step the simulator is configured with
+static void ao_calibration_measures_scale(double scale) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "AO_SCALE", scale));
+	ASSERT_TRUE(calibrate_ao_only());
+	fprintf(stderr, "AO_SCALE %g: AO_SCALE_RA = %g, AO_SCALE_DEC = %g, AO_ANGLE = %g\n", scale, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"));
+	ASSERT_NEAR(scale, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.03 * scale);
+	ASSERT_NEAR(scale, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.03 * scale);
+	ASSERT_NEAR(AO_AGENT_ANGLE, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 1);
+}
+
+static void ao_calibration_default_scale(void) {
+	ASSERT_TRUE(real_camera());
+	ASSERT_NEAR(AO_SIMULATOR_DEFAULT_SCALE, value(CAMERA, "SIMULATION_SETUP", "AO_SCALE"), 1e-9);
+	ao_calibration_measures_scale(AO_SIMULATOR_DEFAULT_SCALE);
+}
+
+static void ao_calibration_scale_0_2(void) {
+	ao_calibration_measures_scale(0.2);
+}
+
+static void ao_calibration_scale_1(void) {
+	ao_calibration_measures_scale(1);
 }
 
 // Travel used on the axis that uses more of it
@@ -7283,6 +7312,9 @@ static const indigo_test_case tests[] = {
 	{ "AO both calibration and guiding abort at handover", ao_both_calibration_and_guiding_abort_at_handover },
 	{ "AO only reduces drift with rotated axes", ao_only_reduces_drift },
 	{ "AO calibration rotated and mirrored", ao_calibration_mirrored },
+	{ "AO calibration measures the default simulator AO scale", ao_calibration_default_scale },
+	{ "AO calibration measures simulator AO scale 0.2", ao_calibration_scale_0_2 },
+	{ "AO calibration measures simulator AO scale 1", ao_calibration_scale_1 },
 	{ "AO both mount offload", ao_both_bump_offload },
 	{ "AO both offload pulse does not block", ao_both_bump_nonblocking },
 	{ "AO both offload immediate acknowledgement", ao_both_bump_immediate_ok },
