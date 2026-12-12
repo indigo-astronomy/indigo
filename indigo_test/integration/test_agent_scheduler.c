@@ -9621,20 +9621,26 @@ static bool wait_remote_aborts(int count, double timeout) {
 	return false;
 }
 
-// the sequence of the body starts but no result comes before START_TIMEOUT: the sequence is aborted, then the task fails
+// a sequence starts but no result comes before START_TIMEOUT: only the result tells whether the sequence is the run's own, so it is not aborted. The stop waits STOP_TIMEOUT for a late result, an end of the sequence does not replace it; without it the task fails and the scheduler stops with an alert, leaving the sequence to the operator
 static void started_sequence_without_a_result_fails_the_task(void) {
 	REQUIRE(use_remote_scripting(REMOTE_TASK_BUSY_ONLY));
 	REQUIRE(upload("// @task Mute\n// @duration 1\n" BODY_WAIT(30)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Mute", "RUNNING", 15));
 	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
-	ASSERT_TRUE(wait_remote_aborts(1, 5));
-	indigo_usleep(500000);
+	int guider = atomic_load(&guider_aborts);
+	indigo_usleep(1000000);
 	ASSERT_EQ_INT(0, count_messages("Task 'Mute' failed"));
 	set_remote_sequence(INDIGO_ALERT_STATE);
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, count_messages("Task 'Mute' failed"));
 	ASSERT_TRUE(wait_message("Task 'Mute' failed: no result from the Scripting Agent", 1, 10));
 	ASSERT_TRUE(history_matches("Mute #1", 0, "STATE=FAILED;REPEAT=0/1;QUALITY=-;REASON=no result from the Scripting Agent"));
 	ASSERT_TRUE(wait_task_state("Mute", "FAILED", 5));
+	ASSERT_TRUE(wait_message("No result from the Scripting Agent, a running sequence was not aborted, the scheduler stopped", 1, 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(guider, atomic_load(&guider_aborts));
 	ASSERT_EQ_INT(0, count_messages("did not stop in time"));
 }
 
@@ -9702,6 +9708,57 @@ static void stop_before_the_body_reported_waits_for_its_sequence(void) {
 	ASSERT_TRUE(wait_message("Task 'Late' aborted", 1, 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("did not stop in time"));
+}
+
+// ABORT before the body reported, and the wrapper reports an error without a sequence of the body: the run started nothing to stop, so no abort goes to the Scripting Agent or the Guider Agent, where a sequence another client started after the wrapper may run; the run ends aborted at once
+static void stop_with_an_error_result_aborts_no_sequence(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(use_remote_scripting(REMOTE_TASK_SILENT));
+	REQUIRE(upload("// @task Late\n// @duration 1\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Late", "RUNNING", 15));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 5));
+	int guider = atomic_load(&guider_aborts);
+	send_remote_result("error");
+	// a sequence of another client starts after the wrapper reported
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	ASSERT_TRUE(wait_message("Task 'Late' aborted", 1, 10));
+	ASSERT_TRUE(history_matches("Late #1", 0, "STATE=ABORTED"));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(guider, atomic_load(&guider_aborts));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages("did not stop in time"));
+	set_remote_sequence(INDIGO_OK_STATE);
+}
+
+// a sequence of another client starts while the run is starting and the wrapper reports only after START_TIMEOUT: the Busy transition is not taken as the run's sequence, nothing is aborted; the late busy result accounts the run as refused, without a failure, a history row or a used retry
+static void start_timeout_does_not_abort_a_sequence_of_another_client(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(use_remote_scripting(REMOTE_TASK_SILENT));
+	REQUIRE(upload("// @task Victim\n// @retry 1\n// @duration 1\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Victim", "RUNNING", 15));
+	int guider = atomic_load(&guider_aborts);
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	// START_TIMEOUT is 3 s
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(0, count_messages("Task 'Victim' failed"));
+	send_remote_result("busy");
+	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 10));
+	ASSERT_TRUE(task_matches("Victim", "STATE=QUEUED;RETRIES=1"));
+	ASSERT_EQ_INT(0, history_count());
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(guider, atomic_load(&guider_aborts));
+	ASSERT_EQ_INT(0, count_messages("Task 'Victim' failed"));
+	ASSERT_EQ_INT(0, count_messages("did not stop in time"));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	set_remote_sequence(INDIGO_OK_STATE);
 }
 
 // a sequence started by hand before the scheduler is loaded
@@ -11220,6 +11277,8 @@ static const indigo_test_case cases[] = {
 	{ "started_sequence_without_a_result_fails_the_task", started_sequence_without_a_result_fails_the_task },
 	{ "sequencer_disappearing_fails_the_running_task", sequencer_disappearing_fails_the_running_task },
 	{ "stop_before_the_body_reported_waits_for_its_sequence", stop_before_the_body_reported_waits_for_its_sequence },
+	{ "stop_with_an_error_result_aborts_no_sequence", stop_with_an_error_result_aborts_no_sequence },
+	{ "start_timeout_does_not_abort_a_sequence_of_another_client", start_timeout_does_not_abort_a_sequence_of_another_client },
 	{ "startup_hook_waits_for_another_sequence", startup_hook_waits_for_another_sequence },
 	{ "shutdown_hook_that_cannot_run_is_reported", shutdown_hook_that_cannot_run_is_reported },
 	{ "task_waits_for_a_sequence_started_ahead_of_its_wrapper", task_waits_for_a_sequence_started_ahead_of_its_wrapper },

@@ -1,0 +1,605 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b440d401-64f5-483f-bf74-1b71756e2ebd",
+  "revision": 30,
+  "title": "indigo_agent_scheduler: fix a task abort hitting a sequence started by another client",
+  "description": "Found in the reviews of tickets 981ef5b6-6afc-461a-8517-00d4539e0680 and 626ee5bf-67f2-428d-b563-fccb6fe9fb71 (2026-12-11), by source inspection; pre-existing behaviour.\n\nThe Scheduler Agent can send an abort to the Scripting Agent for a sequence that is not the task run's own:\n1. In process_stopping() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c, around lines 1176-1186), when the wrapper's result is 'error' (the run started no sequence of its own), send_abort() is still sent. It is not needed and can abort a sequence another client started after the wrapper ran.\n2. When START_TIMEOUT expires with a Busy transition but no wrapper result, the scheduler aborts that sequence, which may belong to another client (the STOP_FAILURE path). A late 'busy' result is then accounted as a refusal, but the other sequence was already aborted.\n\nProposed fix: send the Scripting Agent abort only when the wrapper confirmed that the run started its own sequence; for the START_TIMEOUT case, decide and document how a Busy transition without a confirming result is treated (do not abort, or abort only after the result). Add integration tests in indigo_test/integration/test_agent_scheduler.c for an error result during a stop and for the START_TIMEOUT case with a foreign sequence, verify the foreign sequence is not aborted, update SCHEDULER.md and increment DRIVER_VERSION.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T20:27:07.510692Z",
+  "status": "closed",
+  "branch": "ticket/b440d401-64f5-483f-bf74-1b71756e2ebd",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "270b2605-8036-4c4a-9a50-4530cd1dce69",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T21:53:21.783600Z",
+          "last_activity_at": "2026-12-11T22:13:06.309733Z",
+          "ended_at": "2026-12-11T22:13:06.309733Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1184526.133,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T21:53:21.783600Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/b440d401-64f5-483f-bf74-1b71756e2ebd"
+        },
+        {
+          "at": "2026-12-11T22:13:06.309733Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1184526.133,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f3567091-ad35-4b08-9f3f-af33c6af6253",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T22:13:06.309785Z",
+          "last_activity_at": "2026-12-11T22:17:04.782652Z",
+          "ended_at": "2026-12-11T22:17:04.782652Z",
+          "outcome": {
+            "summary": "Pass. Correctness: begin_stop() (exec.c:778-793) sends the abort at once only when phase != RUN_STARTING (RUNNING implies an ok result, run_started=true, observe.c:285) or the result already confirmed the own sequence (run_received && run_started); otherwise stop_awaits_result. process_stopping() (exec.c:1161-1220): busy result -> finish_refused_stop; result without own sequence -> finish_stop at once, no abort (STOP_FAILURE takes the late error message); awaiting without result -> waits until the deadline, then finish_stop + stop_scheduler Alert without abort; awaiting with confirming result -> abort, new STOP_TIMEOUT. Checked ABORT, DELETE (incl. set_stop_reason during STOPPING), UNSAFE (hooks.c:280/340), PREEMPT (running and idle_foreign_sequence with current=-1, unchanged) and FAILURE (error with own sequence: confirmed, abort at once; START_TIMEOUT after Busy: awaits). No path aborts an unconfirmed sequence of a run, every path ends (finish_stop/refused/deadline). Removed started/finished and no_result branches are unreachable: with current>=0 and !stop_awaits_result the result is always received with run_started true, and !result now always returns or ends in the awaiting block. Changed expectation of started_sequence_without_a_result_fails_the_task follows ticket item 2 (do not abort before a confirming result) and still asserts the failure, history row, Alert, no Scripting/Guider abort. Effectiveness: built master's agent_scheduler sources with the candidate test file in the scratchpad; all 3 cases FAIL on master at the expected asserts (test_agent_scheduler.c:9730, 9749 remote_aborts 1; 9636 task failed on the sequence end). Did not rerun the 13 unit programs or the full binary: implementer's 238/238 and 311/311 are recorded (ticket note) on the same tree a4e9382 (single progress commit 280d543), per review-test-reuse. DRIVER_VERSION 0x03000054->0x03000055, docs English, no README edits, formatting OK. Non-blocking: (1) SCHEDULER.md:1317 says the run ends U",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 238472.867,
+          "tokens": null
+        },
+        {
+          "attempt_id": "97537d8c-d4d5-4cf5-b6cb-84e63a5a99ab",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T22:34:30.902268Z",
+          "last_activity_at": "2026-12-11T22:34:49.330202Z",
+          "ended_at": "2026-12-11T22:34:49.330202Z",
+          "outcome": {
+            "summary": "Re-review pass. git diff 280d543b9..a479e7890 (flow-check commits; worktree clean) changes only the one sentence in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1317. The new phrase matches indigo_agent_scheduler_exec.c: STOP_FAILURE -> finish_task(false, stop_message) for tasks and, via finish_task() line 693, finish_hook(RESULT_FAILED, message) for hooks, both with 'no result from the Scripting Agent'; task ABORT/PREEMPT -> add_history with stop_message ('no result from the Scripting Agent' set in process_stopping()); STOP_UNSAFE -> 'unsafe conditions' for tasks and hooks; STOP_DELETE -> 'deleted' and remove_task for tasks and hooks; other hook stops -> finish_hook(RESULT_ABORTED, \"\"). Earlier review findings and evidence otherwise unchanged; no tests rerun (documentation-only change, whitespace check passed at a479e7890).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 18427.934,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T22:13:06.309785Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T22:17:04.782652Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Correctness: begin_stop() (exec.c:778-793) sends the abort at once only when phase != RUN_STARTING (RUNNING implies an ok result, run_started=true, observe.c:285) or the result already confirmed the own sequence (run_received && run_started); otherwise stop_awaits_result. process_stopping() (exec.c:1161-1220): busy result -> finish_refused_stop; result without own sequence -> finish_stop at once, no abort (STOP_FAILURE takes the late error message); awaiting without result -> waits until the deadline, then finish_stop + stop_scheduler Alert without abort; awaiting with confirming result -> abort, new STOP_TIMEOUT. Checked ABORT, DELETE (incl. set_stop_reason during STOPPING), UNSAFE (hooks.c:280/340), PREEMPT (running and idle_foreign_sequence with current=-1, unchanged) and FAILURE (error with own sequence: confirmed, abort at once; START_TIMEOUT after Busy: awaits). No path aborts an unconfirmed sequence of a run, every path ends (finish_stop/refused/deadline). Removed started/finished and no_result branches are unreachable: with current>=0 and !stop_awaits_result the result is always received with run_started true, and !result now always returns or ends in the awaiting block. Changed expectation of started_sequence_without_a_result_fails_the_task follows ticket item 2 (do not abort before a confirming result) and still asserts the failure, history row, Alert, no Scripting/Guider abort. Effectiveness: built master's agent_scheduler sources with the candidate test file in the scratchpad; all 3 cases FAIL on master at the expected asserts (test_agent_scheduler.c:9730, 9749 remote_aborts 1; 9636 task failed on the sequence end). Did not rerun the 13 unit programs or the full binary: implementer's 238/238 and 311/311 are recorded (ticket note) on the same tree a4e9382 (single progress commit 280d543), per review-test-reuse. DRIVER_VERSION 0x03000054->0x03000055, docs English, no README edits, formatting OK. Non-blocking: (1) SCHEDULER.md:1317 says the run ends U"
+        },
+        {
+          "at": "2026-12-11T22:34:30.902268Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T22:34:49.330202Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review pass. git diff 280d543b9..a479e7890 (flow-check commits; worktree clean) changes only the one sentence in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1317. The new phrase matches indigo_agent_scheduler_exec.c: STOP_FAILURE -> finish_task(false, stop_message) for tasks and, via finish_task() line 693, finish_hook(RESULT_FAILED, message) for hooks, both with 'no result from the Scripting Agent'; task ABORT/PREEMPT -> add_history with stop_message ('no result from the Scripting Agent' set in process_stopping()); STOP_UNSAFE -> 'unsafe conditions' for tasks and hooks; STOP_DELETE -> 'deleted' and remove_task for tasks and hooks; other hook stops -> finish_hook(RESULT_ABORTED, \"\"). Earlier review findings and evidence otherwise unchanged; no tests rerun (documentation-only change, whitespace check passed at a479e7890)."
+        }
+      ],
+      "result": {
+        "summary": "Re-review pass. git diff 280d543b9..a479e7890 (flow-check commits; worktree clean) changes only the one sentence in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1317. The new phrase matches indigo_agent_scheduler_exec.c: STOP_FAILURE -> finish_task(false, stop_message) for tasks and, via finish_task() line 693, finish_hook(RESULT_FAILED, message) for hooks, both with 'no result from the Scripting Agent'; task ABORT/PREEMPT -> add_history with stop_message ('no result from the Scripting Agent' set in process_stopping()); STOP_UNSAFE -> 'unsafe conditions' for tasks and hooks; STOP_DELETE -> 'deleted' and remove_task for tasks and hooks; other hook stops -> finish_hook(RESULT_ABORTED, \"\"). Earlier review findings and evidence otherwise unchanged; no tests rerun (documentation-only change, whitespace check passed at a479e7890).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 256900.801,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "169f3512-6bff-4474-9979-afe156f8322f",
+      "event": "ticket/created",
+      "at": "2026-12-11T20:27:07.511557Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "94015155-8d64-4137-a9d1-267d9aeb1855",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T21:53:07.297018Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "72462ab5-404b-4d81-8b37-96d274fe2c52",
+      "event": "task/progress",
+      "at": "2026-12-11T21:53:21.788610Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Implementation started on branch ticket/b440d401-64f5-483f-bf74-1b71756e2ebd"
+    },
+    {
+      "event_id": "f444235d-1c65-4256-b5e0-5510311835e3",
+      "event": "ticket/started",
+      "at": "2026-12-11T21:53:21.789708Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/b440d401-64f5-483f-bf74-1b71756e2ebd",
+      "base": "master"
+    },
+    {
+      "event_id": "dacdb2c4-3ed7-4e16-a5e3-ddb83b8e377c",
+      "event": "task/progress",
+      "at": "2026-12-11T21:53:38.482080Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Implementer launched; reading prior diffs and scheduler exec code",
+      "attempt_id": "270b2605-8036-4c4a-9a50-4530cd1dce69",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "16fef81d-756c-4d2a-a5b3-0d7e020df6b1",
+      "event": "task/progress",
+      "at": "2026-12-11T21:55:42.129531Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Writing reproducing integration tests (error result during stop, START_TIMEOUT foreign sequence)"
+    },
+    {
+      "event_id": "65f56ac5-e05d-4f4c-80d4-83fbdb0fd28c",
+      "event": "task/progress",
+      "at": "2026-12-11T21:57:29.814774Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Building library and agents to reproduce with the new tests on the unfixed code"
+    },
+    {
+      "event_id": "76c8ffef-2829-41ca-b64b-9c5d94cef437",
+      "event": "task/progress",
+      "at": "2026-12-11T21:59:22.158854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Reproducing: running the 3 new/changed cases on unfixed code"
+    },
+    {
+      "event_id": "773da82c-ccb4-4760-ba24-c7c17068e907",
+      "event": "task/progress",
+      "at": "2026-12-11T22:00:48.536483Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Verifying fix: rebuild and run the new and neighbouring stop/start cases"
+    },
+    {
+      "event_id": "747e2474-7a53-42c5-9e73-3e50c9424e6e",
+      "event": "task/progress",
+      "at": "2026-12-11T22:02:51.947354Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "af51c16c-9e9f-4bfd-82f2-27db3d2f24b7",
+      "event": "task/progress",
+      "at": "2026-12-11T22:02:51.985489Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "36833ce3-73a1-4da5-bc59-cef8eaf78ef7",
+      "event": "check/passed",
+      "at": "2026-12-11T22:02:51.990725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "280d543b9067db76f0bc7c879e16ca21ed492cd2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "871e79aa-5605-416a-816c-9641fe775650",
+      "event": "task/progress",
+      "at": "2026-12-11T22:02:59.317541Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Running the 13 scheduler unit programs and full test_agent_scheduler"
+    },
+    {
+      "event_id": "0d74eb54-c95f-4714-b3bc-791f8c2c339c",
+      "event": "ticket/note",
+      "at": "2026-12-11T22:12:39.542681Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (unfixed code, new/changed integration cases in indigo_test/integration/test_agent_scheduler.c): stop_with_an_error_result_aborts_no_sequence FAIL at the remote_aborts==0 assertion (abort sent after an error result of a body that started no sequence); start_timeout_does_not_abort_a_sequence_of_another_client FAIL at remote_aborts==0 (abort sent at START_TIMEOUT to an unconfirmed Busy sequence of another client); started_sequence_without_a_result_fails_the_task (expectation changed) FAIL: the unconfirmed sequence was aborted and the task failed on its end. Fix: the Scripting/Guider abort goes only after a wrapper result confirming the body's own sequence (run_received && run_started); an error result without an own sequence ends the stop at once without abort; the START_TIMEOUT failure after a Busy transition waits for the late result like other stops while starting (late busy -> refused start, no history row, no retry used); without a result within STOP_TIMEOUT nothing is aborted, the run ends (reason 'no result from the Scripting Agent') and the scheduler stops with Alert 'No result from the Scripting Agent, a running sequence was not aborted, the scheduler stopped'. Result after fix: the 3 cases and 7 neighbouring stop/start cases PASS; full test_agent_scheduler 311 run, 311 passed; 13 scheduler unit programs 238 passed, 0 failed; flow check (whitespace) passed. DRIVER_VERSION 0x03000054 -> 0x03000055.",
+      "tokens": null
+    },
+    {
+      "event_id": "8b41a116-84b3-49eb-8a4b-3ce09d62205c",
+      "event": "task/progress",
+      "at": "2026-12-11T22:12:42.509245Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7c602d5c-0914-4955-bbef-6fd91695913d",
+      "event": "task/progress",
+      "at": "2026-12-11T22:12:42.546711Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c39a528-b043-41c5-86d4-3614c2a61ac8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b732d404-aa8c-4b37-a8b4-a5f4733da062",
+      "event": "check/passed",
+      "at": "2026-12-11T22:12:42.551607Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "280d543b9067db76f0bc7c879e16ca21ed492cd2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "20eb982f-b367-46b5-a9b2-f248166016dd",
+      "event": "task/progress",
+      "at": "2026-12-11T22:13:06.309860Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "text": "Review started"
+    },
+    {
+      "event_id": "fb61476c-988a-4aa0-a7d0-dfee1fdbb07f",
+      "event": "review/started",
+      "at": "2026-12-11T22:13:06.310612Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ee918e69-20de-4070-bfb7-213cca9a6bcb",
+      "event": "task/progress",
+      "at": "2026-12-11T22:13:22.509850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "text": "Reviewer launched: reading the diff",
+      "attempt_id": "f3567091-ad35-4b08-9f3f-af33c6af6253",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a91f7e69-92fa-4a0d-addd-678e2f20bc52",
+      "event": "task/progress",
+      "at": "2026-12-11T22:15:17.696908Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "text": "Building master scheduler sources with the new tests to confirm they fail on master"
+    },
+    {
+      "event_id": "4aeaa3b9-aac9-472a-94c9-eed6f3945118",
+      "event": "task/progress",
+      "at": "2026-12-11T22:17:04.782731Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "72503bba-dd33-4e52-9013-5fee1b5d4b84",
+      "event": "review/passed",
+      "at": "2026-12-11T22:17:04.783386Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "280d543b9067db76f0bc7c879e16ca21ed492cd2"
+    },
+    {
+      "event_id": "1d191278-a4d8-4bed-993c-e1f2f23066dc",
+      "event": "task/progress",
+      "at": "2026-12-11T22:34:16.937789Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6fda2bb6-fc1a-400f-94f7-ab0c3ce7f795",
+      "event": "task/progress",
+      "at": "2026-12-11T22:34:16.976421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ea5060cc-652a-4ccb-99e7-1f4b17fdfd73",
+      "event": "check/passed",
+      "at": "2026-12-11T22:34:16.981232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a479e7890d3b0a5d557803cc48e55e68bb5c87de",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "31efa0ff-4b08-47e2-905a-9edcefc3e368",
+      "event": "task/progress",
+      "at": "2026-12-11T22:34:30.902387Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "text": "Review started"
+    },
+    {
+      "event_id": "55c91903-7b60-4725-90c5-04b1eb9a4d74",
+      "event": "review/started",
+      "at": "2026-12-11T22:34:30.903256Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "51933e5f-83c0-466c-b33c-a2d1b50ebe3e",
+      "event": "task/progress",
+      "at": "2026-12-11T22:34:49.143586Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "text": "Re-review: checking the SCHEDULER.md phrase fix against finish_stop()",
+      "attempt_id": "97537d8c-d4d5-4cf5-b6cb-84e63a5a99ab",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3e1766eb-c620-4f3b-b733-0ca5eb9b26db",
+      "event": "task/progress",
+      "at": "2026-12-11T22:34:49.330291Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "cebe6057-8fc9-4221-bc5a-4f01ea0a9c3b",
+      "event": "review/passed",
+      "at": "2026-12-11T22:34:49.331049Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c59c719f-b220-441c-85e9-6f1ca28f0b13",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a479e7890d3b0a5d557803cc48e55e68bb5c87de"
+    },
+    {
+      "event_id": "49bc004f-f245-4ef0-928c-feb203b79601",
+      "event": "ticket/note",
+      "at": "2026-12-11T22:35:00.393507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point (review): ABORT, delete, unsafe hold or preemption while the run is starting with no wrapper result by STOP_TIMEOUT now sends no abort and stops the scheduler with 'No result from the Scripting Agent...' (before: abort and 'did not stop in time'); under UNSAFE the possibly own sequence keeps running. Documented; only the START_TIMEOUT failure case tests this branch.",
+      "tokens": null
+    },
+    {
+      "event_id": "a4e36298-875b-467c-94c9-8e667d6999ef",
+      "event": "ticket/note",
+      "at": "2026-12-11T22:35:00.567086Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point (review): no dedicated test for a late 'ok' result after START_TIMEOUT, nor a late 'error' of a body that started its sequence; the latter keeps the reason 'no result from the Scripting Agent' instead of the script's error.",
+      "tokens": null
+    },
+    {
+      "event_id": "4c025b3e-00c5-4e75-a269-2ea274c9ddb2",
+      "event": "ticket/closed",
+      "at": "2026-12-11T22:35:00.917347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-11T22:35:00.917320Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "28f4f360ff4b2803cf40d9f0e9bd4f15106a1c20"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "280d543b9067db76f0bc7c879e16ca21ed492cd2",
+        "tree": "a4e9382ecad3f7937a3679b628b6e7ecf7a86116",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T22:12:42.545946Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b440d401-64f5-483f-bf74-1b71756e2ebd/a4e9382ecad3-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a479e7890d3b0a5d557803cc48e55e68bb5c87de",
+        "tree": "1568c831d2245afe76f42ed01853f9427b4b4018",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T22:34:16.975516Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b440d401-64f5-483f-bf74-1b71756e2ebd/1568c831d224-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Correctness: begin_stop() (exec.c:778-793) sends the abort at once only when phase != RUN_STARTING (RUNNING implies an ok result, run_started=true, observe.c:285) or the result already confirmed the own sequence (run_received && run_started); otherwise stop_awaits_result. process_stopping() (exec.c:1161-1220): busy result -> finish_refused_stop; result without own sequence -> finish_stop at once, no abort (STOP_FAILURE takes the late error message); awaiting without result -> waits until the deadline, then finish_stop + stop_scheduler Alert without abort; awaiting with confirming result -> abort, new STOP_TIMEOUT. Checked ABORT, DELETE (incl. set_stop_reason during STOPPING), UNSAFE (hooks.c:280/340), PREEMPT (running and idle_foreign_sequence with current=-1, unchanged) and FAILURE (error with own sequence: confirmed, abort at once; START_TIMEOUT after Busy: awaits). No path aborts an unconfirmed sequence of a run, every path ends (finish_stop/refused/deadline). Removed started/finished and no_result branches are unreachable: with current>=0 and !stop_awaits_result the result is always received with run_started true, and !result now always returns or ends in the awaiting block. Changed expectation of started_sequence_without_a_result_fails_the_task follows ticket item 2 (do not abort before a confirming result) and still asserts the failure, history row, Alert, no Scripting/Guider abort. Effectiveness: built master's agent_scheduler sources with the candidate test file in the scratchpad; all 3 cases FAIL on master at the expected asserts (test_agent_scheduler.c:9730, 9749 remote_aborts 1; 9636 task failed on the sequence end). Did not rerun the 13 unit programs or the full binary: implementer's 238/238 and 311/311 are recorded (ticket note) on the same tree a4e9382 (single progress commit 280d543), per review-test-reuse. DRIVER_VERSION 0x03000054->0x03000055, docs English, no README edits, formatting OK. Non-blocking: (1) SCHEDULER.md:1317 says the run ends UNSAFE with reason 'no result from the Scripting Agent', but finish_stop() records 'unsafe conditions' for STOP_UNSAFE (and 'deleted' for DELETE, hooks via finish_hook ignore stop_message); (2) the no-result-at-deadline end for ABORT/DELETE/UNSAFE/PREEMPT while starting (previously abort at deadline + 'did not stop in time') is only covered via the STOP_FAILURE case (shared branch); under UNSAFE it leaves a possibly own sequence running and the hold ends with the stop, as the old did-not-stop path did, documented; (3) a late ok/error-with-sequence after START_TIMEOUT (abort after late result) has no dedicated test; (4) start_timeout_does_not_abort_a_sequence_of_another_client assumes the test sets Busy within START_TIMEOUT=3 s of the start, same timing assumption as neighbouring cases.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "280d543b9067db76f0bc7c879e16ca21ed492cd2",
+        "tree": "a4e9382ecad3f7937a3679b628b6e7ecf7a86116",
+        "at": "2026-12-11T22:17:04.782624Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review pass. git diff 280d543b9..a479e7890 (flow-check commits; worktree clean) changes only the one sentence in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1317. The new phrase matches indigo_agent_scheduler_exec.c: STOP_FAILURE -> finish_task(false, stop_message) for tasks and, via finish_task() line 693, finish_hook(RESULT_FAILED, message) for hooks, both with 'no result from the Scripting Agent'; task ABORT/PREEMPT -> add_history with stop_message ('no result from the Scripting Agent' set in process_stopping()); STOP_UNSAFE -> 'unsafe conditions' for tasks and hooks; STOP_DELETE -> 'deleted' and remove_task for tasks and hooks; other hook stops -> finish_hook(RESULT_ABORTED, \"\"). Earlier review findings and evidence otherwise unchanged; no tests rerun (documentation-only change, whitespace check passed at a479e7890).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a479e7890d3b0a5d557803cc48e55e68bb5c87de",
+        "tree": "1568c831d2245afe76f42ed01853f9427b4b4018",
+        "at": "2026-12-11T22:34:49.330169Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T22:12:39.542121Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (unfixed code, new/changed integration cases in indigo_test/integration/test_agent_scheduler.c): stop_with_an_error_result_aborts_no_sequence FAIL at the remote_aborts==0 assertion (abort sent after an error result of a body that started no sequence); start_timeout_does_not_abort_a_sequence_of_another_client FAIL at remote_aborts==0 (abort sent at START_TIMEOUT to an unconfirmed Busy sequence of another client); started_sequence_without_a_result_fails_the_task (expectation changed) FAIL: the unconfirmed sequence was aborted and the task failed on its end. Fix: the Scripting/Guider abort goes only after a wrapper result confirming the body's own sequence (run_received && run_started); an error result without an own sequence ends the stop at once without abort; the START_TIMEOUT failure after a Busy transition waits for the late result like other stops while starting (late busy -> refused start, no history row, no retry used); without a result within STOP_TIMEOUT nothing is aborted, the run ends (reason 'no result from the Scripting Agent') and the scheduler stops with Alert 'No result from the Scripting Agent, a running sequence was not aborted, the scheduler stopped'. Result after fix: the 3 cases and 7 neighbouring stop/start cases PASS; full test_agent_scheduler 311 run, 311 passed; 13 scheduler unit programs 238 passed, 0 failed; flow check (whitespace) passed. DRIVER_VERSION 0x03000054 -> 0x03000055.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T22:35:00.392686Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point (review): ABORT, delete, unsafe hold or preemption while the run is starting with no wrapper result by STOP_TIMEOUT now sends no abort and stops the scheduler with 'No result from the Scripting Agent...' (before: abort and 'did not stop in time'); under UNSAFE the possibly own sequence keeps running. Documented; only the START_TIMEOUT failure case tests this branch.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T22:35:00.566238Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point (review): no dedicated test for a late 'ok' result after START_TIMEOUT, nor a late 'error' of a body that started its sequence; the latter keeps the reason 'no result from the Scripting Agent' instead of the script's error.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "28f4f360ff4b2803cf40d9f0e9bd4f15106a1c20",
+      "tree": "1568c831d2245afe76f42ed01853f9427b4b4018",
+      "base": "master",
+      "at": "2026-12-11T22:35:00.820624Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-11T20:27:07.510692Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-11T21:53:07.296972Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1441426.934,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 40,
+    "sha256": "ff8e29304cc79f0d83c71c5b16e0d0a0b72bcf6c90c95f1ec1e7a1c3f31685e0"
+  }
+}
