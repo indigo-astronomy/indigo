@@ -1,0 +1,899 @@
+{
+  "schema_version": 1,
+  "ticket_id": "7f0e9a0c-eb18-4693-9063-79fd5d83c22f",
+  "revision": 46,
+  "title": "indigo_agent_planner: fix ABORT during a refused start and paused time in measured durations, AGENT_PLANNER_TASK_PROGRESS added",
+  "description": "Port two scheduler fixes and the task progress property to the Planner Agent (indigo_drivers/agent_planner). Found by comparing scheduler changes since the last planner change (12daaf941).\n\n1. Bug (scheduler fix 06fe07e56): ABORT during EXEC_STARTING. execute_abort() (indigo_agent_planner.c ~3551-3569) records the run as FAILED \"aborted by user\" via planner_task_abort_by_user() before the dispatch answer arrives and calls stop_sequence() at once; dispatch_event() then ignores the answer because it handles it only in EXEC_STARTING (~3266). When the run wrapper refused the start (PLANNER_RESULT_ANOTHER_SEQUENCE, indigo_agent_planner_exec.c ~183), the history holds a run that never ran and the planner sends AGENT_ABORT_PROCESS to another client's sequence. Fix: during STARTING, defer the abort decision until the dispatch answer: a refused start records nothing and aborts nothing; an accepted start is then aborted and recorded as aborted by the user. STOP during STARTING is already correct.\n\n2. Bug (scheduler fix 86a26cccc): paused time counted in the measured run duration. ran = now - execution->start (indigo_agent_planner_exec.c ~524 for hooks, ~556 for tasks) includes time paused through AGENT_PAUSE_PROCESS; planner_task_duration() (indigo_agent_planner_task.c ~1651) uses it as the measured duration for later planning. Add pause accounting (pause start, accumulated paused seconds per running record) and leave paused time out.\n\n3. Feature (scheduler f4a302aa1 + 3a11e8ba4): new separate read-only number property AGENT_PLANNER_TASK_PROGRESS with one item PROGRESS (owner decision: a separate number property, not an item of AGENT_PLANNER_STATUS). PROGRESS = min(99, 100 x elapsed / expected) in whole percent; elapsed excludes paused time (shares the accounting of item 2); expected is the duration the record was planned with. Busy while a task or hook runs (also while paused), Ok with 0 when nothing runs. Published only when the whole percent or the state changes. Name macros in indigo_agent_planner.h.\n\nTests: integration tests for abort during a refused start (another client's sequence running: no record, foreign sequence not aborted) and an accepted start, measured duration with a pause, and TASK_PROGRESS values/states including pause and completion. Update indigo_docs/PROPERTIES.md, indigo_docs/INDIGO_PLANNER_GUIDE.md and indigo_drivers/agent_planner/doc/DESIGN.md. Bump the planner DRIVER_VERSION. Final run with python3 tools/run_driver_test.py agent_planner.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T21:56:08.745821Z",
+  "status": "closed",
+  "branch": "ticket/7f0e9a0c-eb18-4693-9063-79fd5d83c22f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ad2d278c-8cbc-4d55-b634-1c899e8e9a4a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T21:56:24.765354Z",
+          "last_activity_at": "2026-12-11T22:33:02.369650Z",
+          "ended_at": "2026-12-11T22:33:02.369650Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2197604.296,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4c81ac5a-d699-4033-b47c-9eff6b30be1a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T22:36:19.833676Z",
+          "last_activity_at": "2026-12-11T22:37:21.826012Z",
+          "ended_at": "2026-12-11T22:37:21.826012Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 61992.336,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T21:56:24.765354Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/7f0e9a0c-eb18-4693-9063-79fd5d83c22f"
+        },
+        {
+          "at": "2026-12-11T22:33:02.369650Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-11T22:36:19.833676Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-11T22:37:21.826012Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2259596.632,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "47b4a470-91ad-4ab2-ae0b-3c0f4c49e441",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-11T22:33:02.369802Z",
+          "last_activity_at": "2026-12-11T22:36:19.833582Z",
+          "ended_at": "2026-12-11T22:36:19.833582Z",
+          "outcome": {
+            "summary": "Code is correct; one documentation defect, docs only. (1) indigo_docs/PROPERTIES.md:725 (AGENT_ABORT_PROCESS) says an ABORT during STARTING with a refused dispatch always returns the record to UNPLANNED and ends the process Alert 'Plan execution aborted'. That is true only for 'Another sequence is running'. Other results (Script error, 'The task did not start a sequence') fail the record by the retry rules in dispatch_refused() (indigo_agent_planner.c:2481). 'no embedded Sequencer library' ends the process with the library message (finish_execute() at indigo_agent_planner.c:2465, before after_execution() is reached). indigo_drivers/agent_planner/doc/DESIGN.md:480 has the same flaw for the no-library case ('after_execution() ends the process Alert Plan execution aborted'). Fix: describe the three outcomes, or say that a refused dispatch is handled as always and that the process then ends Alert with 'Plan execution aborted', or with the library message after a no-library refusal. Keep the behaviour: the library message is the more useful one and nothing is aborted or recorded wrongly. Assessed as correct: (a) after an ABORT with no answer, waiting START_TIMEOUT and failing 'Sequence start not confirmed' matches the existing unconfirmed-start rule; the run cannot be known to have run, the late start is aborted, and the process ends 'Plan execution aborted'. The scheduler likewise waits (STOP_TIMEOUT) for the result. Pause accounting: planner_exec_pause() in forward_pause() is not applied to exempt hooks; dispatch confirmation while paused starts the pause at the confirmation; a pause in progress counts up to the end in planner_exec_outcome() and hook_end(); planner_exec_run() resets the pause fields; the fields are kept across edits, withdraws and plan snapshots (struct copies). Progress: Busy for a RUNNING record or orphan, frozen without a tick while paused, Ok 0 otherwise, capped at 99, published only on change. Expected = end - start set by planner_exec_run() from ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 197463.78,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2253cb48-aac0-4d48-8176-f69b16116f02",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T22:37:21.826024Z",
+          "last_activity_at": "2026-12-11T22:37:21.826054Z",
+          "ended_at": "2026-12-11T22:37:21.826054Z",
+          "outcome": {
+            "summary": "Recheck of 4a04173b6: since f4c8c6f12 only the three docs changed (PROPERTIES.md AGENT_ABORT_PROCESS row, DESIGN.md 9.7, INDIGO_PLANNER_GUIDE.md abort-while-starting paragraph), worktree clean. Wording matches the code: dispatch_refused() returns the record to UNPLANNED via planner_exec_return() for both 'Another sequence is running' and the missing library (indigo_agent_planner.c:2458-2461), fails other results by the retry rules, and the no-library case ends via finish_execute() with the library message before after_execution(); otherwise after_execution() ends 'Plan execution aborted'. Earlier assessment of the code and tests stands. No tests rerun (review-test-reuse); whitespace check recorded on the new tree by the implementer.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.03,
+          "tokens": null
+        },
+        {
+          "attempt_id": "72e76ce1-695a-4310-a2a6-10905a686e64",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-12T06:35:34.934848Z",
+          "last_activity_at": "2026-12-12T06:35:34.934888Z",
+          "ended_at": "2026-12-12T06:35:34.934888Z",
+          "outcome": {
+            "summary": "Recheck of 9a4541472. Since 4a04173b6 only the STOP wording changed: PROPERTIES.md AGENT_ABORT_PROCESS row, the INDIGO_PLANNER_GUIDE.md Stop bullet, DESIGN.md 9.7 STOP and the comment above execute_stop(). No functional code changed and the worktree is clean. The wording matches the code. execute_stop() ends at once in EXEC_PREPARING and EXEC_POSTPONED via finish_stop(). In EXEC_STARTING it only sets stop_requested. A confirmed run finishes and sequence_outcome() then after_execution() calls finish_stop(), which ends Ok 'Plan execution stopped'. A refusal for 'Another sequence is running', or one that fails by the retry rules, reaches after_execution() and finish_stop(). The no-library refusal ends with the library message through finish_execute() in dispatch_refused(). start_timed_out() calls stop_sequence('Sequence start not confirmed') with cause NONE, and stop_check() ends Alert with that message. The existing sentences on hook stopping failures and the automatic-stop end still qualify the Ok end. No tests rerun (review-test-reuse); the plain flow check passed at 9a4541472.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.04,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T22:33:02.369802Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T22:36:19.833582Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Code is correct; one documentation defect, docs only. (1) indigo_docs/PROPERTIES.md:725 (AGENT_ABORT_PROCESS) says an ABORT during STARTING with a refused dispatch always returns the record to UNPLANNED and ends the process Alert 'Plan execution aborted'. That is true only for 'Another sequence is running'. Other results (Script error, 'The task did not start a sequence') fail the record by the retry rules in dispatch_refused() (indigo_agent_planner.c:2481). 'no embedded Sequencer library' ends the process with the library message (finish_execute() at indigo_agent_planner.c:2465, before after_execution() is reached). indigo_drivers/agent_planner/doc/DESIGN.md:480 has the same flaw for the no-library case ('after_execution() ends the process Alert Plan execution aborted'). Fix: describe the three outcomes, or say that a refused dispatch is handled as always and that the process then ends Alert with 'Plan execution aborted', or with the library message after a no-library refusal. Keep the behaviour: the library message is the more useful one and nothing is aborted or recorded wrongly. Assessed as correct: (a) after an ABORT with no answer, waiting START_TIMEOUT and failing 'Sequence start not confirmed' matches the existing unconfirmed-start rule; the run cannot be known to have run, the late start is aborted, and the process ends 'Plan execution aborted'. The scheduler likewise waits (STOP_TIMEOUT) for the result. Pause accounting: planner_exec_pause() in forward_pause() is not applied to exempt hooks; dispatch confirmation while paused starts the pause at the confirmation; a pause in progress counts up to the end in planner_exec_outcome() and hook_end(); planner_exec_run() resets the pause fields; the fields are kept across edits, withdraws and plan snapshots (struct copies). Progress: Busy for a RUNNING record or orphan, frozen without a tick while paused, Ok 0 otherwise, capped at 99, published only on change. Expected = end - start set by planner_exec_run() from "
+        },
+        {
+          "at": "2026-12-11T22:37:21.826024Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T22:37:21.826054Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Recheck of 4a04173b6: since f4c8c6f12 only the three docs changed (PROPERTIES.md AGENT_ABORT_PROCESS row, DESIGN.md 9.7, INDIGO_PLANNER_GUIDE.md abort-while-starting paragraph), worktree clean. Wording matches the code: dispatch_refused() returns the record to UNPLANNED via planner_exec_return() for both 'Another sequence is running' and the missing library (indigo_agent_planner.c:2458-2461), fails other results by the retry rules, and the no-library case ends via finish_execute() with the library message before after_execution(); otherwise after_execution() ends 'Plan execution aborted'. Earlier assessment of the code and tests stands. No tests rerun (review-test-reuse); whitespace check recorded on the new tree by the implementer."
+        },
+        {
+          "at": "2026-12-12T06:35:34.934848Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-12T06:35:34.934888Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Recheck of 9a4541472. Since 4a04173b6 only the STOP wording changed: PROPERTIES.md AGENT_ABORT_PROCESS row, the INDIGO_PLANNER_GUIDE.md Stop bullet, DESIGN.md 9.7 STOP and the comment above execute_stop(). No functional code changed and the worktree is clean. The wording matches the code. execute_stop() ends at once in EXEC_PREPARING and EXEC_POSTPONED via finish_stop(). In EXEC_STARTING it only sets stop_requested. A confirmed run finishes and sequence_outcome() then after_execution() calls finish_stop(), which ends Ok 'Plan execution stopped'. A refusal for 'Another sequence is running', or one that fails by the retry rules, reaches after_execution() and finish_stop(). The no-library refusal ends with the library message through finish_execute() in dispatch_refused(). start_timed_out() calls stop_sequence('Sequence start not confirmed') with cause NONE, and stop_check() ends Alert with that message. The existing sentences on hook stopping failures and the automatic-stop end still qualify the Ok end. No tests rerun (review-test-reuse); the plain flow check passed at 9a4541472."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of 9a4541472. Since 4a04173b6 only the STOP wording changed: PROPERTIES.md AGENT_ABORT_PROCESS row, the INDIGO_PLANNER_GUIDE.md Stop bullet, DESIGN.md 9.7 STOP and the comment above execute_stop(). No functional code changed and the worktree is clean. The wording matches the code. execute_stop() ends at once in EXEC_PREPARING and EXEC_POSTPONED via finish_stop(). In EXEC_STARTING it only sets stop_requested. A confirmed run finishes and sequence_outcome() then after_execution() calls finish_stop(), which ends Ok 'Plan execution stopped'. A refusal for 'Another sequence is running', or one that fails by the retry rules, reaches after_execution() and finish_stop(). The no-library refusal ends with the library message through finish_execute() in dispatch_refused(). start_timed_out() calls stop_sequence('Sequence start not confirmed') with cause NONE, and stop_check() ends Alert with that message. The existing sentences on hook stopping failures and the automatic-stop end still qualify the Ok end. No tests rerun (review-test-reuse); the plain flow check passed at 9a4541472.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 197463.85,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "8768b64d-3b82-4495-bddd-50d3dadf6990",
+      "event": "ticket/created",
+      "at": "2026-12-11T21:56:08.746661Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "cd553d26-c3f0-406b-9bfd-9047bcefad41",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T21:56:18.711101Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "769732ba-4603-4bc9-8359-b0db04e0bd06",
+      "event": "task/progress",
+      "at": "2026-12-11T21:56:24.765711Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Implementation started on branch ticket/7f0e9a0c-eb18-4693-9063-79fd5d83c22f"
+    },
+    {
+      "event_id": "e38d358d-35ef-494a-bb52-c8bdc358aca1",
+      "event": "ticket/started",
+      "at": "2026-12-11T21:56:24.767635Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/7f0e9a0c-eb18-4693-9063-79fd5d83c22f",
+      "base": "master"
+    },
+    {
+      "event_id": "3382417e-72bc-473b-9dc3-e6bbbce4fcb2",
+      "event": "task/progress",
+      "at": "2026-12-11T21:56:53.425357Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Implementer launched",
+      "attempt_id": "ad2d278c-8cbc-4d55-b634-1c899e8e9a4a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "73904d59-ee50-4558-b097-b17a6626eca1",
+      "event": "task/progress",
+      "at": "2026-12-11T22:00:55.776398Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Writing reproduction tests for ABORT during a refused start and paused time"
+    },
+    {
+      "event_id": "ef31364c-5164-47de-9a3a-f63f18dd3cef",
+      "event": "task/progress",
+      "at": "2026-12-11T22:02:14.086573Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Building the worktree library and planner to reproduce the bugs"
+    },
+    {
+      "event_id": "b8362e23-0307-4777-abcf-84403b799a57",
+      "event": "task/progress",
+      "at": "2026-12-11T22:03:24.775291Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Reproducing on unchanged code: test_agent_planner_scripting, three cases"
+    },
+    {
+      "event_id": "04bc455a-9f71-46a1-9534-bc526b96f968",
+      "event": "task/progress",
+      "at": "2026-12-11T22:05:39.655413Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Verifying the fixes: the three reproduction cases of test_agent_planner_scripting"
+    },
+    {
+      "event_id": "1c07f11d-ac8b-413d-ace9-d298702678b1",
+      "event": "ticket/note",
+      "at": "2026-12-11T22:08:29.920506Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction on unchanged driver code (integration/test_agent_planner_scripting.c, INDIGO_TEST_CASE_FILTER): abort_and_stop_while_the_dispatch_is_unanswered failed at line 1615 'expected RUNNING, got FAILED' (ABORT during STARTING recorded FAILED retry pending: aborted by user and aborted the sequence before the dispatch answer); abort_while_the_dispatch_is_refused_aborts_nothing failed at line 1682 the same way (refused start with Another sequence is running recorded as aborted by user, foreign sequence aborted); pause_is_left_out_of_the_measured_duration failed: run of 7 s, paused 5.1 s, measured 7 s.",
+      "tokens": null
+    },
+    {
+      "event_id": "c6ced9eb-3e61-4aa6-b508-dde5b2ee5617",
+      "event": "task/progress",
+      "at": "2026-12-11T22:08:30.007111Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Running the planner unit tests and the whole test_agent_planner_scripting suite"
+    },
+    {
+      "event_id": "e52907db-0d11-4366-9877-0bd116be2b3a",
+      "event": "task/progress",
+      "at": "2026-12-11T22:10:52.053493Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Final recorded run: python3 tools/run_driver_test.py agent_planner"
+    },
+    {
+      "event_id": "bd16f112-6372-40c9-8a90-cbd8f91b35aa",
+      "event": "task/progress",
+      "at": "2026-12-11T22:18:57.408342Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Recorded run reported the opt-in simulator tests failing only because indigo_server and the dynamic drivers were not built in the fresh worktree; building them and repeating the recorded run"
+    },
+    {
+      "event_id": "3bca490c-0d65-4419-9a8f-7a39fb81ccd3",
+      "event": "ticket/note",
+      "at": "2026-12-11T22:29:51.480404Z",
+      "actor": "human/Peter Polakovic",
+      "text": "After the fix: the three reproduction cases pass (pause case: run of 7 s, paused 5.1 s, measured 2 s); new cases task_progress_follows_the_running_record (integration) and paused_time_is_left_out_of_the_run_length (unit) pass; whole test_agent_planner_scripting 34/34. Recorded run python3 tools/run_driver_test.py agent_planner: 2026-12-11 23:19 3.0.0.19 mac arm64 simulator 113/113 OK. A first recorded run (23:10) reported 105/105 Failed only because indigo_server and the dynamic drivers needed by the opt-in simulator tests were not built in the fresh worktree; after building them the run was repeated in full. DRIVER_VERSION 0x03000012 -> 0x03000013.",
+      "tokens": null
+    },
+    {
+      "event_id": "e91efa94-e7da-45a3-8634-d7616a5420fd",
+      "event": "task/progress",
+      "at": "2026-12-11T22:29:51.562549Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Running flow check"
+    },
+    {
+      "event_id": "1fe87453-9c54-43eb-9c43-604133903dcf",
+      "event": "task/progress",
+      "at": "2026-12-11T22:29:51.975781Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "37856284-5c29-41b9-9d25-555f48c4687d",
+      "event": "task/progress",
+      "at": "2026-12-11T22:29:52.003227Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "adbbdc9e-c5d3-44fc-ae30-81d375b3bdb6",
+      "event": "task/progress",
+      "at": "2026-12-11T22:29:52.005209Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0fe76bb1-2293-4c0c-8156-ea8b978004f1",
+      "event": "task/progress",
+      "at": "2026-12-11T22:32:37.321778Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "195a0ed6-1738-42cb-acbf-6801be9e4525",
+      "event": "check/passed",
+      "at": "2026-12-11T22:32:37.325825Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f4c8c6f12a5ff651a22614283079f4b24272d546",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "380697bf-d94f-4c35-a7b9-41a7d2872496",
+      "event": "task/progress",
+      "at": "2026-12-11T22:33:02.369862Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "text": "Review started"
+    },
+    {
+      "event_id": "859dd42e-693d-4f44-befe-114e08a5f7cc",
+      "event": "review/started",
+      "at": "2026-12-11T22:33:02.370976Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "5bab9c38-1dbc-407e-8c09-dbe0dc96f757",
+      "event": "task/progress",
+      "at": "2026-12-11T22:33:18.778712Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "text": "Reviewing the planner diff against master",
+      "attempt_id": "47b4a470-91ad-4ab2-ae0b-3c0f4c49e441",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "127175d5-9fc4-478e-bc78-f41fa7f58597",
+      "event": "task/progress",
+      "at": "2026-12-11T22:36:19.833672Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "0b7c0135-ca20-4a1d-9206-08d1eeb0a54f",
+      "event": "task/progress",
+      "at": "2026-12-11T22:36:19.833696Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "e705b071-34ce-4279-a633-9bbf597528b8",
+      "event": "review/changes_requested",
+      "at": "2026-12-11T22:36:19.835045Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "f4c8c6f12a5ff651a22614283079f4b24272d546"
+    },
+    {
+      "event_id": "de7ee0cb-086c-48bb-a6ab-58166790f7e5",
+      "event": "task/progress",
+      "at": "2026-12-11T22:36:59.954167Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Review changes: corrected the ABORT-during-start refusal wording in PROPERTIES.md, DESIGN.md and the planner guide; running flow check --check whitespace"
+    },
+    {
+      "event_id": "66c65391-8c25-4e59-9fed-3f20949ce784",
+      "event": "task/progress",
+      "at": "2026-12-11T22:37:00.255745Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1f326b21-4886-4ee3-94ce-32b7a6f9ea92",
+      "event": "task/progress",
+      "at": "2026-12-11T22:37:00.282901Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cd340e73-505d-41a3-b2cc-dc90cc0f5220",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "80a98474-67eb-4f5f-b446-b879be1cbd91",
+      "event": "check/passed",
+      "at": "2026-12-11T22:37:00.284960Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4a04173b6258bd21b4fe99e05500eec318ed2642",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "376a00a7-df27-48bd-9dca-05a9d0d3c30d",
+      "event": "task/progress",
+      "at": "2026-12-11T22:37:21.826122Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "285c3739-313d-43d8-8db2-59cbe2e1cb54",
+      "event": "review/passed",
+      "at": "2026-12-11T22:37:21.827514Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4a04173b6258bd21b4fe99e05500eec318ed2642"
+    },
+    {
+      "event_id": "69122d96-e561-4309-9950-4b2c0460b06d",
+      "event": "task/progress",
+      "at": "2026-12-11T22:37:32.564603Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9a5ece5b-7c20-4e4f-87d4-ce2073a734e8",
+      "event": "task/progress",
+      "at": "2026-12-11T22:40:17.491003Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "356c1c9e-d860-473e-9c2c-b62828a6d7f9",
+      "event": "check/passed",
+      "at": "2026-12-11T22:40:17.497324Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4a04173b6258bd21b4fe99e05500eec318ed2642",
+      "checks": "unit passed"
+    },
+    {
+      "event_id": "0bb31ffc-3fd1-488c-b052-68daef36b958",
+      "event": "ticket/note",
+      "at": "2026-12-12T06:29:10.877561Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-12-12: not in this ticket. The planner keeps the old default operation durations (PRECISE_GOTO 150, SLEW 120, PARK/HOME 120 s) and FRAME_OVERHEAD 10 / OPERATION_OVERHEAD 5 s in AGENT_PLANNER_SETTINGS; the scheduler moved to 70/60/80/80 s and 1/1 s overheads in OPERATION_DURATIONS (68180527c). Left open for a later owner decision; only the defaults would change, measured durations replace them after the first run.",
+      "tokens": null
+    },
+    {
+      "event_id": "67ef9ee6-ef99-46f9-b389-7770a43c9a94",
+      "event": "task/progress",
+      "at": "2026-12-12T06:29:50.059847Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Owner-approved docs fix: STOP during an unanswered dispatch waits for the answer (PROPERTIES.md, planner guide, DESIGN.md); running plain flow check"
+    },
+    {
+      "event_id": "6ddd02a2-69ee-4cf2-9f17-b0853c88de19",
+      "event": "task/progress",
+      "at": "2026-12-12T06:29:50.381734Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b73063b9-8b95-49ef-8c35-794811cd26fd",
+      "event": "task/progress",
+      "at": "2026-12-12T06:29:50.405752Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "55ba567e-2bf0-4852-a175-b41720a38a29",
+      "event": "task/progress",
+      "at": "2026-12-12T06:29:50.408107Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e18822f7-eed7-46a5-92d4-f9b0b2581e66",
+      "event": "task/progress",
+      "at": "2026-12-12T06:31:53.494031Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "3f348ef8-146c-4958-baba-284042df4f54",
+      "event": "check/passed",
+      "at": "2026-12-12T06:31:53.496307Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "60ac764d6a158c9d35c0cd8cee774f187b7a62a7",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "82d19854-c07f-4217-992e-b237b5dbc087",
+      "event": "task/progress",
+      "at": "2026-12-12T06:32:17.046004Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Corrected the STOP comment above execute_stop() (comment only); running plain flow check"
+    },
+    {
+      "event_id": "4b643807-6489-40ba-98f8-1baf0606b6c2",
+      "event": "task/progress",
+      "at": "2026-12-12T06:32:17.355844Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "18957e8b-0da9-4b58-a744-763f1f83d1fa",
+      "event": "task/progress",
+      "at": "2026-12-12T06:32:17.380908Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a47ccd3a-cb07-46b4-8cf5-bff5de220f0d",
+      "event": "task/progress",
+      "at": "2026-12-12T06:32:17.383284Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "aea1577e-820f-44bf-b7e1-c1c25fe1aa39",
+      "event": "task/progress",
+      "at": "2026-12-12T06:35:05.585976Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "343327bc-4297-4ae8-b77b-cd6ae9e985ba",
+      "event": "check/passed",
+      "at": "2026-12-12T06:35:05.591164Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "9a4541472033b916052a9a965e9c041746ef1c5d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2b19b2c9-06d9-4cfc-bac9-0892a11962bd",
+      "event": "task/progress",
+      "at": "2026-12-12T06:35:34.934957Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9a672a59-8229-4d61-98d0-b225880d6ba6",
+      "event": "review/passed",
+      "at": "2026-12-12T06:35:34.936434Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c10a25fc-f016-433d-9a1e-2bcf09076d17",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9a4541472033b916052a9a965e9c041746ef1c5d"
+    },
+    {
+      "event_id": "2c61b81d-a76e-4e6e-b214-3613e9f66ebe",
+      "event": "ticket/closed",
+      "at": "2026-12-12T06:35:44.876695Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-12T06:35:44.876668Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "00d89a99c7b1d8ea5cce674be8af7885937ecd43"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f4c8c6f12a5ff651a22614283079f4b24272d546",
+        "tree": "5d59e360ed5f3798a5932f6f6cd8ddbbce2ef016",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T22:29:52.002499Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7f0e9a0c-eb18-4693-9063-79fd5d83c22f/5d59e360ed5f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f4c8c6f12a5ff651a22614283079f4b24272d546",
+        "tree": "5d59e360ed5f3798a5932f6f6cd8ddbbce2ef016",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T22:32:37.319539Z",
+        "duration_s": 165.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7f0e9a0c-eb18-4693-9063-79fd5d83c22f/5d59e360ed5f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4a04173b6258bd21b4fe99e05500eec318ed2642",
+        "tree": "3eb0c8efee908c5d37b427eb025ff2d873c486d6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T22:37:00.282037Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7f0e9a0c-eb18-4693-9063-79fd5d83c22f/3eb0c8efee90-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4a04173b6258bd21b4fe99e05500eec318ed2642",
+        "tree": "3eb0c8efee908c5d37b427eb025ff2d873c486d6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T22:40:17.488197Z",
+        "duration_s": 164.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7f0e9a0c-eb18-4693-9063-79fd5d83c22f/3eb0c8efee90-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "60ac764d6a158c9d35c0cd8cee774f187b7a62a7",
+        "tree": "fffc1024d3f24f220f51a9d9d91183386058fe55",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T06:29:50.404672Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7f0e9a0c-eb18-4693-9063-79fd5d83c22f/fffc1024d3f2-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "60ac764d6a158c9d35c0cd8cee774f187b7a62a7",
+        "tree": "fffc1024d3f24f220f51a9d9d91183386058fe55",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T06:31:53.492716Z",
+        "duration_s": 123.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7f0e9a0c-eb18-4693-9063-79fd5d83c22f/fffc1024d3f2-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9a4541472033b916052a9a965e9c041746ef1c5d",
+        "tree": "e23752c119eb5222a6dd4efbc37bedcbb96595ee",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T06:32:17.379782Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7f0e9a0c-eb18-4693-9063-79fd5d83c22f/e23752c119eb-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "9a4541472033b916052a9a965e9c041746ef1c5d",
+        "tree": "e23752c119eb5222a6dd4efbc37bedcbb96595ee",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T06:35:05.583329Z",
+        "duration_s": 168.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7f0e9a0c-eb18-4693-9063-79fd5d83c22f/e23752c119eb-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code is correct; one documentation defect, docs only. (1) indigo_docs/PROPERTIES.md:725 (AGENT_ABORT_PROCESS) says an ABORT during STARTING with a refused dispatch always returns the record to UNPLANNED and ends the process Alert 'Plan execution aborted'. That is true only for 'Another sequence is running'. Other results (Script error, 'The task did not start a sequence') fail the record by the retry rules in dispatch_refused() (indigo_agent_planner.c:2481). 'no embedded Sequencer library' ends the process with the library message (finish_execute() at indigo_agent_planner.c:2465, before after_execution() is reached). indigo_drivers/agent_planner/doc/DESIGN.md:480 has the same flaw for the no-library case ('after_execution() ends the process Alert Plan execution aborted'). Fix: describe the three outcomes, or say that a refused dispatch is handled as always and that the process then ends Alert with 'Plan execution aborted', or with the library message after a no-library refusal. Keep the behaviour: the library message is the more useful one and nothing is aborted or recorded wrongly. Assessed as correct: (a) after an ABORT with no answer, waiting START_TIMEOUT and failing 'Sequence start not confirmed' matches the existing unconfirmed-start rule; the run cannot be known to have run, the late start is aborted, and the process ends 'Plan execution aborted'. The scheduler likewise waits (STOP_TIMEOUT) for the result. Pause accounting: planner_exec_pause() in forward_pause() is not applied to exempt hooks; dispatch confirmation while paused starts the pause at the confirmation; a pause in progress counts up to the end in planner_exec_outcome() and hook_end(); planner_exec_run() resets the pause fields; the fields are kept across edits, withdraws and plan snapshots (struct copies). Progress: Busy for a RUNNING record or orphan, frozen without a tick while paused, Ok 0 otherwise, capped at 99, published only on change. Expected = end - start set by planner_exec_run() from the effective duration at dispatch. Ticks are on the device queue and cancelled by stop_jobs() at detach. Not persisted. Other checks: after_execution() with aborting is reachable only from the refusal or no-task paths; the unsafe hold is excluded while aborting; DRIVER_VERSION is 0x03000013; the README diff is the Testing line only; no new files for Xcode. Tests read, not rerun (review-test-reuse).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "f4c8c6f12a5ff651a22614283079f4b24272d546",
+        "tree": "5d59e360ed5f3798a5932f6f6cd8ddbbce2ef016",
+        "at": "2026-12-11T22:36:19.833422Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Recheck of 4a04173b6: since f4c8c6f12 only the three docs changed (PROPERTIES.md AGENT_ABORT_PROCESS row, DESIGN.md 9.7, INDIGO_PLANNER_GUIDE.md abort-while-starting paragraph), worktree clean. Wording matches the code: dispatch_refused() returns the record to UNPLANNED via planner_exec_return() for both 'Another sequence is running' and the missing library (indigo_agent_planner.c:2458-2461), fails other results by the retry rules, and the no-library case ends via finish_execute() with the library message before after_execution(); otherwise after_execution() ends 'Plan execution aborted'. Earlier assessment of the code and tests stands. No tests rerun (review-test-reuse); whitespace check recorded on the new tree by the implementer.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4a04173b6258bd21b4fe99e05500eec318ed2642",
+        "tree": "3eb0c8efee908c5d37b427eb025ff2d873c486d6",
+        "at": "2026-12-11T22:37:21.825862Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Recheck of 9a4541472. Since 4a04173b6 only the STOP wording changed: PROPERTIES.md AGENT_ABORT_PROCESS row, the INDIGO_PLANNER_GUIDE.md Stop bullet, DESIGN.md 9.7 STOP and the comment above execute_stop(). No functional code changed and the worktree is clean. The wording matches the code. execute_stop() ends at once in EXEC_PREPARING and EXEC_POSTPONED via finish_stop(). In EXEC_STARTING it only sets stop_requested. A confirmed run finishes and sequence_outcome() then after_execution() calls finish_stop(), which ends Ok 'Plan execution stopped'. A refusal for 'Another sequence is running', or one that fails by the retry rules, reaches after_execution() and finish_stop(). The no-library refusal ends with the library message through finish_execute() in dispatch_refused(). start_timed_out() calls stop_sequence('Sequence start not confirmed') with cause NONE, and stop_check() ends Alert with that message. The existing sentences on hook stopping failures and the automatic-stop end still qualify the Ok end. No tests rerun (review-test-reuse); the plain flow check passed at 9a4541472.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "9a4541472033b916052a9a965e9c041746ef1c5d",
+        "tree": "e23752c119eb5222a6dd4efbc37bedcbb96595ee",
+        "at": "2026-12-12T06:35:34.934675Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T22:08:29.918870Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction on unchanged driver code (integration/test_agent_planner_scripting.c, INDIGO_TEST_CASE_FILTER): abort_and_stop_while_the_dispatch_is_unanswered failed at line 1615 'expected RUNNING, got FAILED' (ABORT during STARTING recorded FAILED retry pending: aborted by user and aborted the sequence before the dispatch answer); abort_while_the_dispatch_is_refused_aborts_nothing failed at line 1682 the same way (refused start with Another sequence is running recorded as aborted by user, foreign sequence aborted); pause_is_left_out_of_the_measured_duration failed: run of 7 s, paused 5.1 s, measured 7 s.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T22:29:51.479029Z",
+        "actor": "human/Peter Polakovic",
+        "text": "After the fix: the three reproduction cases pass (pause case: run of 7 s, paused 5.1 s, measured 2 s); new cases task_progress_follows_the_running_record (integration) and paused_time_is_left_out_of_the_run_length (unit) pass; whole test_agent_planner_scripting 34/34. Recorded run python3 tools/run_driver_test.py agent_planner: 2026-12-11 23:19 3.0.0.19 mac arm64 simulator 113/113 OK. A first recorded run (23:10) reported 105/105 Failed only because indigo_server and the dynamic drivers needed by the opt-in simulator tests were not built in the fresh worktree; after building them the run was repeated in full. DRIVER_VERSION 0x03000012 -> 0x03000013.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-12T06:29:10.875562Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-12-12: not in this ticket. The planner keeps the old default operation durations (PRECISE_GOTO 150, SLEW 120, PARK/HOME 120 s) and FRAME_OVERHEAD 10 / OPERATION_OVERHEAD 5 s in AGENT_PLANNER_SETTINGS; the scheduler moved to 70/60/80/80 s and 1/1 s overheads in OPERATION_DURATIONS (68180527c). Left open for a later owner decision; only the defaults would change, measured durations replace them after the first run.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "00d89a99c7b1d8ea5cce674be8af7885937ecd43",
+      "tree": "e23752c119eb5222a6dd4efbc37bedcbb96595ee",
+      "base": "master",
+      "at": "2026-12-12T06:35:44.795505Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-11T21:56:08.745821Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-11T21:56:18.710973Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2457060.482,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 59,
+    "sha256": "b158d8bdd4ab3b4ec1e7a2505710d2778cbba0a581aa5794619c83edbbc9402a"
+  }
+}
