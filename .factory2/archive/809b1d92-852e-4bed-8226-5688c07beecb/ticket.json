@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "ticket_id": "809b1d92-852e-4bed-8226-5688c07beecb",
-  "revision": 6,
+  "revision": 10,
   "title": "Ship indigo_agent_planner in the Debian packages",
   "description": "Owner request (2026-12-12), follow-up to 67cb9546 (3.0-12, scheduler added to the packages): add the planner too.\n\nChange:\n- Makefile: move agent_planner from DEVELOPED_DRIVERS to STABLE_DRIVERS, leaving DEVELOPED_DRIVERS empty, so that 'make install' / 'make package' install indigo_agent_planner.so and its indigo_drivers metadata line.\n- Windows: indigo_windows.sln already builds indigo_agent_planner and indigo.iss packages every built *.dll, so no Windows change is expected.\n\nCheck: dry run of the drivers install, then make package on Linux amd64 and confirm indigo_agent_planner.so and its metadata line are in the package tree.",
   "type": "change",
   "discovered_at": null,
   "created_at": "2026-12-12T12:00:52.525557Z",
-  "status": "in_progress",
+  "status": "closed",
   "branch": null,
   "related_ticket_id": null,
   "config_overrides": {},
@@ -16,7 +16,7 @@
       "task_id": "f7332b6c-3f11-48cd-b25b-936af0af6c79",
       "title": "Implement",
       "type": "implementation",
-      "status": "running",
+      "status": "succeeded",
       "depends_on": [],
       "attempts": [
         {
@@ -24,12 +24,16 @@
           "number": 1,
           "execution_mode": "manual",
           "worker": null,
-          "status": "running",
+          "status": "succeeded",
           "started_at": "2026-12-12T12:06:48.483491Z",
-          "last_activity_at": "2026-12-12T12:06:48.483491Z",
-          "ended_at": null,
-          "outcome": null,
-          "duration_ms": null,
+          "last_activity_at": "2026-12-12T17:16:35.146658Z",
+          "ended_at": "2026-12-12T17:16:35.146658Z",
+          "outcome": {
+            "summary": "Owner-directed closure after checks.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 18586663.167,
           "tokens": null
         }
       ],
@@ -39,15 +43,21 @@
           "status": "running",
           "actor": "human/Rumen G.Bogdanovski",
           "reason": "Owner-directed work in the primary checkout"
+        },
+        {
+          "at": "2026-12-12T17:16:35.146658Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Owner-directed closure after checks."
         }
       ],
       "result": null,
       "paths": [],
       "difficulty": "unknown",
       "metrics": {
-        "duration_ms": 0.0,
+        "duration_ms": 18586663.167,
         "duration_basis": "sum_of_completed_attempt_wall_times",
-        "running_attempts": 1,
+        "running_attempts": 0,
         "unknown_duration_attempts": 0,
         "tokens": {
           "input": null,
@@ -113,9 +123,48 @@
       "actor": "human/Rumen G.Bogdanovski",
       "commit": "94aca2d7098a11b9c66b202abf8664bfb3fb2794",
       "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e2b7d63a-f530-4809-9b49-b5d2e36b1b6b",
+      "event": "task/progress",
+      "at": "2026-12-12T17:16:21.565378Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7332b6c-3f11-48cd-b25b-936af0af6c79",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8a56d532-5a00-4a31-bf8f-689ecab44664",
+      "event": "task/progress",
+      "at": "2026-12-12T17:16:21.582235Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7332b6c-3f11-48cd-b25b-936af0af6c79",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "37e87369-c13d-41ea-a094-3f1e900f0b4b",
+      "event": "check/passed",
+      "at": "2026-12-12T17:16:21.590061Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6ffcb148a13a04d8be72d7973e84949ba105b4e3",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "88423c36-a133-41f2-a048-dbdaba9a5deb",
+      "event": "ticket/closed",
+      "at": "2026-12-12T17:16:35.146732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Owner-directed closure after checks.",
+      "resolution": "resolved"
     }
   ],
-  "closure": null,
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-12T17:16:35.146695Z",
+    "reason": "Owner-directed closure after checks.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_owner"
+  },
   "priority": "medium",
   "severity": "low",
   "flow": {
@@ -133,6 +182,21 @@
         "at": "2026-12-12T12:07:12.297628Z",
         "duration_s": 0.0,
         "log": "/tmp/factory-flow/809b1d92-852e-4bed-8226-5688c07beecb/09c616b77c58-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6ffcb148a13a04d8be72d7973e84949ba105b4e3",
+        "tree": "41820a4a249c7213db05275947fb41c86a5b0fd8944668f9555e0d688ae3d402",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-12T17:16:21.581474Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/809b1d92-852e-4bed-8226-5688c07beecb/41820a4a249c-whitespace.log",
         "selected": [
           "whitespace"
         ]
@@ -154,9 +218,9 @@
     "confirmed_by": "human/Rumen G.Bogdanovski"
   },
   "metrics": {
-    "duration_ms": 0.0,
+    "duration_ms": 18586663.167,
     "duration_basis": "sum_of_completed_attempt_wall_times",
-    "running_attempts": 1,
+    "running_attempts": 0,
     "unknown_duration_attempts": 0,
     "tokens": {
       "input": null,
@@ -171,7 +235,7 @@
     }
   },
   "journal": {
-    "entries": 7,
-    "sha256": "1db87da34ddb52a5077cd372e1af4568ba96c357860281ac5989027da6c91792"
+    "entries": 12,
+    "sha256": "df7f1399a2e406247551c54886cda474ae09d8e3cb3e07f374d25b74d94fa808"
   }
 }
