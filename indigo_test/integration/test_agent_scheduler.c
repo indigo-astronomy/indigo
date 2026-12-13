@@ -2386,8 +2386,11 @@ static void process_properties_follow_the_scheduler(void) {
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
 	indigo_property *abort = snapshot(AGENT_ABORT_PROCESS_PROPERTY_NAME);
 	REQUIRE(abort != NULL);
-	ASSERT_EQ_INT(1, abort->count);
+	// the standard ABORT and the scheduler's own ABORT_TASK
+	ASSERT_EQ_INT(2, abort->count);
+	ASSERT_EQ_INT(INDIGO_AT_MOST_ONE_RULE, abort->rule);
 	ASSERT_STREQ(AGENT_ABORT_PROCESS_ITEM_NAME, abort->items[0].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, abort->items[1].name);
 	indigo_release_property(abort);
 	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
 	// a graceful stop lets the running task finish, AGENT_START_PROCESS stays Busy with GRACEFUL_STOP on until the scheduler has stopped
@@ -10731,6 +10734,455 @@ static void task_progress_is_published_per_percent(void) {
 	ASSERT_TRUE(wait_message("Task 'Slow' completed", 1, 20));
 }
 
+// -------------------------------------------------------------------------------- ABORT_TASK
+
+#define ABORTED_TASK(name) "Task '" name "' aborted, it runs again after a reset or an edit"
+
+// a body whose first run ends at once and whose later runs wait 30 s
+#define BODY_FIRST_RUN_SHORT "var sequence = new Sequence(scheduler_task.name);\nsequence.wait(scheduler_task.run == 1 ? 1 : 30);\nsequence.start();\n"
+
+// ABORT_TASK refused: AGENT_ABORT_PROCESS answers in the state given, with ABORT_TASK off and a message that contains the text
+static bool abort_task_refused(indigo_property_state state, const char *text) {
+	char message[INDIGO_VALUE_SIZE] = "";
+	unsigned before = revision(AGENT_ABORT_PROCESS_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, true);
+	CHECK(wait_property_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, before, state, message));
+	if (strstr(message, text) == NULL) {
+		fprintf(stderr, "ABORT_TASK answered '%s' instead of '%s'\n", message, text);
+		return false;
+	}
+	return wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, state, 1);
+}
+
+// the revision of AGENT_ABORT_PROCESS last published Busy with all items off
+static unsigned abort_busy_revision(void) {
+	pthread_mutex_lock(&cache_mutex);
+	observation *entry = find(AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME);
+	unsigned busy = entry ? entry->busy_off_revision : 0;
+	pthread_mutex_unlock(&cache_mutex);
+	return busy;
+}
+
+// the text of a task property, as the agent publishes it, becomes the value given
+static bool wait_task_text(const char *name, const char *text, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		indigo_property *property = snapshot(name);
+		bool equal = property != NULL && !strcmp(indigo_get_text_item_value(property->items), text);
+		if (property != NULL) {
+			indigo_release_property(property);
+		}
+		if (equal) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the text of %s\n", name);
+	return false;
+}
+
+// a task that keeps the scheduler from its automatic stop: it waits for a window two hours ahead
+static bool upload_keeper(void) {
+	char start[32], text[256];
+	time_t now = time(NULL);
+	utc(now - now % 60 + 7200, start);
+	snprintf(text, sizeof(text), "// @task Keeper\n// @priority low\n// @window %s ..\n" BODY_WAIT(1), start);
+	return upload(text);
+}
+
+// ABORT_TASK aborts only the running task: it becomes ABORTED, the scheduler goes on with the next task and never selects it again; the history records the run ABORTED
+static void abort_task_aborts_only_the_running_task(void) {
+	REQUIRE(upload("// @task Long\n// @priority high\n// @retry 1\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	set_guiding(true);
+	unsigned busy_before = abort_busy_revision();
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Long"), 1, 10));
+	// the stopping procedure aborts the sequence and the Guider Agent; AGENT_ABORT_PROCESS was Busy until then and ends Ok with both items off
+	ASSERT_TRUE(atomic_load(&guider_aborts) >= 1);
+	ASSERT_TRUE(abort_busy_revision() > busy_before);
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_task_state("Long", "ABORTED", 5));
+	ASSERT_TRUE(task_matches("Long", "RUNS=0/1;RETRIES=1;FLAGS=-"));
+	ASSERT_TRUE(history_matches("Long #1", 0, "KIND=task;STATE=ABORTED;REPEAT=0/1;REASON=-"));
+	// the scheduler goes on: the next task runs, the aborted one is not selected again
+	ASSERT_TRUE(wait_task_state("Next", "DONE", 15));
+	ASSERT_TRUE(message_position(ABORTED_TASK("Long")) < message_position("Starting task 'Next'"));
+	ASSERT_EQ_INT(0, count_messages("Scheduler aborted"));
+	ASSERT_EQ_INT(0, count_messages("Task 'Long' aborted\n"));
+	// ABORTED is the operator's decision, not a failure, and waits for a reset or an edit as a disabled task does: the list is not Alert and the scheduler stops by itself
+	ASSERT_TRUE(wait_message("All tasks finished, the scheduler stopped", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_list_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(0, state_counter(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME));
+	ASSERT_EQ_INT(1, state_counter(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Long'"));
+	ASSERT_TRUE(task_matches("Long", "STATE=ABORTED"));
+}
+
+// an edit returns an ABORTED task to QUEUED with its counters, a reset with the counters cleared; the scheduler never changes the task text
+static void abort_task_keeps_the_task_until_a_reset_or_an_edit(void) {
+	const char *text = "// @task Again\n// @repeat 3\n" BODY_FIRST_RUN_SHORT;
+	REQUIRE(upload(text));
+	REQUIRE(upload_keeper());
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Again' completed run 1 of 3", 1, 15));
+	ASSERT_TRUE(wait_message("Starting task 'Again'", 2, 15));
+	ASSERT_TRUE(wait_task_state("Again", "RUNNING", 5));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Again"), 1, 10));
+	ASSERT_TRUE(wait_task("Again", "STATE=ABORTED;RUNS=1/3", 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(2, count_messages("Starting task 'Again'"));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ(text, indigo_get_text_item_value(task->items));
+	indigo_release_property(task);
+	// an edit queues it with its counters: the next run is run 2 again
+	const char *edited = "// @task Again\n// @repeat 3\n// edited\n" BODY_FIRST_RUN_SHORT;
+	send_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, edited);
+	ASSERT_TRUE(wait_message("Starting task 'Again'", 3, 15));
+	ASSERT_TRUE(wait_task("Again", "STATE=RUNNING;RUNS=1/3", 5));
+	ASSERT_TRUE(wait_current("#1.3 Again", 5));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Again"), 2, 10));
+	ASSERT_TRUE(wait_task("Again", "STATE=ABORTED;RUNS=1/3", 5));
+	// a reset queues it with the counters cleared: the next run is run 1, which ends at once
+	REQUIRE(command("Again", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
+	ASSERT_TRUE(wait_message("Starting task 'Again'", 4, 15));
+	ASSERT_TRUE(wait_message("Task 'Again' completed run 1 of 3", 2, 15));
+	ASSERT_TRUE(history_matches("Again #2", 0, "STATE=ABORTED"));
+	ASSERT_TRUE(history_matches("Again #3", 0, "STATE=ABORTED"));
+	ASSERT_TRUE(history_matches("Again #4", 0, "STATE=SUCCEEDED"));
+	task = snapshot("AGENT_SCHEDULER_TASK_1");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ(edited, indigo_get_text_item_value(task->items));
+	indigo_release_property(task);
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// an edit made while the task ran is applied after its ABORT_TASK, the new text replaces the old, but the task stays ABORTED; a later edit, or a reset, queues it again
+static void abort_task_applies_a_pending_edit_and_keeps_the_task_aborted(void) {
+	REQUIRE(upload("// @task Long\n// @priority high\n" BODY_WAIT(30)));
+	REQUIRE(upload_keeper());
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	// the edit of a running task waits for the end of the run, its property Busy until then
+	const char *pending = "// @task Long\n// @priority high\n// pending\n" BODY_WAIT(30);
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, pending, INDIGO_BUSY_STATE, NULL));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Long"), 1, 10));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	// the new text is in place and the task stays ABORTED, it is not selected
+	ASSERT_TRUE(wait_task_text("AGENT_SCHEDULER_TASK_1", pending, 5));
+	ASSERT_TRUE(wait_task("Long", "STATE=ABORTED;RUNS=0/1", 5));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Long'"));
+	ASSERT_TRUE(task_matches("Long", "STATE=ABORTED"));
+	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=ABORTED"));
+	// a second edit queues it, the task runs with that text
+	const char *edited = "// @task Long\n// @priority high\n// edited\n" BODY_WAIT(1);
+	send_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, edited);
+	ASSERT_TRUE(wait_message("Starting task 'Long'", 2, 15));
+	ASSERT_TRUE(wait_message("Task 'Long' completed", 1, 15));
+	ASSERT_TRUE(wait_task_state("Long", "DONE", 5));
+	ASSERT_TRUE(wait_task_text("AGENT_SCHEDULER_TASK_1", edited, 5));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// the same, revived by a reset instead of an edit: the pending text stays and runs
+static void abort_task_applies_a_pending_edit_and_a_reset_revives_the_task(void) {
+	REQUIRE(upload("// @task Long\n// @priority high\n" BODY_WAIT(30)));
+	REQUIRE(upload_keeper());
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	const char *pending = "// @task Long\n// @priority high\n// pending\n" BODY_WAIT(1);
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, pending, INDIGO_BUSY_STATE, NULL));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Long"), 1, 10));
+	ASSERT_TRUE(wait_task_text("AGENT_SCHEDULER_TASK_1", pending, 5));
+	ASSERT_TRUE(wait_task("Long", "STATE=ABORTED", 5));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Long'"));
+	REQUIRE(command("Long", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
+	ASSERT_TRUE(wait_message("Starting task 'Long'", 2, 15));
+	ASSERT_TRUE(wait_message("Task 'Long' completed", 1, 15));
+	ASSERT_TRUE(wait_task_text("AGENT_SCHEDULER_TASK_1", pending, 5));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// a task left ABORTED by an earlier ABORT_TASK still runs as a hook; an edit made while it runs as the hook queues it as every edit does, only an ABORT_TASK of the run keeps it ABORTED
+static void pending_edit_of_an_aborted_task_run_as_a_hook_queues_it(void) {
+	REQUIRE(upload("// @task Flat\n" BODY_WAIT(4)));
+	REQUIRE(upload_keeper());
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Flat", "RUNNING", 15));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Flat"), 1, 10));
+	ASSERT_TRUE(wait_task_state("Flat", "ABORTED", 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Scheduler aborted", 1, 10));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	// the hook runs the task whatever its state
+	REQUIRE(set_hooks("Flat", "", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+	ASSERT_TRUE(task_matches("Flat", "STATE=ABORTED"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Starting hook 'Flat'", 1, 15));
+	const char *edited = "// @task Flat\n// edited\n" BODY_WAIT(1);
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, edited, INDIGO_BUSY_STATE, NULL));
+	ASSERT_TRUE(wait_message("Hook 'Flat' completed", 1, 15));
+	ASSERT_TRUE(wait_task_text("AGENT_SCHEDULER_TASK_1", edited, 5));
+	ASSERT_TRUE(wait_task("Flat", "STATE=QUEUED;FLAGS=hook", 5));
+	ASSERT_EQ_INT(1, count_messages(ABORTED_TASK("Flat")));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// a one-off urgent task aborted by ABORT_TASK stays in the list as ABORTED, uncounted, and a reset runs it again
+static void abort_task_keeps_a_one_off_urgent_task(void) {
+	REQUIRE(upload_keeper());
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(30)));
+	ASSERT_TRUE(wait_task_state("Flash", "RUNNING", 15));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Flash"), 1, 10));
+	ASSERT_TRUE(wait_task_state("Flash", "ABORTED", 5));
+	indigo_usleep(1500000);
+	ASSERT_TRUE(task_matches("Flash", "STATE=ABORTED;PRIORITY=urgent"));
+	ASSERT_EQ_INT(0, state_counter(AGENT_SCHEDULER_STATE_URGENT_DONE_ITEM_NAME));
+	ASSERT_EQ_INT(0, state_counter(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Flash'"));
+	REQUIRE(command("Flash", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
+	ASSERT_TRUE(wait_message("Starting task 'Flash'", 2, 15));
+	// the full ABORT still removes a one-off urgent task
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Flash' aborted\n", 1, 10));
+	ASSERT_TRUE(wait_task_gone("Flash", 5));
+}
+
+// ABORTED is saved and restored; a restarted scheduler does not run the task until it is reset
+static void aborted_task_survives_a_restart(void) {
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	REQUIRE(upload_keeper());
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "ABORTED", 10));
+	ASSERT_TRUE(saved_configuration_contains("state=ABORTED", 10));
+	stop_scheduler();
+	memset(messages, 0, sizeof(messages));
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_task_state("Long", "ABORTED", 5));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Long'"));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
+	REQUIRE(command("Long", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
+	ASSERT_TRUE(wait_message("Starting task 'Long'", 1, 15));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Long' aborted\n", 1, 10));
+}
+
+// ABORT_TASK of a paused task: the task is aborted and the scheduler stays paused, the next task waits for the resume
+static void abort_task_keeps_the_pause(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Work\n// @priority high\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_TRUE(wait_scripting_pause(true, 5));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Work"), 1, 15));
+	ASSERT_TRUE(wait_task_state("Work", "ABORTED", 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_current_state("PAUSED", 5));
+	ASSERT_TRUE(wait_process_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_task_state("Next", "DONE", 15));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
+}
+
+// ABORT_TASK needs a running task: refused with Alert while the scheduler is stopped, while nothing runs and while a sequence started by hand runs, which it does not abort
+static void abort_task_is_refused_without_a_running_task(void) {
+	REQUIRE(abort_task_refused(INDIGO_ALERT_STATE, "The scheduler is not running"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("no tasks", 10));
+	REQUIRE(abort_task_refused(INDIGO_ALERT_STATE, "No task is running"));
+	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 15) || wait_sequence_state(INDIGO_IDLE_STATE, 1));
+	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
+	const char *values[] = { "var manual = new Sequence(\"Manual\");\nmanual.wait(5);\nmanual.start();\n" };
+	indigo_change_text_property(&observer, SCRIPTING_AGENT_NAME, AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
+	ASSERT_TRUE(wait_sequence_state(INDIGO_BUSY_STATE, 5));
+	REQUIRE(abort_task_refused(INDIGO_ALERT_STATE, "A sequence started by hand runs"));
+	// the sequence started by hand runs to its end, the scheduler keeps running
+	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
+	ASSERT_EQ_INT(0, count_messages("aborted"));
+	// an accepted ABORT_TASK after a refusal is Busy, then Ok again
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "ABORTED", 10));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+}
+
+// ABORT_TASK does not abort a hook
+static void abort_task_is_refused_for_a_hook(void) {
+	REQUIRE(upload("// @task Prep\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prep", "", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_current_state("HOOK", 15));
+	REQUIRE(abort_task_refused(INDIGO_ALERT_STATE, "Hook 'Prep' runs, ABORT_TASK aborts only a task"));
+	indigo_usleep(1000000);
+	ASSERT_TRUE(wait_current_state("HOOK", 1));
+	ASSERT_EQ_INT(0, count_messages("aborted"));
+	ASSERT_TRUE(task_matches("Work", "STATE=QUEUED"));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Prep' aborted", 1, 10));
+}
+
+// ABORT_TASK is refused during the unsafe hold, which stops the running work itself
+static void abort_task_is_refused_during_the_unsafe_hold(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(aux_attach(INDIGO_ALERT_STATE));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_current_state("UNSAFE_HOLD", 10));
+	REQUIRE(abort_task_refused(INDIGO_ALERT_STATE, "The unsafe hold"));
+	ASSERT_TRUE(task_matches("Work", "STATE=QUEUED"));
+	set_safety(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_task_state("Work", "DONE", 15));
+}
+
+// ABORT_TASK during a preemption stop is refused, the stop owns the task: it is preempted as before
+static void abort_task_is_refused_during_a_preemption_stop(void) {
+	REQUIRE(start_preemption_stop("Long", "// @retry 1\n"));
+	REQUIRE(abort_task_refused(INDIGO_ALERT_STATE, "Task 'Long' is already being stopped"));
+	hold_guider(false);
+	ASSERT_TRUE(wait_message("Task 'Long' preempted by an urgent task, it will be retried", 1, 10));
+	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
+	ASSERT_EQ_INT(0, count_messages(ABORTED_TASK("Long")));
+	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=PREEMPTED"));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// AGENT_ABORT_PROCESS is Busy until the sequence of the aborted task has stopped; another ABORT_TASK meanwhile is refused and keeps it Busy
+static void abort_task_is_busy_until_its_task_stopped(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	hold_guider(true);
+	indigo_usleep(1500000);
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
+	indigo_usleep(1000000);
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(task_matches("Long", "STATE=RUNNING"));
+	REQUIRE(abort_task_refused(INDIGO_BUSY_STATE, "Task 'Long' is already being stopped"));
+	hold_guider(false);
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Long"), 1, 10));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_task_state("Next", "DONE", 15));
+	ASSERT_TRUE(message_position(ABORTED_TASK("Long")) < message_position("Starting task 'Next'"));
+	ASSERT_EQ_INT(1, count_messages(ABORTED_TASK("Long")));
+}
+
+// ABORT wins over an ABORT_TASK on its way: the task is aborted as by ABORT (RETRY) and the scheduler stops; ABORT_TASK during the ABORT changes nothing
+static void abort_wins_over_abort_task(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	hold_guider(true);
+	indigo_usleep(1500000);
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_BUSY_STATE, 1));
+	REQUIRE(abort_task_refused(INDIGO_BUSY_STATE, "ABORT_TASK changes nothing"));
+	hold_guider(false);
+	// the message of ABORT, which makes the task RETRY
+	ASSERT_TRUE(wait_message("Task 'Long' aborted\n", 1, 10));
+	ASSERT_FALSE(task_matches("Long", "STATE=ABORTED"));
+	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=ABORTED;REASON=-"));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_message("Scheduler aborted", 1, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages(ABORTED_TASK("Long")));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
+	// ABORT_TASK and ABORT in one request are an ABORT
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Starting task 'Long'", 2, 15));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 5));
+	const char *items[] = { AGENT_ABORT_PROCESS_ITEM_NAME, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME };
+	const bool values[] = { true, true };
+	indigo_change_switch_property(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, 2, items, values);
+	ASSERT_TRUE(wait_message("Scheduler aborted", 2, 10));
+	ASSERT_TRUE(wait_message("Task 'Long' aborted\n", 2, 5));
+	ASSERT_EQ_INT(0, count_messages(ABORTED_TASK("Long")));
+	// the RETRY of a stopped scheduler has no delay, it may already be QUEUED again
+	ASSERT_FALSE(task_matches("Long", "STATE=ABORTED"));
+	ASSERT_TRUE(history_matches("Long #2", 0, "STATE=ABORTED"));
+}
+
+// ABORT_TASK during a graceful stop aborts the running task and the graceful stop goes on: the next task does not start and the scheduler stops Ok
+static void abort_task_during_a_graceful_stop(void) {
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 5));
+	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Long"), 1, 10));
+	ASSERT_TRUE(wait_message("Scheduler stopped", 1, 10));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_task_state("Long", "ABORTED", 5));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
+}
+
+static void request_abort_task(void) {
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, true);
+}
+
+// ABORT_TASK while the run is starting, which the wrapper then refuses: the task is ABORTED without a history row, the sequence of the other client is not aborted, and the scheduler goes on
+static void abort_task_of_a_refused_start_records_no_run(void) {
+	REQUIRE(upload("// @task Victim\n// @retry 1\n" BODY_WAIT(1)));
+	REQUIRE(upload_keeper());
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	start_another_sequence_on("Starting task 'Victim'");
+	act_on("Starting task 'Victim'", request_abort_task);
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 15));
+	ASSERT_TRUE(wait_message(ABORTED_TASK("Victim"), 1, 5));
+	ASSERT_TRUE(wait_task("Victim", "STATE=ABORTED;RETRIES=1", 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(0, history_count());
+	// the other sequence runs to its end, the scheduler goes on without the task
+	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Victim'"));
+	// the run number went back to the task: the run after a reset is run 1
+	REQUIRE(command("Victim", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
+	ASSERT_TRUE(wait_task_state("Victim", "DONE", 30));
+	ASSERT_TRUE(history_matches("Victim #1", 0, "STATE=SUCCEEDED"));
+}
+
 // -------------------------------------------------------------------------------- Sky condition constraints
 
 // the transparency of AUX_CLOUD decides: no data is clear, a level accepts every better one, a photometric task needs a photometric reading; a task that waits is never started
@@ -11315,6 +11767,22 @@ static const indigo_test_case cases[] = {
 	{ "pause_while_starting_reaches_the_sequence", pause_while_starting_reaches_the_sequence },
 	{ "task_progress_follows_a_run", task_progress_follows_a_run },
 	{ "task_progress_is_published_per_percent", task_progress_is_published_per_percent },
+	{ "abort_task_aborts_only_the_running_task", abort_task_aborts_only_the_running_task },
+	{ "abort_task_keeps_the_task_until_a_reset_or_an_edit", abort_task_keeps_the_task_until_a_reset_or_an_edit },
+	{ "abort_task_applies_a_pending_edit_and_keeps_the_task_aborted", abort_task_applies_a_pending_edit_and_keeps_the_task_aborted },
+	{ "abort_task_applies_a_pending_edit_and_a_reset_revives_the_task", abort_task_applies_a_pending_edit_and_a_reset_revives_the_task },
+	{ "pending_edit_of_an_aborted_task_run_as_a_hook_queues_it", pending_edit_of_an_aborted_task_run_as_a_hook_queues_it },
+	{ "abort_task_keeps_a_one_off_urgent_task", abort_task_keeps_a_one_off_urgent_task },
+	{ "aborted_task_survives_a_restart", aborted_task_survives_a_restart },
+	{ "abort_task_keeps_the_pause", abort_task_keeps_the_pause },
+	{ "abort_task_is_refused_without_a_running_task", abort_task_is_refused_without_a_running_task },
+	{ "abort_task_is_refused_for_a_hook", abort_task_is_refused_for_a_hook },
+	{ "abort_task_is_refused_during_the_unsafe_hold", abort_task_is_refused_during_the_unsafe_hold },
+	{ "abort_task_is_refused_during_a_preemption_stop", abort_task_is_refused_during_a_preemption_stop },
+	{ "abort_task_is_busy_until_its_task_stopped", abort_task_is_busy_until_its_task_stopped },
+	{ "abort_wins_over_abort_task", abort_wins_over_abort_task },
+	{ "abort_task_during_a_graceful_stop", abort_task_during_a_graceful_stop },
+	{ "abort_task_of_a_refused_start_records_no_run", abort_task_of_a_refused_start_records_no_run },
 };
 
 static const char *case_filter = NULL;

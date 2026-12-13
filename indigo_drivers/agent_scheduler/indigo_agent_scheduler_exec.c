@@ -124,11 +124,13 @@ void set_reason(indigo_device *device, const char *reason) {
 	PRIVATE_DATA->reason_follows_plan = false;
 }
 
-static void apply_pending_edit(indigo_device *device, scheduler_task *task, int slot) {
+// an edit made while the task ran replaces the text when the run ends; after_abort_task is set only when ABORT_TASK ended this run, the task then stays ABORTED until a later edit or a reset.
+// A hook run of a task left ABORTED earlier is not such a run, its edit queues the task as every edit does
+static void apply_pending_edit(indigo_device *device, scheduler_task *task, int slot, bool after_abort_task) {
 	if (task->pending_text) {
 		char *text = task->pending_text;
 		task->pending_text = NULL;
-		replace_text(device, slot, text, &task->pending_header);
+		replace_text(device, slot, text, &task->pending_header, after_abort_task);
 		free(text);
 	}
 }
@@ -609,7 +611,7 @@ static void finish_hook(indigo_device *device, run_result result, const char *me
 	// a hook interrupted by the unsafe hold ends no chain, a following hook naming the same task runs again
 	PRIVATE_DATA->chain_slot = result == RESULT_UNSAFE ? -1 : slot;
 	PRIVATE_DATA->chain_ok = result == RESULT_SUCCEEDED;
-	apply_pending_edit(device, task, slot);
+	apply_pending_edit(device, task, slot, false);
 	schedule_save(device);
 }
 
@@ -668,6 +670,9 @@ static void send_task_message(indigo_device *device, scheduler_task *task, sched
 		case TASK_MESSAGE_CONDITIONS_RETRIED:
 			indigo_send_message(device, NULL, "Task '%s' aborted by the sky conditions, it will be retried", task->header.name);
 			break;
+		case TASK_MESSAGE_ABORTED_TASK:
+			indigo_send_message(device, NULL, "Task '%s' aborted, it runs again after a reset or an edit", task->header.name);
+			break;
 	}
 }
 
@@ -708,12 +713,24 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	PRIVATE_DATA->current = -1;
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = true;
 	if (!remove_finished_task(device, slot, outcome.removal)) {
-		apply_pending_edit(device, task, slot);
+		apply_pending_edit(device, task, slot, false);
 	}
 	schedule_save(device);
 }
 
-static void finish_stop(indigo_device *device) {
+// AGENT_ABORT_PROCESS of ABORT_TASK ends Ok when the stop of the task has ended, whatever ended it
+static void end_abort_task(indigo_device *device) {
+	if (!PRIVATE_DATA->abort_task_pending) {
+		return;
+	}
+	PRIVATE_DATA->abort_task_pending = false;
+	if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+		ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+	}
+}
+
+static void finish_stopped_run(indigo_device *device) {
 	int slot = PRIVATE_DATA->current;
 	if (slot < 0) {
 		set_phase(device, RUN_IDLE);
@@ -751,6 +768,7 @@ static void finish_stop(indigo_device *device) {
 			add_history(device, task, RESULT_PREEMPTED, PRIVATE_DATA->stop_message);
 			break;
 		case STOP_ABORT:
+		case STOP_ABORT_TASK:
 			add_history(device, task, RESULT_ABORTED, PRIVATE_DATA->stop_message);
 			break;
 		case STOP_UNSAFE:
@@ -764,9 +782,14 @@ static void finish_stop(indigo_device *device) {
 	scheduler_task_outcome outcome = conditions ? scheduler_task_finish_conditions(task, time(NULL)) : scheduler_task_finish_stop(task, PRIVATE_DATA->stop, time(NULL));
 	send_task_message(device, task, outcome.message, NULL);
 	if (!remove_finished_task(device, slot, outcome.removal)) {
-		apply_pending_edit(device, task, slot);
+		apply_pending_edit(device, task, slot, PRIVATE_DATA->stop == STOP_ABORT_TASK);
 	}
 	schedule_save(device);
+}
+
+static void finish_stop(indigo_device *device) {
+	finish_stopped_run(device);
+	end_abort_task(device);
 }
 
 // the abort requests are sent from the handler without holding any lock of the agent
@@ -1017,6 +1040,8 @@ static void refuse_start(indigo_device *device) {
 	int slot = PRIVATE_DATA->current;
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	run_kind kind = PRIVATE_DATA->kind;
+	// ABORT_TASK of a run the wrapper refused still drops the task, without a run in the history
+	bool abort_task = PRIVATE_DATA->phase == RUN_STOPPING && PRIVATE_DATA->stop == STOP_ABORT_TASK;
 	restore_context(device);
 	task->next_run = PRIVATE_DATA->run_id;
 	PRIVATE_DATA->records.running_valid = false;
@@ -1052,12 +1077,17 @@ static void refuse_start(indigo_device *device) {
 	PRIVATE_DATA->due.plan_dirty = true;
 	set_reason(device, "another sequence is running");
 	if (kind == RUN_TASK) {
-		scheduler_task_refuse(task);
-		indigo_send_message(device, NULL, "Task '%s' not started, another sequence is running", task->header.name);
+		if (abort_task) {
+			indigo_send_message(device, NULL, "Task '%s' not started, another sequence is running", task->header.name);
+			send_task_message(device, task, scheduler_task_finish_stop(task, STOP_ABORT_TASK, time(NULL)).message, NULL);
+		} else {
+			scheduler_task_refuse(task);
+			indigo_send_message(device, NULL, "Task '%s' not started, another sequence is running", task->header.name);
+		}
 	} else {
 		indigo_send_message(device, NULL, "Hook '%s' not started, another sequence is running", task->header.name);
 	}
-	apply_pending_edit(device, task, slot);
+	apply_pending_edit(device, task, slot, abort_task);
 	schedule_save(device);
 }
 
@@ -1150,6 +1180,7 @@ static void finish_refused_stop(indigo_device *device) {
 	int slot = PRIVATE_DATA->current;
 	stop_reason reason = PRIVATE_DATA->stop;
 	refuse_start(device);
+	end_abort_task(device);
 	if (reason == STOP_UNSAFE) {
 		PRIVATE_DATA->hand_abort_done = false;
 	} else if (reason == STOP_DELETE) {

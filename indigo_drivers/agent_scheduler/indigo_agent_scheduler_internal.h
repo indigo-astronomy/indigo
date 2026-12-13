@@ -98,6 +98,7 @@
 #define START_PROCESS_GRACEFUL_STOP_ITEM	(START_PROCESS_PROPERTY->items + 1)
 #define ABORT_PROCESS_PROPERTY		(PRIVATE_DATA->abort_process_property)
 #define ABORT_PROCESS_ABORT_ITEM	(ABORT_PROCESS_PROPERTY->items + 0)
+#define ABORT_PROCESS_ABORT_TASK_ITEM	(ABORT_PROCESS_PROPERTY->items + 1)
 #define PAUSE_PROCESS_PROPERTY		(PRIVATE_DATA->pause_process_property)
 #define PAUSE_PROCESS_WAIT_ITEM		(PAUSE_PROCESS_PROPERTY->items + 0)
 #define STATE_PROPERTY						(PRIVATE_DATA->state_property)
@@ -391,6 +392,8 @@ typedef struct {
 	char stop_message[INDIGO_VALUE_SIZE];
 	// a stop that began while the run was starting, without the wrapper's result confirming the body's own sequence, sends the abort only once the result confirms it, see process_stopping()
 	bool stop_awaits_result;
+	// AGENT_ABORT_PROCESS is Busy for ABORT_TASK until the stop of the task ends, see end_abort_task(); an ABORT takes the Busy state over
+	bool abort_task_pending;
 	int token;
 	double deadline;
 	unsigned busy_baseline;
@@ -486,7 +489,7 @@ extern void build_lookahead(indigo_device *device);
 extern void build_target(indigo_device *device, scheduler_task *task);
 extern void update_sky_data(indigo_device *device);
 extern void remove_task(indigo_device *device, int slot);
-extern void replace_text(indigo_device *device, int slot, const char *text, scheduler_header *header);
+extern void replace_text(indigo_device *device, int slot, const char *text, scheduler_header *header, bool keep_aborted);
 extern void stop_commands(indigo_device *device);
 extern void command_handler(indigo_device *device, void *data);
 

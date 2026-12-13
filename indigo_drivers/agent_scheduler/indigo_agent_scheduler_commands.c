@@ -206,7 +206,7 @@ static void rename_hooks(indigo_device *device, scheduler_task *task, const char
 	}
 }
 
-void replace_text(indigo_device *device, int slot, const char *text, scheduler_header *header) {
+void replace_text(indigo_device *device, int slot, const char *text, scheduler_header *header, bool keep_aborted) {
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	bool renamed = strcmp(task->header.name, header->name) != 0;
 	if (renamed) {
@@ -214,8 +214,8 @@ void replace_text(indigo_device *device, int slot, const char *text, scheduler_h
 		// a hook item that names the task by its new name now names a task
 		PRIVATE_DATA->hooks_dirty = true;
 	}
-	// the text is the client's value, the agent never alters it; the durations of the old text are forgotten and WAITING becomes QUEUED
-	scheduler_task_edit(task, text, header);
+	// the text is the client's value, the agent never alters it; the durations of the old text are forgotten and WAITING becomes QUEUED, ABORTED too unless keep_aborted
+	scheduler_task_edit(task, text, header, keep_aborted);
 	// a result of the old text is ignored
 	if (PRIVATE_DATA->estimate_slot == slot) {
 		PRIVATE_DATA->estimate_slot = -1;
@@ -496,7 +496,7 @@ static void edit_task(indigo_device *device, int slot, indigo_property *request)
 		indigo_update_property(device, task->property, "The edit of '%s' takes effect after the task ends", task->header.name);
 		return;
 	}
-	replace_text(device, slot, text, &header);
+	replace_text(device, slot, text, &header, false);
 	schedule_save(device);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
@@ -778,8 +778,8 @@ static void start_process(indigo_device *device, indigo_property *request) {
 		PRIVATE_DATA->manual_release_baseline = PRIVATE_DATA->observed.manual_releases;
 		pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
 		set_scheduler_state(device, INDIGO_BUSY_STATE, postponed ? "Unsafe conditions, the start waits for safe conditions" : "Scheduler started");
-		// a START before the end of an abort keeps the scheduler running, so the abort ends here
-		if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+		// a START before the end of an abort keeps the scheduler running, so the abort ends here; ABORT_TASK ends with the stop of its task
+		if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE && !PRIVATE_DATA->abort_task_pending) {
 			ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 		}
@@ -796,23 +796,89 @@ static void start_process(indigo_device *device, indigo_property *request) {
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
-// AGENT_ABORT_PROCESS: aborts the running task and stops the scheduler; the property is Busy until the scheduler has stopped
-static void abort_process(indigo_device *device, indigo_property *request) {
-	scheduler_process_state from = process_state(device);
-	indigo_property_copy_values(ABORT_PROCESS_PROPERTY, request, false);
-	if (!ABORT_PROCESS_ABORT_ITEM->sw.value) {
-		indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+// ABORT_TASK is refused with a message: the item goes off, an abort on its way keeps AGENT_ABORT_PROCESS Busy, otherwise it turns Alert
+static void refuse_abort_task(indigo_device *device, const char *format, ...) {
+	char message[INDIGO_VALUE_SIZE];
+	va_list args;
+	va_start(args, format);
+	vsnprintf(message, sizeof(message), format, args);
+	va_end(args);
+	ABORT_PROCESS_ABORT_TASK_ITEM->sw.value = false;
+	if (ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE) {
+		ABORT_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
+	}
+	indigo_update_property(device, ABORT_PROCESS_PROPERTY, "%s", message);
+}
+
+// AGENT_ABORT_PROCESS.ABORT_TASK: aborts only the task running now through the stopping procedure, the task becomes ABORTED and the scheduler goes on, paused if it was;
+// the property is Busy until the stop of the task has ended, see end_abort_task(). Hooks, sequences started by hand and runs a stop already owns are not aborted
+static void abort_task(indigo_device *device) {
+	scheduler_task *task = PRIVATE_DATA->current >= 0 ? PRIVATE_DATA->tasks + PRIVATE_DATA->current : NULL;
+	if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE && !PRIVATE_DATA->abort_task_pending) {
+		refuse_abort_task(device, "The scheduler is being aborted, ABORT_TASK changes nothing");
+		return;
+	}
+	if (!PRIVATE_DATA->started) {
+		refuse_abort_task(device, "The scheduler is not running, no task to abort");
+		return;
+	}
+	if (PRIVATE_DATA->hold != HOLD_NONE) {
+		refuse_abort_task(device, "The unsafe hold stops the running work, no task to abort");
+		return;
+	}
+	if (PRIVATE_DATA->phase == RUN_IDLE || task == NULL) {
+		pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+		bool sequence_busy = PRIVATE_DATA->observed.sequence_state == INDIGO_BUSY_STATE;
+		pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+		if (task == NULL && (PRIVATE_DATA->phase != RUN_IDLE || sequence_busy)) {
+			refuse_abort_task(device, "A sequence started by hand runs, it is not a task of the scheduler");
+		} else {
+			refuse_abort_task(device, "No task is running");
+		}
+		return;
+	}
+	if (PRIVATE_DATA->kind != RUN_TASK) {
+		refuse_abort_task(device, "Hook '%s' runs, ABORT_TASK aborts only a task", task->header.name);
+		return;
+	}
+	if (PRIVATE_DATA->phase == RUN_STOPPING) {
+		refuse_abort_task(device, "Task '%s' is already being stopped", task->header.name);
 		return;
 	}
 	ABORT_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
 	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+	ABORT_PROCESS_ABORT_TASK_ITEM->sw.value = false;
+	PRIVATE_DATA->abort_task_pending = true;
+	INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "");
+	begin_stop(device, STOP_ABORT_TASK);
+	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+}
+
+// AGENT_ABORT_PROCESS: ABORT aborts the running task and stops the scheduler, the property is Busy until the scheduler has stopped; ABORT_TASK aborts only the running task, see abort_task(); ABORT wins
+static void abort_process(indigo_device *device, indigo_property *request) {
+	scheduler_process_state from = process_state(device);
+	indigo_property_copy_values(ABORT_PROCESS_PROPERTY, request, false);
+	if (!ABORT_PROCESS_ABORT_ITEM->sw.value) {
+		if (ABORT_PROCESS_ABORT_TASK_ITEM->sw.value) {
+			abort_task(device);
+		} else {
+			indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+		}
+		return;
+	}
+	ABORT_PROCESS_ABORT_TASK_ITEM->sw.value = false;
+	ABORT_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
+	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 	ABORT_PROCESS_ABORT_ITEM->sw.value = false;
+	// the abort takes the Busy state of an ABORT_TASK on its way over
+	PRIVATE_DATA->abort_task_pending = false;
 	if (PRIVATE_DATA->phase != RUN_STOPPING || PRIVATE_DATA->stop != STOP_FAILURE) {
 		INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "");
 	}
 	if (PRIVATE_DATA->phase == RUN_STARTING || PRIVATE_DATA->phase == RUN_RUNNING) {
 		begin_stop(device, STOP_ABORT);
-	} else if (PRIVATE_DATA->phase == RUN_STOPPING && PRIVATE_DATA->stop == STOP_PREEMPT) {
+	} else if (PRIVATE_DATA->phase == RUN_STOPPING && (PRIVATE_DATA->stop == STOP_PREEMPT || PRIVATE_DATA->stop == STOP_ABORT_TASK)) {
 		set_stop_reason(device, STOP_ABORT);
 	}
 	if (PRIVATE_DATA->started) {

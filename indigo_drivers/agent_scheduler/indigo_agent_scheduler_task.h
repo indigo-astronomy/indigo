@@ -53,10 +53,11 @@ typedef enum {
 	TASK_REPEAT,
 	TASK_DONE,
 	TASK_FAILED,
-	TASK_EXPIRED
+	TASK_EXPIRED,
+	TASK_ABORTED
 } task_state;
 
-#define TASK_STATE_COUNT					8
+#define TASK_STATE_COUNT					9
 
 // why the running task or hook is stopped
 typedef enum {
@@ -64,7 +65,8 @@ typedef enum {
 	STOP_ABORT,
 	STOP_DELETE,
 	STOP_FAILURE,
-	STOP_UNSAFE
+	STOP_UNSAFE,
+	STOP_ABORT_TASK
 } stop_reason;
 
 // the triggers of the task state transitions, see SCHEDULER.md "Task state transitions"
@@ -84,7 +86,8 @@ typedef enum {
 	TASK_EVENT_EXPIRE,
 	TASK_EVENT_RESET,
 	TASK_EVENT_CONDITIONS,
-	TASK_EVENT_REFUSED
+	TASK_EVENT_REFUSED,
+	TASK_EVENT_ABORT_TASK
 } scheduler_task_event;
 
 // the message the agent sends for a transition; the texts stay with the agent
@@ -102,7 +105,8 @@ typedef enum {
 	TASK_MESSAGE_UNSAFE_RETRIED,
 	TASK_MESSAGE_EXPIRED,
 	TASK_MESSAGE_CONDITIONS_FAILED,
-	TASK_MESSAGE_CONDITIONS_RETRIED
+	TASK_MESSAGE_CONDITIONS_RETRIED,
+	TASK_MESSAGE_ABORTED_TASK
 } scheduler_task_message;
 
 // whether the task leaves the task list after a transition and how a one-off urgent task is counted
@@ -215,9 +219,9 @@ extern bool scheduler_task_transition_listed(scheduler_task_event event, task_st
  */
 extern void scheduler_task_create(scheduler_task *task, const char *text, const scheduler_header *header, bool stored, unsigned long urgent_order);
 
-/** A new text from the client: the text is replaced by a copy of the client's value, the measured and estimated durations, the script error, the unreachability and the waiting reason are cleared and WAITING becomes QUEUED.
+/** A new text from the client: the text is replaced by a copy of the client's value, the measured and estimated durations, the script error, the unreachability and the waiting reason are cleared and WAITING and ABORTED become QUEUED; with keep_aborted, for an edit made while the task ran and applied after its ABORT_TASK, ABORTED stays ABORTED.
  */
-extern scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *text, const scheduler_header *header);
+extern scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *text, const scheduler_header *header, bool keep_aborted);
 
 /** A selection: a task whose constraints fail becomes WAITING with the reason (" before the end of the run" appended when later is set), one whose constraints hold becomes QUEUED.
  */
@@ -235,7 +239,7 @@ extern scheduler_task_outcome scheduler_task_refuse(scheduler_task *task);
  */
 extern scheduler_task_outcome scheduler_task_finish_run(scheduler_task *task, bool success, time_t run_start, time_t now);
 
-/** The end of a stopped run: PREEMPT is RETRY after @retry after without a retry used, or FAILED with @preempted fail; ABORT is RETRY without a delay; UNSAFE is as PREEMPT without a delay, a one-off urgent task retried stays in the list; DELETE removes the task; FAILURE follows the retry rules of a failed run.
+/** The end of a stopped run: PREEMPT is RETRY after @retry after without a retry used, or FAILED with @preempted fail; ABORT is RETRY without a delay; ABORT_TASK is ABORTED, kept also as a one-off urgent task; UNSAFE is as PREEMPT without a delay, a one-off urgent task retried stays in the list; DELETE removes the task; FAILURE follows the retry rules of a failed run.
  */
 extern scheduler_task_outcome scheduler_task_finish_stop(scheduler_task *task, stop_reason reason, time_t now);
 

@@ -36,7 +36,7 @@ extern "C" {
 #endif
 
 #define RUN_PHASE_COUNT						4
-#define STOP_REASON_COUNT					5
+#define STOP_REASON_COUNT					6
 
 // the unsafe hold: none, a START postponed until the conditions are safe, or entered while the scheduler runs
 typedef enum {

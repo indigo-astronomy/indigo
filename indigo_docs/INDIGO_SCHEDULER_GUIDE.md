@@ -894,19 +894,21 @@ Details: [The history](#the-history).
 
 ### Starting, stopping and restarting
 
-The scheduler is run by the standard agent properties: `AGENT_START_PROCESS` has the switches `START` and `GRACEFUL_STOP`, and `AGENT_ABORT_PROCESS` has `ABORT`:
+The scheduler is run by the standard agent properties: `AGENT_START_PROCESS` has the switches `START` and `GRACEFUL_STOP`, and `AGENT_ABORT_PROCESS` has `ABORT` and `ABORT_TASK`:
 
 - **`START`** runs the `STARTUP` hook, then starts scheduling. During a scheduler night with work, `NIGHT_START` runs right after `STARTUP`. While the conditions are unsafe, the start waits for safe conditions, see [Unsafe conditions](#unsafe-conditions).
 - **`GRACEFUL_STOP`** lets the running task finish. Then it runs the `SHUTDOWN` hook and stops.
 - **`ABORT`** aborts the running task at once. Then it runs the `SHUTDOWN` hook and stops. A stored task becomes `RETRY`, without using a retry. A one-off urgent task is discarded.
+- **`ABORT_TASK`** aborts only the running task, and the scheduler goes on with the next one. The task becomes `ABORTED`, keeps its counters and uses no retry, and the scheduler does not start it again until you reset it with `AGENT_SCHEDULER_RESET_TASK` or `RESET_ALL`, which clear the counters, or edit its text, which keeps them. A one-off urgent task stays in the list. A paused scheduler stays paused.
 
 ```
 indigo_prop_tool set "Scheduler Agent.AGENT_START_PROCESS.START=ON"
 indigo_prop_tool set "Scheduler Agent.AGENT_START_PROCESS.GRACEFUL_STOP=ON"
 indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT=ON"
+indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT_TASK=ON"
 ```
 
-Like the other agents, `AGENT_START_PROCESS` is Busy while the scheduler runs, with `START` on, and with `GRACEFUL_STOP` on instead while a graceful stop waits for the running task and the `SHUTDOWN` hook. When the scheduler has stopped, both switches are off and the property is Ok, or Alert like `AGENT_SCHEDULER_STATE` after an abort or a failure. `GRACEFUL_STOP` while the scheduler is stopped changes nothing, and so does `GRACEFUL_STOP` while an `ABORT` or the stop after a failed hook is on its way: `START` stays on and the scheduler still stops with Alert and the message of that stop. The automatic stop also keeps `START` on until the scheduler has stopped. `AGENT_ABORT_PROCESS` is Busy, with `ABORT` off, from an `ABORT` until the scheduler has stopped, then Ok; an `ABORT` while the scheduler is stopped is Ok at once.
+Like the other agents, `AGENT_START_PROCESS` is Busy while the scheduler runs, with `START` on, and with `GRACEFUL_STOP` on instead while a graceful stop waits for the running task and the `SHUTDOWN` hook. When the scheduler has stopped, both switches are off and the property is Ok, or Alert like `AGENT_SCHEDULER_STATE` after an abort or a failure. `GRACEFUL_STOP` while the scheduler is stopped changes nothing, and so does `GRACEFUL_STOP` while an `ABORT` or the stop after a failed hook is on its way: `START` stays on and the scheduler still stops with Alert and the message of that stop. The automatic stop also keeps `START` on until the scheduler has stopped. `AGENT_ABORT_PROCESS` is Busy, with `ABORT` off, from an `ABORT` until the scheduler has stopped, then Ok; an `ABORT` while the scheduler is stopped is Ok at once. After `ABORT_TASK` it is Busy until the task's sequence has stopped, then Ok. `ABORT_TASK` is refused with Alert and a message when no task runs: while the scheduler is stopped, while a hook or a sequence started by hand runs, during the unsafe hold, and while the task is already being stopped, for example by an urgent task. `ABORT` always wins: during an `ABORT_TASK` it aborts the scheduler as usual and the task becomes `RETRY`, and `ABORT_TASK` during an `ABORT` changes nothing. `ABORT_TASK` during a graceful stop aborts the task, and the graceful stop goes on with the `SHUTDOWN` hook.
 
 **Pause.** `AGENT_PAUSE_PROCESS.PAUSE_WAIT` pauses the running scheduler, and turning it off resumes it. The property is Busy while the scheduler is paused. It works only while the scheduler is started; while it is stopped, the pause is refused with Alert. The pause is not saved, and every stop clears it.
 
@@ -919,10 +921,10 @@ indigo_prop_tool set "Scheduler Agent.AGENT_PAUSE_PROCESS.PAUSE_WAIT=OFF"
 - While paused, no task, urgent task or hook starts, except `UNSAFE`, `NIGHT_END` and `SHUTDOWN`. These three are never paused. The automatic stop waits for the resume.
 - The safety still works: an unsafe report aborts a paused task as usual and runs `UNSAFE`. The hold ends only after the resume, so that `SAFE` can run.
 - A sequence that ends during the pause, for example aborted on the Scripting Agent, is recorded as usual, and the scheduler stays paused.
-- `GRACEFUL_STOP` lets a paused task finish, which needs the resume; with nothing running, `SHUTDOWN` runs and the scheduler stops at once. `ABORT` aborts a paused task as usual.
+- `GRACEFUL_STOP` lets a paused task finish, which needs the resume; with nothing running, `SHUTDOWN` runs and the scheduler stops at once. `ABORT` aborts a paused task as usual. `ABORT_TASK` aborts a paused task and keeps the pause.
 - A pause that another client sets directly on the Scripting Agent is not seen by the scheduler.
 
-**The automatic stop.** The scheduler stops by itself, after its `SHUTDOWN` hook, when every task other than a hook task is `DONE`, `FAILED` or `EXPIRED`, is disabled, has a script error or is unreachable. With no tasks at all, or only hook tasks, it keeps running, ready for urgent tasks. A task that you add or reset before the shutdown hook starts cancels this automatic stop.
+**The automatic stop.** The scheduler stops by itself, after its `SHUTDOWN` hook, when every task other than a hook task is `DONE`, `FAILED`, `EXPIRED` or `ABORTED`, is disabled, has a script error or is unreachable. With no tasks at all, or only hook tasks, it keeps running, ready for urgent tasks. A task that you add or reset before the shutdown hook starts cancels this automatic stop.
 
 **Several nights.** Leave the scheduler started, and the unfinished tasks continue the next night.
 
@@ -1394,7 +1396,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_RESET_TASK.NAME=M31 LRGB"
 
 | Property | What it does |
 |---|---|
-| `AGENT_SCHEDULER_RESET_TASK` | Puts the task back to `QUEUED` and clears its run and retry counters. Use it to run a `DONE`, `FAILED` or `EXPIRED` task again, or to retry a task after a script error. A running task cannot be reset |
+| `AGENT_SCHEDULER_RESET_TASK` | Puts the task back to `QUEUED` and clears its run and retry counters. Use it to run a `DONE`, `FAILED`, `EXPIRED` or `ABORTED` task again, or to retry a task after a script error. A running task cannot be reset |
 
 To disable or enable a task, edit `@enabled` in its header, see **Editing a task** below. The commands for all tasks are the items of `AGENT_SCHEDULER_TASK_COMMAND`:
 
@@ -1434,8 +1436,8 @@ indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK=m31.
 
 - An edit is checked like an upload. An invalid edit is rejected, and the stored task stays unchanged.
 - An edit may rename the task by changing `@task`. The new name must be unique. The task keeps its ID.
-- An edit turns a `WAITING` task into `QUEUED` and keeps the other states and the counters, but resets its measured duration. The edited task is a different task that has not run yet, so until its next successful run its duration comes from `@duration` or a new estimate. To run a finished task again, reset it with `AGENT_SCHEDULER_RESET_TASK`.
-- An edit of a running task takes effect when the run ends. Until then the property is Busy.
+- An edit turns a `WAITING` or `ABORTED` task into `QUEUED` and keeps the other states and the counters, but resets its measured duration. The edited task is a different task that has not run yet, so until its next successful run its duration comes from `@duration` or a new estimate. To run a finished task again, reset it with `AGENT_SCHEDULER_RESET_TASK`.
+- An edit of a running task takes effect when the run ends. Until then the property is Busy. When you abort the task with `ABORT_TASK`, the new text replaces the old one, but the task stays `ABORTED` until you edit it again or reset it.
 - To disable a task, set `@enabled no` in its header; `@enabled yes` enables it again. There is no command for it, and the scheduler never changes the text itself. This is an ordinary edit: the state becomes what any edit gives (a `WAITING` task becomes `QUEUED`, the other states and the counters stay), and the edit of a running task waits until the run ends. A disabled task is never selected or planned, and a hook that names it is skipped, also when it has `@priority hook`.
 - The state of the property shows the check of the text: Busy from the upload, the restore from the configuration and every accepted edit until the duration estimate of the text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...` when the body has an error. A reset of a task with a script error makes it Busy again until the new estimate. While no Scripting Agent is present the property stays Busy; an estimate that times out leaves it Ok.
 
@@ -1549,7 +1551,7 @@ Its items count the tasks:
 | `STATE` | Meaning |
 |---|---|
 | `IDLE` | The scheduler is not started: stopped, aborted or never started |
-| `STOPPING` | The scheduler stops (`GRACEFUL_STOP`, `ABORT` or after all tasks finished) and waits for the running task or runs the `SHUTDOWN` hook, or a running sequence is being stopped, by `ABORT`, an urgent task, the unsafe hold or the delete of the running task |
+| `STOPPING` | The scheduler stops (`GRACEFUL_STOP`, `ABORT` or after all tasks finished) and waits for the running task or runs the `SHUTDOWN` hook, or a running sequence is being stopped, by `ABORT`, `ABORT_TASK`, an urgent task, the unsafe hold or the delete of the running task |
 | `PAUSED` | `AGENT_PAUSE_PROCESS` pauses the scheduler |
 | `STARTING` | A task or hook is being started, or the start waits for the Scripting Agent or for `Sequencer.js` to load |
 | `RUNNING` | A task or an urgent task runs |
@@ -1629,6 +1631,7 @@ The examples of the night of 2026-11-20 in this guide are snapshots taken at dif
 | `DONE` | All runs completed |
 | `FAILED` | Failed with no retries left, or interrupted by an urgent task or the unsafe hold with `@preempted fail` |
 | `EXPIRED` | The end of its `@window` passed before it completed |
+| `ABORTED` | Aborted with `ABORT_TASK`. It does not run again until you reset or edit it |
 
 | Flag | Meaning |
 |---|---|
@@ -1678,7 +1681,7 @@ The result of a run:
 | `SUCCEEDED` | The sequence ended Ok |
 | `FAILED` | The sequence ended Alert, or the task could not start. The reason follows. For a failed step, it is the failure message of the step, for example `There is no CCD_GAIN on Imager Agent`. `Sequencer.js` publishes it in `SEQUENCE_FAILURE`. A sequence aborted by hand, outside the scheduler, has no reason |
 | `PREEMPTED` | An urgent task interrupted the run. The reason names the urgent task. It says `did not stop in time` when the sequence did not stop within `STOP_TIMEOUT` |
-| `ABORTED` | `ABORT`, or a delete of the running task. A deleted task has the reason `deleted`. A run aborted by `ABORT` that does not stop within `STOP_TIMEOUT` has the reason `did not stop in time` |
+| `ABORTED` | `ABORT`, `ABORT_TASK`, or a delete of the running task. A deleted task has the reason `deleted`. A run aborted by `ABORT` or `ABORT_TASK` that does not stop within `STOP_TIMEOUT` has the reason `did not stop in time` |
 | `UNSAFE` | The unsafe hold aborted the run. The reason is `unsafe conditions` |
 
 In the plan and the timeline a run in progress has the state `RUNNING` and a planned run `PLANNED`; an event in progress has the state `ACTIVE` and its start as its end until it ends.
@@ -1785,7 +1788,7 @@ The reason column of a `WAITING` or `unplanned` task in the task list explains w
 ### What happens when the server restarts
 
 - Stored tasks with their states and counters, the settings, the data settings, the hooks, the night limit and the history are restored.
-- Finished work is not repeated. `DONE`, `FAILED` and `EXPIRED` tasks keep their state.
+- Finished work is not repeated. `DONE`, `FAILED`, `EXPIRED` and `ABORTED` tasks keep their state.
 - A task that was running when the server stopped is restored as `RETRY`, without using a retry.
 - Repeat and retry delays are not kept. A task waiting in `REPEAT` or `RETRY` can run as soon as the scheduler starts.
 - One-off urgent tasks are lost. Stored tasks with `@priority urgent` are kept.
@@ -1839,7 +1842,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_RESET_TASK` | text | `NAME` | Reset a task, by name or `#<id>` |
 | `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET_ALL`, `DELETE_ALL` | Commands for all tasks; both ask for a confirmation |
 | `AGENT_START_PROCESS` | switch | `START`, `GRACEFUL_STOP` | Start the scheduler, or stop it after the running task. Busy while the scheduler runs |
-| `AGENT_ABORT_PROCESS` | switch | `ABORT` | Abort the running task and stop the scheduler. Busy until the scheduler has stopped |
+| `AGENT_ABORT_PROCESS` | switch | `ABORT`, `ABORT_TASK` | `ABORT` aborts the running task and stops the scheduler, Busy until the scheduler has stopped. `ABORT_TASK` aborts only the running task, which becomes `ABORTED`, Busy until its sequence has stopped |
 | `AGENT_SCHEDULER_STATE` | number | `DONE`, `FAILED`, `URGENT_DONE`, `URGENT_FAILED`, `TOTAL` | Scheduler state and task counters |
 | `AGENT_SCHEDULER_CURRENT` | text | `CURRENT`, `REASON`, `STATE` | What runs now, by run ID and name, why nothing runs, and the scheduler state as a fixed value, see [Scheduler state](#scheduler-state) |
 | `AGENT_SCHEDULER_TASK_PROGRESS` | number, read-only | `PROGRESS` | The progress of the running task or hook |

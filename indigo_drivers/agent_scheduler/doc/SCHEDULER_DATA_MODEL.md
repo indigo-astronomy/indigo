@@ -135,7 +135,7 @@ and rows with flags and reasons:
 #51 | Dome close | QUEUED | disabled,hook | hook idle | - | - | 0h05 set | - | - | -
 ```
 
-- `STATE` is the state of the state machine only: `QUEUED`, `WAITING`, `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`.
+- `STATE` is the state of the state machine only: `QUEUED`, `WAITING`, `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`, `ABORTED`.
 - `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled` (`@enabled no` in the header, the only enabled state of a task), `script error`, `unreachable`, `hook`, `unplanned`, in this order; `-` for none. A hook task never has `unreachable` or `unplanned`.
 - `PRIORITY` is `<class> <level>`, `urgent`, the first hook the task serves (`hook startup` … `hook safe`), or `hook` for a task with `@priority hook` that no hook names.
 - `RUNS` is `<done>/<repeat>`, `RETRIES` the retries left, both `-` for a hook. `DURATION` is `<h>h<mm>` and its source: `set`, `measured`, `estimated` or `default`.

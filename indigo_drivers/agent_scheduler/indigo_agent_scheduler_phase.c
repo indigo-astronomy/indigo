@@ -42,14 +42,16 @@ const scheduler_phase_transition scheduler_phase_transitions[] = {
 	{ PHASE_BIT(RUN_STARTING), 0, RUN_IDLE, 0 },
 	// the error result after the start, the deadline after a Busy transition
 	{ PHASE_BIT(RUN_STARTING), 0, RUN_STOPPING, STOP_BIT(STOP_FAILURE) },
-	// ABORT, the delete of the running task, the hold (not for the shutdown, night end and unsafe hooks)
-	{ PHASE_BIT(RUN_STARTING) | PHASE_BIT(RUN_RUNNING), 0, RUN_STOPPING, STOP_BIT(STOP_ABORT) | STOP_BIT(STOP_DELETE) | STOP_BIT(STOP_UNSAFE) },
+	// ABORT, the delete of the running task, the hold (not for the shutdown, night end and unsafe hooks), ABORT_TASK of a running task
+	{ PHASE_BIT(RUN_STARTING) | PHASE_BIT(RUN_RUNNING), 0, RUN_STOPPING, STOP_BIT(STOP_ABORT) | STOP_BIT(STOP_DELETE) | STOP_BIT(STOP_UNSAFE) | STOP_BIT(STOP_ABORT_TASK) },
 	// the sequence ended, Ok as a success and Alert as a failure; the Scripting Agent or the library is gone
 	{ PHASE_BIT(RUN_RUNNING), 0, RUN_IDLE, 0 },
 	// an eligible urgent task preempts a task that is not urgent
 	{ PHASE_BIT(RUN_RUNNING), 0, RUN_STOPPING, STOP_BIT(STOP_PREEMPT) },
 	// a preemption becomes an abort on ABORT, an unsafe stop on the hold
 	{ PHASE_BIT(RUN_STOPPING), STOP_BIT(STOP_PREEMPT), RUN_STOPPING, STOP_BIT(STOP_ABORT) | STOP_BIT(STOP_UNSAFE) },
+	// ABORT wins over ABORT_TASK
+	{ PHASE_BIT(RUN_STOPPING), STOP_BIT(STOP_ABORT_TASK), RUN_STOPPING, STOP_BIT(STOP_ABORT) },
 	// any stop becomes a delete on the delete of the running task
 	{ PHASE_BIT(RUN_STOPPING), ANY_STOP, RUN_STOPPING, STOP_BIT(STOP_DELETE) },
 	// the sequence and the agents are idle; the busy result of a run the wrapper refused, which ends a stop begun while it was starting without a run; the deadline, after which the scheduler stops Alert

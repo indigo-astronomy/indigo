@@ -58,8 +58,8 @@ static void test_status_string_is_the_saved_format(void) {
 }
 
 static void test_status_string_saves_running_as_retry_and_waiting_as_queued(void) {
-	static const char *expected[] = { "QUEUED", "QUEUED", "RETRY", "RETRY", "REPEAT", "DONE", "FAILED", "EXPIRED" };
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	static const char *expected[] = { "QUEUED", "QUEUED", "RETRY", "RETRY", "REPEAT", "DONE", "FAILED", "EXPIRED", "ABORTED" };
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		char status[INDIGO_VALUE_SIZE], text[128];
 		reset();
 		task.state = (task_state)state;
@@ -70,7 +70,7 @@ static void test_status_string_saves_running_as_retry_and_waiting_as_queued(void
 }
 
 static void test_status_round_trip(void) {
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		char status[INDIGO_VALUE_SIZE], again[INDIGO_VALUE_SIZE];
 		reset();
 		task.state = (task_state)state;
@@ -238,9 +238,9 @@ static void test_duration_is_clamped(void) {
 // -------------------------------------------------------------------------------- Predicates
 
 static void test_state_predicates(void) {
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		ASSERT_EQ_INT(state == TASK_QUEUED || state == TASK_WAITING, is_selectable_state((task_state)state));
-		ASSERT_EQ_INT(state == TASK_DONE || state == TASK_FAILED || state == TASK_EXPIRED, is_terminal_state((task_state)state));
+		ASSERT_EQ_INT(state == TASK_DONE || state == TASK_FAILED || state == TASK_EXPIRED || state == TASK_ABORTED, is_terminal_state((task_state)state));
 	}
 	ASSERT_STREQ("QUEUED", task_state_names[TASK_QUEUED]);
 	ASSERT_STREQ("WAITING", task_state_names[TASK_WAITING]);
@@ -250,6 +250,7 @@ static void test_state_predicates(void) {
 	ASSERT_STREQ("DONE", task_state_names[TASK_DONE]);
 	ASSERT_STREQ("FAILED", task_state_names[TASK_FAILED]);
 	ASSERT_STREQ("EXPIRED", task_state_names[TASK_EXPIRED]);
+	ASSERT_STREQ("ABORTED", task_state_names[TASK_ABORTED]);
 }
 
 static void test_urgent_and_enabled(void) {
@@ -271,7 +272,7 @@ static void test_unreachable_only_before_the_run(void) {
 	reset();
 	ASSERT_FALSE(is_unreachable(&task));
 	strcpy(task.unreachable, "the target never rises above 30 degrees");
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		task.state = (task_state)state;
 		ASSERT_EQ_INT(state == TASK_QUEUED || state == TASK_WAITING || state == TASK_RETRY || state == TASK_REPEAT, is_unreachable(&task));
 	}
@@ -281,7 +282,7 @@ static void test_unplanned_only_for_a_task_that_could_run(void) {
 	reset();
 	ASSERT_FALSE(is_unplanned(&task));
 	task.unplanned = true;
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		task.state = (task_state)state;
 		ASSERT_EQ_INT(state == TASK_QUEUED || state == TASK_WAITING || state == TASK_RETRY || state == TASK_REPEAT, is_unplanned(&task));
 	}
@@ -350,7 +351,7 @@ static void test_create_is_queued_with_a_copy_of_the_text(void) {
 }
 
 static void test_edit_replaces_the_text_and_requeues_a_waiting_task(void) {
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		scheduler_header header = { 0 };
 		strcpy(header.name, "edited");
 		header.enabled = true;
@@ -368,8 +369,8 @@ static void test_edit_replaces_the_text_and_requeues_a_waiting_task(void) {
 		strcpy(task.unreachable, "below the horizon");
 		strcpy(task.waiting_reason, "the target is too low");
 		char text[] = "@name edited\n\"quotes\" and \\backslashes\\ stay\n";
-		scheduler_task_outcome outcome = scheduler_task_edit(&task, text, &header);
-		task_state expected = state == TASK_WAITING ? TASK_QUEUED : (task_state)state;
+		scheduler_task_outcome outcome = scheduler_task_edit(&task, text, &header, false);
+		task_state expected = state == TASK_WAITING || state == TASK_ABORTED ? TASK_QUEUED : (task_state)state;
 		ASSERT_EQ_INT(expected, task.state);
 		ASSERT_EQ_INT(expected, outcome.state);
 		ASSERT_EQ_INT(TASK_MESSAGE_NONE, outcome.message);
@@ -388,6 +389,25 @@ static void test_edit_replaces_the_text_and_requeues_a_waiting_task(void) {
 		ASSERT_EQ_INT(1, task.retries_used);
 		ASSERT_EQ_INT(NOW + 600, task.delay_until);
 		ASSERT_EQ_INT(5, task.urgent_order);
+		free_text();
+	}
+}
+
+// an edit made while the task ran and applied after its ABORT_TASK replaces the text, the task stays ABORTED; the other states edit as usual
+static void test_edit_after_abort_task_keeps_the_task_aborted(void) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
+		scheduler_header header = { 0 };
+		strcpy(header.name, "edited");
+		transition_task((task_state)state, true);
+		task.text = indigo_safe_malloc_copy(4, "old");
+		task.runs = 2;
+		scheduler_task_outcome outcome = scheduler_task_edit(&task, "new", &header, true);
+		task_state expected = state == TASK_WAITING ? TASK_QUEUED : (task_state)state;
+		ASSERT_EQ_INT(expected, task.state);
+		ASSERT_EQ_INT(expected, outcome.state);
+		ASSERT_STREQ("new", task.text);
+		ASSERT_EQ_INT(2, task.runs);
+		ASSERT_TRUE(task.estimate_needed);
 		free_text();
 	}
 }
@@ -522,6 +542,10 @@ static void test_a_one_off_urgent_task_leaves_the_list_when_it_ends(void) {
 	ASSERT_EQ_INT(TASK_REMOVE, scheduler_task_finish_stop(&task, STOP_ABORT, NOW).removal);
 	transition_task(TASK_RUNNING, false);
 	ASSERT_EQ_INT(TASK_REMOVE, scheduler_task_finish_stop(&task, STOP_DELETE, NOW).removal);
+	// ABORT_TASK keeps it ABORTED and uncounted
+	transition_task(TASK_RUNNING, false);
+	ASSERT_EQ_INT(TASK_KEEP, scheduler_task_finish_stop(&task, STOP_ABORT_TASK, NOW).removal);
+	ASSERT_EQ_INT(TASK_ABORTED, task.state);
 	transition_task(TASK_RUNNING, false);
 	scheduler_task_outcome outcome = scheduler_task_finish_stop(&task, STOP_UNSAFE, NOW);
 	ASSERT_EQ_INT(TASK_RETRY, outcome.state);
@@ -588,6 +612,22 @@ static void test_stop_reasons(void) {
 	ASSERT_EQ_INT(TASK_FAILED, task.state);
 	ASSERT_EQ_INT(TASK_MESSAGE_UNSAFE_FAILED, outcome.message);
 	ASSERT_EQ_INT(TASK_KEEP, outcome.removal);
+	// ABORT_TASK: ABORTED without a retry used, the counters and the delay kept, also with @preempted fail
+	transition_task(TASK_RUNNING, true);
+	task.header.preempted_fail = true;
+	task.runs = 1;
+	task.retries_used = 1;
+	task.delay_until = NOW + 99;
+	outcome = scheduler_task_finish_stop(&task, STOP_ABORT_TASK, NOW);
+	ASSERT_EQ_INT(TASK_ABORTED, task.state);
+	ASSERT_EQ_INT(TASK_MESSAGE_ABORTED_TASK, outcome.message);
+	ASSERT_EQ_INT(TASK_KEEP, outcome.removal);
+	ASSERT_EQ_INT(1, task.runs);
+	ASSERT_EQ_INT(1, task.retries_used);
+	ASSERT_EQ_INT(NOW + 99, task.delay_until);
+	// an ABORTED task is never selected, planned or expired; an edit queues it with its counters, a reset with the counters cleared
+	ASSERT_FALSE(is_selectable_state(task.state));
+	ASSERT_TRUE(is_terminal_state(task.state));
 	// DELETE: the task leaves the list, its record is not changed
 	transition_task(TASK_RUNNING, true);
 	task.delay_until = NOW + 99;
@@ -614,7 +654,7 @@ static void test_sky_conditions_track(void) {
 	task.conditions.failing = true;
 	task.conditions.since = NOW;
 	strcpy(task.conditions.reason, "transparency: cirrus, task requires clear");
-	scheduler_task_edit(&task, "new text", &header);
+	scheduler_task_edit(&task, "new text", &header, false);
 	ASSERT_TRUE(task.conditions.failing);
 	ASSERT_STREQ("transparency: cirrus, task requires clear", task.conditions.reason);
 	scheduler_task_reset(&task);
@@ -648,7 +688,7 @@ static void test_sky_conditions_track(void) {
 }
 
 static void test_tick_requeues_after_the_delay(void) {
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		transition_task((task_state)state, true);
 		task.delay_until = NOW;
 		task.urgent_order = 3;
@@ -673,7 +713,7 @@ static void test_tick_requeues_after_the_delay(void) {
 }
 
 static void test_tick_expires_at_the_end_of_an_absolute_window(void) {
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		transition_task((task_state)state, true);
 		task.header.window_kind = SCHEDULER_WINDOW_ABSOLUTE;
 		task.header.has_window_end = true;
@@ -720,7 +760,7 @@ static void test_tick_expires_at_the_end_of_an_absolute_window(void) {
 }
 
 static void test_reset_queues_and_clears_the_counters(void) {
-	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
+	for (int state = TASK_QUEUED; state < TASK_STATE_COUNT; state++) {
 		if (state == TASK_RUNNING) {
 			continue;
 		}
@@ -821,10 +861,10 @@ static void test_transition_table_matches_the_functions(void) {
 	ASSERT_TRUE(scheduler_task_transition_count <= 64);
 	memset(row_hit, 0, sizeof(row_hit));
 	for (int stored = 0; stored < 2; stored++) {
-		for (int s = TASK_QUEUED; s <= TASK_EXPIRED; s++) {
+		for (int s = TASK_QUEUED; s < TASK_STATE_COUNT; s++) {
 			task_state from = (task_state)s;
 			// restore with every saved state
-			for (int saved = TASK_QUEUED; saved <= TASK_EXPIRED; saved++) {
+			for (int saved = TASK_QUEUED; saved < TASK_STATE_COUNT; saved++) {
 				char status[64];
 				transition_task(from, stored);
 				snprintf(status, sizeof(status), "state=%s", task_state_names[saved]);
@@ -843,7 +883,7 @@ static void test_transition_table_matches_the_functions(void) {
 			strcpy(header.name, "edited");
 			transition_task(from, stored);
 			task.text = indigo_safe_malloc_copy(1, "");
-			record_transition(TASK_EVENT_EDIT, from, scheduler_task_edit(&task, "text", &header), stored);
+			record_transition(TASK_EVENT_EDIT, from, scheduler_task_edit(&task, "text", &header, false), stored);
 			free_text();
 			if (from == TASK_RUNNING) {
 				transition_task(from, stored);
@@ -860,9 +900,9 @@ static void test_transition_table_matches_the_functions(void) {
 					record_transition(TASK_EVENT_FAILURE, from, scheduler_task_finish_stop(&task, STOP_FAILURE, NOW), stored);
 				}
 				for (int fail = 0; fail < 2; fail++) {
-					static const stop_reason reasons[] = { STOP_PREEMPT, STOP_ABORT, STOP_DELETE, STOP_UNSAFE };
-					static const scheduler_task_event events[] = { TASK_EVENT_PREEMPT, TASK_EVENT_ABORT, TASK_EVENT_DELETE, TASK_EVENT_UNSAFE };
-					for (int r = 0; r < 4; r++) {
+					static const stop_reason reasons[] = { STOP_PREEMPT, STOP_ABORT, STOP_DELETE, STOP_UNSAFE, STOP_ABORT_TASK };
+					static const scheduler_task_event events[] = { TASK_EVENT_PREEMPT, TASK_EVENT_ABORT, TASK_EVENT_DELETE, TASK_EVENT_UNSAFE, TASK_EVENT_ABORT_TASK };
+					for (int r = 0; r < 5; r++) {
 						transition_task(from, stored);
 						task.header.preempted_fail = fail;
 						record_transition(events[r], from, scheduler_task_finish_stop(&task, reasons[r], NOW), stored);
@@ -904,7 +944,7 @@ static void test_transition_table_matches_the_functions(void) {
 			continue;
 		}
 		ASSERT_TRUE(row->from != 0);
-		for (int s = TASK_QUEUED; s <= TASK_EXPIRED; s++) {
+		for (int s = TASK_QUEUED; s < TASK_STATE_COUNT; s++) {
 			if (row->from & (1u << s)) {
 				for (int stored = 0; stored < 2; stored++) {
 					if (!row_hit[i][s][stored]) {
@@ -924,6 +964,10 @@ static void test_transition_table_matches_the_functions(void) {
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_RESET, TASK_RUNNING, TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, true));
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_RESTORE, TASK_QUEUED, TASK_RUNNING, TASK_MESSAGE_NONE, TASK_KEEP, true));
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_EXPIRE, TASK_DONE, TASK_EXPIRED, TASK_MESSAGE_EXPIRED, TASK_KEEP, true));
+	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_EXPIRE, TASK_ABORTED, TASK_EXPIRED, TASK_MESSAGE_EXPIRED, TASK_KEEP, true));
+	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_ABORT_TASK, TASK_RUNNING, TASK_ABORTED, TASK_MESSAGE_ABORTED_TASK, TASK_REMOVE, false));
+	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_START, TASK_ABORTED, TASK_RUNNING, TASK_MESSAGE_NONE, TASK_KEEP, true));
+	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_DELAY_PASSED, TASK_ABORTED, TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, true));
 	// a call that changes nothing is always listed
 	ASSERT_TRUE(scheduler_task_transition_listed(TASK_EVENT_SUCCESS, TASK_DONE, TASK_DONE, TASK_MESSAGE_NONE, TASK_KEEP, true));
 }
@@ -946,6 +990,7 @@ int main(void) {
 		{ "unplanned_only_for_a_task_that_could_run", test_unplanned_only_for_a_task_that_could_run },
 		{ "create_is_queued_with_a_copy_of_the_text", test_create_is_queued_with_a_copy_of_the_text },
 		{ "edit_replaces_the_text_and_requeues_a_waiting_task", test_edit_replaces_the_text_and_requeues_a_waiting_task },
+		{ "edit_after_abort_task_keeps_the_task_aborted", test_edit_after_abort_task_keeps_the_task_aborted },
 		{ "select_waits_with_the_reason_or_queues", test_select_waits_with_the_reason_or_queues },
 		{ "start_runs_a_queued_or_waiting_task", test_start_runs_a_queued_or_waiting_task },
 		{ "success_repeats_until_no_runs_are_left", test_success_repeats_until_no_runs_are_left },

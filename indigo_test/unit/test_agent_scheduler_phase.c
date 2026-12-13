@@ -40,15 +40,15 @@ static bool expected_phase(run_phase from, stop_reason from_stop, run_phase to, 
 		case RUN_IDLE:
 			return to == RUN_STARTING || (to == RUN_STOPPING && (to_stop == STOP_PREEMPT || to_stop == STOP_UNSAFE));
 		case RUN_STARTING:
-			return to == RUN_RUNNING || to == RUN_IDLE || (to == RUN_STOPPING && (to_stop == STOP_FAILURE || to_stop == STOP_ABORT || to_stop == STOP_DELETE || to_stop == STOP_UNSAFE));
+			return to == RUN_RUNNING || to == RUN_IDLE || (to == RUN_STOPPING && (to_stop == STOP_FAILURE || to_stop == STOP_ABORT || to_stop == STOP_DELETE || to_stop == STOP_UNSAFE || to_stop == STOP_ABORT_TASK));
 		case RUN_RUNNING:
-			return to == RUN_IDLE || (to == RUN_STOPPING && (to_stop == STOP_PREEMPT || to_stop == STOP_ABORT || to_stop == STOP_DELETE || to_stop == STOP_UNSAFE));
+			return to == RUN_IDLE || (to == RUN_STOPPING && (to_stop == STOP_PREEMPT || to_stop == STOP_ABORT || to_stop == STOP_DELETE || to_stop == STOP_UNSAFE || to_stop == STOP_ABORT_TASK));
 		case RUN_STOPPING:
 			if (to == RUN_IDLE) {
 				return true;
 			}
 			if (to == RUN_STOPPING) {
-				return to_stop == STOP_DELETE || (from_stop == STOP_PREEMPT && (to_stop == STOP_ABORT || to_stop == STOP_UNSAFE));
+				return to_stop == STOP_DELETE || (from_stop == STOP_PREEMPT && (to_stop == STOP_ABORT || to_stop == STOP_UNSAFE)) || (from_stop == STOP_ABORT_TASK && to_stop == STOP_ABORT);
 			}
 			return false;
 	}
@@ -107,8 +107,8 @@ static void test_phase_table_is_the_design(void) {
 			}
 		}
 	}
-	// of the 4 x 5 x 4 x 5 combinations, the stop reasons counting only in STOPPING: 60 from IDLE, 95 from STARTING, 70 from RUNNING, 36 from STOPPING
-	ASSERT_EQ_INT(261, listed);
+	// of the 4 x 6 x 4 x 6 combinations, the stop reasons counting only in STOPPING: 84 from IDLE, 138 from STARTING, 102 from RUNNING, 50 from STOPPING
+	ASSERT_EQ_INT(374, listed);
 }
 
 static void test_phase_examples(void) {
@@ -117,6 +117,16 @@ static void test_phase_examples(void) {
 	ASSERT_TRUE(scheduler_phase_transition_listed(RUN_STOPPING, STOP_PREEMPT, RUN_STOPPING, STOP_UNSAFE));
 	ASSERT_TRUE(scheduler_phase_transition_listed(RUN_STOPPING, STOP_FAILURE, RUN_STOPPING, STOP_DELETE));
 	ASSERT_TRUE(scheduler_phase_transition_listed(RUN_STOPPING, STOP_ABORT, RUN_STOPPING, STOP_ABORT));
+	// ABORT_TASK of a starting or running task, ABORT wins over it
+	ASSERT_TRUE(scheduler_phase_transition_listed(RUN_RUNNING, STOP_PREEMPT, RUN_STOPPING, STOP_ABORT_TASK));
+	ASSERT_TRUE(scheduler_phase_transition_listed(RUN_STARTING, STOP_PREEMPT, RUN_STOPPING, STOP_ABORT_TASK));
+	ASSERT_TRUE(scheduler_phase_transition_listed(RUN_STOPPING, STOP_ABORT_TASK, RUN_STOPPING, STOP_ABORT));
+	ASSERT_TRUE(scheduler_phase_transition_listed(RUN_STOPPING, STOP_ABORT_TASK, RUN_STOPPING, STOP_DELETE));
+	// ABORT_TASK never takes over a stop on its way, the unsafe hold does not turn it into an unsafe stop, and there is no hand-started sequence to abort as a task
+	ASSERT_FALSE(scheduler_phase_transition_listed(RUN_STOPPING, STOP_PREEMPT, RUN_STOPPING, STOP_ABORT_TASK));
+	ASSERT_FALSE(scheduler_phase_transition_listed(RUN_STOPPING, STOP_ABORT, RUN_STOPPING, STOP_ABORT_TASK));
+	ASSERT_FALSE(scheduler_phase_transition_listed(RUN_STOPPING, STOP_ABORT_TASK, RUN_STOPPING, STOP_UNSAFE));
+	ASSERT_FALSE(scheduler_phase_transition_listed(RUN_IDLE, STOP_PREEMPT, RUN_STOPPING, STOP_ABORT_TASK));
 	ASSERT_FALSE(scheduler_phase_transition_listed(RUN_IDLE, STOP_PREEMPT, RUN_RUNNING, STOP_PREEMPT));
 	ASSERT_FALSE(scheduler_phase_transition_listed(RUN_IDLE, STOP_PREEMPT, RUN_STOPPING, STOP_ABORT));
 	ASSERT_FALSE(scheduler_phase_transition_listed(RUN_RUNNING, STOP_PREEMPT, RUN_STARTING, STOP_PREEMPT));

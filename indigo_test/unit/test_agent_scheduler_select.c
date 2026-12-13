@@ -408,6 +408,8 @@ static void test_all_tasks_finished(void) {
 	add(2, "// @task Done\n", 3)->state = TASK_DONE;
 	add(3, "// @task Failed\n", 4)->state = TASK_FAILED;
 	add(4, "// @task Expired\n", 5)->state = TASK_EXPIRED;
+	// an aborted task waits for a reset or an edit, as a disabled one does
+	add(8, "// @task Aborted\n", 9)->state = TASK_ABORTED;
 	add(5, "// @task Off\n// @enabled no\n", 6);
 	add(6, "// @task Error\n", 7)->script_error = true;
 	strcpy(add(7, "// @task Low\n", 8)->unreachable, "never");
@@ -469,14 +471,14 @@ static void test_task_rows_flags_and_list_state(void) {
 	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
 	ASSERT_STREQ("#12 | M31 | WAITING | disabled,script error,unreachable | high 70 | 1/3 | 1 | 1h15 set | - | - | -", row);
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, scheduler_tasks_state(&model));
-	// every state of the state machine, the list Alert for FAILED and EXPIRED
+	// every state of the state machine, the list Alert for FAILED and EXPIRED, not for ABORTED
 	task->script_error = task->unplanned = false;
 	task->header.enabled = true;
 	task->unreachable[0] = 0;
 	task->waiting_reason[0] = 0;
-	static const task_state states[] = { TASK_QUEUED, TASK_WAITING, TASK_RUNNING, TASK_RETRY, TASK_REPEAT, TASK_DONE, TASK_FAILED, TASK_EXPIRED };
-	static const indigo_property_state list_states[] = { INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_ALERT_STATE };
-	for (int i = 0; i < 8; i++) {
+	static const task_state states[] = { TASK_QUEUED, TASK_WAITING, TASK_RUNNING, TASK_RETRY, TASK_REPEAT, TASK_DONE, TASK_FAILED, TASK_EXPIRED, TASK_ABORTED };
+	static const indigo_property_state list_states[] = { INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_ALERT_STATE, INDIGO_OK_STATE };
+	for (int i = 0; i < 9; i++) {
 		task->state = states[i];
 		ASSERT_EQ_INT(list_states[i], scheduler_tasks_state(&model));
 		scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
@@ -686,7 +688,8 @@ static time_t random_case(time_t *hold_end) {
 		char header[1024];
 		random_header(header, sizeof(header), i, now);
 		scheduler_task *task = add(slot, header, 1 + (unsigned long)pick(1000));
-		task->state = (task_state)pick(TASK_STATE_COUNT);
+		// the states of the state machine when the golden values were recorded, so the same seed gives the same sets; ABORTED, added later, has cases of its own
+		task->state = (task_state)pick(TASK_EXPIRED + 1);
 		task->runs = pick(task->header.repeat + 1);
 		task->retries_used = pick(3);
 		if (pick(10) == 0) {
@@ -1395,14 +1398,14 @@ static void test_plan_input(void) {
 		for (int i = 0; i < model.slot_count; i++) {
 			int slot = order[i];
 			scheduler_task *task = tasks + slot;
-			// hooks and finished tasks have no runs
+			// hooks, finished and aborted tasks have no runs
 			bool hook = task->header.priority_class == SCHEDULER_PRIORITY_HOOK;
 			for (int kind = RUN_STARTUP_HOOK; kind < RUN_KIND_COUNT; kind++) {
 				if (*model.hooks[kind] && !strcasecmp(model.hooks[kind], task->header.name)) {
 					hook = true;
 				}
 			}
-			if (hook || task->state == TASK_DONE || task->state == TASK_FAILED || task->state == TASK_EXPIRED) {
+			if (hook || task->state == TASK_DONE || task->state == TASK_FAILED || task->state == TASK_EXPIRED || task->state == TASK_ABORTED) {
 				continue;
 			}
 			ASSERT_TRUE(expected < count);

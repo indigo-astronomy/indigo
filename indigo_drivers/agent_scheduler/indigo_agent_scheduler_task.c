@@ -37,7 +37,7 @@
 
 #include "indigo_agent_scheduler_task.h"
 
-const char *task_state_names[] = { "QUEUED", "WAITING", "RUNNING", "RETRY", "REPEAT", "DONE", "FAILED", "EXPIRED" };
+const char *task_state_names[] = { "QUEUED", "WAITING", "RUNNING", "RETRY", "REPEAT", "DONE", "FAILED", "EXPIRED", "ABORTED" };
 
 // -------------------------------------------------------------------------------- Predicates
 
@@ -49,8 +49,9 @@ bool is_selectable_state(task_state state) {
 	return state == TASK_QUEUED || state == TASK_WAITING;
 }
 
+// ABORTED is no outcome of the task, but as the finished states it is never selected, planned or expired until a reset or an edit
 bool is_terminal_state(task_state state) {
-	return state == TASK_DONE || state == TASK_FAILED || state == TASK_EXPIRED;
+	return state == TASK_DONE || state == TASK_FAILED || state == TASK_EXPIRED || state == TASK_ABORTED;
 }
 
 bool is_enabled(scheduler_task *task) {
@@ -127,11 +128,12 @@ const scheduler_task_transition scheduler_task_transitions[] = {
 	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_DONE, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_FAILED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_EXPIRED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_ABORTED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	// constraints fail or hold at a selection
 	{ TASK_EVENT_SELECT, STATE_BIT(TASK_QUEUED), TASK_WAITING, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	{ TASK_EVENT_SELECT, STATE_BIT(TASK_WAITING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
-	// edit of the text
-	{ TASK_EVENT_EDIT, STATE_BIT(TASK_WAITING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// edit of the text, which also returns an aborted task to the selection
+	{ TASK_EVENT_EDIT, STATE_BIT(TASK_WAITING) | STATE_BIT(TASK_ABORTED), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	// started as an ordinary task
 	{ TASK_EVENT_START, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING), TASK_RUNNING, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	// the wrapper refused the start, another sequence was running
@@ -147,6 +149,8 @@ const scheduler_task_transition scheduler_task_transitions[] = {
 	{ TASK_EVENT_PREEMPT, STATE_BIT(TASK_RUNNING), TASK_FAILED, TASK_MESSAGE_PREEMPTED_FAILED, TASK_KEEP, TASK_REMOVE },
 	// ABORT
 	{ TASK_EVENT_ABORT, STATE_BIT(TASK_RUNNING), TASK_RETRY, TASK_MESSAGE_ABORTED, TASK_KEEP, TASK_REMOVE },
+	// ABORT_TASK, also of a run the wrapper refused; a one-off urgent task stays in the list
+	{ TASK_EVENT_ABORT_TASK, STATE_BIT(TASK_RUNNING), TASK_ABORTED, TASK_MESSAGE_ABORTED_TASK, TASK_KEEP, TASK_KEEP },
 	// unsafe hold, @preempted retry or fail; a one-off urgent task retried stays and runs after the hold
 	{ TASK_EVENT_UNSAFE, STATE_BIT(TASK_RUNNING), TASK_RETRY, TASK_MESSAGE_UNSAFE_RETRIED, TASK_KEEP, TASK_KEEP },
 	{ TASK_EVENT_UNSAFE, STATE_BIT(TASK_RUNNING), TASK_FAILED, TASK_MESSAGE_UNSAFE_FAILED, TASK_KEEP, TASK_REMOVE_FAILED },
@@ -199,7 +203,7 @@ void scheduler_task_create(scheduler_task *task, const char *text, const schedul
 	task->next_run = 1;
 }
 
-scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *text, const scheduler_header *header) {
+scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *text, const scheduler_header *header, bool keep_aborted) {
 	task_state from = task->state;
 	free(task->text);
 	task->text = indigo_safe_malloc_copy(strlen(text) + 1, (void *)text);
@@ -211,8 +215,8 @@ scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *tex
 	task->script_error = false;
 	// an edited task that still cannot run is told again
 	task->unreachable[0] = 0;
-	// the new text waits for its estimate as QUEUED, its constraints are checked at the next selection
-	if (task->state == TASK_WAITING) {
+	// the new text waits for its estimate as QUEUED, its constraints are checked at the next selection; an aborted task is selected again, unless the edit was made while it ran
+	if (task->state == TASK_WAITING || (task->state == TASK_ABORTED && !keep_aborted)) {
 		task->state = TASK_QUEUED;
 	}
 	task->waiting_reason[0] = 0;
@@ -304,6 +308,12 @@ scheduler_task_outcome scheduler_task_finish_stop(scheduler_task *task, stop_rea
 			task->delay_until = 0;
 			message = TASK_MESSAGE_ABORTED;
 			removal = task->stored ? TASK_KEEP : TASK_REMOVE;
+			break;
+		case STOP_ABORT_TASK:
+			// the operator's decision, not a failure: no retry is used, the counters and the delay stay for a later edit, a reset clears them
+			event = TASK_EVENT_ABORT_TASK;
+			task->state = TASK_ABORTED;
+			message = TASK_MESSAGE_ABORTED_TASK;
 			break;
 		case STOP_UNSAFE:
 			// @preempted applies as after a preemption, but a retried task uses no retry and waits for no retry delay
