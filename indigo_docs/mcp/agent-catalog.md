@@ -4,7 +4,7 @@ Use the [model instructions](instructions.md) and [server preparation](server-an
 
 ## Coverage and limits
 
-Twelve of the thirteen in-tree native agent modules have a manual below; the Scheduler Agent (`indigo_agent_scheduler`) has none yet, so its functions must not be inferred from labels. The optional Sequencer library is documented separately under Scripting; it is not another loadable native agent. Function inventories group related settings with their operation rather than claiming one function per property.
+Twelve of the thirteen in-tree native agent modules have a manual below. The optional Sequencer library is documented separately under Scripting; it is not another loadable native agent. Function inventories group related settings with their operation rather than claiming one function per property.
 
 This is a source-grounded draft, not an operationally certified reference. Explicit remaining limits:
 
@@ -14,7 +14,7 @@ This is a source-grounded draft, not an operationally certified reference. Expli
 - Sequencer must already have been evaluated in the scripting interpreter. Its full source exceeds the current MCP request limit; uploading/loading it through MCP is not implemented.
 - Hardware-specific setup beyond the documented generic preparation requires its own explicit driver recipe. Missing documentation is a reason to report the gap, not guess from labels.
 
-Full manuals and this index are compiled into the MCP agent. Read this catalog with `get_help({"topic":"agent-catalog.md"})` or resource `indigo://help/agent-catalog.md`, then follow embedded manual links. Source links outside the bundle provide optional review provenance; they are not runtime dependencies.
+Read this catalog with `get_help({"topic":"agent-catalog.md"})` or resource `indigo://help/agent-catalog.md`, then follow embedded manual links. Source links outside the bundle provide optional review provenance; they are not runtime dependencies.
 
 ## Imager Agent
 

@@ -1,8 +1,6 @@
 # Embedded MCP operating manuals
 
-These operating manuals are compiled into the MCP agent and available without runtime documentation files, Internet access or a GitHub checkout. The recipes remain source-grounded drafts with explicit semantic gaps; inclusion in help does not claim model, simulator or hardware acceptance of every workflow.
-
-The MCP service starts as soon as `indigo_agent_mcp` is loaded and stops when it is unloaded. No separate MCP Agent CONNECTION step is needed.
+The recipes remain source-grounded drafts with explicit semantic gaps; inclusion in help does not claim model, simulator or hardware acceptance of every workflow.
 
 ## Start here
 
