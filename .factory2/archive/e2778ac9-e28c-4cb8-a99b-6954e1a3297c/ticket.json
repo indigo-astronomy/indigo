@@ -1,0 +1,961 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e2778ac9-e28c-4cb8-a99b-6954e1a3297c",
+  "revision": 52,
+  "title": "indigo_agent_scheduler: ABORT_TASK item of AGENT_ABORT_PROCESS added, aborts only the running task, which stays ABORTED until reset or edit",
+  "description": "Today AGENT_ABORT_PROCESS.ABORT aborts the running task and stops the scheduler (shutdown hook, restart needed; the task goes to RETRY), and DELETE of the running task loses the task. There is no way to drop the current task and let the scheduler continue.\n\nDesign agreed with the owner:\n1. Add a scheduler-specific item ABORT_TASK to the standard AGENT_ABORT_PROCESS (precedent: the planner's STOP item). Clients that set only ABORT keep the current behaviour. The request does not name the task: it aborts the task running when the request is handled.\n2. The running task's sequence is aborted through the existing stopping procedure; the scheduler keeps running (and stays paused if it was paused) and selects the next task.\n3. New task state ABORTED (not FAILED: operator decision, not a failure). The task is never selected while ABORTED. It leaves ABORTED by RESET / RESET_ALL (existing rule covers every non-RUNNING state) and by an edit of its text (new transition EDIT: ABORTED -> QUEUED; unlike FAILED/DONE/EXPIRED, document the difference). An edit keeps the counters, a reset clears them. One-off tasks are kept in ABORTED, not removed. History records RESULT_ABORTED.\n4. The full ABORT keeps sending the task to RETRY, unchanged.\n5. Busy semantics: AGENT_ABORT_PROCESS is Busy only until the task's sequence stopped, then Ok; the process continues.\n6. Combinations: ABORT wins; ABORT_TASK during a graceful stop aborts the running task and the stop continues; ABORT_TASK during ABORT changes nothing.\n7. Refused with a message: nothing running, a hook running (startup/shutdown/night/safety), a sequence started by hand, the unsafe hold or a stop that already owns the running task.\n8. ABORTED is persisted and restored; add it to the state names, TASK_STATE_COUNT, the published task list, the transition table in SCHEDULER.md, PROPERTIES.md (new item) and the user guide.\n\nTests: integration tests for the abort of a running task (scheduler continues with the next task, aborted task not selected again), reset and edit reviving it, one-off task kept, persistence across restart, pause kept, every refusal and combination, the full ABORT unchanged. Driver version bump.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-13T20:50:27.500528Z",
+  "status": "closed",
+  "branch": "ticket/e2778ac9-e28c-4cb8-a99b-6954e1a3297c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "58c863b4-373e-4b1f-a549-2a4d96a4b672",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-13T21:08:10.552873Z",
+          "last_activity_at": "2026-12-13T21:40:33.339395Z",
+          "ended_at": "2026-12-13T21:40:33.339395Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1942786.522,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1b0a25bb-e781-4f37-a4bd-85a1e6024a91",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-13T21:45:16.600478Z",
+          "last_activity_at": "2026-12-13T22:14:18.257844Z",
+          "ended_at": "2026-12-13T22:14:18.257844Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1741657.366,
+          "tokens": null
+        },
+        {
+          "attempt_id": "bc9d3f36-e46d-4a20-ae4c-e4366fe0e40e",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-13T22:15:05.946699Z",
+          "last_activity_at": "2026-12-13T22:37:19.666195Z",
+          "ended_at": "2026-12-13T22:37:19.666195Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1333719.496,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T21:08:10.552873Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/e2778ac9-e28c-4cb8-a99b-6954e1a3297c"
+        },
+        {
+          "at": "2026-12-13T21:40:33.339395Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-13T21:45:16.600478Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-13T22:14:18.257844Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-13T22:15:05.946699Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-13T22:37:19.666195Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 5018163.384,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "adea1734-da9f-45f4-bca9-ea1251da2b37",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-13T21:40:33.339437Z",
+          "last_activity_at": "2026-12-13T21:45:16.600386Z",
+          "ended_at": "2026-12-13T21:45:16.600386Z",
+          "outcome": {
+            "summary": "Code, state machines, Busy/Ok/Alert handling and tests are correct; I found no code defect. Checked: every path that ends a stop clears abort_task_pending (finish_stop, finish_refused_stop, the stop timeout via finish_stop), so AGENT_ABORT_PROCESS never stays Busy. ABORT wins (abort_process clears the pending flag and turns STOP_ABORT_TASK into STOP_ABORT). START keeps the Busy of ABORT_TASK. The unsafe hold leaves an ABORT_TASK stop alone, as documented. A refused start goes to ABORTED without a history row. All work runs on the device handler queue, as the surrounding code does. The uploaded text is never changed. The planner is untouched. Version 0x55 -> 0x56. Formatting is OK. The required changes are documentation that no longer matches the code: (1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:665 (Sky data) says the data is released when a task is finished (DONE, FAILED or EXPIRED), but sky_data_needed() uses is_terminal_state(), which now includes ABORTED. Add ABORTED. (2) SCHEDULER.md:726 and indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1791 (after a restart) list only DONE, FAILED and EXPIRED as keeping their state. The ticket asks for ABORTED persistence to be in the user guide; add ABORTED, which is kept until a reset or an edit. (3) SCHEDULER.md:1197 says DONE, FAILED and EXPIRED tasks are never unplanned; is_unplanned() also excludes ABORTED. (4) SCHEDULER.md:489-510: the state diagram has no ABORTED. Add RUNNING -- ABORT_TASK --> ABORTED and ABORTED -- edit or RESET --> QUEUED next to the existing edit and RESET lines. (5) INDIGO_SCHEDULER_GUIDE.md:1554 (STOPPING) names ABORT, an urgent task, the unsafe hold and a delete as causes of stopping a running sequence; add ABORT_TASK. (6) An edit made during the run is applied after the ABORT_TASK stop (exec.c:783 apply_pending_edit -> scheduler_task_edit): it turns ABORTED back into QUEUED at once, right after the message 'it runs again after a reset or an edit', so the task can be selected again straight away.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 283260.949,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ce02682c-c457-419a-94fd-028a66ac2b82",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-13T22:14:18.257872Z",
+          "last_activity_at": "2026-12-13T22:15:05.946601Z",
+          "ended_at": "2026-12-13T22:15:05.946601Z",
+          "outcome": {
+            "summary": "Re-review of e6f7b1eb9. Findings 1-5 are fixed: SCHEDULER.md sky data (667), restart (728), unplanned (1199), the state diagram (503, 510), and guide STOPPING (1554) and restart (1791). Finding 6 follows the owner's decision for task runs: a pending edit is applied after ABORT_TASK and the task stays ABORTED. This holds also for a refused start. A client edit or a reset revives the task. The unit test edit_after_abort_task_keeps_the_task_aborted and the two new integration cases test this correctly. One remaining defect, low impact: indigo_agent_scheduler_exec.c:132 apply_pending_edit() sets keep_aborted from task->state == TASK_ABORTED, not from how the run ended. A hook runs any enabled task whatever its state (hooks.c:29 hook_slot), so a task left ABORTED by an earlier ABORT_TASK can later run as a hook. An edit made while that hook runs is applied by finish_hook() (exec.c:612) or refuse_start() (exec.c:1088) with keep_aborted=true. The task then stays ABORTED, although no ABORT_TASK ended that run. This contradicts SCHEDULER.md:615 ('When the run ended by ABORT_TASK') and the owner's decision, and the task stays ABORTED after it stops being a hook. Fix: decide keep_aborted from how the run ended, for example with a parameter of apply_pending_edit(): true in finish_stopped_run() when PRIVATE_DATA->stop == STOP_ABORT_TASK, true in refuse_start() when abort_task is set, false in finish_hook() and finish_task(). The new code has no other defects. Formatting is fine, and the planner is untouched. I ran no tests: flow check passed on this tree, and the integration suite passed (326/326) per the implementer.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 47688.729,
+          "tokens": null
+        },
+        {
+          "attempt_id": "07db4d71-df6d-4664-b6e0-6df870c35945",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-13T22:37:19.666233Z",
+          "last_activity_at": "2026-12-13T22:37:37.431876Z",
+          "ended_at": "2026-12-13T22:37:37.431876Z",
+          "outcome": {
+            "summary": "Re-review of e50a7e511 (tree d7f891553ae6): the remaining finding is fixed. apply_pending_edit() (indigo_agent_scheduler_exec.c:129) now takes after_abort_task instead of looking at the task state. finish_stopped_run() passes PRIVATE_DATA->stop == STOP_ABORT_TASK (exec.c:785; stop is still set at that point, and a hook stop goes through finish_hook). refuse_start() passes its local abort_task (exec.c:1090; ABORT_TASK is refused for hooks, so only a task run qualifies). finish_hook() (614) and finish_task() (716) pass false. All four callers are covered. The regression test pending_edit_of_an_aborted_task_run_as_a_hook_queues_it (test_agent_scheduler.c:10918) does what it claims: ABORT_TASK, then ABORT, then make the task the startup hook while it is ABORTED, edit it during the hook run, and expect QUEUED with flag hook and the new text. The implementer reports that it fails with finish_hook passing true. SCHEDULER.md:615 describes the behaviour. Earlier findings 1-6 stay resolved. Formatting follows the rules, there is no new defect, and the planner is untouched. I ran no tests: flow check passed on this tree, and the full integration suite passed (327/327) per the implementer.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 17765.643,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T21:40:33.339437Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-13T21:45:16.600386Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Code, state machines, Busy/Ok/Alert handling and tests are correct; I found no code defect. Checked: every path that ends a stop clears abort_task_pending (finish_stop, finish_refused_stop, the stop timeout via finish_stop), so AGENT_ABORT_PROCESS never stays Busy. ABORT wins (abort_process clears the pending flag and turns STOP_ABORT_TASK into STOP_ABORT). START keeps the Busy of ABORT_TASK. The unsafe hold leaves an ABORT_TASK stop alone, as documented. A refused start goes to ABORTED without a history row. All work runs on the device handler queue, as the surrounding code does. The uploaded text is never changed. The planner is untouched. Version 0x55 -> 0x56. Formatting is OK. The required changes are documentation that no longer matches the code: (1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:665 (Sky data) says the data is released when a task is finished (DONE, FAILED or EXPIRED), but sky_data_needed() uses is_terminal_state(), which now includes ABORTED. Add ABORTED. (2) SCHEDULER.md:726 and indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1791 (after a restart) list only DONE, FAILED and EXPIRED as keeping their state. The ticket asks for ABORTED persistence to be in the user guide; add ABORTED, which is kept until a reset or an edit. (3) SCHEDULER.md:1197 says DONE, FAILED and EXPIRED tasks are never unplanned; is_unplanned() also excludes ABORTED. (4) SCHEDULER.md:489-510: the state diagram has no ABORTED. Add RUNNING -- ABORT_TASK --> ABORTED and ABORTED -- edit or RESET --> QUEUED next to the existing edit and RESET lines. (5) INDIGO_SCHEDULER_GUIDE.md:1554 (STOPPING) names ABORT, an urgent task, the unsafe hold and a delete as causes of stopping a running sequence; add ABORT_TASK. (6) An edit made during the run is applied after the ABORT_TASK stop (exec.c:783 apply_pending_edit -> scheduler_task_edit): it turns ABORTED back into QUEUED at once, right after the message 'it runs again after a reset or an edit', so the task can be selected again straight away."
+        },
+        {
+          "at": "2026-12-13T22:14:18.257872Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-13T22:15:05.946601Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of e6f7b1eb9. Findings 1-5 are fixed: SCHEDULER.md sky data (667), restart (728), unplanned (1199), the state diagram (503, 510), and guide STOPPING (1554) and restart (1791). Finding 6 follows the owner's decision for task runs: a pending edit is applied after ABORT_TASK and the task stays ABORTED. This holds also for a refused start. A client edit or a reset revives the task. The unit test edit_after_abort_task_keeps_the_task_aborted and the two new integration cases test this correctly. One remaining defect, low impact: indigo_agent_scheduler_exec.c:132 apply_pending_edit() sets keep_aborted from task->state == TASK_ABORTED, not from how the run ended. A hook runs any enabled task whatever its state (hooks.c:29 hook_slot), so a task left ABORTED by an earlier ABORT_TASK can later run as a hook. An edit made while that hook runs is applied by finish_hook() (exec.c:612) or refuse_start() (exec.c:1088) with keep_aborted=true. The task then stays ABORTED, although no ABORT_TASK ended that run. This contradicts SCHEDULER.md:615 ('When the run ended by ABORT_TASK') and the owner's decision, and the task stays ABORTED after it stops being a hook. Fix: decide keep_aborted from how the run ended, for example with a parameter of apply_pending_edit(): true in finish_stopped_run() when PRIVATE_DATA->stop == STOP_ABORT_TASK, true in refuse_start() when abort_task is set, false in finish_hook() and finish_task(). The new code has no other defects. Formatting is fine, and the planner is untouched. I ran no tests: flow check passed on this tree, and the integration suite passed (326/326) per the implementer."
+        },
+        {
+          "at": "2026-12-13T22:37:19.666233Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-13T22:37:37.431876Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of e50a7e511 (tree d7f891553ae6): the remaining finding is fixed. apply_pending_edit() (indigo_agent_scheduler_exec.c:129) now takes after_abort_task instead of looking at the task state. finish_stopped_run() passes PRIVATE_DATA->stop == STOP_ABORT_TASK (exec.c:785; stop is still set at that point, and a hook stop goes through finish_hook). refuse_start() passes its local abort_task (exec.c:1090; ABORT_TASK is refused for hooks, so only a task run qualifies). finish_hook() (614) and finish_task() (716) pass false. All four callers are covered. The regression test pending_edit_of_an_aborted_task_run_as_a_hook_queues_it (test_agent_scheduler.c:10918) does what it claims: ABORT_TASK, then ABORT, then make the task the startup hook while it is ABORTED, edit it during the hook run, and expect QUEUED with flag hook and the new text. The implementer reports that it fails with finish_hook passing true. SCHEDULER.md:615 describes the behaviour. Earlier findings 1-6 stay resolved. Formatting follows the rules, there is no new defect, and the planner is untouched. I ran no tests: flow check passed on this tree, and the full integration suite passed (327/327) per the implementer."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of e50a7e511 (tree d7f891553ae6): the remaining finding is fixed. apply_pending_edit() (indigo_agent_scheduler_exec.c:129) now takes after_abort_task instead of looking at the task state. finish_stopped_run() passes PRIVATE_DATA->stop == STOP_ABORT_TASK (exec.c:785; stop is still set at that point, and a hook stop goes through finish_hook). refuse_start() passes its local abort_task (exec.c:1090; ABORT_TASK is refused for hooks, so only a task run qualifies). finish_hook() (614) and finish_task() (716) pass false. All four callers are covered. The regression test pending_edit_of_an_aborted_task_run_as_a_hook_queues_it (test_agent_scheduler.c:10918) does what it claims: ABORT_TASK, then ABORT, then make the task the startup hook while it is ABORTED, edit it during the hook run, and expect QUEUED with flag hook and the new text. The implementer reports that it fails with finish_hook passing true. SCHEDULER.md:615 describes the behaviour. Earlier findings 1-6 stay resolved. Formatting follows the rules, there is no new defect, and the planner is untouched. I ran no tests: flow check passed on this tree, and the full integration suite passed (327/327) per the implementer.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 348715.321,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ff778192-02da-4178-9bc2-200606bfd450",
+      "event": "ticket/created",
+      "at": "2026-12-13T20:50:27.501751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a6c83926-b528-4680-a490-a300caa16330",
+      "event": "ticket/description_changed",
+      "at": "2026-12-13T20:54:06.914768Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Today AGENT_ABORT_PROCESS.ABORT aborts the running task and stops the scheduler (shutdown hook, restart needed; the task goes to RETRY), and DELETE of the running task loses the task. There is no way to drop the current task and let the scheduler continue.\n\nDesign agreed with the owner:\n1. Add a scheduler-specific item ABORT_TASK to the standard AGENT_ABORT_PROCESS (precedent: the planner's STOP item). Clients that set only ABORT keep the current behaviour. The request does not name the task: it aborts the task running when the request is handled.\n2. The running task's sequence is aborted through the existing stopping procedure; the scheduler keeps running (and stays paused if it was paused) and selects the next task.\n3. New task state ABORTED (not FAILED: operator decision, not a failure). The task is never selected while ABORTED. It leaves ABORTED by RESET / RESET_ALL (existing rule covers every non-RUNNING state) and by an edit of its text (new transition EDIT: ABORTED -> QUEUED; unlike FAILED/DONE/EXPIRED, document the difference). An edit keeps the counters, a reset clears them. One-off tasks are kept in ABORTED, not removed. History records RESULT_ABORTED.\n4. The full ABORT keeps sending the task to RETRY, unchanged.\n5. Busy semantics: AGENT_ABORT_PROCESS is Busy only until the task's sequence stopped, then Ok; the process continues.\n6. Combinations: ABORT wins; ABORT_TASK during a graceful stop aborts the running task and the stop continues; ABORT_TASK during ABORT changes nothing.\n7. Refused with a message: nothing running, a hook running (startup/shutdown/night/safety), a sequence started by hand, the unsafe hold or a stop that already owns the running task.\n8. ABORTED is persisted and restored; add it to the state names, TASK_STATE_COUNT, the published task list, the transition table in SCHEDULER.md, PROPERTIES.md (new item) and the user guide.\n\nTests: integration tests for the abort of a running task (scheduler continues with the next task, aborted task not selected again), reset and edit reviving it, one-off task kept, persistence across restart, pause kept, every refusal and combination, the full ABORT unchanged. Driver version bump. Related planner ticket covers the same feature in indigo_agent_planner.",
+      "description": "Today AGENT_ABORT_PROCESS.ABORT aborts the running task and stops the scheduler (shutdown hook, restart needed; the task goes to RETRY), and DELETE of the running task loses the task. There is no way to drop the current task and let the scheduler continue.\n\nDesign agreed with the owner:\n1. Add a scheduler-specific item ABORT_TASK to the standard AGENT_ABORT_PROCESS (precedent: the planner's STOP item). Clients that set only ABORT keep the current behaviour. The request does not name the task: it aborts the task running when the request is handled.\n2. The running task's sequence is aborted through the existing stopping procedure; the scheduler keeps running (and stays paused if it was paused) and selects the next task.\n3. New task state ABORTED (not FAILED: operator decision, not a failure). The task is never selected while ABORTED. It leaves ABORTED by RESET / RESET_ALL (existing rule covers every non-RUNNING state) and by an edit of its text (new transition EDIT: ABORTED -> QUEUED; unlike FAILED/DONE/EXPIRED, document the difference). An edit keeps the counters, a reset clears them. One-off tasks are kept in ABORTED, not removed. History records RESULT_ABORTED.\n4. The full ABORT keeps sending the task to RETRY, unchanged.\n5. Busy semantics: AGENT_ABORT_PROCESS is Busy only until the task's sequence stopped, then Ok; the process continues.\n6. Combinations: ABORT wins; ABORT_TASK during a graceful stop aborts the running task and the stop continues; ABORT_TASK during ABORT changes nothing.\n7. Refused with a message: nothing running, a hook running (startup/shutdown/night/safety), a sequence started by hand, the unsafe hold or a stop that already owns the running task.\n8. ABORTED is persisted and restored; add it to the state names, TASK_STATE_COUNT, the published task list, the transition table in SCHEDULER.md, PROPERTIES.md (new item) and the user guide.\n\nTests: integration tests for the abort of a running task (scheduler continues with the next task, aborted task not selected again), reset and edit reviving it, one-off task kept, persistence across restart, pause kept, every refusal and combination, the full ABORT unchanged. Driver version bump."
+    },
+    {
+      "event_id": "78ab2c6d-170f-4039-a2ce-f0cea6adbbad",
+      "event": "ticket/confirmed",
+      "at": "2026-12-13T21:07:58.583428Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "0bba648a-81e1-4eb9-a9dd-31fa0166f10a",
+      "event": "task/progress",
+      "at": "2026-12-13T21:08:10.553071Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Implementation started on branch ticket/e2778ac9-e28c-4cb8-a99b-6954e1a3297c"
+    },
+    {
+      "event_id": "3956f603-9308-4893-8266-3acc23311031",
+      "event": "ticket/started",
+      "at": "2026-12-13T21:08:10.554145Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/e2778ac9-e28c-4cb8-a99b-6954e1a3297c",
+      "base": "master"
+    },
+    {
+      "event_id": "8884c65d-6ca3-4c64-8336-be45f54af8b2",
+      "event": "task/progress",
+      "at": "2026-12-13T21:08:31.613484Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Implementer launched",
+      "attempt_id": "58c863b4-373e-4b1f-a549-2a4d96a4b672",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5e871108-cca2-4193-abab-7ef0af8119f2",
+      "event": "task/progress",
+      "at": "2026-12-13T21:12:07.597630Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Implementing ABORT_TASK item, ABORTED task state and stop reason in the scheduler"
+    },
+    {
+      "event_id": "5cdcc1de-fb27-43ba-93f8-6879cfb87fb5",
+      "event": "task/progress",
+      "at": "2026-12-13T21:16:37.047940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Running scheduler unit tests: task, phase, select"
+    },
+    {
+      "event_id": "ac96bf47-b1b2-4000-b411-f78fc2697643",
+      "event": "task/progress",
+      "at": "2026-12-13T21:16:37.171738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Running scheduler unit tests: task, phase, select"
+    },
+    {
+      "event_id": "41686beb-e5b4-4a55-bbd0-6edafccf5d1a",
+      "event": "task/progress",
+      "at": "2026-12-13T21:21:17.692165Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Running scheduler integration cases matching 'abort'"
+    },
+    {
+      "event_id": "44ab4494-fab6-4fb4-b6a8-54a380e51876",
+      "event": "task/progress",
+      "at": "2026-12-13T21:23:14.013907Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Running the full Scheduler Agent integration suite (test_agent_scheduler)"
+    },
+    {
+      "event_id": "10ef54ae-52ee-4a88-a4b3-ae6cda16c484",
+      "event": "task/progress",
+      "at": "2026-12-13T21:23:17.363962Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Updating SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md and PROPERTIES.md"
+    },
+    {
+      "event_id": "67ad7ff9-bb47-4c3e-b86a-de1dd403d187",
+      "event": "task/progress",
+      "at": "2026-12-13T21:32:40.895568Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Full Scheduler Agent integration suite: 324 run, 324 passed; docs updated; running flow check"
+    },
+    {
+      "event_id": "8bf1ee08-9754-4420-9edd-dabbe7ffc33b",
+      "event": "task/progress",
+      "at": "2026-12-13T21:32:41.216704Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5fd35d93-760b-46d1-8499-318cdc6e30db",
+      "event": "task/progress",
+      "at": "2026-12-13T21:32:41.254323Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c11e63a7-4195-4149-9580-8f0d53a7995f",
+      "event": "task/progress",
+      "at": "2026-12-13T21:32:41.260696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d0b90a9c-7afa-479f-9e87-e9e26fcfde07",
+      "event": "task/progress",
+      "at": "2026-12-13T21:39:47.908453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "91af6f73-8ede-42e8-9235-527824fb2ce7",
+      "event": "check/passed",
+      "at": "2026-12-13T21:39:47.913305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b99169dbb15bc8fb786e67a7efdcfb18aa377a49",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "28fcc380-6b41-4ec8-ad30-6854fa74417e",
+      "event": "task/progress",
+      "at": "2026-12-13T21:40:05.729276Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "flow check passed (whitespace, unit: 56 binaries, 879 cases, 0 failed); implementation done"
+    },
+    {
+      "event_id": "97d23ce1-fbad-4a4f-b546-4d95188c01ff",
+      "event": "task/progress",
+      "at": "2026-12-13T21:40:33.339506Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "829c332f-2e64-47a6-bb34-31aa650819af",
+      "event": "review/started",
+      "at": "2026-12-13T21:40:33.340124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "09170258-47a8-4cc8-af28-96e21bf15fc6",
+      "event": "task/progress",
+      "at": "2026-12-13T21:40:45.582401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Reviewer launched",
+      "attempt_id": "adea1734-da9f-45f4-bca9-ea1251da2b37",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "92e86b01-f63b-436d-a48d-60370c3ba880",
+      "event": "task/progress",
+      "at": "2026-12-13T21:45:16.600469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "3436ac6a-4e0d-4f7d-aade-ae98fafe0cbf",
+      "event": "task/progress",
+      "at": "2026-12-13T21:45:16.600506Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "ed49b0ee-25c7-4bad-ae70-8756af3f3321",
+      "event": "review/changes_requested",
+      "at": "2026-12-13T21:45:16.601187Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b99169dbb15bc8fb786e67a7efdcfb18aa377a49"
+    },
+    {
+      "event_id": "87996596-0dbf-4b09-82b3-f7495447d695",
+      "event": "question/asked",
+      "at": "2026-12-13T21:45:34.467900Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review finding 6: an edit sent while the task ran is applied after ABORT_TASK and brings the task straight back to QUEUED. Should it stay ABORTED instead (the new text is applied, the state stays ABORTED until a later edit or reset)?"
+    },
+    {
+      "event_id": "ece9c529-e685-4f00-b3be-76b3a7ef1af9",
+      "event": "question/answered",
+      "at": "2026-12-13T21:55:12.164945Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Option a: an edit pending from the run is applied after ABORT_TASK, but the task stays ABORTED until a later edit or reset. Editing a running task stays allowed."
+    },
+    {
+      "event_id": "da150b7b-2d3f-4b8d-b89e-6fdf4b97e9e2",
+      "event": "task/progress",
+      "at": "2026-12-13T21:55:22.342632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Review changes: pending edit keeps ABORTED, doc findings"
+    },
+    {
+      "event_id": "9ca3873f-5bf4-4686-8164-f268b99377b2",
+      "event": "task/progress",
+      "at": "2026-12-13T21:57:24.117708Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Building and running scheduler unit tests and abort_task integration cases"
+    },
+    {
+      "event_id": "af4c9f66-70df-4f03-ab98-e9446403da3e",
+      "event": "task/progress",
+      "at": "2026-12-13T21:58:08.731741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Running the full Scheduler Agent integration suite after review fixes"
+    },
+    {
+      "event_id": "0fefe7f9-d48d-4481-984d-5567f1abf67b",
+      "event": "task/progress",
+      "at": "2026-12-13T22:07:37.331236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Full suite 326/326 passed; running flow check"
+    },
+    {
+      "event_id": "ca21dccf-8d5e-4b56-94be-1e8af8f16594",
+      "event": "task/progress",
+      "at": "2026-12-13T22:07:37.636128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8a08a29c-ba44-4685-9534-c3d839226f8d",
+      "event": "task/progress",
+      "at": "2026-12-13T22:07:37.674418Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0cc35c4e-ec04-4226-8976-0b3a993b5967",
+      "event": "task/progress",
+      "at": "2026-12-13T22:07:37.681301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "11a0635a-015f-4085-becd-855308940e0a",
+      "event": "task/progress",
+      "at": "2026-12-13T22:13:54.309721Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "b4b559bb-7eda-443d-8eba-df3b3453c3fd",
+      "event": "check/passed",
+      "at": "2026-12-13T22:13:54.315736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e6f7b1eb93885c682281903929c0852577e5faa3",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "4bdfeaf0-7dcd-484d-94f0-459209fb61f1",
+      "event": "task/progress",
+      "at": "2026-12-13T22:13:59.130368Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Review fixes done; flow check passed"
+    },
+    {
+      "event_id": "402ccdd5-40c2-4359-b333-56d4d82396e9",
+      "event": "task/progress",
+      "at": "2026-12-13T22:14:18.257972Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "753750d9-1594-4d81-b126-d65d612c4b4e",
+      "event": "review/started",
+      "at": "2026-12-13T22:14:18.258918Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e3753859-21b6-4526-86c1-085aa03062ad",
+      "event": "task/progress",
+      "at": "2026-12-13T22:14:30.163705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Re-reviewing the fixes for findings 1-6"
+    },
+    {
+      "event_id": "946c79cb-abdd-4400-b78e-141a789dfe64",
+      "event": "task/progress",
+      "at": "2026-12-13T22:15:05.946690Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "73eaf201-47f7-4d1a-b5c6-4bc78629581f",
+      "event": "task/progress",
+      "at": "2026-12-13T22:15:05.946729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "ab417bf3-c3da-4fe0-8b9f-1138fed300dd",
+      "event": "review/changes_requested",
+      "at": "2026-12-13T22:15:05.947486Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "e6f7b1eb93885c682281903929c0852577e5faa3"
+    },
+    {
+      "event_id": "879354b5-b901-4f0b-aad4-e8d97e6a534a",
+      "event": "question/answered",
+      "at": "2026-12-13T22:17:57.461722Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Fix in this ticket: apply_pending_edit() keeps ABORTED only when the run ended by ABORT_TASK (finish_stopped_run with STOP_ABORT_TASK, refuse_start with abort_task); finish_hook and finish_task pass false. Add an integration test for the hook case."
+    },
+    {
+      "event_id": "aef179ae-e396-4d11-b3ba-8c4858b686b5",
+      "event": "task/progress",
+      "at": "2026-12-13T22:18:06.737125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Second review: pending edit keeps ABORTED only after an ABORT_TASK stop"
+    },
+    {
+      "event_id": "02af71ec-993d-49f4-afd0-5423663550ec",
+      "event": "task/progress",
+      "at": "2026-12-13T22:20:04.691682Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Hook case fixed and tested; running the full Scheduler Agent integration suite"
+    },
+    {
+      "event_id": "bdae836b-394f-46a8-a1cc-61938d71af06",
+      "event": "task/progress",
+      "at": "2026-12-13T22:30:38.286502Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Full suite 327/327 passed; running flow check"
+    },
+    {
+      "event_id": "3688d7c7-2b10-48c4-9fcc-0b25d0dfac4d",
+      "event": "task/progress",
+      "at": "2026-12-13T22:30:38.594490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e3947d3c-febe-49bf-a526-64ce17a81ba3",
+      "event": "task/progress",
+      "at": "2026-12-13T22:30:38.634203Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6d389844-5411-479f-9298-bc6540f9589a",
+      "event": "task/progress",
+      "at": "2026-12-13T22:30:38.640289Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c18e663c-ce6f-400c-8367-873631436c9d",
+      "event": "task/progress",
+      "at": "2026-12-13T22:37:00.318840Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "6213a74c-7f69-4bf7-8823-1975723eb26e",
+      "event": "check/passed",
+      "at": "2026-12-13T22:37:00.328610Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e50a7e511708490efa77e533e1c1cf44e57ea7e5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3dba8276-3fca-4141-b13d-fad8f8484ba8",
+      "event": "task/progress",
+      "at": "2026-12-13T22:37:05.843370Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "26258275-be73-4e71-b81d-880444033141",
+      "text": "Second review fix done; flow check passed"
+    },
+    {
+      "event_id": "7f9d4493-fef0-4056-85c5-13f13e99af47",
+      "event": "task/progress",
+      "at": "2026-12-13T22:37:19.666350Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "50d6652d-3b90-4440-bcec-62c86adf9d61",
+      "event": "review/started",
+      "at": "2026-12-13T22:37:19.667473Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "6a6d18bc-534a-4579-9d11-45feb3d5a8d9",
+      "event": "task/progress",
+      "at": "2026-12-13T22:37:28.914005Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Re-reviewing the apply_pending_edit fix for hook runs"
+    },
+    {
+      "event_id": "0945f93c-b685-405d-a0eb-75418bbf8838",
+      "event": "task/progress",
+      "at": "2026-12-13T22:37:37.431986Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "10f59dae-a5ea-4fe4-a303-e7a682c7ee1f",
+      "event": "review/passed",
+      "at": "2026-12-13T22:37:37.432811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7ebd6678-b318-4398-92e1-7d23ef4f90f1",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e50a7e511708490efa77e533e1c1cf44e57ea7e5"
+    },
+    {
+      "event_id": "ecd5fa4a-b4b7-4312-b36a-a922987e75b6",
+      "event": "ticket/title_changed",
+      "at": "2026-12-13T22:41:27.961835Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: ABORT_TASK item of AGENT_ABORT_PROCESS aborts only the running task, which stays ABORTED until reset or edit",
+      "title": "indigo_agent_scheduler: ABORT_TASK item of AGENT_ABORT_PROCESS added, aborts only the running task, which stays ABORTED until reset or edit"
+    },
+    {
+      "event_id": "6fe0642e-0721-41cb-9fb1-b71ccb4f27d8",
+      "event": "ticket/closed",
+      "at": "2026-12-13T22:41:33.146373Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-13T22:41:33.146323Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8ca0d430187318ee26c9adf4348bb212604d2c6b"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b99169dbb15bc8fb786e67a7efdcfb18aa377a49",
+        "tree": "6e69057a1e5c187916fc41b433c1400b9550fd90",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-13T21:32:41.253565Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e2778ac9-e28c-4cb8-a99b-6954e1a3297c/6e69057a1e5c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b99169dbb15bc8fb786e67a7efdcfb18aa377a49",
+        "tree": "6e69057a1e5c187916fc41b433c1400b9550fd90",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-13T21:39:47.907610Z",
+        "duration_s": 426.6,
+        "log": "/tmp/factory-flow/e2778ac9-e28c-4cb8-a99b-6954e1a3297c/6e69057a1e5c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e6f7b1eb93885c682281903929c0852577e5faa3",
+        "tree": "87ad84342f258a817cf47d672ac821b6bd18e95e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-13T22:07:37.673432Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e2778ac9-e28c-4cb8-a99b-6954e1a3297c/87ad84342f25-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e6f7b1eb93885c682281903929c0852577e5faa3",
+        "tree": "87ad84342f258a817cf47d672ac821b6bd18e95e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-13T22:13:54.308703Z",
+        "duration_s": 376.6,
+        "log": "/tmp/factory-flow/e2778ac9-e28c-4cb8-a99b-6954e1a3297c/87ad84342f25-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e50a7e511708490efa77e533e1c1cf44e57ea7e5",
+        "tree": "d7f891553ae6300c2018c1196ba32ba0e5c5a586",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-13T22:30:38.632973Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e2778ac9-e28c-4cb8-a99b-6954e1a3297c/d7f891553ae6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e50a7e511708490efa77e533e1c1cf44e57ea7e5",
+        "tree": "d7f891553ae6300c2018c1196ba32ba0e5c5a586",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-13T22:37:00.317541Z",
+        "duration_s": 381.7,
+        "log": "/tmp/factory-flow/e2778ac9-e28c-4cb8-a99b-6954e1a3297c/d7f891553ae6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code, state machines, Busy/Ok/Alert handling and tests are correct; I found no code defect. Checked: every path that ends a stop clears abort_task_pending (finish_stop, finish_refused_stop, the stop timeout via finish_stop), so AGENT_ABORT_PROCESS never stays Busy. ABORT wins (abort_process clears the pending flag and turns STOP_ABORT_TASK into STOP_ABORT). START keeps the Busy of ABORT_TASK. The unsafe hold leaves an ABORT_TASK stop alone, as documented. A refused start goes to ABORTED without a history row. All work runs on the device handler queue, as the surrounding code does. The uploaded text is never changed. The planner is untouched. Version 0x55 -> 0x56. Formatting is OK. The required changes are documentation that no longer matches the code: (1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:665 (Sky data) says the data is released when a task is finished (DONE, FAILED or EXPIRED), but sky_data_needed() uses is_terminal_state(), which now includes ABORTED. Add ABORTED. (2) SCHEDULER.md:726 and indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1791 (after a restart) list only DONE, FAILED and EXPIRED as keeping their state. The ticket asks for ABORTED persistence to be in the user guide; add ABORTED, which is kept until a reset or an edit. (3) SCHEDULER.md:1197 says DONE, FAILED and EXPIRED tasks are never unplanned; is_unplanned() also excludes ABORTED. (4) SCHEDULER.md:489-510: the state diagram has no ABORTED. Add RUNNING -- ABORT_TASK --> ABORTED and ABORTED -- edit or RESET --> QUEUED next to the existing edit and RESET lines. (5) INDIGO_SCHEDULER_GUIDE.md:1554 (STOPPING) names ABORT, an urgent task, the unsafe hold and a delete as causes of stopping a running sequence; add ABORT_TASK. (6) An edit made during the run is applied after the ABORT_TASK stop (exec.c:783 apply_pending_edit -> scheduler_task_edit): it turns ABORTED back into QUEUED at once, right after the message 'it runs again after a reset or an edit', so the task can be selected again straight away. Neither the docs (SCHEDULER.md:613, GUIDE:1440) nor the tests cover this. At least document it. Whether such an edit should revive the task is an owner decision. Not blocking: there are no integration cases for a delete, the unsafe hold or a stop timeout during an ABORT_TASK stop; the code paths are generic and the phase table unit tests cover the transitions.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b99169dbb15bc8fb786e67a7efdcfb18aa377a49",
+        "tree": "6e69057a1e5c187916fc41b433c1400b9550fd90",
+        "at": "2026-12-13T21:45:16.600356Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Re-review of e6f7b1eb9. Findings 1-5 are fixed: SCHEDULER.md sky data (667), restart (728), unplanned (1199), the state diagram (503, 510), and guide STOPPING (1554) and restart (1791). Finding 6 follows the owner's decision for task runs: a pending edit is applied after ABORT_TASK and the task stays ABORTED. This holds also for a refused start. A client edit or a reset revives the task. The unit test edit_after_abort_task_keeps_the_task_aborted and the two new integration cases test this correctly. One remaining defect, low impact: indigo_agent_scheduler_exec.c:132 apply_pending_edit() sets keep_aborted from task->state == TASK_ABORTED, not from how the run ended. A hook runs any enabled task whatever its state (hooks.c:29 hook_slot), so a task left ABORTED by an earlier ABORT_TASK can later run as a hook. An edit made while that hook runs is applied by finish_hook() (exec.c:612) or refuse_start() (exec.c:1088) with keep_aborted=true. The task then stays ABORTED, although no ABORT_TASK ended that run. This contradicts SCHEDULER.md:615 ('When the run ended by ABORT_TASK') and the owner's decision, and the task stays ABORTED after it stops being a hook. Fix: decide keep_aborted from how the run ended, for example with a parameter of apply_pending_edit(): true in finish_stopped_run() when PRIVATE_DATA->stop == STOP_ABORT_TASK, true in refuse_start() when abort_task is set, false in finish_hook() and finish_task(). The new code has no other defects. Formatting is fine, and the planner is untouched. I ran no tests: flow check passed on this tree, and the integration suite passed (326/326) per the implementer.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e6f7b1eb93885c682281903929c0852577e5faa3",
+        "tree": "87ad84342f258a817cf47d672ac821b6bd18e95e",
+        "at": "2026-12-13T22:15:05.946544Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of e50a7e511 (tree d7f891553ae6): the remaining finding is fixed. apply_pending_edit() (indigo_agent_scheduler_exec.c:129) now takes after_abort_task instead of looking at the task state. finish_stopped_run() passes PRIVATE_DATA->stop == STOP_ABORT_TASK (exec.c:785; stop is still set at that point, and a hook stop goes through finish_hook). refuse_start() passes its local abort_task (exec.c:1090; ABORT_TASK is refused for hooks, so only a task run qualifies). finish_hook() (614) and finish_task() (716) pass false. All four callers are covered. The regression test pending_edit_of_an_aborted_task_run_as_a_hook_queues_it (test_agent_scheduler.c:10918) does what it claims: ABORT_TASK, then ABORT, then make the task the startup hook while it is ABORTED, edit it during the hook run, and expect QUEUED with flag hook and the new text. The implementer reports that it fails with finish_hook passing true. SCHEDULER.md:615 describes the behaviour. Earlier findings 1-6 stay resolved. Formatting follows the rules, there is no new defect, and the planner is untouched. I ran no tests: flow check passed on this tree, and the full integration suite passed (327/327) per the implementer.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e50a7e511708490efa77e533e1c1cf44e57ea7e5",
+        "tree": "d7f891553ae6300c2018c1196ba32ba0e5c5a586",
+        "at": "2026-12-13T22:37:37.431830Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [
+      {
+        "text": "Review finding 6: an edit sent while the task ran is applied after ABORT_TASK and brings the task straight back to QUEUED. Should it stay ABORTED instead (the new text is applied, the state stays ABORTED until a later edit or reset)?",
+        "at": "2026-12-13T21:45:34.467154Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Option a: an edit pending from the run is applied after ABORT_TASK, but the task stays ABORTED until a later edit or reset. Editing a running task stays allowed.",
+        "answered_at": "2026-12-13T21:55:12.163538Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      },
+      {
+        "text": null,
+        "at": "2026-12-13T22:17:57.460727Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Fix in this ticket: apply_pending_edit() keeps ABORTED only when the run ended by ABORT_TASK (finish_stopped_run with STOP_ABORT_TASK, refuse_start with abort_task); finish_hook and finish_task pass false. Add an integration test for the hook case.",
+        "answered_at": "2026-12-13T22:17:57.460727Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "8ca0d430187318ee26c9adf4348bb212604d2c6b",
+      "tree": "d7f891553ae6300c2018c1196ba32ba0e5c5a586",
+      "base": "master",
+      "at": "2026-12-13T22:41:32.996859Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-13T20:50:27.500528Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-13T21:07:58.583384Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5366878.705,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 72,
+    "sha256": "a157b1becca0795b4421fe1ad48a639f992ea01b9e8ff42785bf2f1d716f4a92"
+  }
+}
