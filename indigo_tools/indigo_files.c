@@ -17,7 +17,7 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // version history
-// 3.0 by Rumen G. Bogdanovski
+// 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
 
 /** INDIGO files tool - lists, downloads, moves and cleans up the files an INDIGO server serves through /files
  \file indigo_files.c
