@@ -30,7 +30,7 @@ else
 	INDIGO_CLIENT_LIBS = $(BUILD_LIB)/libindigo_client.a -lz -ldl -lm
 endif
 
-TOOL_NAMES = indigo_prop_tool indigo_list_usbserial indigo_raw_to_fits indigo_raw_crop indigo_drivers indigo_driver_metadata indigo_generator indigo_scan_drivers indigo_solver_indexer indigo_solver
+TOOL_NAMES = indigo_prop_tool indigo_files indigo_list_usbserial indigo_raw_to_fits indigo_raw_crop indigo_drivers indigo_driver_metadata indigo_generator indigo_scan_drivers indigo_solver_indexer indigo_solver
 TOOL_BINARIES = $(addprefix $(BUILD_BIN)/, $(TOOL_NAMES))
 
 # Build-only tools: used while building INDIGO and not installed.
@@ -56,6 +56,9 @@ clean-all: status
 
 $(BUILD_BIN)/indigo_prop_tool: indigo_prop_tool.o
 	$(CC) $(CFLAGS)  -o $@ indigo_prop_tool.o $(LDFLAGS) $(INDIGO_CLIENT_LIBS)
+
+$(BUILD_BIN)/indigo_files: indigo_files.o
+	$(CC) $(CFLAGS)  -o $@ indigo_files.o $(LDFLAGS) $(INDIGO_CLIENT_LIBS)
 
 $(BUILD_BIN)/indigo_list_usbserial: indigo_list_usbserial.o
 	$(CC) $(CFLAGS)  -o $@ indigo_list_usbserial.o $(LDFLAGS) $(INDIGO_LIBS)

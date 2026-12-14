@@ -270,7 +270,7 @@ int main(int argc,char **argv) { int result=raw_application_main(argc,argv);retu
 		(tools/'Makefile').write_bytes((ROOT/'indigo_tools/Makefile').read_bytes())
 		(tools/'indigo_log_analyzer.pl').write_text('synthetic analyzer')
 		(stage/'Makefile.inc').write_text('OS_DETECTED = Linux\nBUILD_BIN = '+str(binaries)+'\nINSTALL_BIN = '+str(installed)+'\n')
-		names=['indigo_prop_tool','indigo_list_usbserial','indigo_raw_to_fits','indigo_raw_crop','indigo_drivers','indigo_driver_metadata','indigo_generator','indigo_scan_drivers','indigo_solver_indexer','indigo_solver']
+		names=['indigo_prop_tool','indigo_files','indigo_list_usbserial','indigo_raw_to_fits','indigo_raw_crop','indigo_drivers','indigo_driver_metadata','indigo_generator','indigo_scan_drivers','indigo_solver_indexer','indigo_solver']
 		for name in names:(binaries/name).write_text(name)
 		cmd=['make','install']+['-o'+str(binaries/name) for name in names]
 		run=subprocess.run(cmd,cwd=tools,capture_output=True,text=True);self.assertEqual(0,run.returncode,run.stdout+run.stderr)

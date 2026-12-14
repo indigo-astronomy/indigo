@@ -1,0 +1,242 @@
+# indigo_files - Design
+
+Revision: 14.12.2026
+
+Author: **Rumen G. Bogdanovski**
+
+Co-authored by: **Claude** (Anthropic, Claude Opus 5.5)
+
+This document describes the implementation of the `indigo_files` command line tool (`indigo_tools/indigo_files.c`) and of the partial-file MD5 helper it shares with the server. It is the technical counterpart of the [indigo_files user guide](../../indigo_docs/INDIGO_FILES_GUIDE.md); the HTTP interface the tool uses is specified in [Downloading saved files over HTTP](../../indigo_docs/SERVER_FILE_ACCESS.md). Functions are cited as `function()`; all of them are `static` in `indigo_files.c` unless a library is named.
+
+## 1. Purpose and scope
+
+An INDIGO server registers the files its drivers and agents save (images, videos, guiding logs) and serves them through `/files`. `indigo_files` lists these files, downloads them and deletes them on the server, and knows which of them a local folder already holds. Presence is never decided by name: a server record is present when a local file has the same size and the same MD5 of its first 10240 bytes, the fingerprint the server stores in its records.
+
+Out of scope: `/files` has no access control, so anyone who reaches the server port can delete registered files; the tool adds no protection of its own on the server side.
+
+## 2. Command line
+
+```
+indigo_files prefixes [options]
+indigo_files list     [options] [selector ...]
+indigo_files get      [options] [selector ...]
+indigo_files delete   [options] selector [selector ...]
+indigo_files -h | --help
+```
+
+`parse_arguments()` takes the command from the first argument. Options and selectors follow in any order; `--` ends the options; a lone `-` is a selector. Without arguments or with `-h` the help is printed and the exit code is 0. The arguments are parsed before any network or file access.
+
+| Option | Commands | Meaning |
+| --- | --- | --- |
+| `-h`, `--help` | all | help, exit 0 |
+| `-r`, `--remote-server host[:port]` | all | server host (default `localhost`); a port given here sets the port. IPv6 literals are not supported, as in `indigo_prop_tool` |
+| `-p`, `--port port` | all | port 1..65535 (default 7624); the last of `-r host:port` and `-p` wins |
+| `-v`, `-vv`, `-vvv` and the long forms | all | log level, applied by `indigo_start()` from `indigo_main_argv` |
+| `-d`, `--dir dir` | list, get, delete | local folder (default `.`) |
+| `-f`, `--force` | get, delete | get: download present records too; delete: also records not present locally |
+| `-m`, `--missing` | list | only missing records |
+| `-x`, `--delete-after` | get | delete a record on the server once it is verified locally |
+| `-y`, `--yes` | delete | no confirmation |
+| `-n`, `--dry-run` | get, delete | show what would be done |
+| `--tsv` | all | machine readable output |
+
+Unknown options are usage errors (exit 1), unlike `indigo_prop_tool`, so a mistyped `--dry_run` can never lead to a real deletion. So are an option that does not apply to the command (`option_applies()`), a missing option argument, an invalid port or host, `delete` without a selector and `prefixes` with one.
+
+## 3. Selectors
+
+```
+selector = [ prefix ":" ] path-glob
+```
+
+`parse_selector()` runs after `GET /files` has returned the server's prefixes. The longest server prefix `P` for which the selector starts with `P:`, or with `P':` where `P'` is `P` without its trailing `/`, is the prefix part and the rest is the glob; an empty glob means `*`. Otherwise the whole selector is a glob for the records of every prefix. A Windows prefix such as `C:/Users/peter/indigo_image_cache/` is therefore never split at its drive colon. A record is selected when any selector matches it (`record_selected()`); without selectors every record is selected. A selector that matches nothing is reported on stderr (`'M33*' matches no file`) and does not change the exit code.
+
+`glob_match()` is the tool's own matcher, the same on every platform (no `fnmatch()` under MSVC):
+
+- anchored at both ends, applied to the record path including its subfolders;
+- `*` matches any sequence, `/` included; `?` one character, a UTF-8 sequence counting as one;
+- `[...]` a set with ranges, `!` or `^` first negates it, `]` first is literal, an unterminated `[` is literal;
+- `\` makes the next character literal; matching is case-sensitive.
+
+It is iterative and backtracks only to the last `*`, without recursion.
+
+## 4. Program flow
+
+`main()` parses the arguments, calls `indigo_start()`, installs the interrupt handlers and calls `run()`:
+
+1. `fetch_prefixes()`: `GET /files`. Any failure is a server error (exit 2).
+2. `prefixes` prints them and ends.
+3. `parse_selector()` for every selector; `fetch_records()` (`GET /files/<prefix>`) for every prefix a selector can address, all prefixes when a selector has no prefix part or there is no selector.
+4. `record_selected()` marks the records and warns about selectors without matches.
+5. `index_build()` builds the local index (section 5) and `index_drop_server_files()` removes server files from it (section 5.4).
+6. `run_list()`, `run_get()` or `run_delete()`, then `print_summary()`.
+7. `indigo_stop()`; `exit_code()` gives the result (section 9).
+
+## 5. Local index
+
+### 5.1 Scan
+
+`indigo_uni_scandir_tree(dir, &names, index_filter, 64, INT_MAX)` lists the regular files below `dir` with relative `/`-separated names, files of a folder before its subfolders. Hidden folders and symbolic links to folders are not entered; links to files are listed. `index_filter()` also skips hidden files and names ending with `.part`, the tool's temporary files.
+
+`list` and `delete` require `dir` to be an existing folder (exit 1 otherwise), so a mistyped `-d` cannot turn every record into "missing". `get` creates a missing `dir` with `indigo_uni_mkdir()`; `get -n` creates nothing and treats a missing `dir` as empty.
+
+### 5.2 Fingerprint
+
+The size of each listed file is read with `stat()` (`_stat64()` on Windows, because `indigo_uni_io.h` maps `stat` to the 32-bit `_stat` there). Only files whose size equals the size of a selected record (`size_selected()`, a sorted array searched with `bsearch()`) are fingerprinted with `file_fingerprint()`, which calls `indigo_md5_path_partial(md5, path, INDIGO_FILES_MD5_LEN, &size)` (section 10), the function the server uses for its records. A file that can't be read is left out (logged at `-v`); so is a file whose size changed between the scan and the hash. Cost: one walk and one `stat()` per file, at most 10 KiB read per size candidate.
+
+### 5.3 Matching
+
+The index is an array of `local_file { path, size, md5, order }` sorted by size, md5 and scan order. `index_lookup()` finds the first entry with the record's size and md5 by binary search (`index_lower_bound()`) and counts the equal entries. A record is present when at least one entry matches, under any name in any folder; names are never compared. The first match in scan order is the one shown, the others are counted (`(+N)`, TSV column `matches`). Several server records with equal size and md5 are all present with one local copy. A file downloaded during the run is inserted at once with `index_add()`, so a duplicate record later in the same run is skipped.
+
+### 5.4 A server file is never its own copy
+
+Without this rule, running the tool on the server host with `-d` inside a served folder would make every record present by its own file, and `delete` would remove the only copy. `index_drop_server_files()`:
+
+1. resolves `prefix + path` of every fetched record, converted to native separators, with `indigo_uni_realpath()`; names that do not exist on the tool's host are ignored, which is the normal case for a remote server;
+2. resolves every index entry the same way;
+3. drops an entry whose resolved path equals that of a record, compared byte-exactly on Linux and case-insensitively on macOS and Windows (`path_compare`), both lists sorted and searched with `bsearch()`;
+4. on POSIX also drops an entry with the device and inode of a record (hard links, bind mounts).
+
+It covers `-d` on the served folder, on a parent of it, through a symbolic link to it, and links to served files inside `dir`. On Windows `_fullpath()` does not resolve links or junctions, so there only the resolved spelling is compared.
+
+## 6. HTTP client
+
+### 6.1 Connection
+
+One TCP connection (`connection`) serves the whole run. `http_open()` connects with `indigo_uni_open_client_socket_with_timeout()` (5 s) and sets 30 s socket read and write timeouts. The handle is opened with log level `-INDIGO_LOG_TRACE`: the I/O layer then logs byte counts only, never file data, and the tool logs request lines (`-vv`) and the request and response headers (`-vvv`) itself.
+
+The tool never reads or writes fields of `indigo_uni_handle`. `libindigo_client` is compiled with `INDIGO_CLIENT`, which shrinks the handle's union, so a field written by a tool compiled without it lands on a different member in the library (it was found when the body reads failed with a stale `last_error`).
+
+The server closes an idle keep-alive connection after `INDIGO_HTTP_HEADER_PROGRESS_TIMEOUT` (5 s), for example while `delete` waits for the confirmation. `http_send_request()` therefore reuses the connection only within 2 s of the last completed response (`REUSE_WINDOW`) and reconnects otherwise. A request on a reused connection that fails before the first byte of the status line (write error, end of stream, reset) is sent once more on a new connection: GET is idempotent, and a DELETE that was executed answers 404 on the retry, which counts as success. A failure on a new connection, or a second failure, is a connection error. A connection that breaks after the first byte of the status line arrived, inside the status line or the headers, is `RESULT_LOST`: the request is not repeated (a DELETE may already have been executed), the connection is closed, and for a download or deletion only that record fails with `connection-lost`; the next request opens a new connection. The connection is closed after `Connection: close`, an HTTP/1.0 status line, a protocol error or a body that was not read completely.
+
+### 6.2 Requests
+
+```
+GET /files HTTP/1.1
+GET /files/<encoded prefix> HTTP/1.1
+GET /files/<encoded prefix + path> HTTP/1.1
+DELETE /files/<encoded prefix + path> HTTP/1.1
+```
+
+Headers: `Host: <host>:<port>`, `User-Agent: indigo_files/<version>-<build>`, `Connection: keep-alive`; no body, no `Range`, no `If-None-Match`, no `Accept-Encoding`.
+
+`build_target()` joins prefix and path as the server's `files_join()` does and percent-encodes every byte except `A-Z a-z 0-9 - . _ ~` and `/` (`url_append_encoded()`, upper-case hex). The prefix keeps its leading `/`, giving the documented double-slash form `/files//home/indigo/images/M31%20%2350.fits`, which the server matches as written without its "retry with a leading /" lookup. A Windows prefix gives `/files/C%3A/Users/...`.
+
+The server reads the request line into a 1024-byte buffer and rejects a line that does not fit with its LF, so a request line longer than 1022 bytes (`MAX_REQUEST_LINE`, without CR LF) is not sent: the record fails with detail `too-long`.
+
+### 6.3 Responses
+
+`http_read_response_head()` reads the status line and at most 64 header lines before the empty line (a 65th is a protocol error) with `indigo_uni_read_section2()` (LF terminated, CR ignored, at most 1023 bytes each; longer is a protocol error). The status line must be `HTTP/1.1 DDD` or `HTTP/1.0 DDD`. Header names are case-insensitive; `Content-Length` (decimal digits only), `Connection` (`close` token), `ETag` and `Transfer-Encoding` (always a protocol error) are used. A response other than 204 and 304 without `Content-Length` is a protocol error.
+
+Listing and error bodies are read into memory (`http_read_body()`; an error body over 64 KiB closes the connection instead, `http_discard_body()`). File bodies are streamed (section 7). All waits go through `http_wait()`, which waits in 250 ms slices so an interrupt is noticed; 30 s without a byte is a timeout. A timeout is a server error for listings and a failed record for downloads and deletions (the connection is reopened for the next request).
+
+Listing bodies: `GET /files` gives one prefix per line. `GET /files/<prefix>` gives `<path>\t<size>\t<md5>` lines; `add_record()` ignores a line without exactly three fields, with a non-numeric size or a md5 that is not 32 hex digits (logged at `-v`), as the server ignores invalid list lines. A 404 for a prefix listing (the prefix disappeared meanwhile) is an empty listing with a warning; any other non-200 listing status is a server error.
+
+## 7. Download (`download_record()`)
+
+1. `local_name_valid()` checks the record path, because the server is a trust boundary: not empty, not absolute (`/`, `\`, a drive letter `X:` on every platform), no empty, `.` or `..` component, no TAB, CR or LF, short enough for `PATH_MAX` with `dir`, and not ending with `.part`, the tool's temporary names (such a record would otherwise be downloaded again on every run, as `.part` files are never indexed). On Windows also no `\ : * ? " < > |` or control characters, no component ending with a dot or a space and no reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`, with or without extension). A failing record is `unsafe-name`.
+2. The target is `dir` + native separator + the path with native separators (`local_path()`). `free_name()` keeps it when nothing of that name exists (checked with `lstat()`, `_stat64()` on Windows) and otherwise inserts `_N` before the last extension of the base name, N = 1, 2, ... up to 9999 (`M31_0002.fits` -> `M31_0002_1.fits`, `log` -> `log_1`, `a.b.fits` -> `a.b_1.fits`). Two prefixes with the same relative path therefore both land in `dir`.
+3. `-n` prints `would download -> <name>` here and stops.
+4. Missing parent folders are created (`make_parent()`), then the GET is sent. `download_accepted()` checks the status (404 `not on the server any more`, 403 `forbidden (the file resolves outside its prefix)`, 400/405/501 `rejected request (HTTP nnn)`, others `HTTP nnn`), that `Content-Length` equals the record size (`changed-size`) and that an `ETag` equals the record md5 (`changed-md5`); a mismatch closes the connection without reading the body.
+5. `stream_body()` reads the body in 128 KiB chunks with `indigo_uni_read_available()` after `http_wait()` and writes each to `<name>.part`. An existing entry of that name, a leftover of an interrupted run or a symbolic link, is removed first with `indigo_uni_remove()`, so a link is never followed; then `indigo_uni_create_file()` creates the file. That call can't create exclusively (`O_EXCL`/`O_NOFOLLOW` are not available through `indigo_uni_io`, which this ticket leaves unchanged), so an entry created by another writer between the removal and the creation is the remaining race. The first 10240 bytes are kept in a buffer; the file is never held in memory.
+6. Verification: the received size equals the record size (`verification-size`) and `indigo_md5()` of the kept bytes equals the record md5 (`verification-md5`); the `.part` file is synchronized (`indigo_uni_sync_file()`) and closed. Hashing the kept bytes equals `indigo_md5_path_partial()` over the same bytes, so the file is not read back.
+7. Right before the rename the chosen name is checked again; if it was taken meanwhile, `free_name()` picks the next one. `indigo_uni_replace_file()` renames the `.part` file. That function replaces an existing destination, so "never overwrite" relies on the final check; a concurrent writer creating the same name between check and rename is the remaining race.
+8. The downloaded file is added to the index (`index_add()`).
+
+Any failure after the `.part` file was created removes it. A stalled or lost body fails the record with `timeout` or `connection-lost`; the next request reconnects, and a failure to reconnect then ends the run with exit 2. There is no resume, the server ignores `Range`.
+
+## 8. Deletion
+
+`run_delete()` classifies the selected records as deletable (present, or any with `-f`) or refused. Unless `-y` or `-n`, and only when something is deletable, it prints the plan (`delete` and `refused` lines) and the question `Delete N files on host:port? [y/N]` to stderr and reads one line from stdin (`confirm()`). Only `y` or `yes`, case-insensitive with surrounding blanks ignored, confirms; anything else, end of input or an interrupt aborts with exit 4 and nothing is deleted.
+
+Each record is then processed in listing order. Without `-f`, `delete_verified()` first re-verifies the local copy with `reverify_local()`: the matching files are fingerprinted again and a file that no longer matches is removed from the index, the next match is tried, and a record without any is refused. `delete_record()` sends the DELETE:
+
+| Status | Result | Counts as |
+| --- | --- | --- |
+| 204 | `deleted` | success |
+| 404 | `gone` (the server dropped the record) | success |
+| 403 | `forbidden (permission, or the file resolves outside its prefix)` | failure |
+| 500 | `server error` | failure |
+| 400, 405, 501 | `rejected request (HTTP nnn)` | failure |
+| other | `HTTP nnn` | failure |
+
+`get -x` deletes each record once it is present locally, downloaded in this run or present before, through `delete_verified()` and without confirmation, because it deletes only verified local copies. A record whose download failed is never deleted. `-f` re-downloads present records first but never relaxes the presence requirement of the deletion.
+
+## 9. Output and exit codes
+
+Results go to stdout; warnings, errors, the delete plan and the prompt to stderr. Sizes in the human output are decimal (`format_size()`: B below 1000, kB below 100 kB, MB below 1 GB, GB). Local paths are relative to `dir` with `/` separators.
+
+Human lines: `list` prints each prefix followed by `  present|missing <size>  <path>[  = <local>[ (+N)]]` and the summary `N files: P present, M missing (<size of missing>)`; `get` and `delete` print `<action, 18 columns> <prefix+path><detail>` per record and a summary.
+
+TSV (`--tsv`): no header and no summary; TAB, CR, LF and `\` in local paths are written as `\t`, `\r`, `\n`, `\\` (`tsv_escape()`); server prefixes and paths cannot contain TAB, CR or LF.
+
+| Command | Columns |
+| --- | --- |
+| prefixes | `prefix` |
+| list | `state` (present/missing), `prefix`, `path`, `size`, `md5`, `local`, `matches` |
+| get, delete | `action`, `prefix`, `path`, `local`, `detail` |
+
+Actions and details:
+
+| Action | `local` | `detail` |
+| --- | --- | --- |
+| `downloaded` | the new file | `200`, or `name-taken` when a free name was used |
+| `skipped` | the local copy | `present` |
+| `deleted` / `gone` | empty | `204` / `404` |
+| `refused` | empty | `not-present` |
+| `failed` | empty | the HTTP status, or `too-long`, `unsafe-name`, `no-free-name`, `changed-size`, `changed-md5`, `verification-size`, `verification-md5`, `timeout`, `connection-lost`, `local-error` |
+| `would-download` | the name it would get | empty or `name-taken` |
+| `would-delete` | the local copy (delete), empty (get -x) | empty |
+
+Exit codes (`exit_code()`, precedence 4, 2, 3):
+
+| Code | Meaning |
+| --- | --- |
+| 0 | everything requested was done, including "nothing to do" and selectors without matches |
+| 1 | usage or local setup error: options, selectors, `-d` missing for list/delete or not a folder, scan failure |
+| 2 | server error: cannot connect, listing failed, protocol error, connection lost and not re-established (remaining records are not processed) |
+| 3 | one or more records failed or were refused, also in a dry run |
+| 4 | aborted: confirmation declined or unanswered, or interrupted |
+
+## 10. Interrupt
+
+`SIGINT` and, on POSIX, `SIGTERM` set a `volatile sig_atomic_t` flag. On POSIX the handler is installed with `sigaction()` without `SA_RESTART`, so the flag also ends a pending confirmation read; `SIGPIPE` is ignored. Windows uses `signal()`. The flag is checked between chunks, requests and records and after the prompt. On an interrupt the current `.part` file is removed, no further request is sent (in particular no `-x` deletion), the summary is printed and the exit code is 4. Completed downloads stay.
+
+## 11. libindigo: partial-file MD5
+
+`indigo_libs/indigo/indigo_md5.h` declares, next to `INDIGO_PARTIAL_MD5_LEN`:
+
+```c
+#define INDIGO_FILES_MD5_LEN 10240
+INDIGO_EXTERN bool indigo_md5_path_partial(char digest[33], const char *path, const long use_length, long long *size);
+```
+
+`indigo_md5_path_partial()` (`indigo_libs/indigo_md5.c`) opens the file with `indigo_uni_open_file(path, -INDIGO_LOG_TRACE)`, reads it with `indigo_uni_read_available()` into a 16 KiB stack buffer until `use_length` bytes or end of file, feeding each chunk to `md5_update()`, and finalizes. `use_length` <= 0 hashes nothing. With `size` not NULL it reports the file size from `stat()` (`_stat64()` on Windows). A failed open, read or size query returns false and leaves `digest` and `size` unchanged. MD5 does not depend on chunking, so the result equals `indigo_md5()` over the same bytes. It lives in `libindigo` and `libindigo_client` (both build `indigo_md5.c`) and is exported from the Windows DLL through `INDIGO_EXTERN`.
+
+The server's `files_digest()` (`indigo_libs/indigo_server_tcp.c`) keeps its regular-file check and its size from `stat()` and computes the record md5 with `indigo_md5_path_partial(md5, file, INDIGO_FILES_MD5_LEN, NULL)`, so tool and server share one implementation; the private `FILES_MD5_LENGTH` was removed. The records are byte-identical to the previous ones.
+
+`indigo_md5_file_partial()`, used by external applications (Ain Imager), keeps its signature, `void` result and its results for successful reads. Internally it no longer allocates `use_length` bytes with an unchecked `malloc()`; it reads with `fread()` into a 16 KiB stack buffer in a loop until `use_length` bytes, end of file or an error, hashing what was read. It still reads from the current position and leaves the position after the bytes read.
+
+## 12. Build integration
+
+- `indigo_tools/Makefile`: `indigo_files` in `TOOL_NAMES` (built, installed and uninstalled with the other tools), linked with `$(INDIGO_CLIENT_LIBS)` like `indigo_prop_tool`.
+- Visual Studio: `indigo_tools/indigo_files.vcxproj` and `.vcxproj.filters`, copies of the `indigo_prop_tool` project (x64 and ARM64, Debug and Release, `indigo.lib`, reference to `indigo_libs/indigo.vcxproj`), in `indigo_windows.sln`.
+- Xcode: file references for `indigo_files.c` and `doc/INDIGO_FILES_DESIGN.md` (group `indigo_tools`), `INDIGO_FILES_GUIDE.md` (`indigo_docs`) and `test_indigo_files_tool.c` (integration tests), and a command line tool target `indigo_files` built like `indigo_prop_tool` from the framework sources with `INDIGO_CLIENT`, plus `indigo_md5.c`.
+- Windows specifics in the tool: `_stat64()`, `GetTickCount64()` for the monotonic clock, `signal()`, the stricter name rules of section 7, case-insensitive path comparison; no POSIX-only call outside `#if` branches.
+
+## 13. Tests
+
+`indigo_test/integration/test_indigo_files_tool.c` (`make -C indigo_test test-indigo-files-tool`, part of `test-integration`) runs the built tool against a server started in the test process on an ephemeral loopback port. The server source is compiled into the test with `INDIGO_HTTP_HEADER_PROGRESS_TIMEOUT=0.5`, so the idle keep-alive close happens within the tool's reuse window. Files are synthetic patterns registered with `indigo_start_serving()`; the configuration folder is private (`indigo_test_use_private_home()`); the tool runs through `fork()`/`execv()` with stdin from a pipe. A small fake server in the test process covers responses the INDIGO server never sends: 64 header lines accepted and 65 rejected, and a connection that breaks inside the headers of a GET and of a DELETE (only that file fails, the DELETE is sent once). Cases: prefixes, list states and TSV, index exclusions, selectors, get of missing records, skip of a copy under another name, `-f`, name collisions, verification failures, delete confirmation, refusal and `-f`, 404 `gone`, 403 (link outside the prefix, read-only folder), `get -x`, percent-encoded names, dry runs, reconnection, self-copy detection, exit codes, the request line limit and unsafe names, the header limit, lost headers, and `.part` handling (records ending with `.part` refused, a symbolic link at `<name>.part` replaced without touching its target).
+
+`indigo_test/unit/test_md5.c` checks `indigo_md5_path_partial()` (short, exact, longer and empty files, missing file, optional size, equality with `indigo_md5()` across the 16 KiB chunk boundary) and `indigo_md5_file_partial()` against digests computed with Python `hashlib`, including the file position. `indigo_test/integration/test_server_files.c` proves the server records are unchanged.
+
+Not covered automatically: HTTP 500 on DELETE (not deterministically reproducible on loopback; it shares the failure path of 403), an interrupt during a download (a loopback transfer ends before a signal can be timed; the `.part` cleanup is shared with verification failures), and Windows behaviour (the suite is POSIX only).
+
+## 14. Known limitations
+
+- Presence relies on size and the MD5 of the first 10240 bytes. Two different files of equal size with equal first 10 KiB count as copies; for INDIGO images the header makes that practically impossible, but `delete` relies on it.
+- A network mount of the server's folder under a different path is not detected as a server file (section 5.4); on Windows neither is a link or junction to a served file.
+- No resume.
+- The "never overwrite" rename, and the creation of the `.part` file after a leftover was removed, have a small race against a concurrent writer (section 7).
+- Windows: `indigo_uni_io` file functions use the ANSI API, so names outside the active code page can't be written or indexed. `indigo_md5_path_partial()` opens files through `indigo_uni_open_file()` and gains UTF-8 support if `indigo_uni_io` adopts the wide-character API.
+- The server's own `files_digest()` still checks files with the 32-bit `stat()` on Windows, so files of 2 GB and more are probably not registered there.
+- `/files` has no access control.

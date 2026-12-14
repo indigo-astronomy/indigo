@@ -64,6 +64,8 @@ bool indigo_stop_serving(const char *prefix, const char *path);
 - Both reject a NULL or empty prefix or path, a TAB, CR or LF in either, an absolute path (leading `/` or, on Windows, a drive letter), a `..` component in either (components are split at `/` and `\`), and a prefix plus path longer than `PATH_MAX - 2`.
 - Both return false until the first server of the process listens, so drivers attached before `indigo_server_start()`, client applications, tools and drivers running in a separate process register nothing.
 
+The record md5 is computed with `indigo_md5_path_partial(md5, file, INDIGO_FILES_MD5_LEN, NULL)`, declared in `indigo/indigo_md5.h` and part of `libindigo` and `libindigo_client`; `INDIGO_FILES_MD5_LEN` is 10240. A client can compute the same fingerprint of a local file with this function.
+
 ## URLs
 
 `/files` and `/files/` address the list of prefixes. Any other target starting with `/files/` is followed by `prefix + path` of a record, or by a prefix alone for its listing. The query string is ignored.
@@ -144,6 +146,8 @@ The server answers HTTP only when the first request on a connection starts with 
 - On POSIX a file deleted while it is being downloaded is still sent completely; on Windows such a DELETE fails with 403 or 500 and keeps the record.
 
 ## Examples
+
+The `indigo_files` command line tool lists, downloads and deletes these files and knows which of them are already present locally; see the [indigo_files user guide](INDIGO_FILES_GUIDE.md).
 
 ```sh
 # list prefixes

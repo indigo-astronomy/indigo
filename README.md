@@ -41,6 +41,7 @@ This is the list of requirements taken into the consideration:
 5. INDIGO Server for macOS wrapper (provided just as an example)
 6. Integrated HTTP server for BLOB download & server control (= web based INDI control panel)
 7. indigo_prop_tool - command line tool to list and set properties
+8. indigo_files - command line tool to list, download and delete the files a server saved (see the [user guide](indigo_docs/INDIGO_FILES_GUIDE.md))
 
 #### Drivers
 

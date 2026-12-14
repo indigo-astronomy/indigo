@@ -1,4 +1,4 @@
-// Copyright (c) 2022-2025 CloudMakers, s. r. o.
+// Copyright (c) 2022-2026 CloudMakers, s. r. o.
 // All rights reserved.
 //
 // You can use this software under the terms of 'INDIGO Astronomy
@@ -34,8 +34,15 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/types.h>
+#include <sys/stat.h>
 
+#include <indigo/indigo_bus.h>
+#include <indigo/indigo_uni_io.h>
 #include <indigo/indigo_md5.h>
+
+// Read chunk of the file digests, on the stack
+#define MD5_CHUNK_SIZE	(16 * 1024)
 
 typedef struct {
 	uint64_t size;        // Size of input in bytes
@@ -256,17 +263,77 @@ void indigo_md5_partial(char digest[33], const void *data, const long data_lengt
 	}
 }
 
+static void md5_hex(md5_context *ctx, char digest[33]) {
+	for (int i = 0; i < 16; i++) {
+		sprintf(digest + 2 * i, "%02x", ctx->digest[i]);
+	}
+}
+
+// Reads from the current position and leaves the position after the bytes read; after a read error the bytes read so far are hashed.
 void indigo_md5_file_partial(char digest[33], FILE *file, const long use_length) {
-	char *input_buffer = malloc(use_length);
-	size_t input_size = 0;
+	uint8_t buffer[MD5_CHUNK_SIZE];
 	md5_context ctx;
 	md5_init(&ctx);
-	if ((input_size = fread(input_buffer, 1, use_length, file)) > 0) {
-		md5_update(&ctx, (uint8_t *)input_buffer, input_size);
+	long remaining = use_length > 0 ? use_length : 0;
+	while (remaining > 0) {
+		size_t count = fread(buffer, 1, remaining < MD5_CHUNK_SIZE ? (size_t)remaining : MD5_CHUNK_SIZE, file);
+		if (count == 0) {
+			break;
+		}
+		md5_update(&ctx, buffer, count);
+		remaining -= (long)count;
 	}
 	md5_finalize(&ctx);
-	free(input_buffer);
-	for (int i = 0; i < 16; i++) {
-		sprintf(digest + 2 * i, "%02x", ctx.digest[i]);
+	md5_hex(&ctx, digest);
+}
+
+// indigo_uni_io.h maps stat to the 32-bit _stat on Windows, files of 2 GB and more need _stat64 there
+static bool md5_file_size(const char *path, long long *size) {
+#if defined(INDIGO_WINDOWS)
+	struct _stat64 file_stat;
+	if (_stat64(path, &file_stat) != 0) {
+		return false;
 	}
+#else
+	struct stat file_stat;
+	if (stat(path, &file_stat) != 0) {
+		return false;
+	}
+#endif
+	*size = (long long)file_stat.st_size;
+	return true;
+}
+
+bool indigo_md5_path_partial(char digest[33], const char *path, const long use_length, long long *size) {
+	indigo_uni_handle *handle = indigo_uni_open_file(path, -INDIGO_LOG_TRACE);
+	if (handle == NULL) {
+		return false;
+	}
+	uint8_t buffer[MD5_CHUNK_SIZE];
+	md5_context ctx;
+	md5_init(&ctx);
+	long remaining = use_length > 0 ? use_length : 0;
+	while (remaining > 0) {
+		long count = indigo_uni_read_available(handle, buffer, remaining < MD5_CHUNK_SIZE ? remaining : MD5_CHUNK_SIZE);
+		if (count < 0) {
+			indigo_uni_close(&handle);
+			return false;
+		}
+		if (count == 0) {
+			break;
+		}
+		md5_update(&ctx, buffer, (size_t)count);
+		remaining -= count;
+	}
+	indigo_uni_close(&handle);
+	long long file_size = 0;
+	if (size != NULL && !md5_file_size(path, &file_size)) {
+		return false;
+	}
+	md5_finalize(&ctx);
+	md5_hex(&ctx, digest);
+	if (size != NULL) {
+		*size = file_size;
+	}
+	return true;
 }

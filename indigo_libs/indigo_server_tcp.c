@@ -347,7 +347,6 @@ static int receive_blob_upload(indigo_uni_handle *handle, indigo_blob_entry *ent
 
 // Downloadable files (/files): records of closed files registered by drivers and agents of this process.
 
-#define FILES_MD5_LENGTH	10240
 #define FILES_BODY_BUFFER	(128 * 1024)
 
 // Guards the list file and its name: start/stop serving, listing and lookup reads, and server rewrites.
@@ -457,27 +456,9 @@ static bool files_digest(const char *file, long long *size, char md5[33]) {
 	if (stat(file, &file_stat) < 0 || (file_stat.st_mode & S_IFMT) != S_IFREG) {
 		return false;
 	}
-	indigo_uni_handle *handle = indigo_uni_open_file(file, -INDIGO_LOG_TRACE);
-	if (handle == NULL) {
+	if (!indigo_md5_path_partial(md5, file, INDIGO_FILES_MD5_LEN, NULL)) {
 		return false;
 	}
-	char *buffer = indigo_safe_malloc(FILES_MD5_LENGTH);
-	long length = 0;
-	while (length < FILES_MD5_LENGTH) {
-		long count = indigo_uni_read_available(handle, buffer + length, FILES_MD5_LENGTH - length);
-		if (count < 0) {
-			indigo_uni_close(&handle);
-			free(buffer);
-			return false;
-		}
-		if (count == 0) {
-			break;
-		}
-		length += count;
-	}
-	indigo_uni_close(&handle);
-	indigo_md5(md5, buffer, length);
-	free(buffer);
 	*size = (long long)file_stat.st_size;
 	return true;
 }

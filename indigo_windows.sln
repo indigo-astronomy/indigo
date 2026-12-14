@@ -216,6 +216,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_aux_cloudwatcher", "
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_prop_tool", "indigo_tools\indigo_prop_tool.vcxproj", "{56E115D1-037B-4D7E-9766-4ECDC23B12D5}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_files", "indigo_tools\indigo_files.vcxproj", "{A63AF41B-7CC4-4648-93E3-FD312E7B1918}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_solver", "indigo_tools\indigo_solver.vcxproj", "{52BF5D0D-C06A-45A7-B8C8-6092C5A2CA8B}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_hexdump", "indigo_tools\indigo_hexdump.vcxproj", "{A7C874E3-0FB9-4A9E-B193-179C7783FEC6}"
@@ -1130,6 +1132,14 @@ Global
 		{56E115D1-037B-4D7E-9766-4ECDC23B12D5}.Release|ARM64.Build.0 = Release|ARM64
 		{56E115D1-037B-4D7E-9766-4ECDC23B12D5}.Release|x64.ActiveCfg = Release|x64
 		{56E115D1-037B-4D7E-9766-4ECDC23B12D5}.Release|x64.Build.0 = Release|x64
+		{A63AF41B-7CC4-4648-93E3-FD312E7B1918}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{A63AF41B-7CC4-4648-93E3-FD312E7B1918}.Debug|ARM64.Build.0 = Debug|ARM64
+		{A63AF41B-7CC4-4648-93E3-FD312E7B1918}.Debug|x64.ActiveCfg = Debug|x64
+		{A63AF41B-7CC4-4648-93E3-FD312E7B1918}.Debug|x64.Build.0 = Debug|x64
+		{A63AF41B-7CC4-4648-93E3-FD312E7B1918}.Release|ARM64.ActiveCfg = Release|ARM64
+		{A63AF41B-7CC4-4648-93E3-FD312E7B1918}.Release|ARM64.Build.0 = Release|ARM64
+		{A63AF41B-7CC4-4648-93E3-FD312E7B1918}.Release|x64.ActiveCfg = Release|x64
+		{A63AF41B-7CC4-4648-93E3-FD312E7B1918}.Release|x64.Build.0 = Release|x64
 		{A7C874E3-0FB9-4A9E-B193-179C7783FEC6}.Debug|ARM64.ActiveCfg = Debug|x64
 		{A7C874E3-0FB9-4A9E-B193-179C7783FEC6}.Debug|ARM64.Build.0 = Debug|x64
 		{A7C874E3-0FB9-4A9E-B193-179C7783FEC6}.Debug|x64.ActiveCfg = Debug|x64

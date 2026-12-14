@@ -58,6 +58,7 @@ Imaging, guiding and alignment guides for using INDIGO.
 - [Plate Solving](PLATE_SOLVING.md)
 - [Scheduler User Guide](INDIGO_SCHEDULER_GUIDE.md)
 - [Scheduler Task Rules Cheatsheet](SCHEDULER_TASK_RULES_CHEATSHEET.md)
+- [Downloading Saved Files with indigo_files](INDIGO_FILES_GUIDE.md)
 - [Guider Detection Modes](INDIGO_GUIDER_DETECTION_MODES.md)
 - [Guider Correction Modes](INDIGO_GUIDER_CORRECTION_MODES.md)
 - [AO Guiding: Mount Only, AO Only, and Combined](AO_GUIDING.md)

@@ -1,4 +1,4 @@
-// Copyright (c) 2022-2025 CloudMakers, s. r. o.
+// Copyright (c) 2022-2026 CloudMakers, s. r. o.
 // All rights reserved.
 //
 // You can use this software under the terms of 'INDIGO Astronomy
@@ -29,6 +29,7 @@
 #define indigo_md5_h
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #if defined(INDIGO_WINDOWS)
 #if defined(INDIGO_WINDOWS_DLL)
@@ -45,10 +46,18 @@ extern "C" {
 #endif
 
 #define INDIGO_PARTIAL_MD5_LEN 4096
+#define INDIGO_FILES_MD5_LEN 10240
 
 INDIGO_EXTERN void indigo_md5(char digest[33], const void *data, const long length);
 INDIGO_EXTERN void indigo_md5_partial(char digest[33], const void *data, const long data_length, const long use_length);
 INDIGO_EXTERN void indigo_md5_file_partial(char digest[33], FILE *file, const long use_length);
+
+/** MD5 of the first use_length bytes of the file at path, or of the whole file when it is shorter.
+ The file is opened with indigo_uni_open_file() and read in chunks. On success digest receives 32 lower-case
+ hex digits and, when size is not NULL, *size the size of the file; returns false and leaves digest and size
+ unchanged when the file can't be opened, read or its size determined.
+ */
+INDIGO_EXTERN bool indigo_md5_path_partial(char digest[33], const char *path, const long use_length, long long *size);
 
 #ifdef __cplusplus
 }

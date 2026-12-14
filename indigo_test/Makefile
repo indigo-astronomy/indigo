@@ -186,6 +186,7 @@ INTEGRATION_TESTS = $(INTEGRATION_BUILD)/test_additional_instances \
 	$(INTEGRATION_BUILD)/test_agent_astrometry \
 	$(INTEGRATION_BUILD)/test_agent_platesolver \
 	$(INTEGRATION_BUILD)/test_indigo_solver_tool \
+	$(INTEGRATION_BUILD)/test_indigo_files_tool \
 	$(INTEGRATION_BUILD)/test_agent_scripting \
 	$(INTEGRATION_BUILD)/test_agent_scripting_sequencer \
 	$(INTEGRATION_BUILD)/test_agent_scheduler \
@@ -2929,6 +2930,22 @@ $(INTEGRATION_BUILD)/test_indigo_solver_tool: integration/test_indigo_solver_too
 .PHONY: test-indigo-solver-tool
 test-indigo-solver-tool: check-lib $(INTEGRATION_BUILD)/test_indigo_solver_tool
 	$(INTEGRATION_BUILD)/test_indigo_solver_tool
+
+# The indigo_files command line tool from indigo_tools, run as built against a /files server in the test process on an
+# ephemeral loopback port. The server is compiled into the test with a short idle keep-alive timeout, so the tool's
+# reconnection is exercised in half a second; libindigo.a supplies the rest of the framework.
+INDIGO_FILES_TOOL_LDFLAGS = $(LDFLAGS) $(BUILD_LIB)/libindigo.a $(BUILD_LIB)/libjpeg.a $(BUILD_LIB)/libtiff.a $(BUILD_LIB)/libraw.a $(if $(filter Darwin,$(OS_DETECTED)),-lhidapi,-lhidapi-libusb -ludev -ldns_sd -lavahi-client -lavahi-common) -lusb-1.0 -lz -lstdc++ -lm -lpthread
+
+.PHONY: indigo-files-tool-binary
+indigo-files-tool-binary:
+	$(MAKE) -C ../indigo_tools $(BUILD_BIN)/indigo_files
+
+$(INTEGRATION_BUILD)/test_indigo_files_tool: integration/test_indigo_files_tool.c ../indigo_libs/indigo_server_tcp.c test_runner.h $(BUILD_LIB)/libindigo.a | indigo-files-tool-binary $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -DINDIGO_HTTP_HEADER_PROGRESS_TIMEOUT=0.5 -DINDIGO_FILES_EXECUTABLE='"$(BUILD_BIN)/indigo_files"' -o $@ $< ../indigo_libs/indigo_server_tcp.c $(INDIGO_FILES_TOOL_LDFLAGS)
+
+.PHONY: test-indigo-files-tool
+test-indigo-files-tool: check-lib $(INTEGRATION_BUILD)/test_indigo_files_tool
+	$(INTEGRATION_BUILD)/test_indigo_files_tool
 
 # The production Platesolver Agent with its native quad solver and the real Tycho-2 indexes, the Imager and
 # Guider agents and the CCD simulators: the Rosetta frame of the imager simulator and 120 simulation

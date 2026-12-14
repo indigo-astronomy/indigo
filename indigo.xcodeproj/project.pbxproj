@@ -1161,6 +1161,19 @@
 		C0DE20261022000000000008 /* primalucelib.c in Sources */ = {isa = PBXBuildFile; fileRef = C0DE20261022000000000004 /* primalucelib.c */; };
 		C9D2684E827A5BDB68698C4B /* indigo_aux_alto.h in Headers */ = {isa = PBXBuildFile; fileRef = F98733965AD0F816098C9857 /* indigo_aux_alto.h */; };
 		E0E1511BDF3BBFC485EDD70F /* indigo_aux_giotto.c in Sources */ = {isa = PBXBuildFile; fileRef = F55BB1FB9B1864DBBEC83B4A /* indigo_aux_giotto.c */; };
+		7B74D3A13381F484704851BC /* indigo_files.c in Sources */ = {isa = PBXBuildFile; fileRef = AF0466D9EF4F313484F34D3E /* indigo_files.c */; };
+		9F4C5FB22284A758B9700160 /* indigo_token.c in Sources */ = {isa = PBXBuildFile; fileRef = 595B88EB242CFEA2008CA4E2 /* indigo_token.c */; };
+		D25AE0EFD25F56914ED92B9C /* indigo_service_discovery.c in Sources */ = {isa = PBXBuildFile; fileRef = 59790B2F29B2798A00F73B1D /* indigo_service_discovery.c */; };
+		80A18612EBD263334F2162D2 /* indigo_version.c in Sources */ = {isa = PBXBuildFile; fileRef = 9D97F81E1D9E9E4F00582EAF /* indigo_version.c */; };
+		1D2143DB4A8457D301719C98 /* indigo_bus.c in Sources */ = {isa = PBXBuildFile; fileRef = 59D381A81D9592A400E87393 /* indigo_bus.c */; };
+		CC92548F8E0946113311C316 /* indigo_uni_io.c in Sources */ = {isa = PBXBuildFile; fileRef = 9D8D9EA72D4B9FBD007A5BA3 /* indigo_uni_io.c */; };
+		391CB2B8663C2414AF043259 /* indigo_xml.c in Sources */ = {isa = PBXBuildFile; fileRef = 59D381CD1D96AB9500E87393 /* indigo_xml.c */; };
+		76F223203940FA68B0FF3A48 /* indigo_client_xml.c in Sources */ = {isa = PBXBuildFile; fileRef = 59D382061D97314C00E87393 /* indigo_client_xml.c */; };
+		D0C2C097581E8D9A117B42B9 /* indigo_base64.c in Sources */ = {isa = PBXBuildFile; fileRef = 5999FBC71DB01F950084BBF8 /* indigo_base64.c */; };
+		927FAE16812F2BC6EB3DF23A /* indigo_client.c in Sources */ = {isa = PBXBuildFile; fileRef = 59019E091DE0AC7400CCB3ED /* indigo_client.c */; };
+		4EB89A7BD5412181EB8C1B18 /* indigo_md5.c in Sources */ = {isa = PBXBuildFile; fileRef = 5913653628CFB42000ABB99B /* indigo_md5.c */; };
+		03AB6C826B2A189EA6EBC4D1 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9DBC34701DCB26E500588DB9 /* Cocoa.framework */; };
+		822701CAD30AB5027DE7EA47 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9DBC34721DCB26F200588DB9 /* IOKit.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXBuildRule section */
@@ -1290,6 +1303,15 @@
 			runOnlyForDeploymentPostprocessing = 1;
 		};
 		9D44F3832DA55E3500AB7377 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = /usr/share/man/man1/;
+			dstSubfolderSpec = 0;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 1;
+		};
+		69E54A6CE830582B86FA8BD2 /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = /usr/share/man/man1/;
@@ -6106,6 +6128,11 @@
 		FBBB92755A5466F3D70A6EB0 /* test_recording_io.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_recording_io.c; sourceTree = "<group>"; };
 		FBDFAF3D3E554044BBDDB275 /* test_transport_http_security.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_transport_http_security.c; sourceTree = "<group>"; };
 		FC39D08D5572E3EAFF35EEB6 /* aux_simulator_common.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = aux_simulator_common.h; sourceTree = "<group>"; };
+		AF0466D9EF4F313484F34D3E /* indigo_files.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_files.c; sourceTree = "<group>"; };
+		EB9AC7621434A2A3F9A9F564 /* doc/INDIGO_FILES_DESIGN.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = doc/INDIGO_FILES_DESIGN.md; sourceTree = "<group>"; };
+		4A889B725AD0F73BFF106F3E /* INDIGO_FILES_GUIDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = INDIGO_FILES_GUIDE.md; sourceTree = "<group>"; };
+		3A96D72D89CFA318EF088440 /* test_indigo_files_tool.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_indigo_files_tool.c; sourceTree = "<group>"; };
+		044062C1DB174DD2DDBA05F8 /* indigo_files */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = indigo_files; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -6272,6 +6299,15 @@
 				9DDEFBF121EE346700657C8F /* libindigo.dylib in Frameworks */,
 				9DBC34731DCB26F200588DB9 /* IOKit.framework in Frameworks */,
 				9DBC34711DCB26E500588DB9 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FBF61DE74C3BA74B78FF441E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				03AB6C826B2A189EA6EBC4D1 /* Cocoa.framework in Frameworks */,
+				822701CAD30AB5027DE7EA47 /* IOKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6642,6 +6678,7 @@
 				5F1E0A4C2D9B7E3100C0FFEE /* SERVER_FILE_ACCESS.md */,
 				957E5C34484DC6F1804D36D2 /* INDIGO_PLANNER_GUIDE.md */,
 				767609D1E68E1EA8C49F6839 /* INDIGO_SCHEDULER_GUIDE.md */,
+				4A889B725AD0F73BFF106F3E /* INDIGO_FILES_GUIDE.md */,
 				471EC95D19BCE74E6795E9C3 /* SCHEDULER_TASK_RULES_CHEATSHEET.md */,
 				5920893B2F857B5800E4A595 /* DRIVER_TESTING_BASICS.md */,
 				9DEF3982304AD9A600FD4BC4 /* TIMERS_AND_QUEUES.md */,
@@ -7361,6 +7398,7 @@
 				9D97F8171D9A8A1900582EAF /* indigo_server */,
 				599C9A481DA022C0008BBCC1 /* libindigo.dylib */,
 				9D1880BE1E534B5E002F75D7 /* indigo_prop_tool */,
+				044062C1DB174DD2DDBA05F8 /* indigo_files */,
 				595F747D228224800091B366 /* test */,
 				598A1C9D259BA94A00C0B34C /* libindigo_m1.dylib */,
 				598A1CB8259BA95500C0B34C /* indigo_server_m1 */,
@@ -14624,6 +14662,7 @@
 				C0DE20261027A00100000002 /* test_agent_platesolver_simulator.c */,
 				C0DE20261206A00100000001 /* test_agent_platesolver_polar_alignment.c */,
 				59609683178A3025966FEEB9 /* test_indigo_solver_tool.c */,
+				3A96D72D89CFA318EF088440 /* test_indigo_files_tool.c */,
 				A4C1E0B52F0A6D3E00AA51F7 /* test_agent_auxiliary.c */,
 				C0DE20261123A00100000001 /* test_agent_auxiliary_simulator.c */,
 				59910AA23054836E00FB1C2F /* test_agent_config.c */,
@@ -15250,6 +15289,8 @@
 				C0DE20261102185405000008 /* tool_file_io.h */,
 				595705A321866D9700E713A9 /* indigo_drivers.c */,
 				9D1880C01E534BB5002F75D7 /* indigo_prop_tool.c */,
+				AF0466D9EF4F313484F34D3E /* indigo_files.c */,
+				EB9AC7621434A2A3F9A9F564 /* doc/INDIGO_FILES_DESIGN.md */,
 				9DF4DCCB2C5A182B00A1852B /* indigo_driver_metadata.c */,
 				59910A783052DDD300FB1C2F /* driver_editor */,
 			);
@@ -17946,6 +17987,23 @@
 			productReference = 9D97F8171D9A8A1900582EAF /* indigo_server */;
 			productType = "com.apple.product-type.tool";
 		};
+		C486C5D745F8F7B3AF6E8EE9 /* indigo_files */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9DBD0E41A0AFA80B23A268C1 /* Build configuration list for PBXNativeTarget "indigo_files" */;
+			buildPhases = (
+				987B950A51D4DBE511CD76D3 /* Sources */,
+				FBF61DE74C3BA74B78FF441E /* Frameworks */,
+				69E54A6CE830582B86FA8BD2 /* CopyFiles */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = indigo_files;
+			productName = indigo_files;
+			productReference = 044062C1DB174DD2DDBA05F8 /* indigo_files */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -17971,6 +18029,10 @@
 						DevelopmentTeam = AG8BXW65A2;
 						ProvisioningStyle = Manual;
 					};
+					C486C5D745F8F7B3AF6E8EE9 = {
+						DevelopmentTeam = AG8BXW65A2;
+						ProvisioningStyle = Manual;
+					};
 					9D44F3842DA55E3500AB7377 = {
 						CreatedOnToolsVersion = 16.3;
 					};
@@ -17992,6 +18054,7 @@
 				599C9A471DA022C0008BBCC1 /* indigo */,
 				9D97F8091D9A8A1900582EAF /* indigo_server */,
 				9D1880A71E534B5E002F75D7 /* indigo_prop_tool */,
+				C486C5D745F8F7B3AF6E8EE9 /* indigo_files */,
 				595F7472228224800091B366 /* test */,
 				598A1B51259BA94A00C0B34C /* indigo_m1 */,
 				598A1CA8259BA95500C0B34C /* indigo_server_m1 */,
@@ -18853,6 +18916,24 @@
 			files = (
 				59AAF37D21A744DB00EFBB61 /* NSDictionary+DDHidExtras.m in Sources */,
 				9D97F81B1D9A8A5D00582EAF /* indigo_server.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		987B950A51D4DBE511CD76D3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B74D3A13381F484704851BC /* indigo_files.c in Sources */,
+				9F4C5FB22284A758B9700160 /* indigo_token.c in Sources */,
+				D25AE0EFD25F56914ED92B9C /* indigo_service_discovery.c in Sources */,
+				80A18612EBD263334F2162D2 /* indigo_version.c in Sources */,
+				1D2143DB4A8457D301719C98 /* indigo_bus.c in Sources */,
+				CC92548F8E0946113311C316 /* indigo_uni_io.c in Sources */,
+				391CB2B8663C2414AF043259 /* indigo_xml.c in Sources */,
+				76F223203940FA68B0FF3A48 /* indigo_client_xml.c in Sources */,
+				D0C2C097581E8D9A117B42B9 /* indigo_base64.c in Sources */,
+				927FAE16812F2BC6EB3DF23A /* indigo_client.c in Sources */,
+				4EB89A7BD5412181EB8C1B18 /* indigo_md5.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -19781,6 +19862,62 @@
 			};
 			name = Release;
 		};
+		83A5B49E3BCFD1034043886D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = AG8BXW65A2;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					INDIGO_CLIENT,
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/indigo_drivers/ccd_atik/bin_externals/libatik",
+					"$(PROJECT_DIR)/lib",
+					"$(PROJECT_DIR)/indigo_drivers/ccd_atik/bin_externals/libatik/lib/macOS",
+					"$(PROJECT_DIR)/indigo_drivers/focuser_fcusb/bin_externals/libfcusb/lib/macOS",
+					"$(PROJECT_DIR)/indigo_drivers/wheel_asi/bin_externals/libEFWFilter/lib/mac",
+					"$(PROJECT_DIR)/build/lib",
+				);
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				PRODUCT_BUNDLE_IDENTIFIER = "eu.cloudmakers.indigo-files";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+			};
+			name = Debug;
+		};
+		845960234BA9E25E17473778 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = AG8BXW65A2;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					INDIGO_CLIENT,
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/indigo_drivers/ccd_atik/bin_externals/libatik",
+					"$(PROJECT_DIR)/lib",
+					"$(PROJECT_DIR)/indigo_drivers/ccd_atik/bin_externals/libatik/lib/macOS",
+					"$(PROJECT_DIR)/indigo_drivers/focuser_fcusb/bin_externals/libfcusb/lib/macOS",
+					"$(PROJECT_DIR)/indigo_drivers/wheel_asi/bin_externals/libEFWFilter/lib/mac",
+					"$(PROJECT_DIR)/build/lib",
+				);
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				PRODUCT_BUNDLE_IDENTIFIER = "eu.cloudmakers.indigo-files";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -19879,6 +20016,15 @@
 			buildConfigurations = (
 				9D97F8151D9A8A1900582EAF /* Debug */,
 				9D97F8161D9A8A1900582EAF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9DBD0E41A0AFA80B23A268C1 /* Build configuration list for PBXNativeTarget "indigo_files" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				83A5B49E3BCFD1034043886D /* Debug */,
+				845960234BA9E25E17473778 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
