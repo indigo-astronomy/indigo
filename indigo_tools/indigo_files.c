@@ -280,31 +280,30 @@ static void tsv_escape(const char *text, char *escaped, size_t capacity) {
 
 static void print_help(const char *name) {
 	printf("INDIGO files tool v.%d.%d-%s built on %s %s.\n", (INDIGO_VERSION_CURRENT >> 8) & 0xFF, INDIGO_VERSION_CURRENT & 0xFF, INDIGO_BUILD, __DATE__, __TIME__);
-	printf("usage: %s [host[:port]] list|get|move|clean [options] [pattern ...]\n", name);
-	printf("commands:\n"
-	       "       list                                every server file, 'here' (a local copy exists) or 'new'\n"
-	       "       get                                 download the new files\n"
-	       "       move                                get, then remove from the server the files that are here\n"
-	       "       clean                               remove from the server the files that are here (asks first)\n"
-	       "options:\n"
+	printf("usage: %s [host[:port]] list [options] [pattern ...]\n", name);
+	printf("       %s [host[:port]] get [options] [pattern ...]\n", name);
+	printf("       %s [host[:port]] move [options] [pattern ...]\n", name);
+	printf("       %s [host[:port]] clean [options] [pattern ...]\n", name);
+	printf("options:\n"
 	       "       -h  | --help\n"
 	       "       -v  | --enable-info\n"
 	       "       -vv | --enable-debug\n"
 	       "       -vvv| --enable-trace\n"
-	       "       -r  | --remote-server host[:port]   (default: localhost:7624)\n"
-	       "       -p  | --port port                   (default: 7624, wins over a port given with the host)\n"
-	       "       -d  | --dir dir                     local folder for the downloads and the search (default: .)\n"
+	       "       -r  | --remote-server host[:port]   (default: localhost)\n"
+	       "       -p  | --port port                   (default: 7624)\n"
+	       "       -d  | --dir dir                     local folder (default: .)\n"
 	       "       -a  | --again                       get, move: download files that are here too\n"
-	       "       -f  | --force                       clean: remove the new files too (they will be lost)\n"
-	       "       -n  | --dry-run                     get, move, clean: show what would happen, change nothing\n"
-	       "       -y  | --yes                         clean: do not ask for confirmation\n"
-	       "       --tsv                               tab-separated records, no header and no totals\n"
-	       "patterns:\n"
-	       "       only server paths (below their prefix) matching any pattern; * ? [...] [!...] and \\ escape,\n"
-	       "       * also matches /, case-sensitive; quote them so the shell does not expand them: '*M31*'\n"
+	       "       -f  | --force                       clean: remove new files too (they will be lost)\n"
+	       "       -n  | --dry-run                     get, move, clean: change nothing\n"
+	       "       -y  | --yes                         clean: do not ask\n"
+	       "       -t  | --tsv                         tab-separated output\n"
 	       "notes:\n"
-	       "       a server file is here when a file below dir has its size and the MD5 of its first 10240 bytes,\n"
-	       "       under any name; exit codes: 0 done, 1 usage, 2 server error, 3 failed files, 4 aborted\n"
+	       "       list shows each server file as here (a local copy exists) or new\n"
+	       "       get downloads new files, move also removes them from the server,\n"
+	       "       clean removes from the server the files that are here\n"
+	       "       patterns match the server path: * ? [...] [!...], case-sensitive;\n"
+	       "       quote them: '*M31*'\n"
+	       "       exit codes: 0 done, 1 usage, 2 server error, 3 failed files, 4 aborted\n"
 	);
 }
 
@@ -425,7 +424,7 @@ static int parse_arguments(int argc, const char *argv[]) {
 		} else if (!strcmp(arg, "-n") || !strcmp(arg, "--dry-run")) {
 			not_list = arg;
 			dry_run = true;
-		} else if (!strcmp(arg, "--tsv")) {
+		} else if (!strcmp(arg, "-t") || !strcmp(arg, "--tsv")) {
 			tsv = true;
 		} else {
 			fprintf(stderr, "indigo_files: unknown option '%s', see %s --help\n", arg, argv[0]);

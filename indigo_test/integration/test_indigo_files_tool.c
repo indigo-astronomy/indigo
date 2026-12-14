@@ -482,6 +482,12 @@ static void test_list_tsv(void) {
 	ASSERT_EQ_INT(2, count_lines(run.out));
 	ASSERT_TRUE(output_has_linef(run.out, "new\t%s\ta/M31_0001.fits\t20000\t%s\t\t0", server, md5_1));
 	ASSERT_TRUE(output_has_linef(run.out, "here\t%s\ta/M31_0002.fits\t300\t%s\tx/copy\\tname.fits\t2", server, md5_2));
+	// -t is the short form of --tsv; --enable-info, the long form of -v, is accepted and only adds log lines on stderr
+	RUN("list", "-t", "--enable-info", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_EQ_INT(2, count_lines(run.out));
+	ASSERT_TRUE(output_has_linef(run.out, "new\t%s\ta/M31_0001.fits\t20000\t%s\t\t0", server, md5_1));
+	ASSERT_TRUE(output_has_linef(run.out, "here\t%s\ta/M31_0002.fits\t300\t%s\tx/copy\\tname.fits\t2", server, md5_2));
 }
 
 // --tsv gives records only, without header lines and totals, for every command.
@@ -1118,6 +1124,8 @@ static void test_exit_codes(void) {
 	RUN("--help");
 	ASSERT_EQ_INT(0, run.status);
 	ASSERT_TRUE(strstr(run.out, "INDIGO files tool") != NULL);
+	ASSERT_TRUE(strstr(run.out, "-v  | --enable-info\n") != NULL);
+	ASSERT_TRUE(strstr(run.out, "-t  | --tsv") != NULL);
 	snprintf(file, sizeof(file), "%s/plain_file", local);
 	ASSERT_TRUE(write_pattern(file, 10, 1));
 	ASSERT_TRUE(serve(server, "x.fits", 100, 1));

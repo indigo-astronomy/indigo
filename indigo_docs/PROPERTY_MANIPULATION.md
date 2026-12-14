@@ -90,7 +90,7 @@ options:
                                            and light states (IDLE, OK, BUSY, ALERT)
        -f  | --full-text                   print text values in whole, line breaks included
                                            (default: the first 80 characters and "+ N characters")
-       -v  | --enable-log
+       -v  | --enable-info
        -vv | --enable-debug
        -vvv| --enable-trace
        -r  | --remote-server host[:port]   (default: localhost)

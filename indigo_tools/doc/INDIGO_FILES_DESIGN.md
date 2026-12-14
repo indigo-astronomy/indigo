@@ -28,13 +28,13 @@ indigo_files -h | --help
 | `-h`, `--help` | all | help, exit 0 |
 | `-r`, `--remote-server host[:port]` | all | server host (default `localhost`) as the first argument; a port given here sets the port. When both the first argument and `-r` are given, the later one wins and a warning is printed on stderr. IPv6 literals are not supported, as in `indigo_prop_tool` |
 | `-p`, `--port port` | all | port 1..65535 (default 7624); kept in `option_port` and applied after parsing, so it wins over a port of the first argument or `-r` |
-| `-v`, `-vv`, `-vvv` and the long forms | all | log level, applied by `indigo_start()` from `indigo_main_argv` |
+| `-v`, `-vv`, `-vvv` and the long forms `--enable-info`, `--enable-debug`, `--enable-trace` | all | log level, applied by `indigo_start()` from `indigo_main_argv` |
 | `-d`, `--dir dir` | all | local folder (default `.`) |
 | `-a`, `--again` | get, move | download records that are here too |
 | `-f`, `--force` | clean | remove every selected record, new ones included |
 | `-n`, `--dry-run` | get, move, clean | show what would be done |
 | `-y`, `--yes` | clean | no confirmation |
-| `--tsv` | all | machine readable output |
+| `-t`, `--tsv` | all | machine readable output |
 
 Unknown options are usage errors (exit 1), unlike `indigo_prop_tool`, so a mistyped `--dry_run` can never lead to a real removal. So are an option that does not apply to the command (`option_applies()`, checked once the command is known), a missing or empty option argument and an invalid port or host. The former `-m`/`--match` is an unknown option. A first argument that is neither a command nor a valid host, or a host without a command, is a usage error as well.
 

@@ -949,7 +949,7 @@ static void print_help(const char *name) {
 	       "                                           and light states (IDLE, OK, BUSY, ALERT)\n"
 	       "       -f  | --full-text                   print text values in whole, line breaks included\n"
 	       "                                           (default: the first 80 characters and \"+ N characters\")\n"
-	       "       -v  | --enable-log\n"
+	       "       -v  | --enable-info\n"
 	       "       -vv | --enable-debug\n"
 	       "       -vvv| --enable-trace\n"
 	       "       -r  | --remote-server host[:port]   (default: localhost)\n"

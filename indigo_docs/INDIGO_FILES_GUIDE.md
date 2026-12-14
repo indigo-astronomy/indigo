@@ -172,8 +172,8 @@ Quote a pattern with spaces or other characters special to your shell too: `'M31
 | `-f`, `--force` | clean | remove everything that matches, new files included |
 | `-n`, `--dry-run` | get, move, clean | only show what would happen |
 | `-y`, `--yes` | clean | do not ask |
-| `--tsv` | all | machine readable output |
-| `-v`, `-vv`, `-vvv` | all | log more: `-vv` every request and status line, `-vvv` also the headers |
+| `-t`, `--tsv` | all | machine readable output |
+| `-v`, `-vv`, `-vvv` (`--enable-info`, `--enable-debug`, `--enable-trace`) | all | log more: `-vv` every request and status line, `-vvv` also the headers |
 | `-h`, `--help` | all | help |
 
 An unknown option (also the former `-m`) or an option that does not belong to the command is an error and nothing happens: a typo such as `--dry_run` can never turn into a real removal.
