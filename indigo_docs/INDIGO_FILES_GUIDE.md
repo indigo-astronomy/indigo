@@ -31,7 +31,7 @@ indigo_files rpi.local list -d ~/Astro
 indigo_files rpi.local get -d ~/Astro
 
 # fetch the new M31 frames and free the space on the server
-indigo_files rpi.local move -d ~/Astro -m M31
+indigo_files rpi.local move -d ~/Astro '*M31*'
 ```
 
 ## Here and new
@@ -54,18 +54,18 @@ Things to know:
 ## Commands
 
 ```
-indigo_files [host[:port]] list  [options]
-indigo_files [host[:port]] get   [options]
-indigo_files [host[:port]] move  [options]
-indigo_files [host[:port]] clean [options]
+indigo_files [host[:port]] list  [options] [pattern ...]
+indigo_files [host[:port]] get   [options] [pattern ...]
+indigo_files [host[:port]] move  [options] [pattern ...]
+indigo_files [host[:port]] clean [options] [pattern ...]
 indigo_files --help
 ```
 
-The server is the optional first argument, `localhost:7624` when it is left out. `-r host[:port]` and `-p port` may be used instead, as in `indigo_prop_tool`; `-p` wins over a port given with the host. When the server is given both as the first argument and with `-r`, the later one on the command line is used and a warning is printed.
+The server is the optional first argument, `localhost:7624` when it is left out; every word after the command is a pattern (see [Choosing files](#choosing-files)). `-r host[:port]` and `-p port` may be used instead, as in `indigo_prop_tool`; `-p` wins over a port given with the host. When the server is given both as the first argument and with `-r`, the later one on the command line is used and a warning is printed.
 
 ### Output
 
-Every command prints one line per file and a summary at the bottom. Sizes are decimal (`950 B`, `20.0 kB`, `12.6 MB`, `140 MB`, `1.20 GB`). When the server has more than one folder of files (more than one *prefix*), the files are grouped under a heading per prefix; with one prefix there is no heading and the prefix is shown in the summary instead.
+Every command prints one line per file, grouped by the server folder (the *prefix*) the file comes from, and the totals as the last line. Each group starts with a header line `host:port prefix`, for example `rpi.local:7624 /home/indigo/images/`. With one prefix there is one header line at the top, printed also when no file gets a line; with several prefixes each group that has file lines gets its own header line. The totals cover all prefixes. Sizes are decimal (`950 B`, `20.0 kB`, `12.6 MB`, `140 MB`, `1.20 GB`).
 
 ### list
 
@@ -73,25 +73,27 @@ Shows every file with its state, `here` or `new`. For a file that is here under 
 
 ```
 $ indigo_files rpi.local list -d ~/Astro
+rpi.local:7624 /home/indigo/images/
 new     12.6 MB  2026-12-10/M31/M31_0001.fits
 here    12.6 MB  2026-12-10/M31/M31_0002.fits  as M31/night1/M31_0002.fits
 here    8.40 MB  2026-12-10/flat_0001.fits  as flats/flat_0001.fits (+1)
 new      212 kB  guiding_2026-12-10.csv
-rpi.local:7624 /home/indigo/images/ - 4 files, 33.8 MB: 2 here (21.0 MB), 2 new (12.8 MB)
+4 files, 33.8 MB: 2 here (21.0 MB), 2 new (12.8 MB)
 ```
 
 The local folder must exist.
 
 ### get
 
-Downloads every new file into the local folder, under the path it has on the server (`2026-12-10/M31/M31_0001.fits` goes to `~/Astro/2026-12-10/M31/M31_0001.fits`, folders are created). Files that are here are not downloaded and get no line; the summary counts them. The folder given with `-d` is created when it does not exist.
+Downloads every new file into the local folder, under the path it has on the server (`2026-12-10/M31/M31_0001.fits` goes to `~/Astro/2026-12-10/M31/M31_0001.fits`, folders are created). Files that are here are not downloaded and get no line; the totals count them. The folder given with `-d` is created when it does not exist.
 
 ```
 $ indigo_files rpi.local get -d ~/Astro
+rpi.local:7624 /home/indigo/images/
 got     12.6 MB  2026-12-10/M31/M31_0001.fits
 got      212 kB  guiding_2026-12-10.csv
 fail    12.6 MB  2026-12-10/M31/M31_0003.fits: not on the server any more
-rpi.local:7624 /home/indigo/images/ - 2 downloaded (12.8 MB), 2 already here, 1 failed
+2 downloaded (12.8 MB), 2 already here, 1 failed
 ```
 
 Safety rules:
@@ -106,28 +108,30 @@ Safety rules:
 Does what `get` does, then removes from the server each file that is here after the download: the files just downloaded and verified, and the files you had already. A file whose download failed is never removed, and neither is any other file that is not here. Before each removal the local copy is read once more. `move` does not ask for confirmation, because it removes only files with a verified local copy.
 
 ```
-$ indigo_files rpi.local move -d ~/Astro -m M31
+$ indigo_files rpi.local move -d ~/Astro '*M31*'
+rpi.local:7624 /home/indigo/images/
 got     12.6 MB  2026-12-10/M31/M31_0001.fits
 removed 12.6 MB  2026-12-10/M31/M31_0001.fits
 removed 12.6 MB  2026-12-10/M31/M31_0002.fits
-rpi.local:7624 /home/indigo/images/ - 1 downloaded (12.6 MB), 1 already here, 0 failed, 2 removed from the server
+1 downloaded (12.6 MB), 1 already here, 0 failed, 2 removed from the server
 ```
 
 ### clean
 
-Removes from the server the files that are here; new files stay on the server and the summary counts them. Before anything is removed it asks once, on standard error:
+Removes from the server the files that are here; new files stay on the server and the totals count them. Before anything is removed it asks once, on standard error:
 
 ```
 $ indigo_files rpi.local clean -d ~/Astro
 Remove 2 files (21.0 MB) from rpi.local:7624? Local copies are here. [y/N] y
+rpi.local:7624 /home/indigo/images/
 removed 12.6 MB  2026-12-10/M31/M31_0002.fits
 removed 8.40 MB  2026-12-10/flat_0001.fits
-rpi.local:7624 /home/indigo/images/ - 2 removed (21.0 MB), 0 failed, 2 new left on the server
+2 removed (21.0 MB), 0 failed, 2 new left on the server
 ```
 
 Only `y` or `yes` confirms, in upper or lower case (`Y`, `Yes`); anything else, an empty line or no input at all (for example in a script without `-y`) removes nothing and ends with exit code 4. Nothing is asked when no file is here. Before each removal the local copy is read again; if it changed and no other copy matches, the file is not removed (`fail`, exit code 3).
 
-`clean -f` removes every file that matches, also the new ones, which are then lost. When new files are among them, the question says how many, and only `yes` typed in full and in lower case confirms; `y`, `Yes` or `YES` remove nothing:
+`clean -f` removes every selected file, also the new ones, which are then lost. When new files are among them, the question says how many, and only `yes` typed in full and in lower case confirms; `y`, `Yes` or `YES` remove nothing:
 
 ```
 Remove 4 files (33.8 MB) from rpi.local:7624? 2 of them (12.8 MB) are NOT here and will be lost. Type 'yes' to remove them:
@@ -137,14 +141,23 @@ Remove 4 files (33.8 MB) from rpi.local:7624? 2 of them (12.8 MB) are NOT here a
 
 ## Choosing files
 
-`-m text` limits a command to the server paths that contain `text`, for example `-m M31` or `-m 2026-12-10/`. The path is the one shown in the file lines, relative to the server's folder, subfolders included. Without `-m` every file is taken.
+Patterns after the command limit it to the server paths they match, for example `'*M31*'`, `'2026-12-10/*'` or `'*M31*' '*M33*'`. The path is the one shown in the file lines, relative to the server's folder, subfolders included. Without a pattern every file is taken.
 
-- The text is plain: `*`, `?` and `[` are ordinary characters, there are no wildcards.
-- Matching is case-sensitive: `-m M31` does not match `m31_0001.fits`.
-- Several `-m` take every file that contains any of the texts: `-m M31 -m M33`.
-- A text that matches nothing is reported (`no server path contains 'M99'`), which does not count as an error.
+- `*` matches any text, also across `/`: `'*M31*'` matches `2026-12-10/M31/M31_0001.fits`. `?` matches one character, `[abc]` and `[a-z]` one of the characters, `[!abc]` one character not among them; `\` makes the next character ordinary (`'a\*b.fits'` matches only `a*b.fits`).
+- A pattern matches the whole path: `M31*` matches `M31_0001.fits` but not `2026-12-10/M31_0001.fits`; use `'*M31*'` for "contains".
+- Matching is case-sensitive: `'*M31*'` does not match `m31_0001.fits`.
+- Several patterns take every file that matches any of them.
+- A pattern that matches nothing is reported (`no server path matches '*M99*'`), which does not count as an error.
 
-The shell does not expand the text of `-m` for you, and it should not: write `-m M31`, not `-m 'M31*'`, which would only match paths containing a literal `*`. Quote a text with spaces or other characters special to your shell: `-m 'M31 #2'`.
+**Quote the patterns.** Without quotes the shell replaces `*M31*` by the names of matching local files before the tool sees it, so you would select the server files named like your local files instead. When a pattern matches no server file and the same text is the name of a local file or folder (in the current folder or below `-d`), the tool says so:
+
+```
+$ indigo_files rpi.local list -d ~/Astro M31_0001.fits
+indigo_files: no server path matches 'M31_0001.fits'
+indigo_files: 'M31_0001.fits' is a local name, the pattern was probably expanded by the shell; quote it, e.g. '*M32*'
+```
+
+Quote a pattern with spaces or other characters special to your shell too: `'M31 #2*'`. A pattern cannot start with `-`; use `'[-]odd*'` or `'?odd*'` for such names.
 
 ## Options
 
@@ -154,7 +167,7 @@ The shell does not expand the text of `-m` for you, and it should not: write `-m
 | `-r`, `--remote-server host[:port]` | all | server, as the first argument |
 | `-p`, `--port port` | all | server port, default 7624; wins over a port given with the host |
 | `-d`, `--dir folder` | all | local folder for the downloads and the search, default the current folder |
-| `-m`, `--match text` | all | only server paths containing `text` (see above) |
+| `pattern ...` (after the command) | all | only server paths matching any pattern (see above) |
 | `-a`, `--again` | get, move | download files that are here too |
 | `-f`, `--force` | clean | remove everything that matches, new files included |
 | `-n`, `--dry-run` | get, move, clean | only show what would happen |
@@ -163,9 +176,9 @@ The shell does not expand the text of `-m` for you, and it should not: write `-m
 | `-v`, `-vv`, `-vvv` | all | log more: `-vv` every request and status line, `-vvv` also the headers |
 | `-h`, `--help` | all | help |
 
-An unknown option, an option that does not belong to the command or an extra argument is an error and nothing happens: a typo such as `--dry_run` can never turn into a real removal.
+An unknown option (also the former `-m`) or an option that does not belong to the command is an error and nothing happens: a typo such as `--dry_run` can never turn into a real removal.
 
-`-n` prints `would get` and `would remove` lines and the summary of what would happen, changes nothing, neither locally nor on the server, and asks nothing.
+`-n` prints `would get` and `would remove` lines and the totals of what would happen, changes nothing, neither locally nor on the server, and asks nothing.
 
 ## Typical workflows
 
@@ -181,7 +194,7 @@ An unknown option, an option that does not belong to the command or an extra arg
 
 ## Machine readable output
 
-With `--tsv` every line is one record, fields separated by TAB, no headings and no summary. In local paths TAB, CR, LF and `\` are written as `\t`, `\r`, `\n` and `\\`.
+With `--tsv` every line is one record, fields separated by TAB, no header lines and no totals. In local paths TAB, CR, LF and `\` are written as `\t`, `\r`, `\n` and `\\`.
 
 | Command | Columns |
 | --- | --- |

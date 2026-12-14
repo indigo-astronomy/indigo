@@ -17,11 +17,11 @@ Out of scope: `/files` has no access control, so anyone who reaches the server p
 ## 2. Command line
 
 ```
-indigo_files [host[:port]] list|get|move|clean [options]
+indigo_files [host[:port]] list|get|move|clean [options] [pattern ...]
 indigo_files -h | --help
 ```
 
-`parse_arguments()` scans all arguments before any network or file access. Options may stand anywhere. A non-option argument that names a command (`parse_command()`) sets the command; a non-option argument before the command that is not a command name is the server (`parse_remote_server()`, at most one); any other non-option argument is a usage error whose message points to `-m`. Without arguments or with `-h` the help is printed and the exit code is 0; without a command it is a usage error.
+`parse_arguments()` scans all arguments before any network or file access. Options may stand anywhere. A non-option argument before the command that names a command (`parse_command()`) sets the command; one that is not a command name is the server (`parse_remote_server()`, at most one, a second is a usage error). Every non-option argument after the command is a pattern (section 3), a command name included. Without arguments or with `-h` the help is printed and the exit code is 0; without a command it is a usage error.
 
 | Option | Commands | Meaning |
 | --- | --- | --- |
@@ -30,18 +30,19 @@ indigo_files -h | --help
 | `-p`, `--port port` | all | port 1..65535 (default 7624); kept in `option_port` and applied after parsing, so it wins over a port of the first argument or `-r` |
 | `-v`, `-vv`, `-vvv` and the long forms | all | log level, applied by `indigo_start()` from `indigo_main_argv` |
 | `-d`, `--dir dir` | all | local folder (default `.`) |
-| `-m`, `--match text` | all | only records whose path contains `text`; repeatable |
 | `-a`, `--again` | get, move | download records that are here too |
 | `-f`, `--force` | clean | remove every selected record, new ones included |
 | `-n`, `--dry-run` | get, move, clean | show what would be done |
 | `-y`, `--yes` | clean | no confirmation |
 | `--tsv` | all | machine readable output |
 
-Unknown options are usage errors (exit 1), unlike `indigo_prop_tool`, so a mistyped `--dry_run` can never lead to a real removal. So are an option that does not apply to the command (`option_applies()`, checked once the command is known), a missing or empty option argument, an invalid port or host and an extra argument. A first argument that is neither a command nor a valid host, or a host without a command, is a usage error as well.
+Unknown options are usage errors (exit 1), unlike `indigo_prop_tool`, so a mistyped `--dry_run` can never lead to a real removal. So are an option that does not apply to the command (`option_applies()`, checked once the command is known), a missing or empty option argument and an invalid port or host. The former `-m`/`--match` is an unknown option. A first argument that is neither a command nor a valid host, or a host without a command, is a usage error as well.
 
 ## 3. Selection
 
-`record_selected()` selects a record when there is no `-m`, or when its path (relative to its prefix, the path shown in the output) contains any `-m` text, found with `strstr()`: plain bytes, case-sensitive, no wildcards. A text that selects no record is reported on stderr (`no server path contains 'M99'`) and does not change the exit code.
+`record_selected()` selects a record when there is no pattern, or when its path (relative to its prefix, the path shown in the output) matches any pattern with `glob_match()`: anchored at both ends, `*` any text including `/`, `?` one character, `[...]` and `[!...]` (also `[^...]`) sets with ranges, `\` makes the next character literal; an unterminated `[` is a literal `[`. Matching is case-sensitive and works on UTF-8 characters (`utf8_length()`, `utf8_decode()`; an invalid byte is one character). It is iterative and backtracks only to the last `*`, so its cost is bounded by pattern length times path length.
+
+`report_unused_patterns()` reports a pattern that selects no record on stderr (`no server path matches '*M99*'`); this does not change the exit code. When such a pattern is also the name of an existing local file or folder, relative to the current folder or below `-d` (`local_exists()`), a second line says that the shell probably expanded it and should be quoted.
 
 ## 4. Program flow
 
@@ -49,9 +50,9 @@ Unknown options are usage errors (exit 1), unlike `indigo_prop_tool`, so a misty
 
 1. `fetch_prefixes()`: `GET /files`. Any failure is a server error (exit 2).
 2. `fetch_records()` (`GET /files/<prefix>`) for every prefix.
-3. `record_selected()` marks the records and the `-m` texts without matches are reported.
+3. `record_selected()` marks the records and `report_unused_patterns()` reports the patterns without matches.
 4. `index_build()` builds the local index (section 5) and `index_drop_server_files()` removes server files from it (section 5.4).
-5. `run_list()`, `run_get()` (get and move) or `run_clean()`, then `print_summary()`.
+5. `run_list()`, `run_get()` (get and move) or `run_clean()`, then `print_summary()` (the totals line).
 6. `indigo_stop()`; `exit_code()` gives the result (section 9).
 
 ## 5. Local index
@@ -151,18 +152,18 @@ Anything else, end of input or an interrupt aborts with exit 4 and nothing is re
 
 Results go to stdout; warnings, errors and the clean question to stderr. Sizes in the human output are decimal with three significant digits (`format_size()`: `950 B`, `20.0 kB`, `3.00 kB`, `12.6 MB`, `140 MB`, `1.20 GB`). Local paths are relative to `dir` with `/` separators.
 
-Human lines (`print_action()`): `<action> <size, 7 columns>  <path><tail>`, the action padded to 7 columns, or 12 in a dry run. The path is the record path relative to its prefix. When the server has more than one prefix, `print_heading()` prints the prefix before the first line of each prefix and the lines are indented by two spaces; with one prefix there is no heading and `summary_location()` adds the prefix to the summary.
+Human lines (`print_action()`): `<action> <size, 7 columns>  <path><tail>`, the action padded to 7 columns, or 12 in a dry run, not indented. The path is the record path relative to its prefix. `print_heading()` prints the header line `host:port prefix` before the first file line of each prefix; with exactly one prefix `print_totals_heading()` prints it before the totals when no file line did, so that output always starts with it. The totals are the last line, without location and without a dash, and cover all prefixes.
 
-| Command | Lines | Summary |
+| Command | Lines | Totals |
 | --- | --- | --- |
-| list | `here` with `  as <local>` when the local copy has another name than the path and ` (+N)` for N more copies; `new` | `<location> - N files, <size>: H here (<size>), W new (<size>)` |
-| get | `got` (with `  as <local>` for a free name), `fail` with `: <reason>` | `<location> - D downloaded (<size>), H already here, F failed` |
+| list | `here` with `  as <local>` when the local copy has another name than the path and ` (+N)` for N more copies; `new` | `N files, <size>: H here (<size>), W new (<size>)` |
+| get | `got` (with `  as <local>` for a free name), `fail` with `: <reason>` | `D downloaded (<size>), H already here, F failed` |
 | move | as get, plus `removed`, `gone` or `fail` per removal | as get, plus `, R removed from the server` |
-| clean | `removed`, `gone` (` (was already removed from the server)`), `fail` | `<location> - R removed (<size>), F failed` and `, W new left on the server` when W > 0 |
+| clean | `removed`, `gone` (` (was already removed from the server)`), `fail` | `R removed (<size>), F failed` and `, W new left on the server` when W > 0 |
 
-`<location>` is `host:port`, followed by the prefix when the server has exactly one. A dry run prints `would get` and `would remove` lines and `would be downloaded` and `would be removed` in the summary. The summary is printed also after a declined confirmation or an interrupt.
+A dry run prints `would get` and `would remove` lines and `would be downloaded` and `would be removed` in the totals. The totals are printed also after a declined confirmation or an interrupt.
 
-TSV (`--tsv`): no headings and no summary; TAB, CR, LF and `\` in local paths are written as `\t`, `\r`, `\n`, `\\` (`tsv_escape()`); server prefixes and paths cannot contain TAB, CR or LF.
+TSV (`--tsv`): no header lines and no totals; TAB, CR, LF and `\` in local paths are written as `\t`, `\r`, `\n`, `\\` (`tsv_escape()`); server prefixes and paths cannot contain TAB, CR or LF.
 
 | Command | Columns |
 | --- | --- |
@@ -185,7 +186,7 @@ Exit codes (`exit_code()`, precedence 4, 2, 3):
 
 | Code | Meaning |
 | --- | --- |
-| 0 | everything requested was done, including "nothing to do" and `-m` texts without matches |
+| 0 | everything requested was done, including "nothing to do" and patterns without matches |
 | 1 | usage or local setup error: options, arguments, `-d` missing for list/clean or not a folder, scan failure |
 | 2 | server error: cannot connect, listing failed, protocol error, connection lost and not re-established (remaining records are not processed) |
 | 3 | one or more records failed, including a removal without a verified local copy, also in a dry run |
@@ -193,7 +194,7 @@ Exit codes (`exit_code()`, precedence 4, 2, 3):
 
 ## 10. Interrupt
 
-`SIGINT` and, on POSIX, `SIGTERM` set a `volatile sig_atomic_t` flag. On POSIX the handler is installed with `sigaction()` without `SA_RESTART`, so the flag also ends a pending confirmation read; `SIGPIPE` is ignored. Windows uses `signal()`. The flag is checked between chunks, requests and records and after the prompt. On an interrupt the current `.part` file is removed, no further request is sent (in particular no removal by `move`), the summary is printed and the exit code is 4. Completed downloads stay.
+`SIGINT` and, on POSIX, `SIGTERM` set a `volatile sig_atomic_t` flag. On POSIX the handler is installed with `sigaction()` without `SA_RESTART`, so the flag also ends a pending confirmation read; `SIGPIPE` is ignored. Windows uses `signal()`. The flag is checked between chunks, requests and records and after the prompt. On an interrupt the current `.part` file is removed, no further request is sent (in particular no removal by `move`), the totals are printed and the exit code is 4. Completed downloads stay.
 
 ## 11. libindigo: partial-file MD5
 
@@ -219,7 +220,7 @@ The server's `files_digest()` (`indigo_libs/indigo_server_tcp.c`) keeps its regu
 
 ## 13. Tests
 
-`indigo_test/integration/test_indigo_files_tool.c` (`make -C indigo_test test-indigo-files-tool`, part of `test-integration`) runs the built tool against a server started in the test process on an ephemeral loopback port. The server source is compiled into the test with `INDIGO_HTTP_HEADER_PROGRESS_TIMEOUT=0.5`, so the idle keep-alive close happens within the tool's reuse window. Files are synthetic patterns registered with `indigo_start_serving()`; the configuration folder is private (`indigo_test_use_private_home()`); the tool runs through `fork()`/`execv()` with stdin from a pipe. A small fake server in the test process covers responses the INDIGO server never sends: 64 header lines accepted and 65 rejected, and a connection that breaks inside the headers of a GET and of a DELETE (only that file fails, the DELETE is sent once). Cases: headings with several prefixes against the prefix in the summary with one, the server as first argument, `-r` and `-p` precedence, the warning for a first argument combined with `-r`, list states and summary, TSV without summary for every command, index exclusions, `-m` (substring, case-sensitive, OR, no wildcards, unmatched texts), get of new records, no line for records that are here, `-a`, name collisions, verification failures, the clean y/N confirmation, clean `-f` with the typed lower-case `yes` (`y`, `ye`, `Yes`, `YES` refused), 404 `gone`, 403 (link outside the prefix, read-only folder), move never removing new or failed records, percent-encoded names, dry runs, reconnection, self-copy detection, exit codes, the request line limit and unsafe names, the header limit, lost headers, and `.part` handling (records ending with `.part` refused, a symbolic link at `<name>.part` replaced without touching its target).
+`indigo_test/integration/test_indigo_files_tool.c` (`make -C indigo_test test-indigo-files-tool`, part of `test-integration`) runs the built tool against a server started in the test process on an ephemeral loopback port. The server source is compiled into the test with `INDIGO_HTTP_HEADER_PROGRESS_TIMEOUT=0.5`, so the idle keep-alive close happens within the tool's reuse window. Files are synthetic patterns registered with `indigo_start_serving()`; the configuration folder is private (`indigo_test_use_private_home()`); the tool runs through `fork()`/`execv()` with stdin from a pipe. A small fake server in the test process covers responses the INDIGO server never sends: 64 header lines accepted and 65 rejected, and a connection that breaks inside the headers of a GET and of a DELETE (only that file fails, the DELETE is sent once). Cases: the header line with one prefix (also without file lines) and per prefix group with several, the exact totals line, the server as first argument, `-r` and `-p` precedence, the warning for a first argument combined with `-r`, list states and totals, TSV without header and totals for every command, index exclusions, patterns (anchoring, `*` across `/`, `?`, sets, negated sets, escape, case-sensitive, OR, several prefixes, a command name after the command, unmatched patterns, the shell-expansion hint for a name below `-d` and for an absolute local name, `-m` and `--match` rejected as unknown options), get of new records, no line for records that are here, `-a`, name collisions, verification failures, the clean y/N confirmation, clean `-f` with the typed lower-case `yes` (`y`, `ye`, `Yes`, `YES` refused), 404 `gone`, 403 (link outside the prefix, read-only folder), move never removing new or failed records, percent-encoded names, dry runs, reconnection, self-copy detection, exit codes, the request line limit and unsafe names, the header limit, lost headers, and `.part` handling (records ending with `.part` refused, a symbolic link at `<name>.part` replaced without touching its target).
 
 `indigo_test/unit/test_md5.c` checks `indigo_md5_path_partial()` (short, exact, longer and empty files, missing file, optional size, equality with `indigo_md5()` across the 16 KiB chunk boundary) and `indigo_md5_file_partial()` against digests computed with Python `hashlib`, including the file position. `indigo_test/integration/test_server_files.c` proves the server records are unchanged.
 
