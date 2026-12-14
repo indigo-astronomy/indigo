@@ -70,6 +70,7 @@ static bool server_started = false;
 static char data_root[PATH_MAX];
 static char server_address[64];
 static tool_run run;
+static bool raw_args = false;
 
 static void test_server_callback(int count) {
 	atomic_store(&server_listening, true);
@@ -120,7 +121,7 @@ static void read_text(const char *path, char *text, size_t capacity) {
 	}
 }
 
-// Runs the tool with -r <server> and the NULL terminated arguments; input goes to its stdin after delay seconds
+// Runs the tool with the NULL terminated arguments, -r <server> inserted after the first one unless raw_args is set; input goes to its stdin after delay seconds
 // (NULL closes stdin at once). Returns false when it could not run or did not finish in time.
 static bool run_tool_delayed(tool_run *result, const char *input, double delay, const char *first, ...) {
 	const char *argv[MAX_ARGS + 4];
@@ -130,7 +131,7 @@ static bool run_tool_delayed(tool_run *result, const char *input, double delay, 
 	va_start(args, first);
 	for (const char *arg = first; arg != NULL && argc < MAX_ARGS; arg = va_arg(args, const char *)) {
 		argv[argc++] = arg;
-		if (argc == 2) {
+		if (argc == 2 && !raw_args) {
 			argv[argc++] = "-r";
 			argv[argc++] = server_address;
 		}
@@ -352,27 +353,82 @@ static int count_lines(const char *text) {
 
 // ---------------------------------------------------------------------------- cases
 
-static void test_prefixes(void) {
-	char server[PATH_MAX], local[PATH_MAX], second[PATH_MAX];
-	case_dirs("prefixes", server, local, sizeof(server));
-	RUN("prefixes");
+// With one prefix there is no heading and the prefix is part of the summary; with more prefixes every prefix has a
+// heading over its files and the summary names the server only.
+static void test_headings(void) {
+	char server[PATH_MAX], local[PATH_MAX], second[PATH_MAX], expected[PATH_MAX * 4];
+	case_dirs("headings", server, local, sizeof(server));
+	RUN("list", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_STREQ("", run.out);
-	snprintf(second, sizeof(second), "%s/second/", data_root);
+	snprintf(expected, sizeof(expected), "%s - 0 files, 0 B: 0 here (0 B), 0 new (0 B)\n", server_address);
+	ASSERT_STREQ(expected, run.out);
+	ASSERT_TRUE(serve(server, "a.fits", 20000, 1));
+	ASSERT_TRUE(serve(server, "b.fits", 15000, 2));
+	ASSERT_TRUE(make_file(local, "copies/b2.fits", 15000, 2));
+	RUN("list", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "new     20.0 kB  a.fits\nhere    15.0 kB  b.fits  as copies/b2.fits\n%s %s - 2 files, 35.0 kB: 1 here (15.0 kB), 1 new (20.0 kB)\n", server_address, server);
+	ASSERT_STREQ(expected, run.out);
+	snprintf(second, sizeof(second), "%s/headings/second/", data_root);
 	make_dirs(second);
+	ASSERT_TRUE(serve(second, "c.fits", 300, 3));
+	RUN("list", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s\n  new     20.0 kB  a.fits\n  here    15.0 kB  b.fits  as copies/b2.fits\n%s\n  new       300 B  c.fits\n%s - 3 files, 35.3 kB: 1 here (15.0 kB), 2 new (20.3 kB)\n", server, second, server_address);
+	ASSERT_STREQ(expected, run.out);
+	RUN("get", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s\n  got     20.0 kB  a.fits\n%s\n  got       300 B  c.fits\n%s - 2 downloaded (20.3 kB), 1 already here, 0 failed\n", server, second, server_address);
+	ASSERT_STREQ(expected, run.out);
+}
+
+// host[:port] as the first argument, -r and -p; -p wins over a port given with the host.
+static void test_server_argument(void) {
+	char server[PATH_MAX], local[PATH_MAX], port_text[16], closed[64];
+	case_dirs("server_argument", server, local, sizeof(server));
 	ASSERT_TRUE(serve(server, "a.fits", 100, 1));
-	ASSERT_TRUE(serve(second, "b.fits", 100, 2));
-	ASSERT_TRUE(serve(server, "c.fits", 100, 3));
-	RUN("prefixes");
-	ASSERT_EQ_INT(0, run.status);
-	char expected[PATH_MAX * 2];
-	snprintf(expected, sizeof(expected), "%s\n%s\n", server, second);
-	ASSERT_STREQ(expected, run.out);
-	RUN("prefixes", "--tsv");
-	ASSERT_EQ_INT(0, run.status);
-	ASSERT_STREQ(expected, run.out);
-	RUN("prefixes", "M31*");
-	ASSERT_EQ_INT(1, run.status);
+	snprintf(port_text, sizeof(port_text), "%d", indigo_server_tcp_port);
+	int fd = socket(AF_INET, SOCK_STREAM, 0);
+	struct sockaddr_in address = { 0 };
+	address.sin_family = AF_INET;
+	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	socklen_t length = sizeof(address);
+	ASSERT_TRUE(fd >= 0 && bind(fd, (struct sockaddr *)&address, sizeof(address)) == 0 && getsockname(fd, (struct sockaddr *)&address, &length) == 0);
+	snprintf(closed, sizeof(closed), "127.0.0.1:%d", ntohs(address.sin_port));
+	close(fd);
+	raw_args = true;
+	bool ok_first = run_tool_delayed(&run, NULL, 0, server_address, "list", "--tsv", "-d", local, NULL);
+	int status_first = run.status;
+	int lines_first = count_lines(run.out);
+	bool ok_port = run_tool_delayed(&run, NULL, 0, closed, "list", "--tsv", "-p", port_text, "-d", local, NULL);
+	int status_port = run.status;
+	bool ok_remote = run_tool_delayed(&run, NULL, 0, "list", "-r", closed, "-p", port_text, "-d", local, NULL);
+	int status_remote = run.status;
+	bool ok_closed = run_tool_delayed(&run, NULL, 0, closed, "list", "-d", local, NULL);
+	int status_closed = run.status;
+	bool ok_host_only = run_tool_delayed(&run, NULL, 0, server_address, NULL);
+	int status_host_only = run.status;
+	bool ok_both = run_tool_delayed(&run, NULL, 0, closed, "list", "-r", server_address, "-d", local, NULL);
+	int status_both = run.status;
+	bool warned_both = strstr(run.err, "warning: the server is given both as an argument and with -r") != NULL;
+	bool ok_first_wins = run_tool_delayed(&run, NULL, 0, "-r", server_address, closed, "list", "-d", local, NULL);
+	int status_first_wins = run.status;
+	bool warned_first_wins = strstr(run.err, "warning: the server is given both") != NULL;
+	bool ok_quiet = run_tool_delayed(&run, NULL, 0, server_address, "list", "-d", local, NULL);
+	bool quiet = strstr(run.err, "warning") == NULL;
+	raw_args = false;
+	ASSERT_TRUE(ok_first && ok_port && ok_remote && ok_closed && ok_host_only && ok_both && ok_first_wins && ok_quiet);
+	ASSERT_EQ_INT(0, status_both);
+	ASSERT_TRUE(warned_both);
+	ASSERT_EQ_INT(2, status_first_wins);
+	ASSERT_TRUE(warned_first_wins);
+	ASSERT_TRUE(quiet);
+	ASSERT_EQ_INT(0, status_first);
+	ASSERT_EQ_INT(1, lines_first);
+	ASSERT_EQ_INT(0, status_port);
+	ASSERT_EQ_INT(0, status_remote);
+	ASSERT_EQ_INT(2, status_closed);
+	ASSERT_EQ_INT(1, status_host_only);
 }
 
 static void test_list_states(void) {
@@ -381,22 +437,19 @@ static void test_list_states(void) {
 	ASSERT_TRUE(serve(server, "2026-12-10/M31/M31_0001.fits", 20000, 1));
 	ASSERT_TRUE(serve(server, "2026-12-10/M31/M31_0002.fits", 20000, 2));
 	ASSERT_TRUE(serve(server, "2026-12-10/flat_0001.fits", 15000, 3));
+	ASSERT_TRUE(serve(server, "same/name.fits", 300, 4));
 	ASSERT_TRUE(make_file(local, "M31/night1/renamed.fits", 20000, 2));
 	ASSERT_TRUE(make_file(local, "flats/flat_0001.fits", 15000, 3));
 	ASSERT_TRUE(make_file(local, "flats/more/flat_copy.fits", 15000, 3));
+	ASSERT_TRUE(make_file(local, "same/name.fits", 300, 4));
 	ASSERT_TRUE(make_file(local, "unrelated.fits", 20000, 9));
 	RUN("list", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(output_has_line(run.out, server));
-	ASSERT_TRUE(output_has_line(run.out, "  missing    20.0 kB  2026-12-10/M31/M31_0001.fits"));
-	ASSERT_TRUE(output_has_line(run.out, "  present    20.0 kB  2026-12-10/M31/M31_0002.fits  = M31/night1/renamed.fits"));
-	ASSERT_TRUE(output_has_line(run.out, "  present    15.0 kB  2026-12-10/flat_0001.fits  = flats/flat_0001.fits (+1)"));
-	ASSERT_TRUE(output_has_line(run.out, "3 files: 2 present, 1 missing (20.0 kB)"));
-	RUN("list", "-m", "-d", local);
-	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(strstr(run.out, "M31_0001.fits") != NULL);
-	ASSERT_TRUE(strstr(run.out, "  present ") == NULL);
-	ASSERT_TRUE(output_has_line(run.out, "3 files: 2 present, 1 missing (20.0 kB)"));
+	ASSERT_TRUE(output_has_line(run.out, "new     20.0 kB  2026-12-10/M31/M31_0001.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "here    20.0 kB  2026-12-10/M31/M31_0002.fits  as M31/night1/renamed.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "here    15.0 kB  2026-12-10/flat_0001.fits  as flats/flat_0001.fits (+1)"));
+	ASSERT_TRUE(output_has_line(run.out, "here      300 B  same/name.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 4 files, 55.3 kB: 3 here (35.3 kB), 1 new (20.0 kB)", server_address, server));
 	char missing_dir[PATH_MAX];
 	snprintf(missing_dir, sizeof(missing_dir), "%s/does_not_exist", local);
 	RUN("list", "-d", missing_dir);
@@ -416,11 +469,36 @@ static void test_list_tsv(void) {
 	RUN("list", "--tsv", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
 	ASSERT_EQ_INT(2, count_lines(run.out));
-	ASSERT_TRUE(output_has_linef(run.out, "missing\t%s\ta/M31_0001.fits\t20000\t%s\t\t0", server, md5_1));
-	ASSERT_TRUE(output_has_linef(run.out, "present\t%s\ta/M31_0002.fits\t300\t%s\tx/copy\\tname.fits\t2", server, md5_2));
-	RUN("list", "--tsv", "-m", "-d", local);
+	ASSERT_TRUE(output_has_linef(run.out, "new\t%s\ta/M31_0001.fits\t20000\t%s\t\t0", server, md5_1));
+	ASSERT_TRUE(output_has_linef(run.out, "here\t%s\ta/M31_0002.fits\t300\t%s\tx/copy\\tname.fits\t2", server, md5_2));
+}
+
+// --tsv gives records only, without headings and summary, for every command.
+static void test_tsv_no_summary(void) {
+	char server[PATH_MAX], local[PATH_MAX], second[PATH_MAX];
+	case_dirs("tsv_no_summary", server, local, sizeof(server));
+	snprintf(second, sizeof(second), "%s/tsv_no_summary/second/", data_root);
+	make_dirs(second);
+	ASSERT_TRUE(serve(server, "a.fits", 300, 1));
+	ASSERT_TRUE(serve(second, "b.fits", 300, 2));
+	RUN("list", "--tsv", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_EQ_INT(1, count_lines(run.out));
+	ASSERT_EQ_INT(2, count_lines(run.out));
+	ASSERT_TRUE(strstr(run.out, " - ") == NULL);
+	RUN("get", "--tsv", "-n", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_EQ_INT(2, count_lines(run.out));
+	ASSERT_TRUE(output_has_linef(run.out, "would-get\t%s\ta.fits\ta.fits\t", server));
+	RUN("get", "--tsv", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_EQ_INT(2, count_lines(run.out));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\ta.fits\ta.fits\t200", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tb.fits\tb.fits\t200", second));
+	RUN("clean", "-y", "--tsv", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_EQ_INT(2, count_lines(run.out));
+	ASSERT_TRUE(output_has_linef(run.out, "removed\t%s\ta.fits\t\t204", server));
+	ASSERT_TRUE(output_has_linef(run.out, "removed\t%s\tb.fits\t\t204", second));
 }
 
 static void test_index_skips(void) {
@@ -438,13 +516,13 @@ static void test_index_skips(void) {
 	ASSERT_EQ_INT(0, run.status);
 	char md5[33];
 	pattern_md5(5000, 4, md5);
-	ASSERT_TRUE(output_has_linef(run.out, "present\t%s\td.fits\t5000\t%s\tvisible/d.fits\t1", server, md5));
+	ASSERT_TRUE(output_has_linef(run.out, "here\t%s\td.fits\t5000\t%s\tvisible/d.fits\t1", server, md5));
 	pattern_md5(5000, 1, md5);
-	ASSERT_TRUE(output_has_linef(run.out, "missing\t%s\ta.fits\t5000\t%s\t\t0", server, md5));
+	ASSERT_TRUE(output_has_linef(run.out, "new\t%s\ta.fits\t5000\t%s\t\t0", server, md5));
 	pattern_md5(5000, 2, md5);
-	ASSERT_TRUE(output_has_linef(run.out, "missing\t%s\tb.fits\t5000\t%s\t\t0", server, md5));
+	ASSERT_TRUE(output_has_linef(run.out, "new\t%s\tb.fits\t5000\t%s\t\t0", server, md5));
 	pattern_md5(5000, 3, md5);
-	ASSERT_TRUE(output_has_linef(run.out, "missing\t%s\tc.fits\t5000\t%s\t\t0", server, md5));
+	ASSERT_TRUE(output_has_linef(run.out, "new\t%s\tc.fits\t5000\t%s\t\t0", server, md5));
 }
 
 // Number of listed records with this path, from a --tsv listing
@@ -458,63 +536,58 @@ static int listed(const char *prefix, const char *path) {
 	return count;
 }
 
-static void test_selectors(void) {
-	char server[PATH_MAX], local[PATH_MAX], second[PATH_MAX], selector[PATH_MAX * 2];
-	case_dirs("selectors", server, local, sizeof(server));
-	snprintf(second, sizeof(second), "%s/selectors/second/", data_root);
+// -m selects server paths containing the text: plain text, case-sensitive, several -m combine with OR.
+static void test_match(void) {
+	char server[PATH_MAX], local[PATH_MAX], second[PATH_MAX];
+	case_dirs("match", server, local, sizeof(server));
+	snprintf(second, sizeof(second), "%s/match/second/", data_root);
 	make_dirs(second);
-	const char *names[] = { "2026-12-10/M31/M31_0001.fits", "2026-12-10/M31/M31_0002.fits", "2026-12-10/M33/M33_0001.fits", "guide.csv", "a*b.fits", "axb.fits", "x1.fits", "x2.fits" };
+	const char *names[] = { "2026-12-10/M31/M31_0001.fits", "2026-12-10/M31/M31_0002.fits", "2026-12-10/M33/M33_0001.fits", "guide.csv", "a*b.fits", "axb.fits", "x1.fits", "m31_lower.fits" };
 	for (int i = 0; i < 8; i++) {
 		ASSERT_TRUE(serve(server, names[i], 100 + i, i));
 	}
 	ASSERT_TRUE(serve(second, "guide.csv", 50, 20));
-	ASSERT_TRUE(serve(second, "x1.fits", 51, 21));
-	snprintf(selector, sizeof(selector), "%s:*.fits", server);
-	RUN("list", "--tsv", "-d", local, selector);
+	RUN("list", "--tsv", "-d", local);
+	ASSERT_EQ_INT(9, count_lines(run.out));
+	RUN("list", "--tsv", "-d", local, "-m", "M31");
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_EQ_INT(7, count_lines(run.out));
-	ASSERT_EQ_INT(0, listed(second, "x1.fits"));
-	snprintf(selector, sizeof(selector), "%.*s:guide.csv", (int)strlen(server) - 1, server);
-	RUN("list", "--tsv", "-d", local, selector);
+	ASSERT_EQ_INT(2, count_lines(run.out));
+	ASSERT_EQ_INT(0, listed(server, "m31_lower.fits"));
+	RUN("list", "--tsv", "-d", local, "-m", "m31");
 	ASSERT_EQ_INT(1, count_lines(run.out));
-	ASSERT_EQ_INT(1, listed(server, "guide.csv"));
-	RUN("list", "--tsv", "-d", local, "guide.csv");
+	ASSERT_EQ_INT(1, listed(server, "m31_lower.fits"));
+	RUN("list", "--tsv", "-d", local, "-m", "M31", "-m", "M33");
+	ASSERT_EQ_INT(3, count_lines(run.out));
+	RUN("list", "--tsv", "-d", local, "-m", "guide");
 	ASSERT_EQ_INT(2, count_lines(run.out));
 	ASSERT_EQ_INT(1, listed(second, "guide.csv"));
-	RUN("list", "--tsv", "-d", local, "2026-12-10/*");
-	ASSERT_EQ_INT(3, count_lines(run.out));
-	RUN("list", "--tsv", "-d", local, "*/M3?_0001.fits");
-	ASSERT_EQ_INT(2, count_lines(run.out));
-	ASSERT_EQ_INT(1, listed(server, "2026-12-10/M33/M33_0001.fits"));
-	RUN("list", "--tsv", "-d", local, "x[1].fits");
-	ASSERT_EQ_INT(2, count_lines(run.out));
-	RUN("list", "--tsv", "-d", local, "x[!1].fits");
-	ASSERT_EQ_INT(1, count_lines(run.out));
-	ASSERT_EQ_INT(1, listed(server, "x2.fits"));
-	RUN("list", "--tsv", "-d", local, "x[0-1].fits");
-	ASSERT_EQ_INT(2, count_lines(run.out));
-	RUN("list", "--tsv", "-d", local, "a\\*b.fits");
+	RUN("list", "--tsv", "-d", local, "--match", "a*b");
 	ASSERT_EQ_INT(1, count_lines(run.out));
 	ASSERT_EQ_INT(1, listed(server, "a*b.fits"));
-	RUN("list", "--tsv", "-d", local, "a*b.fits");
-	ASSERT_EQ_INT(2, count_lines(run.out));
-	snprintf(selector, sizeof(selector), "%s:", server);
-	RUN("list", "--tsv", "-d", local, selector);
-	ASSERT_EQ_INT(8, count_lines(run.out));
-	RUN("list", "--tsv", "-d", local, "x1.fits", "x2.fits");
-	ASSERT_EQ_INT(3, count_lines(run.out));
-	RUN("list", "--tsv", "-d", local, "M99*", "x2.fits");
+	RUN("list", "--tsv", "-d", local, "-m", "*.fits");
+	ASSERT_EQ_INT(0, count_lines(run.out));
+	RUN("list", "--tsv", "-d", local, "-m", "M99", "-m", "x1");
 	ASSERT_EQ_INT(0, run.status);
 	ASSERT_EQ_INT(1, count_lines(run.out));
-	ASSERT_TRUE(strstr(run.err, "'M99*' matches no file") != NULL);
-	RUN("list", "-d", local, "--", "-x");
+	ASSERT_TRUE(strstr(run.err, "no server path contains 'M99'") != NULL);
+	ASSERT_TRUE(strstr(run.err, "'x1'") == NULL);
+	RUN("list", "-d", local, "-m", "-odd");
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(strstr(run.err, "'-x' matches no file") != NULL);
+	ASSERT_TRUE(strstr(run.err, "no server path contains '-odd'") != NULL);
+	RUN("get", "--tsv", "-d", local, "-m", "M33");
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_EQ_INT(1, count_lines(run.out));
+	ASSERT_TRUE(exists(local, "2026-12-10/M33/M33_0001.fits"));
+	ASSERT_FALSE(exists(local, "2026-12-10/M31"));
+	RUN("list", "-d", local, "-m");
+	ASSERT_EQ_INT(1, run.status);
+	RUN("list", "-d", local, "-m", "");
+	ASSERT_EQ_INT(1, run.status);
 }
 
-static void test_get_missing(void) {
+static void test_get_new(void) {
 	char server[PATH_MAX], local[PATH_MAX];
-	case_dirs("get_missing", server, local, sizeof(server));
+	case_dirs("get_new", server, local, sizeof(server));
 	ASSERT_TRUE(serve(server, "2026-12-10/M31/M31_0001.fits", 300000, 1));
 	ASSERT_TRUE(serve(server, "2026-12-10/flat.fits", 10240, 2));
 	ASSERT_TRUE(serve(server, "guide.csv", 17, 3));
@@ -526,46 +599,53 @@ static void test_get_missing(void) {
 	ASSERT_TRUE(same_content(server, "guide.csv", local, "guide.csv"));
 	ASSERT_TRUE(same_content(server, "empty.txt", local, "empty.txt"));
 	ASSERT_TRUE(no_part_files(local));
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded         %s2026-12-10/M31/M31_0001.fits -> 2026-12-10/M31/M31_0001.fits", server));
-	ASSERT_TRUE(output_has_line(run.out, "4 files: 4 downloaded (0.3 MB), 0 skipped, 0 deleted on server, 0 refused, 0 failed"));
+	ASSERT_TRUE(output_has_line(run.out, "got      300 kB  2026-12-10/M31/M31_0001.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "got        17 B  guide.csv"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 4 downloaded (310 kB), 0 already here, 0 failed", server_address, server));
+	ASSERT_EQ_INT(5, count_lines(run.out));
 	ASSERT_TRUE(has_record(server, "guide.csv"));
 	char created[PATH_MAX];
 	snprintf(created, sizeof(created), "%s/new/folder", local);
-	RUN("get", "--tsv", "-d", created, "guide.csv");
+	RUN("get", "--tsv", "-d", created, "-m", "guide.csv");
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tguide.csv\tguide.csv\t200", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tguide.csv\tguide.csv\t200", server));
 	ASSERT_TRUE(same_content(server, "guide.csv", created, "guide.csv"));
 }
 
-static void test_get_skips_present(void) {
-	char server[PATH_MAX], local[PATH_MAX];
-	case_dirs("get_skips_present", server, local, sizeof(server));
+// A file that is here, under any name, is not downloaded and gets no line; it is counted in the summary.
+static void test_get_skips_here(void) {
+	char server[PATH_MAX], local[PATH_MAX], expected[PATH_MAX * 2];
+	case_dirs("get_skips_here", server, local, sizeof(server));
 	ASSERT_TRUE(serve(server, "2026-12-10/M31_0001.fits", 30000, 1));
 	ASSERT_TRUE(make_file(local, "archive/renamed.fits", 30000, 1));
 	RUN("get", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "skipped            %s2026-12-10/M31_0001.fits (present as archive/renamed.fits)", server));
+	snprintf(expected, sizeof(expected), "%s %s - 0 downloaded (0 B), 1 already here, 0 failed\n", server_address, server);
+	ASSERT_STREQ(expected, run.out);
 	ASSERT_FALSE(exists(local, "2026-12-10"));
 	RUN("get", "--tsv", "-d", local);
-	ASSERT_TRUE(output_has_linef(run.out, "skipped\t%s\t2026-12-10/M31_0001.fits\tarchive/renamed.fits\tpresent", server));
+	ASSERT_STREQ("", run.out);
 }
 
-static void test_get_force(void) {
+static void test_get_again(void) {
 	char server[PATH_MAX], local[PATH_MAX];
-	case_dirs("get_force", server, local, sizeof(server));
+	case_dirs("get_again", server, local, sizeof(server));
 	ASSERT_TRUE(serve(server, "M31_0001.fits", 30000, 1));
 	ASSERT_TRUE(make_file(local, "M31_0001.fits", 30000, 1));
 	struct stat before, after;
 	char original[PATH_MAX];
 	snprintf(original, sizeof(original), "%s/M31_0001.fits", local);
 	ASSERT_EQ_INT(0, stat(original, &before));
-	RUN("get", "-f", "--tsv", "-d", local);
+	RUN("get", "-a", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tM31_0001.fits\tM31_0001_1.fits\tname-taken", server));
+	ASSERT_TRUE(output_has_line(run.out, "got     30.0 kB  M31_0001.fits  as M31_0001_1.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 1 downloaded (30.0 kB), 0 already here, 0 failed", server_address, server));
 	ASSERT_TRUE(same_content(server, "M31_0001.fits", local, "M31_0001_1.fits"));
 	ASSERT_EQ_INT(0, stat(original, &after));
 	ASSERT_TRUE(before.st_ino == after.st_ino && before.st_mtime == after.st_mtime);
 	ASSERT_TRUE(same_content(server, "M31_0001.fits", local, "M31_0001.fits"));
+	RUN("get", "--again", "--tsv", "-d", local);
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tM31_0001.fits\tM31_0001_2.fits\tname-taken", server));
 }
 
 static void test_get_name_collision(void) {
@@ -584,11 +664,11 @@ static void test_get_name_collision(void) {
 	ASSERT_TRUE(make_file(local, "a.b.fits", 5, 9));
 	RUN("get", "--tsv", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tnight/M31_0002.fits\tnight/M31_0002_2.fits\tname-taken", server));
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tlog\tlog_1\tname-taken", server));
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\ta.b.fits\ta.b_1.fits\tname-taken", server));
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tsame.fits\tsame.fits\t200", server));
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tsame.fits\tsame_1.fits\tname-taken", second));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tnight/M31_0002.fits\tnight/M31_0002_2.fits\tname-taken", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tlog\tlog_1\tname-taken", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\ta.b.fits\ta.b_1.fits\tname-taken", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tsame.fits\tsame.fits\t200", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tsame.fits\tsame_1.fits\tname-taken", second));
 	ASSERT_TRUE(same_content(server, "night/M31_0002.fits", local, "night/M31_0002_2.fits"));
 	ASSERT_TRUE(same_content(second, "same.fits", local, "same_1.fits"));
 	char path[PATH_MAX];
@@ -596,10 +676,10 @@ static void test_get_name_collision(void) {
 	struct stat status;
 	ASSERT_EQ_INT(0, stat(path, &status));
 	ASSERT_EQ_INT(4000, (int)status.st_size);
-	RUN("get", "-d", local, "log");
-	ASSERT_TRUE(output_has_linef(run.out, "skipped            %slog (present as log_1)", server));
-	RUN("get", "-n", "-f", "-d", local, "log");
-	ASSERT_TRUE(output_has_linef(run.out, "would download     %slog -> log_2 (name taken)", server));
+	RUN("list", "-d", local, "-m", "log");
+	ASSERT_TRUE(output_has_linef(run.out, "  here      100 B  log  as log_1"));
+	RUN("get", "-n", "-a", "-d", local, "-m", "log");
+	ASSERT_TRUE(output_has_linef(run.out, "  would get      100 B  log  as log_2"));
 }
 
 static void test_get_verification(void) {
@@ -612,75 +692,127 @@ static void test_get_verification(void) {
 	ASSERT_TRUE(write_pattern(path, 20001, 1));
 	snprintf(path, sizeof(path), "%schanged.fits", server);
 	ASSERT_TRUE(write_pattern(path, 20000, 7));
-	RUN("get", "--tsv", "-d", local);
+	RUN("get", "-d", local);
 	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "failed\t%s\tgrown.fits\t\tchanged-size", server));
-	ASSERT_TRUE(output_has_linef(run.out, "failed\t%s\tchanged.fits\t\tverification-md5", server));
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tgood.fits\tgood.fits\t200", server));
+	ASSERT_TRUE(output_has_line(run.out, "fail    20.0 kB  grown.fits: changed on the server (size)"));
+	ASSERT_TRUE(output_has_line(run.out, "fail    20.0 kB  changed.fits: verification (md5)"));
+	ASSERT_TRUE(output_has_line(run.out, "got     20.0 kB  good.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 1 downloaded (20.0 kB), 0 already here, 2 failed", server_address, server));
 	ASSERT_FALSE(exists(local, "grown.fits"));
 	ASSERT_FALSE(exists(local, "changed.fits"));
 	ASSERT_TRUE(no_part_files(local));
 	ASSERT_TRUE(same_content(server, "good.fits", local, "good.fits"));
+	RUN("get", "--tsv", "-d", local);
+	ASSERT_TRUE(output_has_linef(run.out, "fail\t%s\tgrown.fits\t\tchanged-size", server));
+	ASSERT_TRUE(output_has_linef(run.out, "fail\t%s\tchanged.fits\t\tverification-md5", server));
 }
 
-static void test_delete_confirm(void) {
+// clean asks y/N once, before anything is removed, and removes only files that are here.
+static void test_clean_confirm(void) {
 	char server[PATH_MAX], local[PATH_MAX];
-	case_dirs("delete_confirm", server, local, sizeof(server));
+	case_dirs("clean_confirm", server, local, sizeof(server));
 	ASSERT_TRUE(serve(server, "a.fits", 3000, 1));
 	ASSERT_TRUE(serve(server, "b.fits", 3000, 2));
+	ASSERT_TRUE(serve(server, "c.fits", 3000, 3));
 	ASSERT_TRUE(make_file(local, "copies/a.fits", 3000, 1));
 	ASSERT_TRUE(make_file(local, "copies/b.fits", 3000, 2));
-	RUN_INPUT("n\n", "delete", "-d", local, "a.fits");
+	RUN_INPUT("n\n", "clean", "-d", local);
 	ASSERT_EQ_INT(4, run.status);
-	ASSERT_TRUE(strstr(run.err, "Delete 1 files on") != NULL);
-	ASSERT_TRUE(strstr(run.err, "a.fits") != NULL);
+	ASSERT_TRUE(strstr(run.err, "Remove 2 files (6.00 kB) from") != NULL);
+	ASSERT_TRUE(strstr(run.err, "[y/N]") != NULL);
+	ASSERT_TRUE(strstr(run.err, "NOT here") == NULL);
+	ASSERT_TRUE(strstr(run.out, "a.fits") == NULL);
 	ASSERT_TRUE(exists(server, "a.fits"));
-	RUN_INPUT("\n", "delete", "-d", local, "a.fits");
+	RUN_INPUT("\n", "clean", "-d", local);
 	ASSERT_EQ_INT(4, run.status);
 	ASSERT_TRUE(exists(server, "a.fits"));
-	RUN("delete", "-d", local, "a.fits");
+	RUN("clean", "-d", local);
 	ASSERT_EQ_INT(4, run.status);
 	ASSERT_TRUE(exists(server, "a.fits"));
-	RUN_INPUT(" Yes \n", "delete", "-d", local, "a.fits");
+	RUN_INPUT(" Yes \n", "clean", "-d", local, "-m", "a.fits");
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "deleted            %sa.fits", server));
+	ASSERT_TRUE(strstr(run.err, "Remove 1 file (3.00 kB) from") != NULL);
+	ASSERT_TRUE(output_has_line(run.out, "removed 3.00 kB  a.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 1 removed (3.00 kB), 0 failed", server_address, server));
 	ASSERT_FALSE(exists(server, "a.fits"));
 	ASSERT_FALSE(has_record(server, "a.fits"));
 	ASSERT_TRUE(exists(local, "copies/a.fits"));
-	RUN("delete", "-y", "--tsv", "-d", local, "b.fits");
+	RUN_INPUT("y\n", "clean", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(strstr(run.err, "Delete") == NULL);
-	ASSERT_TRUE(output_has_linef(run.out, "deleted\t%s\tb.fits\t\t204", server));
+	ASSERT_TRUE(output_has_line(run.out, "removed 3.00 kB  b.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 1 removed (3.00 kB), 0 failed, 1 new left on the server", server_address, server));
 	ASSERT_FALSE(exists(server, "b.fits"));
-}
-
-static void test_delete_refuse_force(void) {
-	char server[PATH_MAX], local[PATH_MAX];
-	case_dirs("delete_refuse_force", server, local, sizeof(server));
-	ASSERT_TRUE(serve(server, "only_here.fits", 3000, 1));
-	ASSERT_TRUE(make_file(local, "different.fits", 3000, 2));
-	RUN("delete", "-y", "--tsv", "-d", local, "*");
-	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "refused\t%s\tonly_here.fits\t\tnot-present", server));
-	ASSERT_TRUE(exists(server, "only_here.fits"));
-	ASSERT_TRUE(has_record(server, "only_here.fits"));
-	RUN_INPUT("y\n", "delete", "-d", local, "*");
-	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(strstr(run.err, "Delete") == NULL);
-	ASSERT_TRUE(exists(server, "only_here.fits"));
-	RUN("delete", "-y", "-f", "-d", local, "*");
+	ASSERT_TRUE(exists(server, "c.fits"));
+	ASSERT_TRUE(has_record(server, "c.fits"));
+	RUN("clean", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_FALSE(exists(server, "only_here.fits"));
+	ASSERT_TRUE(strstr(run.err, "Remove") == NULL);
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 0 removed (0 B), 0 failed, 1 new left on the server", server_address, server));
+	ASSERT_TRUE(exists(server, "c.fits"));
+	char missing_dir[PATH_MAX];
+	snprintf(missing_dir, sizeof(missing_dir), "%s/does_not_exist", local);
+	RUN("clean", "-y", "-d", missing_dir);
+	ASSERT_EQ_INT(1, run.status);
+	ASSERT_TRUE(exists(server, "c.fits"));
 }
 
-static void test_delete_gone(void) {
+// clean -f removes new files too; the prompt says how many are not here and only a typed "yes" confirms it.
+static void test_clean_force(void) {
+	char server[PATH_MAX], local[PATH_MAX];
+	case_dirs("clean_force", server, local, sizeof(server));
+	ASSERT_TRUE(serve(server, "only_there.fits", 3000, 1));
+	ASSERT_TRUE(serve(server, "here.fits", 3000, 3));
+	ASSERT_TRUE(make_file(local, "different.fits", 3000, 2));
+	ASSERT_TRUE(make_file(local, "here.fits", 3000, 3));
+	RUN_INPUT("y\n", "clean", "-f", "-d", local);
+	ASSERT_EQ_INT(4, run.status);
+	ASSERT_TRUE(strstr(run.err, "Remove 2 files (6.00 kB) from") != NULL);
+	ASSERT_TRUE(strstr(run.err, "1 of them (3.00 kB) are NOT here and will be lost. Type 'yes'") != NULL);
+	ASSERT_TRUE(exists(server, "only_there.fits"));
+	ASSERT_TRUE(exists(server, "here.fits"));
+	RUN_INPUT("ye\n", "clean", "-f", "-d", local);
+	ASSERT_EQ_INT(4, run.status);
+	ASSERT_TRUE(exists(server, "only_there.fits"));
+	RUN_INPUT("Yes\n", "clean", "-f", "-d", local);
+	ASSERT_EQ_INT(4, run.status);
+	ASSERT_TRUE(exists(server, "only_there.fits"));
+	RUN_INPUT("YES\n", "clean", "-f", "-d", local);
+	ASSERT_EQ_INT(4, run.status);
+	ASSERT_TRUE(exists(server, "only_there.fits"));
+	ASSERT_TRUE(exists(server, "here.fits"));
+	RUN("clean", "-f", "-n", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.err, "Remove") == NULL);
+	ASSERT_TRUE(output_has_line(run.out, "would remove 3.00 kB  only_there.fits (not here, would be lost)"));
+	ASSERT_TRUE(output_has_line(run.out, "would remove 3.00 kB  here.fits"));
+	ASSERT_TRUE(exists(server, "only_there.fits"));
+	RUN_INPUT(" yes \n", "clean", "-f", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(output_has_line(run.out, "removed 3.00 kB  only_there.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "removed 3.00 kB  here.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 2 removed (6.00 kB), 0 failed", server_address, server));
+	ASSERT_FALSE(exists(server, "only_there.fits"));
+	ASSERT_FALSE(exists(server, "here.fits"));
+	ASSERT_TRUE(serve(server, "again.fits", 3000, 4));
+	RUN("clean", "-f", "-y", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.err, "Remove") == NULL);
+	ASSERT_FALSE(exists(server, "again.fits"));
+	ASSERT_TRUE(serve(server, "here_only.fits", 3000, 3));
+	RUN_INPUT("y\n", "clean", "-f", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.err, "[y/N]") != NULL);
+	ASSERT_FALSE(exists(server, "here_only.fits"));
+}
+
+static void test_clean_gone(void) {
 	char server[PATH_MAX], local[PATH_MAX], path[PATH_MAX];
-	case_dirs("delete_gone", server, local, sizeof(server));
+	case_dirs("clean_gone", server, local, sizeof(server));
 	ASSERT_TRUE(serve(server, "vanished.fits", 3000, 1));
 	ASSERT_TRUE(make_file(local, "vanished.fits", 3000, 1));
 	snprintf(path, sizeof(path), "%svanished.fits", server);
 	ASSERT_EQ_INT(0, unlink(path));
-	RUN("delete", "-y", "--tsv", "-d", local, "vanished.fits");
+	RUN("clean", "-y", "--tsv", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
 	ASSERT_TRUE(output_has_linef(run.out, "gone\t%s\tvanished.fits\t\t404", server));
 	ASSERT_FALSE(has_record(server, "vanished.fits"));
@@ -695,13 +827,13 @@ static void test_forbidden(void) {
 	snprintf(link, sizeof(link), "%slink.fits", server);
 	ASSERT_EQ_INT(0, symlink(target, link));
 	ASSERT_TRUE(indigo_start_serving(server, "link.fits"));
-	RUN("get", "--tsv", "-d", local, "link.fits");
+	RUN("get", "--tsv", "-d", local, "-m", "link.fits");
 	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "failed\t%s\tlink.fits\t\t403", server));
+	ASSERT_TRUE(output_has_linef(run.out, "fail\t%s\tlink.fits\t\t403", server));
 	ASSERT_FALSE(exists(local, "link.fits"));
-	RUN("delete", "-y", "-f", "-d", local, "link.fits");
+	RUN("clean", "-y", "-f", "-d", local, "-m", "link.fits");
 	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "failed             %slink.fits: forbidden (permission, or the file resolves outside its prefix)", server));
+	ASSERT_TRUE(output_has_line(run.out, "fail    3.00 kB  link.fits: forbidden (permission, or the file resolves outside its prefix)"));
 	ASSERT_TRUE(exists(outside, "secret.fits"));
 	ASSERT_TRUE(has_record(server, "link.fits"));
 	if (geteuid() != 0) {
@@ -709,35 +841,49 @@ static void test_forbidden(void) {
 		ASSERT_TRUE(make_file(local, "kept.fits", 3000, 2));
 		snprintf(readonly, sizeof(readonly), "%sro", server);
 		ASSERT_EQ_INT(0, chmod(readonly, 0555));
-		RUN("delete", "-y", "--tsv", "-d", local, "ro/kept.fits");
+		RUN("clean", "-y", "--tsv", "-d", local, "-m", "ro/kept.fits");
 		chmod(readonly, 0755);
 		ASSERT_EQ_INT(3, run.status);
-		ASSERT_TRUE(output_has_linef(run.out, "failed\t%s\tro/kept.fits\t\t403", server));
+		ASSERT_TRUE(output_has_linef(run.out, "fail\t%s\tro/kept.fits\t\t403", server));
 		ASSERT_TRUE(exists(server, "ro/kept.fits"));
 	}
 }
 
-static void test_get_delete_after(void) {
+// move removes every file that is here after the download, never a file whose download failed.
+static void test_move(void) {
 	char server[PATH_MAX], local[PATH_MAX], path[PATH_MAX];
-	case_dirs("get_delete_after", server, local, sizeof(server));
+	case_dirs("move", server, local, sizeof(server));
 	ASSERT_TRUE(serve(server, "new.fits", 20000, 1));
 	ASSERT_TRUE(serve(server, "old.fits", 20000, 2));
 	ASSERT_TRUE(serve(server, "broken.fits", 20000, 3));
+	ASSERT_TRUE(serve(server, "bad.fits.part", 300, 4));
 	ASSERT_TRUE(make_file(local, "archive/old_copy.fits", 20000, 2));
 	snprintf(path, sizeof(path), "%sbroken.fits", server);
 	ASSERT_TRUE(write_pattern(path, 20000, 8));
-	RUN("get", "-x", "-d", local);
+	RUN("move", "-n", "-d", local);
 	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded         %snew.fits -> new.fits", server));
-	ASSERT_TRUE(output_has_linef(run.out, "deleted on server  %snew.fits", server));
-	ASSERT_TRUE(output_has_linef(run.out, "skipped            %sold.fits (present as archive/old_copy.fits)", server));
-	ASSERT_TRUE(output_has_linef(run.out, "deleted on server  %sold.fits", server));
-	ASSERT_TRUE(output_has_linef(run.out, "failed             %sbroken.fits: verification (md5)", server));
-	ASSERT_TRUE(output_has_line(run.out, "3 files: 1 downloaded (20.0 kB), 1 skipped, 2 deleted on server, 0 refused, 1 failed"));
+	ASSERT_TRUE(output_has_line(run.out, "would get    20.0 kB  new.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "would remove 20.0 kB  new.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "would remove 20.0 kB  old.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 2 would be downloaded (40.0 kB), 1 already here, 1 failed, 3 would be removed from the server", server_address, server));
+	ASSERT_TRUE(exists(server, "new.fits"));
+	ASSERT_TRUE(exists(server, "old.fits"));
+	ASSERT_FALSE(exists(local, "new.fits"));
+	RUN("move", "-d", local);
+	ASSERT_EQ_INT(3, run.status);
+	ASSERT_TRUE(output_has_line(run.out, "got     20.0 kB  new.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "removed 20.0 kB  new.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "removed 20.0 kB  old.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "fail    20.0 kB  broken.fits: verification (md5)"));
+	ASSERT_TRUE(output_has_line(run.out, "fail      300 B  bad.fits.part: unsafe local name"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 1 downloaded (20.0 kB), 1 already here, 2 failed, 2 removed from the server", server_address, server));
+	ASSERT_TRUE(strstr(run.out, "removed 20.0 kB  broken.fits") == NULL);
 	ASSERT_FALSE(exists(server, "new.fits"));
 	ASSERT_FALSE(exists(server, "old.fits"));
 	ASSERT_TRUE(exists(server, "broken.fits"));
 	ASSERT_TRUE(has_record(server, "broken.fits"));
+	ASSERT_TRUE(exists(server, "bad.fits.part"));
+	ASSERT_TRUE(has_record(server, "bad.fits.part"));
 	ASSERT_TRUE(exists(local, "new.fits"));
 	ASSERT_TRUE(exists(local, "archive/old_copy.fits"));
 }
@@ -760,11 +906,11 @@ static void test_encoded_names(void) {
 	for (int i = 0; i < count; i++) {
 		ASSERT_TRUE(same_content(prefix, names[i], local, names[i]));
 	}
-	RUN("list", "-m", "--tsv", "-d", local, "\xc4\x8d?\xc5\xbe.fits");
+	RUN("list", "--tsv", "-d", local, "-m", "\xc5\xa1\xc5\xbe");
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_EQ_INT(0, count_lines(run.out));
-	ASSERT_TRUE(strstr(run.err, "matches no file") == NULL);
-	RUN("delete", "-y", "-d", local, "*");
+	ASSERT_EQ_INT(1, count_lines(run.out));
+	ASSERT_TRUE(strncmp(run.out, "here\t", 5) == 0);
+	RUN("clean", "-y", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
 	for (int i = 0; i < count; i++) {
 		ASSERT_FALSE(exists(prefix, names[i]));
@@ -774,27 +920,29 @@ static void test_encoded_names(void) {
 static void test_dry_run(void) {
 	char server[PATH_MAX], local[PATH_MAX];
 	case_dirs("dry_run", server, local, sizeof(server));
-	ASSERT_TRUE(serve(server, "missing.fits", 3000, 1));
-	ASSERT_TRUE(serve(server, "present.fits", 3000, 2));
-	ASSERT_TRUE(make_file(local, "present.fits", 3000, 2));
+	ASSERT_TRUE(serve(server, "new.fits", 3000, 1));
+	ASSERT_TRUE(serve(server, "here.fits", 3000, 2));
+	ASSERT_TRUE(make_file(local, "here.fits", 3000, 2));
 	RUN("get", "-n", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "would download     %smissing.fits -> missing.fits", server));
-	ASSERT_FALSE(exists(local, "missing.fits"));
-	RUN("get", "-n", "-x", "--tsv", "-d", local);
+	ASSERT_TRUE(output_has_line(run.out, "would get    3.00 kB  new.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 1 would be downloaded (3.00 kB), 1 already here, 0 failed", server_address, server));
+	ASSERT_FALSE(exists(local, "new.fits"));
+	RUN("move", "-n", "--tsv", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "would-download\t%s\tmissing.fits\tmissing.fits\t", server));
-	ASSERT_TRUE(output_has_linef(run.out, "would-delete\t%s\tmissing.fits\t\t", server));
-	ASSERT_TRUE(output_has_linef(run.out, "would-delete\t%s\tpresent.fits\t\t", server));
-	ASSERT_FALSE(exists(local, "missing.fits"));
-	ASSERT_TRUE(exists(server, "present.fits"));
-	RUN("delete", "-n", "-d", local, "*");
-	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(strstr(run.err, "Delete") == NULL);
-	ASSERT_TRUE(output_has_linef(run.out, "would delete       %spresent.fits", server));
-	ASSERT_TRUE(output_has_linef(run.out, "refused            %smissing.fits: not present locally", server));
-	ASSERT_TRUE(exists(server, "present.fits"));
-	ASSERT_TRUE(exists(server, "missing.fits"));
+	ASSERT_TRUE(output_has_linef(run.out, "would-get\t%s\tnew.fits\tnew.fits\t", server));
+	ASSERT_TRUE(output_has_linef(run.out, "would-remove\t%s\tnew.fits\t\t", server));
+	ASSERT_TRUE(output_has_linef(run.out, "would-remove\t%s\there.fits\t\t", server));
+	ASSERT_FALSE(exists(local, "new.fits"));
+	ASSERT_TRUE(exists(server, "here.fits"));
+	RUN("clean", "-n", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.err, "Remove") == NULL);
+	ASSERT_TRUE(output_has_line(run.out, "would remove 3.00 kB  here.fits"));
+	ASSERT_TRUE(strstr(run.out, "new.fits") == NULL);
+	ASSERT_TRUE(output_has_linef(run.out, "%s %s - 1 would be removed (3.00 kB), 0 failed, 1 new left on the server", server_address, server));
+	ASSERT_TRUE(exists(server, "here.fits"));
+	ASSERT_TRUE(exists(server, "new.fits"));
 	char missing_dir[PATH_MAX];
 	snprintf(missing_dir, sizeof(missing_dir), "%s/not_created", local);
 	RUN("get", "-n", "-d", missing_dir);
@@ -811,11 +959,11 @@ static void test_reconnect(void) {
 	}
 	RUN("get", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(strstr(run.out, "40 files: 40 downloaded") != NULL);
-	ASSERT_TRUE(run_tool_delayed(&run, "y\n", 1.2, "delete", "-vv", "-d", local, "many/frame_000?.fits", NULL));
+	ASSERT_TRUE(strstr(run.out, " - 40 downloaded") != NULL);
+	ASSERT_TRUE(run_tool_delayed(&run, "y\n", 1.2, "clean", "-vv", "-d", local, "-m", "many/frame_000", NULL));
 	ASSERT_EQ_INT(0, run.status);
 	ASSERT_TRUE(strstr(run.err, "reconnecting") != NULL);
-	ASSERT_TRUE(strstr(run.out, "10 files: 10 deleted, 0 gone, 0 refused, 0 failed") != NULL);
+	ASSERT_TRUE(strstr(run.out, " - 10 removed (") != NULL);
 	ASSERT_FALSE(exists(server, "many/frame_0000.fits"));
 	ASSERT_TRUE(exists(server, "many/frame_0010.fits"));
 }
@@ -828,13 +976,15 @@ static void test_self_copy(void) {
 	ASSERT_TRUE(serve(server, "two.fits", 3000, 2));
 	RUN("list", "--tsv", "-d", server);
 	ASSERT_EQ_INT(0, run.status);
-	ASSERT_TRUE(strstr(run.out, "present") == NULL);
+	ASSERT_TRUE(strstr(run.out, "here") == NULL);
 	ASSERT_EQ_INT(2, count_lines(run.out));
-	RUN("delete", "-y", "-d", server, "*");
-	ASSERT_EQ_INT(3, run.status);
+	RUN("clean", "-y", "-d", server);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.out, " - 0 removed (0 B), 0 failed, 2 new left on the server") != NULL);
 	ASSERT_TRUE(exists(server, "one.fits"));
+	ASSERT_TRUE(exists(server, "two.fits"));
 	RUN("list", "--tsv", "-d", root);
-	ASSERT_TRUE(strstr(run.out, "present") == NULL);
+	ASSERT_TRUE(strstr(run.out, "here") == NULL);
 	snprintf(server_link, sizeof(server_link), "%s/server_link", root);
 	ASSERT_EQ_INT(0, symlink(server, server_link));
 	char linked_local[PATH_MAX];
@@ -845,22 +995,22 @@ static void test_self_copy(void) {
 	snprintf(source, sizeof(source), "%sone.fits", server);
 	ASSERT_EQ_INT(0, symlink(source, inner_link));
 	RUN("list", "--tsv", "-d", server_link);
-	ASSERT_TRUE(strstr(run.out, "present") == NULL);
+	ASSERT_TRUE(strstr(run.out, "here") == NULL);
 	RUN("list", "--tsv", "-d", linked_local);
-	ASSERT_TRUE(strstr(run.out, "present") == NULL);
+	ASSERT_TRUE(strstr(run.out, "here") == NULL);
 	snprintf(hard, sizeof(hard), "%s/hard_one.fits", local);
 	ASSERT_EQ_INT(0, link(source, hard));
 	ASSERT_TRUE(make_file(local, "copy_two.fits", 3000, 2));
 	RUN("list", "--tsv", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
 	pattern_md5(3000, 2, md5);
-	ASSERT_TRUE(output_has_linef(run.out, "present\t%s\ttwo.fits\t3000\t%s\tcopy_two.fits\t1", server, md5));
+	ASSERT_TRUE(output_has_linef(run.out, "here\t%s\ttwo.fits\t3000\t%s\tcopy_two.fits\t1", server, md5));
 	pattern_md5(3000, 1, md5);
-	ASSERT_TRUE(output_has_linef(run.out, "missing\t%s\tone.fits\t3000\t%s\t\t0", server, md5));
-	RUN("delete", "-y", "--tsv", "-d", local, "*");
-	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "refused\t%s\tone.fits\t\tnot-present", server));
-	ASSERT_TRUE(output_has_linef(run.out, "deleted\t%s\ttwo.fits\t\t204", server));
+	ASSERT_TRUE(output_has_linef(run.out, "new\t%s\tone.fits\t3000\t%s\t\t0", server, md5));
+	RUN("clean", "-y", "--tsv", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_EQ_INT(1, count_lines(run.out));
+	ASSERT_TRUE(output_has_linef(run.out, "removed\t%s\ttwo.fits\t\t204", server));
 	ASSERT_TRUE(exists(server, "one.fits"));
 }
 
@@ -869,7 +1019,15 @@ static void test_exit_codes(void) {
 	case_dirs("exit_codes", server, local, sizeof(server));
 	RUN("list", "--dry_run");
 	ASSERT_EQ_INT(1, run.status);
-	RUN("delete");
+	RUN("list", "-n");
+	ASSERT_EQ_INT(1, run.status);
+	RUN("list", "-a");
+	ASSERT_EQ_INT(1, run.status);
+	RUN("get", "-f");
+	ASSERT_EQ_INT(1, run.status);
+	RUN("move", "-y");
+	ASSERT_EQ_INT(1, run.status);
+	RUN("clean", "-a");
 	ASSERT_EQ_INT(1, run.status);
 	RUN("list", "-p", "70000");
 	ASSERT_EQ_INT(1, run.status);
@@ -877,7 +1035,12 @@ static void test_exit_codes(void) {
 	ASSERT_EQ_INT(1, run.status);
 	RUN("list", "-x");
 	ASSERT_EQ_INT(1, run.status);
-	RUN("get", "-m");
+	RUN("list", "M31*");
+	ASSERT_EQ_INT(1, run.status);
+	ASSERT_TRUE(strstr(run.err, "-m") != NULL);
+	RUN("prefixes");
+	ASSERT_EQ_INT(1, run.status);
+	RUN("delete");
 	ASSERT_EQ_INT(1, run.status);
 	RUN("frobnicate");
 	ASSERT_EQ_INT(1, run.status);
@@ -917,9 +1080,9 @@ static void test_too_long(void) {
 	ASSERT_TRUE(serve(server, "c:drive.fits", 100, 3));
 	RUN("get", "--tsv", "-d", local);
 	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "failed\t%s\t%s\t\ttoo-long", server, name));
-	ASSERT_TRUE(output_has_linef(run.out, "failed\t%s\tc:drive.fits\t\tunsafe-name", server));
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tshort.fits\tshort.fits\t200", server));
+	ASSERT_TRUE(output_has_linef(run.out, "fail\t%s\t%s\t\ttoo-long", server, name));
+	ASSERT_TRUE(output_has_linef(run.out, "fail\t%s\tc:drive.fits\t\tunsafe-name", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tshort.fits\tshort.fits\t200", server));
 }
 
 // ---------------------------------------------------------------------------- fake server
@@ -1032,11 +1195,11 @@ static void test_header_limit(void) {
 	case_dirs("header_limit", server, local, sizeof(server));
 	ASSERT_TRUE(start_fake_server());
 	atomic_store(&fake_extra_headers, 62);
-	bool run_64 = run_tool_delayed(&run, NULL, 0, "prefixes", "-r", fake_address, NULL);
+	bool run_64 = run_tool_delayed(&run, NULL, 0, "list", "--tsv", "-r", fake_address, "-d", local, NULL);
 	int status_64 = run.status;
-	bool listed_64 = !strcmp(run.out, "/fake/\n");
+	bool listed_64 = count_lines(run.out) == 2 && strstr(run.out, "\t/fake/\tb.fits\t") != NULL;
 	atomic_store(&fake_extra_headers, 63);
-	bool run_65 = run_tool_delayed(&run, NULL, 0, "prefixes", "-r", fake_address, NULL);
+	bool run_65 = run_tool_delayed(&run, NULL, 0, "list", "--tsv", "-r", fake_address, "-d", local, NULL);
 	int status_65 = run.status;
 	bool protocol_65 = strstr(run.err, "invalid HTTP response") != NULL;
 	stop_fake_server();
@@ -1055,12 +1218,12 @@ static void test_lost_headers(void) {
 	ASSERT_TRUE(start_fake_server());
 	bool get_run = run_tool_delayed(&run, NULL, 0, "get", "--tsv", "-r", fake_address, "-d", local, NULL);
 	int get_status = get_run ? run.status : -1;
-	bool get_a_failed = output_has_line(run.out, "failed\t/fake/\ta.fits\t\tconnection-lost");
-	bool get_b_done = output_has_line(run.out, "downloaded\t/fake/\tb.fits\tb.fits\t200");
-	bool delete_run = run_tool_delayed(&run, NULL, 0, "delete", "-y", "-f", "--tsv", "-r", fake_address, "-d", local, "*", NULL);
+	bool get_a_failed = output_has_line(run.out, "fail\t/fake/\ta.fits\t\tconnection-lost");
+	bool get_b_done = output_has_line(run.out, "got\t/fake/\tb.fits\tb.fits\t200");
+	bool delete_run = run_tool_delayed(&run, NULL, 0, "clean", "-y", "-f", "--tsv", "-r", fake_address, "-d", local, NULL);
 	int delete_status = delete_run ? run.status : -1;
-	bool delete_a_failed = output_has_line(run.out, "failed\t/fake/\ta.fits\t\tconnection-lost");
-	bool delete_b_done = output_has_line(run.out, "deleted\t/fake/\tb.fits\t\t204");
+	bool delete_a_failed = output_has_line(run.out, "fail\t/fake/\ta.fits\t\tconnection-lost");
+	bool delete_b_done = output_has_line(run.out, "removed\t/fake/\tb.fits\t\t204");
 	int delete_a_count = atomic_load(&fake_delete_a_count);
 	stop_fake_server();
 	ASSERT_EQ_INT(3, get_status);
@@ -1090,9 +1253,9 @@ static void test_part_files(void) {
 	ASSERT_TRUE(make_file(local, "c.fits.part", 100, 9));
 	RUN("get", "--tsv", "-d", local);
 	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\ta.fits\ta.fits\t200", server));
-	ASSERT_TRUE(output_has_linef(run.out, "downloaded\t%s\tc.fits\tc.fits\t200", server));
-	ASSERT_TRUE(output_has_linef(run.out, "failed\t%s\tb.fits.part\t\tunsafe-name", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\ta.fits\ta.fits\t200", server));
+	ASSERT_TRUE(output_has_linef(run.out, "got\t%s\tc.fits\tc.fits\t200", server));
+	ASSERT_TRUE(output_has_linef(run.out, "fail\t%s\tb.fits.part\t\tunsafe-name", server));
 	ASSERT_TRUE(same_content(server, "a.fits", local, "a.fits"));
 	ASSERT_TRUE(same_content(server, "c.fits", local, "c.fits"));
 	struct stat status;
@@ -1101,10 +1264,10 @@ static void test_part_files(void) {
 	ASSERT_FALSE(exists(local, "a.fits.part"));
 	ASSERT_FALSE(exists(local, "b.fits.part"));
 	ASSERT_TRUE(no_part_files(local));
-	RUN("list", "--tsv", "-d", local, "b.fits.part");
+	RUN("list", "--tsv", "-d", local, "-m", "b.fits.part");
 	char md5[33];
 	pattern_md5(3000, 2, md5);
-	ASSERT_TRUE(output_has_linef(run.out, "missing\t%s\tb.fits.part\t3000\t%s\t\t0", server, md5));
+	ASSERT_TRUE(output_has_linef(run.out, "new\t%s\tb.fits.part\t3000\t%s\t\t0", server, md5));
 }
 
 int main(void) {
@@ -1118,21 +1281,23 @@ int main(void) {
 		return 1;
 	}
 	const indigo_test_case tests[] = {
-		{ "test_prefixes", test_prefixes },
+		{ "test_headings", test_headings },
+		{ "test_server_argument", test_server_argument },
 		{ "test_list_states", test_list_states },
 		{ "test_list_tsv", test_list_tsv },
+		{ "test_tsv_no_summary", test_tsv_no_summary },
 		{ "test_index_skips", test_index_skips },
-		{ "test_selectors", test_selectors },
-		{ "test_get_missing", test_get_missing },
-		{ "test_get_skips_present", test_get_skips_present },
-		{ "test_get_force", test_get_force },
+		{ "test_match", test_match },
+		{ "test_get_new", test_get_new },
+		{ "test_get_skips_here", test_get_skips_here },
+		{ "test_get_again", test_get_again },
 		{ "test_get_name_collision", test_get_name_collision },
 		{ "test_get_verification", test_get_verification },
-		{ "test_delete_confirm", test_delete_confirm },
-		{ "test_delete_refuse_force", test_delete_refuse_force },
-		{ "test_delete_gone", test_delete_gone },
+		{ "test_clean_confirm", test_clean_confirm },
+		{ "test_clean_force", test_clean_force },
+		{ "test_clean_gone", test_clean_gone },
 		{ "test_forbidden", test_forbidden },
-		{ "test_get_delete_after", test_get_delete_after },
+		{ "test_move", test_move },
 		{ "test_encoded_names", test_encoded_names },
 		{ "test_dry_run", test_dry_run },
 		{ "test_reconnect", test_reconnect },

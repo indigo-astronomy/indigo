@@ -19,7 +19,7 @@
 // version history
 // 3.0 by Rumen G. Bogdanovski
 
-/** INDIGO files tool - lists, downloads and deletes the files an INDIGO server serves through /files
+/** INDIGO files tool - lists, downloads, moves and cleans up the files an INDIGO server serves through /files
  \file indigo_files.c
  */
 
@@ -27,7 +27,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
-#include <stdint.h>
 #include <limits.h>
 #include <errno.h>
 #include <time.h>
@@ -60,10 +59,10 @@
 #define EXIT_ABORTED	4
 
 typedef enum {
-	COMMAND_PREFIXES,
 	COMMAND_LIST,
 	COMMAND_GET,
-	COMMAND_DELETE
+	COMMAND_MOVE,
+	COMMAND_CLEAN
 } command_type;
 
 typedef enum {
@@ -74,13 +73,6 @@ typedef enum {
 	RESULT_PROTOCOL,
 	RESULT_INTERRUPTED
 } http_result;
-
-typedef struct {
-	const char *text;
-	const char *glob;
-	int prefix;
-	bool matched;
-} files_selector;
 
 typedef struct {
 	int prefix;
@@ -115,16 +107,17 @@ typedef struct {
 static command_type command;
 static char host[256] = "localhost";
 static int port = DEFAULT_PORT;
+static int option_port = 0;
 static const char *local_dir = ".";
+static bool again = false;
 static bool force = false;
-static bool missing_only = false;
-static bool delete_after = false;
 static bool assume_yes = false;
 static bool dry_run = false;
 static bool tsv = false;
 
-static files_selector *selectors = NULL;
-static int selector_count = 0;
+static const char **match_texts = NULL;
+static bool *match_used = NULL;
+static int match_count = 0;
 static char **prefixes = NULL;
 static int prefix_count = 0;
 static files_record *records = NULL;
@@ -136,6 +129,7 @@ static int local_capacity = 0;
 static int local_order = 0;
 static long long *selected_sizes = NULL;
 static int selected_size_count = 0;
+static int heading_prefix = -1;
 
 static indigo_uni_handle *connection = NULL;
 static double connection_time = 0;
@@ -147,13 +141,11 @@ static bool aborted = false;
 
 static int count_done = 0;
 static long long bytes_done = 0;
-static int count_skipped = 0;
-static int count_deleted = 0;
-static int count_gone = 0;
-static int count_refused = 0;
+static int count_here = 0;
 static int count_failed = 0;
-static int count_would = 0;
-static int count_would_delete = 0;
+static int count_removed = 0;
+static long long bytes_removed = 0;
+static int count_new_left = 0;
 
 // ---------------------------------------------------------------------------- helpers
 
@@ -234,16 +226,24 @@ static void join_record(files_record *record, char *joined, size_t capacity) {
 	snprintf(joined, capacity, "%s%s%s", prefix, length && prefix[length - 1] == '/' ? "" : "/", record->path);
 }
 
+// Decimal units with three significant digits: 950 B, 20.0 kB, 12.6 MB, 140 MB, 1.20 GB.
 static void format_size(long long size, char *text, size_t capacity) {
+	static const char *units[] = { "kB", "MB", "GB", "TB" };
 	if (size < 1000) {
 		snprintf(text, capacity, "%lld B", size);
-	} else if (size < 100000) {
-		snprintf(text, capacity, "%.1f kB", size / 1e3);
-	} else if (size < 1000000000LL) {
-		snprintf(text, capacity, "%.1f MB", size / 1e6);
-	} else {
-		snprintf(text, capacity, "%.1f GB", size / 1e9);
+		return;
 	}
+	double value = size / 1e3;
+	int unit = 0;
+	while (unit < 3 && value >= 999.5) {
+		value /= 1e3;
+		unit++;
+	}
+	snprintf(text, capacity, value >= 99.95 ? "%.0f %s" : value >= 9.995 ? "%.1f %s" : "%.2f %s", value, units[unit]);
+}
+
+static const char *plural(int count) {
+	return count == 1 ? "" : "s";
 }
 
 // Local paths may contain TAB, CR, LF and '\', which are escaped in TSV output.
@@ -279,32 +279,30 @@ static void tsv_escape(const char *text, char *escaped, size_t capacity) {
 
 static void print_help(const char *name) {
 	printf("INDIGO files tool v.%d.%d-%s built on %s %s.\n", (INDIGO_VERSION_CURRENT >> 8) & 0xFF, INDIGO_VERSION_CURRENT & 0xFF, INDIGO_BUILD, __DATE__, __TIME__);
-	printf("usage: %s prefixes [options]\n", name);
-	printf("       %s list [options] [selector ...]\n", name);
-	printf("       %s get [options] [selector ...]\n", name);
-	printf("       %s delete [options] selector [selector ...]\n", name);
-	printf("selector:\n"
-	       "       [prefix:]path-glob                  matched against the whole record path, subfolders included;\n"
-	       "                                           * any characters including '/', ? one character, [...] a set,\n"
-	       "                                           \\ makes the next character literal; quote it: 'M31_*.fits'\n"
+	printf("usage: %s [host[:port]] list|get|move|clean [options]\n", name);
+	printf("commands:\n"
+	       "       list                                every server file, 'here' (a local copy exists) or 'new'\n"
+	       "       get                                 download the new files\n"
+	       "       move                                get, then remove from the server the files that are here\n"
+	       "       clean                               remove from the server the files that are here (asks first)\n"
 	       "options:\n"
 	       "       -h  | --help\n"
 	       "       -v  | --enable-info\n"
 	       "       -vv | --enable-debug\n"
 	       "       -vvv| --enable-trace\n"
-	       "       -r  | --remote-server host[:port]   (default: localhost)\n"
-	       "       -p  | --port port                   (default: 7624)\n"
-	       "       -d  | --dir dir                     local folder for list, get and delete (default: .)\n"
-	       "       -f  | --force                       get: download present files too\n"
-	       "                                           delete: delete files not present locally\n"
-	       "       -m  | --missing                     list: show only missing files\n"
-	       "       -x  | --delete-after                get: delete a server file once it is present locally\n"
-	       "       -y  | --yes                         delete: do not ask for confirmation\n"
-	       "       -n  | --dry-run                     get, delete: show what would be done\n"
-	       "       --tsv                               machine readable output\n"
+	       "       -r  | --remote-server host[:port]   (default: localhost:7624)\n"
+	       "       -p  | --port port                   (default: 7624, wins over a port given with the host)\n"
+	       "       -d  | --dir dir                     local folder for the downloads and the search (default: .)\n"
+	       "       -m  | --match text                  only server paths containing text; plain text, case-sensitive,\n"
+	       "                                           repeat it for more texts (any of them)\n"
+	       "       -a  | --again                       get, move: download files that are here too\n"
+	       "       -f  | --force                       clean: remove the new files too (they will be lost)\n"
+	       "       -n  | --dry-run                     get, move, clean: show what would happen, change nothing\n"
+	       "       -y  | --yes                         clean: do not ask for confirmation\n"
+	       "       --tsv                               tab-separated records, no headings and no summary\n"
 	       "notes:\n"
-	       "       a server file is present when a file below dir has its size and the MD5 of its first 10240 bytes,\n"
-	       "       under any name; exit codes: 0 done, 1 usage, 2 server error, 3 failed or refused files, 4 aborted\n"
+	       "       a server file is here when a file below dir has its size and the MD5 of its first 10240 bytes,\n"
+	       "       under any name; exit codes: 0 done, 1 usage, 2 server error, 3 failed files, 4 aborted\n"
 	);
 }
 
@@ -335,34 +333,52 @@ static bool option_applies(const char *option, bool applies) {
 	return applies;
 }
 
+static bool parse_command(const char *arg) {
+	if (!strcmp(arg, "list")) {
+		command = COMMAND_LIST;
+	} else if (!strcmp(arg, "get")) {
+		command = COMMAND_GET;
+	} else if (!strcmp(arg, "move")) {
+		command = COMMAND_MOVE;
+	} else if (!strcmp(arg, "clean")) {
+		command = COMMAND_CLEAN;
+	} else {
+		return false;
+	}
+	return true;
+}
+
 // Returns -1 when the arguments are valid, otherwise the exit code.
 static int parse_arguments(int argc, const char *argv[]) {
-	if (argc < 2 || !strcmp(argv[1], "-h") || !strcmp(argv[1], "--help")) {
+	if (argc < 2) {
 		print_help(argv[0]);
 		return EXIT_DONE;
 	}
-	if (!strcmp(argv[1], "prefixes")) {
-		command = COMMAND_PREFIXES;
-	} else if (!strcmp(argv[1], "list")) {
-		command = COMMAND_LIST;
-	} else if (!strcmp(argv[1], "get")) {
-		command = COMMAND_GET;
-	} else if (!strcmp(argv[1], "delete")) {
-		command = COMMAND_DELETE;
-	} else {
-		fprintf(stderr, "indigo_files: unknown command '%s', see %s --help\n", argv[1], argv[0]);
-		return EXIT_USAGE;
-	}
-	selectors = indigo_safe_malloc(sizeof(files_selector) * (argc + 1));
-	bool options_done = false;
-	for (int i = 2; i < argc; i++) {
+	bool command_given = false;
+	bool host_given = false;
+	bool remote_given = false;
+	match_texts = indigo_safe_malloc(sizeof(char *) * argc);
+	// options are checked against the command once it is known, so they may also come before it
+	const char *only_get = NULL, *only_clean = NULL, *not_list = NULL;
+	for (int i = 1; i < argc; i++) {
 		const char *arg = argv[i];
-		if (options_done || arg[0] != '-' || arg[1] == 0) {
-			files_selector *selector = selectors + selector_count++;
-			memset(selector, 0, sizeof(*selector));
-			selector->text = arg;
-		} else if (!strcmp(arg, "--")) {
-			options_done = true;
+		if (arg[0] != '-') {
+			if (command_given) {
+				fprintf(stderr, "indigo_files: unexpected argument '%s'; use -m text to choose files, see %s --help\n", arg, argv[0]);
+				return EXIT_USAGE;
+			}
+			if (parse_command(arg)) {
+				command_given = true;
+			} else if (!host_given) {
+				if (!parse_remote_server(arg, host, sizeof(host), &port)) {
+					fprintf(stderr, "indigo_files: unknown command or invalid server '%s', see %s --help\n", arg, argv[0]);
+					return EXIT_USAGE;
+				}
+				host_given = true;
+			} else {
+				fprintf(stderr, "indigo_files: unknown command '%s', see %s --help\n", arg, argv[0]);
+				return EXIT_USAGE;
+			}
 		} else if (!strcmp(arg, "-h") || !strcmp(arg, "--help")) {
 			print_help(argv[0]);
 			return EXIT_DONE;
@@ -377,6 +393,7 @@ static int parse_arguments(int argc, const char *argv[]) {
 				fprintf(stderr, "indigo_files: invalid remote server '%s'\n", argv[i]);
 				return EXIT_USAGE;
 			}
+			remote_given = true;
 		} else if (!strcmp(arg, "-p") || !strcmp(arg, "--port")) {
 			if (i + 1 >= argc) {
 				fprintf(stderr, "indigo_files: no port specified\n");
@@ -389,40 +406,30 @@ static int parse_arguments(int argc, const char *argv[]) {
 				fprintf(stderr, "indigo_files: invalid port '%s'\n", argv[i]);
 				return EXIT_USAGE;
 			}
-			port = (int)value;
+			option_port = (int)value;
 		} else if (!strcmp(arg, "-d") || !strcmp(arg, "--dir")) {
-			if (!option_applies(arg, command != COMMAND_PREFIXES)) {
-				return EXIT_USAGE;
-			}
 			if (i + 1 >= argc || *argv[i + 1] == 0) {
 				fprintf(stderr, "indigo_files: no folder specified\n");
 				return EXIT_USAGE;
 			}
 			local_dir = argv[++i];
+		} else if (!strcmp(arg, "-m") || !strcmp(arg, "--match")) {
+			if (i + 1 >= argc || *argv[i + 1] == 0) {
+				fprintf(stderr, "indigo_files: no text specified for %s\n", arg);
+				return EXIT_USAGE;
+			}
+			match_texts[match_count++] = argv[++i];
+		} else if (!strcmp(arg, "-a") || !strcmp(arg, "--again")) {
+			only_get = arg;
+			again = true;
 		} else if (!strcmp(arg, "-f") || !strcmp(arg, "--force")) {
-			if (!option_applies(arg, command == COMMAND_GET || command == COMMAND_DELETE)) {
-				return EXIT_USAGE;
-			}
+			only_clean = arg;
 			force = true;
-		} else if (!strcmp(arg, "-m") || !strcmp(arg, "--missing")) {
-			if (!option_applies(arg, command == COMMAND_LIST)) {
-				return EXIT_USAGE;
-			}
-			missing_only = true;
-		} else if (!strcmp(arg, "-x") || !strcmp(arg, "--delete-after")) {
-			if (!option_applies(arg, command == COMMAND_GET)) {
-				return EXIT_USAGE;
-			}
-			delete_after = true;
 		} else if (!strcmp(arg, "-y") || !strcmp(arg, "--yes")) {
-			if (!option_applies(arg, command == COMMAND_DELETE)) {
-				return EXIT_USAGE;
-			}
+			only_clean = arg;
 			assume_yes = true;
 		} else if (!strcmp(arg, "-n") || !strcmp(arg, "--dry-run")) {
-			if (!option_applies(arg, command == COMMAND_GET || command == COMMAND_DELETE)) {
-				return EXIT_USAGE;
-			}
+			not_list = arg;
 			dry_run = true;
 		} else if (!strcmp(arg, "--tsv")) {
 			tsv = true;
@@ -431,163 +438,41 @@ static int parse_arguments(int argc, const char *argv[]) {
 			return EXIT_USAGE;
 		}
 	}
-	if (command == COMMAND_PREFIXES && selector_count > 0) {
-		fprintf(stderr, "indigo_files: prefixes takes no selector\n");
+	if (!command_given) {
+		fprintf(stderr, "indigo_files: no command given (list, get, move or clean), see %s --help\n", argv[0]);
 		return EXIT_USAGE;
 	}
-	if (command == COMMAND_DELETE && selector_count == 0) {
-		fprintf(stderr, "indigo_files: delete needs a selector, '*' selects every file\n");
+	if (only_get && !option_applies(only_get, command == COMMAND_GET || command == COMMAND_MOVE)) {
 		return EXIT_USAGE;
 	}
+	if (only_clean && !option_applies(only_clean, command == COMMAND_CLEAN)) {
+		return EXIT_USAGE;
+	}
+	if (not_list && !option_applies(not_list, command != COMMAND_LIST)) {
+		return EXIT_USAGE;
+	}
+	if (host_given && remote_given) {
+		fprintf(stderr, "indigo_files: warning: the server is given both as an argument and with -r, the later one is used\n");
+	}
+	if (option_port) {
+		port = option_port;
+	}
+	match_used = indigo_safe_malloc(sizeof(bool) * (match_count + 1));
+	memset(match_used, 0, sizeof(bool) * (match_count + 1));
 	return -1;
 }
 
-// ---------------------------------------------------------------------------- selectors
+// ---------------------------------------------------------------------------- selection
 
-// Length of the UTF-8 sequence at text; 1 for an invalid or truncated sequence.
-static int utf8_length(const char *text) {
-	unsigned char c = (unsigned char)*text;
-	int length = c >= 0xF8 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
-	for (int i = 1; i < length; i++) {
-		if ((text[i] & 0xC0) != 0x80) {
-			return 1;
-		}
-	}
-	return length;
-}
-
-static uint32_t utf8_decode(const char *text, int length) {
-	const unsigned char *bytes = (const unsigned char *)text;
-	if (length == 1) {
-		return bytes[0];
-	}
-	uint32_t value = bytes[0] & (0xFF >> (length + 1));
-	for (int i = 1; i < length; i++) {
-		value = (value << 6) | (bytes[i] & 0x3F);
-	}
-	return value;
-}
-
-// Matches character c against the set after '['; returns the pattern after ']' or NULL for an unterminated set.
-static const char *match_set(const char *pattern, uint32_t c, bool *matched) {
-	bool negate = false;
-	bool found = false;
-	bool first = true;
-	if (*pattern == '!' || *pattern == '^') {
-		negate = true;
-		pattern++;
-	}
-	while (*pattern && (first || *pattern != ']')) {
-		first = false;
-		if (*pattern == '\\' && pattern[1]) {
-			pattern++;
-		}
-		int length = utf8_length(pattern);
-		uint32_t low = utf8_decode(pattern, length);
-		uint32_t high = low;
-		pattern += length;
-		if (*pattern == '-' && pattern[1] && pattern[1] != ']') {
-			pattern++;
-			if (*pattern == '\\' && pattern[1]) {
-				pattern++;
-			}
-			length = utf8_length(pattern);
-			high = utf8_decode(pattern, length);
-			pattern += length;
-		}
-		if (c >= low && c <= high) {
-			found = true;
-		}
-	}
-	if (*pattern != ']') {
-		return NULL;
-	}
-	*matched = found != negate;
-	return pattern + 1;
-}
-
-// Glob anchored at both ends, '*' also matches '/'; iterative, backtracking to the last '*' only.
-static bool glob_match(const char *pattern, const char *text) {
-	const char *star_pattern = NULL;
-	const char *star_text = NULL;
-	while (*text) {
-		if (*pattern == '*') {
-			while (*pattern == '*') {
-				pattern++;
-			}
-			star_pattern = pattern;
-			star_text = text;
-			continue;
-		}
-		int length = utf8_length(text);
-		bool matched = false;
-		const char *next = pattern;
-		if (*pattern == '?') {
-			matched = true;
-			next = pattern + 1;
-		} else if (*pattern == '[') {
-			next = match_set(pattern + 1, utf8_decode(text, length), &matched);
-			if (next == NULL) {
-				matched = *text == '[';
-				next = pattern + 1;
-			}
-		} else if (*pattern) {
-			const char *literal = pattern;
-			if (*literal == '\\' && literal[1]) {
-				literal++;
-			}
-			int literal_length = utf8_length(literal);
-			matched = literal_length == length && !memcmp(literal, text, length);
-			next = literal + literal_length;
-		}
-		if (matched) {
-			pattern = next;
-			text += length;
-		} else if (star_pattern != NULL) {
-			star_text += utf8_length(star_text);
-			text = star_text;
-			pattern = star_pattern;
-		} else {
-			return false;
-		}
-	}
-	while (*pattern == '*') {
-		pattern++;
-	}
-	return *pattern == 0;
-}
-
-// The longest server prefix P with "P:" or, for P ending with '/', "P without the '/':" at the start is the prefix part.
-static void parse_selector(files_selector *selector) {
-	size_t best = 0;
-	selector->prefix = -1;
-	selector->glob = selector->text;
-	for (int i = 0; i < prefix_count; i++) {
-		size_t length = strlen(prefixes[i]);
-		if (length >= best && !strncmp(selector->text, prefixes[i], length) && selector->text[length] == ':') {
-			best = length;
-			selector->prefix = i;
-			selector->glob = selector->text + length + 1;
-		} else if (length > 1 && length >= best && prefixes[i][length - 1] == '/' && !strncmp(selector->text, prefixes[i], length - 1) && selector->text[length - 1] == ':') {
-			best = length;
-			selector->prefix = i;
-			selector->glob = selector->text + length;
-		}
-	}
-	if (*selector->glob == 0) {
-		selector->glob = "*";
-	}
-}
-
+// Without -m every record is selected, otherwise a record whose path contains any of the texts.
 static bool record_selected(files_record *record) {
-	if (selector_count == 0) {
+	if (match_count == 0) {
 		return true;
 	}
 	bool selected = false;
-	for (int i = 0; i < selector_count; i++) {
-		files_selector *selector = selectors + i;
-		if ((selector->prefix < 0 || selector->prefix == record->prefix) && glob_match(selector->glob, record->path)) {
-			selector->matched = true;
+	for (int i = 0; i < match_count; i++) {
+		if (strstr(record->path, match_texts[i]) != NULL) {
+			match_used[i] = true;
 			selected = true;
 		}
 	}
@@ -1132,7 +1017,7 @@ static bool index_build(void) {
 	}
 	qsort(selected_sizes, selected_size_count, sizeof(long long), compare_sizes);
 	int type = local_stat(local_dir, NULL);
-	if (type < 0 && command == COMMAND_GET) {
+	if (type < 0 && (command == COMMAND_GET || command == COMMAND_MOVE)) {
 		if (dry_run) {
 			return true;
 		}
@@ -1285,15 +1170,34 @@ static int reverify_local(files_record *record) {
 
 // ---------------------------------------------------------------------------- output
 
-static void print_action(const char *action, const char *tsv_action, files_record *record, const char *local, const char *detail, const char *human_detail) {
+// The prefix heading, printed before the first line of a prefix when the server has more than one.
+static void print_heading(int prefix) {
+	if (prefix_count > 1 && heading_prefix != prefix) {
+		printf("%s\n", prefixes[prefix]);
+		heading_prefix = prefix;
+	}
+}
+
+// " as <local>" when the local copy has another name than the server path
+static void local_suffix(files_record *record, const char *local, const char *more, char *text, size_t capacity) {
+	if (local != NULL && strcmp(local, record->path)) {
+		snprintf(text, capacity, "  as %s%s", local, more);
+	} else {
+		snprintf(text, capacity, "%s", more);
+	}
+}
+
+// One result line: "<action> <size>  <path><tail>", or the TSV record action, prefix, path, local, detail.
+static void print_action(const char *action, const char *tsv_action, files_record *record, const char *local, const char *detail, const char *tail) {
 	if (tsv) {
 		char escaped[4 * PATH_MAX];
 		tsv_escape(local ? local : "", escaped, sizeof(escaped));
 		printf("%s\t%s\t%s\t%s\t%s\n", tsv_action, prefixes[record->prefix], record->path, escaped, detail ? detail : "");
 	} else {
-		char joined[2 * PATH_MAX];
-		join_record(record, joined, sizeof(joined));
-		printf("%-18s %s%s\n", action, joined, human_detail ? human_detail : "");
+		char size[32];
+		format_size(record->size, size, sizeof(size));
+		print_heading(record->prefix);
+		printf("%s%-*s %7s  %s%s\n", prefix_count > 1 ? "  " : "", dry_run ? 12 : 7, action, size, record->path, tail ? tail : "");
 	}
 	fflush(stdout);
 }
@@ -1302,19 +1206,23 @@ static void print_record(files_record *record, int match, int matches) {
 	if (tsv) {
 		char escaped[4 * PATH_MAX];
 		tsv_escape(match >= 0 ? local_files[match].path : "", escaped, sizeof(escaped));
-		printf("%s\t%s\t%s\t%lld\t%s\t%s\t%d\n", match >= 0 ? "present" : "missing", prefixes[record->prefix], record->path, record->size, record->md5, escaped, matches);
+		printf("%s\t%s\t%s\t%lld\t%s\t%s\t%d\n", match >= 0 ? "here" : "new", prefixes[record->prefix], record->path, record->size, record->md5, escaped, matches);
 		return;
 	}
-	char size[32];
-	format_size(record->size, size, sizeof(size));
-	if (match >= 0) {
-		char more[32] = "";
-		if (matches > 1) {
-			snprintf(more, sizeof(more), " (+%d)", matches - 1);
-		}
-		printf("  present %10s  %s  = %s%s\n", size, record->path, local_files[match].path, more);
+	char more[32] = "", tail[PATH_MAX + 64];
+	if (matches > 1) {
+		snprintf(more, sizeof(more), " (+%d)", matches - 1);
+	}
+	local_suffix(record, match >= 0 ? local_files[match].path : NULL, more, tail, sizeof(tail));
+	print_action(match >= 0 ? "here" : "new", NULL, record, NULL, NULL, tail);
+}
+
+// "host:port", followed by the prefix when the server has only one
+static void summary_location(char *text, size_t capacity) {
+	if (prefix_count == 1) {
+		snprintf(text, capacity, "%s:%d %s", host, port, prefixes[0]);
 	} else {
-		printf("  missing %10s  %s\n", size, record->path);
+		snprintf(text, capacity, "%s:%d", host, port);
 	}
 }
 
@@ -1322,34 +1230,29 @@ static void print_summary(void) {
 	if (tsv) {
 		return;
 	}
-	char size[32];
-	format_size(bytes_done, size, sizeof(size));
-	int total = 0;
-	for (int i = 0; i < record_count; i++) {
-		total += records[i].selected;
+	char location[PATH_MAX + 300], done[32], removed[32], left[64] = "";
+	summary_location(location, sizeof(location));
+	format_size(bytes_done, done, sizeof(done));
+	format_size(bytes_removed, removed, sizeof(removed));
+	if (command == COMMAND_CLEAN) {
+		if (count_new_left > 0) {
+			snprintf(left, sizeof(left), ", %d new left on the server", count_new_left);
+		}
+		printf("%s - %d %s (%s), %d failed%s\n", location, count_removed, dry_run ? "would be removed" : "removed", removed, count_failed, left);
+		return;
 	}
-	if (command == COMMAND_GET && dry_run) {
-		printf("%d files: %d would be downloaded, %d skipped, %d would be deleted on server\n", total, count_would, count_skipped, count_would_delete);
-	} else if (command == COMMAND_GET) {
-		printf("%d files: %d downloaded (%s), %d skipped, %d deleted on server, %d refused, %d failed\n", total, count_done, size, count_skipped, count_deleted + count_gone, count_refused, count_failed);
-	} else if (dry_run) {
-		printf("%d files: %d would be deleted, %d refused\n", total, count_would_delete, count_refused);
-	} else {
-		printf("%d files: %d deleted, %d gone, %d refused, %d failed\n", total, count_deleted, count_gone, count_refused, count_failed);
+	printf("%s - %d %s (%s), %d already here, %d failed", location, count_done, dry_run ? "would be downloaded" : "downloaded", done, count_here, count_failed);
+	if (command == COMMAND_MOVE) {
+		printf(", %d %s from the server", count_removed, dry_run ? "would be removed" : "removed");
 	}
+	printf("\n");
 }
 
 static void record_failed(files_record *record, const char *detail, const char *reason) {
-	char human[256];
-	snprintf(human, sizeof(human), ": %s", reason);
-	print_action("failed", "failed", record, NULL, detail, human);
+	char tail[256];
+	snprintf(tail, sizeof(tail), ": %s", reason);
+	print_action("fail", "fail", record, NULL, detail, tail);
 	count_failed++;
-	any_failure = true;
-}
-
-static void record_refused(files_record *record) {
-	print_action("refused", "refused", record, NULL, "not-present", ": not present locally");
-	count_refused++;
 	any_failure = true;
 }
 
@@ -1376,10 +1279,10 @@ static void status_reason(int status, bool delete, char *reason, size_t capacity
 	}
 }
 
-// ---------------------------------------------------------------------------- deletion
+// ---------------------------------------------------------------------------- removal
 
 // DELETE of one record; returns false when processing must stop (server error or interrupt).
-static bool delete_record(files_record *record, bool from_get) {
+static bool delete_record(files_record *record) {
 	char target[LINE_SIZE + 16], detail[32], reason[128];
 	if (!build_target("DELETE", 0, record, target, sizeof(target))) {
 		record_failed(record, "too-long", "name too long for the server's request line");
@@ -1398,17 +1301,15 @@ static bool delete_record(files_record *record, bool from_get) {
 		return true;
 	}
 	if (result != RESULT_OK) {
-		report_server_result(result, "deletion");
+		report_server_result(result, "removal");
 		return false;
 	}
 	http_discard_body(&response);
 	snprintf(detail, sizeof(detail), "%d", response.status);
-	if (response.status == 204) {
-		print_action(from_get ? "deleted on server" : "deleted", "deleted", record, NULL, detail, NULL);
-		count_deleted++;
-	} else if (response.status == 404) {
-		print_action("gone", "gone", record, NULL, detail, " (already missing on the server)");
-		count_gone++;
+	if (response.status == 204 || response.status == 404) {
+		print_action(response.status == 204 ? "removed" : "gone", response.status == 204 ? "removed" : "gone", record, NULL, detail, response.status == 204 ? NULL : " (was already removed from the server)");
+		count_removed++;
+		bytes_removed += record->size;
 	} else {
 		status_reason(response.status, true, reason, sizeof(reason));
 		record_failed(record, detail, reason);
@@ -1416,24 +1317,23 @@ static bool delete_record(files_record *record, bool from_get) {
 	return true;
 }
 
-// Deletes the server file of a record after its local copy is verified again; returns false when processing must stop.
-static bool delete_verified(files_record *record, bool from_get) {
+// Removes the server file of a record after its local copy is verified again; returns false when processing must stop.
+static bool delete_verified(files_record *record) {
 	if (interrupted) {
 		aborted = true;
 		return false;
 	}
 	if (reverify_local(record) < 0) {
-		record_refused(record);
+		record_failed(record, "not-here", "no verified local copy any more, not removed");
 		return true;
 	}
-	return delete_record(record, from_get);
+	return delete_record(record);
 }
 
-static bool confirm(int count) {
-	fprintf(stderr, "Delete %d files on %s:%d? [y/N] ", count, host, port);
+// One answer from stdin, blanks around it removed; false at the end of input or on an interrupt.
+static bool read_answer(char *answer, size_t capacity) {
 	fflush(stderr);
-	char answer[64];
-	if (fgets(answer, sizeof(answer), stdin) == NULL || interrupted) {
+	if (fgets(answer, (int)capacity, stdin) == NULL || interrupted) {
 		fprintf(stderr, "\n");
 		return false;
 	}
@@ -1445,33 +1345,48 @@ static bool confirm(int count) {
 	while (end > start && isspace((unsigned char)end[-1])) {
 		*--end = 0;
 	}
-	return !strcasecmp(start, "y") || !strcasecmp(start, "yes");
+	memmove(answer, start, strlen(start) + 1);
+	return true;
 }
 
-static void run_delete(void) {
-	int deletable = 0;
+// y/N (case-insensitive) when every file is here; when files that are not here would be lost, only "yes" typed exactly
+// in lower case confirms.
+static bool confirm(int count, long long bytes, int lost, long long lost_bytes) {
+	char size[32], lost_size[32], answer[64];
+	format_size(bytes, size, sizeof(size));
+	if (lost == 0) {
+		fprintf(stderr, "Remove %d file%s (%s) from %s:%d? Local copies are here. [y/N] ", count, plural(count), size, host, port);
+		return read_answer(answer, sizeof(answer)) && (!strcasecmp(answer, "y") || !strcasecmp(answer, "yes"));
+	}
+	format_size(lost_bytes, lost_size, sizeof(lost_size));
+	fprintf(stderr, "Remove %d file%s (%s) from %s:%d? %d of them (%s) are NOT here and will be lost. Type 'yes' to remove them: ", count, plural(count), size, host, port, lost, lost_size);
+	return read_answer(answer, sizeof(answer)) && !strcmp(answer, "yes");
+}
+
+static void run_clean(void) {
+	int count = 0, lost = 0;
+	long long bytes = 0, lost_bytes = 0;
 	for (int i = 0; i < record_count; i++) {
-		if (records[i].selected && (force || index_lookup(records + i, NULL) >= 0)) {
-			deletable++;
+		files_record *record = records + i;
+		if (!record->selected) {
+			continue;
+		}
+		bool here = index_lookup(record, NULL) >= 0;
+		if (here || force) {
+			count++;
+			bytes += record->size;
+		}
+		if (!here && force) {
+			lost++;
+			lost_bytes += record->size;
+		} else if (!here) {
+			count_new_left++;
 		}
 	}
-	if (!dry_run && !assume_yes && deletable > 0) {
-		for (int i = 0; i < record_count; i++) {
-			if (records[i].selected) {
-				char joined[2 * PATH_MAX];
-				join_record(records + i, joined, sizeof(joined));
-				if (force || index_lookup(records + i, NULL) >= 0) {
-					fprintf(stderr, "  delete   %s\n", joined);
-				} else {
-					fprintf(stderr, "  refused  %s: not present locally\n", joined);
-				}
-			}
-		}
-		if (!confirm(deletable)) {
-			fprintf(stderr, "indigo_files: nothing deleted\n");
-			aborted = true;
-			return;
-		}
+	if (!dry_run && !assume_yes && count > 0 && !confirm(count, bytes, lost, lost_bytes)) {
+		fprintf(stderr, "indigo_files: nothing removed\n");
+		aborted = true;
+		return;
 	}
 	for (int i = 0; i < record_count; i++) {
 		files_record *record = records + i;
@@ -1483,12 +1398,14 @@ static void run_delete(void) {
 			return;
 		}
 		int match = index_lookup(record, NULL);
-		if (!force && match < 0) {
-			record_refused(record);
-		} else if (dry_run) {
-			print_action("would delete", "would-delete", record, match >= 0 ? local_files[match].path : NULL, "", NULL);
-			count_would_delete++;
-		} else if (!(force ? delete_record(record, false) : delete_verified(record, false))) {
+		if (match < 0 && !force) {
+			continue;
+		}
+		if (dry_run) {
+			print_action("would remove", "would-remove", record, match >= 0 ? local_files[match].path : NULL, match >= 0 ? "" : "not-here", match >= 0 ? NULL : " (not here, would be lost)");
+			count_removed++;
+			bytes_removed += record->size;
+		} else if (!(force ? delete_record(record) : delete_verified(record))) {
 			return;
 		}
 	}
@@ -1676,9 +1593,10 @@ static bool download_record(files_record *record, bool *downloaded) {
 	bool taken = strcmp(target, name) != 0;
 	relative_name(name, relative, sizeof(relative));
 	if (dry_run) {
-		snprintf(human, sizeof(human), " -> %s%s", relative, taken ? " (name taken)" : "");
-		print_action("would download", "would-download", record, relative, taken ? "name-taken" : "", human);
-		count_would++;
+		local_suffix(record, relative, "", human, sizeof(human));
+		print_action("would get", "would-get", record, relative, taken ? "name-taken" : "", human);
+		count_done++;
+		bytes_done += record->size;
 		*downloaded = true;
 		return true;
 	}
@@ -1771,15 +1689,17 @@ static bool download_record(files_record *record, bool *downloaded) {
 		return true;
 	}
 	index_add(relative, record->size, record->md5);
-	snprintf(human, sizeof(human), " -> %s%s", relative, taken ? " (name taken)" : "");
-	print_action("downloaded", "downloaded", record, relative, taken ? "name-taken" : "200", human);
+	local_suffix(record, relative, "", human, sizeof(human));
+	print_action("got", "got", record, relative, taken ? "name-taken" : "200", human);
 	count_done++;
 	bytes_done += record->size;
 	*downloaded = true;
 	return true;
 }
 
+// get, and for move the removal of every file that is here afterwards; a new file whose download failed stays.
 static void run_get(void) {
+	bool move = command == COMMAND_MOVE;
 	for (int i = 0; i < record_count; i++) {
 		files_record *record = records + i;
 		if (!record->selected) {
@@ -1789,25 +1709,22 @@ static void run_get(void) {
 			aborted = true;
 			return;
 		}
-		int match = index_lookup(record, NULL);
-		bool present = match >= 0;
-		if (present && !force) {
-			char human[PATH_MAX + 32];
-			snprintf(human, sizeof(human), " (present as %s)", local_files[match].path);
-			print_action("skipped", "skipped", record, local_files[match].path, "present", human);
-			count_skipped++;
+		bool here = index_lookup(record, NULL) >= 0;
+		if (here && !again) {
+			count_here++;
 		} else {
 			bool downloaded = false;
 			if (!download_record(record, &downloaded)) {
 				return;
 			}
-			present = downloaded;
+			here = downloaded;
 		}
-		if (delete_after && present) {
+		if (move && here) {
 			if (dry_run) {
-				print_action("would delete on server", "would-delete", record, NULL, "", NULL);
-				count_would_delete++;
-			} else if (!delete_verified(record, true)) {
+				print_action("would remove", "would-remove", record, NULL, "", NULL);
+				count_removed++;
+				bytes_removed += record->size;
+			} else if (!delete_verified(record)) {
 				return;
 			}
 		}
@@ -1815,37 +1732,31 @@ static void run_get(void) {
 }
 
 static void run_list(void) {
-	int present = 0, missing = 0;
-	long long missing_bytes = 0;
-	for (int p = 0; p < prefix_count; p++) {
-		bool header = false;
-		for (int i = 0; i < record_count; i++) {
-			files_record *record = records + i;
-			if (record->prefix != p || !record->selected) {
-				continue;
-			}
-			int matches = 0;
-			int match = index_lookup(record, &matches);
-			if (match >= 0) {
-				present++;
-			} else {
-				missing++;
-				missing_bytes += record->size;
-			}
-			if (missing_only && match >= 0) {
-				continue;
-			}
-			if (!header && !tsv) {
-				printf("%s\n", prefixes[p]);
-				header = true;
-			}
-			print_record(record, match, matches);
+	int here_count = 0, new_count = 0;
+	long long here_bytes = 0, new_bytes = 0;
+	for (int i = 0; i < record_count; i++) {
+		files_record *record = records + i;
+		if (!record->selected) {
+			continue;
 		}
+		int matches = 0;
+		int match = index_lookup(record, &matches);
+		if (match >= 0) {
+			here_count++;
+			here_bytes += record->size;
+		} else {
+			new_count++;
+			new_bytes += record->size;
+		}
+		print_record(record, match, matches);
 	}
 	if (!tsv) {
-		char size[32];
-		format_size(missing_bytes, size, sizeof(size));
-		printf("%d files: %d present, %d missing (%s)\n", present + missing, present, missing, size);
+		char location[PATH_MAX + 300], total_size[32], here_size[32], new_size[32];
+		summary_location(location, sizeof(location));
+		format_size(here_bytes + new_bytes, total_size, sizeof(total_size));
+		format_size(here_bytes, here_size, sizeof(here_size));
+		format_size(new_bytes, new_size, sizeof(new_size));
+		printf("%s - %d file%s, %s: %d here (%s), %d new (%s)\n", location, here_count + new_count, plural(here_count + new_count), total_size, here_count, here_size, new_count, new_size);
 	}
 }
 
@@ -1866,32 +1777,17 @@ static int run(void) {
 	if (!fetch_prefixes()) {
 		return exit_code();
 	}
-	if (command == COMMAND_PREFIXES) {
-		for (int i = 0; i < prefix_count; i++) {
-			printf("%s\n", prefixes[i]);
-		}
-		return exit_code();
-	}
-	bool all_prefixes = selector_count == 0;
-	for (int i = 0; i < selector_count; i++) {
-		parse_selector(selectors + i);
-		all_prefixes = all_prefixes || selectors[i].prefix < 0;
-	}
 	for (int p = 0; p < prefix_count; p++) {
-		bool wanted = all_prefixes;
-		for (int i = 0; i < selector_count && !wanted; i++) {
-			wanted = selectors[i].prefix == p;
-		}
-		if (wanted && !fetch_records(p)) {
+		if (!fetch_records(p)) {
 			return exit_code();
 		}
 	}
 	for (int i = 0; i < record_count; i++) {
 		records[i].selected = record_selected(records + i);
 	}
-	for (int i = 0; i < selector_count; i++) {
-		if (!selectors[i].matched) {
-			fprintf(stderr, "indigo_files: '%s' matches no file\n", selectors[i].text);
+	for (int i = 0; i < match_count; i++) {
+		if (!match_used[i]) {
+			fprintf(stderr, "indigo_files: no server path contains '%s'\n", match_texts[i]);
 		}
 	}
 	if (!index_build()) {
@@ -1903,11 +1799,11 @@ static int run(void) {
 	index_drop_server_files();
 	if (command == COMMAND_LIST) {
 		run_list();
-	} else if (command == COMMAND_GET) {
-		run_get();
+	} else if (command == COMMAND_CLEAN) {
+		run_clean();
 		print_summary();
 	} else {
-		run_delete();
+		run_get();
 		print_summary();
 	}
 	return exit_code();

@@ -10,9 +10,10 @@ Co-authored by: **Claude** (Anthropic, Claude Opus 5.5)
 
 When an INDIGO server saves images on its own host, for example a Raspberry Pi at the telescope with `CCD_UPLOAD_MODE` set to LOCAL or BOTH, the frames stay there. `indigo_files` fetches them from the command line of any computer that reaches the server:
 
-- it lists the files the server offers and tells which of them you already have;
-- it downloads only the files you don't have yet;
-- it deletes files on the server once you have a verified copy.
+- `list` shows the files the server offers and tells which of them you already have (`here`) and which not (`new`);
+- `get` downloads only the new files;
+- `move` downloads the new files and then removes from the server every file you have;
+- `clean` removes from the server the files you already have.
 
 It talks to the `/files` interface of the INDIGO server, described in [Downloading saved files over HTTP](SERVER_FILE_ACCESS.md). The server offers only files its drivers and agents registered: images and videos saved by the camera drivers and the guiding logs of the Guider Agent. The internal design is described in [indigo_files design](../indigo_tools/doc/INDIGO_FILES_DESIGN.md).
 
@@ -24,186 +25,182 @@ It talks to the `/files` interface of the INDIGO server, described in [Downloadi
 
 ```sh
 # what does the server offer, and what do I have?
-indigo_files list -r rpi.local -d ~/Astro
+indigo_files rpi.local list -d ~/Astro
 
 # fetch everything I don't have yet
-indigo_files get -r rpi.local -d ~/Astro
+indigo_files rpi.local get -d ~/Astro
 
 # fetch the new M31 frames and free the space on the server
-indigo_files get -r rpi.local -d ~/Astro -x '*/M31/*'
+indigo_files rpi.local move -d ~/Astro -m M31
 ```
 
-## How "already have" is decided
+## Here and new
 
-A file on the server counts as **present** when a file in your local folder (`-d`, searched with all its subfolders) has
+A file on the server is **here** when a file in your local folder (`-d`, searched with all its subfolders) has
 
 - the same size, and
 - the same MD5 checksum of its first 10240 bytes,
 
-which is exactly what the server records for each file. The name and the folder do not matter: a frame you renamed or sorted into `M31/night1/` is still recognized. Everything else is **missing**.
+which is exactly what the server records for each file. The name and the folder do not matter: a frame you renamed or sorted into `M31/night1/` is still recognized. Every other file is **new**.
 
-The check is made before anything is transferred, so `get` never downloads a file you already have, and `delete` never removes a file on the server unless a matching copy exists locally.
+The check is made before anything is transferred, so `get` never downloads a file you already have, and `clean` never removes a file on the server unless a matching copy exists locally (except with `-f`).
 
 Things to know:
 
 - Hidden files and folders (names starting with `.`) and `*.part` files are not searched.
-- A file that is itself one of the server's files never counts as a copy. If you run the tool on the server host and `-d` points into the folder the server saves to (or contains links to it), those files are shown as missing and `delete` refuses them. A network mount of the server's folder under another path is not recognized as such; on Windows neither is a link or junction to a served file.
+- A file that is itself one of the server's files never counts as a copy. If you run the tool on the server host and `-d` points into the folder the server saves to (or contains links to it), those files are shown as new and `clean` leaves them. A network mount of the server's folder under another path is not recognized as such; on Windows neither is a link or junction to a served file.
 - Two different files of the same size whose first 10 KiB are identical would be taken for copies of each other. For INDIGO images the file header (time of exposure, sequence) makes that practically impossible.
 
 ## Commands
 
 ```
-indigo_files prefixes [options]
-indigo_files list     [options] [selector ...]
-indigo_files get      [options] [selector ...]
-indigo_files delete   [options] selector [selector ...]
+indigo_files [host[:port]] list  [options]
+indigo_files [host[:port]] get   [options]
+indigo_files [host[:port]] move  [options]
+indigo_files [host[:port]] clean [options]
 indigo_files --help
 ```
 
-### prefixes
+The server is the optional first argument, `localhost:7624` when it is left out. `-r host[:port]` and `-p port` may be used instead, as in `indigo_prop_tool`; `-p` wins over a port given with the host. When the server is given both as the first argument and with `-r`, the later one on the command line is used and a warning is printed.
 
-Lists the folders the server serves files from (its *prefixes*), for example `/home/indigo/images/`.
+### Output
+
+Every command prints one line per file and a summary at the bottom. Sizes are decimal (`950 B`, `20.0 kB`, `12.6 MB`, `140 MB`, `1.20 GB`). When the server has more than one folder of files (more than one *prefix*), the files are grouped under a heading per prefix; with one prefix there is no heading and the prefix is shown in the summary instead.
 
 ### list
 
-Lists every selected file with its state; for a present file it shows the local copy:
+Shows every file with its state, `here` or `new`. For a file that is here under another name or in another folder, `as <local path>` follows; `(+N)` means N more local copies exist.
 
 ```
-$ indigo_files list -r rpi.local -d ~/Astro
-/home/indigo/images/
-  missing    12.6 MB  2026-12-10/M31/M31_0001.fits
-  present    12.6 MB  2026-12-10/M31/M31_0002.fits  = M31/night1/M31_0002.fits
-  present     8.4 MB  2026-12-10/flat_0001.fits  = flats/flat_0001.fits (+1)
-/home/indigo/guiding/
-  missing     0.2 MB  guiding_2026-12-10.csv
-4 files: 2 present, 2 missing (12.8 MB)
+$ indigo_files rpi.local list -d ~/Astro
+new     12.6 MB  2026-12-10/M31/M31_0001.fits
+here    12.6 MB  2026-12-10/M31/M31_0002.fits  as M31/night1/M31_0002.fits
+here    8.40 MB  2026-12-10/flat_0001.fits  as flats/flat_0001.fits (+1)
+new      212 kB  guiding_2026-12-10.csv
+rpi.local:7624 /home/indigo/images/ - 4 files, 33.8 MB: 2 here (21.0 MB), 2 new (12.8 MB)
 ```
 
-`(+1)` means one more local copy exists. `-m` shows only the missing files. The local folder must exist.
+The local folder must exist.
 
 ### get
 
-Downloads the selected files that are missing into the local folder, under the path they have on the server (`2026-12-10/M31/M31_0001.fits` goes to `~/Astro/2026-12-10/M31/M31_0001.fits`, folders are created). Present files are skipped. The folder given with `-d` is created when it does not exist.
+Downloads every new file into the local folder, under the path it has on the server (`2026-12-10/M31/M31_0001.fits` goes to `~/Astro/2026-12-10/M31/M31_0001.fits`, folders are created). Files that are here are not downloaded and get no line; the summary counts them. The folder given with `-d` is created when it does not exist.
 
 ```
-$ indigo_files get -r rpi.local -d ~/Astro -x '*/M31/*'
-downloaded         /home/indigo/images/2026-12-10/M31/M31_0001.fits -> 2026-12-10/M31/M31_0001.fits
-deleted on server  /home/indigo/images/2026-12-10/M31/M31_0001.fits
-skipped            /home/indigo/images/2026-12-10/M31/M31_0002.fits (present as M31/night1/M31_0002.fits)
-deleted on server  /home/indigo/images/2026-12-10/M31/M31_0002.fits
-2 files: 1 downloaded (12.6 MB), 1 skipped, 2 deleted on server, 0 refused, 0 failed
+$ indigo_files rpi.local get -d ~/Astro
+got     12.6 MB  2026-12-10/M31/M31_0001.fits
+got      212 kB  guiding_2026-12-10.csv
+fail    12.6 MB  2026-12-10/M31/M31_0003.fits: not on the server any more
+rpi.local:7624 /home/indigo/images/ - 2 downloaded (12.8 MB), 2 already here, 1 failed
 ```
 
 Safety rules:
 
-- An existing local file is **never overwritten**. If the name is taken by a different file, the download gets a free name: `M31_0001.fits` becomes `M31_0001_1.fits`, then `_2`, and so on; the line ends with `(name taken)`. The same happens when two server folders hold a file with the same name.
+- An existing local file is **never overwritten**. If the name is taken by a different file, the download gets a free name: `M31_0001.fits` becomes `M31_0001_1.fits`, then `_2`, and so on; the line shows it as `as M31_0001_1.fits`. The same happens when two server folders hold a file with the same name.
 - A download is written to `<name>.part`, checked (size and checksum against the server's record) and only then renamed. A failed or interrupted download leaves no file behind. A leftover `.part` file of an interrupted run is removed and replaced next time (a symbolic link of that name is removed, never written through). Names ending with `.part` are reserved for this: a server file with such a name is not downloaded (`unsafe local name`).
-- `-f` downloads present files too (again, under a free name).
-- `-x` deletes each file on the server as soon as it is present locally: right after its verified download, or at once when you already had it. The local copy is checked once more just before the deletion. A file whose download failed is never deleted, also with `-f`.
+- `-a` downloads files that are here too (again, under a free name).
 - There is no resume: an interrupted download starts from the beginning next time.
 
-### delete
+### move
 
-Deletes the selected files on the server, but only those present locally. It needs at least one selector; use `'*'` to mean everything. It shows what it will do (on standard error) and asks:
-
-```
-$ indigo_files delete -r rpi.local -d ~/Astro '2026-12-10/*'
-  refused  /home/indigo/images/2026-12-10/M31/M31_0001.fits: not present locally
-  delete   /home/indigo/images/2026-12-10/M31/M31_0002.fits
-Delete 1 files on rpi.local:7624? [y/N] y
-refused            /home/indigo/images/2026-12-10/M31/M31_0001.fits: not present locally
-deleted            /home/indigo/images/2026-12-10/M31/M31_0002.fits
-2 files: 1 deleted, 0 gone, 1 refused, 0 failed
-```
-
-The refused file makes the exit code 3. Only `y` or `yes` confirms; anything else, an empty line or no input at all (for example in a script without `-y`) deletes nothing. `-y` skips the question. Before each deletion the local copy is read again; if it changed, the file is refused. `-f` also deletes files that are not present locally - use it with care.
-
-A file that was already gone on the server is reported as `gone` and counts as success.
-
-## Selectors
+Does what `get` does, then removes from the server each file that is here after the download: the files just downloaded and verified, and the files you had already. A file whose download failed is never removed, and neither is any other file that is not here. Before each removal the local copy is read once more. `move` does not ask for confirmation, because it removes only files with a verified local copy.
 
 ```
-[prefix:]path-glob
+$ indigo_files rpi.local move -d ~/Astro -m M31
+got     12.6 MB  2026-12-10/M31/M31_0001.fits
+removed 12.6 MB  2026-12-10/M31/M31_0001.fits
+removed 12.6 MB  2026-12-10/M31/M31_0002.fits
+rpi.local:7624 /home/indigo/images/ - 1 downloaded (12.6 MB), 1 already here, 0 failed, 2 removed from the server
 ```
 
-A selector chooses files by their path on the server, subfolders included (`2026-12-10/M31/M31_0001.fits`). Several selectors select every file any of them matches; without a selector `list` and `get` take all files.
+### clean
 
-| Pattern | Matches |
-| --- | --- |
-| `*` | any characters, including `/`: `*.fits` selects FITS files in every subfolder, `2026-12-10/*` everything below that folder |
-| `?` | exactly one character |
-| `[abc]`, `[0-9]` | one character of the set or range; `[!0-9]` or `[^0-9]` any other |
-| `\*`, `\?`, `\[` | the character itself |
+Removes from the server the files that are here; new files stay on the server and the summary counts them. Before anything is removed it asks once, on standard error:
 
-Matching is case-sensitive and covers the whole path: `M31*` matches `M31_0001.fits` but not `2026-12-10/M31/M31_0001.fits`; use `*M31*` or `*/M31/*` for that.
-
-To limit a selector to one server folder, put the prefix in front, with or without its trailing `/`:
-
-```sh
-indigo_files list '/home/indigo/guiding:*.csv'
-indigo_files get '/home/indigo/images/:2026-12-10/*'
-indigo_files list '/home/indigo/images/:'          # everything of that prefix
+```
+$ indigo_files rpi.local clean -d ~/Astro
+Remove 2 files (21.0 MB) from rpi.local:7624? Local copies are here. [y/N] y
+removed 12.6 MB  2026-12-10/M31/M31_0002.fits
+removed 8.40 MB  2026-12-10/flat_0001.fits
+rpi.local:7624 /home/indigo/images/ - 2 removed (21.0 MB), 0 failed, 2 new left on the server
 ```
 
-**Always quote selectors.** Without quotes your shell expands `*.fits` against the files in your current folder before `indigo_files` sees it.
+Only `y` or `yes` confirms, in upper or lower case (`Y`, `Yes`); anything else, an empty line or no input at all (for example in a script without `-y`) removes nothing and ends with exit code 4. Nothing is asked when no file is here. Before each removal the local copy is read again; if it changed and no other copy matches, the file is not removed (`fail`, exit code 3).
 
-A selector that matches nothing is reported (`'M33*' matches no file`), which does not count as an error. A selector starting with `-` is written after `--`: `indigo_files list -- -odd-name.fits`.
+`clean -f` removes every file that matches, also the new ones, which are then lost. When new files are among them, the question says how many, and only `yes` typed in full and in lower case confirms; `y`, `Yes` or `YES` remove nothing:
+
+```
+Remove 4 files (33.8 MB) from rpi.local:7624? 2 of them (12.8 MB) are NOT here and will be lost. Type 'yes' to remove them:
+```
+
+`-y` skips the question in both cases. A file that was already gone on the server is reported as `gone` and counts as removed.
+
+## Choosing files
+
+`-m text` limits a command to the server paths that contain `text`, for example `-m M31` or `-m 2026-12-10/`. The path is the one shown in the file lines, relative to the server's folder, subfolders included. Without `-m` every file is taken.
+
+- The text is plain: `*`, `?` and `[` are ordinary characters, there are no wildcards.
+- Matching is case-sensitive: `-m M31` does not match `m31_0001.fits`.
+- Several `-m` take every file that contains any of the texts: `-m M31 -m M33`.
+- A text that matches nothing is reported (`no server path contains 'M99'`), which does not count as an error.
+
+The shell does not expand the text of `-m` for you, and it should not: write `-m M31`, not `-m 'M31*'`, which would only match paths containing a literal `*`. Quote a text with spaces or other characters special to your shell: `-m 'M31 #2'`.
 
 ## Options
 
 | Option | Commands | Meaning |
 | --- | --- | --- |
-| `-r`, `--remote-server host[:port]` | all | server, default `localhost` |
-| `-p`, `--port port` | all | server port, default 7624 |
-| `-d`, `--dir folder` | list, get, delete | local folder, default the current folder |
-| `-f`, `--force` | get, delete | get: download present files too; delete: delete files not present locally |
-| `-m`, `--missing` | list | show only missing files |
-| `-x`, `--delete-after` | get | delete each file on the server once it is present locally |
-| `-y`, `--yes` | delete | do not ask |
-| `-n`, `--dry-run` | get, delete | only show what would be done |
+| `host[:port]` (first argument) | all | server, default `localhost:7624` |
+| `-r`, `--remote-server host[:port]` | all | server, as the first argument |
+| `-p`, `--port port` | all | server port, default 7624; wins over a port given with the host |
+| `-d`, `--dir folder` | all | local folder for the downloads and the search, default the current folder |
+| `-m`, `--match text` | all | only server paths containing `text` (see above) |
+| `-a`, `--again` | get, move | download files that are here too |
+| `-f`, `--force` | clean | remove everything that matches, new files included |
+| `-n`, `--dry-run` | get, move, clean | only show what would happen |
+| `-y`, `--yes` | clean | do not ask |
 | `--tsv` | all | machine readable output |
 | `-v`, `-vv`, `-vvv` | all | log more: `-vv` every request and status line, `-vvv` also the headers |
 | `-h`, `--help` | all | help |
 
-An unknown option, or an option that does not belong to the command, is an error and nothing happens: a typo such as `--dry_run` can never turn into a real deletion.
+An unknown option, an option that does not belong to the command or an extra argument is an error and nothing happens: a typo such as `--dry_run` can never turn into a real removal.
 
-`-n` prints `would download -> <name>`, `would delete on server` or `would delete` and changes nothing, neither locally nor on the server, and asks nothing.
+`-n` prints `would get` and `would remove` lines and the summary of what would happen, changes nothing, neither locally nor on the server, and asks nothing.
 
 ## Typical workflows
 
-**See what is new.** `indigo_files list -m -r rpi.local -d ~/Astro`
+**See what is new.** `indigo_files rpi.local list -d ~/Astro`
 
-**Fetch new frames every morning.** `indigo_files get -r rpi.local -d ~/Astro` - run it as often as you like, it only ever adds what is missing. You may rename and sort the downloaded files; they are still recognized.
+**Fetch new frames every morning.** `indigo_files rpi.local get -d ~/Astro` - run it as often as you like, it only ever adds what is new. You may rename and sort the downloaded files; they are still recognized.
 
-**Fetch and clean up the server.** `indigo_files get -x -r rpi.local -d ~/Astro` downloads what is missing and removes from the server everything you now have. Try it with `-n` first.
+**Fetch and clean up the server.** `indigo_files rpi.local move -d ~/Astro` downloads what is new and removes from the server everything you now have. Try it with `-n` first.
 
-**Clean up after copying by other means.** If you copied the files with a card reader or another tool, `indigo_files delete -r rpi.local -d /media/backup '*'` deletes on the server exactly those files the backup contains.
+**Clean up after copying by other means.** If you copied the files with a card reader or another tool, `indigo_files rpi.local clean -d /media/backup` removes on the server exactly those files the backup contains.
 
 **Two cameras, two servers.** Run the tool once per server into the same local folder; name clashes are resolved with free names, and nothing is overwritten.
 
 ## Machine readable output
 
-With `--tsv` every line is one record, fields separated by TAB, no header and no summary. In local paths TAB, CR, LF and `\` are written as `\t`, `\r`, `\n` and `\\`.
+With `--tsv` every line is one record, fields separated by TAB, no headings and no summary. In local paths TAB, CR, LF and `\` are written as `\t`, `\r`, `\n` and `\\`.
 
 | Command | Columns |
 | --- | --- |
-| prefixes | prefix |
-| list | state (`present`/`missing`), prefix, path, size in bytes, md5, local copy, number of local copies |
-| get, delete | action, prefix, path, local file, detail |
+| list | state (`here`/`new`), prefix, path, size in bytes, md5, local copy, number of local copies |
+| get, move, clean | action, prefix, path, local file, detail |
 
-Actions: `downloaded`, `skipped`, `deleted`, `gone`, `refused`, `failed`, `would-download`, `would-delete`. The detail is the HTTP status (`200`, `204`, `404`, `403`, ...) or a short reason: `name-taken`, `present`, `not-present`, `too-long`, `unsafe-name`, `no-free-name`, `changed-size`, `changed-md5`, `verification-size`, `verification-md5`, `timeout`, `connection-lost`, `local-error`.
+Actions: `got`, `fail`, `removed`, `gone`, `would-get`, `would-remove`. Files that are here and not downloaded have no record, as in the human output. The detail is the HTTP status (`200`, `204`, `404`, `403`, ...) or a short reason: `name-taken`, `not-here`, `too-long`, `unsafe-name`, `no-free-name`, `changed-size`, `changed-md5`, `verification-size`, `verification-md5`, `timeout`, `connection-lost`, `local-error`.
 
-Results always go to standard output; warnings, errors and the delete question go to standard error.
+Results always go to standard output; warnings, errors and the clean question go to standard error.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | done (also when there was nothing to do) |
-| 1 | wrong usage, or the local folder is missing (list, delete) or unreadable |
+| 1 | wrong usage, or the local folder is missing (list, clean) or unreadable |
 | 2 | the server could not be reached or reached again after a lost connection, a listing failed, or the server sent an invalid answer |
-| 3 | at least one file failed or was refused (also in a dry run) |
-| 4 | aborted: the deletion was not confirmed, or the tool was interrupted with Ctrl+C |
+| 3 | at least one file failed (also in a dry run), including a file `clean` or `move` did not remove because its local copy changed |
+| 4 | aborted: the removal was not confirmed, or the tool was interrupted with Ctrl+C |
 
 When several apply, 4 wins over 2 and 2 over 3.
 
@@ -217,13 +214,13 @@ When several apply, 4 wins over 2 and 2 over 3.
 | `verification (size)` / `(md5)` | the downloaded data did not match the server's record; nothing is kept |
 | `unsafe local name` | the server path can't be used as a local name safely (absolute, `..`, ending with `.part`, or forbidden on this system) |
 | `name too long for the server's request line` | the request line with the encoded name would be longer than the 1022 characters (without CR LF) the server accepts |
-| `connection lost` | the connection broke during that file; the next file uses a new connection. After a lost deletion the file may already be gone on the server; the next run then reports it as `gone` |
-| `refused: not present locally` | delete or `-x` found no verified local copy |
+| `connection lost` | the connection broke during that file; the next file uses a new connection. After a lost removal the file may already be gone on the server; the next run then reports it as `gone` |
+| `no verified local copy any more, not removed` | clean or move found the local copy changed right before the removal |
 
 ## Limitations
 
 - No resume of interrupted downloads; the server does not support partial transfers.
 - The rename that finishes a download checks right before that the name is free; another program creating the same name in that instant could still be overwritten. The same small window exists between removing a leftover `.part` file and creating it again.
 - Windows: file names with characters outside the active code page can't be downloaded or searched.
-- IPv6 addresses can't be given with `-r`.
-- `/files` has no access control: anyone who can reach the server port can delete the registered files, with this tool or otherwise.
+- IPv6 addresses can't be given as the server (first argument or `-r`).
+- `/files` has no access control: anyone who can reach the server port can remove the registered files, with this tool or otherwise.
