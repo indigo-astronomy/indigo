@@ -67,6 +67,15 @@ The server is the optional first argument, `localhost:7624` when it is left out;
 
 Every command prints one line per file, grouped by the server folder (the *prefix*) the file comes from, and the totals as the last line. Each group starts with a header line `host:port prefix`, for example `rpi.local:7624 /home/indigo/images/`; its file lines are indented by two spaces and a blank line ends the group. With one prefix there is one header line at the top, printed also when no file gets a line; with several prefixes each group that has file lines gets its own header line and ends with an indented subtotal of that prefix, a short form of the totals (for `list` the file count, size and the here and new counts; for the other commands the counts only). The totals cover all prefixes. Sizes are decimal (`950 B`, `20.0 kB`, `12.6 MB`, `140 MB`, `1.20 GB`).
 
+On a terminal the file paths are quoted the way GNU `ls` quotes names by default, so a path can be copied into a shell command. A path with a space, a tab, any of `` ! " $ & ' ( ) * ; < = > ? [ \ ^ ` | ``, a `#` or `~` at its start, a lone `{` or `}`, or a character that can't be printed in your locale, is put in single quotes; a single quote inside is written as `'\''`, an unprintable character as `$'\n'`, `$'\t'` or `$'\001'` (octal). A path whose only special characters are single quotes, spaces and a leading `#` or `~` is put in double quotes instead, `"it's.fits"`. In a group where any path is quoted, the other paths get one leading space so that the names stay aligned. The local name after `as` is quoted too, but never gets that space, like the target of a link in `ls -l`. Patterns are always matched against the path itself, not its quoted form. When the output goes to a file or a pipe, and always with `--tsv`, paths are printed as they are; messages on standard error keep their form too.
+
+```
+rpi.local:7624 /home/indigo/images/
+  new     12.6 MB  'm101/m101_2026-12-12_Light_Filter #3_idx001_9d89fedee6f88cd3074e7e0eed8ef668.fits'
+  new     12.6 MB  "it's.fits"
+  here    12.6 MB   m101/m101_2026-12-12_Light_L_idx001.fits  as 'copies/my copy.fits'
+```
+
 ### list
 
 Shows every file with its state, `here` or `new`. For a file that is here under another name or in another folder, `as <local path>` follows; `(+N)` means N more local copies exist.

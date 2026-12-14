@@ -22,7 +22,7 @@
 // process on an ephemeral loopback port. Files are registered with indigo_start_serving() in a private data
 // directory; every case clears the records and uses folders of its own. The server is compiled into the test with a
 // shortened idle keep-alive timeout (INDIGO_HTTP_HEADER_PROGRESS_TIMEOUT), so a reused connection is closed by the
-// server within the reuse window of the tool.
+// server within the reuse window of the tool. Runs with on_terminal set give the tool a pseudo-terminal as stdout.
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -40,7 +40,13 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <util.h>
+#else
+#include <pty.h>
+#endif
 
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_md5.h>
@@ -75,6 +81,8 @@ static bool raw_args = false;
 // tool ends
 static void (*tool_hook)(pid_t pid) = NULL;
 static bool hold_input = false;
+// the next run of the tool gets a pseudo-terminal without output processing as stdout instead of a file
+static bool on_terminal = false;
 
 static void test_server_callback(int count) {
 	atomic_store(&server_listening, true);
@@ -125,6 +133,25 @@ static void read_text(const char *path, char *text, size_t capacity) {
 	}
 }
 
+// Appends what the tool wrote to the pseudo-terminal so far, waiting up to timeout_ms for the first bytes; true when
+// bytes were read.
+static bool read_terminal(int terminal, char *text, size_t capacity, int timeout_ms) {
+	struct pollfd poll_fd = { terminal, POLLIN, 0 };
+	size_t length = strlen(text);
+	bool read_some = false;
+	while (poll(&poll_fd, 1, timeout_ms) > 0) {
+		ssize_t count = length + 1 < capacity ? read(terminal, text + length, capacity - length - 1) : 0;
+		if (count <= 0) {
+			break;
+		}
+		length += count;
+		text[length] = 0;
+		read_some = true;
+		timeout_ms = 0;
+	}
+	return read_some;
+}
+
 // Runs the tool with the NULL terminated arguments, -r <server> inserted after the first one unless raw_args is set; input goes to its stdin after delay seconds
 // (NULL closes stdin at once). Returns false when it could not run or did not finish in time.
 static bool run_tool_delayed(tool_run *result, const char *input, double delay, const char *first, ...) {
@@ -147,28 +174,58 @@ static bool run_tool_delayed(tool_run *result, const char *input, double delay, 
 	snprintf(err_path, sizeof(err_path), "%s/tool.err", data_root);
 	// a hook watching stderr must not see the output of the previous run
 	unlink(err_path);
-	int input_pipe[2];
+	int input_pipe[2], terminal = -1, terminal_slave = -1;
+	// one run only, so a failed assertion can't leave it set for the following runs
+	bool terminal_run = on_terminal;
+	on_terminal = false;
+	if (terminal_run) {
+		struct termios mode;
+		if (openpty(&terminal, &terminal_slave, NULL, NULL, NULL) != 0) {
+			return false;
+		}
+		tcgetattr(terminal_slave, &mode);
+		mode.c_oflag &= ~OPOST;
+		tcsetattr(terminal_slave, TCSANOW, &mode);
+		result->out[0] = 0;
+	}
 	if (pipe(input_pipe) != 0) {
+		if (terminal_run) {
+			close(terminal);
+			close(terminal_slave);
+		}
 		return false;
 	}
 	fflush(stdout);
 	fflush(stderr);
 	pid_t pid = fork();
 	if (pid < 0) {
+		close(input_pipe[0]);
+		close(input_pipe[1]);
+		if (terminal_run) {
+			close(terminal);
+			close(terminal_slave);
+		}
 		return false;
 	}
 	if (pid == 0) {
 		int out = open(out_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 		int err = open(err_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 		dup2(input_pipe[0], 0);
-		dup2(out, 1);
+		dup2(terminal_run ? terminal_slave : out, 1);
 		dup2(err, 2);
 		close(input_pipe[0]);
 		close(input_pipe[1]);
+		if (terminal_run) {
+			close(terminal);
+			close(terminal_slave);
+		}
 		execv(INDIGO_FILES_EXECUTABLE, (char * const *)argv);
 		_exit(127);
 	}
 	close(input_pipe[0]);
+	if (terminal_run) {
+		close(terminal_slave);
+	}
 	if (tool_hook != NULL) {
 		tool_hook(pid);
 	}
@@ -192,15 +249,28 @@ static bool run_tool_delayed(tool_run *result, const char *input, double delay, 
 			if (hold_input) {
 				close(input_pipe[1]);
 			}
+			if (terminal_run) {
+				close(terminal);
+			}
 			fprintf(stderr, "    indigo_files did not finish\n");
 			return false;
 		}
-		indigo_usleep(5000);
+		if (terminal_run) {
+			read_terminal(terminal, result->out, sizeof(result->out), 5);
+		} else {
+			indigo_usleep(5000);
+		}
 	}
 	if (hold_input) {
 		close(input_pipe[1]);
 	}
-	read_text(out_path, result->out, sizeof(result->out));
+	if (terminal_run) {
+		while (read_terminal(terminal, result->out, sizeof(result->out), 100)) {
+		}
+		close(terminal);
+	} else {
+		read_text(out_path, result->out, sizeof(result->out));
+	}
 	read_text(err_path, result->err, sizeof(result->err));
 	result->status = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 	if (getenv("INDIGO_FILES_TEST_VERBOSE")) {
@@ -1266,6 +1336,182 @@ static void test_encoded_names(void) {
 	}
 }
 
+// On a terminal the paths of the human lines are quoted like GNU ls does (quoting style shell-escape): a space, a
+// single quote, '#' at the start and a control character need quotes, '#' in the middle does not; a name with a
+// single quote and nothing else to escape is put in double quotes. In a block with a quoted path the other paths get
+// one leading space, so the names stay aligned; the local path after "as" is quoted without that space. Patterns
+// match the raw server path. To a file and with --tsv the paths are printed literally.
+static void test_terminal_quoting(void) {
+	char server[PATH_MAX], local[PATH_MAX], second[PATH_MAX], expected[PATH_MAX * 8];
+	const char *real = "m101/m101_2026-12-12_Light_Filter #3_idx001_9d89fedee6f88cd3074e7e0eed8ef668.fits";
+	case_dirs("terminal_quoting", server, local, sizeof(server));
+	snprintf(second, sizeof(second), "%s/terminal_quoting/second/", data_root);
+	make_dirs(second);
+	ASSERT_TRUE(serve(server, real, 300, 1));
+	ASSERT_TRUE(serve(server, "it's.fits", 300, 2));
+	ASSERT_TRUE(serve(server, "it's $1.fits", 300, 3));
+	ASSERT_TRUE(serve(server, "a#b.fits", 300, 4));
+	ASSERT_TRUE(serve(server, "#lead.fits", 300, 5));
+	ASSERT_TRUE(serve(server, "ctl\001.fits", 300, 6));
+	ASSERT_TRUE(serve(server, "plain.fits", 300, 7));
+	ASSERT_TRUE(serve(second, "b.fits", 300, 8));
+	ASSERT_TRUE(make_file(local, "copies/my copy.fits", 300, 7));
+	on_terminal = true;
+	RUN("list", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n"
+		"  new       300 B  'm101/m101_2026-12-12_Light_Filter #3_idx001_9d89fedee6f88cd3074e7e0eed8ef668.fits'\n"
+		"  new       300 B  \"it's.fits\"\n"
+		"  new       300 B  'it'\\''s $1.fits'\n"
+		"  new       300 B   a#b.fits\n"
+		"  new       300 B  '#lead.fits'\n"
+		"  new       300 B  'ctl'$'\\001''.fits'\n"
+		"  here      300 B   plain.fits  as 'copies/my copy.fits'\n"
+		"  7 files, 2.10 kB: 1 here, 6 new\n\n"
+		"%s %s\n"
+		"  new       300 B  b.fits\n"
+		"  1 file, 300 B: 0 here, 1 new\n\n"
+		"8 files, 2.40 kB: 1 here (300 B), 7 new (2.10 kB)\n", server_address, server, server_address, second);
+	ASSERT_STREQ(expected, run.out);
+	RUN("list", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n"
+		"  new       300 B  m101/m101_2026-12-12_Light_Filter #3_idx001_9d89fedee6f88cd3074e7e0eed8ef668.fits\n"
+		"  new       300 B  it's.fits\n"
+		"  new       300 B  it's $1.fits\n"
+		"  new       300 B  a#b.fits\n"
+		"  new       300 B  #lead.fits\n"
+		"  new       300 B  ctl\001.fits\n"
+		"  here      300 B  plain.fits  as copies/my copy.fits\n"
+		"  7 files, 2.10 kB: 1 here, 6 new\n\n"
+		"%s %s\n"
+		"  new       300 B  b.fits\n"
+		"  1 file, 300 B: 0 here, 1 new\n\n"
+		"8 files, 2.40 kB: 1 here (300 B), 7 new (2.10 kB)\n", server_address, server, server_address, second);
+	ASSERT_STREQ(expected, run.out);
+	on_terminal = true;
+	RUN("list", "--tsv", "-d", local, "it's*");
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_EQ_INT(2, count_lines(run.out));
+	ASSERT_TRUE(strncmp(run.out, "new\t", 4) == 0);
+	ASSERT_TRUE(strstr(run.out, "\tit's.fits\t") != NULL);
+	ASSERT_TRUE(strstr(run.out, "\tit's $1.fits\t") != NULL);
+	// only the unquoted paths of the get block: plain.fits is here and prints no line, the block is not aligned
+	on_terminal = true;
+	RUN("get", "-d", local, "a#b.fits", "plain.fits", "b.fits");
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n"
+		"  got       300 B  a#b.fits\n"
+		"  1 downloaded, 1 already here, 0 failed\n\n"
+		"%s %s\n"
+		"  got       300 B  b.fits\n"
+		"  1 downloaded, 0 already here, 0 failed\n\n"
+		"2 downloaded (600 B), 1 already here, 0 failed\n", server_address, server, server_address, second);
+	ASSERT_STREQ(expected, run.out);
+	ASSERT_TRUE(make_file(local, "it's.fits", 100, 9));
+	on_terminal = true;
+	RUN("get", "-n", "-d", local, "it's*", "a#b.fits");
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n"
+		"  would get      300 B  \"it's.fits\"  as \"it's_1.fits\"\n"
+		"  would get      300 B  'it'\\''s $1.fits'\n"
+		"  2 would be downloaded, 1 already here, 0 failed\n\n"
+		"2 would be downloaded (600 B), 1 already here, 0 failed\n", server_address, server);
+	ASSERT_STREQ(expected, run.out);
+	// here are only unquoted paths, the quoted ones would print no line
+	on_terminal = true;
+	RUN("clean", "-n", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n"
+		"  would remove   300 B  a#b.fits\n"
+		"  would remove   300 B  plain.fits\n"
+		"  2 would be removed, 0 failed, 5 new left on the server\n\n"
+		"%s %s\n"
+		"  would remove   300 B  b.fits\n"
+		"  1 would be removed, 0 failed\n\n"
+		"3 would be removed (900 B), 0 failed, 5 new left on the server\n", server_address, server, server_address, second);
+	ASSERT_STREQ(expected, run.out);
+	// moved and fail lines; the .part name is refused as a local name
+	ASSERT_TRUE(serve(server, "my file.part", 300, 10));
+	on_terminal = true;
+	RUN("move", "-d", local, "#lead*", "ctl*", "my file.part");
+	ASSERT_EQ_INT(3, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n"
+		"  moved     300 B  '#lead.fits'\n"
+		"  moved     300 B  'ctl'$'\\001''.fits'\n"
+		"  fail      300 B  'my file.part': unsafe local name\n"
+		"  2 downloaded, 0 already here, 1 failed, 2 removed from the server\n\n"
+		"2 downloaded (600 B), 0 already here, 1 failed, 2 removed from the server\n", server_address, server);
+	ASSERT_STREQ(expected, run.out);
+	ASSERT_TRUE(exists(server, "my file.part"));
+	ASSERT_FALSE(exists(server, "#lead.fits"));
+	ASSERT_TRUE(exists(local, "#lead.fits"));
+	ASSERT_TRUE(exists(local, "ctl\001.fits"));
+}
+
+// components of pairs pairs "<byte>'" joined by '/', length bytes at most
+static void long_path(char *path, size_t length, int pairs, char byte) {
+	size_t used = 0;
+	while (used + 2 * pairs + 2 <= length) {
+		if (used > 0) {
+			path[used++] = '/';
+		}
+		for (int i = 0; i < pairs; i++) {
+			path[used++] = byte;
+			path[used++] = '\'';
+		}
+	}
+	path[used] = 0;
+}
+
+// The quoted form of a path of long_path() with byte 0x01, built independently of the tool: every 0x01 follows a
+// single quote or the start and opens '$'\001, every single quote is '\'', a slash is plain.
+static void long_path_quoted(const char *path, char *quoted, size_t capacity) {
+	size_t used = snprintf(quoted, capacity, "'");
+	for (const char *p = path; *p; p++) {
+		used += snprintf(quoted + used, capacity - used, "%s", *p == 1 ? "'$'\\001" : *p == '\'' ? "'\\''" : "/");
+	}
+	snprintf(quoted + used, capacity - used, "'");
+}
+
+// Long paths are never truncated: quoted on a terminal, a path that needs about 5.5 bytes of output per byte, one of
+// about 3000 bytes and one of about 4000 bytes; a long path without special characters is printed whole and as is,
+// to a file and on a terminal.
+static void test_terminal_long_paths(void) {
+	static char short_path[PATH_MAX], long_path_text[PATH_MAX], plain[PATH_MAX], expected[65536], quoted_short[PATH_MAX * 6], quoted_long[PATH_MAX * 6];
+	char server[PATH_MAX], local[PATH_MAX];
+	case_dirs("terminal_long_paths", server, local, sizeof(server));
+	size_t room = PATH_MAX - strlen(server) - 16;
+	// components of different lengths, so a file of one path is not a folder of the other
+	long_path(short_path, 3000, 120, 1);
+	long_path(long_path_text, room, 124, 1);
+	long_path(plain, room, 124, 'a');
+	for (char *p = plain; *p; p++) {
+		*p = *p == '\'' ? 'b' : *p;
+	}
+	ASSERT_TRUE(strlen(long_path_text) > 3700);
+	ASSERT_TRUE(serve(server, short_path, 300, 1));
+	ASSERT_TRUE(serve(server, long_path_text, 300, 2));
+	long_path_quoted(short_path, quoted_short, sizeof(quoted_short));
+	long_path_quoted(long_path_text, quoted_long, sizeof(quoted_long));
+	ASSERT_TRUE(strlen(quoted_long) > 5 * strlen(long_path_text));
+	on_terminal = true;
+	RUN("list", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n  new       300 B  %s\n  new       300 B  %s\n\n2 files, 600 B: 0 here (0 B), 2 new (600 B)\n", server_address, server, quoted_short, quoted_long);
+	ASSERT_STREQ(expected, run.out);
+	clear_records();
+	ASSERT_TRUE(serve(server, plain, 300, 3));
+	RUN("list", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n  new       300 B  %s\n\n1 file, 300 B: 0 here (0 B), 1 new (300 B)\n", server_address, server, plain);
+	ASSERT_STREQ(expected, run.out);
+	on_terminal = true;
+	RUN("list", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_STREQ(expected, run.out);
+}
+
 static void test_dry_run(void) {
 	char server[PATH_MAX], local[PATH_MAX];
 	case_dirs("dry_run", server, local, sizeof(server));
@@ -1811,6 +2057,8 @@ int main(void) {
 		{ "test_option_aliases", test_option_aliases },
 		{ "test_encoded_names", test_encoded_names },
 		{ "test_dry_run", test_dry_run },
+		{ "test_terminal_quoting", test_terminal_quoting },
+		{ "test_terminal_long_paths", test_terminal_long_paths },
 		{ "test_reconnect", test_reconnect },
 		{ "test_self_copy", test_self_copy },
 		{ "test_exit_codes", test_exit_codes },
