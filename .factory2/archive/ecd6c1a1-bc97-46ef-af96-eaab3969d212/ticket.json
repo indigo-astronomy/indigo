@@ -1,0 +1,915 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ecd6c1a1-bc97-46ef-af96-eaab3969d212",
+  "revision": 49,
+  "title": "indigo_tools: indigo_files tool to list, download and delete files served by /files, shared partial MD5 helper in indigo_libs",
+  "description": "Add a command-line tool indigo_files (indigo_tools/indigo_files.c) that uses the /files HTTP API of the INDIGO server (indigo_docs/SERVER_FILE_ACCESS.md) to list, download and delete files saved on a remote server, and knows which of them are already present locally.\n\nAgreed design (owner, 2026-12-14):\n- Commands in the style of indigo_prop_tool: `indigo_files prefixes|list|get|delete [options] [selector ...]`. Selector `[prefix:]path-glob` matched against the record path (subfolder included); no selector = everything for list/get; delete requires a selector.\n- Options shared with indigo_prop_tool where they overlap (-r host[:port], -p port, -v/-vv/-vvv, -h), plus -d dir (local folder, default .), -f/--force, -m/--missing, -x/--delete-after, -y/--yes, -n/--dry-run, --tsv.\n- Presence is decided before any transfer and never by name: the tool scans -d dir recursively and computes for every local file the MD5 of its first 10240 bytes (as the server does) and its size. A server record (from GET /files/<prefix>: path, size, md5) is present when a local file with the same MD5 and size exists under any name and folder, otherwise missing. list shows the state and, for present records, the matching local file.\n- get downloads only missing records (-f downloads also present ones) to dir/<server path>, streamed to disk in chunks (not indigo_download_blob, which buffers in memory), into <file>.part, verified (Content-Length, MD5 of the first 10240 bytes and size equal to the record) and renamed into place. It never overwrites an existing local file; a name taken by a different file gets a free name (e.g. M31_0002_1.fits). One keep-alive connection; percent-encoding exactly as SERVER_FILE_ACCESS.md specifies. No resume (the server has no Range support).\n- delete and get -x remove a server file only when it is present locally by MD5 + size (-f overrides); delete lists the files and asks for confirmation unless -y. 204 deleted, 404 already gone (success), 403/500 reported with a non-zero exit code.\n- Deliverables: a design document and a user guide in their respective folders (proposed: indigo_tools/doc/INDIGO_FILES_DESIGN.md and indigo_docs/INDIGO_FILES_GUIDE.md; the design stage confirms the locations), Makefile TOOL_NAMES, Xcode project entries for all new files, a Visual Studio project for the tool like indigo_prop_tool, and an integration test with a running server and registered files covering prefixes, list, selectors, get, skip of present files matched under a different name, -f, name collisions, delete, get -x, percent-encoded names, 404/403 handling and the exit codes.\n- Out of scope, to be raised separately: /files has no access control, so anyone reaching the server port can delete registered files.\n\nFlow: full profile, design stage first (design document presented to and approved by the owner), then implementation and review.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-14T12:26:24.989981Z",
+  "status": "closed",
+  "branch": "ticket/ecd6c1a1-bc97-46ef-af96-eaab3969d212",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7af84396-fb9b-4ff7-ae31-b0513a95490f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T12:28:24.039488Z",
+          "last_activity_at": "2026-12-14T13:15:15.113426Z",
+          "ended_at": "2026-12-14T13:15:15.113426Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2811073.938,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T12:28:24.039488Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-14T13:15:15.113426Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2811073.938,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "988cff62-d2ec-486c-8afe-c15ba337687a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T13:15:24.340443Z",
+          "last_activity_at": "2026-12-14T13:40:56.878465Z",
+          "ended_at": "2026-12-14T13:40:56.878465Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1532538.022,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T13:15:24.340443Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/ecd6c1a1-bc97-46ef-af96-eaab3969d212"
+        },
+        {
+          "at": "2026-12-14T13:40:56.878465Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1532538.022,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6c2a763d-b634-4114-9a5d-92348f1388b1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T13:40:56.878536Z",
+          "last_activity_at": "2026-12-14T13:45:16.262894Z",
+          "ended_at": "2026-12-14T13:45:16.262894Z",
+          "outcome": {
+            "summary": "Independent review of b88a81012 (worktree clean, no untracked files) against design.md incl. section 13. No blocking defects.\nVerified: delete/get -x only after reverify_local() of an MD5+size match (indigo_files.c:1268-1282, 1412-1422); -f never deletes after a failed download (1778-1791); server's own files dropped from the index by realpath and dev/inode (1203-1266); downloads stream to <name>.part, verify Content-Length/ETag/size/md5, sync, re-check free name, rename (1647-1758); dry run sends no request and creates nothing (1133-1135, 1665-1671, 1480-1482); confirmation y/yes only, EOF/interrupt abort exit 4. Percent-encoding matches SERVER_FILE_ACCESS.md (600-614); request line limit 1022 matches http_header_ready() (BUFFER_SIZE-1 rejected); single retry only before the first status byte on a reused connection; all line/body buffers bounded. libindigo: indigo_md5_file_partial() signature unchanged and results equal for successful reads (Python-verified constants in test_md5.c re-checked); indigo_md5_path_partial() leaves digest/size unchanged on failure; files_digest() byte-identical; indigo_uni_io untouched. Tool is compiled without INDIGO_CLIENT but never dereferences indigo_uni_handle fields (grep), so the layout difference to libindigo_client is harmless; Xcode target uses INDIGO_CLIENT with its own sources incl. indigo_uni_io.c; every Xcode target compiling indigo_md5.c also compiles indigo_uni_io.c; VS project mirrors indigo_prop_tool; no .factory2 refs in pbxproj; README one line. gcc -Wall -Wextra clean. Probe with a fake hostile server: ../, /abs, a//b, ./x, sub/../x rejected as unsafe-name; truncated body -> connection-lost, no .part left.\nProcess finding: the integration test test_indigo_files_tool has no recorded result in the ticket (journal only has the implementer's 'Running ...' line; the unit check does not include it). Record a run (flow check --command 'make -C indigo_test test-indigo-files-tool') before close; I did not rerun it.\nNits (non-",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 259384.358,
+          "tokens": null
+        },
+        {
+          "attempt_id": "165a959b-9a32-424c-8dd8-b5418d09642d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T13:58:25.896318Z",
+          "last_activity_at": "2026-12-14T13:58:25.896346Z",
+          "ended_at": "2026-12-14T13:58:25.896346Z",
+          "outcome": {
+            "summary": "Re-review of the delta b88a81012..bd1cadd52 (worktree clean); all four nits fixed, no new defects. (1) http_read_response_head() accepts at most 64 header lines before the empty line, the 65th is RESULT_PROTOCOL (indigo_files.c:725-736); test_header_limit sends 62 padding + Content-Length + Connection = 64 (ok) and 65 (exit 2). (2) local_name_valid() refuses record paths ending in .part (1523-1527); an existing <name>.part is removed before indigo_uni_create_file() (1708-1712), so a symlink is unlinked, not written through; remaining remove/create race documented in guide and design doc since indigo_uni_io stays unchanged; test_part_files checks the refused record, the untouched symlink victim and a leftover .part. (3) RESULT_LOST is now returned only when the connection breaks after the first status byte; download_record() and delete_record() fail just that record (connection-lost) without repeating the request, listings still exit 2 via report_server_result(); test_lost_headers asserts the DELETE was sent once. (4) Guide states 1022 characters without CR LF and adds the connection-lost row; exit-code 2 text updated consistently. Evidence on HEAD bd1cadd52: whitespace and unit checks and the integration command (make -C indigo_test test-indigo-files-tool) recorded as passed in the journal; per review-test-reuse I did not rerun them.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.028,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T13:40:56.878536Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T13:45:16.262894Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independent review of b88a81012 (worktree clean, no untracked files) against design.md incl. section 13. No blocking defects.\nVerified: delete/get -x only after reverify_local() of an MD5+size match (indigo_files.c:1268-1282, 1412-1422); -f never deletes after a failed download (1778-1791); server's own files dropped from the index by realpath and dev/inode (1203-1266); downloads stream to <name>.part, verify Content-Length/ETag/size/md5, sync, re-check free name, rename (1647-1758); dry run sends no request and creates nothing (1133-1135, 1665-1671, 1480-1482); confirmation y/yes only, EOF/interrupt abort exit 4. Percent-encoding matches SERVER_FILE_ACCESS.md (600-614); request line limit 1022 matches http_header_ready() (BUFFER_SIZE-1 rejected); single retry only before the first status byte on a reused connection; all line/body buffers bounded. libindigo: indigo_md5_file_partial() signature unchanged and results equal for successful reads (Python-verified constants in test_md5.c re-checked); indigo_md5_path_partial() leaves digest/size unchanged on failure; files_digest() byte-identical; indigo_uni_io untouched. Tool is compiled without INDIGO_CLIENT but never dereferences indigo_uni_handle fields (grep), so the layout difference to libindigo_client is harmless; Xcode target uses INDIGO_CLIENT with its own sources incl. indigo_uni_io.c; every Xcode target compiling indigo_md5.c also compiles indigo_uni_io.c; VS project mirrors indigo_prop_tool; no .factory2 refs in pbxproj; README one line. gcc -Wall -Wextra clean. Probe with a fake hostile server: ../, /abs, a//b, ./x, sub/../x rejected as unsafe-name; truncated body -> connection-lost, no .part left.\nProcess finding: the integration test test_indigo_files_tool has no recorded result in the ticket (journal only has the implementer's 'Running ...' line; the unit check does not include it). Record a run (flow check --command 'make -C indigo_test test-indigo-files-tool') before close; I did not rerun it.\nNits (non-"
+        },
+        {
+          "at": "2026-12-14T13:58:25.896318Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T13:58:25.896346Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of the delta b88a81012..bd1cadd52 (worktree clean); all four nits fixed, no new defects. (1) http_read_response_head() accepts at most 64 header lines before the empty line, the 65th is RESULT_PROTOCOL (indigo_files.c:725-736); test_header_limit sends 62 padding + Content-Length + Connection = 64 (ok) and 65 (exit 2). (2) local_name_valid() refuses record paths ending in .part (1523-1527); an existing <name>.part is removed before indigo_uni_create_file() (1708-1712), so a symlink is unlinked, not written through; remaining remove/create race documented in guide and design doc since indigo_uni_io stays unchanged; test_part_files checks the refused record, the untouched symlink victim and a leftover .part. (3) RESULT_LOST is now returned only when the connection breaks after the first status byte; download_record() and delete_record() fail just that record (connection-lost) without repeating the request, listings still exit 2 via report_server_result(); test_lost_headers asserts the DELETE was sent once. (4) Guide states 1022 characters without CR LF and adds the connection-lost row; exit-code 2 text updated consistently. Evidence on HEAD bd1cadd52: whitespace and unit checks and the integration command (make -C indigo_test test-indigo-files-tool) recorded as passed in the journal; per review-test-reuse I did not rerun them."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of the delta b88a81012..bd1cadd52 (worktree clean); all four nits fixed, no new defects. (1) http_read_response_head() accepts at most 64 header lines before the empty line, the 65th is RESULT_PROTOCOL (indigo_files.c:725-736); test_header_limit sends 62 padding + Content-Length + Connection = 64 (ok) and 65 (exit 2). (2) local_name_valid() refuses record paths ending in .part (1523-1527); an existing <name>.part is removed before indigo_uni_create_file() (1708-1712), so a symlink is unlinked, not written through; remaining remove/create race documented in guide and design doc since indigo_uni_io stays unchanged; test_part_files checks the refused record, the untouched symlink victim and a leftover .part. (3) RESULT_LOST is now returned only when the connection breaks after the first status byte; download_record() and delete_record() fail just that record (connection-lost) without repeating the request, listings still exit 2 via report_server_result(); test_lost_headers asserts the DELETE was sent once. (4) Guide states 1022 characters without CR LF and adds the connection-lost row; exit-code 2 text updated consistently. Evidence on HEAD bd1cadd52: whitespace and unit checks and the integration command (make -C indigo_test test-indigo-files-tool) recorded as passed in the journal; per review-test-reuse I did not rerun them.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 259384.386,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c2074497-58da-419a-bc42-7162eb2f2fbf",
+      "event": "ticket/created",
+      "at": "2026-12-14T12:26:24.990324Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "0819f7bb-649c-46b6-9e03-e082629ba76d",
+      "event": "ticket/confirmed",
+      "at": "2026-12-14T12:28:23.919785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "e311c82d-18bf-45c2-841f-4fd37922e62c",
+      "event": "task/progress",
+      "at": "2026-12-14T12:28:24.039534Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "Design started"
+    },
+    {
+      "event_id": "efaf8dc7-0c29-4e68-a8e8-0f2015298761",
+      "event": "stage/started",
+      "at": "2026-12-14T12:28:24.039736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738"
+    },
+    {
+      "event_id": "4f8cb6fe-f240-4278-b8b2-fa4d8b7dad29",
+      "event": "task/progress",
+      "at": "2026-12-14T12:28:27.344984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "Design worker launched",
+      "attempt_id": "7af84396-fb9b-4ff7-ae31-b0513a95490f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bf731b13-6a80-4d8a-a57b-3efc090b16a6",
+      "event": "task/progress",
+      "at": "2026-12-14T12:28:45.095540Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "Reading API spec, prop_tool, uni_io and test conventions for the design"
+    },
+    {
+      "event_id": "c9799a33-96ee-4914-a40a-98d11c84398d",
+      "event": "task/progress",
+      "at": "2026-12-14T12:34:02.338886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "Writing design.md: CLI, index, HTTP client, safety, build and test plan"
+    },
+    {
+      "event_id": "bdb3270b-30c7-41ed-93f5-0b318c11be8a",
+      "event": "task/progress",
+      "at": "2026-12-14T12:36:22.334106Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "design.md written with 5 open questions; ready for owner review"
+    },
+    {
+      "event_id": "bd323d93-e8b8-4f77-a3b7-bcab98ddf9b4",
+      "event": "stage/presented",
+      "at": "2026-12-14T12:36:42.162504Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "bd2b17db-b225-4adc-a341-c0bbd6823505",
+      "event": "task/progress",
+      "at": "2026-12-14T12:48:19.017805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "Updating design.md with the owner decisions on the five open questions"
+    },
+    {
+      "event_id": "21d25712-4ad3-4e72-891c-733c9e6902c3",
+      "event": "task/progress",
+      "at": "2026-12-14T12:48:24.287739Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "design.md updated: owner decisions recorded, open questions section replaced"
+    },
+    {
+      "event_id": "f664ac53-80b4-4dbc-b887-c1f3bac475a3",
+      "event": "stage/presented",
+      "at": "2026-12-14T12:48:31.198101Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "0634cc5a-b921-4cc3-b152-adee70191af8",
+      "event": "task/progress",
+      "at": "2026-12-14T13:12:02.591006Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "Folding the libindigo partial-MD5 helper decision into design.md"
+    },
+    {
+      "event_id": "45577426-9658-4f86-9f7e-dda1e674c2e9",
+      "event": "task/progress",
+      "at": "2026-12-14T13:12:52.751529Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "design.md updated: shared libindigo partial-MD5 helper (9.3, 10.3, decision 6)"
+    },
+    {
+      "event_id": "f4c7fc7e-df76-45f9-86e8-affc85888b56",
+      "event": "stage/presented",
+      "at": "2026-12-14T13:13:00.598206Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "268ed85f-9bb3-4782-8e62-e2475ed27c77",
+      "event": "task/progress",
+      "at": "2026-12-14T13:15:15.113485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "72554983-a488-4155-a922-0fd4ea44254f",
+      "event": "stage/approved",
+      "at": "2026-12-14T13:15:15.113773Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "c76c8330-dff9-470e-a3e6-99e78708f738",
+      "file": "design.md"
+    },
+    {
+      "event_id": "a8c00c41-62b8-4772-b9b7-1da18a007070",
+      "event": "task/progress",
+      "at": "2026-12-14T13:15:24.341020Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Implementation started on branch ticket/ecd6c1a1-bc97-46ef-af96-eaab3969d212"
+    },
+    {
+      "event_id": "c8bd02a7-20e4-4ebb-b0d4-bb244446c846",
+      "event": "ticket/started",
+      "at": "2026-12-14T13:15:24.343274Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/ecd6c1a1-bc97-46ef-af96-eaab3969d212",
+      "base": "master"
+    },
+    {
+      "event_id": "ca0184ba-f70d-49a3-b8a6-9cae7163854e",
+      "event": "task/progress",
+      "at": "2026-12-14T13:15:36.236267Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Implementer launched",
+      "attempt_id": "988cff62-d2ec-486c-8afe-c15ba337687a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5a4a7c7c-9047-4e39-bb47-f41037238a51",
+      "event": "task/progress",
+      "at": "2026-12-14T13:15:50.568757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Reading sources; starting libindigo MD5 helper and indigo_files tool"
+    },
+    {
+      "event_id": "8e3da48c-b0bc-4026-b172-a1f7878d2c99",
+      "event": "task/progress",
+      "at": "2026-12-14T13:21:10.991785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Running test_md5 and test_server_files after MD5 helper change"
+    },
+    {
+      "event_id": "63cfdf0b-5d4e-42f0-9576-cad8c447ee43",
+      "event": "task/progress",
+      "at": "2026-12-14T13:28:15.858750Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Writing integration test test_indigo_files_tool.c"
+    },
+    {
+      "event_id": "d595e636-be9f-4f89-aa39-53284bcd0b1b",
+      "event": "task/progress",
+      "at": "2026-12-14T13:37:12.428612Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Implementation and docs done; running flow check"
+    },
+    {
+      "event_id": "90235c1d-ae53-4c2b-87ae-0b043e307798",
+      "event": "task/progress",
+      "at": "2026-12-14T13:37:12.632604Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d84011e2-720a-4dd7-95e5-a53607e562ae",
+      "event": "task/progress",
+      "at": "2026-12-14T13:37:12.674191Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ad16da7c-3b9f-46be-b4c6-d2395778f33b",
+      "event": "task/progress",
+      "at": "2026-12-14T13:37:12.678569Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a7f8d4a9-f959-4c44-b69e-470b0848d2f5",
+      "event": "task/progress",
+      "at": "2026-12-14T13:40:07.278766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "06059be0-81e8-4661-91df-2707b70d235f",
+      "event": "check/passed",
+      "at": "2026-12-14T13:40:07.293934Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b88a8101284de4cf123427d4fd0fee40a8d23a4c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "16a6fc71-eea4-41c1-a4f0-d2f44adb2c95",
+      "event": "task/progress",
+      "at": "2026-12-14T13:40:14.267609Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "baed082f-fb97-4cdc-a0b5-40e09e2bbec6",
+      "text": "Running test_indigo_files_tool, test_server_files, test_md5 on final tree"
+    },
+    {
+      "event_id": "c1d5c47b-3029-4ac5-8918-67ff9a4a49a7",
+      "event": "task/progress",
+      "at": "2026-12-14T13:40:56.878583Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "text": "Review started"
+    },
+    {
+      "event_id": "622fb95e-0f58-4b2e-8885-ed3055ead04e",
+      "event": "review/started",
+      "at": "2026-12-14T13:40:56.878897Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ca3c9c8f-ae00-43a7-9e7e-064dcfbf1d65",
+      "event": "task/progress",
+      "at": "2026-12-14T13:40:57.009640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "text": "Reviewer launched",
+      "attempt_id": "6c2a763d-b634-4114-9a5d-92348f1388b1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "80ecb356-6b69-42c6-9805-14bcde109c79",
+      "event": "task/progress",
+      "at": "2026-12-14T13:41:02.089905Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "text": "Reviewer reading design and diff",
+      "attempt_id": "6c2a763d-b634-4114-9a5d-92348f1388b1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "61ad1525-d82f-429d-8ed1-6f6664ad51cd",
+      "event": "task/progress",
+      "at": "2026-12-14T13:44:28.033175Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "text": "Probing tool with a fake hostile HTTP server (path validation, framing)"
+    },
+    {
+      "event_id": "0916b8fd-4899-477a-abab-f2e52624ef1f",
+      "event": "task/progress",
+      "at": "2026-12-14T13:45:16.262958Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "34debedb-46cd-40fc-8ec1-e80029ac1dc0",
+      "event": "review/passed",
+      "at": "2026-12-14T13:45:16.263269Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b88a8101284de4cf123427d4fd0fee40a8d23a4c"
+    },
+    {
+      "event_id": "3775ef8f-d6e2-48b8-a80e-e7f8f91d369e",
+      "event": "task/progress",
+      "at": "2026-12-14T13:45:37.160832Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "00a02533-3aac-42e1-85ad-134a9db2baf9",
+      "event": "task/progress",
+      "at": "2026-12-14T13:45:40.652916Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "d8839d75-987f-495f-b363-d8fbb1e75e92",
+      "event": "check/passed",
+      "at": "2026-12-14T13:45:40.660376Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b88a8101284de4cf123427d4fd0fee40a8d23a4c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "89752b19-6e4b-497e-b65a-9ab06998340a",
+      "event": "ticket/note",
+      "at": "2026-12-14T13:52:45.750556Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision after review: fix all four reviewer nits before committing: (1) accept at most 64 response header lines (indigo_files.c:726 off-by-one); (2) refuse server record paths ending in .part as unsafe-name; (3) a connection lost while reading response headers fails only that file after a reconnect, like a lost body, instead of stopping the run with exit code 2; (4) INDIGO_FILES_GUIDE.md states the request-line limit as 1022 characters without CR LF. Update the design document, guide and tests accordingly. No follow-up tickets for the INDIGO_CLIENT layout hazard or test_tool_io_failures.py.",
+      "tokens": null
+    },
+    {
+      "event_id": "e5480c39-4d52-4303-be88-62d599b9636f",
+      "event": "task/progress",
+      "at": "2026-12-14T13:54:45.726529Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Review nits fixed; running flow check and integration check"
+    },
+    {
+      "event_id": "02548f15-3920-4a8a-bdcb-f26e06edc234",
+      "event": "task/progress",
+      "at": "2026-12-14T13:54:45.897776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "34a52d93-70d2-480e-8879-1e73090c1594",
+      "event": "task/progress",
+      "at": "2026-12-14T13:54:45.935194Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e46cae3a-43eb-43e8-925b-fbdeef8ff42c",
+      "event": "task/progress",
+      "at": "2026-12-14T13:54:45.940551Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5b07aec7-1145-458b-9537-ff0647c11d05",
+      "event": "task/progress",
+      "at": "2026-12-14T13:57:39.432524Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e04336ec-305c-4b46-a0a2-a4378c170b98",
+      "event": "check/passed",
+      "at": "2026-12-14T13:57:39.441759Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bd1cadd52d2c6f55e407b64f29c8fc87b4b69762",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8568c95d-49c2-40e6-a259-89879fadde92",
+      "event": "task/progress",
+      "at": "2026-12-14T13:57:43.196526Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "7c1a5a3a-3eb8-44c9-90df-7bbe23762690",
+      "event": "task/progress",
+      "at": "2026-12-14T13:57:46.079931Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "44b59efb-42d8-4828-8311-080e00320cbc",
+      "event": "check/passed",
+      "at": "2026-12-14T13:57:46.086235Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bd1cadd52d2c6f55e407b64f29c8fc87b4b69762",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "5e5d5bef-470e-4abe-8e52-9d12e74dc624",
+      "event": "task/progress",
+      "at": "2026-12-14T13:58:25.896411Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "d438f41f-d6ca-415b-bed0-7e43bb1a08f4",
+      "event": "review/passed",
+      "at": "2026-12-14T13:58:25.896847Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e2485b6-a40b-4e3d-a16c-f53beb53f4cc",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "bd1cadd52d2c6f55e407b64f29c8fc87b4b69762"
+    },
+    {
+      "event_id": "05690143-336d-474a-bdee-6d751bbe884c",
+      "event": "ticket/title_changed",
+      "at": "2026-12-14T14:02:17.026079Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_tools: indigo_files command-line tool to list, download and delete files served by /files",
+      "title": "indigo_tools: indigo_files tool to list, download and delete files served by /files, shared partial MD5 helper in indigo_libs"
+    },
+    {
+      "event_id": "de10ff86-f46a-4809-b86f-1bd0142bde6e",
+      "event": "ticket/closed",
+      "at": "2026-12-14T14:02:21.098444Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-14T14:02:21.098420Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "2eeb518bd8c56d7f555cdd9c2e0c86ac3dfe791d"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b88a8101284de4cf123427d4fd0fee40a8d23a4c",
+        "tree": "96ef75b86a47547a270a9ab154d4ce6a11bf8f8a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T13:37:12.673794Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ecd6c1a1-bc97-46ef-af96-eaab3969d212/96ef75b86a47-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b88a8101284de4cf123427d4fd0fee40a8d23a4c",
+        "tree": "96ef75b86a47547a270a9ab154d4ce6a11bf8f8a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T13:40:07.275203Z",
+        "duration_s": 174.6,
+        "log": "/tmp/factory-flow/ecd6c1a1-bc97-46ef-af96-eaab3969d212/96ef75b86a47-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-indigo-files-tool",
+        "commit": "b88a8101284de4cf123427d4fd0fee40a8d23a4c",
+        "tree": "96ef75b86a47547a270a9ab154d4ce6a11bf8f8a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T13:45:40.651977Z",
+        "duration_s": 3.5,
+        "log": "/tmp/factory-flow/ecd6c1a1-bc97-46ef-af96-eaab3969d212/96ef75b86a47-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bd1cadd52d2c6f55e407b64f29c8fc87b4b69762",
+        "tree": "e1f25384f96dbe7cd49cc84eba3cf21b64e717b9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T13:54:45.934669Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ecd6c1a1-bc97-46ef-af96-eaab3969d212/e1f25384f96d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "bd1cadd52d2c6f55e407b64f29c8fc87b4b69762",
+        "tree": "e1f25384f96dbe7cd49cc84eba3cf21b64e717b9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T13:57:39.428849Z",
+        "duration_s": 173.5,
+        "log": "/tmp/factory-flow/ecd6c1a1-bc97-46ef-af96-eaab3969d212/e1f25384f96d-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-indigo-files-tool",
+        "commit": "bd1cadd52d2c6f55e407b64f29c8fc87b4b69762",
+        "tree": "e1f25384f96dbe7cd49cc84eba3cf21b64e717b9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T13:57:46.079035Z",
+        "duration_s": 2.9,
+        "log": "/tmp/factory-flow/ecd6c1a1-bc97-46ef-af96-eaab3969d212/e1f25384f96d-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of b88a81012 (worktree clean, no untracked files) against design.md incl. section 13. No blocking defects.\nVerified: delete/get -x only after reverify_local() of an MD5+size match (indigo_files.c:1268-1282, 1412-1422); -f never deletes after a failed download (1778-1791); server's own files dropped from the index by realpath and dev/inode (1203-1266); downloads stream to <name>.part, verify Content-Length/ETag/size/md5, sync, re-check free name, rename (1647-1758); dry run sends no request and creates nothing (1133-1135, 1665-1671, 1480-1482); confirmation y/yes only, EOF/interrupt abort exit 4. Percent-encoding matches SERVER_FILE_ACCESS.md (600-614); request line limit 1022 matches http_header_ready() (BUFFER_SIZE-1 rejected); single retry only before the first status byte on a reused connection; all line/body buffers bounded. libindigo: indigo_md5_file_partial() signature unchanged and results equal for successful reads (Python-verified constants in test_md5.c re-checked); indigo_md5_path_partial() leaves digest/size unchanged on failure; files_digest() byte-identical; indigo_uni_io untouched. Tool is compiled without INDIGO_CLIENT but never dereferences indigo_uni_handle fields (grep), so the layout difference to libindigo_client is harmless; Xcode target uses INDIGO_CLIENT with its own sources incl. indigo_uni_io.c; every Xcode target compiling indigo_md5.c also compiles indigo_uni_io.c; VS project mirrors indigo_prop_tool; no .factory2 refs in pbxproj; README one line. gcc -Wall -Wextra clean. Probe with a fake hostile server: ../, /abs, a//b, ./x, sub/../x rejected as unsafe-name; truncated body -> connection-lost, no .part left.\nProcess finding: the integration test test_indigo_files_tool has no recorded result in the ticket (journal only has the implementer's 'Running ...' line; the unit check does not include it). Record a run (flow check --command 'make -C indigo_test test-indigo-files-tool') before close; I did not rerun it.\nNits (non-blocking): (1) indigo_files.c:726 'i > MAX_HEADER_LINES' allows 65 header lines, design says 64. (2) indigo_files.c:1690-1691 .part reservation: a server record whose path ends in .part is accepted by local_name_valid(), is never indexed (always missing, re-downloaded each run) and a later download of the same name without .part truncates it as its temp file; indigo_uni_create_file() also follows a symlink at <name>.part. Within the design's reserved-.part rule, but consider rejecting record paths ending in .part. (3) indigo_files.c:731 a connection lost inside the response headers maps to RESULT_PROTOCOL and stops the run with exit 2, while a loss inside a body is a per-record failure. (4) INDIGO_FILES_GUIDE.md Messages: 'exceeds the server's 1023 byte request line' - the line limit is 1022 characters without CR LF.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b88a8101284de4cf123427d4fd0fee40a8d23a4c",
+        "tree": "96ef75b86a47547a270a9ab154d4ce6a11bf8f8a",
+        "at": "2026-12-14T13:45:16.262854Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of the delta b88a81012..bd1cadd52 (worktree clean); all four nits fixed, no new defects. (1) http_read_response_head() accepts at most 64 header lines before the empty line, the 65th is RESULT_PROTOCOL (indigo_files.c:725-736); test_header_limit sends 62 padding + Content-Length + Connection = 64 (ok) and 65 (exit 2). (2) local_name_valid() refuses record paths ending in .part (1523-1527); an existing <name>.part is removed before indigo_uni_create_file() (1708-1712), so a symlink is unlinked, not written through; remaining remove/create race documented in guide and design doc since indigo_uni_io stays unchanged; test_part_files checks the refused record, the untouched symlink victim and a leftover .part. (3) RESULT_LOST is now returned only when the connection breaks after the first status byte; download_record() and delete_record() fail just that record (connection-lost) without repeating the request, listings still exit 2 via report_server_result(); test_lost_headers asserts the DELETE was sent once. (4) Guide states 1022 characters without CR LF and adds the connection-lost row; exit-code 2 text updated consistently. Evidence on HEAD bd1cadd52: whitespace and unit checks and the integration command (make -C indigo_test test-indigo-files-tool) recorded as passed in the journal; per review-test-reuse I did not rerun them.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "bd1cadd52d2c6f55e407b64f29c8fc87b4b69762",
+        "tree": "e1f25384f96dbe7cd49cc84eba3cf21b64e717b9",
+        "at": "2026-12-14T13:58:25.896222Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "f2434df154c42b485aa2e519a2780861de67f17dad983cb16bf349575f3bcd53",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-14T13:15:15.111792Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-14T13:52:45.750134Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision after review: fix all four reviewer nits before committing: (1) accept at most 64 response header lines (indigo_files.c:726 off-by-one); (2) refuse server record paths ending in .part as unsafe-name; (3) a connection lost while reading response headers fails only that file after a reconnect, like a lost body, instead of stopping the run with exit code 2; (4) INDIGO_FILES_GUIDE.md states the request-line limit as 1022 characters without CR LF. Update the design document, guide and tests accordingly. No follow-up tickets for the INDIGO_CLIENT layout hazard or test_tool_io_failures.py.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-14T12:36:42.162271Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-14T12:48:31.197875Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-14T13:13:00.597877Z"
+      }
+    ],
+    "landing": {
+      "commit": "2eeb518bd8c56d7f555cdd9c2e0c86ac3dfe791d",
+      "tree": "e1f25384f96dbe7cd49cc84eba3cf21b64e717b9",
+      "base": "master",
+      "at": "2026-12-14T14:02:20.941409Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-12-14T12:26:24.989981Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-14T12:28:23.919727Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4602996.346,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 61,
+    "sha256": "d3adbd6b8ddb02c038c1809d9df951024fbc556f5dd9063a8d04db6c641c0d73"
+  }
+}
