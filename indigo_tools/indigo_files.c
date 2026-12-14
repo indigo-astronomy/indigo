@@ -97,6 +97,17 @@ typedef struct {
 	char etag[64];
 } http_response;
 
+// Per-prefix counts for the subtotal line of each location.
+typedef struct {
+	int done;
+	int here;
+	int new_count;
+	int failed;
+	int removed;
+	int new_left;
+	long long bytes;
+} prefix_tally;
+
 typedef struct {
 	char *path;
 #if !defined(INDIGO_WINDOWS)
@@ -131,6 +142,7 @@ static int local_order = 0;
 static long long *selected_sizes = NULL;
 static int selected_size_count = 0;
 static int heading_prefix = -1;
+static prefix_tally *tallies = NULL;
 
 static indigo_uni_handle *connection = NULL;
 static double connection_time = 0;
@@ -1276,19 +1288,49 @@ static int reverify_local(files_record *record) {
 
 // ---------------------------------------------------------------------------- output
 
-// The header line "host:port prefix", printed before the first file line of each prefix.
+// Ends the block of the current prefix: with more prefixes an indented subtotal line, then a blank line.
+static void end_block(void) {
+	if (heading_prefix < 0) {
+		return;
+	}
+	if (prefix_count > 1) {
+		prefix_tally *tally = tallies + heading_prefix;
+		if (command == COMMAND_LIST) {
+			char size[32];
+			format_size(tally->bytes, size, sizeof(size));
+			printf("  %d file%s, %s: %d here, %d new\n", tally->here + tally->new_count, plural(tally->here + tally->new_count), size, tally->here, tally->new_count);
+		} else if (command == COMMAND_CLEAN) {
+			printf("  %d %s, %d failed", tally->removed, dry_run ? "would be removed" : "removed", tally->failed);
+			if (tally->new_left > 0) {
+				printf(", %d new left on the server", tally->new_left);
+			}
+			printf("\n");
+		} else {
+			printf("  %d %s, %d already here, %d failed", tally->done, dry_run ? "would be downloaded" : "downloaded", tally->here, tally->failed);
+			if (command == COMMAND_MOVE) {
+				printf(", %d %s from the server", tally->removed, dry_run ? "would be removed" : "removed");
+			}
+			printf("\n");
+		}
+	}
+	printf("\n");
+}
+
+// The header line "host:port prefix", printed before the first file line of each prefix; the previous block ends.
 static void print_heading(int prefix) {
 	if (heading_prefix != prefix) {
+		end_block();
 		printf("%s:%d %s\n", host, port, prefixes[prefix]);
 		heading_prefix = prefix;
 	}
 }
 
-// Before the totals: with one prefix its header line is printed also when no file line was.
+// Before the totals: with one prefix its header line is printed also when no file line was; the last block ends.
 static void print_totals_heading(void) {
 	if (prefix_count == 1 && heading_prefix < 0) {
 		print_heading(0);
 	}
+	end_block();
 }
 
 // " as <local>" when the local copy has another name than the server path
@@ -1310,7 +1352,7 @@ static void print_action(const char *action, const char *tsv_action, files_recor
 		char size[32];
 		format_size(record->size, size, sizeof(size));
 		print_heading(record->prefix);
-		printf("%-*s %7s  %s%s\n", dry_run ? 12 : 7, action, size, record->path, tail ? tail : "");
+		printf("  %-*s %7s  %s%s\n", dry_run ? 12 : 7, action, size, record->path, tail ? tail : "");
 	}
 	fflush(stdout);
 }
@@ -1357,6 +1399,7 @@ static void record_failed(files_record *record, const char *detail, const char *
 	snprintf(tail, sizeof(tail), ": %s", reason);
 	print_action("fail", "fail", record, NULL, detail, tail);
 	count_failed++;
+	tallies[record->prefix].failed++;
 	any_failure = true;
 }
 
@@ -1413,6 +1456,7 @@ static bool delete_record(files_record *record) {
 	if (response.status == 204 || response.status == 404) {
 		print_action(response.status == 204 ? "removed" : "gone", response.status == 204 ? "removed" : "gone", record, NULL, detail, response.status == 204 ? NULL : " (was already removed from the server)");
 		count_removed++;
+		tallies[record->prefix].removed++;
 		bytes_removed += record->size;
 	} else {
 		status_reason(response.status, true, reason, sizeof(reason));
@@ -1485,6 +1529,7 @@ static void run_clean(void) {
 			lost_bytes += record->size;
 		} else if (!here) {
 			count_new_left++;
+			tallies[record->prefix].new_left++;
 		}
 	}
 	if (!dry_run && !assume_yes && count > 0 && !confirm(count, bytes, lost, lost_bytes)) {
@@ -1508,6 +1553,7 @@ static void run_clean(void) {
 		if (dry_run) {
 			print_action("would remove", "would-remove", record, match >= 0 ? local_files[match].path : NULL, match >= 0 ? "" : "not-here", match >= 0 ? NULL : " (not here, would be lost)");
 			count_removed++;
+			tallies[record->prefix].removed++;
 			bytes_removed += record->size;
 		} else if (!(force ? delete_record(record) : delete_verified(record))) {
 			return;
@@ -1700,6 +1746,7 @@ static bool download_record(files_record *record, bool *downloaded) {
 		local_suffix(record, relative, "", human, sizeof(human));
 		print_action("would get", "would-get", record, relative, taken ? "name-taken" : "", human);
 		count_done++;
+		tallies[record->prefix].done++;
 		bytes_done += record->size;
 		*downloaded = true;
 		return true;
@@ -1796,6 +1843,7 @@ static bool download_record(files_record *record, bool *downloaded) {
 	local_suffix(record, relative, "", human, sizeof(human));
 	print_action("got", "got", record, relative, taken ? "name-taken" : "200", human);
 	count_done++;
+	tallies[record->prefix].done++;
 	bytes_done += record->size;
 	*downloaded = true;
 	return true;
@@ -1816,6 +1864,7 @@ static void run_get(void) {
 		bool here = index_lookup(record, NULL) >= 0;
 		if (here && !again) {
 			count_here++;
+			tallies[record->prefix].here++;
 		} else {
 			bool downloaded = false;
 			if (!download_record(record, &downloaded)) {
@@ -1827,6 +1876,7 @@ static void run_get(void) {
 			if (dry_run) {
 				print_action("would remove", "would-remove", record, NULL, "", NULL);
 				count_removed++;
+				tallies[record->prefix].removed++;
 				bytes_removed += record->size;
 			} else if (!delete_verified(record)) {
 				return;
@@ -1848,10 +1898,13 @@ static void run_list(void) {
 		if (match >= 0) {
 			here_count++;
 			here_bytes += record->size;
+			tallies[record->prefix].here++;
 		} else {
 			new_count++;
 			new_bytes += record->size;
+			tallies[record->prefix].new_count++;
 		}
+		tallies[record->prefix].bytes += record->size;
 		print_record(record, match, matches);
 	}
 	if (!tsv) {
@@ -1900,6 +1953,7 @@ static int run(void) {
 			return exit_code();
 		}
 	}
+	tallies = indigo_safe_malloc(sizeof(prefix_tally) * (prefix_count + 1));
 	for (int i = 0; i < record_count; i++) {
 		records[i].selected = record_selected(records + i);
 	}

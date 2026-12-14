@@ -65,7 +65,7 @@ The server is the optional first argument, `localhost:7624` when it is left out;
 
 ### Output
 
-Every command prints one line per file, grouped by the server folder (the *prefix*) the file comes from, and the totals as the last line. Each group starts with a header line `host:port prefix`, for example `rpi.local:7624 /home/indigo/images/`. With one prefix there is one header line at the top, printed also when no file gets a line; with several prefixes each group that has file lines gets its own header line. The totals cover all prefixes. Sizes are decimal (`950 B`, `20.0 kB`, `12.6 MB`, `140 MB`, `1.20 GB`).
+Every command prints one line per file, grouped by the server folder (the *prefix*) the file comes from, and the totals as the last line. Each group starts with a header line `host:port prefix`, for example `rpi.local:7624 /home/indigo/images/`; its file lines are indented by two spaces and a blank line ends the group. With one prefix there is one header line at the top, printed also when no file gets a line; with several prefixes each group that has file lines gets its own header line and ends with an indented subtotal of that prefix, a short form of the totals (for `list` the file count, size and the here and new counts; for the other commands the counts only). The totals cover all prefixes. Sizes are decimal (`950 B`, `20.0 kB`, `12.6 MB`, `140 MB`, `1.20 GB`).
 
 ### list
 
@@ -74,11 +74,28 @@ Shows every file with its state, `here` or `new`. For a file that is here under 
 ```
 $ indigo_files rpi.local list -d ~/Astro
 rpi.local:7624 /home/indigo/images/
-new     12.6 MB  2026-12-10/M31/M31_0001.fits
-here    12.6 MB  2026-12-10/M31/M31_0002.fits  as M31/night1/M31_0002.fits
-here    8.40 MB  2026-12-10/flat_0001.fits  as flats/flat_0001.fits (+1)
-new      212 kB  guiding_2026-12-10.csv
+  new     12.6 MB  2026-12-10/M31/M31_0001.fits
+  here    12.6 MB  2026-12-10/M31/M31_0002.fits  as M31/night1/M31_0002.fits
+  here    8.40 MB  2026-12-10/flat_0001.fits  as flats/flat_0001.fits (+1)
+  new      212 kB  guiding_2026-12-10.csv
+
 4 files, 33.8 MB: 2 here (21.0 MB), 2 new (12.8 MB)
+```
+
+With two prefixes on the server each group ends with its subtotal:
+
+```
+$ indigo_files list -d ~/Astro
+localhost:7624 /home/indigo/indigo_image_cache/
+  here     965 kB  M31_001.fits
+  new      965 kB  M31_002.fits
+  2 files, 1.93 MB: 1 here, 1 new
+
+localhost:7624 /data/flats/
+  new      245 kB  flat_001.fits
+  1 file, 245 kB: 0 here, 1 new
+
+3 files, 2.17 MB: 1 here (965 kB), 2 new (1.21 MB)
 ```
 
 The local folder must exist.
@@ -90,9 +107,10 @@ Downloads every new file into the local folder, under the path it has on the ser
 ```
 $ indigo_files rpi.local get -d ~/Astro
 rpi.local:7624 /home/indigo/images/
-got     12.6 MB  2026-12-10/M31/M31_0001.fits
-got      212 kB  guiding_2026-12-10.csv
-fail    12.6 MB  2026-12-10/M31/M31_0003.fits: not on the server any more
+  got     12.6 MB  2026-12-10/M31/M31_0001.fits
+  got      212 kB  guiding_2026-12-10.csv
+  fail    12.6 MB  2026-12-10/M31/M31_0003.fits: not on the server any more
+
 2 downloaded (12.8 MB), 2 already here, 1 failed
 ```
 
@@ -110,9 +128,10 @@ Does what `get` does, then removes from the server each file that is here after 
 ```
 $ indigo_files rpi.local move -d ~/Astro '*M31*'
 rpi.local:7624 /home/indigo/images/
-got     12.6 MB  2026-12-10/M31/M31_0001.fits
-removed 12.6 MB  2026-12-10/M31/M31_0001.fits
-removed 12.6 MB  2026-12-10/M31/M31_0002.fits
+  got     12.6 MB  2026-12-10/M31/M31_0001.fits
+  removed 12.6 MB  2026-12-10/M31/M31_0001.fits
+  removed 12.6 MB  2026-12-10/M31/M31_0002.fits
+
 1 downloaded (12.6 MB), 1 already here, 0 failed, 2 removed from the server
 ```
 
@@ -124,8 +143,9 @@ Removes from the server the files that are here; new files stay on the server an
 $ indigo_files rpi.local clean -d ~/Astro
 Remove 2 files (21.0 MB) from rpi.local:7624? Local copies are here. [y/N] y
 rpi.local:7624 /home/indigo/images/
-removed 12.6 MB  2026-12-10/M31/M31_0002.fits
-removed 8.40 MB  2026-12-10/flat_0001.fits
+  removed 12.6 MB  2026-12-10/M31/M31_0002.fits
+  removed 8.40 MB  2026-12-10/flat_0001.fits
+
 2 removed (21.0 MB), 0 failed, 2 new left on the server
 ```
 
