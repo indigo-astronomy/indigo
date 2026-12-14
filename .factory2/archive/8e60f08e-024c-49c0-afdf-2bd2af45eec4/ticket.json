@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "ticket_id": "8e60f08e-024c-49c0-afdf-2bd2af45eec4",
+  "revision": 22,
+  "title": "indigo_tools: indigo_files indents the file lines and separates locations with a blank line",
+  "description": "Owner request: make the indigo_files text output easier to read. (1) File lines (list, get, move, clean, including dry-run and failure lines) are indented by two spaces under their 'host:port prefix' header line. (2) After the block of each location (prefix) a blank line is printed, so the next header, or the totals line at the end, is separated from it. A header with no file lines printed under it (the single-prefix case before the totals) is also followed by the blank line. (3) When more than one location is listed, each location's block ends with an indented per-location subtotal line, e.g. '  2 files, 1.9 MB: 1 here, 1 new' for list, and the matching short form of the existing totals for get, move and clean (counts only). With a single location no subtotal is printed; the final totals line stays last and unchanged in wording. (4) Keep the action column padded to the same width in dry runs so sizes and paths stay aligned with the indentation. --tsv output does not change. stderr messages do not change. Update indigo_docs/INDIGO_FILES_GUIDE.md and indigo_tools/doc/INDIGO_FILES_DESIGN.md examples, and the integration tests in indigo_test/integration/test_indigo_files_tool.c that check exact text output; add a test with two locations covering the subtotals.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-14T19:28:05.022711Z",
+  "status": "closed",
+  "branch": "ticket/8e60f08e-024c-49c0-afdf-2bd2af45eec4",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "25dd3d5e-cf19-4dea-a5d4-f59f578be37c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T19:37:11.176855Z",
+          "last_activity_at": "2026-12-14T19:41:00.337308Z",
+          "ended_at": "2026-12-14T19:41:00.337308Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 229160.453,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T19:37:11.176855Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/8e60f08e-024c-49c0-afdf-2bd2af45eec4"
+        },
+        {
+          "at": "2026-12-14T19:41:00.337308Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 229160.453,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "a0f688bb-3e08-4fad-a738-868cad3477d6",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "949c5863-7cde-4f5b-8b91-af4459ab1e91",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T19:41:00.337367Z",
+          "last_activity_at": "2026-12-14T19:42:12.447302Z",
+          "ended_at": "2026-12-14T19:42:12.447302Z",
+          "outcome": {
+            "summary": "Pass. indigo_files.c: all human file lines go through print_action() (1355), now indented by two spaces with the 7/12 action width unchanged, so dry-run columns stay aligned; end_block() (1292) prints the subtotal only when prefix_count > 1 and always the blank line, called from print_heading() and print_totals_heading(), so the single-prefix header without file lines also gets its blank line. Every global counter increment has a matching tallies[record->prefix] increment: done (1749, 1846), here (1867, 1901), new (1905), bytes (1907), failed in record_failed (1402, which covers download, DELETE and reverify failures), removed (1459 removed/gone, 1556 and 1879 dry runs), new_left (1532). Aborts and server errors stop the loops after the last counted record, and end_block runs from print_summary, so the subtotal of the last group is printed before the totals. TSV paths never call print_heading/end_block and stderr text is unchanged. tallies is zeroed by indigo_safe_malloc (1956), allocated after all prefixes are known, and, like records/local_files, released at process exit. Subtotal wording matches the ticket for list/get/move/clean including dry runs. Docs: guide and design examples match the tested output (2.17 MB example equals test_location_subtotals). Tests: test_headings checks exact two-prefix list and real get output; new test_location_subtotals checks exact list and dry-run get/move/clean with two prefixes; existing exact-output assertions updated; command-1 log shows both passing on the current tree. Observations, not defects: (a) a prefix without file lines (for example all files already here for get, or only new files for clean) prints no header and no subtotal, so the subtotals need not add up to the totals (test_location_subtotals pins clean: subtotal 1 new left, totals 2); this fits the ticket text, which ties subtotals to listed location blocks, and the design doc states it. (b) INDIGO_FILES_GUIDE.md:68 calls the subtotal 'a short form of the totals ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 72109.935,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cdd1092b-fc25-41ac-9e7b-e6f6553130a4",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T19:44:14.684483Z",
+          "last_activity_at": "2026-12-14T19:44:14.684500Z",
+          "ended_at": "2026-12-14T19:44:14.684500Z",
+          "outcome": {
+            "summary": "Pass (re-review). Since 00639d5c4 only indigo_docs/INDIGO_FILES_GUIDE.md:68 changed: the subtotal is now described as a short form of the totals, for list the file count, size and the here and new counts, for the other commands the counts only. This matches end_block() in indigo_tools/indigo_files.c: list prints 'N file(s), <size>: H here, W new'; get/move print 'D downloaded, H already here, F failed' plus ', R removed from the server' for move; clean prints 'R removed, F failed' plus ', W new left on the server' when W > 0; dry-run wording likewise. Earlier findings unchanged: code, tests and design doc as reviewed at 00639d5c4; remaining observations (no header/subtotal for a prefix without file lines, no exact-output test for multi-prefix failures and real removals) are not defects under the ticket.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.017,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T19:41:00.337367Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T19:42:12.447302Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. indigo_files.c: all human file lines go through print_action() (1355), now indented by two spaces with the 7/12 action width unchanged, so dry-run columns stay aligned; end_block() (1292) prints the subtotal only when prefix_count > 1 and always the blank line, called from print_heading() and print_totals_heading(), so the single-prefix header without file lines also gets its blank line. Every global counter increment has a matching tallies[record->prefix] increment: done (1749, 1846), here (1867, 1901), new (1905), bytes (1907), failed in record_failed (1402, which covers download, DELETE and reverify failures), removed (1459 removed/gone, 1556 and 1879 dry runs), new_left (1532). Aborts and server errors stop the loops after the last counted record, and end_block runs from print_summary, so the subtotal of the last group is printed before the totals. TSV paths never call print_heading/end_block and stderr text is unchanged. tallies is zeroed by indigo_safe_malloc (1956), allocated after all prefixes are known, and, like records/local_files, released at process exit. Subtotal wording matches the ticket for list/get/move/clean including dry runs. Docs: guide and design examples match the tested output (2.17 MB example equals test_location_subtotals). Tests: test_headings checks exact two-prefix list and real get output; new test_location_subtotals checks exact list and dry-run get/move/clean with two prefixes; existing exact-output assertions updated; command-1 log shows both passing on the current tree. Observations, not defects: (a) a prefix without file lines (for example all files already here for get, or only new files for clean) prints no header and no subtotal, so the subtotals need not add up to the totals (test_location_subtotals pins clean: subtotal 1 new left, totals 2); this fits the ticket text, which ties subtotals to listed location blocks, and the design doc states it. (b) INDIGO_FILES_GUIDE.md:68 calls the subtotal 'a short form of the totals "
+        },
+        {
+          "at": "2026-12-14T19:44:14.684483Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T19:44:14.684500Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass (re-review). Since 00639d5c4 only indigo_docs/INDIGO_FILES_GUIDE.md:68 changed: the subtotal is now described as a short form of the totals, for list the file count, size and the here and new counts, for the other commands the counts only. This matches end_block() in indigo_tools/indigo_files.c: list prints 'N file(s), <size>: H here, W new'; get/move print 'D downloaded, H already here, F failed' plus ', R removed from the server' for move; clean prints 'R removed, F failed' plus ', W new left on the server' when W > 0; dry-run wording likewise. Earlier findings unchanged: code, tests and design doc as reviewed at 00639d5c4; remaining observations (no header/subtotal for a prefix without file lines, no exact-output test for multi-prefix failures and real removals) are not defects under the ticket."
+        }
+      ],
+      "result": {
+        "summary": "Pass (re-review). Since 00639d5c4 only indigo_docs/INDIGO_FILES_GUIDE.md:68 changed: the subtotal is now described as a short form of the totals, for list the file count, size and the here and new counts, for the other commands the counts only. This matches end_block() in indigo_tools/indigo_files.c: list prints 'N file(s), <size>: H here, W new'; get/move print 'D downloaded, H already here, F failed' plus ', R removed from the server' for move; clean prints 'R removed, F failed' plus ', W new left on the server' when W > 0; dry-run wording likewise. Earlier findings unchanged: code, tests and design doc as reviewed at 00639d5c4; remaining observations (no header/subtotal for a prefix without file lines, no exact-output test for multi-prefix failures and real removals) are not defects under the ticket.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 72109.952,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "f8986d56-0250-4092-9349-b346052acf62",
+      "event": "ticket/created",
+      "at": "2026-12-14T19:28:05.023664Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "11f83262-9e6f-4bba-8e32-845d3ba881d2",
+      "event": "ticket/description_changed",
+      "at": "2026-12-14T19:32:55.108175Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Owner request: make the indigo_files text output easier to read. File lines (list, get, move, clean, including dry-run and failure lines) are indented by two spaces under their 'host:port prefix' header line. After the file lines of each location (prefix) a blank line is printed, so the next header, or the totals line at the end, is separated from them. A header with no file lines printed under it (the single-prefix case before the totals) is also followed by the blank line. --tsv output does not change. stderr messages do not change. Update indigo_docs/INDIGO_FILES_GUIDE.md and indigo_tools/doc/INDIGO_FILES_DESIGN.md examples, and the integration tests in indigo_test/integration/test_indigo_files_tool.c that check exact text output.",
+      "description": "Owner request: make the indigo_files text output easier to read. (1) File lines (list, get, move, clean, including dry-run and failure lines) are indented by two spaces under their 'host:port prefix' header line. (2) After the block of each location (prefix) a blank line is printed, so the next header, or the totals line at the end, is separated from it. A header with no file lines printed under it (the single-prefix case before the totals) is also followed by the blank line. (3) When more than one location is listed, each location's block ends with an indented per-location subtotal line, e.g. '  2 files, 1.9 MB: 1 here, 1 new' for list, and the matching short form of the existing totals for get, move and clean (counts only). With a single location no subtotal is printed; the final totals line stays last and unchanged in wording. (4) Keep the action column padded to the same width in dry runs so sizes and paths stay aligned with the indentation. --tsv output does not change. stderr messages do not change. Update indigo_docs/INDIGO_FILES_GUIDE.md and indigo_tools/doc/INDIGO_FILES_DESIGN.md examples, and the integration tests in indigo_test/integration/test_indigo_files_tool.c that check exact text output; add a test with two locations covering the subtotals."
+    },
+    {
+      "event_id": "8353909e-cfcf-4c28-bf06-31b25250efde",
+      "event": "ticket/confirmed",
+      "at": "2026-12-14T19:36:59.219760Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fb7fcf31-483f-4566-82cd-dba472c8db32",
+      "event": "task/progress",
+      "at": "2026-12-14T19:37:11.177320Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "text": "Implementation started on branch ticket/8e60f08e-024c-49c0-afdf-2bd2af45eec4"
+    },
+    {
+      "event_id": "4dbb6375-929d-437c-b8d8-b5f98a106f7c",
+      "event": "ticket/started",
+      "at": "2026-12-14T19:37:11.182067Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/8e60f08e-024c-49c0-afdf-2bd2af45eec4",
+      "base": "master"
+    },
+    {
+      "event_id": "ebfc2033-f601-41f5-95ba-2dfed876f6ff",
+      "event": "task/progress",
+      "at": "2026-12-14T19:37:26.216818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "text": "Implementer launched",
+      "attempt_id": "25dd3d5e-cf19-4dea-a5d4-f59f578be37c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bb50902f-ee5c-4431-89ec-d3686a5123b5",
+      "event": "task/progress",
+      "at": "2026-12-14T19:38:22.565598Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "text": "Adding indentation, block separation and per-location subtotals to indigo_files"
+    },
+    {
+      "event_id": "0b416504-523a-410e-b9e6-810556c4441e",
+      "event": "task/progress",
+      "at": "2026-12-14T19:39:17.373021Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "text": "Building and running test-indigo-files-tool in the worktree"
+    },
+    {
+      "event_id": "c85d8d21-df62-4c2d-9c8f-4de9401d1ee0",
+      "event": "task/progress",
+      "at": "2026-12-14T19:40:30.593460Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "76d24800-02c8-4059-965b-c631ca63c2b8",
+      "event": "task/progress",
+      "at": "2026-12-14T19:40:30.604663Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "38e00f29-984a-417a-9657-049114cf6b6c",
+      "event": "check/passed",
+      "at": "2026-12-14T19:40:30.608723Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "00639d5c40451a4f8bce334fde7f6c3deb7941c6",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "ed5a3249-9d51-44ce-bb41-fe0a43914421",
+      "event": "task/progress",
+      "at": "2026-12-14T19:40:33.559120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "a0ff3a61-4fc4-41a2-83ed-5deaa3331f5c",
+      "event": "task/progress",
+      "at": "2026-12-14T19:40:37.238886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7ebb067-ae37-4e38-8813-c56a791fb6ef",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "6d992a83-c60a-4002-9ea2-c1b6fa392ab3",
+      "event": "check/passed",
+      "at": "2026-12-14T19:40:37.252760Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "00639d5c40451a4f8bce334fde7f6c3deb7941c6",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ba611952-ac24-4501-8b5d-09aaeec57597",
+      "event": "task/progress",
+      "at": "2026-12-14T19:41:00.337406Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a0f688bb-3e08-4fad-a738-868cad3477d6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "feb790ed-8269-49d4-87be-8d06d845f9b9",
+      "event": "review/started",
+      "at": "2026-12-14T19:41:00.337662Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2a1fb1d8-f924-46f3-bff9-8b001901de66",
+      "event": "task/progress",
+      "at": "2026-12-14T19:41:10.956129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a0f688bb-3e08-4fad-a738-868cad3477d6",
+      "text": "Reviewer launched",
+      "attempt_id": "949c5863-7cde-4f5b-8b91-af4459ab1e91",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ed017df0-9845-4b35-a971-f54ac2b2ec5b",
+      "event": "task/progress",
+      "at": "2026-12-14T19:42:12.447357Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a0f688bb-3e08-4fad-a738-868cad3477d6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e7d0c903-13db-457e-a802-13d30aa19ba2",
+      "event": "review/passed",
+      "at": "2026-12-14T19:42:12.447713Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a0f688bb-3e08-4fad-a738-868cad3477d6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "00639d5c40451a4f8bce334fde7f6c3deb7941c6"
+    },
+    {
+      "event_id": "7aec009d-3533-419c-9365-1bd05c339307",
+      "event": "task/progress",
+      "at": "2026-12-14T19:44:02.882817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0d209d90-7709-4326-9468-7bf571bba98a",
+      "event": "task/progress",
+      "at": "2026-12-14T19:44:02.895840Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "48f10376-95d1-4471-907e-b1f1d8efa9cf",
+      "event": "check/passed",
+      "at": "2026-12-14T19:44:02.900675Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "47cb66d860cb834a2e99a16c8ad9f3a3c4706e86",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8162687b-c768-416d-84e8-4ee701f49735",
+      "event": "task/progress",
+      "at": "2026-12-14T19:44:14.684544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a0f688bb-3e08-4fad-a738-868cad3477d6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5a587767-ee5a-4663-a5a6-86df817eab04",
+      "event": "review/passed",
+      "at": "2026-12-14T19:44:14.684827Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a0f688bb-3e08-4fad-a738-868cad3477d6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "47cb66d860cb834a2e99a16c8ad9f3a3c4706e86"
+    },
+    {
+      "event_id": "36693b29-81f0-417e-8a74-f7618d2140ac",
+      "event": "ticket/closed",
+      "at": "2026-12-14T19:47:22.147362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-14T19:47:22.147336Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "98c8a0b25d329f024003823d87290f6ac4587549"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "00639d5c40451a4f8bce334fde7f6c3deb7941c6",
+        "tree": "57089e49ec1e57ec3eba7dec7becdf7278a13ced",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T19:40:30.604357Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/8e60f08e-024c-49c0-afdf-2bd2af45eec4/57089e49ec1e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool",
+        "commit": "00639d5c40451a4f8bce334fde7f6c3deb7941c6",
+        "tree": "57089e49ec1e57ec3eba7dec7becdf7278a13ced",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T19:40:37.238114Z",
+        "duration_s": 3.7,
+        "log": "/tmp/factory-flow/8e60f08e-024c-49c0-afdf-2bd2af45eec4/57089e49ec1e-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "47cb66d860cb834a2e99a16c8ad9f3a3c4706e86",
+        "tree": "b4e283e178001f2451fffc4423fe453f54658ec3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T19:44:02.895454Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/8e60f08e-024c-49c0-afdf-2bd2af45eec4/b4e283e17800-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. indigo_files.c: all human file lines go through print_action() (1355), now indented by two spaces with the 7/12 action width unchanged, so dry-run columns stay aligned; end_block() (1292) prints the subtotal only when prefix_count > 1 and always the blank line, called from print_heading() and print_totals_heading(), so the single-prefix header without file lines also gets its blank line. Every global counter increment has a matching tallies[record->prefix] increment: done (1749, 1846), here (1867, 1901), new (1905), bytes (1907), failed in record_failed (1402, which covers download, DELETE and reverify failures), removed (1459 removed/gone, 1556 and 1879 dry runs), new_left (1532). Aborts and server errors stop the loops after the last counted record, and end_block runs from print_summary, so the subtotal of the last group is printed before the totals. TSV paths never call print_heading/end_block and stderr text is unchanged. tallies is zeroed by indigo_safe_malloc (1956), allocated after all prefixes are known, and, like records/local_files, released at process exit. Subtotal wording matches the ticket for list/get/move/clean including dry runs. Docs: guide and design examples match the tested output (2.17 MB example equals test_location_subtotals). Tests: test_headings checks exact two-prefix list and real get output; new test_location_subtotals checks exact list and dry-run get/move/clean with two prefixes; existing exact-output assertions updated; command-1 log shows both passing on the current tree. Observations, not defects: (a) a prefix without file lines (for example all files already here for get, or only new files for clean) prints no header and no subtotal, so the subtotals need not add up to the totals (test_location_subtotals pins clean: subtotal 1 new left, totals 2); this fits the ticket text, which ties subtotals to listed location blocks, and the design doc states it. (b) INDIGO_FILES_GUIDE.md:68 calls the subtotal 'a short form of the totals with counts only', but the list subtotal also carries the total size, as its example two lines later shows; minor wording nit. (c) multi-prefix failures and real (non-dry) move/clean removals per prefix are covered by code reading, not by an exact-output test.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "00639d5c40451a4f8bce334fde7f6c3deb7941c6",
+        "tree": "57089e49ec1e57ec3eba7dec7becdf7278a13ced",
+        "at": "2026-12-14T19:42:12.447256Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass (re-review). Since 00639d5c4 only indigo_docs/INDIGO_FILES_GUIDE.md:68 changed: the subtotal is now described as a short form of the totals, for list the file count, size and the here and new counts, for the other commands the counts only. This matches end_block() in indigo_tools/indigo_files.c: list prints 'N file(s), <size>: H here, W new'; get/move print 'D downloaded, H already here, F failed' plus ', R removed from the server' for move; clean prints 'R removed, F failed' plus ', W new left on the server' when W > 0; dry-run wording likewise. Earlier findings unchanged: code, tests and design doc as reviewed at 00639d5c4; remaining observations (no header/subtotal for a prefix without file lines, no exact-output test for multi-prefix failures and real removals) are not defects under the ticket.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "47cb66d860cb834a2e99a16c8ad9f3a3c4706e86",
+        "tree": "b4e283e178001f2451fffc4423fe453f54658ec3",
+        "at": "2026-12-14T19:44:14.684455Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "98c8a0b25d329f024003823d87290f6ac4587549",
+      "tree": "b4e283e178001f2451fffc4423fe453f54658ec3",
+      "base": "master",
+      "at": "2026-12-14T19:47:22.064700Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-14T19:28:05.022711Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-14T19:36:59.219456Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 301270.405,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 30,
+    "sha256": "cdaa692c970580b0abe4bdc3ea6ad40d27d4492904488c851288efb963fd091e"
+  }
+}
