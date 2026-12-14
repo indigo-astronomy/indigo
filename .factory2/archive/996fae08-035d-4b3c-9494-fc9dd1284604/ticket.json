@@ -1,0 +1,614 @@
+{
+  "schema_version": 1,
+  "ticket_id": "996fae08-035d-4b3c-9494-fc9dd1284604",
+  "revision": 31,
+  "title": "indigo_tools: rework the indigo_files command line into list, get, move and clean with new/here states",
+  "description": "Rework the command line and output of indigo_files (indigo_tools/indigo_files.c, added by ticket ecd6c1a1) for readability. The owner agreed this design on 2026-12-14; it replaces the CLI part of the approved ecd6c1a1 design. The local index, the MD5 + size matching (never by name), the rule that a served file never counts as its own local copy, .part handling and the never-overwrite rule, the HTTP client and the exit codes stay as they are.\n\nCommands:\n- `indigo_files [host[:port]] list|get|move|clean [options]`. The first argument host[:port] is optional (default localhost:7624); -p port and -r host[:port] are also accepted as in indigo_prop_tool; -p wins over a port in the first argument.\n- list: every server file with its state, `here` (a local file with the same MD5 and size exists anywhere under the download folder, under any name; shows \"as <local path>\" when the local name differs) or `new` (no such local file).\n- get: download every new file (to dir/<server path>, free name on collision as today).\n- move: get, then remove from the server each file that is here after the download; never removes a new file or a file whose download failed (replaces get -x).\n- clean: remove from the server the files that are here, each local copy re-verified before its DELETE; asks y/N once. With -f it removes everything that matches, new files included; then the prompt states how many files are NOT here and will be lost and requires typing `yes` in full. -y skips any prompt. (Replaces delete; \"delete without a local copy\" exists only as clean -f.)\n- The prefixes command and the glob selectors are removed.\n\nOptions:\n- -d/--dir DIR: local folder for the index and the downloads (default .).\n- -m/--match TEXT: only server paths containing TEXT; plain text, no wildcards; case-sensitive; repeated -m combine with OR.\n- -a/--again: get/move also download files that are here.\n- -f/--force: clean removes everything that matches (see above).\n- -n/--dry-run: show what would happen, change nothing.\n- -y/--yes: no confirmation.\n- --tsv: tab-separated records for scripts, no headings and no summary.\n- -v/-vv/-vvv and -h as in indigo_prop_tool.\n\nOutput:\n- One line per file: `here`/`new` in list; `got`/`fail` (with reason) in get and move, plus removal lines for move and clean. Human-readable sizes.\n- When the server has more than one prefix, the files are grouped under a heading per prefix; with one prefix there is no heading and the prefix appears in the summary.\n- The summary is always at the bottom, e.g. list: \"rpi.local:7624 — 6 files, 140 MB: 3 here (68.4 MB), 3 new (70.7 MB)\"; get: \"2 downloaded (34.7 MB), 3 already here, 1 failed\"; move adds \"N removed from the server\"; clean: \"3 removed (68.4 MB), 0 failed\". The clean confirmation comes before anything is removed.\n\nDeliverables: update indigo_files.c, indigo_docs/INDIGO_FILES_GUIDE.md (user guide; also warn that a shell does not expand -m text), indigo_tools/doc/INDIGO_FILES_DESIGN.md, the README.md tool-list line only if its wording no longer fits (owner-approved line), and indigo_test/integration/test_indigo_files_tool.c (rework every scenario to the new CLI, keep the fake-server tests, add: headings vs single prefix, summary lines, -m case-sensitivity and OR, move never removing new/failed files, clean vs clean -f prompts including the typed `yes`, --tsv without summary). Bump nothing else; libindigo is not touched.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-14T14:54:12.669436Z",
+  "status": "closed",
+  "branch": "ticket/996fae08-035d-4b3c-9494-fc9dd1284604",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "118c0bb0-a10a-4e55-a61b-ab5c5d9fb4a0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T14:55:42.210733Z",
+          "last_activity_at": "2026-12-14T15:05:55.523170Z",
+          "ended_at": "2026-12-14T15:05:55.523170Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 613312.437,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T14:55:42.210733Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/996fae08-035d-4b3c-9494-fc9dd1284604"
+        },
+        {
+          "at": "2026-12-14T15:05:55.523170Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 613312.437,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "16b9cff1-2d3e-4173-af09-ba4ce2b1555d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "116f99dc-87b3-4768-bb92-27a9fb197bd7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T15:05:55.523245Z",
+          "last_activity_at": "2026-12-14T15:07:56.682752Z",
+          "ended_at": "2026-12-14T15:07:56.682752Z",
+          "outcome": {
+            "summary": "No blocking defects. Data safety verified in indigo_files.c: clean without -f skips records not here (run_clean, match<0 && !force -> continue) and re-verifies each copy via delete_verified/reverify_local before DELETE; confirm() runs once before the removal loop; lost>0 requires 'yes', y rejected; -y skips; EOF/Ctrl+C (sigaction without SA_RESTART) abort with exit 4; -n sends no DELETE and creates no folder; move removes only records here after download (here = downloaded), re-verified. Unchanged parts (index, MD5+size, self-copy drop, .part, never-overwrite, HTTP, exit_code) have no diff hunks except index_build treating MOVE like GET. Tests cover the spec additions. Owner points: (1) line layout is '<action> <size>  <path>' (print_action, indigo_files.c:1195), not the path-before-size order of the agreed examples; (2) 'yes'/'y' compared with strcasecmp (indigo_files.c:709,713), so YES/Yes confirm clean -f; (3) README.md:44 still says 'list, download and delete'; (4) implementer open choices listed in the report. Nits: guide says 'Only y or yes confirms' without case-insensitivity (INDIGO_FILES_GUIDE.md clean section) while design doc states it; exit-code row 3 '(also in a dry run)' now attaches to the changed-local-copy case, which cannot occur in a dry run; a positional host and -r silently override each other in argument order; a host literally named list/get/move/clean needs -r (undocumented).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 121159.507,
+          "tokens": null
+        },
+        {
+          "attempt_id": "92bb13c1-9481-4150-b69c-d2e6f637db04",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T15:11:54.535274Z",
+          "last_activity_at": "2026-12-14T15:11:54.535305Z",
+          "ended_at": "2026-12-14T15:11:54.535305Z",
+          "outcome": {
+            "summary": "Re-review of delta e424273f3..5f8deaf2c: owner decisions implemented. Summaries use ASCII ' - ' (indigo_files.c print_summary/run_list); no em dash left in indigo_files.c, the test, the guide or the design doc (README's only em dash is pre-existing line 10, untouched). clean -f lost-files prompt uses strcmp after trimming; y/N stays strcasecmp; tests refuse Yes/YES and accept ' yes '. Warning when both a positional host and -r are given, later one wins; tested both orders plus no warning otherwise. README.md diff is the single approved tool-list line. Guide case rules and exit-code row 3 corrected; design doc consistent. Column order kept per owner. No defects; checks reported passed on the final tree, not rerun.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.031,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T15:05:55.523245Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T15:07:56.682752Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "No blocking defects. Data safety verified in indigo_files.c: clean without -f skips records not here (run_clean, match<0 && !force -> continue) and re-verifies each copy via delete_verified/reverify_local before DELETE; confirm() runs once before the removal loop; lost>0 requires 'yes', y rejected; -y skips; EOF/Ctrl+C (sigaction without SA_RESTART) abort with exit 4; -n sends no DELETE and creates no folder; move removes only records here after download (here = downloaded), re-verified. Unchanged parts (index, MD5+size, self-copy drop, .part, never-overwrite, HTTP, exit_code) have no diff hunks except index_build treating MOVE like GET. Tests cover the spec additions. Owner points: (1) line layout is '<action> <size>  <path>' (print_action, indigo_files.c:1195), not the path-before-size order of the agreed examples; (2) 'yes'/'y' compared with strcasecmp (indigo_files.c:709,713), so YES/Yes confirm clean -f; (3) README.md:44 still says 'list, download and delete'; (4) implementer open choices listed in the report. Nits: guide says 'Only y or yes confirms' without case-insensitivity (INDIGO_FILES_GUIDE.md clean section) while design doc states it; exit-code row 3 '(also in a dry run)' now attaches to the changed-local-copy case, which cannot occur in a dry run; a positional host and -r silently override each other in argument order; a host literally named list/get/move/clean needs -r (undocumented)."
+        },
+        {
+          "at": "2026-12-14T15:11:54.535274Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T15:11:54.535305Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of delta e424273f3..5f8deaf2c: owner decisions implemented. Summaries use ASCII ' - ' (indigo_files.c print_summary/run_list); no em dash left in indigo_files.c, the test, the guide or the design doc (README's only em dash is pre-existing line 10, untouched). clean -f lost-files prompt uses strcmp after trimming; y/N stays strcasecmp; tests refuse Yes/YES and accept ' yes '. Warning when both a positional host and -r are given, later one wins; tested both orders plus no warning otherwise. README.md diff is the single approved tool-list line. Guide case rules and exit-code row 3 corrected; design doc consistent. Column order kept per owner. No defects; checks reported passed on the final tree, not rerun."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of delta e424273f3..5f8deaf2c: owner decisions implemented. Summaries use ASCII ' - ' (indigo_files.c print_summary/run_list); no em dash left in indigo_files.c, the test, the guide or the design doc (README's only em dash is pre-existing line 10, untouched). clean -f lost-files prompt uses strcmp after trimming; y/N stays strcasecmp; tests refuse Yes/YES and accept ' yes '. Warning when both a positional host and -r are given, later one wins; tested both orders plus no warning otherwise. README.md diff is the single approved tool-list line. Guide case rules and exit-code row 3 corrected; design doc consistent. Column order kept per owner. No defects; checks reported passed on the final tree, not rerun.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 121159.538,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a19dcd84-7ad2-46f3-9657-087a27e0bc1f",
+      "event": "ticket/created",
+      "at": "2026-12-14T14:54:12.669779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a1d7d928-93b0-460f-8a03-e30b81420322",
+      "event": "ticket/confirmed",
+      "at": "2026-12-14T14:54:24.474222Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "8ce41561-c34a-4536-8e26-c3b6e8aca9c5",
+      "event": "task/progress",
+      "at": "2026-12-14T14:55:42.211542Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Implementation started on branch ticket/996fae08-035d-4b3c-9494-fc9dd1284604"
+    },
+    {
+      "event_id": "69e51edf-ac9f-492e-a366-38204d66ae9f",
+      "event": "ticket/started",
+      "at": "2026-12-14T14:55:42.216260Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/996fae08-035d-4b3c-9494-fc9dd1284604",
+      "base": "master"
+    },
+    {
+      "event_id": "4e00b48a-f986-49c9-a98a-a63c197d000e",
+      "event": "task/progress",
+      "at": "2026-12-14T14:55:43.128273Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Implementer launched",
+      "attempt_id": "118c0bb0-a10a-4e55-a61b-ab5c5d9fb4a0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1315e903-458c-41d1-ab2b-b268f2a447bd",
+      "event": "task/progress",
+      "at": "2026-12-14T14:56:02.511144Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Reading indigo_files.c, docs and tests before the CLI rework"
+    },
+    {
+      "event_id": "04b0c49f-8f33-48e2-9246-c5eec1aa0dde",
+      "event": "task/progress",
+      "at": "2026-12-14T14:57:41.496225Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Reworking indigo_files.c command line, output and clean/move logic"
+    },
+    {
+      "event_id": "6a8e0453-ca33-4006-94ac-1e5dd9246cb4",
+      "event": "task/progress",
+      "at": "2026-12-14T15:00:14.827325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Reworking test_indigo_files_tool.c scenarios to the new CLI"
+    },
+    {
+      "event_id": "9b8a7f6a-ea57-4997-8926-bea8c108808c",
+      "event": "task/progress",
+      "at": "2026-12-14T15:03:29.212911Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Tool tests pass (26/26); updating user guide and design document"
+    },
+    {
+      "event_id": "1d1f9d6e-5ebc-4129-9189-6e923ab0ae42",
+      "event": "task/progress",
+      "at": "2026-12-14T15:05:10.130230Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cacb3e04-2f0f-44a3-9b08-8ebccbd35b61",
+      "event": "task/progress",
+      "at": "2026-12-14T15:05:10.141153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bcb93ca6-4503-4ab3-8eb7-264c32b6c741",
+      "event": "check/passed",
+      "at": "2026-12-14T15:05:10.145054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e424273f35aa810bdefb176d59de5cc68d868190",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "3314c59e-0ee6-4850-9baf-536787290e7f",
+      "event": "task/progress",
+      "at": "2026-12-14T15:05:12.506190Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Check command-1 started: make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "bf6216b2-b56d-449a-996d-1e069249690a",
+      "event": "task/progress",
+      "at": "2026-12-14T15:05:14.466373Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "42ee088c-6a83-4305-a530-8a5d97c04b00",
+      "event": "check/passed",
+      "at": "2026-12-14T15:05:14.473945Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e424273f35aa810bdefb176d59de5cc68d868190",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "136aaa28-a43f-4b75-964b-df377d2e61b9",
+      "event": "task/progress",
+      "at": "2026-12-14T15:05:21.828937Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "825c5bd0-48fa-42b1-a848-65f8cbb565d5",
+      "text": "Implementation done; whitespace and test-indigo-files-tool checks passed (26/26)"
+    },
+    {
+      "event_id": "e2b2e188-4463-4161-b0bb-19dca56adb10",
+      "event": "task/progress",
+      "at": "2026-12-14T15:05:55.523288Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16b9cff1-2d3e-4173-af09-ba4ce2b1555d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e460b493-23d0-4841-a55c-390362186b33",
+      "event": "review/started",
+      "at": "2026-12-14T15:05:55.523596Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f879df26-fffb-4351-b938-d26856cd60e3",
+      "event": "task/progress",
+      "at": "2026-12-14T15:05:55.626490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16b9cff1-2d3e-4173-af09-ba4ce2b1555d",
+      "text": "Reviewer launched",
+      "attempt_id": "116f99dc-87b3-4768-bb92-27a9fb197bd7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3005cde9-ebc3-40e7-910c-4f0ab7c7f9ce",
+      "event": "task/progress",
+      "at": "2026-12-14T15:06:01.880606Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16b9cff1-2d3e-4173-af09-ba4ce2b1555d",
+      "text": "Reviewing indigo_files CLI rework diff",
+      "attempt_id": "116f99dc-87b3-4768-bb92-27a9fb197bd7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "12f4f053-28da-4158-861a-bef34fa20d1b",
+      "event": "task/progress",
+      "at": "2026-12-14T15:07:56.682818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16b9cff1-2d3e-4173-af09-ba4ce2b1555d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4f6d6825-9ca7-4de6-8c2f-1514e490d707",
+      "event": "review/passed",
+      "at": "2026-12-14T15:07:56.683174Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16b9cff1-2d3e-4173-af09-ba4ce2b1555d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e424273f35aa810bdefb176d59de5cc68d868190"
+    },
+    {
+      "event_id": "910127cd-50de-4524-9677-bd0da54c148d",
+      "event": "ticket/note",
+      "at": "2026-12-14T15:10:31.592644Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions after review: (1a) keep the column order <action> <size> <path>[ as <local>]; (2b) summaries use a plain ASCII ' - ' instead of the em dash; (3b) clean -f accepts only lowercase 'yes' typed exactly (the y/N prompt stays case-insensitive); (4b) README.md tool-list line changes to 'list, download, move and clean' (owner-approved README edit). Also fix the reviewer nits: the guide states the answer case rules; the guide's exit-code row 3 '(also in a dry run)' is attached to the right case; a positional host together with -r gives a warning (later one still wins) or is documented; add a test for a positional host combined with -r.",
+      "tokens": null
+    },
+    {
+      "event_id": "8e85cc72-780c-4ac0-af0a-ef7615bbe03f",
+      "event": "task/progress",
+      "at": "2026-12-14T15:10:37.589286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Applying owner decisions: ASCII summary dash, exact lowercase yes, host/-r warning, README line"
+    },
+    {
+      "event_id": "2e0b45b9-2a25-4c78-9869-7828133f312a",
+      "event": "task/progress",
+      "at": "2026-12-14T15:11:12.829115Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2ebfd351-ea2e-4b2a-9c08-9cd319130c00",
+      "event": "task/progress",
+      "at": "2026-12-14T15:11:12.842522Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d044915e-8f0d-41fd-bf79-ac7bb007421b",
+      "event": "check/passed",
+      "at": "2026-12-14T15:11:12.846507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5f8deaf2cb7f78b360bbbd87fc082aea4dd06f48",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7467f73e-55e3-4816-bc80-aa49fc4f98be",
+      "event": "task/progress",
+      "at": "2026-12-14T15:11:12.931226Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "fd032fe1-30eb-496d-9cb8-712f3fa5559f",
+      "event": "task/progress",
+      "at": "2026-12-14T15:11:16.599530Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "178a3a4e-aa92-4c51-9d45-c3fa4547a46c",
+      "event": "check/passed",
+      "at": "2026-12-14T15:11:16.605917Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5f8deaf2cb7f78b360bbbd87fc082aea4dd06f48",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "2b09a027-7d36-4421-b4c2-4d2383d46a44",
+      "event": "task/progress",
+      "at": "2026-12-14T15:11:20.164411Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner decisions applied; whitespace and tool test checks passed (26/26)"
+    },
+    {
+      "event_id": "25db49fe-6f62-4623-a2b5-a966d9876ae5",
+      "event": "task/progress",
+      "at": "2026-12-14T15:11:54.535364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16b9cff1-2d3e-4173-af09-ba4ce2b1555d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "407eceef-e0c5-4947-b97d-3af029b55dc0",
+      "event": "review/passed",
+      "at": "2026-12-14T15:11:54.535775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16b9cff1-2d3e-4173-af09-ba4ce2b1555d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "5f8deaf2cb7f78b360bbbd87fc082aea4dd06f48"
+    },
+    {
+      "event_id": "58bcba3a-3f7f-4ea1-9671-fb5d078b3005",
+      "event": "ticket/closed",
+      "at": "2026-12-14T15:13:51.089213Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-14T15:13:51.089186Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "c242f58345bdcb92c4771c185e968d80c4f69bce"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e424273f35aa810bdefb176d59de5cc68d868190",
+        "tree": "534151984e5228294e590111b0ca3681543e5fff",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T15:05:10.140773Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/996fae08-035d-4b3c-9494-fc9dd1284604/534151984e52-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-indigo-files-tool",
+        "commit": "e424273f35aa810bdefb176d59de5cc68d868190",
+        "tree": "534151984e5228294e590111b0ca3681543e5fff",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T15:05:14.465584Z",
+        "duration_s": 2.0,
+        "log": "/tmp/factory-flow/996fae08-035d-4b3c-9494-fc9dd1284604/534151984e52-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5f8deaf2cb7f78b360bbbd87fc082aea4dd06f48",
+        "tree": "f86bd601dd877a67d2ec5c6d5ec4d357de695d3c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T15:11:12.842145Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/996fae08-035d-4b3c-9494-fc9dd1284604/f86bd601dd87-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-indigo-files-tool",
+        "commit": "5f8deaf2cb7f78b360bbbd87fc082aea4dd06f48",
+        "tree": "f86bd601dd877a67d2ec5c6d5ec4d357de695d3c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T15:11:16.598822Z",
+        "duration_s": 3.7,
+        "log": "/tmp/factory-flow/996fae08-035d-4b3c-9494-fc9dd1284604/f86bd601dd87-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "No blocking defects. Data safety verified in indigo_files.c: clean without -f skips records not here (run_clean, match<0 && !force -> continue) and re-verifies each copy via delete_verified/reverify_local before DELETE; confirm() runs once before the removal loop; lost>0 requires 'yes', y rejected; -y skips; EOF/Ctrl+C (sigaction without SA_RESTART) abort with exit 4; -n sends no DELETE and creates no folder; move removes only records here after download (here = downloaded), re-verified. Unchanged parts (index, MD5+size, self-copy drop, .part, never-overwrite, HTTP, exit_code) have no diff hunks except index_build treating MOVE like GET. Tests cover the spec additions. Owner points: (1) line layout is '<action> <size>  <path>' (print_action, indigo_files.c:1195), not the path-before-size order of the agreed examples; (2) 'yes'/'y' compared with strcasecmp (indigo_files.c:709,713), so YES/Yes confirm clean -f; (3) README.md:44 still says 'list, download and delete'; (4) implementer open choices listed in the report. Nits: guide says 'Only y or yes confirms' without case-insensitivity (INDIGO_FILES_GUIDE.md clean section) while design doc states it; exit-code row 3 '(also in a dry run)' now attaches to the changed-local-copy case, which cannot occur in a dry run; a positional host and -r silently override each other in argument order; a host literally named list/get/move/clean needs -r (undocumented).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e424273f35aa810bdefb176d59de5cc68d868190",
+        "tree": "534151984e5228294e590111b0ca3681543e5fff",
+        "at": "2026-12-14T15:07:56.682677Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of delta e424273f3..5f8deaf2c: owner decisions implemented. Summaries use ASCII ' - ' (indigo_files.c print_summary/run_list); no em dash left in indigo_files.c, the test, the guide or the design doc (README's only em dash is pre-existing line 10, untouched). clean -f lost-files prompt uses strcmp after trimming; y/N stays strcasecmp; tests refuse Yes/YES and accept ' yes '. Warning when both a positional host and -r are given, later one wins; tested both orders plus no warning otherwise. README.md diff is the single approved tool-list line. Guide case rules and exit-code row 3 corrected; design doc consistent. Column order kept per owner. No defects; checks reported passed on the final tree, not rerun.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "5f8deaf2cb7f78b360bbbd87fc082aea4dd06f48",
+        "tree": "f86bd601dd877a67d2ec5c6d5ec4d357de695d3c",
+        "at": "2026-12-14T15:11:54.535217Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-14T15:10:31.592343Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions after review: (1a) keep the column order <action> <size> <path>[ as <local>]; (2b) summaries use a plain ASCII ' - ' instead of the em dash; (3b) clean -f accepts only lowercase 'yes' typed exactly (the y/N prompt stays case-insensitive); (4b) README.md tool-list line changes to 'list, download, move and clean' (owner-approved README edit). Also fix the reviewer nits: the guide states the answer case rules; the guide's exit-code row 3 '(also in a dry run)' is attached to the right case; a positional host together with -r gives a warning (later one still wins) or is documented; add a test for a positional host combined with -r.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "c242f58345bdcb92c4771c185e968d80c4f69bce",
+      "tree": "f86bd601dd877a67d2ec5c6d5ec4d357de695d3c",
+      "base": "master",
+      "at": "2026-12-14T15:13:50.999900Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-14T14:54:12.669436Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-14T14:54:24.473870Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 734471.975,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 39,
+    "sha256": "c7c827bf9f86c32a0018448eb862ee4fe4895a869efee009eb0a506bdc1c03b1"
+  }
+}
