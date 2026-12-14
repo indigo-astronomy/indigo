@@ -125,11 +125,12 @@ Safety rules:
 
 Does what `get` does, then removes from the server each file that is here after the download: the files just downloaded and verified, and the files you had already. A file whose download failed is never removed, and neither is any other file that is not here. Before each removal the local copy is read once more. `move` does not ask for confirmation, because it removes only files with a verified local copy.
 
+A file downloaded and then removed from the server gets one `moved` line, also when it was already gone on the server at the removal. A file that was here already and is only removed gets a `removed` line. When the removal of a downloaded file fails, its `got` line is followed by a `fail` line with the reason, and the file stays on the server.
+
 ```
 $ indigo_files rpi.local move -d ~/Astro '*M31*'
 rpi.local:7624 /home/indigo/images/
-  got     12.6 MB  2026-12-10/M31/M31_0001.fits
-  removed 12.6 MB  2026-12-10/M31/M31_0001.fits
+  moved   12.6 MB  2026-12-10/M31/M31_0001.fits
   removed 12.6 MB  2026-12-10/M31/M31_0002.fits
 
 1 downloaded (12.6 MB), 1 already here, 0 failed, 2 removed from the server
@@ -198,7 +199,7 @@ Quote a pattern with spaces or other characters special to your shell too: `'M31
 
 An unknown option (also the former `-m`) or an option that does not belong to the command is an error and nothing happens: a typo such as `--dry_run` can never turn into a real removal.
 
-`-n` prints `would get` and `would remove` lines and the totals of what would happen, changes nothing, neither locally nor on the server, and asks nothing.
+`-n` prints `would get` and `would remove` lines (`move` prints one `would move` line for a new file) and the totals of what would happen, changes nothing, neither locally nor on the server, and asks nothing.
 
 ## Typical workflows
 
@@ -221,7 +222,7 @@ With `--tsv` every line is one record, fields separated by TAB, no header lines 
 | list | state (`here`/`new`), prefix, path, size in bytes, md5, local copy, number of local copies |
 | get, move, clean | action, prefix, path, local file, detail |
 
-Actions: `got`, `fail`, `removed`, `gone`, `would-get`, `would-remove`. Files that are here and not downloaded have no record, as in the human output. The detail is the HTTP status (`200`, `204`, `404`, `403`, ...) or a short reason: `name-taken`, `not-here`, `too-long`, `unsafe-name`, `no-free-name`, `changed-size`, `changed-md5`, `verification-size`, `verification-md5`, `timeout`, `connection-lost`, `local-error`.
+Actions: `got`, `fail`, `removed`, `gone`, `would-get`, `would-remove`. Files that are here and not downloaded have no record, as in the human output. `move` writes a `got` and a `removed` (or `gone`) record for a moved file, and a `would-get` and a `would-remove` record in a dry run; there is no `moved` record. The detail is the HTTP status (`200`, `204`, `404`, `403`, ...) or a short reason: `name-taken`, `not-here`, `too-long`, `unsafe-name`, `no-free-name`, `changed-size`, `changed-md5`, `verification-size`, `verification-md5`, `timeout`, `connection-lost`, `local-error`.
 
 Results always go to standard output; warnings, errors and the clean question go to standard error.
 

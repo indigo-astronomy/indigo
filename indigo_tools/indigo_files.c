@@ -151,6 +151,9 @@ static volatile sig_atomic_t interrupted = 0;
 static bool server_error = false;
 static bool any_failure = false;
 static bool aborted = false;
+// move in human output: the got line of a downloaded file waits for its removal, which turns it into one moved line
+static bool got_pending = false;
+static char got_tail[PATH_MAX + 64];
 
 static int count_done = 0;
 static long long bytes_done = 0;
@@ -1394,8 +1397,17 @@ static void print_summary(void) {
 	printf("\n");
 }
 
+// Prints the got line a move deferred, when the removal did not turn it into a moved line.
+static void flush_got(files_record *record) {
+	if (got_pending) {
+		got_pending = false;
+		print_action("got", "got", record, NULL, NULL, got_tail);
+	}
+}
+
 static void record_failed(files_record *record, const char *detail, const char *reason) {
 	char tail[256];
+	flush_got(record);
 	snprintf(tail, sizeof(tail), ": %s", reason);
 	print_action("fail", "fail", record, NULL, detail, tail);
 	count_failed++;
@@ -1448,13 +1460,19 @@ static bool delete_record(files_record *record) {
 		return true;
 	}
 	if (result != RESULT_OK) {
+		flush_got(record);
 		report_server_result(result, "removal");
 		return false;
 	}
 	http_discard_body(&response);
 	snprintf(detail, sizeof(detail), "%d", response.status);
 	if (response.status == 204 || response.status == 404) {
-		print_action(response.status == 204 ? "removed" : "gone", response.status == 204 ? "removed" : "gone", record, NULL, detail, response.status == 204 ? NULL : " (was already removed from the server)");
+		if (got_pending) {
+			got_pending = false;
+			print_action("moved", NULL, record, NULL, NULL, got_tail);
+		} else {
+			print_action(response.status == 204 ? "removed" : "gone", response.status == 204 ? "removed" : "gone", record, NULL, detail, response.status == 204 ? NULL : " (was already removed from the server)");
+		}
 		count_removed++;
 		tallies[record->prefix].removed++;
 		bytes_removed += record->size;
@@ -1744,7 +1762,7 @@ static bool download_record(files_record *record, bool *downloaded) {
 	relative_name(name, relative, sizeof(relative));
 	if (dry_run) {
 		local_suffix(record, relative, "", human, sizeof(human));
-		print_action("would get", "would-get", record, relative, taken ? "name-taken" : "", human);
+		print_action(command == COMMAND_MOVE ? "would move" : "would get", "would-get", record, relative, taken ? "name-taken" : "", human);
 		count_done++;
 		tallies[record->prefix].done++;
 		bytes_done += record->size;
@@ -1840,8 +1858,13 @@ static bool download_record(files_record *record, bool *downloaded) {
 		return true;
 	}
 	index_add(relative, record->size, record->md5);
-	local_suffix(record, relative, "", human, sizeof(human));
-	print_action("got", "got", record, relative, taken ? "name-taken" : "200", human);
+	if (command == COMMAND_MOVE && !tsv) {
+		local_suffix(record, relative, "", got_tail, sizeof(got_tail));
+		got_pending = true;
+	} else {
+		local_suffix(record, relative, "", human, sizeof(human));
+		print_action("got", "got", record, relative, taken ? "name-taken" : "200", human);
+	}
 	count_done++;
 	tallies[record->prefix].done++;
 	bytes_done += record->size;
@@ -1861,7 +1884,7 @@ static void run_get(void) {
 			aborted = true;
 			return;
 		}
-		bool here = index_lookup(record, NULL) >= 0;
+		bool here = index_lookup(record, NULL) >= 0, fetched = false;
 		if (here && !again) {
 			count_here++;
 			tallies[record->prefix].here++;
@@ -1870,16 +1893,23 @@ static void run_get(void) {
 			if (!download_record(record, &downloaded)) {
 				return;
 			}
-			here = downloaded;
+			here = fetched = downloaded;
 		}
 		if (move && here) {
 			if (dry_run) {
-				print_action("would remove", "would-remove", record, NULL, "", NULL);
+				// in human output the would move line of a new file stands for its removal too
+				if (tsv || !fetched) {
+					print_action("would remove", "would-remove", record, NULL, "", NULL);
+				}
 				count_removed++;
 				tallies[record->prefix].removed++;
 				bytes_removed += record->size;
-			} else if (!delete_verified(record)) {
-				return;
+			} else {
+				bool go_on = delete_verified(record);
+				flush_got(record);
+				if (!go_on) {
+					return;
+				}
 			}
 		}
 	}

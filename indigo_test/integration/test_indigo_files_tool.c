@@ -71,6 +71,10 @@ static char data_root[PATH_MAX];
 static char server_address[64];
 static tool_run run;
 static bool raw_args = false;
+// called with the pid of the started tool before its input is written; with hold_input stdin stays open until the
+// tool ends
+static void (*tool_hook)(pid_t pid) = NULL;
+static bool hold_input = false;
 
 static void test_server_callback(int count) {
 	atomic_store(&server_listening, true);
@@ -141,6 +145,8 @@ static bool run_tool_delayed(tool_run *result, const char *input, double delay, 
 	char out_path[PATH_MAX], err_path[PATH_MAX];
 	snprintf(out_path, sizeof(out_path), "%s/tool.out", data_root);
 	snprintf(err_path, sizeof(err_path), "%s/tool.err", data_root);
+	// a hook watching stderr must not see the output of the previous run
+	unlink(err_path);
 	int input_pipe[2];
 	if (pipe(input_pipe) != 0) {
 		return false;
@@ -163,6 +169,9 @@ static bool run_tool_delayed(tool_run *result, const char *input, double delay, 
 		_exit(127);
 	}
 	close(input_pipe[0]);
+	if (tool_hook != NULL) {
+		tool_hook(pid);
+	}
 	if (input != NULL) {
 		if (delay > 0) {
 			indigo_usleep((long)(delay * 1000000));
@@ -171,17 +180,25 @@ static bool run_tool_delayed(tool_run *result, const char *input, double delay, 
 			perror("write");
 		}
 	}
-	close(input_pipe[1]);
+	if (!hold_input) {
+		close(input_pipe[1]);
+	}
 	int status = 0;
 	double deadline = indigo_monotonic_time() + TOOL_TIMEOUT;
 	while (waitpid(pid, &status, WNOHANG) == 0) {
 		if (indigo_monotonic_time() > deadline) {
 			kill(pid, SIGKILL);
 			waitpid(pid, &status, 0);
+			if (hold_input) {
+				close(input_pipe[1]);
+			}
 			fprintf(stderr, "    indigo_files did not finish\n");
 			return false;
 		}
 		indigo_usleep(5000);
+	}
+	if (hold_input) {
+		close(input_pipe[1]);
 	}
 	read_text(out_path, result->out, sizeof(result->out));
 	read_text(err_path, result->err, sizeof(result->err));
@@ -413,7 +430,7 @@ static void test_location_subtotals(void) {
 	ASSERT_STREQ(expected, run.out);
 	RUN("move", "-n", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
-	snprintf(expected, sizeof(expected), "%s %s\n  would remove  965 kB  M31_001.fits\n  would get     965 kB  M31_002.fits\n  would remove  965 kB  M31_002.fits\n  1 would be downloaded, 1 already here, 0 failed, 2 would be removed from the server\n\n%s %s\n  would get     245 kB  flat_001.fits\n  would remove  245 kB  flat_001.fits\n  1 would be downloaded, 0 already here, 0 failed, 1 would be removed from the server\n\n2 would be downloaded (1.21 MB), 1 already here, 0 failed, 3 would be removed from the server\n", server_address, server, server_address, second);
+	snprintf(expected, sizeof(expected), "%s %s\n  would remove  965 kB  M31_001.fits\n  would move    965 kB  M31_002.fits\n  1 would be downloaded, 1 already here, 0 failed, 2 would be removed from the server\n\n%s %s\n  would move    245 kB  flat_001.fits\n  1 would be downloaded, 0 already here, 0 failed, 1 would be removed from the server\n\n2 would be downloaded (1.21 MB), 1 already here, 0 failed, 3 would be removed from the server\n", server_address, server, server_address, second);
 	ASSERT_STREQ(expected, run.out);
 	RUN("clean", "-n", "-d", local);
 	ASSERT_EQ_INT(0, run.status);
@@ -954,7 +971,8 @@ static void test_forbidden(void) {
 	}
 }
 
-// move removes every file that is here after the download, never a file whose download failed.
+// move removes every file that is here after the download, never a file whose download failed; a downloaded and
+// removed file gets one moved line (would move in a dry run), a file that was here a removed line.
 static void test_move(void) {
 	char server[PATH_MAX], local[PATH_MAX], path[PATH_MAX];
 	case_dirs("move", server, local, sizeof(server));
@@ -967,18 +985,20 @@ static void test_move(void) {
 	ASSERT_TRUE(write_pattern(path, 20000, 8));
 	RUN("move", "-n", "-d", local);
 	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_line(run.out, "  would get    20.0 kB  new.fits"));
-	ASSERT_TRUE(output_has_line(run.out, "  would remove 20.0 kB  new.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "  would move   20.0 kB  new.fits"));
 	ASSERT_TRUE(output_has_line(run.out, "  would remove 20.0 kB  old.fits"));
+	ASSERT_TRUE(strstr(run.out, "would get") == NULL);
+	ASSERT_TRUE(strstr(run.out, "would remove 20.0 kB  new.fits") == NULL);
 	ASSERT_TRUE(last_line_is(run.out, "2 would be downloaded (40.0 kB), 1 already here, 1 failed, 3 would be removed from the server"));
 	ASSERT_TRUE(exists(server, "new.fits"));
 	ASSERT_TRUE(exists(server, "old.fits"));
 	ASSERT_FALSE(exists(local, "new.fits"));
 	RUN("move", "-d", local);
 	ASSERT_EQ_INT(3, run.status);
-	ASSERT_TRUE(output_has_line(run.out, "  got     20.0 kB  new.fits"));
-	ASSERT_TRUE(output_has_line(run.out, "  removed 20.0 kB  new.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "  moved   20.0 kB  new.fits"));
 	ASSERT_TRUE(output_has_line(run.out, "  removed 20.0 kB  old.fits"));
+	ASSERT_TRUE(strstr(run.out, "\n  got ") == NULL);
+	ASSERT_TRUE(strstr(run.out, "removed 20.0 kB  new.fits") == NULL);
 	ASSERT_TRUE(output_has_line(run.out, "  fail    20.0 kB  broken.fits: verification (md5)"));
 	ASSERT_TRUE(output_has_line(run.out, "  fail      300 B  bad.fits.part: unsafe local name"));
 	ASSERT_TRUE(last_line_is(run.out, "1 downloaded (20.0 kB), 1 already here, 2 failed, 2 removed from the server"));
@@ -991,6 +1011,230 @@ static void test_move(void) {
 	ASSERT_TRUE(has_record(server, "bad.fits.part"));
 	ASSERT_TRUE(exists(local, "new.fits"));
 	ASSERT_TRUE(exists(local, "archive/old_copy.fits"));
+}
+
+// A move whose removal fails keeps the got line of the download, followed by the fail line of the removal.
+static void test_move_removal_fails(void) {
+	char server[PATH_MAX], local[PATH_MAX], readonly[PATH_MAX], expected[PATH_MAX * 2];
+	if (geteuid() == 0) {
+		return;
+	}
+	case_dirs("move_removal_fails", server, local, sizeof(server));
+	ASSERT_TRUE(serve(server, "ro/stuck.fits", 3000, 1));
+	snprintf(readonly, sizeof(readonly), "%sro", server);
+	ASSERT_EQ_INT(0, chmod(readonly, 0555));
+	RUN("move", "-d", local);
+	chmod(readonly, 0755);
+	ASSERT_EQ_INT(3, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n  got     3.00 kB  ro/stuck.fits\n  fail    3.00 kB  ro/stuck.fits: forbidden (permission, or the file resolves outside its prefix)\n\n1 downloaded (3.00 kB), 0 already here, 1 failed, 0 removed from the server\n", server_address, server);
+	ASSERT_STREQ(expected, run.out);
+	ASSERT_TRUE(exists(server, "ro/stuck.fits"));
+	ASSERT_TRUE(exists(local, "ro/stuck.fits"));
+}
+
+// Real move and clean with two prefixes: exact output with the subtotal of each group, failures in both commands.
+static void test_location_real_runs(void) {
+	char server[PATH_MAX], local[PATH_MAX], second[PATH_MAX], path[PATH_MAX], readonly[PATH_MAX], expected[PATH_MAX * 4];
+	case_dirs("location_real_runs", server, local, sizeof(server));
+	snprintf(second, sizeof(second), "%s/location_real_runs/second/", data_root);
+	make_dirs(second);
+	ASSERT_TRUE(serve(server, "M31_001.fits", 20000, 1));
+	ASSERT_TRUE(serve(server, "M31_002.fits", 20000, 2));
+	ASSERT_TRUE(serve(second, "a_broken.fits", 3000, 3));
+	ASSERT_TRUE(serve(second, "flat_001.fits", 3000, 4));
+	ASSERT_TRUE(make_file(local, "M31_001.fits", 20000, 1));
+	snprintf(path, sizeof(path), "%sa_broken.fits", second);
+	ASSERT_TRUE(write_pattern(path, 3000, 9));
+	RUN("move", "-d", local);
+	ASSERT_EQ_INT(3, run.status);
+	snprintf(expected, sizeof(expected), "%s %s\n  removed 20.0 kB  M31_001.fits\n  moved   20.0 kB  M31_002.fits\n  1 downloaded, 1 already here, 0 failed, 2 removed from the server\n\n%s %s\n  fail    3.00 kB  a_broken.fits: verification (md5)\n  moved   3.00 kB  flat_001.fits\n  1 downloaded, 0 already here, 1 failed, 1 removed from the server\n\n2 downloaded (23.0 kB), 1 already here, 1 failed, 3 removed from the server\n", server_address, server, server_address, second);
+	ASSERT_STREQ(expected, run.out);
+	ASSERT_FALSE(exists(server, "M31_002.fits"));
+	ASSERT_FALSE(exists(second, "flat_001.fits"));
+	ASSERT_TRUE(exists(second, "a_broken.fits"));
+	ASSERT_TRUE(exists(local, "M31_002.fits"));
+	ASSERT_TRUE(exists(local, "flat_001.fits"));
+	ASSERT_TRUE(serve(server, "c.fits", 20000, 5));
+	ASSERT_TRUE(serve(server, "d.fits", 20000, 6));
+	ASSERT_TRUE(serve(second, "e.fits", 3000, 7));
+	ASSERT_TRUE(make_file(local, "c.fits", 20000, 5));
+	ASSERT_TRUE(make_file(local, "e.fits", 3000, 7));
+	if (geteuid() == 0) {
+		RUN("clean", "-y", "-d", local);
+		ASSERT_EQ_INT(0, run.status);
+		snprintf(expected, sizeof(expected), "%s %s\n  removed 3.00 kB  e.fits\n  1 removed, 0 failed, 1 new left on the server\n\n%s %s\n  removed 20.0 kB  c.fits\n  1 removed, 0 failed, 1 new left on the server\n\n2 removed (23.0 kB), 0 failed, 2 new left on the server\n", server_address, second, server_address, server);
+		ASSERT_STREQ(expected, run.out);
+		return;
+	}
+	ASSERT_TRUE(serve(second, "ro/kept.fits", 3000, 8));
+	ASSERT_TRUE(make_file(local, "kept.fits", 3000, 8));
+	snprintf(readonly, sizeof(readonly), "%sro", second);
+	ASSERT_EQ_INT(0, chmod(readonly, 0555));
+	RUN("clean", "-y", "-d", local);
+	chmod(readonly, 0755);
+	ASSERT_EQ_INT(3, run.status);
+	// the move emptied the first prefix, so the server lists it again after the second one
+	snprintf(expected, sizeof(expected), "%s %s\n  removed 3.00 kB  e.fits\n  fail    3.00 kB  ro/kept.fits: forbidden (permission, or the file resolves outside its prefix)\n  1 removed, 1 failed, 1 new left on the server\n\n%s %s\n  removed 20.0 kB  c.fits\n  1 removed, 0 failed, 1 new left on the server\n\n2 removed (23.0 kB), 1 failed, 2 new left on the server\n", server_address, second, server_address, server);
+	ASSERT_STREQ(expected, run.out);
+	ASSERT_FALSE(exists(server, "c.fits"));
+	ASSERT_TRUE(exists(server, "d.fits"));
+	ASSERT_FALSE(exists(second, "e.fits"));
+	ASSERT_TRUE(exists(second, "ro/kept.fits"));
+	ASSERT_TRUE(has_record(second, "ro/kept.fits"));
+}
+
+static char hook_file[PATH_MAX];
+
+// Waits until the tool has asked its clean question on stderr.
+static bool wait_for_question(void) {
+	char path[PATH_MAX], text[4096];
+	snprintf(path, sizeof(path), "%s/tool.err", data_root);
+	double deadline = indigo_monotonic_time() + 20;
+	while (indigo_monotonic_time() < deadline) {
+		read_text(path, text, sizeof(text));
+		if (strstr(text, "[y/N]") != NULL) {
+			return true;
+		}
+		indigo_usleep(5000);
+	}
+	return false;
+}
+
+// At the question the local copy is changed (same size, other content), so the re-verification before the DELETE fails.
+static void change_copy_at_question(pid_t pid) {
+	if (wait_for_question()) {
+		write_pattern(hook_file, 3000, 9);
+	}
+}
+
+// The prompt is written before the tool blocks in its read, so a single signal may come too early to end the read;
+// SIGINT is repeated every 100 ms until the tool has ended (checked without reaping it), at most 100 times.
+static void interrupt_until_exit(pid_t pid) {
+	for (int i = 0; i < 100; i++) {
+		kill(pid, SIGINT);
+		siginfo_t info = { 0 };
+		if (waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid) {
+			break;
+		}
+		indigo_usleep(100000);
+	}
+}
+
+static void interrupt_at_question(pid_t pid) {
+	if (wait_for_question()) {
+		interrupt_until_exit(pid);
+	}
+}
+
+// Waits until the download has created hook_file (the .part file) and interrupts the tool.
+static void interrupt_in_download(pid_t pid) {
+	struct stat status;
+	double deadline = indigo_monotonic_time() + 20;
+	while (indigo_monotonic_time() < deadline && lstat(hook_file, &status) != 0) {
+		indigo_usleep(5000);
+	}
+	interrupt_until_exit(pid);
+}
+
+// A local copy that changes after the scan is verified again before its removal: the file stays on the server and
+// fails, the other file is removed.
+static void test_reverify_fails(void) {
+	char server[PATH_MAX], local[PATH_MAX];
+	case_dirs("reverify_fails", server, local, sizeof(server));
+	ASSERT_TRUE(serve(server, "a.fits", 3000, 1));
+	ASSERT_TRUE(serve(server, "b.fits", 3000, 2));
+	ASSERT_TRUE(make_file(local, "a.fits", 3000, 1));
+	ASSERT_TRUE(make_file(local, "b.fits", 3000, 2));
+	snprintf(hook_file, sizeof(hook_file), "%s/a.fits", local);
+	tool_hook = change_copy_at_question;
+	bool ran = run_tool_delayed(&run, "y\n", 0, "clean", "-d", local, NULL);
+	tool_hook = NULL;
+	ASSERT_TRUE(ran);
+	ASSERT_EQ_INT(3, run.status);
+	ASSERT_TRUE(output_has_line(run.out, "  fail    3.00 kB  a.fits: no verified local copy any more, not removed"));
+	ASSERT_TRUE(output_has_line(run.out, "  removed 3.00 kB  b.fits"));
+	ASSERT_TRUE(last_line_is(run.out, "1 removed (3.00 kB), 1 failed"));
+	ASSERT_TRUE(exists(server, "a.fits"));
+	ASSERT_TRUE(has_record(server, "a.fits"));
+	ASSERT_FALSE(exists(server, "b.fits"));
+}
+
+// SIGINT while clean waits for its answer ends the run with exit 4; nothing is removed and the totals are printed.
+static void test_interrupt_question(void) {
+	char server[PATH_MAX], local[PATH_MAX], expected[PATH_MAX * 2];
+	case_dirs("interrupt_question", server, local, sizeof(server));
+	ASSERT_TRUE(serve(server, "a.fits", 3000, 1));
+	ASSERT_TRUE(make_file(local, "a.fits", 3000, 1));
+	tool_hook = interrupt_at_question;
+	hold_input = true;
+	bool ran = run_tool_delayed(&run, NULL, 0, "clean", "-d", local, NULL);
+	tool_hook = NULL;
+	hold_input = false;
+	ASSERT_TRUE(ran);
+	ASSERT_EQ_INT(4, run.status);
+	ASSERT_TRUE(strstr(run.err, "nothing removed") != NULL);
+	snprintf(expected, sizeof(expected), "%s %s\n\n0 removed (0 B), 0 failed\n", server_address, server);
+	ASSERT_STREQ(expected, run.out);
+	ASSERT_TRUE(exists(server, "a.fits"));
+	ASSERT_TRUE(has_record(server, "a.fits"));
+}
+
+// Every long option and the short forms -h and -v take effect like their other forms.
+static void test_option_aliases(void) {
+	char server[PATH_MAX], local[PATH_MAX], port_text[16];
+	case_dirs("option_aliases", server, local, sizeof(server));
+	ASSERT_TRUE(serve(server, "a.fits", 3000, 1));
+	ASSERT_TRUE(serve(server, "b.fits", 3000, 2));
+	ASSERT_TRUE(make_file(local, "a.fits", 3000, 1));
+	RUN("move", "--dry-run", "--dir", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(output_has_line(run.out, "  would remove 3.00 kB  a.fits"));
+	ASSERT_TRUE(output_has_line(run.out, "  would move   3.00 kB  b.fits"));
+	ASSERT_TRUE(exists(server, "a.fits"));
+	ASSERT_TRUE(exists(server, "b.fits"));
+	ASSERT_FALSE(exists(local, "b.fits"));
+	RUN("list", "--tsv", "--dir", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_EQ_INT(1, listed(server, "a.fits"));
+	ASSERT_TRUE(strncmp(run.out, "here\t", 5) == 0);
+	snprintf(port_text, sizeof(port_text), "%d", indigo_server_tcp_port);
+	raw_args = true;
+	bool ok_remote = run_tool_delayed(&run, NULL, 0, "list", "--tsv", "--remote-server", server_address, "-d", local, NULL);
+	int status_remote = run.status, lines_remote = count_lines(run.out);
+	bool ok_port = run_tool_delayed(&run, NULL, 0, "list", "--tsv", "--remote-server", "127.0.0.1:1", "--port", port_text, "-d", local, NULL);
+	int status_port = run.status, lines_port = count_lines(run.out);
+	bool ok_help = run_tool_delayed(&run, NULL, 0, "-h", NULL);
+	int status_help = run.status;
+	bool help = strstr(run.out, "INDIGO files tool") != NULL;
+	raw_args = false;
+	ASSERT_TRUE(ok_remote && ok_port && ok_help);
+	ASSERT_EQ_INT(0, status_remote);
+	ASSERT_EQ_INT(2, lines_remote);
+	ASSERT_EQ_INT(0, status_port);
+	ASSERT_EQ_INT(2, lines_port);
+	ASSERT_EQ_INT(0, status_help);
+	ASSERT_TRUE(help);
+	// a folder of the server itself: -v logs that its files are not copies, without -v nothing is logged
+	RUN("list", "--tsv", "-d", server);
+	ASSERT_TRUE(strstr(run.err, "is a file of the server itself") == NULL);
+	RUN("list", "--tsv", "-v", "-d", server);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.err, "is a file of the server itself") != NULL);
+	RUN("list", "--tsv", "-d", local);
+	ASSERT_TRUE(strstr(run.err, "GET /files") == NULL);
+	RUN("list", "--tsv", "--enable-debug", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.err, "GET /files") != NULL);
+	ASSERT_TRUE(strstr(run.err, "Host: ") == NULL);
+	RUN("list", "--tsv", "--enable-trace", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.err, "Host: ") != NULL);
+	RUN("clean", "--force", "--yes", "-d", local);
+	ASSERT_EQ_INT(0, run.status);
+	ASSERT_TRUE(strstr(run.err, "Remove") == NULL);
+	ASSERT_TRUE(last_line_is(run.out, "2 removed (6.00 kB), 0 failed"));
+	ASSERT_FALSE(exists(server, "a.fits"));
+	ASSERT_FALSE(exists(server, "b.fits"));
 }
 
 static void test_encoded_names(void) {
@@ -1199,8 +1443,17 @@ static void test_too_long(void) {
 
 // A minimal /files server on loopback for responses the INDIGO server never sends: one request per connection, then
 // the connection is closed. Its prefix /fake/ has a.fits, whose GET and DELETE responses break off inside the
-// headers, and b.fits, which is served normally.
+// headers, and b.fits, which is served normally; with fake_with_c also c.fits, served normally but already gone at
+// its DELETE (404); with fake_with_d also d.fits, served normally but its DELETE answers 500; with fake_listing_error
+// the listing of /fake/ answers 500; with fake_stall also s.fits (STALL_SIZE bytes of the pattern of seed 1), whose GET
+// sends the headers and STALL_SENT bytes of the body and then stalls until the tool closes the connection or the fake
+// server is stopped.
 static atomic_bool fake_stop;
+static atomic_bool fake_stall;
+static atomic_int fake_delete_s_count;
+static atomic_bool fake_with_c;
+static atomic_bool fake_with_d;
+static atomic_bool fake_listing_error;
 static atomic_int fake_extra_headers;
 static atomic_int fake_delete_a_count;
 static pthread_t fake_thread;
@@ -1208,6 +1461,8 @@ static int fake_socket = -1;
 static char fake_address[64];
 
 #define FAKE_CONTENT	"0123456789"
+#define STALL_SIZE	100000
+#define STALL_SENT	20000
 
 static void fake_send(int fd, const char *text) {
 	if (write(fd, text, strlen(text)) < 0) {
@@ -1224,6 +1479,25 @@ static void fake_respond(int fd, const char *body, int extra_headers) {
 	}
 	fake_send(fd, "\r\n");
 	fake_send(fd, body);
+}
+
+// The stalled GET of s.fits: headers and the first STALL_SENT bytes, then nothing until closed or stopped.
+static void fake_stalled_get(int fd) {
+	char head[256], body[STALL_SENT], drain[256];
+	snprintf(head, sizeof(head), "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", STALL_SIZE);
+	fake_send(fd, head);
+	for (long i = 0; i < STALL_SENT; i++) {
+		body[i] = (char)pattern_byte(i, 1);
+	}
+	if (write(fd, body, STALL_SENT) < 0) {
+		perror("write");
+	}
+	while (!atomic_load(&fake_stop)) {
+		struct pollfd poll_fd = { .fd = fd, .events = POLLIN };
+		if (poll(&poll_fd, 1, 50) > 0 && read(fd, drain, sizeof(drain)) <= 0) {
+			return;
+		}
+	}
 }
 
 static void fake_serve(int fd) {
@@ -1243,12 +1517,32 @@ static void fake_serve(int fd) {
 	char md5_a[33], md5_b[33], listing[256];
 	indigo_md5(md5_a, FAKE_CONTENT, 10);
 	indigo_md5(md5_b, FAKE_CONTENT, 10);
-	if (!strncmp(request, "GET /files HTTP/1.1\r\n", 21)) {
+	if (atomic_load(&fake_stall) && !strncmp(request, "GET /files//fake/s.fits ", 24)) {
+		fake_stalled_get(fd);
+	} else if (atomic_load(&fake_stall) && !strncmp(request, "DELETE /files//fake/s.fits ", 27)) {
+		atomic_fetch_add(&fake_delete_s_count, 1);
+		fake_send(fd, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+	} else if (atomic_load(&fake_listing_error) && !strncmp(request, "GET /files//fake/ HTTP/1.1\r\n", 28)) {
+		fake_send(fd, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+	} else if (atomic_load(&fake_with_d) && !strncmp(request, "DELETE /files//fake/d.fits ", 27)) {
+		fake_send(fd, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+	} else if (!strncmp(request, "GET /files HTTP/1.1\r\n", 21)) {
 		fake_respond(fd, "/fake/\n", atomic_load(&fake_extra_headers));
 	} else if (!strncmp(request, "GET /files//fake/ HTTP/1.1\r\n", 28)) {
 		snprintf(listing, sizeof(listing), "a.fits\t10\t%s\nb.fits\t10\t%s\n", md5_a, md5_b);
+		if (atomic_load(&fake_with_c)) {
+			snprintf(listing + strlen(listing), sizeof(listing) - strlen(listing), "c.fits\t10\t%s\n", md5_b);
+		}
+		if (atomic_load(&fake_stall)) {
+			char md5_s[33];
+			pattern_md5(STALL_SIZE, 1, md5_s);
+			snprintf(listing + strlen(listing), sizeof(listing) - strlen(listing), "s.fits\t%d\t%s\n", STALL_SIZE, md5_s);
+		}
+		if (atomic_load(&fake_with_d)) {
+			snprintf(listing + strlen(listing), sizeof(listing) - strlen(listing), "d.fits\t10\t%s\n", md5_b);
+		}
 		fake_respond(fd, listing, 0);
-	} else if (!strncmp(request, "GET /files//fake/b.fits ", 24)) {
+	} else if (!strncmp(request, "GET /files//fake/b.fits ", 24) || (atomic_load(&fake_with_c) && !strncmp(request, "GET /files//fake/c.fits ", 24)) || (atomic_load(&fake_with_d) && !strncmp(request, "GET /files//fake/d.fits ", 24))) {
 		fake_respond(fd, FAKE_CONTENT, 0);
 	} else if (!strncmp(request, "DELETE /files//fake/b.fits ", 27)) {
 		fake_send(fd, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
@@ -1289,6 +1583,11 @@ static bool start_fake_server(void) {
 	atomic_store(&fake_stop, false);
 	atomic_store(&fake_extra_headers, 0);
 	atomic_store(&fake_delete_a_count, 0);
+	atomic_store(&fake_with_c, false);
+	atomic_store(&fake_with_d, false);
+	atomic_store(&fake_listing_error, false);
+	atomic_store(&fake_stall, false);
+	atomic_store(&fake_delete_s_count, 0);
 	return pthread_create(&fake_thread, NULL, fake_run, NULL) == 0;
 }
 
@@ -1345,6 +1644,102 @@ static void test_lost_headers(void) {
 	ASSERT_TRUE(delete_a_failed);
 	ASSERT_TRUE(delete_b_done);
 	ASSERT_EQ_INT(1, delete_a_count);
+}
+
+// A file downloaded by move and already gone on the server at its removal (404) gets one moved line; the TSV output
+// keeps the got and gone records.
+static void test_move_gone(void) {
+	char server[PATH_MAX], local[PATH_MAX], tsv_local[PATH_MAX], expected[256];
+	case_dirs("move_gone", server, local, sizeof(server));
+	snprintf(tsv_local, sizeof(tsv_local), "%s/move_gone/tsv_local", data_root);
+	make_dirs(tsv_local);
+	ASSERT_TRUE(start_fake_server());
+	atomic_store(&fake_with_c, true);
+	bool human_run = run_tool_delayed(&run, NULL, 0, "move", "-r", fake_address, "-d", local, "c.fits", NULL);
+	int human_status = run.status;
+	snprintf(expected, sizeof(expected), "%s /fake/\n  moved      10 B  c.fits\n\n1 downloaded (10 B), 0 already here, 0 failed, 1 removed from the server\n", fake_address);
+	bool human_out = strcmp(expected, run.out) == 0;
+	bool tsv_run = run_tool_delayed(&run, NULL, 0, "move", "--tsv", "-r", fake_address, "-d", tsv_local, "c.fits", NULL);
+	int tsv_status = run.status;
+	bool tsv_got = output_has_line(run.out, "got\t/fake/\tc.fits\tc.fits\t200");
+	bool tsv_gone = output_has_line(run.out, "gone\t/fake/\tc.fits\t\t404");
+	int tsv_lines = count_lines(run.out);
+	stop_fake_server();
+	ASSERT_TRUE(human_run && tsv_run);
+	ASSERT_EQ_INT(0, human_status);
+	ASSERT_TRUE(human_out);
+	ASSERT_EQ_INT(0, tsv_status);
+	ASSERT_TRUE(tsv_got);
+	ASSERT_TRUE(tsv_gone);
+	ASSERT_EQ_INT(2, tsv_lines);
+}
+
+// A listing answered with HTTP 500 is a server error (exit 2, -vvv logs the request headers); a DELETE answered with 500
+// fails that file (exit 3), and move keeps the got line of its download before the fail line.
+static void test_server_errors(void) {
+	char server[PATH_MAX], local[PATH_MAX], expected[256];
+	case_dirs("server_errors", server, local, sizeof(server));
+	ASSERT_TRUE(start_fake_server());
+	atomic_store(&fake_listing_error, true);
+	bool list_run = run_tool_delayed(&run, NULL, 0, "list", "-vvv", "-r", fake_address, "-d", local, NULL);
+	int list_status = run.status;
+	bool list_reported = strstr(run.err, "answered HTTP 500 (") != NULL;
+	bool list_traced = strstr(run.err, "Host: 127.0.0.1:") != NULL;
+	bool list_quiet = strstr(run.out, "/fake/") == NULL;
+	atomic_store(&fake_listing_error, false);
+	atomic_store(&fake_with_d, true);
+	bool move_run = run_tool_delayed(&run, NULL, 0, "move", "-r", fake_address, "-d", local, "d.fits", NULL);
+	int move_status = run.status;
+	snprintf(expected, sizeof(expected), "%s /fake/\n  got        10 B  d.fits\n  fail       10 B  d.fits: server error\n\n1 downloaded (10 B), 0 already here, 1 failed, 0 removed from the server\n", fake_address);
+	bool move_out = strcmp(expected, run.out) == 0;
+	bool clean_run = run_tool_delayed(&run, NULL, 0, "clean", "-y", "--tsv", "-r", fake_address, "-d", local, "d.fits", NULL);
+	int clean_status = run.status;
+	bool clean_failed = output_has_line(run.out, "fail\t/fake/\td.fits\t\t500");
+	stop_fake_server();
+	ASSERT_TRUE(list_run && move_run && clean_run);
+	ASSERT_EQ_INT(2, list_status);
+	ASSERT_TRUE(list_reported);
+	ASSERT_TRUE(list_traced);
+	ASSERT_TRUE(list_quiet);
+	ASSERT_EQ_INT(3, move_status);
+	ASSERT_TRUE(move_out);
+	ASSERT_EQ_INT(3, clean_status);
+	ASSERT_TRUE(clean_failed);
+}
+
+// SIGINT during a download (the fake server stalls in the body) ends get and move with exit 4: the .part file is
+// removed, no file is left, move sends no DELETE, and the totals are printed.
+static void test_interrupt_download(void) {
+	char server[PATH_MAX], local[PATH_MAX], expected_get[256], expected_move[256];
+	case_dirs("interrupt_download", server, local, sizeof(server));
+	snprintf(hook_file, sizeof(hook_file), "%s/s.fits.part", local);
+	ASSERT_TRUE(start_fake_server());
+	atomic_store(&fake_stall, true);
+	tool_hook = interrupt_in_download;
+	bool get_run = run_tool_delayed(&run, NULL, 0, "get", "-r", fake_address, "-d", local, "s.fits", NULL);
+	int get_status = run.status;
+	snprintf(expected_get, sizeof(expected_get), "%s /fake/\n\n0 downloaded (0 B), 0 already here, 0 failed\n", fake_address);
+	bool get_out = strcmp(expected_get, run.out) == 0;
+	bool get_part = exists(local, "s.fits.part"), get_file = exists(local, "s.fits");
+	bool move_run = run_tool_delayed(&run, NULL, 0, "move", "-r", fake_address, "-d", local, "s.fits", NULL);
+	int move_status = run.status;
+	snprintf(expected_move, sizeof(expected_move), "%s /fake/\n\n0 downloaded (0 B), 0 already here, 0 failed, 0 removed from the server\n", fake_address);
+	bool move_out = strcmp(expected_move, run.out) == 0;
+	bool move_part = exists(local, "s.fits.part"), move_file = exists(local, "s.fits");
+	tool_hook = NULL;
+	int deletes = atomic_load(&fake_delete_s_count);
+	stop_fake_server();
+	ASSERT_TRUE(get_run && move_run);
+	ASSERT_EQ_INT(4, get_status);
+	ASSERT_TRUE(get_out);
+	ASSERT_FALSE(get_part);
+	ASSERT_FALSE(get_file);
+	ASSERT_EQ_INT(4, move_status);
+	ASSERT_TRUE(move_out);
+	ASSERT_FALSE(move_part);
+	ASSERT_FALSE(move_file);
+	ASSERT_EQ_INT(0, deletes);
+	ASSERT_TRUE(no_part_files(local));
 }
 
 // Server paths ending with .part are refused, and an existing <name>.part, even a symbolic link, is replaced and
@@ -1409,6 +1804,11 @@ int main(void) {
 		{ "test_clean_gone", test_clean_gone },
 		{ "test_forbidden", test_forbidden },
 		{ "test_move", test_move },
+		{ "test_move_removal_fails", test_move_removal_fails },
+		{ "test_location_real_runs", test_location_real_runs },
+		{ "test_reverify_fails", test_reverify_fails },
+		{ "test_interrupt_question", test_interrupt_question },
+		{ "test_option_aliases", test_option_aliases },
 		{ "test_encoded_names", test_encoded_names },
 		{ "test_dry_run", test_dry_run },
 		{ "test_reconnect", test_reconnect },
@@ -1417,6 +1817,9 @@ int main(void) {
 		{ "test_too_long", test_too_long },
 		{ "test_header_limit", test_header_limit },
 		{ "test_lost_headers", test_lost_headers },
+		{ "test_move_gone", test_move_gone },
+		{ "test_server_errors", test_server_errors },
+		{ "test_interrupt_download", test_interrupt_download },
 		{ "test_part_files", test_part_files }
 	};
 	int result = 1;
