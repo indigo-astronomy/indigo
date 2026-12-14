@@ -1,0 +1,605 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e075aff9-b006-49fb-8b9e-4ada4c0e1205",
+  "revision": 26,
+  "title": "indigo_tools: indigo_files help in the style of indigo_prop_tool",
+  "description": "Rewrite print_help() in indigo_tools/indigo_files.c in the style of indigo_prop_tool (owner-agreed 2026-12-14):\n\n```\nINDIGO files tool v.<version> built on <date> <time>.\nusage: <name> [host[:port]] list [options] [pattern ...]\n       <name> [host[:port]] get [options] [pattern ...]\n       <name> [host[:port]] move [options] [pattern ...]\n       <name> [host[:port]] clean [options] [pattern ...]\noptions:\n       -h  | --help\n       -v  | --enable-log\n       -vv | --enable-debug\n       -vvv| --enable-trace\n       -r  | --remote-server host[:port]   (default: localhost)\n       -p  | --port port                   (default: 7624)\n       -d  | --dir dir                     local folder (default: .)\n       -a  | --again                       get, move: download files that are here too\n       -f  | --force                       clean: remove new files too (they will be lost)\n       -n  | --dry-run                     get, move, clean: change nothing\n       -y  | --yes                         clean: do not ask\n       -t  | --tsv                         tab-separated output\nnotes:\n       list shows each server file as here (a local copy exists) or new\n       get downloads new files, move also removes them from the server,\n       clean removes from the server the files that are here\n       patterns match the server path: * ? [...] [!...], case-sensitive;\n       quote them: '*M31*'\n       exit codes: 0 done, 1 usage, 2 server error, 3 failed files, 4 aborted\n```\n\n- One usage line per command; the commands section is removed and described in notes; shorter option texts; the MD5 detail stays only in the guide.\n- -v is documented as --enable-log like indigo_prop_tool; --enable-log is accepted and --enable-info stays accepted for compatibility.\n- New short option -t for --tsv.\n- No behaviour change otherwise. Update indigo_docs/INDIGO_FILES_GUIDE.md and indigo_tools/doc/INDIGO_FILES_DESIGN.md where they list options or quote the help, and test_indigo_files_tool.c for --enable-log, --enable-info and -t.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-14T18:03:52.130896Z",
+  "status": "closed",
+  "branch": "ticket/e075aff9-b006-49fb-8b9e-4ada4c0e1205",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "03cda25b-d9ed-4565-863a-e34549535ee3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T18:06:00.002476Z",
+          "last_activity_at": "2026-12-14T18:08:19.512767Z",
+          "ended_at": "2026-12-14T18:08:19.512767Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 139510.291,
+          "tokens": null
+        },
+        {
+          "attempt_id": "22be1f49-bd6f-48aa-a476-6a8ea6a27dfb",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T18:08:58.798973Z",
+          "last_activity_at": "2026-12-14T18:09:29.781956Z",
+          "ended_at": "2026-12-14T18:09:29.781956Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 30982.983,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T18:06:00.002476Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/e075aff9-b006-49fb-8b9e-4ada4c0e1205"
+        },
+        {
+          "at": "2026-12-14T18:08:19.512767Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-14T18:08:58.798973Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-14T18:09:29.781956Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 170493.274,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "823cc1e2-b813-45b0-91af-445638758899",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f23f9a9d-2b17-43bb-a43e-73cabb849c5d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-14T18:08:19.512813Z",
+          "last_activity_at": "2026-12-14T18:08:58.798896Z",
+          "ended_at": "2026-12-14T18:08:58.798896Z",
+          "outcome": {
+            "summary": "One defect, documentation. indigo_docs/PROPERTY_MANIPULATION.md:93 quotes indigo_prop_tool's help verbatim and still shows '-v  | --enable-log'. This ticket changes that help line (indigo_tools/indigo_prop_tool.c:952) to '-v  | --enable-info', so the quoted help is now stale. Per the documentation rule, change the quote to '-v  | --enable-info' in this ticket; no other line of that quote is affected. Everything else is correct. indigo_files --help, run from the worktree build, matches the ticket text line for line, with --enable-info in place of --enable-log as the owner correction requires. The -v/-vv/-vvv long forms (indigo_files.c:384) match indigo_start() in indigo_libs/indigo_bus.c:822-828. --enable-log is not added anywhere. -t (indigo_files.c:427) collides with no other indigo_files option and goes through no option_applies() restriction, so every command accepts it. No other behaviour changes, and indigo_prop_tool changes only in the help line. Its parser skips unknown dash options and indigo_start() applies --enable-info, so --enable-info works there too. INDIGO_FILES_GUIDE.md:175-176 and INDIGO_FILES_DESIGN.md:31,37 are consistent. The tests cover list with -t and --enable-info (exact TSV records) and check the --help lines for -v/--enable-info and -t/--tsv. That is enough: -t sets the same flag as --tsv, whose behaviour for every command is tested already. Formatting follows the file. The build-first integration command is acceptable evidence: it builds the library from the worktree tree and then runs test-indigo-files-tool against it, so the recorded pass belongs to this tree.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 39286.083,
+          "tokens": null
+        },
+        {
+          "attempt_id": "6fabc977-49c8-4be6-bf56-5f96a9a31d63",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T18:09:29.781964Z",
+          "last_activity_at": "2026-12-14T18:09:29.781980Z",
+          "ended_at": "2026-12-14T18:09:29.781980Z",
+          "outcome": {
+            "summary": "Re-review of the change since my previous verdict (ed9293c5b..2080d827b): only indigo_docs/PROPERTY_MANIPULATION.md:93 changed, from '-v  | --enable-log' to '-v  | --enable-info', matching indigo_prop_tool.c:952. A grep of the worktree, excluding .git, .factory2 and build, finds no remaining --enable-log; the only hit is the unrelated vendored libtiff --enable-logluv. Not rerunning the integration command is acceptable because only Markdown changed. All earlier findings still hold. Pass.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.016,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T18:08:19.512813Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T18:08:58.798896Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "One defect, documentation. indigo_docs/PROPERTY_MANIPULATION.md:93 quotes indigo_prop_tool's help verbatim and still shows '-v  | --enable-log'. This ticket changes that help line (indigo_tools/indigo_prop_tool.c:952) to '-v  | --enable-info', so the quoted help is now stale. Per the documentation rule, change the quote to '-v  | --enable-info' in this ticket; no other line of that quote is affected. Everything else is correct. indigo_files --help, run from the worktree build, matches the ticket text line for line, with --enable-info in place of --enable-log as the owner correction requires. The -v/-vv/-vvv long forms (indigo_files.c:384) match indigo_start() in indigo_libs/indigo_bus.c:822-828. --enable-log is not added anywhere. -t (indigo_files.c:427) collides with no other indigo_files option and goes through no option_applies() restriction, so every command accepts it. No other behaviour changes, and indigo_prop_tool changes only in the help line. Its parser skips unknown dash options and indigo_start() applies --enable-info, so --enable-info works there too. INDIGO_FILES_GUIDE.md:175-176 and INDIGO_FILES_DESIGN.md:31,37 are consistent. The tests cover list with -t and --enable-info (exact TSV records) and check the --help lines for -v/--enable-info and -t/--tsv. That is enough: -t sets the same flag as --tsv, whose behaviour for every command is tested already. Formatting follows the file. The build-first integration command is acceptable evidence: it builds the library from the worktree tree and then runs test-indigo-files-tool against it, so the recorded pass belongs to this tree."
+        },
+        {
+          "at": "2026-12-14T18:09:29.781964Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T18:09:29.781980Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of the change since my previous verdict (ed9293c5b..2080d827b): only indigo_docs/PROPERTY_MANIPULATION.md:93 changed, from '-v  | --enable-log' to '-v  | --enable-info', matching indigo_prop_tool.c:952. A grep of the worktree, excluding .git, .factory2 and build, finds no remaining --enable-log; the only hit is the unrelated vendored libtiff --enable-logluv. Not rerunning the integration command is acceptable because only Markdown changed. All earlier findings still hold. Pass."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of the change since my previous verdict (ed9293c5b..2080d827b): only indigo_docs/PROPERTY_MANIPULATION.md:93 changed, from '-v  | --enable-log' to '-v  | --enable-info', matching indigo_prop_tool.c:952. A grep of the worktree, excluding .git, .factory2 and build, finds no remaining --enable-log; the only hit is the unrelated vendored libtiff --enable-logluv. Not rerunning the integration command is acceptable because only Markdown changed. All earlier findings still hold. Pass.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 39286.099,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3e707573-4d48-4b37-bc05-d6abaf119313",
+      "event": "ticket/created",
+      "at": "2026-12-14T18:03:52.131266Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4f601ef7-76df-4073-87e6-b96b59e7762e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-14T18:03:54.006591Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "53f62120-fcc2-4072-9157-485a4d535f47",
+      "event": "ticket/note",
+      "at": "2026-12-14T18:05:48.476625Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner correction: libindigo's indigo_start() recognises -v/--enable-info, -vv/--enable-debug, -vvb/--enable-trace-bus and -vvv/--enable-trace; --enable-log is recognised nowhere. So indigo_files' help documents '-v  | --enable-info' (not --enable-log) and indigo_files does NOT add --enable-log. Also fix indigo_prop_tool's help line (indigo_tools/indigo_prop_tool.c:952) from '-v  | --enable-log' to '-v  | --enable-info' in this ticket; check that indigo_prop_tool's own argument parsing accepts --enable-info without an 'unknown option' style failure, and bump nothing else. Tests: indigo_files accepts --enable-info, -t; no test for --enable-log.",
+      "tokens": null
+    },
+    {
+      "event_id": "74d5c9d2-d630-47dd-a1d2-e172885e7ed0",
+      "event": "task/progress",
+      "at": "2026-12-14T18:06:00.003178Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Implementation started on branch ticket/e075aff9-b006-49fb-8b9e-4ada4c0e1205"
+    },
+    {
+      "event_id": "6b903e29-2300-4bdb-8994-885daf6d7ead",
+      "event": "ticket/started",
+      "at": "2026-12-14T18:06:00.005187Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/e075aff9-b006-49fb-8b9e-4ada4c0e1205",
+      "base": "master"
+    },
+    {
+      "event_id": "3b31a9d2-1070-4041-ab4a-3ce31ec91113",
+      "event": "task/progress",
+      "at": "2026-12-14T18:06:00.792508Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Implementer launched",
+      "attempt_id": "03cda25b-d9ed-4565-863a-e34549535ee3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a28e00fa-a507-4e89-b543-024a7c94a9a3",
+      "event": "task/progress",
+      "at": "2026-12-14T18:06:07.068723Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Implementer launched; rewriting indigo_files help",
+      "attempt_id": "03cda25b-d9ed-4565-863a-e34549535ee3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "067575f3-dd67-4769-b153-4cdcc8d39ffd",
+      "event": "task/progress",
+      "at": "2026-12-14T18:06:49.714755Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3af6b683-8152-4625-859b-52eedefde190",
+      "event": "task/progress",
+      "at": "2026-12-14T18:06:49.731124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8d509060-e7d8-47cb-b010-1ee61bb49a42",
+      "event": "check/passed",
+      "at": "2026-12-14T18:06:49.734506Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ed9293c5b95e97b2725b95b39e2b6d39d5f7cd76",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "bfd7c7f5-4d4b-46cc-ac55-8604fd0ac086",
+      "event": "task/progress",
+      "at": "2026-12-14T18:06:53.077143Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Check command-1 started: make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "cbf475ae-7dd3-4feb-a38d-8b4c1c5e5244",
+      "event": "task/progress",
+      "at": "2026-12-14T18:06:53.090047Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "08c9808e-2c11-4c0f-8b36-b602123c4218",
+      "event": "check/failed",
+      "at": "2026-12-14T18:06:53.093537Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ed9293c5b95e97b2725b95b39e2b6d39d5f7cd76",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "36c63ba7-62a5-4bdb-a08f-a4c1cf5c7a77",
+      "event": "task/progress",
+      "at": "2026-12-14T18:06:59.051057Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "e1747eda-5595-42b9-98fb-65a67158cab1",
+      "event": "task/progress",
+      "at": "2026-12-14T18:07:31.069062Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "9dbf1d7c-d1c8-421c-b80b-3a72424dc183",
+      "event": "check/passed",
+      "at": "2026-12-14T18:07:31.079505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ed9293c5b95e97b2725b95b39e2b6d39d5f7cd76",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "025f6c27-8570-4b49-8d21-2e9a4bbaa0f5",
+      "event": "task/progress",
+      "at": "2026-12-14T18:07:56.427963Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Help rewritten, -t added, prop_tool -v line fixed; checks passed"
+    },
+    {
+      "event_id": "d46d460e-eb5a-4918-8daa-ff98b006abe8",
+      "event": "task/progress",
+      "at": "2026-12-14T18:08:19.512856Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "823cc1e2-b813-45b0-91af-445638758899",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e389af4a-97ac-44c1-ba4d-d9b26fa6a017",
+      "event": "review/started",
+      "at": "2026-12-14T18:08:19.513125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "41a9ad4c-b6f8-4b4d-949f-97982fb7e94b",
+      "event": "task/progress",
+      "at": "2026-12-14T18:08:19.612605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "823cc1e2-b813-45b0-91af-445638758899",
+      "text": "Reviewer launched",
+      "attempt_id": "f23f9a9d-2b17-43bb-a43e-73cabb849c5d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fcad2a2e-bc71-4fe0-8a3c-bba407ea276e",
+      "event": "task/progress",
+      "at": "2026-12-14T18:08:26.945385Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "823cc1e2-b813-45b0-91af-445638758899",
+      "text": "Reviewing diff against ticket and owner correction",
+      "attempt_id": "f23f9a9d-2b17-43bb-a43e-73cabb849c5d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "55f7c593-8352-4631-83f3-07f0c710356c",
+      "event": "task/progress",
+      "at": "2026-12-14T18:08:58.798968Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "823cc1e2-b813-45b0-91af-445638758899",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "d7a201bb-e14b-4aa0-a838-c832529f59db",
+      "event": "task/progress",
+      "at": "2026-12-14T18:08:58.798987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "5cbdc799-9680-43f6-baf3-f95c98c26569",
+      "event": "review/changes_requested",
+      "at": "2026-12-14T18:08:58.799554Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "823cc1e2-b813-45b0-91af-445638758899",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ed9293c5b95e97b2725b95b39e2b6d39d5f7cd76"
+    },
+    {
+      "event_id": "d11fd474-3aff-4582-b631-319241b21a57",
+      "event": "task/progress",
+      "at": "2026-12-14T18:09:17.277132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "293e5ef7-b3f8-47d1-b05e-b97d5d9a1f79",
+      "event": "task/progress",
+      "at": "2026-12-14T18:09:17.293448Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5682ef4f-3553-406a-974b-34e391578735",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "aea51cd8-94e2-4e8d-b84d-6b73448b4eda",
+      "event": "check/passed",
+      "at": "2026-12-14T18:09:17.299216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2080d827bbf67ae129d5fa3b6888e5769f53cf0a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "5020a821-9cc0-4ed3-8712-cbd022709d3c",
+      "event": "task/progress",
+      "at": "2026-12-14T18:09:29.782026Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "823cc1e2-b813-45b0-91af-445638758899",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "42aaa8e3-f1a5-4c50-8296-6bfde7ef36b0",
+      "event": "review/passed",
+      "at": "2026-12-14T18:09:29.782375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "823cc1e2-b813-45b0-91af-445638758899",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "2080d827bbf67ae129d5fa3b6888e5769f53cf0a"
+    },
+    {
+      "event_id": "f4c4b520-16dc-4c5b-966c-d97cbdd66497",
+      "event": "ticket/closed",
+      "at": "2026-12-14T19:20:27.854913Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-14T19:20:27.854886Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "a77f06cc1f320230f890b29c73d98bd0751ee343"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ed9293c5b95e97b2725b95b39e2b6d39d5f7cd76",
+        "tree": "80cd3f041f460ae4314d1c68d85b6a5295fbb8d9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T18:06:49.730789Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e075aff9-b006-49fb-8b9e-4ada4c0e1205/80cd3f041f46-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool",
+        "commit": "ed9293c5b95e97b2725b95b39e2b6d39d5f7cd76",
+        "tree": "80cd3f041f460ae4314d1c68d85b6a5295fbb8d9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T18:07:31.067498Z",
+        "duration_s": 32.0,
+        "log": "/tmp/factory-flow/e075aff9-b006-49fb-8b9e-4ada4c0e1205/80cd3f041f46-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2080d827bbf67ae129d5fa3b6888e5769f53cf0a",
+        "tree": "b91854fc1b04f01d70f4b79ab097dd892bc66514",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T18:09:17.292940Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e075aff9-b006-49fb-8b9e-4ada4c0e1205/b91854fc1b04-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "One defect, documentation. indigo_docs/PROPERTY_MANIPULATION.md:93 quotes indigo_prop_tool's help verbatim and still shows '-v  | --enable-log'. This ticket changes that help line (indigo_tools/indigo_prop_tool.c:952) to '-v  | --enable-info', so the quoted help is now stale. Per the documentation rule, change the quote to '-v  | --enable-info' in this ticket; no other line of that quote is affected. Everything else is correct. indigo_files --help, run from the worktree build, matches the ticket text line for line, with --enable-info in place of --enable-log as the owner correction requires. The -v/-vv/-vvv long forms (indigo_files.c:384) match indigo_start() in indigo_libs/indigo_bus.c:822-828. --enable-log is not added anywhere. -t (indigo_files.c:427) collides with no other indigo_files option and goes through no option_applies() restriction, so every command accepts it. No other behaviour changes, and indigo_prop_tool changes only in the help line. Its parser skips unknown dash options and indigo_start() applies --enable-info, so --enable-info works there too. INDIGO_FILES_GUIDE.md:175-176 and INDIGO_FILES_DESIGN.md:31,37 are consistent. The tests cover list with -t and --enable-info (exact TSV records) and check the --help lines for -v/--enable-info and -t/--tsv. That is enough: -t sets the same flag as --tsv, whose behaviour for every command is tested already. Formatting follows the file. The build-first integration command is acceptable evidence: it builds the library from the worktree tree and then runs test-indigo-files-tool against it, so the recorded pass belongs to this tree.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ed9293c5b95e97b2725b95b39e2b6d39d5f7cd76",
+        "tree": "80cd3f041f460ae4314d1c68d85b6a5295fbb8d9",
+        "at": "2026-12-14T18:08:58.798812Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of the change since my previous verdict (ed9293c5b..2080d827b): only indigo_docs/PROPERTY_MANIPULATION.md:93 changed, from '-v  | --enable-log' to '-v  | --enable-info', matching indigo_prop_tool.c:952. A grep of the worktree, excluding .git, .factory2 and build, finds no remaining --enable-log; the only hit is the unrelated vendored libtiff --enable-logluv. Not rerunning the integration command is acceptable because only Markdown changed. All earlier findings still hold. Pass.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "2080d827bbf67ae129d5fa3b6888e5769f53cf0a",
+        "tree": "b91854fc1b04f01d70f4b79ab097dd892bc66514",
+        "at": "2026-12-14T18:09:29.781892Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-14T18:05:48.475849Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner correction: libindigo's indigo_start() recognises -v/--enable-info, -vv/--enable-debug, -vvb/--enable-trace-bus and -vvv/--enable-trace; --enable-log is recognised nowhere. So indigo_files' help documents '-v  | --enable-info' (not --enable-log) and indigo_files does NOT add --enable-log. Also fix indigo_prop_tool's help line (indigo_tools/indigo_prop_tool.c:952) from '-v  | --enable-log' to '-v  | --enable-info' in this ticket; check that indigo_prop_tool's own argument parsing accepts --enable-info without an 'unknown option' style failure, and bump nothing else. Tests: indigo_files accepts --enable-info, -t; no test for --enable-log.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "a77f06cc1f320230f890b29c73d98bd0751ee343",
+      "tree": "b91854fc1b04f01d70f4b79ab097dd892bc66514",
+      "base": "master",
+      "at": "2026-12-14T19:20:27.739011Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-14T18:03:52.130896Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-14T18:03:54.006550Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 209779.373,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 37,
+    "sha256": "e3df46fd12ebc7fb2fdccb1d50d518702e8dfc269689ef0d4a5a9a29def1c3f5"
+  }
+}
