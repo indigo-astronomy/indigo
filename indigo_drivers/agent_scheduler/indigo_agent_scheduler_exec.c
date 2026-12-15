@@ -164,19 +164,6 @@ void capture_original(indigo_device *device) {
 	pthread_mutex_unlock(&observed->mutex);
 }
 
-// the characters the CCD driver keeps in a file name, anything else becomes an underscore; '%' too, so that the name expands to itself in SUBDIR
-static void sanitize_folder(const char *name, char *folder, size_t size) {
-	size_t length = 0;
-	for (; *name && length < size - 1; name++) {
-		unsigned char c = (unsigned char)*name;
-		folder[length++] = isalnum(c) || strchr("-_. ()[]{}+=@#$&!~^", c) ? (char)c : '_';
-	}
-	folder[length] = 0;
-	if (!strcmp(folder, ".") || !strcmp(folder, "..")) {
-		strcpy(folder, "_");
-	}
-}
-
 static bool absolute_path(const char *path) {
 	return path[0] == '/' || path[0] == '\\' || (isalpha((unsigned char)path[0]) && path[1] == ':');
 }
@@ -267,19 +254,13 @@ static void migrate_base(indigo_device *device) {
 	schedule_save(device);
 }
 
-// the folder of the task: the @folder key decides, the FOLDER setting gives every task its own folder named after it; a hook gets a folder only from @folder
-// the folder is BASE/<name> in SUBDIR; a camera without SUBDIR or an absolute BASE outside DIR sets <base>/<name>/ in DIR as before SUBDIR, where an empty BASE is DIR and a relative one is below DIR
+// the folder of the task: the @folder key decides, the FOLDER setting gives every task its own folder named after it, the PROJECT setting puts it below a folder named after @project; a hook gets a folder only from @folder
+// the folder is BASE/[<project>/]<name> in SUBDIR; a camera without SUBDIR or an absolute BASE outside DIR sets <base>/[<project>/]<name>/ in DIR as before SUBDIR, where an empty BASE is DIR and a relative one is below DIR
 static folder_kind data_directory(indigo_device *device, scheduler_task *task, bool hook, char *directory, size_t size) {
-	const char *name = task->header.name;
-	if (task->header.folder_none) {
-		return FOLDER_NONE;
-	} else if (*task->header.folder) {
-		name = task->header.folder;
-	} else if (hook || !DATA_FOLDER_ITEM->sw.value) {
+	char folder[SCHEDULER_RUN_FOLDER_SIZE];
+	if (!indigo_scheduler_run_folder(&task->header, hook, DATA_FOLDER_ITEM->sw.value, DATA_PROJECT_ITEM->sw.value, folder, sizeof(folder))) {
 		return FOLDER_NONE;
 	}
-	char folder[SCHEDULER_TASK_NAME_SIZE];
-	sanitize_folder(name, folder, sizeof(folder));
 	migrate_base(device);
 	const char *base = indigo_get_text_item_value(DATA_DIR_BASE_ITEM);
 	char relative[INDIGO_VALUE_SIZE];

@@ -775,11 +775,11 @@ By default, the Imager Agent saves the frames of all tasks into the same folder.
 - the **object name** to the task name, so `%o` in the file name prefix stands for the task;
 - the FITS keywords **`SCHTASK`**, **`SCHRUN`** and **`SCHNIGHT`**: the task name, the run ID and the date of the night;
 - the FITS keywords **`OBSERVER`**, **`PI_NAME`** and **`PROPID`**, from the header keys `@observer`, `@pi` and `@project`;
-- a **folder** of the task's own, if you ask for it: a subfolder below the folder of the Imager Agent, so the frames can be downloaded and deleted through the Imager Agent like any other.
+- a **folder** of the task's own or of its project, if you ask for it: a subfolder below the folder of the Imager Agent, so the frames can be downloaded and deleted through the Imager Agent like any other.
 
 `SCHNIGHT` is the same date as the `NIGHT` column of the history. It is counted from the mean solar time at the longitude of the site, so it is right also when the server runs in another time zone, for example in UTC at a remote observatory. `%N` in the file name prefix uses the time zone of the server and gives the same date only when that zone matches the site. Use `SCHNIGHT` to match flats and darks with the lights of the same night.
 
-**Switching it on and off.** `AGENT_SCHEDULER_DATA` has three switches. `OBJECT` and `FITS` are on by default. `FOLDER` is off. With `FOLDER` on, every task saves into a subfolder named after it. The scheduler sets it in `CCD_LOCAL_MODE.SUBDIR` of the Imager Agent, below `DIR`, which it only puts back after the run.
+**Switching it on and off.** `AGENT_SCHEDULER_DATA` has four switches. `OBJECT` and `FITS` are on by default. `FOLDER` and `PROJECT` are off. With `FOLDER` on, every task saves into a subfolder named after it. With `PROJECT` on, every task with `@project` saves into a subfolder named after its project; with both on, the task folder is inside the project folder, `<project>/<task>`. The scheduler sets it in `CCD_LOCAL_MODE.SUBDIR` of the Imager Agent, below `DIR`, which it only puts back after the run.
 
 **A common parent folder.** `AGENT_SCHEDULER_DATA_DIR.BASE` puts all task folders under a subfolder of the Imager Agent folder. It may use the placeholders of the file name template, for example a folder per night:
 
@@ -807,13 +807,13 @@ Give the lights of M31 the same key, and the lights and the flats share the fold
 // @project SURVEY-7
 ```
 
-The frames then carry `OBSERVER = 'Jane Doe'`, `PI_NAME = 'Prof. Smith'` and `PROPID = 'SURVEY-7'`, as long as `FITS` is on. Each key is optional.
+The frames then carry `OBSERVER = 'Jane Doe'`, `PI_NAME = 'Prof. Smith'` and `PROPID = 'SURVEY-7'`, as long as `FITS` is on. Each key is optional. With `PROJECT` on, the frames of this task also go to the folder `SURVEY-7`, or `SURVEY-7/Lights M31` with `FOLDER` on too.
 
-**What is put back.** After every run, whatever its outcome, the scheduler puts the folder (`DIR`), the subfolder and the object name back as they were when the scheduler was started. It also removes the keywords it set. A task may change these values itself with `sequence.set_object_name()`, `sequence.set_directory()`, `sequence.set_subdirectory()` and `sequence.set_fits_header()`. If the scheduler set any of its values for the run, it also undoes the task's own folder, subfolder and object name, so neither a directory set with `sequence.set_directory()` nor a subfolder set with `sequence.set_subdirectory()` outlives the run. With `OBJECT`, `FITS` and `FOLDER` off and no `@folder <name>`, the scheduler sets nothing, so the task's changes stay. Other FITS keywords that the task adds itself stay.
+**What is put back.** After every run, whatever its outcome, the scheduler puts the folder (`DIR`), the subfolder and the object name back as they were when the scheduler was started. It also removes the keywords it set. A task may change these values itself with `sequence.set_object_name()`, `sequence.set_directory()`, `sequence.set_subdirectory()` and `sequence.set_fits_header()`. If the scheduler set any of its values for the run, it also undoes the task's own folder, subfolder and object name, so neither a directory set with `sequence.set_directory()` nor a subfolder set with `sequence.set_subdirectory()` outlives the run. With `OBJECT`, `FITS`, `FOLDER` and `PROJECT` off and no `@folder <name>`, the scheduler sets nothing, so the task's changes stay. Other FITS keywords that the task adds itself stay.
 
-**Choosing a folder in a task.** A task that wants its own folder uses `sequence.set_subdirectory()`, a folder relative to the storage root, for example `sequence.set_subdirectory("targets/%o")` for a folder per object name. The step replaces the folder that `FOLDER` or `@folder` gave the task for the rest of the run, and the scheduler puts the subfolder back after the run; the Imager Agent lists the images under the storage root, also in its subfolders, for download. `sequence.set_directory()` changes the storage root itself: the images saved under the previous root drop out of that list, so a `set_directory()` step that changes the root while the scheduler controls the sequencer sends a warning.
+**Choosing a folder in a task.** A task that wants its own folder uses `sequence.set_subdirectory()`, a folder relative to the storage root, for example `sequence.set_subdirectory("targets/%o")` for a folder per object name. The step replaces the folder that `FOLDER`, `PROJECT` or `@folder` gave the task for the rest of the run, and the scheduler puts the subfolder back after the run; the Imager Agent lists the images under the storage root, also in its subfolders, for download. `sequence.set_directory()` changes the storage root itself: the images saved under the previous root drop out of that list, so a `set_directory()` step that changes the root while the scheduler controls the sequencer sends a warning.
 
-**Hooks are different.** A hook run gets no object name and no FITS keywords. It gets a folder only from `@folder <name>` in its own header.
+**Hooks are different.** A hook run gets no object name and no FITS keywords. It gets a folder only from `@folder <name>` in its own header, inside its project folder when `PROJECT` is on and the hook task has `@project`.
 
 Details: [Data rules](#data-rules).
 
@@ -1071,10 +1071,10 @@ See also: [Tasks](#tasks).
 | `@retry` | `count`, optionally `after minutes` | Number of reruns after failures, 0–100, with an optional delay of 0–100000 minutes | `0` |
 | `@preempted` | `retry` or `fail` | What happens to this task when an urgent task, the unsafe hold or its own `@conditions abort` interrupts it | `retry` |
 | `@enabled` | `yes` or `no` | A disabled task is kept but never selected. Edit the task to change it; it is the only way to enable or disable a task | `yes` |
-| `@folder` | `name` or `none` | The folder for the frames of this task, 1–40 bytes. Several tasks may share it. `none` gives the task no folder of its own | set by `FOLDER` |
+| `@folder` | `name` or `none` | The folder for the frames of this task, 1–40 bytes, inside the project folder with `PROJECT`. Several tasks may share it. `none` gives the task no folder at all | set by `FOLDER` |
 | `@observer` | text | The observer, written as the FITS header `OBSERVER`, 1–56 characters. A quote counts as two | no header |
 | `@pi` | text | The principal investigator, written as the FITS header `PI_NAME`. Same rules as `@observer` | no header |
-| `@project` | text | The project or proposal identifier, written as the FITS header `PROPID`. Same rules as `@observer` | no header |
+| `@project` | text | The project or proposal identifier, written as the FITS header `PROPID`. Same rules as `@observer`. With `PROJECT` on, it also names the project folder | no header |
 | `@transparency` | `photometric`, `clear`, `cirrus` or `any` | The worst cloud level the task accepts, from `AUX_CLOUD` | `clear` |
 | `@sky` | `> mag` | The minimum sky brightness in mag/arcsec², 0–25, from `SKY_BRIGHTNESS` of `AUX_WEATHER` | off |
 | `@seeing` | `< arcsec` | The maximum seeing in arcseconds, 0–5, from `SEEING` of `AUX_WEATHER`, scaled to the airmass of `@target` | off |
@@ -1248,7 +1248,7 @@ A hook aborted by the unsafe hold is not a failure. Its history entry has the re
 
 - It takes no level, and the header does not name the hook role.
 - These keys are header errors with it, because a hook never uses them: `@repeat`, `@retry`, `@window`, `@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination`, `@twilight` and `@preempted`.
-- `@enabled`, `@duration`, `@target` and the data keys stay valid. `@enabled no` disables the hook task, see **Disabled hook tasks** above. `@duration` places a night hook in the night plan. Of the data keys, a hook run uses only `@folder <name>`.
+- `@enabled`, `@duration`, `@target` and the data keys stay valid. `@enabled no` disables the hook task, see **Disabled hook tasks** above. `@duration` places a night hook in the night plan. Of the data keys, a hook run uses only `@folder <name>`, and `@project` for the project folder above it when `PROJECT` is on.
 - A task submitted through `AGENT_SCHEDULER_URGENT_TASK` cannot be a hook.
 
 See also: [Hooks and the night](#hooks-and-the-night).
@@ -1336,29 +1336,33 @@ See also: [Urgent tasks](#urgent-tasks).
 | `OBJECT` | on | Set the object name (`CCD_LOCAL_MODE.OBJECT`) to the task name |
 | `FITS` | on | Set `SCHTASK`, `SCHRUN` and `SCHNIGHT`, and `OBSERVER`, `PI_NAME` and `PROPID` for the tasks that have the keys |
 | `FOLDER` | off | Save every task in a subfolder named after it (`CCD_LOCAL_MODE.SUBDIR`) |
+| `PROJECT` | off | Save every task with `@project` in a subfolder named after the project; with `FOLDER`, the task folder is inside it |
 
 **FITS keywords.** `SCHTASK` is the task name, in quotes. `SCHRUN` is the run ID `#<task ID>.<run>`, in quotes, for example `'#3.2'`: the run number counts every start of the task, also failed, preempted, aborted and hook runs, so every frame leads to exactly one run. It is not `scheduler_task.run`, which counts the successful runs towards `@repeat`. `SCHNIGHT` is the date of the night, as the `NIGHT` column of the history, for example `'2026-11-16'`: the date of the local mean solar time at the site longitude moved back by 12 hours (longitude 0 while the site is not known). `%N` in the file name prefix uses the time zone of the server instead.
 
 **Folders.**
 
-- The folder is `<base>/<name>` in `CCD_LOCAL_MODE.SUBDIR`, below `DIR` of the Imager Agent. The name is the task name, or the `@folder` of the task. The folder is not set in `DIR`.
-- The Imager Agent lists the files for download and delete only in the folders at most 4 levels below `DIR`. The task folder is one level, so keep `BASE` at 3 levels or fewer: with `scheduler/%-N` (2 levels) the frames are in `DIR/scheduler/2026-11-20/M31 LRGB/`, 3 levels deep. With a `BASE` of 4 or more levels the frames are saved, but the Imager Agent does not list them.
+- The folder is `<base>/<folder>` in `CCD_LOCAL_MODE.SUBDIR`, below `DIR` of the Imager Agent. The folder is not set in `DIR`.
+- `<folder>` is `<name>` with `FOLDER` only, `<project>` with `PROJECT` only, `<project>/<name>` with both, and none with neither. The name is the task name, or the `@folder` of the task; the project is the `@project` of the task.
+- A task without `@project` has no project folder: with both switches on it gets `<name>`, with `PROJECT` only no folder.
+- `@folder <name>` gives the task a folder also with `FOLDER` off; with `PROJECT` on and `@project` set it is `<project>/<name>`.
+- The Imager Agent lists the files for download and delete only in the folders at most 4 levels below `DIR`. The task or project folder alone is one level, so keep `BASE` at 3 levels or fewer: with `scheduler/%-N` (2 levels) the frames are in `DIR/scheduler/2026-11-20/M31 LRGB/`, 3 levels deep. The project and task folders together are two levels, so keep `BASE` at 2 levels or fewer: `DIR/scheduler/2026-11-20/SURVEY-7/M31 LRGB/` is exactly 4 levels deep. With a deeper `BASE` the frames are saved, but the Imager Agent does not list them.
 - The base is `AGENT_SCHEDULER_DATA_DIR.BASE`, a subfolder relative to `DIR`, for example `scheduler` or `scheduler/%-N`. It may use the placeholders of the file name template except `%nS`, `%I` and `%M`, and it may not contain a `.` or `..` folder; such a relative value is refused. When it is empty, the task folders are directly below `DIR`.
-- Every character that the CCD driver does not allow in a file name is replaced by `_`, and so is `%`: a task named `50% M%I` gets the folder `50_ M_I`.
-- `@folder none` leaves the subfolder of the Imager Agent alone, as with `FOLDER` off. `BASE` then does not apply.
+- In the task and project folder names, every character that the CCD driver does not allow in a file name is replaced by `_`, and so are `%`, `/` and `\`: a task named `50% M%I` gets the folder `50_ M_I`, a project `A/B` the folder `A_B`. A name `.` or `..` becomes `_`.
+- `@folder none` leaves the subfolder of the Imager Agent alone, as with `FOLDER` and `PROJECT` off. `BASE` then does not apply.
 - An absolute `BASE`, as earlier versions used, is still accepted when you set it (these checks apply only to a relative one), and it is converted when the next task folder is set: `/data/archive/` with `DIR` `/data/` becomes `archive`, with a message. An absolute `BASE` outside `DIR` still works as before: the scheduler sets the folder in `DIR` and restores `DIR` after the run, and it sends a warning, because the Imager Agent does not list those frames.
 - A camera whose driver has no `SUBDIR` gets the folder in `DIR` as before, with a warning.
 
 **Restoring.** After every run, whatever its outcome, the scheduler puts back what it set. It removes `SCHTASK`, `SCHRUN`, `SCHNIGHT` and the keywords from `@observer`, `@pi` and `@project`.
 
 - When the scheduler set any value for the run, it puts `DIR`, the subfolder and the object name back as it found them when it was started. This also undoes a change that the task made itself, for example with `sequence.set_directory()`.
-- When it set nothing, it puts nothing back, and the task's own changes stay. The scheduler sets nothing when `OBJECT` and `FITS` are off and the task gets no folder: `FOLDER` is off and there is no `@folder <name>`, or the task has `@folder none`. It also sets nothing when the Imager Agent is not loaded or has no `CCD_LOCAL_MODE`.
+- When it set nothing, it puts nothing back, and the task's own changes stay. The scheduler sets nothing when `OBJECT` and `FITS` are off and the task gets no folder: `FOLDER` is off, `PROJECT` is off or the task has no `@project`, and there is no `@folder <name>`; or the task has `@folder none`. It also sets nothing when the Imager Agent is not loaded or has no `CCD_LOCAL_MODE`.
 - FITS keywords that the task adds itself, other than those above, stay.
 
 **Hooks.**
 
-- A hook run sets no object name, no FITS keywords and no folder from `FOLDER`.
-- Only `@folder <name>` in the header of a hook task gives that hook a folder. The folder and the object name are put back after the hook, as for a task.
+- A hook run sets no object name, no FITS keywords and no folder from `FOLDER` or `PROJECT`.
+- Only `@folder <name>` in the header of a hook task gives that hook a folder, `<project>/<name>` when `PROJECT` is on and the hook task has `@project`. The folder and the object name are put back after the hook, as for a task.
 - A hook without `@folder`, or with `@folder none`, leaves the folder alone. A folder or object name that it sets stays after the hook.
 
 > **Warning:** A hook may deselect the camera, for example a shutdown hook with `sequence.select_imager_camera("NONE")`. The scheduler cannot put the folder back afterwards. A hook with `@folder <name>` must not deselect or disconnect the camera.
@@ -1855,7 +1859,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history and empty its log file; asks for a confirmation |
 | `AGENT_SCHEDULER_SETTINGS` | number | see [Settings](#settings) | Settings |
 | `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | `FOCUS`, `PRECISE_GOTO`, `SLEW`, `SYNC_CENTER`, `PARK`, `HOME`, `DOME_SLEW`, `DOME_PARK`, `DOME_OPEN`, `DOME_CLOSE`, `CALIBRATE_GUIDING`, `COOLER`, `FILTER_CHANGE`, `ROTATOR_GOTO`, `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` | Average durations of the slow steps and the overheads for the duration estimate, see [Settings](#settings) |
-| `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER` | What the scheduler sets on the Imager Agent for a run |
+| `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER`, `PROJECT` | What the scheduler sets on the Imager Agent for a run |
 | `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent subfolder of the task folders, relative to the folder of the Imager Agent; empty for none |
 | `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | Hook tasks, by name or `#<id>` |
 | `AGENT_SCHEDULER_NIGHT` | switch | `CIVIL`, `NAUTICAL`, `ASTRONOMICAL` | The night limit of the scheduler night |

@@ -101,10 +101,10 @@ These come from the Auxiliary Agent.
 
 | Key | Syntax | Default | What it does |
 |---|---|---|---|
-| `@folder` | `name\|none` | the `FOLDER` switch | Subfolder `<base>/<name>/`, which tasks may share. `none` leaves the Imager Agent's folder alone |
+| `@folder` | `name\|none` | the `FOLDER` switch | Subfolder `<base>/<name>/`, or `<base>/<project>/<name>/` with `PROJECT`, which tasks may share. `none` leaves the Imager Agent's folder alone |
 | `@observer` | text (1–56) | no header | FITS `OBSERVER`. A quote counts as two characters |
 | `@pi` | text (1–56) | no header | FITS `PI_NAME` |
-| `@project` | text (1–56) | no header | FITS `PROPID` |
+| `@project` | text (1–56) | no header | FITS `PROPID`; the project folder with the `PROJECT` switch |
 
 ## How the keys connect
 
@@ -163,7 +163,7 @@ Most surprises come from one key changing what another means.
 
 ### `@priority` changes which keys are allowed
 
-- `hook` rejects `@window`, `@repeat`, `@retry`, `@preempted`, every geometry key and every measured key. It keeps `@enabled` (`no` disables the hook task), `@target`, `@duration` and the data keys; of the data keys only `@folder` takes effect.
+- `hook` rejects `@window`, `@repeat`, `@retry`, `@preempted`, every geometry key and every measured key. It keeps `@enabled` (`no` disables the hook task), `@target`, `@duration` and the data keys; of the data keys only `@folder` takes effect, below the `@project` folder with `PROJECT`.
 - `urgent` ignores the level but keeps every constraint, measured ones included.
 - A one-off urgent task (`AGENT_SCHEDULER_URGENT_TASK`) ignores `@repeat` and `@retry` and cannot be a hook.
 - Within a class: score = level + setting + altitude + lookahead bonuses. Raise the level of a task that keeps losing.
@@ -176,7 +176,8 @@ Most surprises come from one key changing what another means.
 
 ### `@folder`, `@observer`, `@pi`, `@project` depend on `AGENT_SCHEDULER_DATA`
 
-- `@folder name` applies whether `FOLDER` is on or off; `none` overrides `FOLDER` on.
+- `@folder name` applies whether `FOLDER` is on or off; `none` overrides `FOLDER` and `PROJECT` on.
+- `PROJECT` puts the folder below one named after `@project`: `<project>` alone, `<project>/<name>` with `FOLDER` or `@folder name`; a task without `@project` has no project folder.
 - The FITS keys are written only while `FITS` is on.
 - Give lights and flats the same `@folder` to share a folder.
 

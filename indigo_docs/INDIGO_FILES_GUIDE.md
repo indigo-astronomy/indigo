@@ -65,7 +65,16 @@ The server is the optional first argument, `localhost:7624` when it is left out;
 
 ### Output
 
-Every command prints one line per file, grouped by the server folder (the *prefix*) the file comes from, and the totals as the last line. Each group starts with a header line `host:port prefix`, for example `rpi.local:7624 /home/indigo/images/`. With one prefix there is one header line at the top, printed also when no file gets a line; with several prefixes each group that has file lines gets its own header line. The totals cover all prefixes. Sizes are decimal (`950 B`, `20.0 kB`, `12.6 MB`, `140 MB`, `1.20 GB`).
+Every command prints one line per file, grouped by the server folder (the *prefix*) the file comes from, and the totals as the last line. Each group starts with a header line `host:port prefix`, for example `rpi.local:7624 /home/indigo/images/`; its file lines are indented by two spaces and a blank line ends the group. With one prefix there is one header line at the top, printed also when no file gets a line; with several prefixes each group that has file lines gets its own header line and ends with an indented subtotal of that prefix, a short form of the totals (for `list` the file count, size and the here and new counts; for the other commands the counts only). The totals cover all prefixes. Sizes are decimal (`950 B`, `20.0 kB`, `12.6 MB`, `140 MB`, `1.20 GB`).
+
+On a terminal the file paths are quoted the way GNU `ls` quotes names by default, so a path can be copied into a shell command. A path with a space, a tab, any of `` ! " $ & ' ( ) * ; < = > ? [ \ ^ ` | ``, a `#` or `~` at its start, a lone `{` or `}`, or a character that can't be printed in your locale, is put in single quotes; a single quote inside is written as `'\''`, an unprintable character as `$'\n'`, `$'\t'` or `$'\001'` (octal). A path whose only special characters are single quotes, spaces and a leading `#` or `~` is put in double quotes instead, `"it's.fits"`. In a group where any path is quoted, the other paths get one leading space so that the names stay aligned. The local name after `as` is quoted too, but never gets that space, like the target of a link in `ls -l`. Patterns are always matched against the path itself, not its quoted form. When the output goes to a file or a pipe, and always with `--tsv`, paths are printed as they are; messages on standard error keep their form too.
+
+```
+rpi.local:7624 /home/indigo/images/
+  new     12.6 MB  'm101/m101_2026-12-12_Light_Filter #3_idx001_9d89fedee6f88cd3074e7e0eed8ef668.fits'
+  new     12.6 MB  "it's.fits"
+  here    12.6 MB   m101/m101_2026-12-12_Light_L_idx001.fits  as 'copies/my copy.fits'
+```
 
 ### list
 
@@ -74,11 +83,28 @@ Shows every file with its state, `here` or `new`. For a file that is here under 
 ```
 $ indigo_files rpi.local list -d ~/Astro
 rpi.local:7624 /home/indigo/images/
-new     12.6 MB  2026-12-10/M31/M31_0001.fits
-here    12.6 MB  2026-12-10/M31/M31_0002.fits  as M31/night1/M31_0002.fits
-here    8.40 MB  2026-12-10/flat_0001.fits  as flats/flat_0001.fits (+1)
-new      212 kB  guiding_2026-12-10.csv
+  new     12.6 MB  2026-12-10/M31/M31_0001.fits
+  here    12.6 MB  2026-12-10/M31/M31_0002.fits  as M31/night1/M31_0002.fits
+  here    8.40 MB  2026-12-10/flat_0001.fits  as flats/flat_0001.fits (+1)
+  new      212 kB  guiding_2026-12-10.csv
+
 4 files, 33.8 MB: 2 here (21.0 MB), 2 new (12.8 MB)
+```
+
+With two prefixes on the server each group ends with its subtotal:
+
+```
+$ indigo_files list -d ~/Astro
+localhost:7624 /home/indigo/indigo_image_cache/
+  here     965 kB  M31_001.fits
+  new      965 kB  M31_002.fits
+  2 files, 1.93 MB: 1 here, 1 new
+
+localhost:7624 /data/flats/
+  new      245 kB  flat_001.fits
+  1 file, 245 kB: 0 here, 1 new
+
+3 files, 2.17 MB: 1 here (965 kB), 2 new (1.21 MB)
 ```
 
 The local folder must exist.
@@ -90,9 +116,10 @@ Downloads every new file into the local folder, under the path it has on the ser
 ```
 $ indigo_files rpi.local get -d ~/Astro
 rpi.local:7624 /home/indigo/images/
-got     12.6 MB  2026-12-10/M31/M31_0001.fits
-got      212 kB  guiding_2026-12-10.csv
-fail    12.6 MB  2026-12-10/M31/M31_0003.fits: not on the server any more
+  got     12.6 MB  2026-12-10/M31/M31_0001.fits
+  got      212 kB  guiding_2026-12-10.csv
+  fail    12.6 MB  2026-12-10/M31/M31_0003.fits: not on the server any more
+
 2 downloaded (12.8 MB), 2 already here, 1 failed
 ```
 
@@ -107,12 +134,14 @@ Safety rules:
 
 Does what `get` does, then removes from the server each file that is here after the download: the files just downloaded and verified, and the files you had already. A file whose download failed is never removed, and neither is any other file that is not here. Before each removal the local copy is read once more. `move` does not ask for confirmation, because it removes only files with a verified local copy.
 
+A file downloaded and then removed from the server gets one `moved` line, also when it was already gone on the server at the removal. A file that was here already and is only removed gets a `removed` line. When the removal of a downloaded file fails, its `got` line is followed by a `fail` line with the reason, and the file stays on the server.
+
 ```
 $ indigo_files rpi.local move -d ~/Astro '*M31*'
 rpi.local:7624 /home/indigo/images/
-got     12.6 MB  2026-12-10/M31/M31_0001.fits
-removed 12.6 MB  2026-12-10/M31/M31_0001.fits
-removed 12.6 MB  2026-12-10/M31/M31_0002.fits
+  moved   12.6 MB  2026-12-10/M31/M31_0001.fits
+  removed 12.6 MB  2026-12-10/M31/M31_0002.fits
+
 1 downloaded (12.6 MB), 1 already here, 0 failed, 2 removed from the server
 ```
 
@@ -124,8 +153,9 @@ Removes from the server the files that are here; new files stay on the server an
 $ indigo_files rpi.local clean -d ~/Astro
 Remove 2 files (21.0 MB) from rpi.local:7624? Local copies are here. [y/N] y
 rpi.local:7624 /home/indigo/images/
-removed 12.6 MB  2026-12-10/M31/M31_0002.fits
-removed 8.40 MB  2026-12-10/flat_0001.fits
+  removed 12.6 MB  2026-12-10/M31/M31_0002.fits
+  removed 8.40 MB  2026-12-10/flat_0001.fits
+
 2 removed (21.0 MB), 0 failed, 2 new left on the server
 ```
 
@@ -178,7 +208,7 @@ Quote a pattern with spaces or other characters special to your shell too: `'M31
 
 An unknown option (also the former `-m`) or an option that does not belong to the command is an error and nothing happens: a typo such as `--dry_run` can never turn into a real removal.
 
-`-n` prints `would get` and `would remove` lines and the totals of what would happen, changes nothing, neither locally nor on the server, and asks nothing.
+`-n` prints `would get` and `would remove` lines (`move` prints one `would move` line for a new file) and the totals of what would happen, changes nothing, neither locally nor on the server, and asks nothing.
 
 ## Typical workflows
 
@@ -201,7 +231,7 @@ With `--tsv` every line is one record, fields separated by TAB, no header lines 
 | list | state (`here`/`new`), prefix, path, size in bytes, md5, local copy, number of local copies |
 | get, move, clean | action, prefix, path, local file, detail |
 
-Actions: `got`, `fail`, `removed`, `gone`, `would-get`, `would-remove`. Files that are here and not downloaded have no record, as in the human output. The detail is the HTTP status (`200`, `204`, `404`, `403`, ...) or a short reason: `name-taken`, `not-here`, `too-long`, `unsafe-name`, `no-free-name`, `changed-size`, `changed-md5`, `verification-size`, `verification-md5`, `timeout`, `connection-lost`, `local-error`.
+Actions: `got`, `fail`, `removed`, `gone`, `would-get`, `would-remove`. Files that are here and not downloaded have no record, as in the human output. `move` writes a `got` and a `removed` (or `gone`) record for a moved file, and a `would-get` and a `would-remove` record in a dry run; there is no `moved` record. The detail is the HTTP status (`200`, `204`, `404`, `403`, ...) or a short reason: `name-taken`, `not-here`, `too-long`, `unsafe-name`, `no-free-name`, `changed-size`, `changed-md5`, `verification-size`, `verification-md5`, `timeout`, `connection-lost`, `local-error`.
 
 Results always go to standard output; warnings, errors and the clean question go to standard error.
 

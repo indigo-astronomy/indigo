@@ -1,0 +1,717 @@
+{
+  "schema_version": 1,
+  "ticket_id": "7fe3e10c-84be-4281-9517-f3aa9bbfad77",
+  "revision": 35,
+  "title": "indigo_tools: indigo_files quotes file names with special characters like ls",
+  "description": "Owner request: behave like GNU ls. In human (non --tsv) output, when stdout is a terminal (isatty, via a portable check that also works on Windows), paths that contain spaces or other special characters are quoted the way GNU ls does by default on a terminal (quoting style shell-escape), so they can be copied into a shell. When stdout is not a terminal (pipe or file), paths are printed literally as now, like ls. Applies to the server path and to the '  as <local>' local path on every file line of list, get, move and clean, including dry-run and fail lines. stderr messages keep their current form. Rules (as coreutils shell-escape): a name with no special characters is printed as is; a name containing space, tab or any of ! \" $ & ' ( ) * ; < = > ? [ \\ ] ^ ` { | } (and # or ~ at the start) is enclosed in single quotes; a single quote inside is written as '\\''; control characters are written as $'\\n'-style escapes. Like ls, when any path in a location's block is quoted, unquoted paths in that block get one leading space so the names stay aligned. No new command-line options. --tsv stays unquoted and unchanged. Patterns given on the command line keep matching the raw server path. Update indigo_docs/INDIGO_FILES_GUIDE.md and indigo_tools/doc/INDIGO_FILES_DESIGN.md. Tests: exact-output tests run the tool on a pseudo-terminal (openpty/forkpty) to cover space, single quote, '#' in the middle, leading '#', a control character and alignment; and a run with stdout to a file shows the literal names; --tsv unchanged.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-14T22:47:09.277557Z",
+  "status": "closed",
+  "branch": "ticket/7fe3e10c-84be-4281-9517-f3aa9bbfad77",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fca3bceb-f462-4bc3-8d11-5641404532f8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T22:52:12.386203Z",
+          "last_activity_at": "2026-12-14T23:03:44.653468Z",
+          "ended_at": "2026-12-14T23:03:44.653468Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 692267.265,
+          "tokens": null
+        },
+        {
+          "attempt_id": "28462c57-09e4-4b89-8565-e6dcb02b7d92",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T23:06:40.189899Z",
+          "last_activity_at": "2026-12-14T23:14:07.270265Z",
+          "ended_at": "2026-12-14T23:14:07.270265Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 447080.366,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T22:52:12.386203Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/7fe3e10c-84be-4281-9517-f3aa9bbfad77"
+        },
+        {
+          "at": "2026-12-14T23:03:44.653468Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-14T23:06:40.189899Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-14T23:14:07.270265Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1139347.631,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "126ebf5a-a762-4f74-b70a-d2de39aeee7e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "df80426e-a6e8-48e4-9626-173240fb3c14",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-14T23:03:44.653551Z",
+          "last_activity_at": "2026-12-14T23:06:40.189816Z",
+          "ended_at": "2026-12-14T23:06:40.189816Z",
+          "outcome": {
+            "summary": "Quoting rules are correct: I compared shell_quote() with GNU ls 9.7 (ls -1 -A --quoting-style=shell-escape) on 2220 names in en_US.UTF-8 and in C, including ' # ~ { } ] control characters, DEL, C1, invalid, overlong, surrogate and >U+10FFFF sequences, U+FFFE, NBSP and emoji. There were 0 mismatches. Alignment prediction (list/move all; get not-here or -a; clean here or -f) matches run_get/run_clean and can add a space but never misses one. TSV and the non-terminal paths are unchanged in practice. The Windows _isatty/_fileno/io.h code is under INDIGO_WINDOWS, which indigo_files.vcxproj defines. setlocale(LC_CTYPE) only affects ctype/strcasecmp on non-ASCII bytes. For valid UTF-8 that cannot change path_compare equality or the other comparisons, which are ASCII. The unsafe-local-name fail on a .part record is existing behavior. DEFECT (must fix), indigo_files.c:63-64: QUOTED_SIZE assumes at most 4 output bytes per input byte, but shell-escape can need up to 5.5. A control byte after a quote takes 7 bytes ('$'\\001) and a ' after an escape takes 4 ('\\''). For example, a 4000-byte path of \"\\001'\" repeated needs 22002 bytes and the buffer holds 17420. quote_append() (1330) then silently drops every chunk that does not fit while smaller later chunks still fit, so the printed string is corrupted: it ends in '$'' with no closing quote and pieces are missing in the middle. On macOS and Windows PATH_MAX is 1024 or 772, so QUOTED_SIZE is about 5.1 kB and this already happens at roughly 930 bytes. Related: print_path() (1417) now copies even unquoted paths into a buffer of QUOTED_SIZE+1, so non-terminal output truncates a server path longer than that. The old code printed record->path with no limit. Fix: size the buffer from the input, for example malloc(6*strlen+16) in print_path/prepare_alignment/local_suffix, or at least 6 bytes per input byte. Print the path directly when quoting is off. Correct the comment at line 63. MINOR (test robustness), test_indigo_files_tool.c:1346 o",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 175536.265,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3f897921-b839-43ee-ad5c-5122b3e4184f",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T23:14:07.270273Z",
+          "last_activity_at": "2026-12-14T23:14:07.270288Z",
+          "ended_at": "2026-12-14T23:14:07.270288Z",
+          "outcome": {
+            "summary": "Re-review of 5e837e69a (tree 2c70a286). Both findings are fixed. Buffer bound: shell_quote() (indigo_files.c:1335 onwards) allocates 7*length+4 bytes. Per input byte the output is at most 7 bytes ('$'\\ooo after a printable character); every other form is shorter (\\ooo or \\n inside an escape run 4, '\\'' 4, ''x at most 3 per byte, a double-quoted name 1). Outer quotes take 2, the aligning space 1 (unquoted names only) and the NUL 1, so the total is at most 7L+3. quote_append() no longer drops chunks. I checked this with an ASan probe of the extracted function: 4 million random names in en_US.UTF-8 and C, with and without align. There was no overflow and the most a name used was 0.91 of its allocation (a single 0x01 needs 10 of 11 bytes). Memory: every shell_quote() and local_suffix() result is freed in print_action, prepare_alignment, print_record and both download_record branches. got_tail is freed and set to NULL in flush_got() and on the moved line, and freed before each reassignment, so there is no double free. A got_tail still pending at an interrupt is only reclaimed at process exit. Non-terminal output: print_action prints record->path directly and local_suffix formats '  as %s%s' as master did, now without any length cap. Tests: on_terminal is now one-shot through terminal_run, and the pty and pipe descriptors are closed on the pipe() and fork() failure paths. test_terminal_long_paths compares exact output for <0x01>' paths of about 3000 and 4000 bytes, checks that the quoted form is more than 5.5x the length, and shows a plain path of about 4000 bytes whole both to a file and on a pty. Its output (about 39 kB) fits the 64 KiB out buffer. Recorded checks whitespace, unit and command-1 (test-indigo-files-tool) passed on 2c70a286, so I did not rerun them. The design doc is updated accurately.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.015,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T23:03:44.653551Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T23:06:40.189816Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Quoting rules are correct: I compared shell_quote() with GNU ls 9.7 (ls -1 -A --quoting-style=shell-escape) on 2220 names in en_US.UTF-8 and in C, including ' # ~ { } ] control characters, DEL, C1, invalid, overlong, surrogate and >U+10FFFF sequences, U+FFFE, NBSP and emoji. There were 0 mismatches. Alignment prediction (list/move all; get not-here or -a; clean here or -f) matches run_get/run_clean and can add a space but never misses one. TSV and the non-terminal paths are unchanged in practice. The Windows _isatty/_fileno/io.h code is under INDIGO_WINDOWS, which indigo_files.vcxproj defines. setlocale(LC_CTYPE) only affects ctype/strcasecmp on non-ASCII bytes. For valid UTF-8 that cannot change path_compare equality or the other comparisons, which are ASCII. The unsafe-local-name fail on a .part record is existing behavior. DEFECT (must fix), indigo_files.c:63-64: QUOTED_SIZE assumes at most 4 output bytes per input byte, but shell-escape can need up to 5.5. A control byte after a quote takes 7 bytes ('$'\\001) and a ' after an escape takes 4 ('\\''). For example, a 4000-byte path of \"\\001'\" repeated needs 22002 bytes and the buffer holds 17420. quote_append() (1330) then silently drops every chunk that does not fit while smaller later chunks still fit, so the printed string is corrupted: it ends in '$'' with no closing quote and pieces are missing in the middle. On macOS and Windows PATH_MAX is 1024 or 772, so QUOTED_SIZE is about 5.1 kB and this already happens at roughly 930 bytes. Related: print_path() (1417) now copies even unquoted paths into a buffer of QUOTED_SIZE+1, so non-terminal output truncates a server path longer than that. The old code printed record->path with no limit. Fix: size the buffer from the input, for example malloc(6*strlen+16) in print_path/prepare_alignment/local_suffix, or at least 6 bytes per input byte. Print the path directly when quoting is off. Correct the comment at line 63. MINOR (test robustness), test_indigo_files_tool.c:1346 o"
+        },
+        {
+          "at": "2026-12-14T23:14:07.270273Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T23:14:07.270288Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 5e837e69a (tree 2c70a286). Both findings are fixed. Buffer bound: shell_quote() (indigo_files.c:1335 onwards) allocates 7*length+4 bytes. Per input byte the output is at most 7 bytes ('$'\\ooo after a printable character); every other form is shorter (\\ooo or \\n inside an escape run 4, '\\'' 4, ''x at most 3 per byte, a double-quoted name 1). Outer quotes take 2, the aligning space 1 (unquoted names only) and the NUL 1, so the total is at most 7L+3. quote_append() no longer drops chunks. I checked this with an ASan probe of the extracted function: 4 million random names in en_US.UTF-8 and C, with and without align. There was no overflow and the most a name used was 0.91 of its allocation (a single 0x01 needs 10 of 11 bytes). Memory: every shell_quote() and local_suffix() result is freed in print_action, prepare_alignment, print_record and both download_record branches. got_tail is freed and set to NULL in flush_got() and on the moved line, and freed before each reassignment, so there is no double free. A got_tail still pending at an interrupt is only reclaimed at process exit. Non-terminal output: print_action prints record->path directly and local_suffix formats '  as %s%s' as master did, now without any length cap. Tests: on_terminal is now one-shot through terminal_run, and the pty and pipe descriptors are closed on the pipe() and fork() failure paths. test_terminal_long_paths compares exact output for <0x01>' paths of about 3000 and 4000 bytes, checks that the quoted form is more than 5.5x the length, and shows a plain path of about 4000 bytes whole both to a file and on a pty. Its output (about 39 kB) fits the 64 KiB out buffer. Recorded checks whitespace, unit and command-1 (test-indigo-files-tool) passed on 2c70a286, so I did not rerun them. The design doc is updated accurately."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 5e837e69a (tree 2c70a286). Both findings are fixed. Buffer bound: shell_quote() (indigo_files.c:1335 onwards) allocates 7*length+4 bytes. Per input byte the output is at most 7 bytes ('$'\\ooo after a printable character); every other form is shorter (\\ooo or \\n inside an escape run 4, '\\'' 4, ''x at most 3 per byte, a double-quoted name 1). Outer quotes take 2, the aligning space 1 (unquoted names only) and the NUL 1, so the total is at most 7L+3. quote_append() no longer drops chunks. I checked this with an ASan probe of the extracted function: 4 million random names in en_US.UTF-8 and C, with and without align. There was no overflow and the most a name used was 0.91 of its allocation (a single 0x01 needs 10 of 11 bytes). Memory: every shell_quote() and local_suffix() result is freed in print_action, prepare_alignment, print_record and both download_record branches. got_tail is freed and set to NULL in flush_got() and on the moved line, and freed before each reassignment, so there is no double free. A got_tail still pending at an interrupt is only reclaimed at process exit. Non-terminal output: print_action prints record->path directly and local_suffix formats '  as %s%s' as master did, now without any length cap. Tests: on_terminal is now one-shot through terminal_run, and the pty and pipe descriptors are closed on the pipe() and fork() failure paths. test_terminal_long_paths compares exact output for <0x01>' paths of about 3000 and 4000 bytes, checks that the quoted form is more than 5.5x the length, and shows a plain path of about 4000 bytes whole both to a file and on a pty. Its output (about 39 kB) fits the 64 KiB out buffer. Recorded checks whitespace, unit and command-1 (test-indigo-files-tool) passed on 2c70a286, so I did not rerun them. The design doc is updated accurately.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 175536.28,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e008d8c9-196f-417f-9da0-791221b67837",
+      "event": "ticket/created",
+      "at": "2026-12-14T22:47:09.277927Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "174c7c72-d6ed-4704-add6-61359a44a910",
+      "event": "ticket/description_changed",
+      "at": "2026-12-14T22:51:13.090703Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Owner request: in human (non --tsv) output, paths that contain spaces or other special characters are quoted the way GNU ls does by default (quoting style shell-escape), so they can be copied into a shell. Applies to the server path and to the '  as <local>' local path on every file line of list, get, move and clean, including dry-run and fail lines, and to file names in stderr messages that name a file. Rules (as coreutils shell-escape): a name with no special characters is printed as is; a name containing space, tab or any of ! \" $ & ' ( ) * ; < = > ? [ \\ ] ^ ` { | } (and # or ~ at the start) is enclosed in single quotes; a single quote inside is written as '\\''; control characters are written as $'\\n'-style escapes. Like ls, when any path in a location's block is quoted, unquoted paths in that block get one leading space so the names stay aligned. Quoting is applied whether or not stdout is a terminal (human lines are for reading; --tsv stays unquoted and unchanged for scripts). Patterns given on the command line keep matching the raw server path. Update indigo_docs/INDIGO_FILES_GUIDE.md and indigo_tools/doc/INDIGO_FILES_DESIGN.md and add exact-output tests (space, single quote, '#' in the middle, a leading '#', a control character, alignment, --tsv unchanged).",
+      "description": "Owner request: behave like GNU ls. In human (non --tsv) output, when stdout is a terminal (isatty, via a portable check that also works on Windows), paths that contain spaces or other special characters are quoted the way GNU ls does by default on a terminal (quoting style shell-escape), so they can be copied into a shell. When stdout is not a terminal (pipe or file), paths are printed literally as now, like ls. Applies to the server path and to the '  as <local>' local path on every file line of list, get, move and clean, including dry-run and fail lines. stderr messages keep their current form. Rules (as coreutils shell-escape): a name with no special characters is printed as is; a name containing space, tab or any of ! \" $ & ' ( ) * ; < = > ? [ \\ ] ^ ` { | } (and # or ~ at the start) is enclosed in single quotes; a single quote inside is written as '\\''; control characters are written as $'\\n'-style escapes. Like ls, when any path in a location's block is quoted, unquoted paths in that block get one leading space so the names stay aligned. No new command-line options. --tsv stays unquoted and unchanged. Patterns given on the command line keep matching the raw server path. Update indigo_docs/INDIGO_FILES_GUIDE.md and indigo_tools/doc/INDIGO_FILES_DESIGN.md. Tests: exact-output tests run the tool on a pseudo-terminal (openpty/forkpty) to cover space, single quote, '#' in the middle, leading '#', a control character and alignment; and a run with stdout to a file shows the literal names; --tsv unchanged."
+    },
+    {
+      "event_id": "288d9a4c-04a4-4aa0-9c45-ead59bd76f13",
+      "event": "ticket/confirmed",
+      "at": "2026-12-14T22:52:01.159515Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "38654417-080d-4433-aea9-ec355f2feac8",
+      "event": "task/progress",
+      "at": "2026-12-14T22:52:12.386722Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Implementation started on branch ticket/7fe3e10c-84be-4281-9517-f3aa9bbfad77"
+    },
+    {
+      "event_id": "7fb64e53-cfe1-4b15-a938-d3659e8ba831",
+      "event": "ticket/started",
+      "at": "2026-12-14T22:52:12.388573Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/7fe3e10c-84be-4281-9517-f3aa9bbfad77",
+      "base": "master"
+    },
+    {
+      "event_id": "2a414b42-7da1-440a-8e41-3723a43fb7ec",
+      "event": "task/progress",
+      "at": "2026-12-14T22:52:25.244408Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Implementer launched",
+      "attempt_id": "fca3bceb-f462-4bc3-8d11-5641404532f8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "56a97a67-749b-45cd-bdb8-7246af299c6f",
+      "event": "task/progress",
+      "at": "2026-12-14T22:55:46.123449Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Adding ls shell-escape quoting to indigo_files"
+    },
+    {
+      "event_id": "8de22339-7850-46ea-ac05-5465316db79a",
+      "event": "task/progress",
+      "at": "2026-12-14T22:55:46.193816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Adding ls shell-escape quoting to indigo_files"
+    },
+    {
+      "event_id": "8df840b1-c452-4cd1-88a5-5a486a45e5fd",
+      "event": "task/progress",
+      "at": "2026-12-14T22:58:32.191799Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Running indigo_files tool tests: test-indigo-files-tool"
+    },
+    {
+      "event_id": "1219292d-73f3-4bc8-ad92-7396008b816d",
+      "event": "task/progress",
+      "at": "2026-12-14T22:59:53.982471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Running test-indigo-files-tool three times in a row"
+    },
+    {
+      "event_id": "741c2d8c-309a-40e8-a44b-1cdd0ce09537",
+      "event": "task/progress",
+      "at": "2026-12-14T23:00:08.830771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "60b81d1e-e7e1-4818-bc51-859f8875ef10",
+      "event": "task/progress",
+      "at": "2026-12-14T23:00:08.848456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "295ec12b-6978-4546-abd7-4e461b8af583",
+      "event": "task/progress",
+      "at": "2026-12-14T23:00:08.851988Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "de203d50-4875-4885-9fbf-e630f6f779e1",
+      "event": "task/progress",
+      "at": "2026-12-14T23:03:06.124260Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "cc16e422-815c-4570-a0a0-9efac064943b",
+      "event": "check/passed",
+      "at": "2026-12-14T23:03:06.136018Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d63680e93dbf1af7b1b9f7a5fe42d3a0c093c4e9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f2cec8cc-40b8-45d9-ad9e-82bd2d428fb4",
+      "event": "task/progress",
+      "at": "2026-12-14T23:03:09.928177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "81c9ebde-271f-49d3-b6a0-bec68b3d9c11",
+      "event": "task/progress",
+      "at": "2026-12-14T23:03:14.767856Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "a757e749-b3ad-40df-a1d8-a3358e237a39",
+      "event": "check/passed",
+      "at": "2026-12-14T23:03:14.781320Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d63680e93dbf1af7b1b9f7a5fe42d3a0c093c4e9",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ddb7e0b0-295d-4211-8a06-fba9e22a7f4e",
+      "event": "ticket/note",
+      "at": "2026-12-14T23:03:22.037803Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer verification: shell_quote() was compared with GNU ls 9.7 (ls -1 -A --quoting-style=shell-escape; the pty default gives the same) on 3000 random names per run, 5 runs in en_US.UTF-8, 1 in C and 1 in C.UTF-8, including control chars, invalid UTF-8, C1 controls, unassigned code points, ', #, ~, {, }: identical output in all 21000 cases. ls -1 does not align; ls -l shows the aligning space and an unpadded quoted link target, which is the model for the '  as <local>' tail. test-indigo-files-tool passed 3 runs in a row plus the flow check command run; whitespace and unit flow checks passed on tree 31021e50. Limitation: Windows terminal quoting is not covered by tests (suite is POSIX only); on Windows code points above WCHAR_MAX count as printable.",
+      "tokens": null
+    },
+    {
+      "event_id": "a9d62802-1346-452e-9834-cf0fe0908ff9",
+      "event": "task/progress",
+      "at": "2026-12-14T23:03:44.653603Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "126ebf5a-a762-4f74-b70a-d2de39aeee7e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "067cf6c7-e071-4b69-a106-3a5ad47cff17",
+      "event": "review/started",
+      "at": "2026-12-14T23:03:44.653958Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c71aa998-00b2-4b6c-bb6a-582687d7a5ea",
+      "event": "task/progress",
+      "at": "2026-12-14T23:03:57.817307Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "126ebf5a-a762-4f74-b70a-d2de39aeee7e",
+      "text": "Reviewer launched",
+      "attempt_id": "df80426e-a6e8-48e4-9626-173240fb3c14",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d1035ee4-d8c3-4af9-974a-63efa514a4fa",
+      "event": "task/progress",
+      "at": "2026-12-14T23:05:06.650364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "126ebf5a-a762-4f74-b70a-d2de39aeee7e",
+      "text": "Probing shell_quote against GNU ls and buffer bounds"
+    },
+    {
+      "event_id": "edd12d17-456a-4863-85f2-049406ae3be2",
+      "event": "task/progress",
+      "at": "2026-12-14T23:06:40.189894Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "126ebf5a-a762-4f74-b70a-d2de39aeee7e",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "e8e9e893-e372-4bfb-9d3c-102feeea7b3e",
+      "event": "task/progress",
+      "at": "2026-12-14T23:06:40.189913Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "d8c2668c-54bd-48f6-8017-d1ac0d12fae5",
+      "event": "review/changes_requested",
+      "at": "2026-12-14T23:06:40.190399Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "126ebf5a-a762-4f74-b70a-d2de39aeee7e",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "d63680e93dbf1af7b1b9f7a5fe42d3a0c093c4e9"
+    },
+    {
+      "event_id": "d66265e3-d650-41fd-b961-f82df132c3b1",
+      "event": "task/progress",
+      "at": "2026-12-14T23:08:36.049443Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Review fixes: dynamic quoting buffers, long path tests; running tool suite"
+    },
+    {
+      "event_id": "4bcba4e8-60e5-455e-8614-3c54c50bcb1c",
+      "event": "task/progress",
+      "at": "2026-12-14T23:10:07.167528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4a6f9e8e-0da5-4548-b395-6b917dbea2f6",
+      "event": "task/progress",
+      "at": "2026-12-14T23:10:07.185231Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "11e3da9b-6aea-4595-a72b-532dba8b3785",
+      "event": "task/progress",
+      "at": "2026-12-14T23:10:07.189469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b29450d6-32fc-4915-9c27-ac80f0dc2dd2",
+      "event": "task/progress",
+      "at": "2026-12-14T23:12:57.711022Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1b27dfa6-0159-4f5f-a3a9-7fc3b08d8134",
+      "event": "check/passed",
+      "at": "2026-12-14T23:12:57.723167Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5e837e69a094c6b9c2ca881a4e922c3d9cc7d47c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "48c95bb9-a03e-45d4-bc85-4da29e146c21",
+      "event": "task/progress",
+      "at": "2026-12-14T23:12:57.864208Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "ea8335c5-4fb5-4f63-8cbc-f94a4ef00f31",
+      "event": "task/progress",
+      "at": "2026-12-14T23:13:02.935766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "55ad28c9-4347-4bcc-aa13-d391b64f0747",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "45566282-903f-4f69-9778-0a79fb325727",
+      "event": "check/passed",
+      "at": "2026-12-14T23:13:02.955492Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5e837e69a094c6b9c2ca881a4e922c3d9cc7d47c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "9b315b3a-e746-41dc-a316-c74a11f5042d",
+      "event": "ticket/note",
+      "at": "2026-12-14T23:13:07.884048Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 1 fixes: quoted output allocated from the path length (7 bytes per byte + 4), tails and got_tail allocated, unquoted paths printed directly; on_terminal is one-shot; pty/pipe fds closed on failure; test_terminal_long_paths added (about 2987 and 3983 byte paths of 0x01-quote pairs on a pty, about 3983 plain bytes to a file and on a pty). Suite passed 3 runs in a row; whitespace, unit and the test-indigo-files-tool command check passed on tree 2c70a286.",
+      "tokens": null
+    },
+    {
+      "event_id": "a5b0ee4f-56f7-44b1-a6fc-903830963951",
+      "event": "task/progress",
+      "at": "2026-12-14T23:14:07.270330Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "126ebf5a-a762-4f74-b70a-d2de39aeee7e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c209dd9e-8172-477f-93f5-75bf0e7fb818",
+      "event": "review/passed",
+      "at": "2026-12-14T23:14:07.270689Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "126ebf5a-a762-4f74-b70a-d2de39aeee7e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "5e837e69a094c6b9c2ca881a4e922c3d9cc7d47c"
+    },
+    {
+      "event_id": "84699986-9406-4ec6-8d3f-ecc2e585d027",
+      "event": "ticket/closed",
+      "at": "2026-12-14T23:15:42.076298Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-14T23:15:42.076255Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "700249aea5a8840df4c2d65e2d6576a15102c3e3"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d63680e93dbf1af7b1b9f7a5fe42d3a0c093c4e9",
+        "tree": "31021e50fc719e31d8f2f0945bd726e5deb87949",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T23:00:08.848160Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/7fe3e10c-84be-4281-9517-f3aa9bbfad77/31021e50fc71-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d63680e93dbf1af7b1b9f7a5fe42d3a0c093c4e9",
+        "tree": "31021e50fc719e31d8f2f0945bd726e5deb87949",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T23:03:06.122697Z",
+        "duration_s": 177.3,
+        "log": "/tmp/factory-flow/7fe3e10c-84be-4281-9517-f3aa9bbfad77/31021e50fc71-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool",
+        "commit": "d63680e93dbf1af7b1b9f7a5fe42d3a0c093c4e9",
+        "tree": "31021e50fc719e31d8f2f0945bd726e5deb87949",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T23:03:14.767443Z",
+        "duration_s": 4.8,
+        "log": "/tmp/factory-flow/7fe3e10c-84be-4281-9517-f3aa9bbfad77/31021e50fc71-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5e837e69a094c6b9c2ca881a4e922c3d9cc7d47c",
+        "tree": "2c70a2867b6b0fb4c366df7a69583fabeece6eb4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T23:10:07.184779Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/7fe3e10c-84be-4281-9517-f3aa9bbfad77/2c70a2867b6b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "5e837e69a094c6b9c2ca881a4e922c3d9cc7d47c",
+        "tree": "2c70a2867b6b0fb4c366df7a69583fabeece6eb4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T23:12:57.709299Z",
+        "duration_s": 170.5,
+        "log": "/tmp/factory-flow/7fe3e10c-84be-4281-9517-f3aa9bbfad77/2c70a2867b6b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool",
+        "commit": "5e837e69a094c6b9c2ca881a4e922c3d9cc7d47c",
+        "tree": "2c70a2867b6b0fb4c366df7a69583fabeece6eb4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T23:13:02.934015Z",
+        "duration_s": 5.1,
+        "log": "/tmp/factory-flow/7fe3e10c-84be-4281-9517-f3aa9bbfad77/2c70a2867b6b-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Quoting rules are correct: I compared shell_quote() with GNU ls 9.7 (ls -1 -A --quoting-style=shell-escape) on 2220 names in en_US.UTF-8 and in C, including ' # ~ { } ] control characters, DEL, C1, invalid, overlong, surrogate and >U+10FFFF sequences, U+FFFE, NBSP and emoji. There were 0 mismatches. Alignment prediction (list/move all; get not-here or -a; clean here or -f) matches run_get/run_clean and can add a space but never misses one. TSV and the non-terminal paths are unchanged in practice. The Windows _isatty/_fileno/io.h code is under INDIGO_WINDOWS, which indigo_files.vcxproj defines. setlocale(LC_CTYPE) only affects ctype/strcasecmp on non-ASCII bytes. For valid UTF-8 that cannot change path_compare equality or the other comparisons, which are ASCII. The unsafe-local-name fail on a .part record is existing behavior. DEFECT (must fix), indigo_files.c:63-64: QUOTED_SIZE assumes at most 4 output bytes per input byte, but shell-escape can need up to 5.5. A control byte after a quote takes 7 bytes ('$'\\001) and a ' after an escape takes 4 ('\\''). For example, a 4000-byte path of \"\\001'\" repeated needs 22002 bytes and the buffer holds 17420. quote_append() (1330) then silently drops every chunk that does not fit while smaller later chunks still fit, so the printed string is corrupted: it ends in '$'' with no closing quote and pieces are missing in the middle. On macOS and Windows PATH_MAX is 1024 or 772, so QUOTED_SIZE is about 5.1 kB and this already happens at roughly 930 bytes. Related: print_path() (1417) now copies even unquoted paths into a buffer of QUOTED_SIZE+1, so non-terminal output truncates a server path longer than that. The old code printed record->path with no limit. Fix: size the buffer from the input, for example malloc(6*strlen+16) in print_path/prepare_alignment/local_suffix, or at least 6 bytes per input byte. Print the path directly when quoting is off. Correct the comment at line 63. MINOR (test robustness), test_indigo_files_tool.c:1346 onwards: if a RUN fails while on_terminal is true, ASSERT_TRUE returns from the test with on_terminal still true. Every later test then runs on a pty and fails in a cascade. Reset on_terminal inside run_tool_delayed (one-shot) or at the start of the tests. A pipe() failure at line 188 also leaks the pty descriptors. Documentation (guide and design) is accurate.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "d63680e93dbf1af7b1b9f7a5fe42d3a0c093c4e9",
+        "tree": "31021e50fc719e31d8f2f0945bd726e5deb87949",
+        "at": "2026-12-14T23:06:40.189710Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 5e837e69a (tree 2c70a286). Both findings are fixed. Buffer bound: shell_quote() (indigo_files.c:1335 onwards) allocates 7*length+4 bytes. Per input byte the output is at most 7 bytes ('$'\\ooo after a printable character); every other form is shorter (\\ooo or \\n inside an escape run 4, '\\'' 4, ''x at most 3 per byte, a double-quoted name 1). Outer quotes take 2, the aligning space 1 (unquoted names only) and the NUL 1, so the total is at most 7L+3. quote_append() no longer drops chunks. I checked this with an ASan probe of the extracted function: 4 million random names in en_US.UTF-8 and C, with and without align. There was no overflow and the most a name used was 0.91 of its allocation (a single 0x01 needs 10 of 11 bytes). Memory: every shell_quote() and local_suffix() result is freed in print_action, prepare_alignment, print_record and both download_record branches. got_tail is freed and set to NULL in flush_got() and on the moved line, and freed before each reassignment, so there is no double free. A got_tail still pending at an interrupt is only reclaimed at process exit. Non-terminal output: print_action prints record->path directly and local_suffix formats '  as %s%s' as master did, now without any length cap. Tests: on_terminal is now one-shot through terminal_run, and the pty and pipe descriptors are closed on the pipe() and fork() failure paths. test_terminal_long_paths compares exact output for <0x01>' paths of about 3000 and 4000 bytes, checks that the quoted form is more than 5.5x the length, and shows a plain path of about 4000 bytes whole both to a file and on a pty. Its output (about 39 kB) fits the 64 KiB out buffer. Recorded checks whitespace, unit and command-1 (test-indigo-files-tool) passed on 2c70a286, so I did not rerun them. The design doc is updated accurately.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "5e837e69a094c6b9c2ca881a4e922c3d9cc7d47c",
+        "tree": "2c70a2867b6b0fb4c366df7a69583fabeece6eb4",
+        "at": "2026-12-14T23:14:07.270226Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-14T23:03:22.037559Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer verification: shell_quote() was compared with GNU ls 9.7 (ls -1 -A --quoting-style=shell-escape; the pty default gives the same) on 3000 random names per run, 5 runs in en_US.UTF-8, 1 in C and 1 in C.UTF-8, including control chars, invalid UTF-8, C1 controls, unassigned code points, ', #, ~, {, }: identical output in all 21000 cases. ls -1 does not align; ls -l shows the aligning space and an unpadded quoted link target, which is the model for the '  as <local>' tail. test-indigo-files-tool passed 3 runs in a row plus the flow check command run; whitespace and unit flow checks passed on tree 31021e50. Limitation: Windows terminal quoting is not covered by tests (suite is POSIX only); on Windows code points above WCHAR_MAX count as printable.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-14T23:13:07.883774Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 1 fixes: quoted output allocated from the path length (7 bytes per byte + 4), tails and got_tail allocated, unquoted paths printed directly; on_terminal is one-shot; pty/pipe fds closed on failure; test_terminal_long_paths added (about 2987 and 3983 byte paths of 0x01-quote pairs on a pty, about 3983 plain bytes to a file and on a pty). Suite passed 3 runs in a row; whitespace, unit and the test-indigo-files-tool command check passed on tree 2c70a286.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "700249aea5a8840df4c2d65e2d6576a15102c3e3",
+      "tree": "2c70a2867b6b0fb4c366df7a69583fabeece6eb4",
+      "base": "master",
+      "at": "2026-12-14T23:15:41.926158Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-14T22:47:09.277557Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-14T22:52:01.159467Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1314883.911,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 46,
+    "sha256": "a6b022c9b29bd0ea1906329df153090842a3c954bd4ed16f26a22e61e7a70154"
+  }
+}

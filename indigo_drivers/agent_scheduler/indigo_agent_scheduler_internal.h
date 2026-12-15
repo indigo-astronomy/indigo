@@ -137,6 +137,7 @@
 #define DATA_OBJECT_ITEM					(DATA_PROPERTY->items + 0)
 #define DATA_FITS_ITEM						(DATA_PROPERTY->items + 1)
 #define DATA_FOLDER_ITEM					(DATA_PROPERTY->items + 2)
+#define DATA_PROJECT_ITEM					(DATA_PROPERTY->items + 3)
 #define DATA_DIR_PROPERTY					(PRIVATE_DATA->data_dir_property)
 #define DATA_DIR_BASE_ITEM				(DATA_DIR_PROPERTY->items + 0)
 #define HOOKS_PROPERTY						(PRIVATE_DATA->hooks_property)

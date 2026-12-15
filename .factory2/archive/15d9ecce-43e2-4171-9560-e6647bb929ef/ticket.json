@@ -1,0 +1,996 @@
+{
+  "schema_version": 1,
+  "ticket_id": "15d9ecce-43e2-4171-9560-e6647bb929ef",
+  "revision": 51,
+  "title": "indigo_tools: indigo_files move prints one moved line per file, test coverage of the tool extended",
+  "description": "Owner request: in human (non --tsv) output, move prints a single line per file instead of a 'got' line followed by a 'removed' line for the same path. Cases: (1) downloaded and then removed from the server (DELETE 204) -> one line 'moved <size>  <path>' with the same '  as <local>' tail the got line has today. (2) downloaded but already gone from the server at removal (404, today 'gone') -> 'moved' as well. (3) downloaded but the removal failed -> unchanged: the 'got' line followed by the 'fail' line with its reason. (4) a file already here that is only removed from the server -> unchanged 'removed' line. (5) dry run of a new file -> one 'would move' line instead of 'would get' + 'would remove' (the 12-character dry-run action width stays and still aligns); dry run of a file already here stays 'would remove'. The totals and per-location subtotal lines do not change. --tsv output does not change (it keeps its separate records). The get and clean commands do not change. Update indigo_docs/INDIGO_FILES_GUIDE.md and indigo_tools/doc/INDIGO_FILES_DESIGN.md, and the exact-output integration tests in indigo_test/integration/test_indigo_files_tool.c, adding coverage for cases 1, 2, 3 and 5 where the fake server allows it.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-14T20:06:23.274601Z",
+  "status": "closed",
+  "branch": "ticket/15d9ecce-43e2-4171-9560-e6647bb929ef",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c19dc659-7e71-4a2d-917a-da03d63856dd",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T20:06:35.190125Z",
+          "last_activity_at": "2026-12-14T20:09:32.355698Z",
+          "ended_at": "2026-12-14T20:09:32.355698Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 177165.573,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3f1433b0-aafc-4531-9f61-68a90211252e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T20:17:16.733232Z",
+          "last_activity_at": "2026-12-14T20:19:22.413070Z",
+          "ended_at": "2026-12-14T20:19:22.413070Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 125679.838,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T20:06:35.190125Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/15d9ecce-43e2-4171-9560-e6647bb929ef"
+        },
+        {
+          "at": "2026-12-14T20:09:32.355698Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-14T20:17:16.733232Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-14T20:19:22.413070Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 302845.411,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7945d48a-b654-40d9-a495-860e0b1a201b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-14T20:09:32.355768Z",
+          "last_activity_at": "2026-12-14T20:10:41.119226Z",
+          "ended_at": "2026-12-14T20:10:41.119226Z",
+          "outcome": {
+            "summary": "Reviewed git diff master...HEAD (4801f83b9). indigo_tools/indigo_files.c: in human move output download_record() (1861-1864) defers the got line into got_tail/got_pending; delete_record() (1469-1475) turns it into one 'moved' line with the '  as <local>' tail on 204 and 404; flush_got() prints the deferred got line exactly once on every other path: record_failed() (1410, covers too-long, timeout, connection-lost, non-204/404 status, reverify not-here), server error before report_server_result (1463), and run_get() after delete_verified() (1907-1911, covers the interrupt/abort return). got_pending is cleared on every print, so no line is lost or duplicated; the next record never sees a stale tail. TSV path unchanged (got_pending only when !tsv; gone/removed records kept). Dry run: 'would move' (10 chars, 12-col width kept) and the would remove line suppressed only for human + fetched (1900-1903); files already here keep 'would remove'; counters/tallies untouched. get and clean unaffected (COMMAND_MOVE guards). Dropping ' (was already removed from the server)' on the 404 moved line matches the ticket (case 2: 'moved' as well); clean keeps the gone tail. Docs (INDIGO_FILES_GUIDE.md 128-134, 202, 225; INDIGO_FILES_DESIGN.md 122, 133, 161, 164) match the output. Tests: test_location_subtotals exact output updated; test_move covers cases 1 and 5; test_move_removal_fails (read-only dir, 403, exact got+fail output, skipped as root like test_forbidden, chmod restored before asserts) covers case 3; test_move_gone (fake server fake_with_c, reset in start_fake_server) covers case 2 with exact human output and TSV got+gone records. command-1 check (test-indigo-files-tool, all 19 PASS) and whitespace passed on the current tree; not rerun. Non-blocking nits: test_move's strstr(run.out, \"got\") also scans the heading, which contains the mkdtemp suffix of /tmp/indigo-files-tool.XXXXXX (theoretical ~1e-5 false failure); the design doc test-case list (INDIGO_FILES_DESIGN.md 223) does n",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 68763.458,
+          "tokens": null
+        },
+        {
+          "attempt_id": "58086f84-3c8b-4175-b731-40794a1c9fec",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-14T20:15:35.198299Z",
+          "last_activity_at": "2026-12-14T20:17:16.733141Z",
+          "ended_at": "2026-12-14T20:17:16.733141Z",
+          "outcome": {
+            "summary": "Tool change correct: indigo_files.c defers the got line of a human-output move (got_pending/got_tail), delete_record turns it into one moved line on 204/404 (1469-1475), flush_got prints it before a fail (record_failed 1410), before a server error of the removal (1463) and after delete_verified in run_get (1907-1912) for interrupt, not-here and too-long/timeout/lost paths; printed exactly once, counters/tallies/TSV/get/clean unchanged; would move only for move in human output, would remove suppressed for fetched records only in human dry runs. Docs updated, design test list mentions the new move tests; test_move checks only file lines for got ('\\n  got ', test 999). Findings: (1) Timing race in test_interrupt_question: interrupt_at_question (test_indigo_files_tool.c:1110-1113) sends one SIGINT as soon as '[y/N]' is in tool.err, but the tool writes the prompt (indigo_files.c:1524/1528) before read_answer reaches fgets (1502) and checks 'interrupted' only after fgets returns. A SIGINT delivered between the write and the read() syscall (more likely on a loaded machine) leaves fgets blocked on the stdin pipe the test holds open (hold_input), so the tool hangs until TOOL_TIMEOUT (60 s) and the case fails. Fix in the test, e.g. repeat kill(pid, SIGINT) a few times ~100 ms apart (a later SIGINT is harmless after the first ended the prompt). (2) Coverage mapping overstates options: no test exercises -h, -v, --dry-run, --force, --yes, --dir, --remote-server, --port, --enable-debug or --enable-trace (only --help, --enable-info, --again, --tsv and the short forms -r -p -d -a -f -y -n -t -vv -vvv are used); the note maps '-v/--enable-info -> test_list_tsv' though only --enable-info is used. --dry-run matters for safety (a broken alias would make a real removal). Either add one run per long alias (e.g. in test_exit_codes or test_dry_run: --dry-run with move leaves server files, --force/--yes/--dir/--remote-server/--port with clean/list) or list the aliases as not covered with a ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 101534.842,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e3843a53-9d4a-45da-823c-6d010d430744",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T20:19:22.413079Z",
+          "last_activity_at": "2026-12-14T20:19:22.413101Z",
+          "ended_at": "2026-12-14T20:19:22.413101Z",
+          "outcome": {
+            "summary": "Re-review of a56b26eb..HEAD (tree 206aa53c). (1) interrupt_at_question (test_indigo_files_tool.c:1112-1122) repeats SIGINT every 100 ms until waitid(P_PID, WEXITED|WNOHANG|WNOWAIT) reports the child exited; WNOWAIT leaves the zombie for run_tool_delayed's waitpid, so reaping and the exit status are unaffected and the pid cannot be reused while signalled; si_pid==0 from the zeroed siginfo means still running. Bounded: 20 s question wait + 10 s loop, and TOOL_TIMEOUT's deadline is taken after the hook returns anyway. Extra SIGINTs after the first ended the prompt only set the flag again; stdout/stderr are regular files, so writes are not cut short. The race I reported is closed. (2) test_option_aliases (1168-1224): each alias run would fail if the alias were ignored: --dry-run (server files and local folder unchanged after move), --dir (a.fits seen as here: would remove, TSV 'here'), --remote-server (raw args, 2 lines; default localhost would fail), --port (overrides port 1 of --remote-server), -h (help text), -v / --enable-debug / --enable-trace (each with a negative control without the option; debug without headers, trace with Host:), --force with --yes (new b.fits removed, no 'Remove' question, which with stdin at EOF would otherwise abort). Corrected flow note matches the tests (--again in test_get_again 769, --enable-info in test_list_tsv 534, the rest in test_option_aliases); design doc test list updated. Recorded whitespace and command-1 checks passed on tree 206aa53c; not rerun per review-test-reuse. No remaining findings.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.022,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8263da19-8d9e-4467-89f9-7c2e9ebaaec6",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-14T21:20:10.875542Z",
+          "last_activity_at": "2026-12-14T21:20:10.875561Z",
+          "ended_at": "2026-12-14T21:20:10.875561Z",
+          "outcome": {
+            "summary": "Re-review of 206aa53c..HEAD (tree 8d089ccb): test_interrupt_download and the design doc. Deterministic: interrupt_in_download waits for <local>/s.fits.part, which download_record creates (indigo_files.c ~1800) just before stream_body; the body then waits in http_wait (656-669), which checks 'interrupted' every slice, so a SIGINT at any point after the .part exists (before stream_body, during a write or during the wait) ends with -RESULT_INTERRUPTED, removal of the .part and aborted (1812-1815). The fake server sends only 20000 of 100000 bytes, so the download cannot finish first; interrupt_until_exit repeats SIGINT until the child exits (waitid WNOWAIT, reaped by run_tool_delayed). Fake server: fake_stalled_get polls 50 ms and returns on EOF when the tool closes or on fake_stop, then fake_run closes the fd; the move run's connection waits in the backlog meanwhile; stop_fake_server terminates within 50 ms even with a stalled connection; fake_stall and fake_delete_s_count reset in start_fake_server; tool_hook reset and hook_file set per test. Proof: without the handler SIGINT kills the tool (status -1), without interrupt checks the tool would wait IO_TIMEOUT 30 s and print 'fail ... timeout' with exit 3; exit 4, exact output, no .part, no s.fits and 0 DELETEs prove the interrupt path for get and move. Doc: fake-server list, case list and the not-covered paragraph updated correctly. Recorded whitespace and command-1 passed on 8d089ccb; not rerun (review-test-reuse). Observation, not a blocker: an interrupted get/move prints only the heading, blank line and zero totals, nothing on stderr; the only indications are exit code 4 and the terminal's ^C echo. This is existing behaviour on master (only the declined clean question prints 'indigo_files: nothing removed'); the ticket does not change it, so a message such as 'indigo_files: interrupted' would be a separate owner decision.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.019,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T20:09:32.355768Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T20:10:41.119226Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed git diff master...HEAD (4801f83b9). indigo_tools/indigo_files.c: in human move output download_record() (1861-1864) defers the got line into got_tail/got_pending; delete_record() (1469-1475) turns it into one 'moved' line with the '  as <local>' tail on 204 and 404; flush_got() prints the deferred got line exactly once on every other path: record_failed() (1410, covers too-long, timeout, connection-lost, non-204/404 status, reverify not-here), server error before report_server_result (1463), and run_get() after delete_verified() (1907-1911, covers the interrupt/abort return). got_pending is cleared on every print, so no line is lost or duplicated; the next record never sees a stale tail. TSV path unchanged (got_pending only when !tsv; gone/removed records kept). Dry run: 'would move' (10 chars, 12-col width kept) and the would remove line suppressed only for human + fetched (1900-1903); files already here keep 'would remove'; counters/tallies untouched. get and clean unaffected (COMMAND_MOVE guards). Dropping ' (was already removed from the server)' on the 404 moved line matches the ticket (case 2: 'moved' as well); clean keeps the gone tail. Docs (INDIGO_FILES_GUIDE.md 128-134, 202, 225; INDIGO_FILES_DESIGN.md 122, 133, 161, 164) match the output. Tests: test_location_subtotals exact output updated; test_move covers cases 1 and 5; test_move_removal_fails (read-only dir, 403, exact got+fail output, skipped as root like test_forbidden, chmod restored before asserts) covers case 3; test_move_gone (fake server fake_with_c, reset in start_fake_server) covers case 2 with exact human output and TSV got+gone records. command-1 check (test-indigo-files-tool, all 19 PASS) and whitespace passed on the current tree; not rerun. Non-blocking nits: test_move's strstr(run.out, \"got\") also scans the heading, which contains the mkdtemp suffix of /tmp/indigo-files-tool.XXXXXX (theoretical ~1e-5 false failure); the design doc test-case list (INDIGO_FILES_DESIGN.md 223) does n"
+        },
+        {
+          "at": "2026-12-14T20:15:35.198299Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T20:17:16.733141Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Tool change correct: indigo_files.c defers the got line of a human-output move (got_pending/got_tail), delete_record turns it into one moved line on 204/404 (1469-1475), flush_got prints it before a fail (record_failed 1410), before a server error of the removal (1463) and after delete_verified in run_get (1907-1912) for interrupt, not-here and too-long/timeout/lost paths; printed exactly once, counters/tallies/TSV/get/clean unchanged; would move only for move in human output, would remove suppressed for fetched records only in human dry runs. Docs updated, design test list mentions the new move tests; test_move checks only file lines for got ('\\n  got ', test 999). Findings: (1) Timing race in test_interrupt_question: interrupt_at_question (test_indigo_files_tool.c:1110-1113) sends one SIGINT as soon as '[y/N]' is in tool.err, but the tool writes the prompt (indigo_files.c:1524/1528) before read_answer reaches fgets (1502) and checks 'interrupted' only after fgets returns. A SIGINT delivered between the write and the read() syscall (more likely on a loaded machine) leaves fgets blocked on the stdin pipe the test holds open (hold_input), so the tool hangs until TOOL_TIMEOUT (60 s) and the case fails. Fix in the test, e.g. repeat kill(pid, SIGINT) a few times ~100 ms apart (a later SIGINT is harmless after the first ended the prompt). (2) Coverage mapping overstates options: no test exercises -h, -v, --dry-run, --force, --yes, --dir, --remote-server, --port, --enable-debug or --enable-trace (only --help, --enable-info, --again, --tsv and the short forms -r -p -d -a -f -y -n -t -vv -vvv are used); the note maps '-v/--enable-info -> test_list_tsv' though only --enable-info is used. --dry-run matters for safety (a broken alias would make a real removal). Either add one run per long alias (e.g. in test_exit_codes or test_dry_run: --dry-run with move leaves server files, --force/--yes/--dir/--remote-server/--port with clean/list) or list the aliases as not covered with a "
+        },
+        {
+          "at": "2026-12-14T20:19:22.413079Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T20:19:22.413101Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of a56b26eb..HEAD (tree 206aa53c). (1) interrupt_at_question (test_indigo_files_tool.c:1112-1122) repeats SIGINT every 100 ms until waitid(P_PID, WEXITED|WNOHANG|WNOWAIT) reports the child exited; WNOWAIT leaves the zombie for run_tool_delayed's waitpid, so reaping and the exit status are unaffected and the pid cannot be reused while signalled; si_pid==0 from the zeroed siginfo means still running. Bounded: 20 s question wait + 10 s loop, and TOOL_TIMEOUT's deadline is taken after the hook returns anyway. Extra SIGINTs after the first ended the prompt only set the flag again; stdout/stderr are regular files, so writes are not cut short. The race I reported is closed. (2) test_option_aliases (1168-1224): each alias run would fail if the alias were ignored: --dry-run (server files and local folder unchanged after move), --dir (a.fits seen as here: would remove, TSV 'here'), --remote-server (raw args, 2 lines; default localhost would fail), --port (overrides port 1 of --remote-server), -h (help text), -v / --enable-debug / --enable-trace (each with a negative control without the option; debug without headers, trace with Host:), --force with --yes (new b.fits removed, no 'Remove' question, which with stdin at EOF would otherwise abort). Corrected flow note matches the tests (--again in test_get_again 769, --enable-info in test_list_tsv 534, the rest in test_option_aliases); design doc test list updated. Recorded whitespace and command-1 checks passed on tree 206aa53c; not rerun per review-test-reuse. No remaining findings."
+        },
+        {
+          "at": "2026-12-14T21:20:10.875542Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-14T21:20:10.875561Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 206aa53c..HEAD (tree 8d089ccb): test_interrupt_download and the design doc. Deterministic: interrupt_in_download waits for <local>/s.fits.part, which download_record creates (indigo_files.c ~1800) just before stream_body; the body then waits in http_wait (656-669), which checks 'interrupted' every slice, so a SIGINT at any point after the .part exists (before stream_body, during a write or during the wait) ends with -RESULT_INTERRUPTED, removal of the .part and aborted (1812-1815). The fake server sends only 20000 of 100000 bytes, so the download cannot finish first; interrupt_until_exit repeats SIGINT until the child exits (waitid WNOWAIT, reaped by run_tool_delayed). Fake server: fake_stalled_get polls 50 ms and returns on EOF when the tool closes or on fake_stop, then fake_run closes the fd; the move run's connection waits in the backlog meanwhile; stop_fake_server terminates within 50 ms even with a stalled connection; fake_stall and fake_delete_s_count reset in start_fake_server; tool_hook reset and hook_file set per test. Proof: without the handler SIGINT kills the tool (status -1), without interrupt checks the tool would wait IO_TIMEOUT 30 s and print 'fail ... timeout' with exit 3; exit 4, exact output, no .part, no s.fits and 0 DELETEs prove the interrupt path for get and move. Doc: fake-server list, case list and the not-covered paragraph updated correctly. Recorded whitespace and command-1 passed on 8d089ccb; not rerun (review-test-reuse). Observation, not a blocker: an interrupted get/move prints only the heading, blank line and zero totals, nothing on stderr; the only indications are exit code 4 and the terminal's ^C echo. This is existing behaviour on master (only the declined clean question prints 'indigo_files: nothing removed'); the ticket does not change it, so a message such as 'indigo_files: interrupted' would be a separate owner decision."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 206aa53c..HEAD (tree 8d089ccb): test_interrupt_download and the design doc. Deterministic: interrupt_in_download waits for <local>/s.fits.part, which download_record creates (indigo_files.c ~1800) just before stream_body; the body then waits in http_wait (656-669), which checks 'interrupted' every slice, so a SIGINT at any point after the .part exists (before stream_body, during a write or during the wait) ends with -RESULT_INTERRUPTED, removal of the .part and aborted (1812-1815). The fake server sends only 20000 of 100000 bytes, so the download cannot finish first; interrupt_until_exit repeats SIGINT until the child exits (waitid WNOWAIT, reaped by run_tool_delayed). Fake server: fake_stalled_get polls 50 ms and returns on EOF when the tool closes or on fake_stop, then fake_run closes the fd; the move run's connection waits in the backlog meanwhile; stop_fake_server terminates within 50 ms even with a stalled connection; fake_stall and fake_delete_s_count reset in start_fake_server; tool_hook reset and hook_file set per test. Proof: without the handler SIGINT kills the tool (status -1), without interrupt checks the tool would wait IO_TIMEOUT 30 s and print 'fail ... timeout' with exit 3; exit 4, exact output, no .part, no s.fits and 0 DELETEs prove the interrupt path for get and move. Doc: fake-server list, case list and the not-covered paragraph updated correctly. Recorded whitespace and command-1 passed on 8d089ccb; not rerun (review-test-reuse). Observation, not a blocker: an interrupted get/move prints only the heading, blank line and zero totals, nothing on stderr; the only indications are exit code 4 and the terminal's ^C echo. This is existing behaviour on master (only the declined clean question prints 'indigo_files: nothing removed'); the ticket does not change it, so a message such as 'indigo_files: interrupted' would be a separate owner decision.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 170298.341,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "1b3eac10-45f1-4c0f-b9d7-5a2494077806",
+      "event": "ticket/created",
+      "at": "2026-12-14T20:06:23.274960Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "722fdb7e-b0c7-4dbc-8bd8-85e8c525f129",
+      "event": "ticket/confirmed",
+      "at": "2026-12-14T20:06:26.395830Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b1396361-c12c-496b-b61d-6eb72b146f78",
+      "event": "task/progress",
+      "at": "2026-12-14T20:06:35.190616Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Implementation started on branch ticket/15d9ecce-43e2-4171-9560-e6647bb929ef"
+    },
+    {
+      "event_id": "7b57f39e-94fb-496e-b7b6-79f29d1c4330",
+      "event": "ticket/started",
+      "at": "2026-12-14T20:06:35.198437Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/15d9ecce-43e2-4171-9560-e6647bb929ef",
+      "base": "master"
+    },
+    {
+      "event_id": "14472c4a-003a-499e-8ccf-7bec0714cba8",
+      "event": "task/progress",
+      "at": "2026-12-14T20:06:45.523249Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Implementer launched",
+      "attempt_id": "c19dc659-7e71-4a2d-917a-da03d63856dd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "28e83ed9-e7e2-4222-83e3-9cbecbaefd17",
+      "event": "task/progress",
+      "at": "2026-12-14T20:07:12.724864Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Merging move got/removed lines in indigo_files.c"
+    },
+    {
+      "event_id": "9cc1eda3-6e4b-4d9b-9e96-e40e6a0d4116",
+      "event": "task/progress",
+      "at": "2026-12-14T20:08:31.460735Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d1c3201f-3647-4387-87a5-5299adb00ddd",
+      "event": "task/progress",
+      "at": "2026-12-14T20:08:31.476676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bf223694-7146-4840-b50c-1fd5b65be3b8",
+      "event": "check/passed",
+      "at": "2026-12-14T20:08:31.480682Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4801f83b90044f30397ae2804f83c3adef148d6d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "bab0a909-98d1-4fed-a721-8f47bfc6bb18",
+      "event": "task/progress",
+      "at": "2026-12-14T20:08:34.633133Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "9583dd29-c780-4c2f-a76a-1745c28ebcb1",
+      "event": "task/progress",
+      "at": "2026-12-14T20:09:07.049791Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "00254d96-023e-41e8-889f-51b0714bf126",
+      "event": "check/passed",
+      "at": "2026-12-14T20:09:07.056993Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4801f83b90044f30397ae2804f83c3adef148d6d",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "33786328-113a-469f-ac05-379105e44538",
+      "event": "task/progress",
+      "at": "2026-12-14T20:09:32.355811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "text": "Review started"
+    },
+    {
+      "event_id": "aa8b46d1-8df7-49cc-8406-53d0c48f4bfa",
+      "event": "review/started",
+      "at": "2026-12-14T20:09:32.356102Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "152a21c1-28b0-481e-b4b9-b8be085861d7",
+      "event": "task/progress",
+      "at": "2026-12-14T20:09:42.567605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "text": "Reviewer launched",
+      "attempt_id": "7945d48a-b654-40d9-a495-860e0b1a201b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "09411e8b-1a42-4488-ae56-3be15bd47e35",
+      "event": "task/progress",
+      "at": "2026-12-14T20:10:41.119289Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b1974249-9857-4de1-b249-6f805e76eff2",
+      "event": "review/passed",
+      "at": "2026-12-14T20:10:41.119645Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4801f83b90044f30397ae2804f83c3adef148d6d"
+    },
+    {
+      "event_id": "b860574c-f12d-4798-879c-bbde254d21e1",
+      "event": "ticket/note",
+      "at": "2026-12-14T20:11:56.515756Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner addition: (a) fix the two review observations: test_move must check only file lines for the absence of 'got' (not the heading with the random temp folder name), and INDIGO_FILES_DESIGN.md's test-case list must mention the new move tests. (b) Make sure indigo_files has good test coverage: audit indigo_test/integration/test_indigo_files_tool.c against the tool's commands, options and output paths and add tests for the gaps, at least: two-location real (non-dry-run) move and clean with exact output including subtotals; failures across two locations; and any other uncovered behavior found (options, patterns, exit codes, error paths, abort/confirmation). Record the coverage mapping (feature -> test) in a ticket note.",
+      "tokens": null
+    },
+    {
+      "event_id": "30a40201-6eb7-4347-8890-5eea0db0f7ca",
+      "event": "task/progress",
+      "at": "2026-12-14T20:12:06.596328Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Follow-up: auditing indigo_files test coverage"
+    },
+    {
+      "event_id": "6379d968-ef13-4c2d-9d44-914994b7dc64",
+      "event": "task/progress",
+      "at": "2026-12-14T20:13:14.480836Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Adding two-location, error-path, re-verification and interrupt tests"
+    },
+    {
+      "event_id": "4b612703-9ee8-4019-884c-72f584314880",
+      "event": "task/progress",
+      "at": "2026-12-14T20:14:06.268810Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running test-indigo-files-tool in the worktree"
+    },
+    {
+      "event_id": "2728e0e9-bcdc-4c86-9a6c-b4ae768c30f1",
+      "event": "ticket/note",
+      "at": "2026-12-14T20:15:07.382292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "indigo_files coverage map (indigo_test/integration/test_indigo_files_tool.c). Commands: list -> test_headings, test_list_states, test_list_tsv; get -> test_get_new, test_get_skips_here, test_get_again, test_get_name_collision, test_get_verification; move -> test_move, test_move_removal_fails, test_move_gone, test_location_real_runs, test_server_errors; clean -> test_clean_confirm, test_clean_force, test_clean_gone, test_forbidden, test_location_real_runs, test_reverify_fails, test_interrupt_question. Options: host argument, -r, -p and the both-given warning -> test_server_argument; -d (missing folder, plain file, new folder created by get) -> test_list_states, test_exit_codes, test_get_new, test_dry_run; -a/--again -> test_get_again, test_get_name_collision; -f -> test_clean_force, test_forbidden; -y -> clean tests; -n -> test_dry_run, test_location_subtotals, test_move, test_clean_force; -t/--tsv -> test_list_tsv, test_tsv_no_summary and the TSV checks in most cases; -v/--enable-info -> test_list_tsv, -vv -> test_patterns, test_reconnect, -vvv -> test_server_errors; --help and option/command validity -> test_exit_codes. Patterns -> test_patterns, test_encoded_names. Output: here/new, as <local>, (+N) -> test_headings, test_list_states; name-taken -> test_get_again, test_get_name_collision; headings, subtotals, totals and blank lines -> test_headings, test_location_subtotals (dry runs), test_location_real_runs (real move and clean with failures in two groups), test_get_skips_here; moved/would move -> test_move, test_location_subtotals, test_location_real_runs, test_move_gone. Exit codes: 0 everywhere, 1 -> test_exit_codes, test_list_states, test_patterns, 2 -> test_exit_codes, test_server_argument, test_header_limit, test_server_errors, 3 -> test_get_verification, test_forbidden, test_move, test_too_long, test_part_files, test_lost_headers, test_server_errors, test_reverify_fails, 4 -> test_clean_confirm, test_clean_force, test_interrupt_question. Error paths: 403 -",
+      "tokens": null
+    },
+    {
+      "event_id": "7097f059-9efe-4367-92da-3d9959d4cc83",
+      "event": "task/progress",
+      "at": "2026-12-14T20:15:10.395685Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d067a459-1164-4022-8845-498bd865f0fd",
+      "event": "task/progress",
+      "at": "2026-12-14T20:15:10.413057Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "698a73b5-22db-4c1a-b676-cc3aab8cc66d",
+      "event": "check/passed",
+      "at": "2026-12-14T20:15:10.417670Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b0e13b4387d8fc6c343c91ef2ba624c2ea943f24",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f72e9563-b2ce-488d-8acf-3f3e3f13c06f",
+      "event": "task/progress",
+      "at": "2026-12-14T20:15:10.525442Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "dada7d29-2586-4c2d-bbc3-eb6499f57873",
+      "event": "task/progress",
+      "at": "2026-12-14T20:15:14.422879Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "e3de0f7d-04a5-4c3f-b14d-c805453fc69f",
+      "event": "check/passed",
+      "at": "2026-12-14T20:15:14.435980Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b0e13b4387d8fc6c343c91ef2ba624c2ea943f24",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "baf5c879-6f16-4c39-8bf8-30f3c49caa29",
+      "event": "task/progress",
+      "at": "2026-12-14T20:15:35.198404Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6561ad44-d9d6-4ece-b2fe-361b3d487321",
+      "event": "review/started",
+      "at": "2026-12-14T20:15:35.198682Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2963e07a-39a6-4777-8120-5294bdd72d30",
+      "event": "task/progress",
+      "at": "2026-12-14T20:15:45.930566Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "text": "Reviewer launched",
+      "attempt_id": "58086f84-3c8b-4175-b731-40794a1c9fec",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "60e66044-e8af-4747-adf8-4d77236a26be",
+      "event": "task/progress",
+      "at": "2026-12-14T20:17:16.733227Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "2b4871ef-3814-44ab-8306-18ac040c89bc",
+      "event": "task/progress",
+      "at": "2026-12-14T20:17:16.733246Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "dd4e234c-139f-4ffe-9f12-5472da145db6",
+      "event": "review/changes_requested",
+      "at": "2026-12-14T20:17:16.733631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b0e13b4387d8fc6c343c91ef2ba624c2ea943f24"
+    },
+    {
+      "event_id": "47f5b319-db94-4e93-89c2-e4392ae12409",
+      "event": "task/progress",
+      "at": "2026-12-14T20:18:08.161657Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Running test-indigo-files-tool 5 times in a row for flakiness"
+    },
+    {
+      "event_id": "d8edc224-b2d2-4d10-9125-6e249a2ae50a",
+      "event": "ticket/note",
+      "at": "2026-12-14T20:18:34.523053Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Corrected option coverage (supersedes the option part of the earlier coverage note; the rest stands). -h -> test_option_aliases; --help -> test_exit_codes. -v -> test_option_aliases (logs 'is a file of the server itself', absent without -v); --enable-info -> test_list_tsv; -vv -> test_patterns, test_reconnect; --enable-debug -> test_option_aliases (request lines logged, no headers); -vvv -> test_server_errors; --enable-trace -> test_option_aliases (request headers logged). -r -> most cases via the harness, test_server_argument; --remote-server -> test_option_aliases. -p -> test_server_argument; --port -> test_option_aliases (overrides the port of --remote-server). -d -> most cases; --dir -> test_option_aliases. -a -> test_get_again; --again -> test_get_again. -f -> test_clean_force, test_forbidden; --force -> test_option_aliases. -y -> clean cases; --yes -> test_option_aliases (no question, files removed). -n -> test_dry_run, test_location_subtotals, test_move, test_clean_force; --dry-run -> test_option_aliases (move --dry-run leaves server and local folder unchanged). -t -> test_list_tsv; --tsv -> most TSV checks. test_interrupt_question now repeats SIGINT every 100 ms (at most 100 times) until the tool has ended, checked with waitid(WNOWAIT), so a signal that lands before the read blocks cannot leave the run hanging.",
+      "tokens": null
+    },
+    {
+      "event_id": "05075cf8-c361-4b60-a459-709fc3260b27",
+      "event": "task/progress",
+      "at": "2026-12-14T20:18:37.401939Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "41adc555-0f7e-471f-a1d0-17cc869a4929",
+      "event": "task/progress",
+      "at": "2026-12-14T20:18:37.417621Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "11ae3e72-1026-4382-abc8-d3ebc262d30d",
+      "event": "check/passed",
+      "at": "2026-12-14T20:18:37.421997Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cac85b001f723461367fef83e127201472a7ac80",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "d1127b1f-7dba-445b-9270-09656f9b9971",
+      "event": "task/progress",
+      "at": "2026-12-14T20:18:37.530463Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "ca97dc04-b46b-41c1-a082-e5e7db302541",
+      "event": "task/progress",
+      "at": "2026-12-14T20:18:41.719513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77852f4c-2bed-402f-8bfa-7bdbf7f390ce",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "f727f963-73fd-446c-a5dd-b97130d635ca",
+      "event": "check/passed",
+      "at": "2026-12-14T20:18:41.737269Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cac85b001f723461367fef83e127201472a7ac80",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "f3e148da-996d-486d-b1cb-ffbc1ff4aec0",
+      "event": "task/progress",
+      "at": "2026-12-14T20:19:22.413154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c9128bab-d5e4-42ad-8bf2-7434f14efcfd",
+      "event": "review/passed",
+      "at": "2026-12-14T20:19:22.413566Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cac85b001f723461367fef83e127201472a7ac80"
+    },
+    {
+      "event_id": "4c7a98f8-efbc-4438-9a48-07ed3916467a",
+      "event": "ticket/title_changed",
+      "at": "2026-12-14T21:17:43.495816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_tools: indigo_files move prints one moved line per file instead of got and removed",
+      "title": "indigo_tools: indigo_files move prints one moved line per file, test coverage of the tool extended"
+    },
+    {
+      "event_id": "1cbf47f9-9fa5-4c57-b0df-a45d2f578ac3",
+      "event": "ticket/note",
+      "at": "2026-12-14T21:17:43.576607Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner addition: add a test for Ctrl-C (SIGINT) during a download, previously listed as not covered. Make it deterministic: the fake server sends the response headers and part of the body, then stalls until the test signals it; the hook waits until the download is in progress (e.g. the .part file exists) and then sends SIGINT repeatedly until the tool exits. Verify exit code 4, that the partial/.part file is removed and no incomplete file is left, that the file stays on the server for move (no DELETE sent), and the exact output and totals. Cover get and move.",
+      "tokens": null
+    },
+    {
+      "event_id": "aa2ca719-2c0d-46c5-a077-c9834d88390c",
+      "event": "task/progress",
+      "at": "2026-12-14T21:17:57.830046Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Adding SIGINT-during-download tests with a stalling fake server"
+    },
+    {
+      "event_id": "f76045e6-98f1-4522-9d6d-fb9202da5012",
+      "event": "ticket/note",
+      "at": "2026-12-14T21:18:54.722689Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Coverage correction: SIGINT during a download is now covered by test_interrupt_download for get and move. The fake server's opt-in fake_stall (reset in start_fake_server) lists s.fits and answers its GET with the headers and 20000 of 100000 body bytes, then stalls until the tool closes the connection or the fake server stops; the hook waits for local s.fits.part and sends SIGINT every 100 ms (at most 100 times) until the tool exits. Verified: exit 4 for both, exact output (heading, blank line, totals with 0 downloaded and, for move, 0 removed from the server), no .part and no s.fits left, no DELETE sent. The tool behaved correctly (exit 4 at once, no I/O-timeout wait); indigo_files.c unchanged. The 'interrupt during a download' item is removed from the not-covered list; remaining not covered: timeouts and Windows behaviour.",
+      "tokens": null
+    },
+    {
+      "event_id": "7d3d17e9-66b6-4cc2-8730-b5a6671b81f1",
+      "event": "task/progress",
+      "at": "2026-12-14T21:18:54.790181Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running test-indigo-files-tool 5 times in a row for flakiness"
+    },
+    {
+      "event_id": "6c0bd9fd-8efc-4b15-a941-8d511bd7d52f",
+      "event": "task/progress",
+      "at": "2026-12-14T21:19:12.640907Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "91fd947e-d269-42c3-9d08-953c65167f08",
+      "event": "task/progress",
+      "at": "2026-12-14T21:19:12.665177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "10259e9e-a7bc-4b14-a75b-6030a9b2fc42",
+      "event": "check/passed",
+      "at": "2026-12-14T21:19:12.670308Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "32db226602a6ab8aceff90cc8ee2146d4853f694",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "16ec9829-57d5-4ecd-b323-302f9304391f",
+      "event": "task/progress",
+      "at": "2026-12-14T21:19:12.761714Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool"
+    },
+    {
+      "event_id": "96d517f9-7cd7-4d81-bc29-e065868d09a0",
+      "event": "task/progress",
+      "at": "2026-12-14T21:19:17.620023Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "e169eca0-b29d-426e-9837-0c38b5176376",
+      "event": "check/passed",
+      "at": "2026-12-14T21:19:17.636688Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "32db226602a6ab8aceff90cc8ee2146d4853f694",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "8898fb70-d1de-4e2a-a29e-0dfa75359c93",
+      "event": "task/progress",
+      "at": "2026-12-14T21:20:10.875605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "650cd6c1-486b-4ccf-856f-eb205b1cfbb8",
+      "event": "review/passed",
+      "at": "2026-12-14T21:20:10.875989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "596a0800-72c6-4e74-8070-288c0f676976",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "32db226602a6ab8aceff90cc8ee2146d4853f694"
+    },
+    {
+      "event_id": "3c44208f-3b7a-4e7d-9eef-813307ebea88",
+      "event": "ticket/closed",
+      "at": "2026-12-14T21:20:26.850512Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-14T21:20:26.850490Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "0796c825bae34b96a463c7c39b9858139b852cf6"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4801f83b90044f30397ae2804f83c3adef148d6d",
+        "tree": "1f3bc89d9b8f0c53f931e16e6a97a1ebf1389c7f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T20:08:31.476321Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/15d9ecce-43e2-4171-9560-e6647bb929ef/1f3bc89d9b8f-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool",
+        "commit": "4801f83b90044f30397ae2804f83c3adef148d6d",
+        "tree": "1f3bc89d9b8f0c53f931e16e6a97a1ebf1389c7f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T20:09:07.048447Z",
+        "duration_s": 32.4,
+        "log": "/tmp/factory-flow/15d9ecce-43e2-4171-9560-e6647bb929ef/1f3bc89d9b8f-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b0e13b4387d8fc6c343c91ef2ba624c2ea943f24",
+        "tree": "a56b26eb49243aa4ecf84a3e6696fb52c90dfe66",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T20:15:10.412608Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/15d9ecce-43e2-4171-9560-e6647bb929ef/a56b26eb4924-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool",
+        "commit": "b0e13b4387d8fc6c343c91ef2ba624c2ea943f24",
+        "tree": "a56b26eb49243aa4ecf84a3e6696fb52c90dfe66",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T20:15:14.421942Z",
+        "duration_s": 3.9,
+        "log": "/tmp/factory-flow/15d9ecce-43e2-4171-9560-e6647bb929ef/a56b26eb4924-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cac85b001f723461367fef83e127201472a7ac80",
+        "tree": "206aa53ccc8bee1a46bfc51a6dccbe004b27f368",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T20:18:37.417106Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/15d9ecce-43e2-4171-9560-e6647bb929ef/206aa53ccc8b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool",
+        "commit": "cac85b001f723461367fef83e127201472a7ac80",
+        "tree": "206aa53ccc8bee1a46bfc51a6dccbe004b27f368",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T20:18:41.717679Z",
+        "duration_s": 4.2,
+        "log": "/tmp/factory-flow/15d9ecce-43e2-4171-9560-e6647bb929ef/206aa53ccc8b-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "32db226602a6ab8aceff90cc8ee2146d4853f694",
+        "tree": "8d089ccb76957ba3fe0598e593cca6a0a1c04e47",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T21:19:12.664645Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/15d9ecce-43e2-4171-9560-e6647bb929ef/8d089ccb7695-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_test test-indigo-files-tool",
+        "commit": "32db226602a6ab8aceff90cc8ee2146d4853f694",
+        "tree": "8d089ccb76957ba3fe0598e593cca6a0a1c04e47",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-14T21:19:17.618027Z",
+        "duration_s": 4.9,
+        "log": "/tmp/factory-flow/15d9ecce-43e2-4171-9560-e6647bb929ef/8d089ccb7695-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed git diff master...HEAD (4801f83b9). indigo_tools/indigo_files.c: in human move output download_record() (1861-1864) defers the got line into got_tail/got_pending; delete_record() (1469-1475) turns it into one 'moved' line with the '  as <local>' tail on 204 and 404; flush_got() prints the deferred got line exactly once on every other path: record_failed() (1410, covers too-long, timeout, connection-lost, non-204/404 status, reverify not-here), server error before report_server_result (1463), and run_get() after delete_verified() (1907-1911, covers the interrupt/abort return). got_pending is cleared on every print, so no line is lost or duplicated; the next record never sees a stale tail. TSV path unchanged (got_pending only when !tsv; gone/removed records kept). Dry run: 'would move' (10 chars, 12-col width kept) and the would remove line suppressed only for human + fetched (1900-1903); files already here keep 'would remove'; counters/tallies untouched. get and clean unaffected (COMMAND_MOVE guards). Dropping ' (was already removed from the server)' on the 404 moved line matches the ticket (case 2: 'moved' as well); clean keeps the gone tail. Docs (INDIGO_FILES_GUIDE.md 128-134, 202, 225; INDIGO_FILES_DESIGN.md 122, 133, 161, 164) match the output. Tests: test_location_subtotals exact output updated; test_move covers cases 1 and 5; test_move_removal_fails (read-only dir, 403, exact got+fail output, skipped as root like test_forbidden, chmod restored before asserts) covers case 3; test_move_gone (fake server fake_with_c, reset in start_fake_server) covers case 2 with exact human output and TSV got+gone records. command-1 check (test-indigo-files-tool, all 19 PASS) and whitespace passed on the current tree; not rerun. Non-blocking nits: test_move's strstr(run.out, \"got\") also scans the heading, which contains the mkdtemp suffix of /tmp/indigo-files-tool.XXXXXX (theoretical ~1e-5 false failure); the design doc test-case list (INDIGO_FILES_DESIGN.md 223) does not name the new moved/removal-fail/gone cases. No defects found.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "4801f83b90044f30397ae2804f83c3adef148d6d",
+        "tree": "1f3bc89d9b8f0c53f931e16e6a97a1ebf1389c7f",
+        "at": "2026-12-14T20:10:41.119175Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Tool change correct: indigo_files.c defers the got line of a human-output move (got_pending/got_tail), delete_record turns it into one moved line on 204/404 (1469-1475), flush_got prints it before a fail (record_failed 1410), before a server error of the removal (1463) and after delete_verified in run_get (1907-1912) for interrupt, not-here and too-long/timeout/lost paths; printed exactly once, counters/tallies/TSV/get/clean unchanged; would move only for move in human output, would remove suppressed for fetched records only in human dry runs. Docs updated, design test list mentions the new move tests; test_move checks only file lines for got ('\\n  got ', test 999). Findings: (1) Timing race in test_interrupt_question: interrupt_at_question (test_indigo_files_tool.c:1110-1113) sends one SIGINT as soon as '[y/N]' is in tool.err, but the tool writes the prompt (indigo_files.c:1524/1528) before read_answer reaches fgets (1502) and checks 'interrupted' only after fgets returns. A SIGINT delivered between the write and the read() syscall (more likely on a loaded machine) leaves fgets blocked on the stdin pipe the test holds open (hold_input), so the tool hangs until TOOL_TIMEOUT (60 s) and the case fails. Fix in the test, e.g. repeat kill(pid, SIGINT) a few times ~100 ms apart (a later SIGINT is harmless after the first ended the prompt). (2) Coverage mapping overstates options: no test exercises -h, -v, --dry-run, --force, --yes, --dir, --remote-server, --port, --enable-debug or --enable-trace (only --help, --enable-info, --again, --tsv and the short forms -r -p -d -a -f -y -n -t -vv -vvv are used); the note maps '-v/--enable-info -> test_list_tsv' though only --enable-info is used. --dry-run matters for safety (a broken alias would make a real removal). Either add one run per long alias (e.g. in test_exit_codes or test_dry_run: --dry-run with move leaves server files, --force/--yes/--dir/--remote-server/--port with clean/list) or list the aliases as not covered with a reason, and correct the note. Other checks: chmod restored right after each run before asserts, root skips correct, fake-server flags reset in start_fake_server, tool.err unlinked before fork, prefix order in test_location_real_runs deterministic (server list order of first registration). Suite not rerun: command-1 passed on the current tree a56b26eb and review-test-reuse forbids repeating it; finding (1) is from code analysis.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b0e13b4387d8fc6c343c91ef2ba624c2ea943f24",
+        "tree": "a56b26eb49243aa4ecf84a3e6696fb52c90dfe66",
+        "at": "2026-12-14T20:17:16.733058Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of a56b26eb..HEAD (tree 206aa53c). (1) interrupt_at_question (test_indigo_files_tool.c:1112-1122) repeats SIGINT every 100 ms until waitid(P_PID, WEXITED|WNOHANG|WNOWAIT) reports the child exited; WNOWAIT leaves the zombie for run_tool_delayed's waitpid, so reaping and the exit status are unaffected and the pid cannot be reused while signalled; si_pid==0 from the zeroed siginfo means still running. Bounded: 20 s question wait + 10 s loop, and TOOL_TIMEOUT's deadline is taken after the hook returns anyway. Extra SIGINTs after the first ended the prompt only set the flag again; stdout/stderr are regular files, so writes are not cut short. The race I reported is closed. (2) test_option_aliases (1168-1224): each alias run would fail if the alias were ignored: --dry-run (server files and local folder unchanged after move), --dir (a.fits seen as here: would remove, TSV 'here'), --remote-server (raw args, 2 lines; default localhost would fail), --port (overrides port 1 of --remote-server), -h (help text), -v / --enable-debug / --enable-trace (each with a negative control without the option; debug without headers, trace with Host:), --force with --yes (new b.fits removed, no 'Remove' question, which with stdin at EOF would otherwise abort). Corrected flow note matches the tests (--again in test_get_again 769, --enable-info in test_list_tsv 534, the rest in test_option_aliases); design doc test list updated. Recorded whitespace and command-1 checks passed on tree 206aa53c; not rerun per review-test-reuse. No remaining findings.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cac85b001f723461367fef83e127201472a7ac80",
+        "tree": "206aa53ccc8bee1a46bfc51a6dccbe004b27f368",
+        "at": "2026-12-14T20:19:22.412997Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 206aa53c..HEAD (tree 8d089ccb): test_interrupt_download and the design doc. Deterministic: interrupt_in_download waits for <local>/s.fits.part, which download_record creates (indigo_files.c ~1800) just before stream_body; the body then waits in http_wait (656-669), which checks 'interrupted' every slice, so a SIGINT at any point after the .part exists (before stream_body, during a write or during the wait) ends with -RESULT_INTERRUPTED, removal of the .part and aborted (1812-1815). The fake server sends only 20000 of 100000 bytes, so the download cannot finish first; interrupt_until_exit repeats SIGINT until the child exits (waitid WNOWAIT, reaped by run_tool_delayed). Fake server: fake_stalled_get polls 50 ms and returns on EOF when the tool closes or on fake_stop, then fake_run closes the fd; the move run's connection waits in the backlog meanwhile; stop_fake_server terminates within 50 ms even with a stalled connection; fake_stall and fake_delete_s_count reset in start_fake_server; tool_hook reset and hook_file set per test. Proof: without the handler SIGINT kills the tool (status -1), without interrupt checks the tool would wait IO_TIMEOUT 30 s and print 'fail ... timeout' with exit 3; exit 4, exact output, no .part, no s.fits and 0 DELETEs prove the interrupt path for get and move. Doc: fake-server list, case list and the not-covered paragraph updated correctly. Recorded whitespace and command-1 passed on 8d089ccb; not rerun (review-test-reuse). Observation, not a blocker: an interrupted get/move prints only the heading, blank line and zero totals, nothing on stderr; the only indications are exit code 4 and the terminal's ^C echo. This is existing behaviour on master (only the declined clean question prints 'indigo_files: nothing removed'); the ticket does not change it, so a message such as 'indigo_files: interrupted' would be a separate owner decision.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "32db226602a6ab8aceff90cc8ee2146d4853f694",
+        "tree": "8d089ccb76957ba3fe0598e593cca6a0a1c04e47",
+        "at": "2026-12-14T21:20:10.875483Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-14T20:11:56.515354Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner addition: (a) fix the two review observations: test_move must check only file lines for the absence of 'got' (not the heading with the random temp folder name), and INDIGO_FILES_DESIGN.md's test-case list must mention the new move tests. (b) Make sure indigo_files has good test coverage: audit indigo_test/integration/test_indigo_files_tool.c against the tool's commands, options and output paths and add tests for the gaps, at least: two-location real (non-dry-run) move and clean with exact output including subtotals; failures across two locations; and any other uncovered behavior found (options, patterns, exit codes, error paths, abort/confirmation). Record the coverage mapping (feature -> test) in a ticket note.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-14T20:15:07.381949Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "indigo_files coverage map (indigo_test/integration/test_indigo_files_tool.c). Commands: list -> test_headings, test_list_states, test_list_tsv; get -> test_get_new, test_get_skips_here, test_get_again, test_get_name_collision, test_get_verification; move -> test_move, test_move_removal_fails, test_move_gone, test_location_real_runs, test_server_errors; clean -> test_clean_confirm, test_clean_force, test_clean_gone, test_forbidden, test_location_real_runs, test_reverify_fails, test_interrupt_question. Options: host argument, -r, -p and the both-given warning -> test_server_argument; -d (missing folder, plain file, new folder created by get) -> test_list_states, test_exit_codes, test_get_new, test_dry_run; -a/--again -> test_get_again, test_get_name_collision; -f -> test_clean_force, test_forbidden; -y -> clean tests; -n -> test_dry_run, test_location_subtotals, test_move, test_clean_force; -t/--tsv -> test_list_tsv, test_tsv_no_summary and the TSV checks in most cases; -v/--enable-info -> test_list_tsv, -vv -> test_patterns, test_reconnect, -vvv -> test_server_errors; --help and option/command validity -> test_exit_codes. Patterns -> test_patterns, test_encoded_names. Output: here/new, as <local>, (+N) -> test_headings, test_list_states; name-taken -> test_get_again, test_get_name_collision; headings, subtotals, totals and blank lines -> test_headings, test_location_subtotals (dry runs), test_location_real_runs (real move and clean with failures in two groups), test_get_skips_here; moved/would move -> test_move, test_location_subtotals, test_location_real_runs, test_move_gone. Exit codes: 0 everywhere, 1 -> test_exit_codes, test_list_states, test_patterns, 2 -> test_exit_codes, test_server_argument, test_header_limit, test_server_errors, 3 -> test_get_verification, test_forbidden, test_move, test_too_long, test_part_files, test_lost_headers, test_server_errors, test_reverify_fails, 4 -> test_clean_confirm, test_clean_force, test_interrupt_question. Error paths: 403 -> test_forbidden, test_move_removal_fails, test_location_real_runs; 404 gone -> test_clean_gone, test_move_gone; DELETE 500 and listing 500 -> test_server_errors; connection lost -> test_lost_headers; header limit -> test_header_limit; re-verification failure -> test_reverify_fails; unsafe names, too-long, .part -> test_too_long, test_part_files; reconnect -> test_reconnect; self copies -> test_self_copy. Not covered, justified: timeouts (IO_TIMEOUT 30 s, connect 5 s, too long for the suite; per-file handling shared with connection-lost); an interrupt during a download (a loopback transfer ends before a signal can be timed); Windows behaviour (suite is POSIX only); the root-dependent read-only-folder parts are skipped when run as root, as before. Test harness change: run_tool_delayed removes tool.err before each run and takes an optional hook (tool_hook, hold_input) that acts when the clean question appears; no tool defect found by the audit.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-14T20:18:34.522700Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Corrected option coverage (supersedes the option part of the earlier coverage note; the rest stands). -h -> test_option_aliases; --help -> test_exit_codes. -v -> test_option_aliases (logs 'is a file of the server itself', absent without -v); --enable-info -> test_list_tsv; -vv -> test_patterns, test_reconnect; --enable-debug -> test_option_aliases (request lines logged, no headers); -vvv -> test_server_errors; --enable-trace -> test_option_aliases (request headers logged). -r -> most cases via the harness, test_server_argument; --remote-server -> test_option_aliases. -p -> test_server_argument; --port -> test_option_aliases (overrides the port of --remote-server). -d -> most cases; --dir -> test_option_aliases. -a -> test_get_again; --again -> test_get_again. -f -> test_clean_force, test_forbidden; --force -> test_option_aliases. -y -> clean cases; --yes -> test_option_aliases (no question, files removed). -n -> test_dry_run, test_location_subtotals, test_move, test_clean_force; --dry-run -> test_option_aliases (move --dry-run leaves server and local folder unchanged). -t -> test_list_tsv; --tsv -> most TSV checks. test_interrupt_question now repeats SIGINT every 100 ms (at most 100 times) until the tool has ended, checked with waitid(WNOWAIT), so a signal that lands before the read blocks cannot leave the run hanging.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-14T21:17:43.576306Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner addition: add a test for Ctrl-C (SIGINT) during a download, previously listed as not covered. Make it deterministic: the fake server sends the response headers and part of the body, then stalls until the test signals it; the hook waits until the download is in progress (e.g. the .part file exists) and then sends SIGINT repeatedly until the tool exits. Verify exit code 4, that the partial/.part file is removed and no incomplete file is left, that the file stays on the server for move (no DELETE sent), and the exact output and totals. Cover get and move.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-14T21:18:54.722330Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Coverage correction: SIGINT during a download is now covered by test_interrupt_download for get and move. The fake server's opt-in fake_stall (reset in start_fake_server) lists s.fits and answers its GET with the headers and 20000 of 100000 body bytes, then stalls until the tool closes the connection or the fake server stops; the hook waits for local s.fits.part and sends SIGINT every 100 ms (at most 100 times) until the tool exits. Verified: exit 4 for both, exact output (heading, blank line, totals with 0 downloaded and, for move, 0 removed from the server), no .part and no s.fits left, no DELETE sent. The tool behaved correctly (exit 4 at once, no I/O-timeout wait); indigo_files.c unchanged. The 'interrupt during a download' item is removed from the not-covered list; remaining not covered: timeouts and Windows behaviour.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "0796c825bae34b96a463c7c39b9858139b852cf6",
+      "tree": "8d089ccb76957ba3fe0598e593cca6a0a1c04e47",
+      "base": "master",
+      "at": "2026-12-14T21:20:26.780840Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-14T20:06:23.274601Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-14T20:06:26.395783Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 473143.752,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 68,
+    "sha256": "2a512c7e3c2dc27c49279e9e7a7245349132b7ccad9d55381a34cda8bee20fc8"
+  }
+}

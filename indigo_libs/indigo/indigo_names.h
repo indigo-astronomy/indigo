@@ -1623,6 +1623,7 @@ enum {
 #define AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME																										"OBJECT"
 #define AGENT_SCHEDULER_DATA_FITS_ITEM_NAME																										"FITS"
 #define AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME																										"FOLDER"
+#define AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME																										"PROJECT"
 
 #define AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME																										"AGENT_SCHEDULER_DATA_DIR"
 #define AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME																										"BASE"

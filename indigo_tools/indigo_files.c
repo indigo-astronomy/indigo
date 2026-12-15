@@ -17,7 +17,7 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // version history
-// 3.0 by Rumen G. Bogdanovski
+// 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
 
 /** INDIGO files tool - lists, downloads, moves and cleans up the files an INDIGO server serves through /files
  \file indigo_files.c
@@ -33,8 +33,16 @@
 #include <time.h>
 #include <signal.h>
 #include <ctype.h>
+#include <locale.h>
+#include <wchar.h>
+#include <wctype.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#if defined(INDIGO_WINDOWS)
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_uni_io.h>
@@ -97,6 +105,17 @@ typedef struct {
 	char etag[64];
 } http_response;
 
+// Per-prefix counts for the subtotal line of each location.
+typedef struct {
+	int done;
+	int here;
+	int new_count;
+	int failed;
+	int removed;
+	int new_left;
+	long long bytes;
+} prefix_tally;
+
 typedef struct {
 	char *path;
 #if !defined(INDIGO_WINDOWS)
@@ -115,6 +134,8 @@ static bool force = false;
 static bool assume_yes = false;
 static bool dry_run = false;
 static bool tsv = false;
+// human output to a terminal quotes the paths like ls
+static bool quote_names = false;
 
 static const char **patterns = NULL;
 static bool *pattern_used = NULL;
@@ -131,6 +152,9 @@ static int local_order = 0;
 static long long *selected_sizes = NULL;
 static int selected_size_count = 0;
 static int heading_prefix = -1;
+static prefix_tally *tallies = NULL;
+// per prefix: a path in its block is quoted, so the unquoted ones get a leading space
+static bool *aligned_blocks = NULL;
 
 static indigo_uni_handle *connection = NULL;
 static double connection_time = 0;
@@ -139,6 +163,9 @@ static volatile sig_atomic_t interrupted = 0;
 static bool server_error = false;
 static bool any_failure = false;
 static bool aborted = false;
+// move in human output: the got line of a downloaded file waits for its removal, which turns it into one moved line
+static bool got_pending = false;
+static char *got_tail = NULL;
 
 static int count_done = 0;
 static long long bytes_done = 0;
@@ -1276,28 +1303,200 @@ static int reverify_local(files_record *record) {
 
 // ---------------------------------------------------------------------------- output
 
-// The header line "host:port prefix", printed before the first file line of each prefix.
+// Length of the printable character at text; 0 for a control character, invalid UTF-8 or a character the locale
+// does not print, as ls decides it. Server paths are UTF-8.
+static int printable_length(const char *text) {
+	unsigned char c = (unsigned char)*text;
+	if (c < 0x80) {
+		return c >= 0x20 && c < 0x7F ? 1 : 0;
+	}
+	int length = utf8_length(text);
+	if (length == 1) {
+		return 0;
+	}
+	uint32_t value = utf8_decode(text, length);
+	uint32_t minimum = length == 2 ? 0x80 : length == 3 ? 0x800 : 0x10000;
+	if (value < minimum || (value >= 0xD800 && value <= 0xDFFF) || value > 0x10FFFF) {
+		return 0;
+	}
+	if (value <= WCHAR_MAX && !iswprint((wint_t)value)) {
+		return 0;
+	}
+	return length;
+}
+
+static void quote_append(char **out, const char *text, size_t count) {
+	memcpy(*out, text, count);
+	*out += count;
+}
+
+// A path as GNU ls prints it on a terminal (quoting style shell-escape): as is when nothing needs quoting, in double
+// quotes when it contains a single quote and nothing else needing an escape there, otherwise in single quotes with a
+// single quote written as '\'' and an unprintable byte as $'\n' or $'\ooo'. With align an unquoted path gets one
+// leading space. The result is allocated, the caller frees it.
+static char *shell_quote(const char *text, bool align) {
+	size_t length = strlen(text);
+	bool quote = false, compatible = true, apostrophe = false;
+	for (size_t i = 0; i < length;) {
+		char c = text[i];
+		int step = printable_length(text + i);
+		if (step == 0) {
+			quote = true;
+			compatible = false;
+			step = 1;
+		} else if (c == '\'') {
+			quote = apostrophe = true;
+		} else if (c == ' ') {
+			quote = true;
+		} else if (strchr("!\"$&()*;<=>?[\\^`|", c)) {
+			quote = true;
+			compatible = false;
+		} else if (c == '#' || c == '~') {
+			quote = quote || i == 0;
+			compatible = compatible && i == 0;
+		} else if (c == '{' || c == '}') {
+			quote = quote || length == 1;
+			compatible = compatible && length == 1;
+		}
+		i += step;
+	}
+	// at most 7 bytes per input byte: '$'\ooo for an unprintable byte after a printable one; '\'' and ''x take less;
+	// then the outer quotes or the aligning space and the terminating NUL
+	char *quoted = indigo_safe_malloc(7 * length + 4), *out = quoted;
+	if (!quote) {
+		if (align) {
+			quote_append(&out, " ", 1);
+		}
+		quote_append(&out, text, length);
+	} else if (apostrophe && compatible) {
+		quote_append(&out, "\"", 1);
+		quote_append(&out, text, length);
+		quote_append(&out, "\"", 1);
+	} else {
+		bool escaping = false;
+		quote_append(&out, "'", 1);
+		for (size_t i = 0; i < length;) {
+			int step = printable_length(text + i);
+			if (step == 0) {
+				static const char letters[] = "abtnvfr";
+				unsigned char c = (unsigned char)text[i];
+				char escape[8];
+				if (!escaping) {
+					quote_append(&out, "'$'", 3);
+					escaping = true;
+				}
+				if (c >= '\a' && c <= '\r') {
+					snprintf(escape, sizeof(escape), "\\%c", letters[c - '\a']);
+				} else {
+					snprintf(escape, sizeof(escape), "\\%03o", c);
+				}
+				quote_append(&out, escape, strlen(escape));
+				i++;
+				continue;
+			}
+			if (text[i] == '\'') {
+				quote_append(&out, "'\\''", 4);
+				escaping = false;
+			} else {
+				if (escaping) {
+					quote_append(&out, "''", 2);
+					escaping = false;
+				}
+				quote_append(&out, text + i, step);
+			}
+			i += step;
+		}
+		quote_append(&out, "'", 1);
+	}
+	*out = 0;
+	return quoted;
+}
+
+// Before the first line: a block is aligned when a path of a line it may print is quoted. A file that is here
+// (respectively not here) is predicted to print no line in get (respectively clean); the index only grows in get and
+// only shrinks in clean, so an extra space is possible, a missing one is not.
+static void prepare_alignment(void) {
+	aligned_blocks = indigo_safe_malloc(sizeof(bool) * (prefix_count + 1));
+	memset(aligned_blocks, 0, sizeof(bool) * (prefix_count + 1));
+	if (!quote_names) {
+		return;
+	}
+	for (int i = 0; i < record_count; i++) {
+		files_record *record = records + i;
+		if (!record->selected || aligned_blocks[record->prefix]) {
+			continue;
+		}
+		if (command == COMMAND_GET && !again && index_lookup(record, NULL) >= 0) {
+			continue;
+		}
+		if (command == COMMAND_CLEAN && !force && index_lookup(record, NULL) < 0) {
+			continue;
+		}
+		char *quoted = shell_quote(record->path, false);
+		aligned_blocks[record->prefix] = strcmp(quoted, record->path) != 0;
+		free(quoted);
+	}
+}
+
+// Ends the block of the current prefix: with more prefixes an indented subtotal line, then a blank line.
+static void end_block(void) {
+	if (heading_prefix < 0) {
+		return;
+	}
+	if (prefix_count > 1) {
+		prefix_tally *tally = tallies + heading_prefix;
+		if (command == COMMAND_LIST) {
+			char size[32];
+			format_size(tally->bytes, size, sizeof(size));
+			printf("  %d file%s, %s: %d here, %d new\n", tally->here + tally->new_count, plural(tally->here + tally->new_count), size, tally->here, tally->new_count);
+		} else if (command == COMMAND_CLEAN) {
+			printf("  %d %s, %d failed", tally->removed, dry_run ? "would be removed" : "removed", tally->failed);
+			if (tally->new_left > 0) {
+				printf(", %d new left on the server", tally->new_left);
+			}
+			printf("\n");
+		} else {
+			printf("  %d %s, %d already here, %d failed", tally->done, dry_run ? "would be downloaded" : "downloaded", tally->here, tally->failed);
+			if (command == COMMAND_MOVE) {
+				printf(", %d %s from the server", tally->removed, dry_run ? "would be removed" : "removed");
+			}
+			printf("\n");
+		}
+	}
+	printf("\n");
+}
+
+// The header line "host:port prefix", printed before the first file line of each prefix; the previous block ends.
 static void print_heading(int prefix) {
 	if (heading_prefix != prefix) {
+		end_block();
 		printf("%s:%d %s\n", host, port, prefixes[prefix]);
 		heading_prefix = prefix;
 	}
 }
 
-// Before the totals: with one prefix its header line is printed also when no file line was.
+// Before the totals: with one prefix its header line is printed also when no file line was; the last block ends.
 static void print_totals_heading(void) {
 	if (prefix_count == 1 && heading_prefix < 0) {
 		print_heading(0);
 	}
+	end_block();
 }
 
-// " as <local>" when the local copy has another name than the server path
-static void local_suffix(files_record *record, const char *local, const char *more, char *text, size_t capacity) {
-	if (local != NULL && strcmp(local, record->path)) {
-		snprintf(text, capacity, "  as %s%s", local, more);
-	} else {
-		snprintf(text, capacity, "%s", more);
+// "  as <local>" when the local copy has another name than the server path, then more; like the target of a link in
+// ls -l, the local path is quoted on a terminal but never gets an aligning space. The result is allocated, the caller
+// frees it.
+static char *local_suffix(files_record *record, const char *local, const char *more) {
+	if (local == NULL || !strcmp(local, record->path)) {
+		return indigo_safe_malloc_copy(strlen(more) + 1, (void *)more);
 	}
+	char *quoted = quote_names ? shell_quote(local, false) : NULL;
+	const char *path = quoted ? quoted : local;
+	size_t size = strlen(path) + strlen(more) + 8;
+	char *text = indigo_safe_malloc(size);
+	snprintf(text, size, "  as %s%s", path, more);
+	free(quoted);
+	return text;
 }
 
 // One result line: "<action> <size>  <path><tail>", or the TSV record action, prefix, path, local, detail.
@@ -1307,10 +1506,11 @@ static void print_action(const char *action, const char *tsv_action, files_recor
 		tsv_escape(local ? local : "", escaped, sizeof(escaped));
 		printf("%s\t%s\t%s\t%s\t%s\n", tsv_action, prefixes[record->prefix], record->path, escaped, detail ? detail : "");
 	} else {
-		char size[32];
+		char size[32], *quoted = quote_names ? shell_quote(record->path, aligned_blocks[record->prefix]) : NULL;
 		format_size(record->size, size, sizeof(size));
 		print_heading(record->prefix);
-		printf("%-*s %7s  %s%s\n", dry_run ? 12 : 7, action, size, record->path, tail ? tail : "");
+		printf("  %-*s %7s  %s%s\n", dry_run ? 12 : 7, action, size, quoted ? quoted : record->path, tail ? tail : "");
+		free(quoted);
 	}
 	fflush(stdout);
 }
@@ -1322,12 +1522,13 @@ static void print_record(files_record *record, int match, int matches) {
 		printf("%s\t%s\t%s\t%lld\t%s\t%s\t%d\n", match >= 0 ? "here" : "new", prefixes[record->prefix], record->path, record->size, record->md5, escaped, matches);
 		return;
 	}
-	char more[32] = "", tail[PATH_MAX + 64];
+	char more[32] = "";
 	if (matches > 1) {
 		snprintf(more, sizeof(more), " (+%d)", matches - 1);
 	}
-	local_suffix(record, match >= 0 ? local_files[match].path : NULL, more, tail, sizeof(tail));
+	char *tail = local_suffix(record, match >= 0 ? local_files[match].path : NULL, more);
 	print_action(match >= 0 ? "here" : "new", NULL, record, NULL, NULL, tail);
+	free(tail);
 }
 
 static void print_summary(void) {
@@ -1352,11 +1553,23 @@ static void print_summary(void) {
 	printf("\n");
 }
 
+// Prints the got line a move deferred, when the removal did not turn it into a moved line.
+static void flush_got(files_record *record) {
+	if (got_pending) {
+		got_pending = false;
+		print_action("got", "got", record, NULL, NULL, got_tail);
+		free(got_tail);
+		got_tail = NULL;
+	}
+}
+
 static void record_failed(files_record *record, const char *detail, const char *reason) {
 	char tail[256];
+	flush_got(record);
 	snprintf(tail, sizeof(tail), ": %s", reason);
 	print_action("fail", "fail", record, NULL, detail, tail);
 	count_failed++;
+	tallies[record->prefix].failed++;
 	any_failure = true;
 }
 
@@ -1405,14 +1618,23 @@ static bool delete_record(files_record *record) {
 		return true;
 	}
 	if (result != RESULT_OK) {
+		flush_got(record);
 		report_server_result(result, "removal");
 		return false;
 	}
 	http_discard_body(&response);
 	snprintf(detail, sizeof(detail), "%d", response.status);
 	if (response.status == 204 || response.status == 404) {
-		print_action(response.status == 204 ? "removed" : "gone", response.status == 204 ? "removed" : "gone", record, NULL, detail, response.status == 204 ? NULL : " (was already removed from the server)");
+		if (got_pending) {
+			got_pending = false;
+			print_action("moved", NULL, record, NULL, NULL, got_tail);
+			free(got_tail);
+			got_tail = NULL;
+		} else {
+			print_action(response.status == 204 ? "removed" : "gone", response.status == 204 ? "removed" : "gone", record, NULL, detail, response.status == 204 ? NULL : " (was already removed from the server)");
+		}
 		count_removed++;
+		tallies[record->prefix].removed++;
 		bytes_removed += record->size;
 	} else {
 		status_reason(response.status, true, reason, sizeof(reason));
@@ -1485,6 +1707,7 @@ static void run_clean(void) {
 			lost_bytes += record->size;
 		} else if (!here) {
 			count_new_left++;
+			tallies[record->prefix].new_left++;
 		}
 	}
 	if (!dry_run && !assume_yes && count > 0 && !confirm(count, bytes, lost, lost_bytes)) {
@@ -1508,6 +1731,7 @@ static void run_clean(void) {
 		if (dry_run) {
 			print_action("would remove", "would-remove", record, match >= 0 ? local_files[match].path : NULL, match >= 0 ? "" : "not-here", match >= 0 ? NULL : " (not here, would be lost)");
 			count_removed++;
+			tallies[record->prefix].removed++;
 			bytes_removed += record->size;
 		} else if (!(force ? delete_record(record) : delete_verified(record))) {
 			return;
@@ -1679,7 +1903,7 @@ static int stream_body(http_response *response, indigo_uni_handle *file, char *h
 // run, whether it would be downloaded).
 // Returns false when processing must stop.
 static bool download_record(files_record *record, bool *downloaded) {
-	char target[PATH_MAX + NAME_MAX], name[PATH_MAX + NAME_MAX], url[LINE_SIZE + 16], relative[PATH_MAX + NAME_MAX], human[PATH_MAX + 64];
+	char target[PATH_MAX + NAME_MAX], name[PATH_MAX + NAME_MAX], url[LINE_SIZE + 16], relative[PATH_MAX + NAME_MAX];
 	*downloaded = false;
 	if (!local_name_valid(record->path)) {
 		record_failed(record, "unsafe-name", "unsafe local name");
@@ -1697,9 +1921,11 @@ static bool download_record(files_record *record, bool *downloaded) {
 	bool taken = strcmp(target, name) != 0;
 	relative_name(name, relative, sizeof(relative));
 	if (dry_run) {
-		local_suffix(record, relative, "", human, sizeof(human));
-		print_action("would get", "would-get", record, relative, taken ? "name-taken" : "", human);
+		char *human = local_suffix(record, relative, "");
+		print_action(command == COMMAND_MOVE ? "would move" : "would get", "would-get", record, relative, taken ? "name-taken" : "", human);
+		free(human);
 		count_done++;
+		tallies[record->prefix].done++;
 		bytes_done += record->size;
 		*downloaded = true;
 		return true;
@@ -1793,9 +2019,17 @@ static bool download_record(files_record *record, bool *downloaded) {
 		return true;
 	}
 	index_add(relative, record->size, record->md5);
-	local_suffix(record, relative, "", human, sizeof(human));
-	print_action("got", "got", record, relative, taken ? "name-taken" : "200", human);
+	if (command == COMMAND_MOVE && !tsv) {
+		free(got_tail);
+		got_tail = local_suffix(record, relative, "");
+		got_pending = true;
+	} else {
+		char *human = local_suffix(record, relative, "");
+		print_action("got", "got", record, relative, taken ? "name-taken" : "200", human);
+		free(human);
+	}
 	count_done++;
+	tallies[record->prefix].done++;
 	bytes_done += record->size;
 	*downloaded = true;
 	return true;
@@ -1813,23 +2047,32 @@ static void run_get(void) {
 			aborted = true;
 			return;
 		}
-		bool here = index_lookup(record, NULL) >= 0;
+		bool here = index_lookup(record, NULL) >= 0, fetched = false;
 		if (here && !again) {
 			count_here++;
+			tallies[record->prefix].here++;
 		} else {
 			bool downloaded = false;
 			if (!download_record(record, &downloaded)) {
 				return;
 			}
-			here = downloaded;
+			here = fetched = downloaded;
 		}
 		if (move && here) {
 			if (dry_run) {
-				print_action("would remove", "would-remove", record, NULL, "", NULL);
+				// in human output the would move line of a new file stands for its removal too
+				if (tsv || !fetched) {
+					print_action("would remove", "would-remove", record, NULL, "", NULL);
+				}
 				count_removed++;
+				tallies[record->prefix].removed++;
 				bytes_removed += record->size;
-			} else if (!delete_verified(record)) {
-				return;
+			} else {
+				bool go_on = delete_verified(record);
+				flush_got(record);
+				if (!go_on) {
+					return;
+				}
 			}
 		}
 	}
@@ -1848,10 +2091,13 @@ static void run_list(void) {
 		if (match >= 0) {
 			here_count++;
 			here_bytes += record->size;
+			tallies[record->prefix].here++;
 		} else {
 			new_count++;
 			new_bytes += record->size;
+			tallies[record->prefix].new_count++;
 		}
+		tallies[record->prefix].bytes += record->size;
 		print_record(record, match, matches);
 	}
 	if (!tsv) {
@@ -1900,6 +2146,7 @@ static int run(void) {
 			return exit_code();
 		}
 	}
+	tallies = indigo_safe_malloc(sizeof(prefix_tally) * (prefix_count + 1));
 	for (int i = 0; i < record_count; i++) {
 		records[i].selected = record_selected(records + i);
 	}
@@ -1911,6 +2158,7 @@ static int run(void) {
 		return EXIT_ABORTED;
 	}
 	index_drop_server_files();
+	prepare_alignment();
 	if (command == COMMAND_LIST) {
 		run_list();
 	} else if (command == COMMAND_CLEAN) {
@@ -1929,6 +2177,15 @@ int main(int argc, const char *argv[]) {
 	int result = parse_arguments(argc, argv);
 	if (result >= 0) {
 		return result;
+	}
+	// like ls, quoted only on a terminal; the locale decides which characters are printable
+#if defined(INDIGO_WINDOWS)
+	quote_names = !tsv && _isatty(_fileno(stdout));
+#else
+	quote_names = !tsv && isatty(fileno(stdout));
+#endif
+	if (quote_names) {
+		setlocale(LC_CTYPE, "");
 	}
 	indigo_start();
 #if defined(INDIGO_WINDOWS)

@@ -2941,7 +2941,7 @@ indigo-files-tool-binary:
 	$(MAKE) -C ../indigo_tools $(BUILD_BIN)/indigo_files
 
 $(INTEGRATION_BUILD)/test_indigo_files_tool: integration/test_indigo_files_tool.c ../indigo_libs/indigo_server_tcp.c test_runner.h $(BUILD_LIB)/libindigo.a | indigo-files-tool-binary $(INTEGRATION_BUILD)
-	$(CC) $(TEST_CFLAGS) -DINDIGO_HTTP_HEADER_PROGRESS_TIMEOUT=0.5 -DINDIGO_FILES_EXECUTABLE='"$(BUILD_BIN)/indigo_files"' -o $@ $< ../indigo_libs/indigo_server_tcp.c $(INDIGO_FILES_TOOL_LDFLAGS)
+	$(CC) $(TEST_CFLAGS) -DINDIGO_HTTP_HEADER_PROGRESS_TIMEOUT=0.5 -DINDIGO_FILES_EXECUTABLE='"$(BUILD_BIN)/indigo_files"' -o $@ $< ../indigo_libs/indigo_server_tcp.c $(INDIGO_FILES_TOOL_LDFLAGS) $(if $(filter Darwin,$(OS_DETECTED)),,-lutil)
 
 .PHONY: test-indigo-files-tool
 test-indigo-files-tool: check-lib $(INTEGRATION_BUILD)/test_indigo_files_tool
