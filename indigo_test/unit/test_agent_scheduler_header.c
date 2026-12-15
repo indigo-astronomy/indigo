@@ -406,6 +406,76 @@ static void test_sky_condition_keys(void) {
 	assert_rejected("// @task A\n// @conditions abort\n// @priority hook\n" BODY, "line 3: @conditions: not allowed with @priority hook");
 }
 
+// the folder of a run of the parsed text below the data base folder, "<none>" when it gets none; '<' never appears in a sanitized folder
+static const char *run_folder(const char *text, bool hook, bool per_task, bool per_project) {
+	static char folder[SCHEDULER_RUN_FOLDER_SIZE];
+	if (!parse(text)) {
+		fprintf(stderr, "text:\n%s\nerror: '%s'\n", text, error);
+		return "<parse error>";
+	}
+	return indigo_scheduler_run_folder(&header, hook, per_task, per_project, folder, sizeof(folder)) ? folder : "<none>";
+}
+
+// FOLDER only: <task>, PROJECT only: <project>, both: <project>/<task>, neither: no folder
+static void test_run_folder_combinations(void) {
+	const char *task = "// @task M 31\n// @project SURVEY-7\n" BODY;
+	ASSERT_STREQ("M 31", run_folder(task, false, true, false));
+	ASSERT_STREQ("SURVEY-7", run_folder(task, false, false, true));
+	ASSERT_STREQ("SURVEY-7/M 31", run_folder(task, false, true, true));
+	ASSERT_STREQ("<none>", run_folder(task, false, false, false));
+}
+
+// a task without @project has no project level
+static void test_run_folder_without_project(void) {
+	const char *task = "// @task M 31\n" BODY;
+	ASSERT_STREQ("M 31", run_folder(task, false, true, false));
+	ASSERT_STREQ("<none>", run_folder(task, false, false, true));
+	ASSERT_STREQ("M 31", run_folder(task, false, true, true));
+	ASSERT_STREQ("<none>", run_folder(task, false, false, false));
+}
+
+// @folder <name> replaces the task level whatever FOLDER says, @folder none gives no folder also with PROJECT
+static void test_run_folder_folder_key(void) {
+	const char *named = "// @task M 31\n// @folder Deep Sky\n// @project SURVEY-7\n" BODY;
+	ASSERT_STREQ("Deep Sky", run_folder(named, false, false, false));
+	ASSERT_STREQ("Deep Sky", run_folder(named, false, true, false));
+	ASSERT_STREQ("SURVEY-7/Deep Sky", run_folder(named, false, false, true));
+	ASSERT_STREQ("SURVEY-7/Deep Sky", run_folder(named, false, true, true));
+	ASSERT_STREQ("Deep Sky", run_folder("// @task M 31\n// @folder Deep Sky\n" BODY, false, true, true));
+	const char *none = "// @task M 31\n// @folder none\n// @project SURVEY-7\n" BODY;
+	ASSERT_STREQ("<none>", run_folder(none, false, true, true));
+	ASSERT_STREQ("<none>", run_folder(none, false, false, true));
+	ASSERT_STREQ("<none>", run_folder(none, false, true, false));
+}
+
+// a hook gets a folder only from @folder <name>, the project level follows the same rule as for a task
+static void test_run_folder_hook(void) {
+	const char *plain = "// @task Calibrate\n// @project SURVEY-7\n" BODY;
+	ASSERT_STREQ("<none>", run_folder(plain, true, true, false));
+	ASSERT_STREQ("<none>", run_folder(plain, true, false, true));
+	ASSERT_STREQ("<none>", run_folder(plain, true, true, true));
+	const char *named = "// @task Calibrate\n// @folder Calibration\n// @project SURVEY-7\n" BODY;
+	ASSERT_STREQ("Calibration", run_folder(named, true, false, false));
+	ASSERT_STREQ("SURVEY-7/Calibration", run_folder(named, true, false, true));
+	ASSERT_STREQ("SURVEY-7/Calibration", run_folder(named, true, true, true));
+	ASSERT_STREQ("Calibration", run_folder("// @task Calibrate\n// @folder Calibration\n" BODY, true, true, true));
+	ASSERT_STREQ("<none>", run_folder("// @task Calibrate\n// @folder none\n// @project SURVEY-7\n" BODY, true, true, true));
+}
+
+// every level is sanitized as a folder name: no separator, no placeholder, no '.' or '..'; the longest names fit
+static void test_run_folder_sanitized(void) {
+	ASSERT_STREQ("A_B_I_s 7/M31_Ha_ 1", run_folder("// @task M31/Ha: 1\n// @project A\\B%I's 7\n" BODY, false, true, true));
+	ASSERT_STREQ("_/_", run_folder("// @task ..\n// @project .\n" BODY, false, true, true));
+	ASSERT_STREQ("_", run_folder("// @task A\n// @project ..\n" BODY, false, false, true));
+	const char *longest = "// @task A\n// @folder 1234567890123456789012345678901234567890\n// @project 12345678901234567890123456789012345678901234567890123456\n" BODY;
+	ASSERT_STREQ("12345678901234567890123456789012345678901234567890123456/1234567890123456789012345678901234567890", run_folder(longest, false, true, true));
+	ASSERT_EQ_INT(SCHEDULER_RUN_FOLDER_SIZE - 1, (int)strlen(run_folder(longest, false, true, true)));
+	// a folder that does not fit is no folder
+	char small[16];
+	ASSERT_TRUE(parse(longest));
+	ASSERT_FALSE(indigo_scheduler_run_folder(&header, false, true, true, small, sizeof(small)));
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "minimal_task_defaults", test_minimal_task_defaults },
@@ -425,6 +495,11 @@ int main(void) {
 		{ "hook_priority_accepts_enabled", test_hook_priority_accepts_enabled },
 		{ "hook_priority_rejects_scheduling_keys", test_hook_priority_rejects_scheduling_keys },
 		{ "sky_condition_keys", test_sky_condition_keys },
+		{ "run_folder_combinations", test_run_folder_combinations },
+		{ "run_folder_without_project", test_run_folder_without_project },
+		{ "run_folder_folder_key", test_run_folder_folder_key },
+		{ "run_folder_hook", test_run_folder_hook },
+		{ "run_folder_sanitized", test_run_folder_sanitized },
 	};
 	return indigo_run_tests("test_agent_scheduler_header", cases, sizeof(cases) / sizeof(cases[0]));
 }

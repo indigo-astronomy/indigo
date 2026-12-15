@@ -1492,6 +1492,14 @@ static bool set_data(bool object, bool fits, bool folder) {
 	return wait_property_state(AGENT_SCHEDULER_DATA_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
 }
 
+static bool set_data_project(bool project) {
+	unsigned before = revision(AGENT_SCHEDULER_DATA_PROPERTY_NAME);
+	const char *items[] = { AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME };
+	bool values[] = { project };
+	indigo_change_switch_property(&observer, AGENT, AGENT_SCHEDULER_DATA_PROPERTY_NAME, 1, items, values);
+	return wait_property_state(AGENT_SCHEDULER_DATA_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+}
+
 static bool set_data_base(const char *base) {
 	return change_text(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME, base, INDIGO_OK_STATE, NULL);
 }
@@ -7112,6 +7120,87 @@ static void task_folder_that_does_not_exist_yet_runs(void) {
 	ASSERT_FALSE(created);
 }
 
+// runs one task with the folder settings, after the previous run has ended
+static void run_project_folder_task(const char *text, const char *name, bool per_task, bool per_project) {
+	REQUIRE(set_data(true, false, per_task));
+	REQUIRE(set_data_project(per_project));
+	REQUIRE(upload(text));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state(name, "DONE", 20));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+}
+
+// FOLDER only: BASE/<task>, PROJECT only: BASE/<project>, both: BASE/<project>/<task>, neither: SUBDIR untouched; every folder is restored after its run
+static void project_folder_combinations(void) {
+	REQUIRE(set_data_base("scheduler"));
+	run_project_folder_task("// @task Neither\n// @project SURVEY-7\n" BODY_WAIT(1), "Neither", false, false);
+	run_project_folder_task("// @task Task only\n// @project SURVEY-7\n" BODY_WAIT(1), "Task only", true, false);
+	run_project_folder_task("// @task Project only\n// @project SURVEY-7\n" BODY_WAIT(1), "Project only", false, true);
+	run_project_folder_task("// @task Both\n// @project SURVEY-7\n" BODY_WAIT(1), "Both", true, true);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Neither", 0, 5) >= 0);
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Neither SUBDIR="));
+	const char *folders[][2] = { { "Task only", "scheduler/Task only" }, { "Project only", "scheduler/SURVEY-7" }, { "Both", "scheduler/SURVEY-7/Both" } };
+	for (int i = 0; i < (int)ARRAY_SIZE(folders); i++) {
+		char event[256];
+		snprintf(event, sizeof(event), "LOCAL OBJECT=%s SUBDIR=%s", folders[i][0], folders[i][1]);
+		long folder = wait_imager_event(event, 0, 5);
+		if (folder < 0) {
+			fprintf(stderr, "missing '%s'\n", event);
+		}
+		ASSERT_TRUE(folder >= 0);
+		ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, folder, 5) > folder);
+		snprintf(event, sizeof(event), "LOCAL OBJECT=%s SUBDIR=", folders[i][0]);
+		ASSERT_EQ_INT(1, imager_events(event));
+	}
+	ASSERT_EQ_INT(4, imager_events(IMAGER_RESTORED));
+	ASSERT_EQ_INT(0, dir_changes());
+	char subdir[INDIGO_VALUE_SIZE];
+	imager_subdir(subdir);
+	ASSERT_STREQ("", subdir);
+}
+
+// with PROJECT a task without @project has no project level, @folder <name> replaces the task level below the project, @folder none gives no folder; every level is sanitized
+static void project_folder_follows_the_folder_key(void) {
+	REQUIRE(set_data(true, false, true));
+	REQUIRE(set_data_project(true));
+	REQUIRE(set_data_base("scheduler/%N"));
+	REQUIRE(upload("// @task Loose\n// @priority high\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Named\n// @priority normal\n// @folder Deep Sky\n// @project SURVEY-7\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Elsewhere\n// @priority low\n// @folder none\n// @project SURVEY-7\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task M31/Ha: 1\n// @priority low 10\n// @project A/B%I's\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 40));
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Loose SUBDIR=scheduler/%N/Loose", 0, 5) >= 0);
+	// 4 levels below DIR, the most the Imager Agent lists
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Named SUBDIR=scheduler/%N/SURVEY-7/Deep Sky", 0, 5) >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=M31/Ha: 1 SUBDIR=scheduler/%N/A_B_I_s/M31_Ha_ 1", 0, 5) >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Elsewhere", 0, 5) >= 0);
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Elsewhere SUBDIR="));
+	ASSERT_EQ_INT(4, imager_events(IMAGER_RESTORED));
+	ASSERT_EQ_INT(0, dir_changes());
+	// PROJECT alone gives a task without @project no folder
+	REQUIRE(set_data(true, false, false));
+	REQUIRE(upload("// @task Alone\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Alone", "DONE", 20));
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Alone", 0, 5) >= 0);
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Alone SUBDIR="));
+}
+
+// a camera without SUBDIR gets <base>/<project>/<task>/ in DIR, which is restored
+static void project_folder_without_subdir_sets_dir(void) {
+	camera_without_subdir();
+	REQUIRE(set_data(true, false, true));
+	REQUIRE(set_data_project(true));
+	REQUIRE(set_data_base("archive"));
+	REQUIRE(upload("// @task Old camera\n// @project SURVEY-7\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Old camera", "DONE", 20));
+	long folder = wait_imager_event("LOCAL OBJECT=Old camera DIR=" IMAGER_DIR "archive/SURVEY-7/Old camera/", 0, 5);
+	ASSERT_TRUE(folder >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL DIR=" IMAGER_DIR " OBJECT=" IMAGER_OBJECT, folder, 5) > folder);
+}
+
 static void run_id_follows_the_repeat(void) {
 	REQUIRE(set_data(false, true, false));
 	REQUIRE(upload("// @task Again\n// @repeat 2 every 0\n" BODY_WAIT(1)));
@@ -7355,6 +7444,28 @@ static void hook_folder_key_sets_only_the_folder(void) {
 	ASSERT_EQ_INT(3, imager_events("REMOVE "));
 }
 
+// with PROJECT a hook gets the project level only below its @folder <name>; a hook without @folder stays unlabelled
+static void hook_folder_key_takes_the_project_level(void) {
+	REQUIRE(set_data(true, true, false));
+	REQUIRE(set_data_project(true));
+	REQUIRE(upload("// @task Calibrate\n// @folder Calibration\n// @project SURVEY-7\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Close\n// @project SURVEY-7\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n// @project SURVEY-7\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Calibrate", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 30));
+	long hook = wait_imager_event("LOCAL SUBDIR=SURVEY-7/Calibration", 0, 5);
+	long restored = wait_imager_event(IMAGER_RESTORED, hook, 5);
+	long work = wait_imager_event("LOCAL OBJECT=Work SUBDIR=SURVEY-7", restored, 10);
+	long work_restored = wait_imager_event(IMAGER_RESTORED, work, 5);
+	ASSERT_TRUE(hook >= 0 && restored > hook && work > restored && work_restored > work);
+	// the shutdown hook sets nothing: the only changes are the folder of the startup hook, the labels of the task and their restores
+	ASSERT_EQ_INT(4, imager_events("LOCAL "));
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Calibrate"));
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Close"));
+	ASSERT_EQ_INT(1, imager_events("SET PROPID"));
+}
+
 static void data_quote_in_the_task_name_is_doubled(void) {
 	REQUIRE(upload("// @task Barnard's Star\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
@@ -7460,6 +7571,29 @@ static void data_settings_persist(void) {
 	indigo_release_property(base);
 }
 
+// PROJECT is saved with the other data settings; a configuration saved without it, as by an earlier version, keeps it off
+static void data_project_setting_persists(void) {
+	REQUIRE(set_data(false, false, true));
+	REQUIRE(set_data_project(true));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	indigo_property *data = snapshot(AGENT_SCHEDULER_DATA_PROPERTY_NAME);
+	REQUIRE(data != NULL);
+	ASSERT_TRUE(indigo_get_item(data, AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME)->sw.value);
+	ASSERT_TRUE(indigo_get_item(data, AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME)->sw.value);
+	indigo_release_property(data);
+	stop_scheduler();
+	REQUIRE(edit_saved_configuration("<oneSwitch name='PROJECT'>On</oneSwitch>\n", ""));
+	REQUIRE(start_scheduler());
+	data = snapshot(AGENT_SCHEDULER_DATA_PROPERTY_NAME);
+	REQUIRE(data != NULL);
+	ASSERT_FALSE(indigo_get_item(data, AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME)->sw.value);
+	ASSERT_FALSE(indigo_get_item(data, AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME)->sw.value);
+	ASSERT_FALSE(indigo_get_item(data, AGENT_SCHEDULER_DATA_FITS_ITEM_NAME)->sw.value);
+	ASSERT_TRUE(indigo_get_item(data, AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME)->sw.value);
+	indigo_release_property(data);
+}
+
 static void data_defaults(void) {
 	indigo_property *data = snapshot(AGENT_SCHEDULER_DATA_PROPERTY_NAME);
 	REQUIRE(data != NULL);
@@ -7467,6 +7601,7 @@ static void data_defaults(void) {
 	ASSERT_TRUE(indigo_get_item(data, AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME)->sw.value);
 	ASSERT_TRUE(indigo_get_item(data, AGENT_SCHEDULER_DATA_FITS_ITEM_NAME)->sw.value);
 	ASSERT_FALSE(indigo_get_item(data, AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME)->sw.value);
+	ASSERT_FALSE(indigo_get_item(data, AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME)->sw.value);
 	indigo_release_property(data);
 	indigo_property *base = snapshot(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME);
 	REQUIRE(base != NULL);
@@ -11621,6 +11756,7 @@ static const indigo_test_case cases[] = {
 	{ "repeating_one_off_urgent_task_triggers_the_shutdown_hook", repeating_one_off_urgent_task_triggers_the_shutdown_hook },
 	{ "data_defaults", data_defaults },
 	{ "data_settings_persist", data_settings_persist },
+	{ "data_project_setting_persists", data_project_setting_persists },
 	{ "data_is_labelled_before_the_first_step", data_is_labelled_before_the_first_step },
 	{ "night_keyword_follows_the_site_longitude", night_keyword_follows_the_site_longitude },
 	{ "script_keywords_and_directory_win", script_keywords_and_directory_win },
@@ -11633,6 +11769,9 @@ static const indigo_test_case cases[] = {
 	{ "absolute_base_outside_the_imager_folder_sets_dir", absolute_base_outside_the_imager_folder_sets_dir },
 	{ "camera_without_subdir_sets_the_folder_in_dir", camera_without_subdir_sets_the_folder_in_dir },
 	{ "task_folder_that_does_not_exist_yet_runs", task_folder_that_does_not_exist_yet_runs },
+	{ "project_folder_combinations", project_folder_combinations },
+	{ "project_folder_follows_the_folder_key", project_folder_follows_the_folder_key },
+	{ "project_folder_without_subdir_sets_dir", project_folder_without_subdir_sets_dir },
 	{ "run_id_follows_the_repeat", run_id_follows_the_repeat },
 	{ "data_is_restored_after_a_failure", data_is_restored_after_a_failure },
 	{ "data_is_restored_after_an_abort", data_is_restored_after_an_abort },
@@ -11640,6 +11779,7 @@ static const indigo_test_case cases[] = {
 	{ "data_is_restored_when_the_scheduler_stops", data_is_restored_when_the_scheduler_stops },
 	{ "hooks_are_not_labelled", hooks_are_not_labelled },
 	{ "hook_folder_key_sets_only_the_folder", hook_folder_key_sets_only_the_folder },
+	{ "hook_folder_key_takes_the_project_level", hook_folder_key_takes_the_project_level },
 	{ "failed_startup_hook_leaves_the_original_folder", failed_startup_hook_leaves_the_original_folder },
 	{ "failed_shutdown_hook_leaves_the_original_folder", failed_shutdown_hook_leaves_the_original_folder },
 	{ "failed_task_and_shutdown_hook_leave_the_original_folder", failed_task_and_shutdown_hook_leave_the_original_folder },

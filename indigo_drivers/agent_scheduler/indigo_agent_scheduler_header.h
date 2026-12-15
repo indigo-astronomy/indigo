@@ -36,6 +36,8 @@ extern "C" {
 
 #define SCHEDULER_TASK_NAME_SIZE	41
 #define SCHEDULER_FITS_TEXT_SIZE	57
+// the folder of a run below the data base folder, "<project>/<name>" at most
+#define SCHEDULER_RUN_FOLDER_SIZE	(SCHEDULER_FITS_TEXT_SIZE + SCHEDULER_TASK_NAME_SIZE)
 #define SCHEDULER_TASK_TEXT_LIMIT	16384
 #define SCHEDULER_DEFAULT_DURATION	60
 
@@ -125,6 +127,10 @@ extern int indigo_scheduler_header_duration(const scheduler_header *header);
 /** Return the name of the priority class.
  */
 extern const char *indigo_scheduler_priority_name(scheduler_priority_class priority_class);
+
+/** Write the folder of a run below the data base folder to folder: "<project>/<name>", "<project>" or "<name>", each level sanitized as a folder name. The name is the @folder value, or for a task with per_task the task name; @folder none gives no folder, and a hook gets the name only from @folder. With per_project the @project value of the header adds the project level, a header without @project has none. Return false when the run gets no folder or it does not fit in size.
+ */
+extern bool indigo_scheduler_run_folder(const scheduler_header *header, bool hook, bool per_task, bool per_project, char *folder, size_t size);
 
 #ifdef __cplusplus
 }

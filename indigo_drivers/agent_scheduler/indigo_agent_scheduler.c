@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000056
+#define DRIVER_VERSION 0x03000057
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -263,13 +263,14 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM, AGENT_SCHEDULER_OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM_NAME, "Estimate overhead per frame (s)", 0, 600, 1, 1);
 		indigo_init_number_item(OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM, AGENT_SCHEDULER_OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM_NAME, "Estimate overhead per operation (s)", 0, 3600, 1, 1);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_DATA
-		DATA_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_DATA_PROPERTY_NAME, SCHEDULER_GROUP, "Observation data", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 3);
+		DATA_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_DATA_PROPERTY_NAME, SCHEDULER_GROUP, "Observation data", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 4);
 		if (DATA_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(DATA_OBJECT_ITEM, AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME, "Task name as object", true);
 		indigo_init_switch_item(DATA_FITS_ITEM, AGENT_SCHEDULER_DATA_FITS_ITEM_NAME, "Task FITS keywords", true);
 		indigo_init_switch_item(DATA_FOLDER_ITEM, AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME, "Folder per task", false);
+		indigo_init_switch_item(DATA_PROJECT_ITEM, AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME, "Folder per project", false);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_DATA_DIR
 		DATA_DIR_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME, SCHEDULER_GROUP, "Observation data folder", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
 		if (DATA_DIR_PROPERTY == NULL) {

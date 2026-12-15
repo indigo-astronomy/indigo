@@ -693,3 +693,41 @@ const char *indigo_scheduler_priority_name(scheduler_priority_class priority_cla
 	}
 	return "normal";
 }
+
+// the characters the CCD driver keeps in a file name, anything else becomes an underscore; '%' too, so that the name expands to itself in SUBDIR
+static void sanitize_folder(const char *name, char *folder, size_t size) {
+	size_t length = 0;
+	for (; *name && length < size - 1; name++) {
+		unsigned char c = (unsigned char)*name;
+		folder[length++] = isalnum(c) || strchr("-_. ()[]{}+=@#$&!~^", c) ? (char)c : '_';
+	}
+	folder[length] = 0;
+	if (!strcmp(folder, ".") || !strcmp(folder, "..")) {
+		strcpy(folder, "_");
+	}
+}
+
+bool indigo_scheduler_run_folder(const scheduler_header *header, bool hook, bool per_task, bool per_project, char *folder, size_t size) {
+	const char *name = NULL;
+	if (header->folder_none) {
+		return false;
+	} else if (*header->folder) {
+		name = header->folder;
+	} else if (!hook && per_task) {
+		name = header->name;
+	}
+	const char *project = per_project && *header->project ? header->project : NULL;
+	// a hook gets a folder only from @folder, the project level alone is no folder for it
+	if (name == NULL && (hook || project == NULL)) {
+		return false;
+	}
+	char name_folder[SCHEDULER_TASK_NAME_SIZE] = "", project_folder[SCHEDULER_FITS_TEXT_SIZE] = "";
+	if (name != NULL) {
+		sanitize_folder(name, name_folder, sizeof(name_folder));
+	}
+	if (project != NULL) {
+		sanitize_folder(project, project_folder, sizeof(project_folder));
+	}
+	int length = snprintf(folder, size, "%s%s%s", project_folder, *project_folder && *name_folder ? "/" : "", name_folder);
+	return length > 0 && (size_t)length < size;
+}
