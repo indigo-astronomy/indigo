@@ -1128,7 +1128,8 @@ app.component('indigo-edit-number-60', {
 		icon: String,
 		cls: String,
 		ident: String,
-		tooltip: String
+		tooltip: String,
+		coordinate: String
 	},
 	methods: {
 		change: function(value) {
@@ -1160,9 +1161,8 @@ app.component('indigo-edit-number-60', {
 			for (var i in this.property.items) {
 				var item = this.property.items[i];
 				if (item.name == this.name) {
-					if (this.property.perm == "ro")
-						return dtos(item.value)
-					return dtos(item.newValue != null ? item.newValue : item.target)
+					var value = this.property.perm == "ro" ? item.value : item.newValue != null ? item.newValue : item.target;
+					return this.coordinate != null ? formatTargetCoordinate(value, this.coordinate == "RA") : dtos(value);
 				}
 			}
 			return null;
@@ -2095,7 +2095,8 @@ app.component('indigo-navbar', {
 				{ id: "mount", href: "mount.html", icon: "mount.png", title: "Mount" },
 				{ id: "guider", href: "guider.html", icon: "guider.png", title: "Guider" },
 				{ id: "astrometry", href: "astrometry.html", icon: "astrometry.png", title: "Astrometry" },
-				{ id: "script", href: "script.html", icon: "script.png", title: "Script" }
+				{ id: "script", href: "script.html", icon: "script.png", title: "Script" },
+				{ id: "planner", href: "planner.html", icon: "planner.png", title: "Planner" }
 			]
 		};
 	},
@@ -2392,9 +2393,324 @@ app.component('indigo-script-editor', {
 					<span class="form-check-label">sequence</span>
 				</label>
 			</div>
-			<textarea id="script-editor" class="form-control fixed indigo-script-textarea" spellcheck="false" data-bs-toggle="tooltip" title="Script text" v-model="script" @input="editorChanged"></textarea>
+			<textarea id="script-editor" class="form-control fixed indigo-script-textarea" wrap="off" spellcheck="false" data-bs-toggle="tooltip" title="Script text" v-model="script" @input="editorChanged"></textarea>
 		</div>
 		`
+});
+
+
+/* Planner draft values use the same input group and preset menu as indigo-edit-number.
+   Categorical values retain the standard select button; numeric values are always editable. */
+app.component('indigo-preset-select', {
+	inheritAttrs: false,
+	props: {
+		label: String,
+		shortLabel: String,
+		value: String,
+		presets: Array,
+		inactive: String,
+		initial: String,
+		range: Boolean,
+		min: Number,
+		max: Number,
+		integer: Boolean,
+		lazy: Boolean,
+		disabled: Boolean,
+		state: {
+			type: String,
+			default: null
+		}
+	},
+	emits: [ 'change' ],
+	data: function() {
+		return { text: this.display(this.value) };
+	},
+	watch: {
+		value: function(value) {
+			if (this.read() !== value) {
+				this.text = this.display(value);
+			}
+		}
+	},
+	methods: {
+		isNumber: function(text) {
+			return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text) && Number.isFinite(Number(text));
+		},
+		display: function(value) {
+			return value == null ? (this.range ? "Off" : "") : this.range ? value.split(/\s+/).join("...") : value;
+		},
+		normalized: function(value) {
+			var self = this;
+			return value == null ? "" : value.split(/\s+/).map(function(word) { return self.isNumber(word) ? String(Number(word)) : word.toLowerCase(); }).join(" ");
+		},
+		preset: function(value) {
+			var self = this;
+			return this.presets.find(function(option) { return self.normalized(option.value) == self.normalized(value); });
+		},
+		valueLabel: function() {
+			if (this.value == null) {
+				return this.inactive;
+			}
+			var preset = this.preset(this.value);
+			return preset != null ? preset.label : this.value;
+		},
+		select: function(value) {
+			if (this.disabled) {
+				return;
+			}
+			this.text = this.display(value);
+			this.$emit('change', value);
+		},
+		valid: function(text) {
+			var number = Number(text);
+			return this.isNumber(text) && (this.min == null || number >= this.min) && (this.max == null || number <= this.max) && (!this.integer || Number.isInteger(number));
+		},
+		read: function() {
+			var text = this.text.trim();
+			if (this.inactive != null && (text == "" || (this.inactive == "Off" && text.toLowerCase() == "off"))) {
+				return null;
+			}
+			if (this.range) {
+				var ends = text.split("...").map(function(end) { return end.trim(); });
+				return ends.length == 2 && ends.every(this.valid) ? ends.map(Number).join(" ") : undefined;
+			}
+			if (this.valid(text)) {
+				return String(Number(text));
+			}
+			var preset = this.preset(text);
+			return preset != null ? preset.value : undefined;
+		},
+		write: function() {
+			var value = this.read();
+			if (!this.disabled && value !== undefined && this.normalized(value) != this.normalized(this.value)) {
+				this.$emit('change', value);
+			}
+		},
+		finish: function() {
+			if (!this.disabled && this.range && this.read() === null) {
+				this.text = "Off";
+			}
+		},
+		onInput: function(event) {
+			if (this.disabled) {
+				return;
+			}
+			this.text = event.target.value;
+			if (!this.lazy) {
+				this.write();
+			}
+		}
+	},
+	template: `
+		<div v-if="initial != null" class="input-group p-1 indigo-planner-input indigo-planner-presets" data-bs-toggle="tooltip" :title="label">
+			<span class="input-group-text" :class="state != null ? state : 'ok-state'">{{shortLabel}}</span>
+			<input type="text" :inputmode="range ? 'text' : 'decimal'" class="form-control input-right" :class="read() !== undefined ? '' : 'is-invalid'" :value="text" :placeholder="inactive" :disabled="disabled" :aria-label="label" @input="onInput($event)" @change="write()" @blur="finish()">
+			<button class="btn dropdown-toggle dropdown-toggle-split btn-outline-secondary" type="button" data-bs-toggle="dropdown" :disabled="disabled" :aria-label="label + ' presets'"></button>
+			<div class="dropdown-menu">
+				<a v-if="inactive != null" class="dropdown-item" href="#" @click.prevent="select(null)">{{inactive}}</a>
+				<a v-for="option in presets" class="dropdown-item" href="#" @click.prevent="select(option.value)">{{option.label}}</a>
+			</div>
+		</div>
+		<div v-else class="dropdown p-1" data-bs-toggle="tooltip" :title="label">
+			<button class="btn dropdown-toggle w-100 d-flex align-items-center" :class="state != null ? state : 'idle-state'" type="button" data-bs-toggle="dropdown" :disabled="disabled" :aria-label="label + ' ' + valueLabel()">
+				<span class="flex-grow-1 text-start text-truncate">{{label}} {{valueLabel()}}</span>
+			</button>
+			<div class="dropdown-menu">
+				<a v-if="inactive != null" class="dropdown-item" href="#" @click.prevent="select(null)">{{inactive}}</a>
+				<a v-for="option in presets" class="dropdown-item" href="#" @click.prevent="select(option.value)">{{option.label}}</a>
+			</div>
+		</div>`
+});
+
+/* One text field per label; the value is their content separated by a space. It is written only when all
+   fields are filled, or null when all are empty; anything else stays in the fields. */
+app.component('indigo-planner-text', {
+	props: {
+		value: String,
+		labels: Array,
+		tooltips: Array,
+		compact: Boolean,
+		coordinates: Boolean,
+		disabled: Boolean
+	},
+	emits: [ 'change' ],
+	data: function() {
+		return {
+			texts: this.split(this.value)
+		};
+	},
+	watch: {
+		value: function(value) {
+			if (this.joined() !== value)
+				this.texts = this.split(value);
+		}
+	},
+	methods: {
+		split: function(value) {
+			if (this.labels.length == 1)
+				return [ value != null ? value : "" ];
+			var words = value != null ? value.split(/\s+/) : [];
+			return this.labels.map((label, index) => this.display(words[index] != null ? words[index] : "", index));
+		},
+		display: function(word, index) {
+			if (!this.coordinates || word == "" || plannerComparableWord("target", word, index + 1).startsWith("invalid:")) {
+				return word;
+			}
+			var parts = word.replace(/^[+-]/, "").split(":").map(Number);
+			var value = parts[0] + (parts[1] || 0) / 60 + (parts[2] || 0) / 3600;
+			return formatTargetCoordinate(word.startsWith("-") ? -value : value, index == 0);
+		},
+		joined: function() {
+			var words = this.coordinates && this.value != null ? this.value.split(/\s+/) : [];
+			// Preserve each untouched source coordinate; the rounded display is never a replacement for it.
+			var value = this.texts.map((text, index) => words[index] != null && text.trim() == this.display(words[index], index) ? words[index] : text.trim()).join(" ").trim();
+			return value != "" ? value : null;
+		},
+		valid: function(text) {
+			return this.labels.length == 1 || (!/\s/.test(text.trim()) && (text.trim() != "" || this.joined() == null));
+		},
+		onInput: function(index, event) {
+			this.texts[index] = event.target.value;
+			if (this.texts.every(this.valid))
+				this.$emit('change', this.joined());
+		}
+	},
+	template: `
+		<div class="d-flex flex-wrap">
+			<div v-for="(label, index) in labels" class="input-group" :class="[ labels.length == 1 ? 'w-100' : 'w-50 indigo-planner-input', compact ? '' : 'p-1' ]" data-bs-toggle="tooltip" :title="tooltips != null ? tooltips[index] : label">
+				<span v-if="labels.length > 1" class="input-group-text ok-state">{{label}}</span>
+				<input type="text" class="form-control" :class="[ labels.length > 1 ? 'input-right' : '', valid(texts[index]) ? '' : 'is-invalid' ]" :value="texts[index]" :placeholder="labels.length == 1 ? label : null" :disabled="disabled" :aria-label="tooltips != null ? tooltips[index] : label" @input="onInput(index, $event)">
+			</div>
+		</div>`
+});
+
+/* The @window editor of planner.html, which defines the plannerWindow... conversions. */
+app.component('indigo-planner-window', {
+	props: {
+		value: String,
+		utc: Boolean,
+		disabled: Boolean
+	},
+	emits: [ 'change' ],
+	data: function() {
+		return {
+			text: this.format(this.value),
+			presets: [ "20:00 04:00", "22:00 02:00" ]
+		};
+	},
+	watch: {
+		value: function(value) {
+			if (this.read() !== value) {
+				this.text = this.format(value);
+			}
+		},
+		utc: function() {
+			this.text = this.format(this.value);
+		}
+	},
+	methods: {
+		format: function(value) {
+			return value == null ? "Off" : plannerWindowTexts(value, this.utc).map(function(text) { return text.replace(/^0(\d:)/, "$1"); }).join("...");
+		},
+		read: function() {
+			var text = this.text.trim();
+			if (text == "" || text.toLowerCase() == "off") {
+				return null;
+			}
+			var ends = text.split("...").map(function(end) { return end.trim(); });
+			if (ends.length != 2) {
+				return undefined;
+			}
+			var nightly = ends.every(function(end) { return plannerParseClock(end) != null; });
+			var value = plannerWindowValue(ends, !nightly, this.utc);
+			return value != null ? value : undefined;
+		},
+		valid: function() {
+			return this.text == this.format(this.value) || this.read() !== undefined;
+		},
+		options: function() {
+			var self = this;
+			return this.presets.map(function(preset) { return { value: preset, label: self.format(preset) }; });
+		},
+		select: function(value) {
+			if (this.disabled) {
+				return;
+			}
+			this.text = this.format(value);
+			if (value !== this.value) {
+				this.$emit('change', value);
+			}
+		},
+		nightly: function() {
+			if (this.disabled) {
+				return;
+			}
+			this.text = "21:00...5:00";
+			this.write();
+		},
+		write: function() {
+			var value = this.read();
+			if (!this.disabled && value !== undefined && value !== this.value) {
+				this.$emit('change', value);
+			}
+		},
+		finish: function() {
+			if (!this.disabled && this.read() === null) {
+				this.text = "Off";
+			}
+		},
+		onInput: function(event) {
+			if (this.disabled) {
+				return;
+			}
+			this.text = event.target.value;
+			this.write();
+		}
+	},
+	template: `
+		<div class="input-group p-1 indigo-planner-input indigo-planner-presets" data-bs-toggle="tooltip" title="Time window">
+			<span class="input-group-text ok-state">Window</span>
+			<input type="text" class="form-control input-right" :class="valid() ? '' : 'is-invalid'" :value="text" :disabled="disabled" aria-label="Time window" :title="text + ' · H:MM...H:MM or YYYY-MM-DD HH:MM...YYYY-MM-DD HH:MM; - for an open end'" @input="onInput($event)" @blur="finish()">
+			<button class="btn dropdown-toggle dropdown-toggle-split btn-outline-secondary" type="button" data-bs-toggle="dropdown" :disabled="disabled" aria-label="Time window presets"></button>
+			<div class="dropdown-menu">
+				<a class="dropdown-item" href="#" @click.prevent="select(null)">Off</a>
+				<a class="dropdown-item" href="#" @click.prevent="nightly()">Nightly</a>
+				<a v-for="option in options()" class="dropdown-item" href="#" @click.prevent="select(option.value)">{{option.label}}</a>
+			</div>
+		</div>`
+});
+
+/* A grid of the field descriptions made by planner.html; a change is emitted with its field. */
+app.component('indigo-planner-fields', {
+	props: {
+		fields: Array,
+		storedKind: String,
+		utc: Boolean,
+		disabled: Boolean
+	},
+	emits: [ 'change' ],
+	template: `
+		<div class="card-body d-flex flex-wrap indigo-planner-fields">
+			<div v-for="field in fields.filter(field => field.type != 'enabled' && field.type != 'kind')" :key="field.label" :class="field.wide ? 'w-100' : 'w-50'">
+				<div v-if="field.type == 'name'" class="d-flex mb-1 gap-2 align-items-center p-1">
+					<indigo-planner-text class="flex-grow-1" style="min-width: 0" :labels="field.labels" :value="field.value" :compact="true" :disabled="disabled" @change="$emit('change', field, $event)"></indigo-planner-text>
+					<label v-for="enabled in fields.filter(item => item.type == 'enabled')" class="form-check form-check-inline mb-0 text-nowrap">
+						<input class="form-check-input" type="checkbox" :checked="enabled.value" :disabled="disabled" @change="$emit('change', enabled, $event.target.checked)">
+						<span class="form-check-label indigo-planner-text">Enabled</span>
+					</label>
+					<indigo-preset-select v-for="kind in fields.filter(item => item.type == 'kind')" class="flex-shrink-0" v-bind="kind" :disabled="disabled" @change="$emit('change', kind, $event)"></indigo-preset-select>
+					<span v-if="storedKind" class="badge text-nowrap" :class="storedKind == 'urgent' ? 'bg-danger' : storedKind == 'hook' ? 'bg-primary' : 'bg-secondary'" title="Task kind">{{storedKind == 'urgent' ? 'Urgent' : storedKind == 'hook' ? 'Hook' : 'Ordinary'}}</span>
+				</div>
+				<indigo-planner-text v-else-if="field.type == 'text'" :labels="field.labels" :tooltips="field.tooltips" :coordinates="field.coordinates" :value="field.value" :disabled="disabled" @change="$emit('change', field, $event)"></indigo-planner-text>
+				<indigo-planner-window v-else-if="field.type == 'window'" :value="field.value" :utc="utc" :disabled="disabled" @change="$emit('change', field, $event)"></indigo-planner-window>
+				<div v-else-if="field.type == 'switch'" class="p-1">
+					<button type="button" class="btn w-100 text-start" :class="field.state != null ? field.state : field.value ? 'ok-state' : 'idle-state'" :disabled="disabled" :aria-pressed="field.value" :aria-label="field.label" data-bs-toggle="tooltip" :title="field.label" @click="$emit('change', field, !field.value)">
+						{{field.label}}
+					</button>
+				</div>
+				<indigo-preset-select v-else v-bind="field" :disabled="disabled" @change="$emit('change', field, $event)"></indigo-preset-select>
+			</div>
+		</div>`
 });
 
 

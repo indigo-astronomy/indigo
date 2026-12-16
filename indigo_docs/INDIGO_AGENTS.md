@@ -50,7 +50,7 @@ The same is true for related agents. **Imager Agent** running in INDIGO Sky as s
 
 The **Planner Agent** ("*Planner Agent*", module "*indigo_agent_planner*") keeps a list of tasks. Each task is a `Sequencer.js` program with a header that says how often, when and under which sky conditions it may run. `RESCHEDULE_PLAN` turns the outstanding work into a plan of timed executions, and `EXECUTE_PLAN` runs that plan through the Scripting Agent, night after night, until every task is done. Every execution has its own UUID and record, so the history of a task stays visible in the task itself. The properties are listed in [PROPERTIES.md](PROPERTIES.md#planner-agent); the `Sequencer.js` steps a task can use are described in [Sequencer.md](../indigo_drivers/agent_scripting/library/Sequencer.md#step-reference).
 
-A typical server command line is `indigo_server indigo_agent_scripting indigo_agent_mount indigo_agent_imager indigo_agent_guider indigo_agent_astrometry indigo_agent_auxiliary indigo_agent_planner ...` with the device drivers.
+A typical server command line is `indigo_server indigo_agent_scripting indigo_agent_mount indigo_agent_imager indigo_agent_guider indigo_agent_astrometry indigo_agent_auxiliary indigo_agent_planner ...` with the device drivers. The web page `planner.html` of `indigo_server` controls the agent and edits its tasks; see the [user guide](INDIGO_PLANNER_GUIDE.md#the-web-page).
 
 ### Related agents
 

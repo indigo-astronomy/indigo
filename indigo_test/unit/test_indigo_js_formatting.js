@@ -90,3 +90,12 @@ for (const [offset, suffix] of [[0, '-0000'], [-60, '+0100'], [-120, '+0200'], [
 		assert.equal(load(offset).timestamp(), `2026-10-05T07:08:09${suffix}`);
 	});
 }
+
+
+test('target coordinate formatting rounds seconds with carry, padding, RA wrapping and signed Dec', () => {
+	const context = vm.createContext({});
+	vm.runInContext(extract('formatTargetCoordinate'), context);
+	for (const [value, ra, expected] of [[6.75248123, true, '06:45:09'], [0.71231, true, '00:42:44'], [41.26917, false, '+41:16:09'], [23.99999999, true, '00:00:00'], [1 + 59 / 60 + 59.9 / 3600, true, '02:00:00'], [-0, false, '-00:00:00'], [-0.00001, false, '-00:00:00'], [0, false, '+00:00:00'], [89.99999999, false, '+90:00:00']]) {
+		assert.equal(context.formatTargetCoordinate(value, ra), expected);
+	}
+});

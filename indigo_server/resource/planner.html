@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="utf-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"/>
+		<link rel="stylesheet" href="bootstrap.min.css"/>
+		<link rel="stylesheet" href="glyphicons.css"/>
+		<link rel="stylesheet" href="indigo.css"/>
+	</head>
+	<title>INDIGO Planner</title>
+	<body class="bg-secondary">
+		<div id="ROOT">
+			<indigo-navbar active="planner" title="INDIGO Planner" icon="planner.png" expand="md"></indigo-navbar>
+			<div class="container-fluid">
+				<div v-if="devices['Planner Agent'] == null" class="alert alert-warning alert-dismissible m-1" role="alert">
+					Waiting for Planner agent...
+				</div>
+				<template v-else>
+					<div v-if="window.planner.checked && !window.plannerHasSite()" class="alert alert-warning m-1" role="alert">
+						The planner has no site: relate a Mount Agent with a valid site.
+					</div>
+					<div class="row g-0">
+						<div class="col-xl-4 indigo-side-panel">
+							<div class="card p-1 m-1 bg-light">
+								<div class="d-flex flex-wrap gap-1 m-1 p-1 indigo-command-row">
+									<button type="button" class="btn btn-svg idle-state" :disabled="!window.plannerWritable('AGENT_PLANNER_ADD_TASK')" data-bs-toggle="tooltip" title="Create new task" aria-label="Create new task" @click="window.plannerSelect(null)">
+										<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+											<path d="M18,6H14v8H6v4h8v8h4V18h8V14H18Z"/>
+										</svg>
+									</button>
+									<button type="button" class="btn btn-svg idle-state" :disabled="!window.plannerCanDelete()" data-bs-toggle="tooltip" title="Delete task" aria-label="Delete task" @click="window.plannerConfirmDelete()">
+										<span class="glyphicons glyphicons-bin indigo-script-delete-icon" aria-hidden="true"></span>
+									</button>
+									<button type="button" class="btn btn-svg" :class="window.planner.settings ? 'ok-state' : 'idle-state'" :aria-pressed="window.planner.settings" data-bs-toggle="tooltip" title="Settings" aria-label="Settings" @click="window.planner.settings = !window.planner.settings">
+										<span class="glyphicons glyphicons-cogwheel" aria-hidden="true"></span>
+									</button>
+									<button type="button" class="btn btn-svg idle-state ms-auto" :disabled="!window.plannerCanSave()" data-bs-toggle="tooltip" title="Save task" aria-label="Save task" @click="window.plannerSave()">
+										<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+											<path fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="M5,18L12,26L27,6"/>
+										</svg>
+									</button>
+									<button type="button" class="btn btn-svg idle-state" :disabled="!window.plannerCanReset()" data-bs-toggle="tooltip" title="Reset task" aria-label="Reset task" @click="window.plannerReset()">
+										<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+											<path fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" d="M7,7L25,25M7,25L25,7"/>
+										</svg>
+									</button>
+								</div>
+								<div class="d-flex flex-wrap gap-1 m-1 p-1 indigo-command-row">
+									<button type="button" class="btn btn-svg" :class="window.plannerProcess('RESCHEDULE_PLAN') ? 'busy-state' : 'idle-state'" :disabled="!window.plannerCanStart()" data-bs-toggle="tooltip" title="Reschedule plan" aria-label="Reschedule plan" @click="window.plannerStart('RESCHEDULE_PLAN')">
+										<span class="glyphicons glyphicons-calendar" aria-hidden="true"></span>
+									</button>
+									<button type="button" class="btn btn-svg" :class="window.plannerProcess('EXECUTE_PLAN') ? 'busy-state' : 'idle-state'" :disabled="!window.plannerCanStart()" data-bs-toggle="tooltip" title="Execute plan" aria-label="Execute plan" @click="window.plannerStart('EXECUTE_PLAN')">
+										<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+											<path d="M9,5V27L25,16Z"/>
+										</svg>
+									</button>
+									<button type="button" class="btn btn-svg ms-auto" :class="window.plannerPaused() ? 'busy-state' : 'idle-state'" :disabled="!window.plannerProcess('EXECUTE_PLAN')" data-bs-toggle="tooltip" title="Pause or resume plan" aria-label="Pause or resume plan" :aria-pressed="window.plannerPaused()" @click="window.plannerTogglePause()">
+										<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+											<rect x="8" y="5" width="5" height="22"/><rect x="19" y="5" width="5" height="22"/>
+										</svg>
+									</button>
+									<button type="button" class="btn btn-svg" :class="window.plannerStatus('PHASE') == 'STOPPING' ? 'busy-state' : 'idle-state'" :disabled="!window.plannerProcess('EXECUTE_PLAN') || window.plannerStatus('PHASE') == 'STOPPING'" data-bs-toggle="tooltip" title="Finish the current execution, then stop" aria-label="Finish the current execution, then stop" @click="window.plannerStop()">
+										<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+											<path fill-rule="evenodd" d="M5,4H7.5V29H5ZM7.5,5H28V20H7.5ZM9.5,7V11.3H13.8V7ZM18.2,7V11.3H22.4V7ZM13.8,11.3V15.6H18.2V11.3ZM22.4,11.3V15.6H26V11.3ZM9.5,15.6V18H13.8V15.6ZM18.2,15.6V18H22.4V15.6Z"/>
+										</svg>
+									</button>
+									<button type="button" class="btn btn-svg" :class="window.plannerAbortClass()" :disabled="!window.plannerWritable('AGENT_ABORT_PROCESS')" data-bs-toggle="tooltip" title="Abort the running execution now" aria-label="Abort the running execution now" @click="window.plannerAbort()">
+										<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+											<rect x="6" y="6" width="20" height="20"/>
+										</svg>
+									</button>
+								</div>
+								<div class="d-flex flex-wrap m-1">
+									<div v-for="line in window.plannerStatusLines()" class="p-1" :class="line.cls != null ? line.cls : 'w-100'" :title="line.title != null ? line.title : line.text">
+										<div class="indigo-chip d-flex align-items-center" :class="line.state != null ? line.state : 'indigo-readonly-chip'">
+											<span v-if="line.label != null" class="indigo-chip-icon">{{line.label}}</span>
+											<span :class="line.label != null ? 'indigo-chip-value' : 'indigo-chip-text'">{{line.text}}</span>
+										</div>
+									</div>
+								</div>
+							</div>
+							<div v-if="window.plannerGroups().length > 0" class="card p-1 m-1 mt-2 bg-light">
+								<div class="list-group indigo-script-list indigo-planner-list m-1 p-1 overflow-auto">
+									<template v-for="group in window.plannerGroups()" :key="group.title">
+										<div class="px-2 pt-2 small fw-bold indigo-planner-text">{{group.title}}</div>
+										<button v-for="task in group.tasks" :key="task.uuid" type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2 pe-4" :class="task.uuid == window.planner.selected ? 'ctrl-tree-selected' : ''" :title="window.plannerTaskTooltip(task)" @click="window.plannerSelect(task.uuid)">
+											<span class="glyphicons" :class="window.plannerStateInfo(task.state).icon" aria-hidden="true"></span>
+											<span class="flex-grow-1 text-truncate">{{task.name}}</span>
+											<span class="text-nowrap small">{{window.plannerShort(window.plannerTaskTime(task).time)}}</span>
+										</button>
+									</template>
+								</div>
+							</div>
+						</div>
+						<div class="col-xl-8">
+							<template v-if="window.planner.settings">
+								<div v-for="section in window.plannerSettingsSections()" class="card p-1 m-1 mt-2 bg-light" role="group" :aria-label="section.title">
+									<indigo-planner-fields :key="window.planner.revision" :fields="section.fields" :disabled="section.disabled" @change="window.plannerChangeSetting"></indigo-planner-fields>
+								</div>
+								<div class="card p-1 m-1 mt-2 bg-light">
+									<div class="card-body d-flex flex-wrap">
+										<div class="p-1 w-100">
+											<button type="button" class="btn idle-state w-100 text-start" :disabled="!window.plannerCanStart()" data-bs-toggle="tooltip" title="Reset agent settings to defaults" @click="window.plannerStart('RESET')">Reset agent settings</button>
+										</div>
+									</div>
+								</div>
+							</template>
+							<template v-else>
+								<div class="card p-1 m-1 bg-light">
+									<div class="d-flex gap-1 p-1" role="group" aria-label="Task view">
+										<button v-for="mode in [ 'Parameters', 'Source', 'Executions' ]" type="button" class="btn flex-fill text-start" :class="window.planner.mode == mode ? 'ok-state' : 'idle-state'" :aria-pressed="window.planner.mode == mode" @click="window.planner.mode = mode">{{mode}}</button>
+									</div>
+								</div>
+								<div v-for="line in window.plannerWriteStatus()" :key="line.text" class="alert m-1 mt-2" :class="line.cls" role="alert">{{line.text}}</div>
+								<div v-if="window.plannerText() == null" class="alert alert-warning m-1 mt-2" role="alert">
+									The selected task is not published by the planner.
+								</div>
+								<div v-else-if="window.planner.mode == 'Source'" class="card p-1 m-1 mt-2 bg-light">
+									<form class="m-0">
+										<div class="indigo-script-editor">
+											<textarea class="form-control fixed indigo-script-textarea" wrap="off" spellcheck="false" data-bs-toggle="tooltip" title="Task text" aria-label="Task text" :value="window.plannerSource()" :readonly="window.plannerWriting()" @input="window.plannerSetSource($event.target.value)"></textarea>
+										</div>
+									</form>
+								</div>
+								<div v-else-if="window.planner.mode == 'Executions'" class="card p-2 m-1 mt-2 bg-light indigo-planner-text">
+									<div v-if="window.plannerSelected() == null" class="p-1">A new task has no executions yet.</div>
+									<template v-else>
+										<div v-for="(line, index) in window.plannerExecutionSummary(window.plannerSelected())" class="p-1 text-break" :class="index == 0 ? 'fw-bold' : ''">{{line}}</div>
+										<hr class="my-1">
+										<div v-if="window.plannerSelected().executions.length == 0" class="p-1">No executions recorded</div>
+										<div v-for="record in window.plannerSelected().executions" :key="record.uuid" class="d-flex align-items-baseline gap-2 p-1" :title="window.plannerExecutionTooltip(record)">
+											<span class="glyphicons" :class="window.plannerStateInfo(record.state).icon" aria-hidden="true"></span>
+											<span class="text-nowrap">{{window.plannerShort(record.time)}}</span>
+											<span class="text-break"><b>{{window.plannerStateInfo(record.state).word}}</b><template v-if="record.description != ''"> ({{record.description}})</template></span>
+										</div>
+									</template>
+								</div>
+								<template v-else>
+									<div v-for="section in window.plannerSections(window.plannerText(), window.plannerStoredKind())" :key="(window.planner.selected != null ? window.planner.selected : window.planner.newUuid) + section.title + window.planner.revision" class="card p-1 m-1 mt-2 bg-light" role="group" :aria-label="section.title">
+										<div v-if="section.fields.some(field => field.label == 'RA / Dec (J2000)')" class="card-body d-flex flex-wrap">
+											<fieldset class="w-100" :disabled="!window.plannerCanSelectObject()">
+												<indigo-query-db :dark="dark"></indigo-query-db>
+											</fieldset>
+										</div>
+										<indigo-planner-fields :fields="section.fields" :stored-kind="window.plannerStoredKind()" :utc="window.planner.utc" :disabled="window.plannerWriting()" @change="window.plannerChangeField"></indigo-planner-fields>
+									</div>
+								</template>
+							</template>
+						</div>
+					</div>
+				</template>
+				<indigo-status-bar></indigo-status-bar>
+			</div>
+			<div id="planner-delete" class="modal" tabindex="-1" aria-labelledby="planner-delete-title">
+				<div class="modal-dialog modal-dialog-centered">
+					<div class="modal-content bg-light indigo-planner-text">
+						<div class="modal-body">
+							<h5 id="planner-delete-title" class="text-break">Delete task "{{window.planner != null && window.planner.deleting != null ? window.planner.deleting.name : ''}}"?</h5>
+							The task and its execution records will be removed.
+						</div>
+						<div class="d-flex justify-content-end gap-2 p-3 pt-0">
+							<button type="button" class="btn alert-state" data-bs-dismiss="modal" @click="window.plannerDelete()">Delete</button>
+							<button type="button" class="btn idle-state" data-bs-dismiss="modal">Cancel</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</body>
+	<script src="jquery.min.js"></script>
+	<script src="bootstrap.min.js"></script>
+	<script src="vue.global.prod.js"></script>
+	<script src="indigo.js"></script>
+	<script src="components.js"></script>
+	<script>
+
+		indigoURL = new URL((window.location.protocol == "https:" ? "wss://" : "ws://") + window.location.host);
+		guiSetup();
+		window.addEventListener("load", init, false);
+
+		var PLANNER = "Planner Agent";
+
+		/* ---- Task text: a header of "// @key value" lines, one blank separator line and the body ---- */
+
+		var plannerTemplate = "// @name New task\n// @kind ordinary\n// @enabled yes\n// @executions 1\n\nvar sequence = new Sequence(planner_task.name);\nsequence.start();\n";
+		var plannerReadOnlyKeys = [ "created", "state", "effective_duration", "reason", "last_event", "execution" ];
+		var plannerTargetKeys = [ "altitude", "airmass", "hour_angle", "moon_separation" ];
+		var plannerForbiddenKeys = {
+			ordinary: [ "trigger", "interrupt" ],
+			urgent: [ "trigger" ],
+			hook: [ "executions", "retry", "target", "altitude", "airmass", "hour_angle", "moon_separation", "moon_illumination", "twilight", "window", "interrupt" ]
+		};
+		var plannerTriggers = [ "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE" ];
+
+		/* Splits a text as the agent does. A line keeps its "\r", a header line has a key unless it is an empty
+		   comment, and a malformed key is kept verbatim. Any other comment already belongs to the body. */
+		function plannerParse(text) {
+			var bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+			var lines = text.substring(bom.length).split("\n");
+			var header = [];
+			while (header.length < lines.length) {
+				var line = lines[header.length].replace(/\r$/, "");
+				var match = line.match(/^\/\/[ \t]*(?:@([A-Za-z0-9_]*)(.*))?$/);
+				if (match == null)
+					break;
+				var key = match[1] != null && match[1] != "" && /^([ \t]|$)/.test(match[2]) ? match[1].toLowerCase() : null;
+				header.push({ key: key, value: key != null ? match[2].trim() : line.trim(), empty: match[1] == null });
+			}
+			var separated = header.length < lines.length && lines[header.length].trim() == "";
+			return { bom: bom, lines: lines, header: header, separated: separated, crlf: text.includes("\r\n") };
+		}
+
+		function plannerBody(parsed) {
+			return parsed.lines.slice(parsed.header.length + (parsed.separated ? 1 : 0)).join("\n");
+		}
+
+		function plannerInsertLine(parsed, index, line) {
+			var eol = parsed.crlf ? "\r" : "";
+			if (index == parsed.lines.length) {
+				parsed.lines[index - 1] += eol;
+				eol = "";
+			}
+			parsed.lines.splice(index, 0, line + eol);
+			if (parsed.header.length == 0 && !parsed.separated)
+				parsed.lines.splice(1, 0, eol);
+			return parsed.bom + parsed.lines.join("\n");
+		}
+
+		function plannerValues(text, key) {
+			return plannerParse(text).header.filter(function(line) { return line.key == key; }).map(function(line) { return line.value; });
+		}
+
+		/* The first value of a key, or null when the key is missing. */
+		function plannerValue(text, key) {
+			var values = plannerValues(text, key);
+			return values.length > 0 ? values[0] : null;
+		}
+
+		/* Replaces, inserts or, with an empty value, removes one key; everything else stays byte for byte. */
+		function plannerSetValue(text, key, value) {
+			var parsed = plannerParse(text);
+			var index = parsed.header.findIndex(function(line) { return line.key == key; });
+			value = value != null ? String(value).replace(/\r\n|\r|\n/g, " ").trim() : "";
+			if (index >= 0) {
+				if (value == "")
+					parsed.lines.splice(index, 1);
+				else
+					parsed.lines[index] = "// @" + key + " " + value + (parsed.lines[index].endsWith("\r") ? "\r" : "");
+				return parsed.bom + parsed.lines.join("\n");
+			}
+			if (value == "")
+				return text;
+			index = parsed.header.findIndex(function(line) { return plannerReadOnlyKeys.includes(line.key); });
+			return plannerInsertLine(parsed, index >= 0 ? index : parsed.header.length, "// @" + key + " " + value);
+		}
+
+		function plannerRemoveKeys(text, keys) {
+			var parsed = plannerParse(text);
+			var lines = parsed.lines.filter(function(line, index) { return index >= parsed.header.length || !keys.includes(parsed.header[index].key); });
+			return parsed.bom + lines.join("\n");
+		}
+
+		function plannerKind(text) {
+			var kind = (plannerValue(text, "kind") || "").toLowerCase();
+			return kind == "urgent" || kind == "hook" ? kind : "ordinary";
+		}
+
+		/* The text to write: no read-only lines; a stored task keeps its kind, a new one gets its UUID. */
+		function plannerCommitText(text, uuid, storedKind) {
+			text = plannerRemoveKeys(text, plannerReadOnlyKeys);
+			var parsed = plannerParse(text);
+			var find = function(key) { return parsed.header.findIndex(function(line) { return line.key == key; }); };
+			if (storedKind == null)
+				return find("task") >= 0 ? text : plannerInsertLine(parsed, 0, "// @task " + uuid);
+			if (find("kind") >= 0)
+				return plannerValue(text, "kind") == storedKind ? text : plannerSetValue(text, "kind", storedKind);
+			return plannerInsertLine(parsed, (find("name") >= 0 ? find("name") : find("task")) + 1, "// @kind " + storedKind);
+		}
+
+		/* What a client can edit. Records and the other read-only lines never make a conflict. */
+		function plannerFingerprint(text) {
+			var parsed = plannerParse(text);
+			var lines = parsed.header.filter(function(line) { return !line.empty && !plannerReadOnlyKeys.includes(line.key); });
+			return lines.map(function(line) { return line.key != null ? line.key + " " + line.value : line.value; }).join("\n") + "\n\n" + plannerBody(parsed).replace(/\r\n/g, "\n").trim();
+		}
+
+		/* One word of a header value in a form that is equal only for values which the agent publishes as equal:
+		   RA in 0.1 s, Dec in arc seconds and the duration in seconds, as the agent rounds them. Other numbers are
+		   published with up to 6 decimals and are not rounded here. What the agent would not read stays as written. */
+		function plannerComparableWord(key, word, index) {
+			if (key == "target") {
+				var match = word.match(/^([+-]?)(\d+(?::\d{1,2}){0,2}(?:\.\d+)?)$/);
+				if (match == null) {
+					return "invalid:" + word;
+				}
+				var fields = match[2].split(":").map(Number);
+				var value = fields[0] + ((fields[1] || 0) / 60 + (fields[2] || 0) / 3600);
+				if (!Number.isFinite(value) || fields.slice(1).some(function(field) { return field >= 60; }) || (fields.length == 1 && match[2].replace(/\D/g, "").length > 18)) {
+					return "invalid:" + word;
+				}
+				if (index == 1 ? value >= 24 || (match[1] == "-" && value > 0) : value > 90) {
+					return "invalid:" + word;
+				}
+				var steps = index == 1 ? Math.round(value * 36000) % 864000 : Math.round(value * 3600);
+				return (match[1] == "-" && steps > 0 ? "-" : "") + steps;
+			}
+			if (key == "duration") {
+				var clock = word.match(/^(\d{1,2}):(\d\d)(?::(\d\d))?$/);
+				if (word.includes(":")) {
+					if (clock == null || Number(clock[2]) >= 60 || Number(clock[3] || 0) >= 60) {
+						return "invalid:" + word;
+					}
+					var seconds = Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3] || 0);
+					return seconds > 0 && seconds <= 86400 ? String(seconds) : "invalid:" + word;
+				}
+			}
+			if (key == "window")
+				return word.replace(/^\d:/, "0$&");
+			if (index == 1 && [ "priority", "executions", "retry" ].includes(key) && !/^[+-]?\d{1,9}$/.test(word)) {
+				return "invalid:" + word;
+			}
+			if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(word)) {
+				if (word.replace(/\D/g, "").length > 18) {
+					return "invalid:" + word;
+				}
+				return String(key == "duration" ? Math.round(Number(word) * 60) : Number(word));
+			}
+			return word.toLowerCase();
+		}
+
+		/* The fingerprint without the differences between a written text and the form in which the agent
+		   publishes it: the order of the keys, the defaults and the notation of values. */
+		function plannerComparable(text) {
+			var defaults = [ "kind ordinary", "enabled yes", "priority 0", "executions 1", "retry 0", "interrupt after_current", plannerValue(text, "target") != null ? "twilight astronomical" : "twilight none" ];
+			var fingerprint = plannerFingerprint(text), end = fingerprint.indexOf("\n\n");
+			var lines = fingerprint.substring(0, end).split("\n").map(function(line) {
+				var words = line.split(/\s+/);
+				return words[0] == "name" ? line : words.map(function(word, index) { return index > 0 ? plannerComparableWord(words[0], word, index) : word; }).join(" ");
+			});
+			return lines.filter(function(line) { return !defaults.includes(line); }).sort().join("\n") + fingerprint.substring(end);
+		}
+
+		/* crypto.randomUUID() is missing on plain http pages. */
+		function plannerUuid() {
+			var bytes = crypto.getRandomValues(new Uint8Array(16));
+			bytes[6] = bytes[6] & 0x0F | 0x40;
+			bytes[8] = bytes[8] & 0x3F | 0x80;
+			var hex = Array.from(bytes, function(byte) { return byte.toString(16).padStart(2, "0"); }).join("");
+			return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+		}
+
+		/* ---- Times: the protocol uses UTC, the page the zone of the browser or UTC ---- */
+
+		function plannerTwo(number) {
+			return String(number).padStart(2, "0");
+		}
+
+		/* Milliseconds of YYYY-MM-DDTHH:MM:SSZ, or null. */
+		function plannerParseTime(text) {
+			if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(text))
+				return null;
+			var time = Date.parse(text);
+			return isNaN(time) ? null : time;
+		}
+
+		function plannerDateFields(time, utc) {
+			var date = new Date(time);
+			if (utc)
+				return [ date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes() ];
+			return [ date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes() ];
+		}
+
+		function plannerFormatClock(time, utc) {
+			var fields = plannerDateFields(time, utc);
+			return plannerTwo(fields[3]) + ":" + plannerTwo(fields[4]);
+		}
+
+		function plannerFormatShort(time, utc) {
+			if (time == null)
+				return "-";
+			var fields = plannerDateFields(time, utc);
+			return fields[2] + " " + [ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" ][fields[1]] + " " + plannerFormatClock(time, utc);
+		}
+
+		function plannerFormatIso(time) {
+			return new Date(time).toISOString().substring(0, 19) + "Z";
+		}
+
+		function plannerFormatNight(text, utc) {
+			var times = text.split(" ").map(plannerParseTime);
+			return times.length == 2 && times[0] != null && times[1] != null ? plannerFormatShort(times[0], utc) + " – " + plannerFormatShort(times[1], utc) : "Night unknown";
+		}
+
+		/* Minutes of HH:MM, or null. */
+		function plannerParseClock(text) {
+			var match = text.match(/^(\d{1,2}):(\d\d)$/);
+			return match != null && Number(match[1]) < 24 && Number(match[2]) < 60 ? Number(match[1]) * 60 + Number(match[2]) : null;
+		}
+
+		/* HH:MM moved by the given minutes. */
+		function plannerShiftClock(minutes, shift) {
+			minutes = ((minutes + shift) % 1440 + 1440) % 1440;
+			return plannerTwo(Math.floor(minutes / 60)) + ":" + plannerTwo(minutes % 60);
+		}
+
+		/* Milliseconds of YYYY-MM-DD HH:MM in the display zone, or null when the time does not exist there or is ambiguous. */
+		function plannerParseLocal(text, utc) {
+			var match = text.match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)$/);
+			if (match == null)
+				return null;
+			var fields = [ Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]) ];
+			var time = utc ? Date.UTC(fields[0], fields[1], fields[2], fields[3], fields[4]) : new Date(fields[0], fields[1], fields[2], fields[3], fields[4]).getTime();
+			var same = function(time) { return plannerDateFields(time, utc).join() == fields.join(); };
+			if (!same(time))
+				return null;
+			for (var shift = 30; shift <= 180; shift += 30) {
+				if (same(time - shift * 60000) || same(time + shift * 60000))
+					return null;
+			}
+			return time;
+		}
+
+		function plannerFormatLocal(time, utc) {
+			var fields = plannerDateFields(time, utc);
+			return fields[0] + "-" + plannerTwo(fields[1] + 1) + "-" + plannerTwo(fields[2]) + " " + plannerFormatClock(time, utc);
+		}
+
+		function plannerWindowEnds(value) {
+			return value != null ? value.split(/\s+/) : [];
+		}
+
+		function plannerWindowIsNightly(value) {
+			var ends = plannerWindowEnds(value);
+			return ends.length == 2 && plannerParseClock(ends[0]) != null && plannerParseClock(ends[1]) != null;
+		}
+
+		/* The two ends of a @window value as they are typed in the display zone. */
+		function plannerWindowTexts(value, utc) {
+			var ends = plannerWindowEnds(value);
+			var nightly = plannerWindowIsNightly(value);
+			return [ 0, 1 ].map(function(index) {
+				var end = ends[index] != null ? ends[index] : "";
+				if (nightly)
+					return plannerShiftClock(plannerParseClock(end), utc ? 0 : -new Date().getTimezoneOffset());
+				var time = plannerParseTime(end);
+				return time != null ? plannerFormatLocal(time, utc) : end;
+			});
+		}
+
+		/* The @window value of two typed ends, or null when they are not valid. */
+		function plannerWindowValue(texts, absolute, utc) {
+			if (!absolute) {
+				var clocks = texts.map(plannerParseClock);
+				if (clocks[0] == null || clocks[1] == null || clocks[0] == clocks[1])
+					return null;
+				return clocks.map(function(clock) { return plannerShiftClock(clock, utc ? 0 : new Date().getTimezoneOffset()); }).join(" ");
+			}
+			var times = texts.map(function(text) { return text == "-" ? null : plannerParseLocal(text, utc); });
+			if (times.some(function(time, index) { return time == null && texts[index] != "-"; }) || (times[0] != null && times[1] != null && times[1] <= times[0]))
+				return null;
+			return times.map(function(time) { return time != null ? plannerFormatIso(time) : "-"; }).join(" ");
+		}
+
+		/* ---- Published tasks ---- */
+
+		/* One @execution line: uuid time STATE start end latest flags description. */
+		function plannerParseExecution(value) {
+			var fields = value.split(" ");
+			if (fields.length < 7)
+				return null;
+			return {
+				uuid: fields[0],
+				time: plannerParseTime(fields[1]),
+				state: fields[2],
+				start: plannerParseTime(fields[3]),
+				end: plannerParseTime(fields[4]),
+				latest: plannerParseTime(fields[5]),
+				flip: fields[6] == "flip",
+				description: fields.slice(7).join(" ")
+			};
+		}
+
+		function plannerCompare(a, b) {
+			return a < b ? -1 : a > b ? 1 : 0;
+		}
+
+		function plannerCompareTimes(a, b) {
+			return plannerCompare(a != null ? a : Infinity, b != null ? b : Infinity);
+		}
+
+		function plannerParseTask(uuid, text) {
+			var state = plannerValue(text, "state") || "";
+			var counts = state.match(/ succeeded (\d+)\/(\d+) planned (\d+) outstanding (\d+)/);
+			var event = (plannerValue(text, "last_event") || "-").match(/^(\S+) ?(.*)$/);
+			var executions = plannerValues(text, "execution").map(plannerParseExecution).filter(function(record) { return record != null; });
+			executions.sort(function(a, b) { return plannerCompareTimes(a.time, b.time) || plannerCompare(a.uuid, b.uuid); });
+			return Object.freeze({
+				uuid: uuid,
+				text: text,
+				name: plannerValue(text, "name") || uuid,
+				kind: plannerKind(text),
+				state: state.split(" ")[0],
+				counts: counts != null ? { succeeded: counts[1], required: counts[2], planned: counts[3], outstanding: counts[4] } : null,
+				duration: plannerValue(text, "effective_duration"),
+				reason: plannerValue(text, "reason"),
+				eventTime: plannerParseTime(event[1]),
+				event: event[2],
+				created: plannerParseTime(plannerValue(text, "created") || ""),
+				executions: executions,
+				fingerprint: plannerFingerprint(text)
+			});
+		}
+
+		function plannerStateInfo(state) {
+			switch (state) {
+			case "RUNNING":
+				return { word: "Running", label: "Started", icon: "glyphicons-play indigo-planner-running" };
+			case "PLANNED":
+				return { word: "Planned", label: "Next planned start", icon: "glyphicons-clock indigo-planner-planned" };
+			case "SUCCEEDED":
+				return { word: "Succeeded", label: "Completed", icon: "glyphicons-ok indigo-planner-succeeded" };
+			case "FAILED":
+				return { word: "Failed", label: "Failed", icon: "glyphicons-remove indigo-planner-failed" };
+			default:
+				return { word: state == "" || state == "UNPLANNED" ? "Unplanned" : state, label: "Returned", icon: "glyphicons-minus indigo-planner-unplanned" };
+			}
+		}
+
+		/* The time of a task row and what it means. */
+		function plannerTaskTime(task) {
+			var times = task.executions.filter(function(record) { return record.state == task.state && record.time != null; }).map(function(record) { return record.time; });
+			if (times.length > 0)
+				return { label: plannerStateInfo(task.state).label, time: times[task.state == "PLANNED" ? 0 : times.length - 1] };
+			if (task.eventTime != null)
+				return { label: "Last event", time: task.eventTime };
+			return { label: "Task created", time: task.created };
+		}
+
+		/* The record of any task with the given state and the earliest time, with its task. */
+		function plannerFirstRecord(tasks, state) {
+			var first = null;
+			tasks.forEach(function(task) {
+				task.executions.forEach(function(record) {
+					if (record.state == state && (first == null || plannerCompareTimes(record.time, first.record.time) < 0))
+						first = { task: task, record: record };
+				});
+			});
+			return first;
+		}
+
+		function plannerGroupTasks(tasks) {
+			var groups = [ { title: "Finished", tasks: [] }, { title: "Running & planned", tasks: [] }, { title: "Unplanned", tasks: [] }, { title: "Hooks", tasks: [] } ];
+			tasks.forEach(function(task) {
+				var index = 2;
+				if (task.kind == "hook")
+					index = 3;
+				else if (task.state == "RUNNING" || task.state == "PLANNED")
+					index = 1;
+				else if (task.state == "SUCCEEDED" || task.state == "FAILED")
+					index = 0;
+				groups[index].tasks.push(task);
+			});
+			var start = function(task) {
+				var first = plannerFirstRecord([ task ], "PLANNED");
+				return first != null ? first.record.time : null;
+			};
+			groups[1].tasks.sort(function(a, b) { return (b.state == "RUNNING") - (a.state == "RUNNING") || plannerCompareTimes(start(a), start(b)); });
+			return groups;
+		}
+
+		/* "<execution> starts at HH:MM UTC, as planned" names the task and uses the display zone. */
+		function plannerFormatReason(reason, tasks, utc) {
+			var match = reason.match(/^(\S+) starts at \d\d:\d\d UTC, as planned$/);
+			for (var i = 0; match != null && i < tasks.length; i++) {
+				var record = tasks[i].executions.find(function(record) { return record.uuid.toLowerCase() == match[1].toLowerCase(); });
+				if (record != null && record.time != null)
+					return tasks[i].name + " starts at " + plannerFormatClock(record.time, utc) + ", as planned";
+			}
+			return reason;
+		}
+
+		/* ---- The form: every field reads a part of the text and returns the changed text ---- */
+
+		/* "5 every 30" style values: the first word and the value after a keyword, null when missing. */
+		function plannerWords(value, keyword) {
+			var words = value != null ? value.split(/\s+/) : [];
+			var index = words.findIndex(function(word) { return word.toLowerCase() == keyword; });
+			return [ words[0] != null ? words[0] : null, index > 0 && words[index + 1] != null ? words[index + 1] : null ];
+		}
+
+		function plannerDurationMinutes(value) {
+			var match = value != null ? value.match(/^(\d+):(\d\d)(?::(\d\d))?$/) : null;
+			return match != null ? String(Math.round((Number(match[1]) * 60 + Number(match[2]) + Number(match[3] || 0) / 60) * 1000) / 1000) : value;
+		}
+
+		function plannerOptions(values) {
+			return values.map(function(value) { return { value: String(value), label: String(value) }; });
+		}
+
+		/* A field whose value is the value of a key. */
+		function plannerKeyField(text, key, field) {
+			field.value = plannerValue(text, key);
+			if (field.value == null && field.fallback != null)
+				field.value = field.fallback;
+			field.write = function(value) { return plannerSetValue(text, key, value); };
+			return field;
+		}
+
+		/* The sections of the form; storedKind is null for a new task. */
+		function plannerSections(text, storedKind) {
+			var kind = storedKind != null ? storedKind : plannerKind(text);
+			var set = function(key, value) { return plannerSetValue(text, key, value); };
+			var keyField = function(key, field) { return plannerKeyField(text, key, field); };
+			var task = [ keyField("name", { label: "Task name", type: "name", labels: [ "Task name" ], wide: true }) ];
+			var kinds = [ { value: "ordinary", label: "Ordinary" }, { value: "urgent", label: "Urgent" }, { value: "hook", label: "Hook" } ];
+			if (storedKind == null)
+				task.push({ label: "Kind", type: "kind", value: kind, presets: kinds, write: function(value) { return plannerSetValue(plannerRemoveKeys(text, plannerForbiddenKeys[value]), "kind", value); } });
+			task.push({ label: "Enabled", type: "enabled", value: (plannerValue(text, "enabled") || "").toLowerCase() != "no", write: function(value) { return set("enabled", value ? "yes" : "no"); } });
+			task.push(keyField("priority", { label: "Priority", shortLabel: "Priority", fallback: "0", presets: plannerOptions([ -100, -50, 0, 25, 50, 75, 100 ]), initial: "0", min: -1000, max: 1000, integer: true }));
+			var duration = keyField("duration", { label: "Expected duration (min)", shortLabel: "Duration (min)", inactive: kind == "hook" ? "Automatic" : "Estimated", presets: plannerOptions([ 5, 15, 30, 60, 120, 240 ]), initial: "60", min: 0.001, max: 1440 });
+			duration.value = plannerDurationMinutes(duration.value);
+			task.push(duration);
+			if (kind == "urgent")
+				task.push(keyField("interrupt", { label: "Interrupt policy", wide: true, fallback: "after_current", presets: [ { value: "after_current", label: "After current" }, { value: "abort_current", label: "Abort current" } ] }));
+			if (kind == "hook") {
+				var triggers = (plannerValue(text, "trigger") || "").toUpperCase().split(/\s+/);
+				return [ { title: "Task", fields: task }, { title: "Hook events", fields: plannerTriggers.map(function(trigger) {
+					var label = trigger.charAt(0) + trigger.substring(1).toLowerCase().replace("_", " ");
+					return { label: label, type: "switch", value: triggers.includes(trigger), write: function(value) {
+						return set("trigger", plannerTriggers.filter(function(other) { return other == trigger ? value : triggers.includes(other); }).join(" "));
+					} };
+				}) } ];
+			}
+			var target = keyField("target", { label: "RA / Dec (J2000)", type: "text", coordinates: true, labels: [ "RA (h)", "Dec (°)" ], tooltips: [ "Target Right Ascension (J2000)", "Target Declination (J2000)" ], wide: true });
+			target.write = function(value) { return value != null ? set("target", value) : plannerRemoveKeys(text, plannerTargetKeys.concat("target")); };
+			var sky = [];
+			if (target.value != null) {
+				var altitude = (plannerValue(text, "altitude") || "").split(/\s+/);
+				var min = altitude[0] || null, max = altitude[1] || null;
+				sky.push({ label: "Minimum altitude (°)", shortLabel: "Min alt (°)", value: min, inactive: "Off", presets: plannerOptions([ 10, 20, 25, 30, 45, 60 ].filter(function(value) { return max == null || value < Number(max); })), initial: "20", min: 0, max: 90, write: function(value) { return set("altitude", value != null && max != null ? value + " " + max : value); } });
+				if (min != null)
+					sky.push({ label: "Maximum altitude (°)", shortLabel: "Max alt (°)", value: max, inactive: "Off", presets: plannerOptions([ 45, 60, 75, 90 ].filter(function(value) { return value > Number(min); })), initial: "90", min: 0, max: 90, write: function(value) { return set("altitude", value != null ? min + " " + value : min); } });
+				sky.push(keyField("airmass", { label: "Maximum airmass", shortLabel: "Airmass", inactive: "Off", presets: plannerOptions([ 1.2, 1.5, 2, 2.5, 3 ]), initial: "2", min: 1, max: 100 }));
+				sky.push(keyField("hour_angle", { label: "Hour angle (h)", shortLabel: "Hour angle (h)", range: true, inactive: "Off", presets: [ 1, 2, 4 ].map(function(value) { return { value: -value + " " + value, label: -value + "..." + value }; }), initial: "-2 2", min: -12, max: 12 }));
+				var moon = plannerWords(plannerValue(text, "moon_separation"), "width");
+				sky.push({ label: "Minimum Moon distance (°)", shortLabel: "Moon dist (°)", value: moon[0], inactive: "Off", presets: plannerOptions([ 20, 30, 40, 60, 90 ]), initial: "40", min: 0, max: 180, write: function(value) { return set("moon_separation", value != null && moon[1] != null ? value + " width " + moon[1] : value); } });
+				if (moon[0] != null)
+					sky.push({ label: "Moon width (days)", shortLabel: "Moon width (d)", value: moon[1], inactive: "Off", presets: plannerOptions([ 1, 3, 5, 7, 14 ]), initial: "7", min: 0.5, max: 30, write: function(value) { return set("moon_separation", moon[0] + (value != null ? " width " + value : "")); } });
+			}
+			sky.push(keyField("moon_illumination", { label: "Maximum Moon illumination (%)", shortLabel: "Moon light (%)", inactive: "Off", presets: plannerOptions([ 10, 25, 50, 75, 100 ]), initial: "50", min: 0, max: 100 }));
+			var observing = [
+				keyField("twilight", { label: "Twilight", shortLabel: "Twilight", inactive: "Default", presets: [ "None", "Civil", "Nautical", "Astronomical" ].map(function(label) { return { value: label.toLowerCase(), label: label }; }), initial: "-18", min: -90, max: 90 }),
+				keyField("window", { label: "Time window", type: "window" })
+			];
+			/* "<count> every <minutes>" and "<count> after <minutes>" */
+			var counted = function(key, keyword, fallback, count, delay) {
+				var words = plannerWords(plannerValue(text, key), keyword);
+				count.value = words[0] != null ? words[0] : fallback;
+				count.write = function(value) { return set(key, value + (words[1] != null ? " " + keyword + " " + words[1] : "")); };
+				Object.assign(delay, { value: words[1], inactive: "Off", presets: plannerOptions([ 5, 10, 15, 30, 60 ]), initial: "30", min: 0, write: function(value) { return set(key, count.value + (value != null ? " " + keyword + " " + value : "")); } });
+				return [ count, delay ];
+			};
+			var executions = counted("executions", "every", "1", { label: "Successful executions", shortLabel: "Runs", presets: plannerOptions([ 1, 2, 3, 5, 10, 20, 30, 50, 100 ]), initial: "1", min: 1, max: 1000, integer: true }, { label: "Interval between starts (min)", shortLabel: "Interval (min)" });
+			var retries = counted("retry", "after", "0", { label: "Retries", shortLabel: "Retries", presets: plannerOptions([ 0, 1, 2, 3, 5, 10 ]), initial: "0", min: 0, max: 100, integer: true }, { label: "Delay after failure (min)", shortLabel: "Delay (min)" });
+			return [ { title: "Task", fields: task }, { title: "Target, RA / Dec (J2000)", fields: [ target ] }, { title: "Sky constraints", fields: sky }, { title: "Observing window", fields: observing }, { title: "Executions and retries", fields: executions.concat(retries) } ];
+		}
+
+		/* ---- State of the page ---- */
+
+		var planner = Vue.reactive({
+			tasks: [],
+			selected: null, /* UUID, or null for the new task */
+			mode: "Parameters",
+			settings: false,
+			newUuid: plannerUuid(),
+			newText: plannerTemplate,
+			drafts: {}, /* UUID: { text, base }, base is the fingerprint the draft started from */
+			pending: null, /* { type: add, edit or delete, uuid, key, seen } */
+			notices: {}, /* selection key: why the last write failed */
+			deleting: null,
+			revision: 0, /* recreates the fields, which drops text they keep locally */
+			relate: false, /* the agents are to be related when no process runs */
+			checked: false, /* the properties of the server have arrived */
+			utc: localStorage.getItem("planner_utc") != null,
+			hide_finished: localStorage.getItem("planner_hide_finished") != null,
+			hide_unplanned: localStorage.getItem("planner_hide_unplanned") != null,
+			hide_hooks: localStorage.getItem("planner_hide_hooks") != null
+		});
+
+		function plannerSetPreference(name, value) {
+			planner[name] = value;
+			if (value)
+				localStorage.setItem("planner_" + name, true);
+			else
+				localStorage.removeItem("planner_" + name);
+		}
+
+		function plannerProperty(name) {
+			return INDIGO.findProperty(PLANNER, name);
+		}
+
+		function plannerItem(propertyName, name) {
+			var property = plannerProperty(propertyName);
+			var item = property != null ? property.item(name) : null;
+			return item != null ? item.value : null;
+		}
+
+		function plannerWritable(name) {
+			var property = plannerProperty(name);
+			return property != null && property.perm != "ro";
+		}
+
+		function plannerHideTooltips() {
+			document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function(element) {
+				var tooltip = bootstrap.Tooltip.getInstance(element);
+				if (tooltip)
+					tooltip.hide();
+			});
+		}
+
+		/* ---- Selection, drafts and writes ---- */
+
+		function plannerFind(uuid) {
+			return planner.tasks.find(function(task) { return uuid != null && task.uuid.toLowerCase() == uuid.toLowerCase(); }) || null;
+		}
+
+		function plannerSelected() {
+			return plannerFind(planner.selected);
+		}
+
+		function plannerKey() {
+			return planner.selected != null ? planner.selected : "new";
+		}
+
+		function plannerSelect(uuid) {
+			planner.selected = uuid;
+			planner.settings = false;
+			plannerHideTooltips();
+		}
+
+		/* The text shown by the editor, null when the selected task is not published and has no draft. */
+		function plannerText() {
+			if (planner.selected == null)
+				return planner.newText;
+			var draft = planner.drafts[planner.selected];
+			var task = plannerSelected();
+			return draft != null ? draft.text : task != null ? task.text : null;
+		}
+
+		function plannerSetText(text) {
+			if (plannerWriting())
+				return;
+			var uuid = planner.selected;
+			var task = plannerSelected();
+			if (uuid == null)
+				planner.newText = text;
+			else if (task != null && text == task.text)
+				delete planner.drafts[uuid];
+			else if (planner.drafts[uuid] != null)
+				planner.drafts[uuid].text = text;
+			else if (task != null)
+				planner.drafts[uuid] = { text: text, base: task.fingerprint };
+		}
+
+		/* A textarea turns CRLF into LF, so the line ends are put back. */
+		function plannerSource() {
+			return plannerText().replace(/\r\n/g, "\n");
+		}
+
+		function plannerSetSource(source) {
+			plannerSetText(plannerText().includes("\r\n") ? source.replace(/\n/g, "\r\n") : source);
+		}
+
+		function plannerStoredKind() {
+			var task = plannerSelected();
+			return planner.selected == null ? null : task != null ? task.kind : plannerKind(plannerText());
+		}
+
+		function plannerCanSelectObject() {
+			var text = plannerText();
+			return text != null && (plannerStoredKind() || plannerKind(text)) != "hook" && !plannerWriting() && plannerWritable(planner.selected == null ? "AGENT_PLANNER_ADD_TASK" : "AGENT_PLANNER_TASKS");
+		}
+
+		function selectObject(object) {
+			if (!plannerCanSelectObject() || object == null || !Number.isFinite(object.ra) || !Number.isFinite(object.dec) || object.ra < 0 || object.ra >= 24 || Math.abs(object.dec) > 90) {
+				return;
+			}
+			var ra = Number(object.ra.toFixed(8)) % 24;
+			plannerSetText(plannerSetValue(plannerText(), "target", ra.toFixed(8) + " " + (Object.is(object.dec, -0) ? "-0.00000000" : object.dec.toFixed(8))));
+		}
+
+		function plannerChangeField(field, value) {
+			plannerSetText(field.write(value));
+		}
+
+		/* A write of the selection waits for its answer. */
+		function plannerWriting() {
+			return planner.pending != null && planner.pending.key == plannerKey();
+		}
+
+		function plannerCanSave() {
+			if (planner.pending != null)
+				return false;
+			if (planner.selected == null)
+				return plannerWritable("AGENT_PLANNER_ADD_TASK");
+			return plannerWritable("AGENT_PLANNER_TASKS") && planner.drafts[planner.selected] != null && plannerSelected() != null;
+		}
+
+		function plannerSave() {
+			if (!plannerCanSave())
+				return;
+			var pending, values = {};
+			if (planner.selected == null) {
+				var text = plannerCommitText(planner.newText, planner.newUuid, null);
+				pending = { type: "add", uuid: plannerValue(text, "task"), key: "new", seen: false };
+				values["TASK"] = text;
+			} else {
+				pending = { type: "edit", uuid: planner.selected, key: planner.selected, seen: false };
+				values[planner.selected] = plannerCommitText(plannerText(), null, plannerSelected().kind);
+			}
+			plannerWrite(pending, pending.type == "add" ? "AGENT_PLANNER_ADD_TASK" : "AGENT_PLANNER_TASKS", values);
+		}
+
+		function plannerWrite(pending, name, values) {
+			delete planner.notices[pending.key];
+			if (changeProperty(PLANNER, name, values))
+				planner.pending = pending;
+			plannerHideTooltips();
+		}
+
+		function plannerCanReset() {
+			var edited = planner.selected == null ? planner.newText != plannerTemplate : planner.drafts[planner.selected] != null;
+			return !plannerWriting() && (edited || plannerKey() in planner.notices);
+		}
+
+		function plannerReset() {
+			if (planner.selected == null)
+				planner.newText = plannerTemplate;
+			else
+				delete planner.drafts[planner.selected];
+			delete planner.notices[plannerKey()];
+			planner.revision++;
+			plannerHideTooltips();
+		}
+
+		function plannerCanDelete() {
+			var task = plannerSelected();
+			return task != null && task.state != "RUNNING" && planner.pending == null && plannerWritable("AGENT_PLANNER_TASKS");
+		}
+
+		function plannerConfirmDelete() {
+			planner.deleting = plannerSelected();
+			plannerHideTooltips();
+			bootstrap.Modal.getOrCreateInstance(document.getElementById("planner-delete")).show();
+		}
+
+		function plannerDelete() {
+			var uuid = planner.deleting.uuid;
+			if (planner.pending == null)
+				plannerWrite({ type: "delete", uuid: uuid, key: uuid, seen: false }, "AGENT_PLANNER_TASKS", { [uuid]: "" });
+		}
+
+		/* The agent publishes a refusal as Alert and sends its reason right after it; the one of an edit or
+		   a delete names the task. */
+		function plannerRefused(message) {
+			var pending = planner.pending;
+			if (pending == null || message.device != PLANNER || message.name != (pending.type == "add" ? "AGENT_PLANNER_ADD_TASK" : "AGENT_PLANNER_TASKS"))
+				return;
+			var property = plannerProperty(message.name);
+			if (property == null || property.state != "Alert" || (pending.type != "add" && !message.message.toLowerCase().includes(pending.uuid.toLowerCase())))
+				return;
+			planner.notices[pending.key] = "The planner refused the change: " + message.message.replace(PLANNER + ": ", "");
+			planner.pending = null;
+		}
+
+		/* The lines about the write of the selection shown above the editor. A conflict is shown also
+		   next to a notice, because Save would replace the version of the other client. */
+		function plannerWriteStatus() {
+			if (plannerWriting())
+				return [ { cls: "alert-warning", text: "Waiting for the planner to confirm the change" } ];
+			var lines = [];
+			var task = plannerSelected();
+			var draft = planner.drafts[planner.selected];
+			if (task != null && draft != null && draft.base != task.fingerprint)
+				lines.push({ cls: "alert-warning", text: "This task was changed by another client. Save replaces that version; Reset loads it." });
+			var notice = planner.notices[plannerKey()];
+			if (notice != null)
+				lines.push({ cls: "alert-state", text: notice });
+			return lines;
+		}
+
+		/* Takes over the published tasks and settles the pending write. A write is seen when the property turns
+		   Busy; an Ok without it, such as the one of a planning run, does not confirm anything. */
+		function plannerTasksChanged(property) {
+			var pending = planner.pending;
+			if (pending != null && pending.type == "edit" && pending.seen && property.state == "Ok") {
+				delete planner.drafts[pending.uuid];
+				planner.pending = null;
+				planner.revision++;
+			} else if (pending != null) {
+				pending.seen = property.state == "Busy";
+			}
+			var known = {};
+			planner.tasks.forEach(function(task) { known[task.uuid] = task; });
+			planner.tasks = property.items.map(function(item) {
+				var task = known[item.name];
+				delete known[item.name];
+				return task != null && task.text == item.value ? task : plannerParseTask(item.name, item.value);
+			});
+			for (var uuid in known) {
+				delete planner.drafts[uuid];
+				delete planner.notices[uuid];
+				if (planner.selected == uuid)
+					planner.selected = null;
+				if (planner.pending != null && planner.pending.uuid == uuid)
+					planner.pending = null;
+			}
+			planner.tasks.forEach(function(task) {
+				var draft = planner.drafts[task.uuid];
+				/* A lost confirmation must not turn the own change into a conflict. */
+				if (draft != null && draft.unconfirmed && planner.pending == null && plannerComparable(draft.text) == plannerComparable(task.text)) {
+					delete planner.drafts[task.uuid];
+					delete planner.notices[task.uuid];
+					planner.revision++;
+				}
+			});
+			/* Also when the confirmation was missed because the connection was lost. */
+			var added = plannerFind(pending != null && pending.type == "add" ? pending.uuid : planner.newUuid);
+			if (added != null) {
+				planner.selected = added.uuid;
+				planner.newUuid = plannerUuid();
+				planner.newText = plannerTemplate;
+				planner.revision++;
+				delete planner.notices["new"];
+				if (pending != null && pending.type == "add")
+					planner.pending = null;
+			}
+		}
+
+		/* The planner or the connection is gone; the drafts and the selection stay. */
+		function plannerLost() {
+			if (planner.pending != null && planner.pending.type == "edit")
+				planner.drafts[planner.pending.uuid].unconfirmed = true;
+			if (planner.pending != null)
+				planner.notices[planner.pending.key] = "The planner became unavailable before it confirmed the change. Your draft is retained.";
+			planner.pending = null;
+			planner.tasks = [];
+		}
+
+		/* ---- Process ---- */
+
+		function plannerBusy() {
+			var property = plannerProperty("AGENT_START_PROCESS");
+			return property != null && property.state == "Busy";
+		}
+
+		function plannerProcess(name) {
+			return plannerBusy() && plannerItem("AGENT_START_PROCESS", name) === true;
+		}
+
+		function plannerCanStart() {
+			return plannerWritable("AGENT_START_PROCESS") && !plannerBusy();
+		}
+
+		function plannerStart(name) {
+			changeProperty(PLANNER, "AGENT_START_PROCESS", { [name]: true });
+		}
+
+		function plannerPaused() {
+			return plannerItem("AGENT_PAUSE_PROCESS", "PAUSE_WAIT") === true;
+		}
+
+		function plannerTogglePause() {
+			changeProperty(PLANNER, "AGENT_PAUSE_PROCESS", { PAUSE_WAIT: !plannerPaused() });
+		}
+
+		function plannerStop() {
+			changeProperty(PLANNER, "AGENT_ABORT_PROCESS", { STOP: true });
+		}
+
+		function plannerAbort() {
+			changeProperty(PLANNER, "AGENT_ABORT_PROCESS", { ABORT: true });
+		}
+
+		function plannerAbortClass() {
+			var property = plannerProperty("AGENT_ABORT_PROCESS");
+			if (property != null && property.state == "Busy" && !plannerItem("AGENT_ABORT_PROCESS", "STOP"))
+				return "busy-state";
+			return property != null && property.state == "Alert" ? "alert-state" : "idle-state";
+		}
+
+		/* ---- Related agents ---- */
+
+		var plannerRoles = [ [ "Scripting Agent" ], [ "Imager Agent" ], [ "Guider Agent" ], [ "Mount Agent" ], [ "Auxiliary Agent" ], [ "Astrometry Agent", "ASTAP Agent", "Platesolver Agent" ] ];
+
+		/* The related agent of a role, also a remote one. */
+		function plannerRelated(role) {
+			var property = plannerProperty("FILTER_RELATED_AGENT_LIST");
+			return property != null ? property.items.find(function(item) { return item.value && role.some(function(name) { return item.name.startsWith(name); }); }) || null : null;
+		}
+
+		/* Relates one agent of every role that has none, in one request. The list is frozen while a process runs. */
+		function plannerRelateAgents() {
+			var property = plannerProperty("FILTER_RELATED_AGENT_LIST");
+			planner.relate = plannerProperty("AGENT_START_PROCESS") == null || plannerBusy();
+			if (property == null || property.perm == "ro" || planner.relate)
+				return;
+			var values = {};
+			plannerRoles.forEach(function(role) {
+				var name = role.find(function(name) { return property.item(name) != null; });
+				if (name != null && plannerRelated(role) == null)
+					values[name] = true;
+			});
+			if (Object.keys(values).length > 0)
+				changeProperty(PLANNER, "FILTER_RELATED_AGENT_LIST", values);
+		}
+
+		function plannerHasSite() {
+			var agent = plannerRelated([ "Mount Agent" ]);
+			var site = agent != null ? INDIGO.findProperty(agent.name, "GEOGRAPHIC_COORDINATES") : null;
+			return site != null && [ "LATITUDE", "LONGITUDE" ].some(function(name) { return site.item(name) != null && site.item(name).value != 0; });
+		}
+
+		/* ---- Status and task list ---- */
+
+		function plannerStatus(name) {
+			return plannerItem("AGENT_PLANNER_STATUS", name) || "";
+		}
+
+		function plannerShort(time) {
+			return plannerFormatShort(time, planner.utc);
+		}
+
+		function plannerPhase(phase) {
+			var phases = {
+				"": [ "phase is unknown", "idle-state" ],
+				IDLE: [ "is idle", "idle-state" ],
+				PLANNING: [ "is planning", "busy-state" ],
+				ESTIMATING: [ "is estimating", "busy-state" ],
+				STARTING: [ "is starting", "busy-state" ],
+				WAITING: [ "is waiting", "busy-state" ],
+				STANDBY: [ "is in standby", "idle-state" ],
+				RUNNING: [ "is running", "busy-state" ],
+				HOOK: [ "is running a hook", "busy-state" ],
+				PAUSED: [ "is paused", "busy-state" ],
+				UNSAFE_HOLD: [ "is on unsafe hold", "alert-state" ],
+				STOPPING: [ "is stopping", "busy-state" ],
+				STOPPING_SEQUENCE: [ "is stopping the sequence", "busy-state" ]
+			};
+			if (phases[phase] != null)
+				return { text: "Planner " + phases[phase][0], state: phases[phase][1] };
+			return { text: phase.toLowerCase().split("_").map(function(word) { return word.charAt(0).toUpperCase() + word.substring(1); }).join(" "), state: "idle-state" };
+		}
+
+		function plannerStatusLines() {
+			var lines = [ Object.assign(plannerPhase(plannerStatus("PHASE")), { cls: "w-75" }) ];
+			var progress = plannerItem("AGENT_PLANNER_TASK_PROGRESS", "PROGRESS");
+			lines.push({ cls: "w-25", label: "prog", text: progress != null ? progress + " %" : "-", title: "Progress of the running execution" });
+			var reason = plannerStatus("REASON"), plan = plannerStatus("PLAN");
+			if (reason != "" && reason != "-")
+				lines.push({ text: plannerFormatReason(reason, planner.tasks, planner.utc) });
+			if (plan.startsWith("FAILED"))
+				lines.push({ text: "Planning failed" + (plan.includes(":") ? ": " + plan.substring(plan.indexOf(":") + 1).trim() : ""), state: "alert-state" });
+			else if (plan == "DIRTY" || plan == "STALE")
+				lines.push({ text: "Plan is " + plan.toLowerCase(), state: "alert-state" });
+			var running = plannerFirstRecord(planner.tasks, "RUNNING"), next = plannerFirstRecord(planner.tasks, "PLANNED");
+			if (running != null)
+				lines.push({ text: running.task.name + " is running since " + plannerShort(running.record.time) });
+			if (next != null)
+				lines.push({ text: next.task.name + " starts at " + plannerShort(next.record.time) });
+			lines.push({ label: "night", text: plannerFormatNight(plannerStatus("NIGHT"), planner.utc) });
+			return lines;
+		}
+
+		function plannerGroups() {
+			return plannerGroupTasks(planner.tasks).filter(function(group) { return group.tasks.length > 0 && !planner["hide_" + group.title.toLowerCase()]; });
+		}
+
+		function plannerTaskTooltip(task) {
+			var time = plannerTaskTime(task);
+			return [ task.name, plannerStateInfo(task.state).word, time.label, plannerShort(time.time) ].join(" · ");
+		}
+
+		function plannerExecutionSummary(task) {
+			var lines = [ task.name ];
+			if (task.kind != "hook" && task.counts != null)
+				lines.push("Succeeded " + task.counts.succeeded + " of " + task.counts.required + " · Planned " + task.counts.planned + " · Outstanding " + task.counts.outstanding);
+			if (task.duration != null)
+				lines.push("Effective duration " + task.duration);
+			if (task.reason != null && task.reason != "-")
+				lines.push(task.reason);
+			if (task.eventTime != null)
+				lines.push("Last event " + plannerShort(task.eventTime) + " · " + task.event);
+			return lines;
+		}
+
+		function plannerExecutionTooltip(record) {
+			var lines = record.description != "" ? [ record.description ] : [];
+			lines.push("Execution UUID · " + record.uuid);
+			[ [ "Start", record.start ], [ "End", record.end ], [ "Latest start", record.latest ] ].forEach(function(time) {
+				if (time[1] != null)
+					lines.push(time[0] + " · " + plannerShort(time[1]));
+			});
+			if (record.flip)
+				lines.push("Meridian flip");
+			return lines.join("\n");
+		}
+
+		/* ---- Settings ---- */
+
+		function plannerSettingsSections() {
+			var features = plannerProperty("AGENT_PROCESS_FEATURES"), settings = plannerProperty("AGENT_PLANNER_SETTINGS"), sections = [];
+			if (features != null) {
+				var state = features.state.toLowerCase() + "-state";
+				var feature = function(values) { changeProperty(PLANNER, "AGENT_PROCESS_FEATURES", values); };
+				var nights = [ "Civil", "Nautical", "Astronomical" ].map(function(label) { return { value: "NIGHT_" + label.toUpperCase(), label: label }; });
+				var night = nights.find(function(option) { return plannerItem("AGENT_PROCESS_FEATURES", option.value); });
+				var toggle = function(name, label) { return { label: label, type: "switch", value: plannerItem("AGENT_PROCESS_FEATURES", name) === true, write: function(value) { feature({ [name]: value }); } }; };
+				sections.push({ title: "Planning", disabled: features.perm == "ro", fields: [
+					{ label: "Strategy", state: state, value: plannerItem("AGENT_PROCESS_FEATURES", "OPTIMIZE_ALTITUDE") ? "altitude" : "compact", presets: [ { value: "compact", label: "Compact" }, { value: "altitude", label: "Altitude" } ], write: function(value) { feature({ OPTIMIZE_ALTITUDE: value == "altitude" }); } },
+					{ label: "Night", state: state, value: night != null ? night.value : null, presets: nights, write: function(value) { feature({ NIGHT_CIVIL: value == "NIGHT_CIVIL", NIGHT_NAUTICAL: value == "NIGHT_NAUTICAL", NIGHT_ASTRONOMICAL: value == "NIGHT_ASTRONOMICAL" }); } },
+					toggle("AUTO_RESCHEDULE", "Auto reschedule"),
+					toggle("MISSING_SAFETY_IS_SAFE", "Missing safety is safe")
+				] });
+			}
+			if (settings != null) {
+				var minAltitude = plannerItem("AGENT_PLANNER_SETTINGS", "MIN_ALTITUDE"), maxAltitude = plannerItem("AGENT_PLANNER_SETTINGS", "MAX_ALTITUDE");
+				sections.push({ title: "Planner settings", disabled: settings.perm == "ro", fields: [
+					[ "MIN_ALTITUDE", "Minimum altitude (°)", [ 0, 10, 20, 30, 45 ].filter(function(value) { return value < maxAltitude; }), "Min alt (°)" ],
+					[ "MAX_ALTITUDE", "Maximum altitude (°)", [ 45, 60, 75, 85, 90 ].filter(function(value) { return value > minAltitude; }), "Max alt (°)" ],
+					[ "NIGHT_START_OFFSET", "Night start offset (min)", [ -60, -30, 0, 30, 60 ], "Night start (min)" ],
+					[ "NIGHT_END_OFFSET", "Night end offset (min)", [ -60, -30, 0, 30, 60 ], "Night end (min)" ],
+					[ "FLIP_PENALTY", "Flip penalty (min)", [ 0, 5, 10, 15, 30 ], "Flip penalty (min)" ],
+					[ "FRAME_OVERHEAD", "Frame overhead (s)", [ 0, 5, 10, 15, 30 ], "Frame (s)" ],
+					[ "OPERATION_OVERHEAD", "Operation overhead (s)", [ 0, 30, 60, 120, 300 ], "Operation (s)" ],
+					[ "SAFE_DELAY", "Safe delay (min)", [ 0, 5, 10, 15, 30, 60 ], "Safe delay (min)" ],
+					[ "IDLE_DELAY", "Idle delay (min)", [ 0, 5, 15, 30, 60, 120 ], "Idle delay (min)" ],
+					[ "SLIP_TOLERANCE", "Slip tolerance (min)", [ 0, 1, 5, 10, 15 ], "Slip (min)" ],
+					[ "CHECK_INTERVAL", "Check interval (s)", [ 1, 5, 10, 30, 60 ], "Check (s)" ],
+					[ "START_TIMEOUT", "Start timeout (s)", [ 5, 10, 30, 60, 120 ], "Start (s)" ],
+					[ "STOP_TIMEOUT", "Stop timeout (s)", [ 1, 10, 30, 60, 120 ], "Stop (s)" ]
+				].filter(function(row) { return settings.item(row[0]) != null; }).map(function(row) {
+					var item = settings.item(row[0]);
+					return { label: row[1], shortLabel: row[3], state: settings.state.toLowerCase() + "-state", value: String(item.value), presets: plannerOptions(row[2].filter(function(value) { return value >= item.min && value <= item.max; })), initial: String(item.value), min: item.min, max: item.max, lazy: true, write: function(value) { changeProperty(PLANNER, "AGENT_PLANNER_SETTINGS", { [row[0]]: Number(value) }); } };
+				}) });
+			}
+			var preference = function(name, label) { return { label: label, type: "switch", value: planner[name], write: function(value) { plannerSetPreference(name, value); } }; };
+			sections.push({ title: "This browser", disabled: false, fields: [ preference("utc", "Use UTC"), preference("hide_finished", "Hide finished tasks"), preference("hide_unplanned", "Hide unplanned tasks"), preference("hide_hooks", "Hide hooks") ] });
+			return sections;
+		}
+
+		function plannerChangeSetting(field, value) {
+			field.write(value);
+		}
+
+		/* ---- Bus ---- */
+
+		function plannerLoadDriver(server, device, driver) {
+			if (INDIGO.devices[device] != null)
+				return;
+			console.log("No '" + device + "' device.");
+			if (server["DRIVERS"].item(driver) == null) {
+				console.log("Trying to load '" + driver + "' driver.");
+				changeProperty("Server", "LOAD", { "DRIVER": driver });
+			} else if (!server["DRIVERS"].item(driver).value) {
+				console.log("Trying to enable '" + driver + "' driver.");
+				changeProperty("Server", "DRIVERS", { [driver]: true });
+			}
+		}
+
+		function checkState() {
+			planner.checked = true;
+			var server = INDIGO.devices["Server"];
+			if (server == null) {
+				console.log("No 'Server' device.");
+			} else {
+				var hostTime = INDIGO.devices["Server"]["HOST_TIME"];
+				if (hostTime != null && hostTime.items[0].value == "") {
+					changeProperty("Server", "HOST_TIME", { "TIME": timestamp() })
+				}
+				plannerLoadDriver(server, "Scripting Agent", "indigo_agent_scripting");
+				plannerLoadDriver(server, PLANNER, "indigo_agent_planner");
+			}
+		}
+
+		function onDefineProperty(property) {
+			/* Agents that appear redefine the list. */
+			if (property.device == PLANNER && (property.name == "FILTER_RELATED_AGENT_LIST" || property.name == "AGENT_START_PROCESS"))
+				plannerRelateAgents();
+			onUpdateProperty(property);
+		}
+
+		function onUpdateProperty(property) {
+			if (property.device == PLANNER) {
+				if (property.name == "AGENT_PLANNER_TASKS") {
+					plannerTasksChanged(property);
+				} else if (property.name == "AGENT_PLANNER_SETTINGS") {
+					/* A refused number is replaced by the published one. */
+					if (property.state == "Alert")
+						planner.revision++;
+				} else if (property.name == "AGENT_START_PROCESS") {
+					plannerHideTooltips();
+					if (planner.relate)
+						plannerRelateAgents();
+				}
+			}
+			guiSetup();
+		}
+
+		function onDeleteProperty(property) {
+			guiSetup();
+		}
+
+		function onBusMessage(message) {
+			plannerRefused(message);
+		}
+
+		INDIGO.$watch(function() { return INDIGO.devices[PLANNER] == null; }, function(missing) {
+			if (missing)
+				plannerLost();
+		});
+
+	</script>
+</html>

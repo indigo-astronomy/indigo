@@ -627,6 +627,8 @@ indigo-sky-map,
 }
 
 .indigo-script-textarea {
+	white-space: pre;
+	overflow: auto;
 	height: calc(100vh - 260px);
 	min-height: 12rem;
 	resize: vertical;
@@ -642,6 +644,86 @@ indigo-sky-map,
 .indigo-script-list .list-group-item:focus {
 	background-color: var(--readonly-chip-bg);
 	color: var(--text-color);
+}
+
+.indigo-chip-text {
+	padding: 0.3rem 0.45rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.indigo-planner-text {
+	color: var(--text-color);
+}
+
+.indigo-planner-fields input::placeholder {
+	color: var(--text-color);
+	opacity: 0.75;
+}
+
+.indigo-planner-fields {
+	--indigo-planner-label-width: 10rem;
+}
+
+.indigo-planner-fields .indigo-planner-input {
+	display: grid;
+	grid-template-columns: var(--indigo-planner-label-width) minmax(0, 1fr);
+}
+
+.indigo-planner-fields .indigo-planner-presets {
+	grid-template-columns: var(--indigo-planner-label-width) minmax(0, 1fr) auto;
+}
+
+
+.indigo-planner-fields .indigo-planner-input > .input-group-text {
+	line-height: 28.5px;
+	text-align: left;
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: normal;
+}
+
+.indigo-planner-fields .indigo-planner-input > .form-control {
+	width: 100%;
+	min-width: 0;
+}
+
+@media (max-width: 575px) {
+	.indigo-planner-fields > .w-50,
+	.indigo-planner-fields .indigo-planner-input.w-50 {
+		width: 100% !important;
+	}
+}
+
+.indigo-planner-list {
+	max-height: calc(100vh - 170px);
+}
+
+.indigo-planner-list .list-group-item {
+	flex-shrink: 0;
+}
+
+.indigo-planner-running {
+	color: #f0ad4e;
+}
+
+.indigo-planner-planned {
+	color: #33b5ff;
+}
+
+.indigo-planner-succeeded {
+	color: #5cb85c;
+}
+
+.indigo-planner-failed {
+	color: #d9534f;
+}
+
+.indigo-planner-unplanned {
+	color: #acaeaf;
 }
 
 /* ctrl.html wide two-column layout */

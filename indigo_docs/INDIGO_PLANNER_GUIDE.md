@@ -89,7 +89,18 @@ Then relate the agents. Each item of `FILTER_RELATED_AGENT_LIST` is the name of 
 indigo_prop_tool set "Planner Agent.FILTER_RELATED_AGENT_LIST.Scripting Agent=ON;Mount Agent=ON;Imager Agent=ON;Guider Agent=ON;Astrometry Agent=ON;Auxiliary Agent=ON"
 ```
 
-The selection is not saved, as for every filter agent. Relate the agents again after a server restart, or let your client do it.
+The selection is not saved, as for every filter agent. Relate the agents again after a server restart, or let your client do it. The [web page](#the-web-page) of the planner does it when it is open.
+
+### The web page
+
+`indigo_server` has a web page for the planner. Open `http://<host>:7624/planner.html`, or use the Planner icon in the navigation bar of the other INDIGO web pages. The page:
+
+- loads the Scripting and the Planner Agent when they are missing, and relates one available agent for each role while no process runs. It doesn't load a Mount Agent: without a related one that has a site, the page shows a warning;
+- lists the tasks with their state and time, and shows the phase of the planner, the running and the next execution and the night;
+- edits a task as a form (**Parameters**) or as its text (**Source**), and shows its history (**Executions**). A change is sent with the Save button, and a refused one stays in the page together with the reason;
+- reschedules, executes, pauses, stops and aborts the plan, and changes the planner settings.
+
+The page shows times in the time zone of your browser, or in UTC with **Use UTC** in its settings. **Source** always shows the protocol text, which is in UTC. A nightly time window entered in local time is converted with the UTC offset of the current day, so it moves by one hour when daylight saving time starts or ends.
 
 ### How to talk to the planner
 
@@ -117,7 +128,7 @@ The examples in this guide use `indigo_prop_tool`:
 - **Delete a task** by writing its item empty: `indigo_prop_tool set "Planner Agent.AGENT_PLANNER_TASKS.<uuid>="`.
 - **Reach a remote server** with `-r host` after the command word.
 
-> **Note:** `indigo_prop_tool set_script` loads a file only into items named `TASK` or `SCRIPT`. It can't load a file into a task item of `AGENT_PLANNER_TASKS`, which is named by a UUID, and `set` sends at most one line of 511 bytes. Edit a task with a client that can write a long text item. Without such a client, delete the task and add its changed text again, which starts it without history.
+> **Note:** `indigo_prop_tool set_script` loads a file only into items named `TASK` or `SCRIPT`. It can't load a file into a task item of `AGENT_PLANNER_TASKS`, which is named by a UUID, and `set` sends at most one line of 511 bytes. Edit a task in the [web page](#the-web-page) or with another client that can write a long text item. Without such a client, delete the task and add its changed text again, which starts it without history.
 
 `indigo_prop_tool` also prints the messages of the planner that answer your change, such as the reason of a rejection.
 

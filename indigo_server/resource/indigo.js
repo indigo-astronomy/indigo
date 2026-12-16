@@ -323,6 +323,9 @@ function onMessage(evt) {
 		INDIGO.connected = false;
 		INDIGO.failed = false;
 		INDIGO.message = true;
+		/* A page that needs the device and the property of a message defines this hook. */
+		if (typeof onBusMessage == "function")
+			onBusMessage(message);
 	}
 }
 
@@ -494,6 +497,16 @@ function dtos(value) {
 	m = m | 0;
 	s = s | 0;
 	return sign + d.toString() + ':' + (m < 10 ? 0 + m.toString() : m.toString()) + ':' + (s < 10 ? 0 + s.toString() : s.toString())
+}
+
+// Target inputs use rounded, padded coordinates without changing their underlying numeric values.
+function formatTargetCoordinate(value, ra) {
+	var seconds = Math.round(Math.abs(value) * 3600);
+	if (ra) {
+		seconds %= 86400;
+	}
+	var sign = ra ? "" : value < 0 || Object.is(value, -0) ? "-" : "+";
+	return sign + [ Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60 ].map(function(part) { return String(part).padStart(2, "0"); }).join(":");
 }
 
 function stod(str) {

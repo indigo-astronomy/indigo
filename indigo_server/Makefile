@@ -62,7 +62,7 @@ CTRLPANEL_DATA = resource/data/constellations.bounds.json.data resource/data/mw.
 
 ctrlpanel_data: $(CTRLPANEL_DATA)
 
-CTRLPANEL_FILES = resource/celestial.min.js.data resource/d3.min.js.data resource/celestial.css.data resource/mng.html.data resource/ctrl.html.data resource/imager.html.data resource/mount.html.data resource/guider.html.data resource/astrometry.html.data resource/script.html.data resource/indigo.js.data resource/mng.png.data resource/components.js.data resource/mount.png.data resource/ctrl.png.data resource/imager.png.data resource/guider.png.data resource/astrometry.png.data resource/script.png.data resource/indigo.css.data resource/bootstrap.min.css.data resource/glyphicons.css.data resource/jquery.min.js.data resource/bootstrap.min.js.data resource/popper.min.js.data resource/vue.global.prod.js.data resource/glyphicons-regular.ttf.data resource/Sequencer.js.data
+CTRLPANEL_FILES = resource/celestial.min.js.data resource/d3.min.js.data resource/celestial.css.data resource/mng.html.data resource/ctrl.html.data resource/imager.html.data resource/mount.html.data resource/guider.html.data resource/astrometry.html.data resource/script.html.data resource/planner.html.data resource/indigo.js.data resource/mng.png.data resource/components.js.data resource/mount.png.data resource/ctrl.png.data resource/imager.png.data resource/guider.png.data resource/astrometry.png.data resource/script.png.data resource/planner.png.data resource/indigo.css.data resource/bootstrap.min.css.data resource/glyphicons.css.data resource/jquery.min.js.data resource/bootstrap.min.js.data resource/popper.min.js.data resource/vue.global.prod.js.data resource/glyphicons-regular.ttf.data resource/Sequencer.js.data
 
 ctrlpanel: ctrlpanel_data $(CTRLPANEL_FILES)
 

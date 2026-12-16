@@ -1956,6 +1956,15 @@ static void server_main() {
 			#include "resource/script.png.data"
 		};
 		indigo_server_add_resource("/script.png", script_png, sizeof(script_png), "image/png");
+		// INDIGO Planner
+		static unsigned char planner_html[] = {
+			#include "resource/planner.html.data"
+		};
+		indigo_server_add_resource("/planner.html", planner_html, sizeof(planner_html), "text/html");
+		static unsigned char planner_png[] = {
+			#include "resource/planner.png.data"
+		};
+		indigo_server_add_resource("/planner.png", planner_png, sizeof(planner_png), "image/png");
 		static unsigned char sequencer_js[] = {
 			#include "resource/Sequencer.js.data"
 		};

@@ -146,3 +146,22 @@ for (const hasAgentAbort of [false, true]) {
 		assert.deepEqual(f.changes[2], { device: 'Mount Agent', name: hasAgentAbort ? 'AGENT_ABORT_PROCESS' : 'MOUNT_ABORT_MOTION', values: hasAgentAbort ? { ABORT: true } : { ABORT_MOTION: true } });
 	});
 }
+
+
+test('catalog selection formats both target inputs without rounding numeric targets or starting motion', () => {
+	const f = fixture(), inputs = { RA: {}, DEC: {} };
+	const helpers = readFileSync(join(__dirname, '../../indigo_server/resource/indigo.js'), 'utf8');
+	for (const name of ['formatTargetCoordinate', 'dtos', 'h2deg']) {
+		const match = helpers.match(new RegExp('^function ' + name + '\\([\\s\\S]*?^}', 'm'));
+		if (match) { vm.runInContext(match[0], f.context); }
+	}
+	const items = [{ name: 'RA' }, { name: 'DEC' }];
+	f.context.INDIGO.findProperty = () => ({ item: name => items.find(item => item.name === name) });
+	f.context.document.getElementById = name => inputs[name];
+	f.context.selectObject({ ra: 6.75248123, dec: -16.71612345 });
+	assert.deepEqual(items.map(item => item.newValue), [6.75248123, -16.71612345]);
+	assert.deepEqual([inputs.RA.value, inputs.DEC.value], ['06:45:09', '-16:42:58']);
+	assert.deepEqual(f.changes, []);
+	assert.match(page, /:ident="'RA'" :coordinate="'RA'"/);
+	assert.match(page, /:ident="'DEC'" :coordinate="'DEC'"/);
+});

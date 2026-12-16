@@ -38,8 +38,8 @@
 													<indigo-query-db :dark="dark"></indigo-query-db>
 												</div>
 													<template v-if="window.mountTargetCoordinatesProperty() != null">
-														<indigo-edit-number-60 :property="window.mountTargetCoordinatesProperty()" :name="'RA'" :icon="'α'" :ident="'RA'" :tooltip="'Target Right Ascension'"></indigo-edit-number-60>
-														<indigo-edit-number-60 :property="window.mountTargetCoordinatesProperty()" :name="'DEC'" :icon="'δ'" :ident="'DEC'" :tooltip="'Target Declination'"></indigo-edit-number-60>
+														<indigo-edit-number-60 :property="window.mountTargetCoordinatesProperty()" :name="'RA'" :icon="'α'" :ident="'RA'" :coordinate="'RA'" :tooltip="'Target Right Ascension'"></indigo-edit-number-60>
+														<indigo-edit-number-60 :property="window.mountTargetCoordinatesProperty()" :name="'DEC'" :icon="'δ'" :ident="'DEC'" :coordinate="'DEC'" :tooltip="'Target Declination'"></indigo-edit-number-60>
 													</template>
 											<indigo-select-item :property="findProperty('Mount Agent', 'MOUNT_SLEW_RATE')" :cls="'w-50'"></indigo-select-item>
 											<indigo-select-item :property="findProperty('Mount Agent', 'MOUNT_TRACK_RATE')" :cls="'w-50'"></indigo-select-item>
@@ -652,9 +652,9 @@
 					var raInput = document.getElementById("RA");
 					var decInput = document.getElementById("DEC");
 					if (raInput != null)
-						raInput.value = dtos(ra);
+						raInput.value = formatTargetCoordinate(ra, true);
 					if (decInput != null)
-						decInput.value = dtos(dec);
+						decInput.value = formatTargetCoordinate(dec, false);
 				}
 				INDIGO.objectCoordinates = [h2deg(ra), dec];
 			}
