@@ -30,7 +30,7 @@ def parser():
     create = ticket.add_parser("create")
     create.add_argument("--title", required=True)
     create.add_argument("--description", default="")
-    create.add_argument("--type", choices=["bug", "change", "check"], default="change")
+    create.add_argument("--type", choices=["bug", "change", "check", "reservation"], default="change")
     create.add_argument("--severity", choices=["unknown", "low", "medium", "high", "critical"])
     create.add_argument("--priority", choices=TICKET_PRIORITIES)
     create.add_argument("--discovered-at")
@@ -39,6 +39,13 @@ def parser():
                         help="Expected difficulty of the work; the recommended model tier depends on it (default unknown)")
     create.add_argument("--overrides", type=Path, help="JSON file containing ticket config overrides")
     create.add_argument("--profile", help="Proposed flow profile: simple, full, full-ui, interactive (creation only) or one from config.json")
+    create.add_argument("--origin", help="Reservation: the ticket it was recorded for")
+    create.add_argument("--kind", choices=["check", "manual", "finding"],
+                        help="Reservation: a deferred check, a manual verification or an out-of-scope finding")
+    create.add_argument("--check", help="Reservation of kind check: the configured check to run later")
+    create.add_argument("--command", dest="check_command", help="Reservation of kind check: the command to run later, instead of --check")
+    create.add_argument("--procedure", help="Reservation of kind manual: the steps of the verification")
+    create.add_argument("--reason", help="Reservation: why it cannot be done now (required for check and manual)")
     confirm = ticket.add_parser("confirm", help="Record the owner's confirmation or correction of the proposed "
                                                 "priority, severity and flow profile")
     confirm.add_argument("ticket_id")
@@ -60,7 +67,8 @@ def parser():
                      "when its plan has a regression check with a failure marker")
     type_command.add_argument("ticket_id")
     type_command.add_argument("--expected-revision", type=int, required=True)
-    type_command.add_argument("--type", choices=["bug", "change", "check"], required=True)
+    # 'reservation' is accepted here only to be refused with INVALID_TYPE and how to create one.
+    type_command.add_argument("--type", choices=["bug", "change", "check", "reservation"], required=True)
     edit = ticket.add_parser("edit", help="Change an open ticket's title, description or difficulty")
     edit.add_argument("ticket_id")
     edit.add_argument("--expected-revision", type=int, required=True)

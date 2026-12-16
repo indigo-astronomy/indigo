@@ -26,7 +26,7 @@ python3 ".factory2/factory.py" ticket create --title "..." --description "..." [
 python3 ".factory2/factory.py" ticket confirm TICKET_ID [--priority P] [--severity S] [--profile NAME]
 python3 ".factory2/factory.py" flow start TICKET_ID
 python3 ".factory2/factory.py" flow check TICKET_ID [--check NAME ... | --command "..."]
-python3 ".factory2/factory.py" flow review TICKET_ID --verdict pass|changes --text "..."
+python3 ".factory2/factory.py" flow review TICKET_ID --verdict pass|changes [--text "..."] [--coverage "..."] [--returned "..."] [--question "..."] [--out-of-scope "..."]
 python3 ".factory2/factory.py" flow close TICKET_ID
 ```
 
@@ -133,7 +133,8 @@ When the owner explicitly asks for an interactive ticket, pass
 3. Give `flow brief --role review` to a second, fresh worker; requesting that
    brief also switches the time tracking from the Implement task to the
    Review task. The reviewer reads the diff and records its verdict with
-   `flow review`. Notes from a `changes`
+   `flow review`; `flow review --help` describes the options for each kind
+   of finding. Notes from a `changes`
    verdict go back to the same implementer, followed by check and review
    again.
 4. `flow close` puts the change on the base branch as one commit, archives
@@ -154,7 +155,8 @@ before doing anything else on that ticket.
 - When you need the owner's decision about a ticket, record the question with
   `flow ask TICKET_ID --text "..."`, then ask it in the conversation. Record
   the reply with `flow answer TICKET_ID --text "..."`; the same command
-  records the owner's decision after two review rounds asked for changes.
+  records the owner's decision when a review reports a returned finding
+  (`flow/consult`). `flow close` waits for an unanswered question.
 - When a stage file is ready, show it to the owner and record
   `flow present TICKET_ID --stage STAGE --file FILE`; their decision is
   recorded with `flow approve`.
@@ -183,9 +185,33 @@ again. An error message names the next command; act on it in the same ticket
 instead of opening a replacement. Every command may be repeated after an
 interruption.
 
-Return to the owner when the review has asked for changes twice, when the
+Return to the owner when a review reports a returned finding, when the
 request itself is unclear, or when `close --unresolved --reason "..."` is the
 right outcome.
+
+## Reservations
+
+What a ticket cannot finish now for an external reason is recorded as a
+reservation ticket linked to it, so that it is found again later; when to
+record one is described in the rule files.
+
+```sh
+python3 ".factory2/factory.py" ticket create --type reservation --origin TICKET_ID --kind check --check NAME --reason "..." --title "..."
+python3 ".factory2/factory.py" ticket create --type reservation --origin TICKET_ID --kind manual --procedure "..." --reason "..." --title "..."
+python3 ".factory2/factory.py" flow check RESERVATION_ID
+```
+
+- A reviewer's `--out-of-scope` finding becomes a reservation of kind
+  `finding` by itself.
+- `ticket list` shows open reservations with their type; every `flow` result
+  reports `open_reservations` for the project and `flow close` names those
+  the ticket leaves under `reservations_left`.
+- `flow check RESERVATION_ID` runs a deferred check on the base branch. A
+  `flow check` result that lists `reservations_runnable` names such checks
+  that can run now.
+- The owner settles manual verifications and findings: `ticket close`,
+  `ticket type` or the Console. Details are in
+  `docs/flow.md`.
 
 ## Tickets and tasks without Git
 

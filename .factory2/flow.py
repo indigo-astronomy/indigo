@@ -165,6 +165,12 @@ class Flow:
     def interactive(document):
         return (document.get("flow") or {}).get("profile") == "interactive"
 
+    @staticmethod
+    def workable(document):
+        """Refuse flow work on a reservation ticket, naming how its kind is resolved."""
+        if document.get("type") == "reservation":
+            raise core.reservation_refusal(document)
+
     def interactive_base(self, document):
         current = git(self.primary, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
         base = (document["flow"].get("base") or self.config(document)["git"].get("target_branch")
@@ -469,6 +475,7 @@ class Flow:
 
     def start(self, ticket_id, actor="human/owner", provider=None):
         document = self.load(ticket_id)
+        self.workable(document)
         if document["status"] == "closed":
             fail("CLOSED", "The ticket is closed; create a new one for further work.")
         if self.interactive(document):
@@ -528,6 +535,8 @@ class Flow:
 
     def check(self, ticket_id, commands=None, timeout=None, actor="human/owner", names=None):
         document = self.load(ticket_id)
+        if document["type"] == "reservation":
+            return self.rerun(document, commands, names, timeout, actor)
         if names:
             self.selected_checks(document, commands, names)  # A refusal happens before anything is committed.
         commit, tree_hash = self.snapshot(document, check_whitespace=True)
@@ -582,24 +591,150 @@ class Flow:
                     result["hint"] = "Zero tests executed is not a pass; fix the test selection."
         if not response["passed"]:
             response["next"] = "Fix the failures in the worktree and run 'flow check' again."
+        # A configured check that just ran tests and passed here can resolve open check reservations of that name.
+        ran = {r["name"] for r in results if r["passed"] and r["counts"] and r["counts"]["executed"] > 0}
+        runnable = [{"ticket_id": r["ticket_id"], "title": r["title"], "check": r["reservation"]["check"]["name"],
+                     "command": "flow check " + r["ticket_id"]}
+                    for found in ([] if commands else self.tickets.reservations().values()) for r in found
+                    if r["reservation"]["kind"] == "check" and r["reservation"]["check"]["name"] in ran]
+        if runnable:
+            response["reservations_runnable"] = runnable
         return response
 
-    def review(self, ticket_id, verdict, notes="", reviewer=None, actor="human/owner", kind="code"):
+    def rerun(self, document, commands, names, timeout, actor):
+        """Run a deferred check reservation on the head of its base branch and resolve it as the result requires.
+
+        The command runs in a temporary detached worktree, removed in every outcome. A pass closes the
+        reservation as resolved, executed tests that failed turn it into a bug, anything else leaves it open.
+        """
+        ticket_id, record = document["ticket_id"], document["reservation"]
+        if record["kind"] != "check":
+            raise core.reservation_refusal(document)
+        if commands or names:
+            fail("INVALID_ARGUMENT", "A deferred check runs its recorded command; --check and --command are refused here.")
+        if document["status"] == "closed":
+            fail("CLOSED", "The reservation is closed.")
+        check, settings = record["check"], self.config(document)
+        name = check.get("name") or "command"
+        branch = (next((b for b in (check.get("base"), settings["git"].get("target_branch"))
+                        if b and self.branch_exists(b)), None)
+                  or git(self.primary, "rev-parse", "--abbrev-ref", "HEAD"))
+        configured = {c["name"]: c for c in settings.get("checks", [])}
+        limit = timeout or (configured.get(check.get("name")) or {}).get("timeout_seconds") or 900
+        tree = core.worktree_locations(self.primary, ticket_id)[0]
+        self.drop_rerun_tree(tree)
+        tree.parent.mkdir(parents=True, exist_ok=True)
+        git(self.primary, "worktree", "add", "--detach", str(tree), branch)
+        try:
+            commit, tree_hash = git(tree, "rev-parse", "HEAD"), git(tree, "rev-parse", "HEAD^{tree}")
+            self.log(ticket_id, "Check " + name + " started on " + branch + " at " + commit[:10], actor=actor)
+            started = time.monotonic()
+            output, code, expired = run_check(check["command"], tree, limit)
+        finally:
+            self.drop_rerun_tree(tree)
+        timed_out = None
+        if expired:
+            output += "\nTimed out after " + str(limit) + " s."
+            code, timed_out = 124, limit
+        logs = Path(tempfile.gettempdir()) / "factory-flow" / ticket_id
+        logs.mkdir(parents=True, exist_ok=True)
+        log = logs / (tree_hash[:12] + "-" + re.sub(r"[^A-Za-z0-9_.-]", "_", name) + ".log")
+        log.write_text(output, encoding="utf-8")
+        counts = test_counts(output)
+        passed = code == 0 and (counts is None or (counts["executed"] > 0 and counts["failed"] == 0))
+        failed = not passed and not timed_out and bool(counts) and counts["executed"] > 0 and counts["failed"] > 0
+        result = {"name": name, "command": check["command"], "base": branch, "commit": commit, "tree": tree_hash,
+                  "exit_code": code, "counts": counts, "passed": passed, "at": core.now(),
+                  "duration_s": round(time.monotonic() - started, 1), "log": str(log)}
+        self.log(ticket_id, check_outcome(name, code, counts, passed, timed_out), actor=actor)
+
+        def record_run(current):
+            current["flow"]["checks"].append(result)
+            core.event(current, "check/passed" if passed else "check/failed", actor, commit=commit, base=branch,
+                       checks=name + (" passed" if passed else " FAILED"))
+            if passed:
+                core.Tickets.finish(current, actor, "resolved", "The deferred check passed on " + branch + " at "
+                                    + commit[:10] + ".", mode="flow", verification="check_rerun")
+            elif failed:
+                # One record keeps the deferred check, its runs and the failure; it is now ordinary work.
+                current["type"] = "bug"
+                current["proposal"] = dict(core.effective_metadata(current), profile="simple", at=core.now(),
+                                           actor=actor, confirmed_at=None, confirmed_by=None)
+                core.event(current, "ticket/type_changed", actor, previous_type="reservation", type="bug")
+        self.amend(ticket_id, record_run, actor, "flow/" + ("passed" if passed else "failed"))
+        outcome = "resolved" if passed else "bug" if failed else "open"
+        response = {"ticket_id": ticket_id, "reservation": outcome, "base": branch, "commit": commit,
+                    "tree": tree_hash, "passed": passed, "results": [result]}
+        if outcome != "open" and settings["git"]["auto_commit"]:
+            error = self.tickets.commit(ticket_id, "close" if passed else "update")
+            if error:
+                response["commit_error"] = error
+        if not passed:
+            result["output_tail"] = output[-3000:]
+            response["next"] = ("The check failed on " + branch + ": the reservation is now a bug ticket and waits for "
+                                "the owner to confirm its priority, severity and profile." if failed else
+                                "The run was inconclusive and the reservation stays open. Remove the obstacle and run "
+                                "'flow check " + ticket_id + "' again; when the check is judged failed, change its type "
+                                "with 'ticket type " + ticket_id + " --type bug'.")
+        return response
+
+    def drop_rerun_tree(self, tree):
+        """Remove the temporary detached worktree of a deferred check; any other directory there is left alone."""
+        if tree.exists():
+            found = git(tree, "rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD", check=False).stdout.splitlines()
+            if not (len(found) == 2 and Path(found[0]).resolve() == tree.resolve() and found[1] == "HEAD"):
+                fail("WORKTREE_CONFLICT", "The directory " + str(tree) + " is not the temporary worktree of a deferred "
+                                          "check; it was left untouched and nothing was recorded. Remove it, then "
+                                          "repeat the command.")
+            git(self.primary, "worktree", "remove", "--force", str(tree), check=False)
+            shutil.rmtree(tree, ignore_errors=True)
+        git(self.primary, "worktree", "prune", check=False)
+
+    def review(self, ticket_id, verdict, notes="", reviewer=None, actor="human/owner", kind="code", coverage="",
+               returned=None, questions=None, out_of_scope=None):
+        """Record a verdict for the current tree.
+
+        Findings have three outcomes: a defect in scope (the text of a changes verdict), a question to the
+        owner, or a serious out-of-scope finding, which becomes a reservation ticket. A pass carries no
+        findings, only coverage limits. Nothing is recorded when the arguments are refused.
+        """
         document = self.load(ticket_id)
+        self.workable(document)
         if self.interactive(document):
             fail("INTERACTIVE_PROFILE", "Interactive work is directed and inspected by the owner; no worker handoff.")
         if verdict not in ("pass", "changes"):
             fail("INVALID_ARGUMENT", "Verdict must be pass or changes.")
+        returned, questions, out_of_scope = ([item.strip() for item in values or [] if item and item.strip()]
+                                             for values in (returned, questions, out_of_scope))
+        if verdict == "pass" and notes.strip():
+            fail("INVALID_ARGUMENT", "A pass records no findings. A defect within the ticket's scope makes the verdict "
+                                     "changes with the findings in --text. Record a matter for the owner's decision "
+                                     "with --question, a serious defect outside the scope with --out-of-scope, and "
+                                     "coverage limits with --coverage; anything else is not recorded.")
+        if verdict == "changes" and not notes.strip():
+            fail("INVALID_ARGUMENT", "The verdict changes needs the findings in --text or --notes.")
+        if returned and verdict != "changes":
+            fail("INVALID_ARGUMENT", "--returned names a finding of the previous changes round that is still present; "
+                                     "it goes with the verdict changes.")
+        if returned and not any(r["verdict"] == "changes" and r.get("kind", "code") == kind
+                                for r in document["flow"]["reviews"]):
+            fail("INVALID_ARGUMENT", "--returned needs an earlier " + kind + " review that asked for changes.")
         commit, tree_hash = self.snapshot(document)
-        document["flow"]["reviews"].append({"kind": kind, "verdict": verdict, "notes": notes,
-                                            "reviewer": reviewer or actor, "commit": commit, "tree": tree_hash,
-                                            "at": core.now()})
+        document["flow"]["reviews"].append({"kind": kind, "verdict": verdict, "notes": notes, "coverage": coverage,
+                                            "returned": returned, "reviewer": reviewer or actor, "commit": commit,
+                                            "tree": tree_hash, "at": core.now()})
         # Without a recorded handoff the review attempt starts now and has no duration.
         task = self.handoff(document, reviewer or actor, kind)
-        core.stop_task(task, "succeeded" if verdict == "pass" else "failed", notes[:2000] or verdict, reviewer or actor)
-        task["result"] = {"summary": notes[:2000] or verdict, "source": "review", "recorded_by": reviewer or actor}
+        summary = (notes or coverage)[:2000] or verdict
+        core.stop_task(task, "succeeded" if verdict == "pass" else "failed", summary, reviewer or actor)
+        task["result"] = {"summary": summary, "source": "review", "recorded_by": reviewer or actor}
         self.progress(document, "Review finished: " + ("passed" if verdict == "pass" else "changes requested"),
                       task, reviewer or actor)
+        for text in questions:
+            # As 'flow ask', with the reviewer as the one who asks.
+            document["flow"]["questions"].append({"text": text, "at": core.now(), "actor": reviewer or actor,
+                                                  "answer": None, "answered_at": None})
+            core.event(document, "question/asked", actor, text=text[:2000])
         if verdict == "changes":
             # The implementer's next attempt runs from the verdict until the next handoff.
             implement = self.worker_task(document, "Implement", "implementation")
@@ -607,14 +742,23 @@ class Flow:
                 core.start_task(implement, actor, "Changes requested by review")
                 self.progress(document, "Implementation resumed: the review requested changes", implement, actor)
         self.save(document, "review/" + ("passed" if verdict == "pass" else "changes_requested"), actor,
-                  {"task_id": task["task_id"], "kind": kind, "verdict": verdict, "commit": commit})
-        response = {"ticket_id": ticket_id, "kind": kind, "verdict": verdict, "commit": commit, "tree": tree_hash}
+                  {"task_id": task["task_id"], "kind": kind, "verdict": verdict, "commit": commit,
+                   "returned": len(returned)})
+        # The only route from a review to a reservation: one finding ticket per serious out-of-scope finding.
+        created = []
+        for text in out_of_scope:
+            first = text.splitlines()[0].strip()
+            created.append(self.tickets.write("ticket/create", {
+                "type": "reservation", "origin": ticket_id, "kind": "finding", "description": text,
+                "title": first if len(first) <= 120 else first[:119] + "…"}, actor)["ticket_id"])
+        response = {"ticket_id": ticket_id, "kind": kind, "verdict": verdict, "commit": commit, "tree": tree_hash,
+                    "questions": len(questions), "reservations": created}
         if verdict == "changes":
-            rounds = sum(r["verdict"] == "changes" and r.get("kind", "code") == kind
-                         for r in document["flow"]["reviews"])
-            response["next"] = ("Two review rounds have asked for changes; consult the owner before continuing."
-                                if rounds >= 2 else
-                                "Return the notes to the implementer, then run 'flow check' and review again.")
+            response["next"] = ("A finding returned after the previous round: consult the owner ('flow answer "
+                                + ticket_id + " --text ...') before another implementation round." if returned else
+                                "Return the findings to the implementer, then run 'flow check' and review again.")
+        elif questions:
+            response["next"] = "Ask the owner; 'close' waits for the answer ('flow answer " + ticket_id + " --text ...')."
         return response
 
     @staticmethod
@@ -655,19 +799,34 @@ class Flow:
                 if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != records[-1]["sha256"]:
                     missing.append("The " + stage + " file changed after approval: the owner approves it again "
                                    "with 'flow approve'.")
+        for question in document["flow"]["questions"]:
+            if question.get("answer") is None:
+                missing.append("The owner has not answered the question: " + str(question.get("text"))
+                               + " Record the answer with 'flow answer " + ticket_id + " --text ...'.")
         if tree_hash is None:
             missing.append("No branch yet: run 'flow start " + ticket_id + "'.")
             return missing
         checks = [c for c in document["flow"]["checks"] if c["tree"] == tree_hash]
+        passed = {c["name"] for c in checks if c["passed"]}
+        failed = {c["name"] for c in checks if not c["passed"]}
+        # A configured-check result stores the checks that plain 'flow check' chose for its tree, so a
+        # named run cannot stand in for the rest. Results without it (--command, older ones) need nothing more.
+        absent = {name for c in checks for name in c.get("selected", [])} - passed
+        if failed or absent:
+            # A check that an open check reservation of this ticket names is deferred, not passed: it neither
+            # fails nor is missing. A check whose latest result here ran tests and some failed is never deferred.
+            latest = {c["name"]: c for c in checks}
+            ran_and_failed = {name for name, c in latest.items()
+                              if not c["passed"] and (c.get("counts") or {}).get("executed", 0) > 0
+                              and c["counts"].get("failed", 0) > 0}
+            deferred = {r["reservation"]["check"]["name"] for r in self.tickets.reservations().get(ticket_id, [])
+                        if r["reservation"]["kind"] == "check"} - ran_and_failed
+            failed, absent = failed - deferred, sorted(absent - deferred)
         if not checks:
             missing.append("No check ran for the current tree: run 'flow check " + ticket_id + "'.")
-        elif not all(c["passed"] for c in checks):
+        elif failed:
             missing.append("A check failed for the current tree: fix it and run 'flow check' again.")
         else:
-            # A configured-check result stores the checks that plain 'flow check' chose for its tree, so a
-            # named run cannot stand in for the rest. Results without it (--command, older ones) need nothing more.
-            passed = {c["name"] for c in checks}
-            absent = sorted({name for c in checks for name in c.get("selected", [])} - passed)
             if absent:
                 missing.append(("Checks " + ", ".join(absent) + " have" if len(absent) > 1
                                 else "Check " + absent[0] + " has") + " not passed for the current tree: run "
@@ -722,15 +881,16 @@ class Flow:
                 ask("flow/approve", "Approve or return the " + stage + " in " + shown[-1]["file"]
                                     + " (recorded with 'flow approve " + ticket_id + " --stage " + stage + " --file "
                                     + shown[-1]["file"] + "', or with '--reject --text ...').")
-        # Work that continued, or the owner's recorded answer, ends a consultation about review rounds.
-        later = [c["at"] for c in state["checks"]] + [q["answered_at"] for q in state["questions"]
-                                                      if q.get("answered_at")]
+        # A finding that returned after the previous round needs the owner, until the owner's answer or the
+        # next review of that kind is recorded. New findings go back to the implementer however many rounds it takes.
+        answered = [q["answered_at"] for q in state["questions"] if q.get("answered_at")]
         for kind in dict.fromkeys(r.get("kind", "code") for r in state["reviews"]):
-            rounds = [r for r in state["reviews"] if r.get("kind", "code") == kind]
-            if (rounds[-1]["verdict"] == "changes" and sum(r["verdict"] == "changes" for r in rounds) >= 2
-                    and not any(at > rounds[-1]["at"] for at in later)):
-                ask("flow/consult", "Two " + kind + " review rounds asked for changes: decide how to continue "
-                                    "(recorded with 'flow answer " + ticket_id + " --text ...').")
+            latest = [r for r in state["reviews"] if r.get("kind", "code") == kind][-1]
+            if (latest["verdict"] == "changes" and latest.get("returned")
+                    and not any(at > latest["at"] for at in answered)):
+                ask("flow/consult", "The " + kind + " review recorded a finding that returned after the previous round: "
+                                    + "; ".join(latest["returned"]) + ". Decide how to continue (recorded with "
+                                    "'flow answer " + ticket_id + " --text ...').")
         if status == "in_progress" and state["checks"]:
             try:
                 options = self.consent(document)
@@ -762,6 +922,7 @@ class Flow:
     def ask(self, ticket_id, text, actor="human/owner"):
         """Record a question the coordinator put to the owner about this ticket."""
         document = self.load(ticket_id)
+        self.workable(document)
         if document["status"] == "closed":
             fail("CLOSED", "The ticket is closed.")
         if not text.strip():
@@ -783,7 +944,7 @@ class Flow:
         stamp = core.now()
         waiting = [q for q in document["flow"]["questions"] if q.get("answer") is None]
         if not waiting:
-            # A decision the owner gave without a recorded question, for example after two review rounds.
+            # A decision the owner gave without a recorded question, for example about a returned review finding.
             waiting = [{"text": None, "at": stamp, "actor": actor}]
             document["flow"]["questions"] += waiting
         for question in waiting:
@@ -813,6 +974,7 @@ class Flow:
         # Read, compare and save under one lock, including the retry receipt.
         with self.tickets.lock():
             document = self.load(ticket_id)
+            self.workable(document)
             before = copy.deepcopy(document)
             fingerprint = {"name": name, "expected_revision": expected_revision, "actor": actor}
             if mutation_id is not None:
@@ -858,6 +1020,7 @@ class Flow:
     def stage(self, ticket_id, stage, actor="human/owner", provider=None):
         """Start the analysis, design or mockup task and print its brief."""
         document = self.load(ticket_id)
+        self.workable(document)
         if self.interactive(document):
             fail("INTERACTIVE_PROFILE", "Interactive work is directed and inspected by the owner; no worker handoff.")
         if document["status"] == "closed":
@@ -962,6 +1125,7 @@ class Flow:
 
     def brief(self, ticket_id, role="implement", actor="human/owner", kind="code", provider=None):
         document = self.load(ticket_id)
+        self.workable(document)
         tree = self.worktree(document)
         if self.interactive(document) and role == "review":
             fail("INTERACTIVE_PROFILE", "The owner inspects interactive work; do not delegate a review.")
@@ -994,7 +1158,16 @@ class Flow:
                       "Inspect: git -C \"" + str(tree) + "\" diff " + str(base) + "...HEAD",
                       focus + " Report concrete defects only; do not ask for work beyond the ticket.",
                       "Record: " + cli + " review " + ticket_id + ("" if kind == "code" else " --kind " + kind)
-                      + " --verdict pass|changes --text \"...\"", self.progress_hint(ticket_id)]
+                      + " --verdict pass|changes [--text \"findings\"] [--coverage \"...\"] [--returned \"...\"] "
+                        "[--question \"...\"] [--out-of-scope \"...\"]",
+                      "Findings in scope go in --text with the verdict changes; a pass carries none and states coverage "
+                      "limits with --coverage. --question records a matter for the owner's decision and --out-of-scope "
+                      "a serious defect outside the scope (it becomes a reservation ticket); --returned, --question and "
+                      "--out-of-scope are repeatable.", self.progress_hint(ticket_id)]
+            rounds = [r for r in document["flow"]["reviews"] if r.get("kind", "code") == kind]
+            if rounds and rounds[-1]["verdict"] == "changes":
+                lines += ["", "Findings of the previous round; recheck each and record one that is still present, also "
+                              "one the implementer disputed, with --returned:", rounds[-1]["notes"]]
             recent = document["flow"]["checks"][-5:]
             if recent:
                 lines += ["", "Recorded checks:"] + [
@@ -1017,6 +1190,10 @@ class Flow:
             previous = [r for r in document["flow"]["reviews"] if r["verdict"] == "changes"]
             if previous:
                 lines += ["", "Review notes to address:", previous[-1]["notes"]]
+                answers = [q for q in document["flow"]["questions"]
+                           if q.get("answered_at") and q["answered_at"] > previous[-1]["at"]]
+                if answers:
+                    lines += ["", "The owner's answer after that review:", answers[-1]["answer"]]
         # The task this worker runs; before 'flow start' or the handoff it does not exist yet.
         title, task_type = (("Implement", "implementation") if role != "review" else
                             (review_title(kind), "security_review" if kind == "security" else "review"))
@@ -1079,6 +1256,7 @@ class Flow:
 
     def close(self, ticket_id, unresolved=False, reason="", merge=False, actor="human/owner", commit=False):
         document = self.load(ticket_id)
+        self.workable(document)
         if self.interactive(document):
             if not actor.startswith("human/"):
                 fail("INVALID_ACTOR", "Close interactive work only on the owner's explicit instruction.")
@@ -1197,6 +1375,15 @@ class Flow:
                     for entry in parent["history"]):
                 parent["flow"]["sub_ticket_merged_at"] = core.now()
                 self.save(parent, "sub_ticket/merged", actor, {"sub_ticket_id": ticket_id, "commit": landed})
+        # The ticket's deferred checks are to be run against what it landed.
+        for reservation in self.tickets.reservations().get(ticket_id, []):
+            check = reservation["reservation"].get("check")
+            if check and check.get("commit") != landed:
+                with self.tickets.lock():
+                    before = self.tickets.load(reservation["ticket_id"])[1]
+                    current = copy.deepcopy(before)
+                    current["reservation"]["check"]["commit"] = landed
+                    self.tickets.save(before, current, actor, "flow/close")
         return self.archive(document, actor, "resolved", reason or "Checks and review passed.", landed=landed)
 
     def archive(self, document, actor, resolution, reason, landed, commit=True):
@@ -1206,12 +1393,17 @@ class Flow:
                                 verification=(("checks_and_owner" if self.interactive(document) else "checks_and_review")
                                               if resolution == "resolved" else "not_claimed"),
                                 **({"change_commit": landed} if landed else {}))
+            # What the closure leaves open: the ticket is closed with reservations while one is open.
+            left = [{"ticket_id": r["ticket_id"], "title": r["title"], "kind": r["reservation"]["kind"],
+                     "step": r["reservation"]["step"]} for r in self.tickets.reservations().get(document["ticket_id"], [])]
+            document["history"][-1]["open_reservations"] = len(left)
             self.tickets.save(before, document, actor, "flow/close")
         if self.interactive(document):
-            return {**self.summary(document), "pushed": False}
+            return {**self.summary(document), "pushed": False, "reservations_left": left}
         if commit:
             self.commit_closed(document)
-        response = {**self.summary(document), **(self.cleanup(document) if resolution == "resolved" else {})}
+        response = {**self.summary(document), **(self.cleanup(document) if resolution == "resolved" else {}),
+                    "reservations_left": left}
         response.update(self.push(document) if resolution == "resolved" else {"pushed": False})
         if resolution != "resolved":
             # The closure is recorded: a directory that is not this ticket's worktree is left alone and named.
@@ -1298,7 +1490,8 @@ class Flow:
                 "type": document["type"], "priority": document.get("priority", "low"),
                 "severity": document.get("severity", "low"), "branch": document.get("branch"),
                 "created_at": document["created_at"], "closure": document.get("closure"),
-                "profile": (document.get("flow") or {}).get("profile") or "simple"}
+                "profile": (None if document["type"] == "reservation"
+                            else (document.get("flow") or {}).get("profile") or "simple")}
 
 
 def add_arguments(groups):
@@ -1321,7 +1514,8 @@ def add_arguments(groups):
                        ("answer", "Record the owner's answer to the open questions"),
                        ("status", "Show what is still missing before closing"),
                        ("brief", "Print the assignment text for a worker"),
-                       ("check", "Commit pending work and run the checks for the current tree"),
+                       ("check", "Commit pending work and run the checks for the current tree; on a check "
+                                 "reservation, run its deferred check on the base branch"),
                        ("review", "Record a review verdict for the current tree"),
                        ("note", "Record a free-text note or token usage"),
                        ("log", "Record one short progress line in the journal of the running task"),
@@ -1361,6 +1555,15 @@ def add_arguments(groups):
             text_source.add_argument("--notes", type=Path, help="File containing the review notes")
             command.add_argument("--reviewer")
             command.add_argument("--kind", default="code", help="Review kind; a profile lists the required kinds")
+            command.add_argument("--coverage", default="", help="Coverage limits of the review, with either verdict")
+            command.add_argument("--returned", action="append",
+                                 help="A finding of the previous changes round that is still present; repeatable, "
+                                      "verdict changes only")
+            command.add_argument("--question", dest="questions", action="append",
+                                 help="A matter for the owner's decision, recorded like 'flow ask'; repeatable")
+            command.add_argument("--out-of-scope", dest="out_of_scope", action="append",
+                                 help="A serious defect outside the ticket's scope; creates a reservation ticket of "
+                                      "kind finding; repeatable")
         if name == "note":
             command.add_argument("--text", required=True)
             command.add_argument("--tokens", type=int)
@@ -1385,8 +1588,9 @@ def add_arguments(groups):
 def run(project, command, arguments, actor):
     flow = Flow(project)
     result = dispatch(flow, command, arguments, actor)
-    # Every result says whether the ticket now waits for the owner, and for what.
-    result.update(flow.tickets.waiting(flow.tickets.load(result["ticket_id"])[1]))
+    # Every result says whether the ticket now waits for the owner, and for what, and how many reservations are open.
+    result.update(flow.tickets.waiting(flow.tickets.load(result["ticket_id"])[1]),
+                  open_reservations=flow.tickets.reservation_summary())
     if flow.moved:
         # A worker that used the old absolute path continues under the new one.
         result["worktrees_moved"] = flow.moved
@@ -1429,7 +1633,8 @@ def dispatch(flow, command, arguments, actor):
     if command == "review":
         notes = arguments["notes"].read_text(encoding="utf-8") if arguments.get("notes") else arguments.get("text", "")
         return flow.review(ticket, arguments["verdict"], notes, arguments.get("reviewer"), actor,
-                           arguments.get("kind", "code"))
+                           arguments.get("kind", "code"), arguments.get("coverage", ""), arguments.get("returned"),
+                           arguments.get("questions"), arguments.get("out_of_scope"))
     if command == "note":
         return flow.note(ticket, arguments["text"], arguments.get("tokens"), actor)
     if command == "log":

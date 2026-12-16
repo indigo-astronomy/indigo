@@ -29,7 +29,11 @@ from errors import FactoryError, require
 
 TICKET_PRIORITIES = ("high", "medium", "low")
 TICKET_SEVERITIES = ("low", "medium", "high", "critical")
-TICKET_TYPES = ("bug", "change", "check")
+TICKET_TYPES = ("bug", "change", "check", "reservation")
+# What a reservation ticket records: a check the environment did not allow, a manual verification by the
+# owner, or a serious out-of-scope finding awaiting the owner's decision.
+RESERVATION_KINDS = ("check", "manual", "finding")
+RESERVATION_OPTIONS = ("origin", "kind", "check", "check_command", "procedure", "reason")
 TASK_TYPES = {"analysis", "planning", "implementation", "test_design", "verification",
               "review", "documentation", "security_review", "repository_review"}
 FINAL = {"succeeded", "failed", "interrupted", "cancelled"}
@@ -129,6 +133,19 @@ def update_metrics(document):
             attempts.append(attempt)
         task["metrics"] = aggregate_metrics(task["attempts"])
     document["metrics"] = aggregate_metrics(attempts)
+
+
+def reservation_refusal(document):
+    """INVALID_TYPE for work on a reservation ticket, naming how its kind is resolved."""
+    ticket_id, kind = document["ticket_id"], (document.get("reservation") or {}).get("kind")
+    how = {"check": "run 'flow check " + ticket_id + "' when the environment allows the check; it runs on the base "
+                    "branch, a pass resolves the reservation and failing tests turn it into a bug.",
+           "manual": "the owner records the verification: 'ticket close " + ticket_id + " --resolution resolved "
+                     "--reason ...' when it passed, 'ticket type " + ticket_id + " --type bug' when it failed.",
+           "finding": "the owner decides: 'ticket type " + ticket_id + " --type change|bug' makes it work, 'ticket close "
+                      + ticket_id + " --reason ...' drops it."}.get(kind, "see 'ticket show " + ticket_id + "'.")
+    return FactoryError("INVALID_TYPE", "Ticket " + ticket_id + " is a reservation of kind " + str(kind)
+                        + " and is not worked on: " + how)
 
 
 def without_workers(task):
@@ -385,11 +402,15 @@ class Tickets:
                                     local_project=self.local.parent.parent, local_rules=local.get("rules", {})))
         return result
 
-    def _git_settings(self, ticket):
-        """The effective git settings for a ticket: project config.json, Local layer, ticket overrides."""
+    def _settings(self, ticket):
+        """The effective settings for a ticket: project config.json, Local layer, ticket overrides."""
         layers = [config.read_json(path) if path.is_file() else {}
                   for path in (self.safe(self.root / "config.json"), self.safe(self.local / "config.json"))]
-        return config.resolve(*layers, ticket.get("config_overrides", {}))["git"]
+        return config.resolve(*layers, ticket.get("config_overrides", {}))
+
+    def _git_settings(self, ticket):
+        """The effective git settings for a ticket."""
+        return self._settings(ticket)["git"]
 
     def commit_settings(self, target, before, after, request_id, receipt):
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -435,22 +456,48 @@ class Tickets:
         import flow
         return flow.Flow(self.project, tickets=self).profile(dict(document, flow=flow.flow_state(document)))[0]
 
-    def projection(self, document):
+    def projection(self, document, reservations):
         # The flow profile: the recorded one, else the default for a flow record, else the proposed one;
-        # null for a ticket with neither record.
+        # null for a ticket with neither record and for a reservation, which never goes through the flow.
         flow, proposal = document.get("flow"), document.get("proposal")
-        profile = ((flow.get("profile") or "simple") if isinstance(flow, dict)
+        profile = (None if document.get("type") == "reservation"
+                   else (flow.get("profile") or "simple") if isinstance(flow, dict)
                    else proposal.get("profile") if isinstance(proposal, dict) else None)
-        return dict(effective_metadata(document), **self.waiting(document), profile=profile)
+        own = reservations.get(document["ticket_id"], [])
+        return dict(effective_metadata(document), **self.waiting(document), profile=profile,
+                    origin=document.get("origin"), reservation=document.get("reservation"),
+                    open_reservations={"count": len(own), "oldest_at": min(d["created_at"] for d in own)} if own else None,
+                    closed_with_reservations=document.get("status") == "closed" and bool(own))
+
+    def reservations(self, documents=None):
+        """Open reservation tickets by the ID of their origin.
+
+        An open reservation is an open ticket, so only .factory2/tickets is read, never the archive.
+        """
+        found = {}
+        for document in self.documents() if documents is None else documents:
+            if document.get("type") == "reservation" and document.get("status") != "closed":
+                found.setdefault((document.get("origin") or {}).get("ticket_id"), []).append(document)
+        return found
+
+    def reservation_summary(self):
+        """The project's open reservations: how many, the oldest creation time and how many are deferred checks."""
+        open_ = [document for documents in self.reservations().values() for document in documents]
+        return {"count": len(open_), "oldest_at": min((d["created_at"] for d in open_), default=None),
+                "checks": sum((d.get("reservation") or {}).get("kind") == "check" for d in open_)}
 
     def read(self, operation, arguments):
         if operation == "status":
             active = sorted(d["ticket_id"] for d in self.documents() if d.get("status") == "in_progress")
-            return {"state": "working" if active else "idle", "in_progress": active}
+            return {"state": "working" if active else "idle", "in_progress": active,
+                    "open_reservations": self.reservation_summary()}
         if operation == "ticket/list":
             archive = bool(arguments.get("archive"))
+            documents = list(self.documents(archive))
+            # Open reservations are among the open tickets listed here.
+            reservations = self.reservations(documents)
             return [dict({key: doc.get(key) for key in ("ticket_id", "title", "description", "type", "status", "revision", "created_at")},
-                         **self.projection(doc),
+                         **self.projection(doc, reservations),
                          closed_at=(doc.get("closure") or {}).get("at"),
                          duration_ms=(doc.get("metrics", {}).get("duration_ms")
                                       if any(a.get("status") != "running" and a.get("duration_ms") is not None
@@ -459,15 +506,29 @@ class Tickets:
                          running_since=sorted(a["started_at"] for t in doc.get("tasks", [])
                                               for a in t.get("attempts", [])
                                               if a.get("status") == "running" and a.get("started_at")))
-                    for doc in self.documents(archive) if archive or doc.get("status") != "closed"]
+                    for doc in documents if archive or doc.get("status") != "closed"]
         if operation == "ticket/show":
             _, document = self.load(arguments.get("ticket_id"))
             # Each task names the model of its latest attempt that has one recorded (flow log --model).
             tasks = [dict(task, worker=next((a["worker"] for a in reversed(task["attempts"])
                                              if (a.get("worker") or {}).get("model")), None))
                      for task in document["tasks"]]
-            return dict(document, **self.projection(document), tasks=tasks,
-                        priorityOverride=document.get("priority"), severityOverride=document.get("severity"))
+            reservations = self.reservations()
+            # The origin's reservations: the open ones, and closed ones it recorded while it was open.
+            listed = {d["ticket_id"]: d for d in reservations.get(document["ticket_id"], [])}
+            for entry in document["history"]:
+                if entry.get("event") == "reservation/added" and entry.get("reservation_id") not in listed:
+                    try:
+                        listed[entry["reservation_id"]] = self.load(entry["reservation_id"])[1]
+                    except FactoryError:
+                        pass
+            return dict(document, **self.projection(document, reservations), tasks=tasks,
+                        priorityOverride=document.get("priority"), severityOverride=document.get("severity"),
+                        reservations=sorted(({"ticket_id": d["ticket_id"], "title": d["title"], "type": d["type"],
+                                              "kind": (d.get("reservation") or {}).get("kind"), "status": d["status"],
+                                              "created_at": d["created_at"],
+                                              "resolution": (d.get("closure") or {}).get("resolution")}
+                                             for d in listed.values()), key=lambda r: (r["created_at"], r["ticket_id"])))
         if operation in ("ticket/journal", "ticket/task-journal"):
             directory, document = self.load(arguments.get("ticket_id"))
             entries = []
@@ -523,6 +584,9 @@ class Tickets:
                 return config.settings_update(self, arguments, request_id, None)
             if operation == "ticket/create":
                 before, document, result = None, *self.create(arguments, actor)
+                if document is None:
+                    # A repeated creation of a reservation that is still open returns it.
+                    return result
                 changed = True
             else:
                 _, before = self.load(arguments.get("ticket_id"))
@@ -537,6 +601,8 @@ class Tickets:
                 given = [key for key in ("title", "description", "difficulty") if key in arguments]
                 settled = settled or (operation == "ticket/edit" and bool(given)
                                       and all(document.get(key) == arguments[key] for key in given))
+                # Repeating a closure after an uncertain acknowledgment finds the ticket closed: a no-op.
+                settled = settled or (operation == "ticket/close" and document["status"] == "closed")
                 if expected is not None and not settled:
                     require(type(expected) is int and expected == document["revision"],
                             "REVISION_CONFLICT", "The ticket revision has changed; read it again and repeat.")
@@ -545,6 +611,8 @@ class Tickets:
             if changed:
                 self.save(before, document, actor, operation, request_id)
                 result["revision"] = document["revision"]
+                if operation == "ticket/create" and document["type"] == "reservation":
+                    self.reservation_added(document, actor, request_id)
             if operation == "ticket/confirm" and not {"priority", "severity"} & set(result["corrected"]):
                 # The owner's confirmation alone changes no assignment: it is committed with the next commit.
                 changed = False
@@ -564,7 +632,13 @@ class Tickets:
 
     def create(self, arguments, actor):
         import policy
-        require(arguments.get("type", "change") in TICKET_TYPES, "INVALID_ARGUMENT", "Ticket type must be bug, change or check.")
+        require(arguments.get("type", "change") in TICKET_TYPES, "INVALID_ARGUMENT",
+                "Ticket type must be bug, change, check or reservation.")
+        if arguments.get("type") == "reservation":
+            return self.create_reservation(arguments, actor)
+        given = [key for key in RESERVATION_OPTIONS if arguments.get(key) is not None]
+        require(not given, "INVALID_ARGUMENT", ", ".join("--" + key.replace("check_", "") for key in given)
+                + " belong to a reservation ticket (--type reservation).")
         require(arguments.get("severity") in (None, "unknown", *TICKET_SEVERITIES), "INVALID_ARGUMENT", "Invalid severity.")
         require(arguments.get("priority") in (None, *TICKET_PRIORITIES), "INVALID_ARGUMENT", "Invalid priority.")
         require(arguments.get("difficulty", "unknown") in policy.DIFFICULTIES, "INVALID_ARGUMENT", "Invalid difficulty.")
@@ -610,6 +684,73 @@ class Tickets:
         event(document, "ticket/created", actor, **effective_metadata(document), profile=document["proposal"]["profile"])
         return document, {"ticket_id": document["ticket_id"], "status": "open", "profile": document["proposal"]["profile"]}
 
+    def create_reservation(self, arguments, actor):
+        """A reservation ticket, or (None, result) for an equal one that is still open.
+
+        It has no proposal, priority, severity, profile or branch: it is never confirmed or worked on, and
+        is resolved only as its kind allows.
+        """
+        refused = [key for key in ("priority", "severity", "profile", "difficulty", "related_ticket_id", "discovered_at")
+                   if arguments.get(key) is not None] + (["overrides"] if arguments.get("config_overrides") else [])
+        require(not refused, "INVALID_ARGUMENT", "A reservation takes no " + ", ".join("--" + key.replace("_", "-")
+                                                                                 for key in refused) + ".")
+        kind = arguments.get("kind")
+        require(kind in RESERVATION_KINDS, "INVALID_ARGUMENT", "A reservation needs --kind check, manual or finding.")
+        require(arguments.get("origin") is not None, "INVALID_ARGUMENT",
+                "A reservation needs --origin, the ticket it was recorded for.")
+        origin = self.load(arguments["origin"])[1]
+        title = text(arguments.get("title"), "Title")
+        description = arguments.get("description", "")
+        require(isinstance(description, str), "INVALID_ARGUMENT", "Description must be text.")
+        name, command, procedure, reason = (arguments.get(key) for key in ("check", "check_command", "procedure", "reason"))
+        require(kind == "check" or (name is None and command is None), "INVALID_ARGUMENT",
+                "--check and --command belong to a reservation of kind check.")
+        require(kind == "manual" or procedure is None, "INVALID_ARGUMENT",
+                "--procedure belongs to a reservation of kind manual.")
+        if kind != "finding":
+            text(reason, "--reason, why it cannot be done now,")
+        record = {"kind": kind, "step": None, "reason": reason}
+        if kind == "check":
+            require((name is None) != (command is None), "INVALID_ARGUMENT",
+                    "A check reservation needs --check NAME or --command CMD, not both.")
+            if name is not None:
+                checks = {check["name"]: check for check in self._settings(origin).get("checks", [])}
+                require(name in checks, "UNKNOWN_CHECK", "No configured check named " + str(name) + ". Configured checks: "
+                        + (", ".join(checks) or "none") + ".")
+                command = checks[name]["command"]
+            base = (origin.get("flow") or {}).get("base")
+            # The origin's change commit: known now for a closed origin, otherwise recorded by its flow close.
+            record["check"] = {"name": name, "command": text(command, "--command"), "base": base,
+                               "commit": (origin.get("closure") or {}).get("change_commit")}
+            record["step"] = "Run " + command + " on " + (base or "the base branch")
+        elif kind == "manual":
+            record["step"] = text(procedure, "--procedure, the steps of the manual verification,")
+        else:
+            record["step"] = "The owner decides whether it becomes a ticket"
+            record["reason"] = reason if (reason or "").strip() else "Outside the scope of " + origin["title"]
+        for other in self.reservations().get(origin["ticket_id"], []):
+            if other["reservation"]["kind"] == kind and other["title"] == title:
+                return None, {"ticket_id": other["ticket_id"], "status": other["status"], "revision": other["revision"],
+                              "kind": kind, "origin_ticket_id": origin["ticket_id"], "existing": True}
+        document = {"schema_version": 1, "ticket_id": str(uuid4()), "revision": 0, "title": title,
+                    "description": description, "type": "reservation", "discovered_at": None, "created_at": now(),
+                    "status": "open", "branch": None, "related_ticket_id": None, "config_overrides": {},
+                    "tasks": [], "history": [], "closure": None,
+                    "origin": {"ticket_id": origin["ticket_id"]}, "reservation": record}
+        event(document, "ticket/created", actor, kind=kind, origin_ticket_id=origin["ticket_id"])
+        return document, {"ticket_id": document["ticket_id"], "status": "open", "kind": kind,
+                          "origin_ticket_id": origin["ticket_id"], "step": record["step"]}
+
+    def reservation_added(self, reservation, actor, request_id=None):
+        """Name a new reservation in its origin's history while the origin is open; the archive is never changed."""
+        before = self.load(reservation["origin"]["ticket_id"])[1]
+        if before["status"] == "closed":
+            return
+        document = copy.deepcopy(before)
+        event(document, "reservation/added", actor, reservation_id=reservation["ticket_id"],
+              kind=reservation["reservation"]["kind"], title=reservation["title"])
+        self.save(before, document, actor, "ticket/create", request_id)
+
     def ticket_command(self, operation, document, arguments, actor):
         result = {"ticket_id": document["ticket_id"], "status": document["status"], "revision": document["revision"]}
         if operation in ("ticket/priority", "ticket/severity", "ticket/type"):
@@ -619,11 +760,23 @@ class Tickets:
             require((field in arguments and arguments[field] in allowed and "clear" not in arguments)
                     or (field != "type" and field not in arguments and arguments.get("clear") is True),
                     "INVALID_ARGUMENT", "Choose a supported " + field + ("." if field == "type" else " or clear it."))
+            if field == "type" and arguments["type"] == "reservation":
+                raise FactoryError("INVALID_TYPE", "A reservation is created only as one: 'ticket create --type "
+                                                   "reservation --origin ID --kind check|manual|finding'.")
             require(document["status"] != "closed", "INVALID_TRANSITION", "A closed ticket cannot change " + field + ".")
             previous, value = document.get(field), arguments.get(field)
             result.update({field: value if value is not None else "low", "field": field, "value": value, "saved": True})
             if previous == value and (value is not None or field not in document):
                 return result, False
+            if field == "type" and previous == "reservation":
+                # A failed check or verification, or a finding the owner accepted, becomes ordinary work. Only a
+                # deferred check judged failed becomes a bug without the owner.
+                require(actor.startswith("human/") or (document["reservation"]["kind"] == "check" and value == "bug"),
+                        "INVALID_ACTOR", "Only the owner turns a reservation into work, apart from a deferred check "
+                                         "judged failed, which becomes a bug; record it with a human/ actor on their "
+                                         "instruction.")
+                document["proposal"] = dict(effective_metadata(document), profile="simple", at=now(), actor=actor,
+                                            confirmed_at=None, confirmed_by=None)
             if value is None:
                 document.pop(field, None)
             else:
@@ -689,6 +842,8 @@ class Tickets:
                           difficulty=document.get("difficulty", "unknown"), saved=True)
             return result, bool(changed)
         if operation == "ticket/start":
+            if document["type"] == "reservation":
+                raise reservation_refusal(document)
             if (document.get("flow") or {}).get("profile") == "interactive" and (self.project / ".git").exists():
                 raise FactoryError("FLOW_REQUIRED", "Use 'flow start " + document["ticket_id"] + "' for interactive Git work.")
             require(document["status"] != "closed", "INVALID_TRANSITION",
@@ -713,6 +868,15 @@ class Tickets:
             reason = text(arguments.get("reason"), "Closure reason")
             resolution = arguments.get("resolution", "unresolved")
             require(resolution in ("resolved", "unresolved"), "INVALID_ARGUMENT", "Invalid closure resolution.")
+            if document["type"] == "reservation":
+                require(actor.startswith("human/"), "INVALID_ACTOR",
+                        "Only the owner closes a reservation; record it with a human/ actor on their instruction.")
+                if resolution == "resolved" and document["reservation"]["kind"] != "manual":
+                    raise FactoryError("INVALID_TYPE", "Only a manual verification is closed as resolved by the owner. "
+                                       + ("A deferred check is resolved by a passing 'flow check " + document["ticket_id"]
+                                          + "'." if document["reservation"]["kind"] == "check" else
+                                          "A finding becomes work with 'ticket type " + document["ticket_id"]
+                                          + " --type change|bug' or is dropped with 'ticket close --reason ...'."))
             if document["status"] == "closed":
                 result["closure"] = document["closure"]
                 return result, False
