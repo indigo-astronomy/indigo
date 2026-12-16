@@ -665,6 +665,27 @@ indigo-sky-map,
 	font-size: 1em;
 }
 
+/* Status bar pinned to the bottom of the window, also on pages shorter than the window */
+#ROOT {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+}
+
+#ROOT > .container-fluid {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+}
+
+.indigo-status-connected,
+.indigo-status-failed,
+.indigo-status-message {
+	position: sticky;
+	bottom: 0.25rem;
+	z-index: 10;
+}
+
 /* Status bar dark styling */
 .indigo-status-connected {
 	color: white;

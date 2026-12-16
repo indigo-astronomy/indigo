@@ -2216,6 +2216,7 @@ app.component('indigo-status-bar', {
 		}
 	},
 	template: `
+		<div class="flex-grow-1"></div>
 		<div v-show="$root.connected" class="alert indigo-status-connected fade show m-1 mt-2" role="alert">
 			{{ $root.state }}
 			<span v-if="serverInfo != null" class="float-end">
@@ -2229,7 +2230,7 @@ app.component('indigo-status-bar', {
 			{{ $root.state }}
 		</div>
 		<div class="alert indigo-status-info show m-1 mt-2" role="alert">
-			Copyright &copy; 2019-2025, The INDIGO Initiative. All rights reserved.
+			Copyright &copy; 2019-2026, The INDIGO Initiative. All rights reserved.
 			<a v-if="$root.dark" href="#" class="float-end" @click.prevent="setLight">Switch to light appearance</a>
 			<a v-else href="#" class="float-end" @click.prevent="setDark">Switch to dark appearance</a>
 			<a v-if="columnsToggle && $root.columns == 3" href="#" class="float-end indigo-status-bar-action" @click.prevent="setColumns(1)">Switch to 1 column</a>

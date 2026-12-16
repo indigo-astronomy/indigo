@@ -25,18 +25,36 @@
 										<template v-if="window.guiderCameraSelected()">
 											<indigo-select-item :property="findProperty('Guider Agent', 'CCD_MODE')" :cls="'w-50'"></indigo-select-item>
 											<indigo-number-dropdown :property="findProperty('Guider Agent', 'AGENT_GUIDER_SETTINGS')" :name="'EXPOSURE'" :values="[{ label: 'Exposure 0 s', value: 0 }, { label: 'Exposure 0.1 s', value: 0.1 }, { label: 'Exposure 0.2 s', value: 0.2 }, { label: 'Exposure 0.3 s', value: 0.3 }, { label: 'Exposure 0.5 s', value: 0.5 }, { label: 'Exposure 1 s', value: 1 }, { label: 'Exposure 2 s', value: 2 }, { label: 'Exposure 3 s', value: 3 }, { label: 'Exposure 5 s', value: 5 }, { label: 'Exposure 10 s', value: 10 }]" :tooltip="'Exposure Time'" :cls="'w-50'"></indigo-number-dropdown>
+											<div v-if="window.guiderDarkCorrections().length > 1" class="dropdown p-1 w-100" data-bs-toggle="tooltip" title="Dark correction">
+												<button class="btn dropdown-toggle w-100 d-flex align-items-center" :class="findProperty('Guider Agent', 'AGENT_PROCESS_FEATURES').state.toLowerCase() + '-state'" type="button" data-bs-toggle="dropdown">
+													<span class="flex-grow-1 text-start text-truncate">{{window.guiderDarkCorrection().label}}</span>
+												</button>
+												<div class="dropdown-menu">
+													<a class="dropdown-item" href="#" v-for="correction in window.guiderDarkCorrections()" @click.prevent="window.guiderSetDarkCorrection(correction.name)">{{correction.label}}</a>
+												</div>
+											</div>
 											<div v-if="findProperty('Guider Agent', 'AGENT_START_PROCESS') != null" class="d-flex p-1 w-100 indigo-command-row">
 												<indigo-status-button :property="findProperty('Guider Agent', 'AGENT_START_PROCESS')" busy-item="PREVIEW_1" :status-class="window.guiderStartProcessButtonClass('PREVIEW_1')" :disabled="window.guiderStartProcessButtonDisabled('PREVIEW_1')" :action="window.guiderPreview1" data-bs-toggle="tooltip" title="Single image preview">
 													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 														<path d="M25,8H22.125L21.81,6.91992A2.83342,2.83342,0,0,0,19.25,5h-6.5a2.83342,2.83342,0,0,0-2.56,1.91992L9.875,8H7a3.00879,3.00879,0,0,0-3,3V23a3.00879,3.00879,0,0,0,3,3H25a3.00879,3.00879,0,0,0,3-3V11A3.00879,3.00879,0,0,0,25,8ZM16,23a6,6,0,1,1,6-6A6,6,0,0,1,16,23ZM26,11.5a.5.5,0,0,1-.5.5h-1a.5.5,0,0,1-.5-.5v-1a.5.5,0,0,1,.5-.5h1a.5.5,0,0,1,.5.5ZM20,17a4,4,0,1,1-4-4A3.99992,3.99992,0,0,1,20,17Z"/>
 													</svg>
 												</indigo-status-button>
-												<indigo-status-button :property="findProperty('Guider Agent', 'AGENT_START_PROCESS')" busy-item="PREVIEW" :status-class="window.guiderStartProcessButtonClass('PREVIEW')" :disabled="window.guiderStartProcessButtonDisabled('PREVIEW')" :action="window.guiderPreview" class="me-auto" data-bs-toggle="tooltip" title="Preview">
+												<indigo-status-button :property="findProperty('Guider Agent', 'AGENT_START_PROCESS')" busy-item="PREVIEW" :status-class="window.guiderStartProcessButtonClass('PREVIEW')" :disabled="window.guiderStartProcessButtonDisabled('PREVIEW')" :action="window.guiderPreview" data-bs-toggle="tooltip" title="Preview">
 													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 														<path d="M31,11v9a1,1,0,0,1-1,1H29l-5-3.43748v-4.125L29,10h1A1,1,0,0,1,31,11ZM20,8H6a2.00591,2.00591,0,0,0-2,2V21a2.00591,2.00591,0,0,0,2,2H20a2.00591,2.00591,0,0,0,2-2V10A2.00591,2.00591,0,0,0,20,8Z"/>
 													</svg>
 												</indigo-status-button>
-												<button class="btn btn-svg idle-state" onclick="stop()" data-bs-toggle="tooltip" title="Stop">
+												<indigo-status-button v-if="window.guiderPropertyHasItem('AGENT_START_PROCESS', 'CAPTURE_DARK')" :property="findProperty('Guider Agent', 'AGENT_START_PROCESS')" busy-item="CAPTURE_DARK" :status-class="window.guiderStartProcessButtonClass('CAPTURE_DARK')" :disabled="window.guiderStartProcessButtonDisabled('CAPTURE_DARK')" :action="window.captureDark" data-bs-toggle="tooltip" title="Capture dark frame">
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+														<path d="M13,5A11.5,11.5,0,1,0,27,19,10,10,0,0,1,13,5Z"/>
+													</svg>
+												</indigo-status-button>
+												<indigo-status-button v-if="window.guiderPropertyHasItem('AGENT_START_PROCESS', 'CLEAR_DARK')" :property="findProperty('Guider Agent', 'AGENT_START_PROCESS')" busy-item="CLEAR_DARK" :status-class="window.guiderStartProcessButtonClass('CLEAR_DARK')" :disabled="window.guiderStartProcessButtonDisabled('CLEAR_DARK')" :action="window.clearDark" data-bs-toggle="tooltip" title="Clear dark frame">
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+														<path d="M13,5A11.5,11.5,0,1,0,27,19,10,10,0,0,1,13,5ZM28.5,5.62132,26.37868,3.5,23.5,6.37868,20.62132,3.5,18.5,5.62132,21.37868,8.5,18.5,11.37868,20.62132,13.5,23.5,10.62132,26.37868,13.5,28.5,11.37868,25.62132,8.5Z"/>
+													</svg>
+												</indigo-status-button>
+												<button class="btn btn-svg idle-state ms-auto" onclick="stop()" data-bs-toggle="tooltip" title="Stop">
 													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 														<path d="M25,8V24a1,1,0,0,1-1,1H8a1,1,0,0,1-1-1V8A1,1,0,0,1,8,7H24A1,1,0,0,1,25,8Z"/>
 													</svg>
@@ -280,7 +298,7 @@
 		function guiderSetGraphsForStartProcessItem(itemName) {
 			if (INDIGO == null)
 				return;
-			if (itemName == "PREVIEW_1" || itemName == "PREVIEW")
+			if (itemName == "PREVIEW_1" || itemName == "PREVIEW" || itemName == "CAPTURE_DARK")
 				INDIGO.guiderGraphsEnabled = false;
 			else if (itemName == "CALIBRATION" || itemName == "GUIDING")
 				INDIGO.guiderGraphsEnabled = true;
@@ -409,6 +427,35 @@
 			return property != null && property.item(itemName) != null;
 		}
 
+		function guiderDarkCorrections() {
+			var corrections = [{ name: "NONE", label: "No dark correction" }];
+			if (guiderPropertyHasItem("AGENT_PROCESS_FEATURES", "SUBTRACT_DARK")) {
+				corrections.push({ name: "SUBTRACT_DARK", label: "Subtract dark frame" });
+			}
+			if (guiderPropertyHasItem("AGENT_PROCESS_FEATURES", "USE_DARK_DEFECT_MAP")) {
+				corrections.push({ name: "USE_DARK_DEFECT_MAP", label: "Use dark frame as defect map" });
+			}
+			return corrections;
+		}
+
+		function guiderDarkCorrection() {
+			var corrections = guiderDarkCorrections();
+			for (var i = 1; i < corrections.length; i++) {
+				if (INDIGO.devices["Guider Agent"]["AGENT_PROCESS_FEATURES"].item(corrections[i].name).value) {
+					return corrections[i];
+				}
+			}
+			return corrections[0];
+		}
+
+		function guiderSetDarkCorrection(name) {
+			var values = { };
+			guiderDarkCorrections().slice(1).forEach(function(correction) {
+				values[correction.name] = correction.name == name;
+			});
+			changeProperty("Guider Agent", "AGENT_PROCESS_FEATURES", values);
+		}
+
 		function guiderSelectionCount() {
 			if (INDIGO == null || INDIGO.devices["Guider Agent"] == null)
 				return 1;
@@ -516,6 +563,17 @@
 			guiderSetStartProcessItem("GUIDING");
 			changeProperty("Guider Agent", "CCD_PREVIEW", { "ENABLED_WITH_HISTOGRAM": true });
 			changeProperty("Guider Agent", "AGENT_START_PROCESS", { "GUIDING" : true });
+		}
+
+		function captureDark() {
+			guiderSetStartProcessItem("CAPTURE_DARK");
+			changeProperty("Guider Agent", "CCD_PREVIEW", { "ENABLED_WITH_HISTOGRAM": true });
+			changeProperty("Guider Agent", "AGENT_START_PROCESS", { "CAPTURE_DARK": true });
+		}
+
+		function clearDark() {
+			guiderSetStartProcessItem("CLEAR_DARK");
+			changeProperty("Guider Agent", "AGENT_START_PROCESS", { "CLEAR_DARK": true });
 		}
 
 		function stop() {

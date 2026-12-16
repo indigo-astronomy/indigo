@@ -6088,6 +6088,7 @@
 		D56DA963063B2BAA9C4134BF /* ADR-003-exclude-factory-from-xcode.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "ADR-003-exclude-factory-from-xcode.md"; sourceTree = "<group>"; };
 		D7CE00EAEFC3F94DA3E0BDAB /* test_ftdi_build.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = test_ftdi_build.py; sourceTree = "<group>"; };
 		D953B0583D568EBDF4A6B59C /* test_imager_download.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = test_imager_download.js; sourceTree = "<group>"; };
+		D953B0583D568EBDF4A6B59D /* test_guider_dark.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = test_guider_dark.js; sourceTree = "<group>"; };
 		DC66CEFDAFCB5B53840E7473 /* indigo_aux_giotto.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigo_aux_giotto.h; sourceTree = "<group>"; };
 		DCCFA6E358C148A8B5E8ED16 /* rpio_sysfs.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = rpio_sysfs.h; sourceTree = "<group>"; };
 		DE3656C78B3AD53848132B73 /* test_agent_planner_sky.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_sky.c; sourceTree = "<group>"; };
@@ -14603,6 +14604,7 @@
 				CA2B0F73C6A84C3DB07A918E /* test_driver_test_recording.py */,
 				527B3EAB589A4725863028E6 /* test_prop_tool_parser.c */,
 				D953B0583D568EBDF4A6B59C /* test_imager_download.js */,
+				D953B0583D568EBDF4A6B59D /* test_guider_dark.js */,
 				A3C51E7F0B2D49E6812F4D10 /* test_indigo_js_formatting.js */,
 				D0F49E4E16504118ACB3E8BF /* test_protocol_security.c */,
 				C1709E72227841389E72BABD /* test_transport_cache_security.c */,
