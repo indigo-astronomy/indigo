@@ -1,0 +1,790 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a66367bf-f455-4c29-915b-52391bfff8a2",
+  "revision": 41,
+  "title": "WebGUI: dark frame and defect map support in the Guider Agent page",
+  "description": "The Guider Agent already supports a master dark and a dark-based defect map (indigo_drivers/agent_guider/indigo_agent_guider.c, documented in indigo_docs/PROPERTIES.md, Guider Agent section): AGENT_START_PROCESS items CAPTURE_DARK and CLEAR_DARK, AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (mutually exclusive, default off), and AGENT_GUIDER_SETTINGS.DARK_FRAMES (1-100, default 10). The WebGUI guider page (indigo_server/resource/guider.html) exposes none of them, so a WebGUI user cannot capture, clear or apply a dark.\n\nAdd to the guider page:\n1. Capture dark and Clear dark commands driven by AGENT_START_PROCESS CAPTURE_DARK / CLEAR_DARK, using the existing status-button pattern (busy state, disabled while another process runs, consistent with guiderStartProcessButtonClass / guiderStartProcessButtonDisabled).\n2. A choice of dark correction: none, SUBTRACT_DARK or USE_DARK_DEFECT_MAP, reflecting that the two items are mutually exclusive.\n3. The agent's messages must stay visible to the user, in particular the two-step flow for a camera without a DARK frame type (\"Cover the guide camera and start CAPTURE_DARK again\") and the ALERT when PREVIEW/CALIBRATION/GUIDING refuse to start because no matching master exists.\nDARK_FRAMES gets no field on the page: its default of 10 is enough, and anyone who wants another value can set it in the control panel.\nShow the controls only when the agent publishes the items (older servers / remote agents without them), like the existing guiderPropertyHasItem checks.\n\nOut of scope: any change of the agent's dark behaviour or properties. If something turns out to need an agent change, record it in a note and ask first.\n\nValidation: exercise the page against the Guider Agent with the CCD Guider Simulator in the built-in browser: capture a dark (with and without CCD_FRAME_TYPE DARK if available), enable each correction mode, start preview and guiding, clear the dark and check the refusal alert. Follow the WebGUI layout conventions (input fields and read-only chips on separate rows).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-15T21:56:16.384435Z",
+  "status": "closed",
+  "branch": "ticket/a66367bf-f455-4c29-915b-52391bfff8a2",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2a7692d0-3577-47f4-8719-7bc4af4b1cf3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-16T10:58:21.485413Z",
+          "last_activity_at": "2026-12-16T11:13:50.831890Z",
+          "ended_at": "2026-12-16T11:13:50.831890Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 929346.477,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T10:58:21.485413Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/a66367bf-f455-4c29-915b-52391bfff8a2"
+        },
+        {
+          "at": "2026-12-16T11:13:50.831890Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 929346.477,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bf1c8039-9aa2-448c-8848-d439dab3ec26",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-16T11:13:50.832090Z",
+          "last_activity_at": "2026-12-16T11:15:26.753063Z",
+          "ended_at": "2026-12-16T11:15:26.753063Z",
+          "outcome": {
+            "summary": "No blocking defects in tree d0d26e649f0a. Verified by reading guider.html, indigo.js, components.js and agent_guider.c: CAPTURE_DARK/CLEAR_DARK follow the existing start-button pattern (item-gated, all disabled while BUSY); the correction choice sends both items in one AGENT_PROCESS_FEATURES change, so agent state is exclusive, and only published items are offered or sent; two-step prompt (message vector) and refusal ALERT (property message) both reach $root.message and are not overwritten by the agent's following update without a message; pages of older agents are unchanged. Test is deterministic and covers wire values, missing items, busy/disabled and graph state; the Vue template is covered only by the implementer's browser run. Xcode registration valid. Non-blocking: indigo_test/AGENTS.md lists the two sibling Node targets but not test-guider-dark; single-line ifs without braces in the new helpers match the page but not the AGENTS.md rule. Out of scope: enabling a correction during a running process without a loaded master is accepted by the agent and silently not applied until the next start. No tests rerun, no browser or hardware run by the reviewer.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 95920.973,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a063f0f6-343a-4a58-9f66-8dd4f5338452",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-16T11:29:50.748443Z",
+          "last_activity_at": "2026-12-16T11:31:45.162673Z",
+          "ended_at": "2026-12-16T11:31:45.162673Z",
+          "outcome": {
+            "summary": "Second review at e09abe37c, whole candidate with focus on 1c898a41d..HEAD: no in-scope defects. The top message line is gone from guider.html without leftovers; connected/failed/message are mutually exclusive in indigo.js and share one sticky rule, so one line is pinned on all 7 pages. #ROOT > .container-fluid exists on every page; only min-height is set, so flex items do not shrink and rows keep full width. z-index 10 is above the preview/graph/sky-map overlays (1-5) and below dropdowns (1000) and tooltips; no page defines a modal, and no dropdown sits in a lower stacking context. Status colours are opaque and theme independent. The WebGUI has one footer string, now 2019-2026. Braces added on all three ifs. The planned AGENTS.md line is accurate. By source reading and recorded checks; no tests rerun, no browser probe.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 114414.23,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T11:13:50.832090Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-16T11:15:26.753063Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "No blocking defects in tree d0d26e649f0a. Verified by reading guider.html, indigo.js, components.js and agent_guider.c: CAPTURE_DARK/CLEAR_DARK follow the existing start-button pattern (item-gated, all disabled while BUSY); the correction choice sends both items in one AGENT_PROCESS_FEATURES change, so agent state is exclusive, and only published items are offered or sent; two-step prompt (message vector) and refusal ALERT (property message) both reach $root.message and are not overwritten by the agent's following update without a message; pages of older agents are unchanged. Test is deterministic and covers wire values, missing items, busy/disabled and graph state; the Vue template is covered only by the implementer's browser run. Xcode registration valid. Non-blocking: indigo_test/AGENTS.md lists the two sibling Node targets but not test-guider-dark; single-line ifs without braces in the new helpers match the page but not the AGENTS.md rule. Out of scope: enabling a correction during a running process without a loaded master is accepted by the agent and silently not applied until the next start. No tests rerun, no browser or hardware run by the reviewer."
+        },
+        {
+          "at": "2026-12-16T11:29:50.748443Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-16T11:31:45.162673Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Second review at e09abe37c, whole candidate with focus on 1c898a41d..HEAD: no in-scope defects. The top message line is gone from guider.html without leftovers; connected/failed/message are mutually exclusive in indigo.js and share one sticky rule, so one line is pinned on all 7 pages. #ROOT > .container-fluid exists on every page; only min-height is set, so flex items do not shrink and rows keep full width. z-index 10 is above the preview/graph/sky-map overlays (1-5) and below dropdowns (1000) and tooltips; no page defines a modal, and no dropdown sits in a lower stacking context. Status colours are opaque and theme independent. The WebGUI has one footer string, now 2019-2026. Braces added on all three ifs. The planned AGENTS.md line is accurate. By source reading and recorded checks; no tests rerun, no browser probe."
+        }
+      ],
+      "result": {
+        "summary": "Second review at e09abe37c, whole candidate with focus on 1c898a41d..HEAD: no in-scope defects. The top message line is gone from guider.html without leftovers; connected/failed/message are mutually exclusive in indigo.js and share one sticky rule, so one line is pinned on all 7 pages. #ROOT > .container-fluid exists on every page; only min-height is set, so flex items do not shrink and rows keep full width. z-index 10 is above the preview/graph/sky-map overlays (1-5) and below dropdowns (1000) and tooltips; no page defines a modal, and no dropdown sits in a lower stacking context. Status colours are opaque and theme independent. The WebGUI has one footer string, now 2019-2026. Braces added on all three ifs. The planned AGENTS.md line is accurate. By source reading and recorded checks; no tests rerun, no browser probe.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 210335.203,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "2c6bc3fc-2388-49db-94b3-7a3e8ec106a1",
+      "event": "ticket/created",
+      "at": "2026-12-15T21:56:16.385992Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "181c38b7-8dc4-4172-aac3-fe2c907e1764",
+      "event": "ticket/description_changed",
+      "at": "2026-12-15T22:06:46.405271Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "The Guider Agent already supports a master dark and a dark-based defect map (indigo_drivers/agent_guider/indigo_agent_guider.c, documented in indigo_docs/PROPERTIES.md, Guider Agent section): AGENT_START_PROCESS items CAPTURE_DARK and CLEAR_DARK, AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (mutually exclusive, default off), and AGENT_GUIDER_SETTINGS.DARK_FRAMES (1-100, default 10). The WebGUI guider page (indigo_server/resource/guider.html) exposes none of them, so a WebGUI user cannot capture, clear or apply a dark.\n\nAdd to the guider page:\n1. Capture dark and Clear dark commands driven by AGENT_START_PROCESS CAPTURE_DARK / CLEAR_DARK, using the existing status-button pattern (busy state, disabled while another process runs, consistent with guiderStartProcessButtonClass / guiderStartProcessButtonDisabled).\n2. An editor for DARK_FRAMES.\n3. A choice of dark correction: none, SUBTRACT_DARK or USE_DARK_DEFECT_MAP, reflecting that the two items are mutually exclusive.\n4. The agent's messages must stay visible to the user, in particular the two-step flow for a camera without a DARK frame type (\"Cover the guide camera and start CAPTURE_DARK again\") and the ALERT when PREVIEW/CALIBRATION/GUIDING refuse to start because no matching master exists.\nShow the controls only when the agent publishes the items (older servers / remote agents without them), like the existing guiderPropertyHasItem checks.\n\nOut of scope: any change of the agent's dark behaviour or properties. If something turns out to need an agent change, record it in a note and ask first.\n\nValidation: exercise the page against the Guider Agent with the CCD Guider Simulator in the built-in browser: capture a dark (with and without CCD_FRAME_TYPE DARK if available), enable each correction mode, start preview and guiding, clear the dark and check the refusal alert. Follow the WebGUI layout conventions (input fields and read-only chips on separate rows).",
+      "description": "The Guider Agent already supports a master dark and a dark-based defect map (indigo_drivers/agent_guider/indigo_agent_guider.c, documented in indigo_docs/PROPERTIES.md, Guider Agent section): AGENT_START_PROCESS items CAPTURE_DARK and CLEAR_DARK, AGENT_PROCESS_FEATURES items SUBTRACT_DARK and USE_DARK_DEFECT_MAP (mutually exclusive, default off), and AGENT_GUIDER_SETTINGS.DARK_FRAMES (1-100, default 10). The WebGUI guider page (indigo_server/resource/guider.html) exposes none of them, so a WebGUI user cannot capture, clear or apply a dark.\n\nAdd to the guider page:\n1. Capture dark and Clear dark commands driven by AGENT_START_PROCESS CAPTURE_DARK / CLEAR_DARK, using the existing status-button pattern (busy state, disabled while another process runs, consistent with guiderStartProcessButtonClass / guiderStartProcessButtonDisabled).\n2. A choice of dark correction: none, SUBTRACT_DARK or USE_DARK_DEFECT_MAP, reflecting that the two items are mutually exclusive.\n3. The agent's messages must stay visible to the user, in particular the two-step flow for a camera without a DARK frame type (\"Cover the guide camera and start CAPTURE_DARK again\") and the ALERT when PREVIEW/CALIBRATION/GUIDING refuse to start because no matching master exists.\nDARK_FRAMES gets no field on the page: its default of 10 is enough, and anyone who wants another value can set it in the control panel.\nShow the controls only when the agent publishes the items (older servers / remote agents without them), like the existing guiderPropertyHasItem checks.\n\nOut of scope: any change of the agent's dark behaviour or properties. If something turns out to need an agent change, record it in a note and ask first.\n\nValidation: exercise the page against the Guider Agent with the CCD Guider Simulator in the built-in browser: capture a dark (with and without CCD_FRAME_TYPE DARK if available), enable each correction mode, start preview and guiding, clear the dark and check the refusal alert. Follow the WebGUI layout conventions (input fields and read-only chips on separate rows)."
+    },
+    {
+      "event_id": "21f29fc9-75d4-4065-b340-1cfd5d297e6b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-15T22:07:04.276960Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d730a78d-4ee9-4ce1-b908-99cd6483d975",
+      "event": "task/progress",
+      "at": "2026-12-16T10:58:21.486228Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Implementation started on branch ticket/a66367bf-f455-4c29-915b-52391bfff8a2"
+    },
+    {
+      "event_id": "61a44bca-df69-4346-b298-e4ba887be88f",
+      "event": "ticket/started",
+      "at": "2026-12-16T10:58:21.489167Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/a66367bf-f455-4c29-915b-52391bfff8a2",
+      "base": "master"
+    },
+    {
+      "event_id": "4bb3a6b1-29f1-4f3f-a570-14ab024c9284",
+      "event": "task/progress",
+      "at": "2026-12-16T10:58:44.024124Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Implementer launched",
+      "attempt_id": "2a7692d0-3577-47f4-8719-7bc4af4b1cf3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "06b77a81-4cd9-4c84-b345-07340afdd8ed",
+      "event": "task/progress",
+      "at": "2026-12-16T10:59:13.197215Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Building library, guider agent, simulators and server in the worktree"
+    },
+    {
+      "event_id": "7129e81c-e158-4823-b5d4-ea90773828a6",
+      "event": "task/progress",
+      "at": "2026-12-16T11:02:43.938254Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Adding dark commands, correction choice and message line to guider.html"
+    },
+    {
+      "event_id": "ab521d80-a73a-420a-9100-6ead39059bc6",
+      "event": "task/progress",
+      "at": "2026-12-16T11:06:15.555753Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Moved message line to page top; driving the rebuilt page in the browser"
+    },
+    {
+      "event_id": "c21d5b0f-fa0f-4d99-aa3b-a0ae9a6c434c",
+      "event": "task/progress",
+      "at": "2026-12-16T11:09:09.659600Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Browser validation done; writing the Node.js regression for the dark controls"
+    },
+    {
+      "event_id": "c4ddbfde-5831-46f1-85cd-a1882fecff53",
+      "event": "task/progress",
+      "at": "2026-12-16T11:09:40.636767Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7f8b64ad-d8be-428a-870e-987806211517",
+      "event": "task/progress",
+      "at": "2026-12-16T11:09:40.682089Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a1878320-0b0b-4824-8458-5f550567bd28",
+      "event": "task/progress",
+      "at": "2026-12-16T11:09:40.684761Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0c976cd7-51e9-4658-afcf-bd7b212a1d64",
+      "event": "task/progress",
+      "at": "2026-12-16T11:13:14.449066Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "95e0bea8-15c5-4a39-a8da-a14916f2b540",
+      "event": "check/passed",
+      "at": "2026-12-16T11:13:14.455401Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "1c898a41db620bfe5a573788bd3e0448ae8595ed",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "257a23fd-9461-4c04-a3fc-639ea90ac7f6",
+      "event": "ticket/note",
+      "at": "2026-12-16T11:13:28.379660Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementer validation (worktree indigo_server on port 7790, isolated HOME, Guider Agent + CCD Guider Simulator, built-in browser; served guider.html compared byte-identical with the edited file).\n1. Capture dark with CCD_FRAME_TYPE DARK: button busy, all other start buttons disabled, Stop aborts ('Dark frame capture aborted'), full run ends with 'Dark frame captured: 10 frames of 0.2 s ...', frame type back to LIGHT.\n2. Two-step flow: no bundled simulator hides CCD_FRAME_TYPE, so a temporary copy of ccd_simulator with that property hidden was loaded (scratch only, removed). First click shows 'Cover the guide camera and start CAPTURE_DARK again' at the page top, second click captures and shows '... uncover the guide camera'.\n3. Correction choice: none -> SUBTRACT_DARK -> USE_DARK_DEFECT_MAP and back; the agent's values were never both true.\n4. Preview and guiding ran with each correction; calibration ran with each started, completed with USE_DARK_DEFECT_MAP. SUBTRACT_DARK preview was exercised on the build before the message line moved to the page top.\n5. Clear dark, then PREVIEW, PREVIEW_1, CALIBRATION and GUIDING each end ALERT with 'Dark frame not usable: no dark frame captured with ...' visible at the page top; also 'Dark defect map not usable' with the other mode.\n6. Items removed in page state: controls and message line disappear; with only SUBTRACT_DARK the menu offers none + subtract.\n7. Layout at 1280x800, 1200x800 and 375x812: no horizontal overflow, command row fits. Console: only WebSocket errors from restarting the test server.\nNot verified: real hardware, remote/older server, temperature warning, light appearance, changing the correction while a process runs, pages in other browsers.\nAutomated: make -C indigo_test test-guider-dark 6/6; flow check whitespace and unit passed. No agent change needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "e8954cf3-71dd-4436-a238-d7b665715da9",
+      "event": "task/progress",
+      "at": "2026-12-16T11:13:50.832172Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3494213d-e563-43c9-9ca0-93662557d97b",
+      "event": "review/started",
+      "at": "2026-12-16T11:13:50.833726Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "fd5bebe5-bddc-47b4-9faf-5dc122daec74",
+      "event": "task/progress",
+      "at": "2026-12-16T11:14:09.207564Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "text": "Reviewer launched",
+      "attempt_id": "bf1c8039-9aa2-448c-8848-d439dab3ec26",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8d9f5d16-c00d-4fad-a649-68482c5e8ebe",
+      "event": "task/progress",
+      "at": "2026-12-16T11:15:26.753182Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3f730bcd-21ce-48eb-bc71-8e11db34e93f",
+      "event": "review/passed",
+      "at": "2026-12-16T11:15:26.755099Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1c898a41db620bfe5a573788bd3e0448ae8595ed"
+    },
+    {
+      "event_id": "b0d23162-a88b-452b-b92f-bbab3acff17e",
+      "event": "question/asked",
+      "at": "2026-12-16T11:15:47.708972Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review passed. Open points before closing (resolve here / note / drop): 1) test-guider-dark is not listed in indigo_test/AGENTS.md; 2) three new if statements in guider.html have no braces; 3) Clear dark deletes the saved dark without confirmation; 4) the new top message line shows all INDIGO messages; 5) agent accepts a correction enabled mid-process without a master dark and silently does not apply it; 6) start buttons do not turn red after a refused start; 7) the tooltip above a command button briefly covers the dropdown over it. Proposal: resolve 1 and 2, note 5, drop 3, 4, 6 and 7, then close with commit and merge."
+    },
+    {
+      "event_id": "7029f8e0-4cda-40e9-905f-820d6738dc3a",
+      "event": "ticket/note",
+      "at": "2026-12-16T11:18:21.376966Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision after trying the page: remove the added top message line from guider.html and instead pin the existing bottom status bar to the bottom of the window, on all WebGUI pages (scope extended by the owner beyond guider.html).",
+      "tokens": null
+    },
+    {
+      "event_id": "546b4599-3857-4b09-bcc3-a32a5b7918e9",
+      "event": "task/progress",
+      "at": "2026-12-16T11:18:55.789913Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "90f17cc3-42d8-4710-9a07-ec843a539922",
+      "text": "Coordinator pins the shared status bar on all WebGUI pages and removes the top line",
+      "attempt_id": "2a7692d0-3577-47f4-8719-7bc4af4b1cf3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "2f9c3b6e-a871-415a-8c76-027ca934dfcb",
+      "event": "ticket/note",
+      "at": "2026-12-16T11:20:27.983275Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner addition: update the copyright year in the WebGUI footer to 2026 (2019-2026) everywhere it appears.",
+      "tokens": null
+    },
+    {
+      "event_id": "ba0f4a68-c374-4bf1-8fc2-941c2f0f85ab",
+      "event": "ticket/note",
+      "at": "2026-12-16T11:21:48.856472Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Status bar change validated in the built-in browser against the worktree server (port 7790, isolated HOME, simulators): all 7 pages at 1280x800 and 375x812. The status line stays 4 px above the window bottom before scrolling and above the copyright line at the page end; on short pages both sit at the window bottom; footer shows 2019-2026. Horizontal overflow (mng, ctrl 8 px; astrometry 30 px at 375) is identical with the old layout. Measured with the connected message; the failed and message variants share the same CSS rule. Node page tests after the change: test-guider-dark 6/6, test-imager-download 18/18, test-indigo-js-formatting 16/16.",
+      "tokens": null
+    },
+    {
+      "event_id": "ead2a068-e08a-4ef5-8789-3ad6f5dd8b86",
+      "event": "task/progress",
+      "at": "2026-12-16T11:21:49.304012Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5c5f3958-6499-432e-978d-afd3f3b7442b",
+      "event": "task/progress",
+      "at": "2026-12-16T11:21:49.348750Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3e5380b0-b4ac-4b33-8b7e-6afbadc5f09e",
+      "event": "task/progress",
+      "at": "2026-12-16T11:21:49.352251Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5653a7d3-a28b-45f2-b489-b258fd6cda73",
+      "event": "task/progress",
+      "at": "2026-12-16T11:24:34.353761Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7236daf4-1740-4289-9361-b5cb45dea063",
+      "event": "check/passed",
+      "at": "2026-12-16T11:24:34.357361Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "dd534b9a6a819bd87e9c9689fc22114c385216ff",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "df844dd3-c53e-4813-b3da-5c39545739b4",
+      "event": "question/answered",
+      "at": "2026-12-16T11:27:07.220515Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner agreed: resolve 1 and 2, note 5, drop 3, 6 and 7 (4 is obsolete, the top line was removed); after checks and a repeated review close with commit and merge, no push."
+    },
+    {
+      "event_id": "e864f65d-6d50-434c-9ed0-3fe39f7de667",
+      "event": "ticket/note",
+      "at": "2026-12-16T11:27:07.358594Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point 5 (agent behaviour, out of scope): a dark correction enabled while a process runs is accepted even when no matching master dark is loaded and frames stay uncorrected without a message until the next start (dark_apply, indigo_agent_guider.c:1432-1438); the page shows the correction as selected.",
+      "tokens": null
+    },
+    {
+      "event_id": "12d81dae-4dc6-498e-a0d6-f3d5953d119f",
+      "event": "ticket/note",
+      "at": "2026-12-16T11:27:07.486442Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point 1 is resolved by a separate 'factory: ' commit after closing, because repository rules keep AGENTS.md out of the product commit. It adds one line for test-guider-dark to indigo_test/AGENTS.md beside test-imager-download.",
+      "tokens": null
+    },
+    {
+      "event_id": "2e358cd0-272d-41e4-9695-7e0f6ca805a9",
+      "event": "task/progress",
+      "at": "2026-12-16T11:27:08.397994Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "72e08a8b-b737-4b73-8fa3-22cc700e5b0b",
+      "event": "task/progress",
+      "at": "2026-12-16T11:27:08.444007Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "69ee0771-e4b1-47fd-b053-0c609701c824",
+      "event": "task/progress",
+      "at": "2026-12-16T11:27:08.446690Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bedf3064-8783-4669-a609-58fd26996af6",
+      "event": "task/progress",
+      "at": "2026-12-16T11:29:50.374355Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1d0df0ce-21e2-4f06-842a-37e81dc5f4e3",
+      "event": "check/passed",
+      "at": "2026-12-16T11:29:50.378591Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e09abe37cf011506280ec471178b2b53ea7d2314",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "ef26467f-6e9c-4be9-bb1a-336c72ce2cfa",
+      "event": "task/progress",
+      "at": "2026-12-16T11:29:50.748731Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "text": "Review started"
+    },
+    {
+      "event_id": "44727162-7f20-4643-bccc-af9d67372e33",
+      "event": "review/started",
+      "at": "2026-12-16T11:29:50.750839Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "fa7f09d5-c965-4e68-b02c-1786f6d543f3",
+      "event": "task/progress",
+      "at": "2026-12-16T11:30:15.417275Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "text": "Second reviewer launched",
+      "attempt_id": "a063f0f6-343a-4a58-9f66-8dd4f5338452",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ef7adc9e-0b7d-4db9-8bd2-3feda7d5366a",
+      "event": "task/progress",
+      "at": "2026-12-16T11:31:45.162797Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e1796e86-72c6-4015-bd60-aada4c59bf88",
+      "event": "review/passed",
+      "at": "2026-12-16T11:31:45.165197Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3c5b5cde-c1dc-43ee-9dc3-3a527986a7df",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e09abe37cf011506280ec471178b2b53ea7d2314"
+    },
+    {
+      "event_id": "6404d6f0-c263-4e8a-be79-1c503a935c63",
+      "event": "ticket/closed",
+      "at": "2026-12-16T11:32:04.216439Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-16T11:32:04.216403Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ddfba98d8d5c3d559b8de7c2970f5baf2f42e99a"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1c898a41db620bfe5a573788bd3e0448ae8595ed",
+        "tree": "d0d26e649f0aa1a11febd0b7c4b48aaa099e26e4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T11:09:40.681003Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/a66367bf-f455-4c29-915b-52391bfff8a2/d0d26e649f0a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "1c898a41db620bfe5a573788bd3e0448ae8595ed",
+        "tree": "d0d26e649f0aa1a11febd0b7c4b48aaa099e26e4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T11:13:14.445682Z",
+        "duration_s": 213.8,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/a66367bf-f455-4c29-915b-52391bfff8a2/d0d26e649f0a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "dd534b9a6a819bd87e9c9689fc22114c385216ff",
+        "tree": "35b15fce0c196c34938572bdae8ac5edea9050d0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T11:21:49.347633Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/a66367bf-f455-4c29-915b-52391bfff8a2/35b15fce0c19-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "dd534b9a6a819bd87e9c9689fc22114c385216ff",
+        "tree": "35b15fce0c196c34938572bdae8ac5edea9050d0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T11:24:34.351808Z",
+        "duration_s": 164.9,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/a66367bf-f455-4c29-915b-52391bfff8a2/35b15fce0c19-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e09abe37cf011506280ec471178b2b53ea7d2314",
+        "tree": "9c6222241decb7c85ec22ec389136d1a17f2b79e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T11:27:08.442795Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/a66367bf-f455-4c29-915b-52391bfff8a2/9c6222241dec-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e09abe37cf011506280ec471178b2b53ea7d2314",
+        "tree": "9c6222241decb7c85ec22ec389136d1a17f2b79e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T11:29:50.372045Z",
+        "duration_s": 161.9,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/a66367bf-f455-4c29-915b-52391bfff8a2/9c6222241dec-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "No blocking defects in tree d0d26e649f0a. Verified by reading guider.html, indigo.js, components.js and agent_guider.c: CAPTURE_DARK/CLEAR_DARK follow the existing start-button pattern (item-gated, all disabled while BUSY); the correction choice sends both items in one AGENT_PROCESS_FEATURES change, so agent state is exclusive, and only published items are offered or sent; two-step prompt (message vector) and refusal ALERT (property message) both reach $root.message and are not overwritten by the agent's following update without a message; pages of older agents are unchanged. Test is deterministic and covers wire values, missing items, busy/disabled and graph state; the Vue template is covered only by the implementer's browser run. Xcode registration valid. Non-blocking: indigo_test/AGENTS.md lists the two sibling Node targets but not test-guider-dark; single-line ifs without braces in the new helpers match the page but not the AGENTS.md rule. Out of scope: enabling a correction during a running process without a loaded master is accepted by the agent and silently not applied until the next start. No tests rerun, no browser or hardware run by the reviewer.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "1c898a41db620bfe5a573788bd3e0448ae8595ed",
+        "tree": "d0d26e649f0aa1a11febd0b7c4b48aaa099e26e4",
+        "at": "2026-12-16T11:15:26.752833Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Second review at e09abe37c, whole candidate with focus on 1c898a41d..HEAD: no in-scope defects. The top message line is gone from guider.html without leftovers; connected/failed/message are mutually exclusive in indigo.js and share one sticky rule, so one line is pinned on all 7 pages. #ROOT > .container-fluid exists on every page; only min-height is set, so flex items do not shrink and rows keep full width. z-index 10 is above the preview/graph/sky-map overlays (1-5) and below dropdowns (1000) and tooltips; no page defines a modal, and no dropdown sits in a lower stacking context. Status colours are opaque and theme independent. The WebGUI has one footer string, now 2019-2026. Braces added on all three ifs. The planned AGENTS.md line is accurate. By source reading and recorded checks; no tests rerun, no browser probe.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e09abe37cf011506280ec471178b2b53ea7d2314",
+        "tree": "9c6222241decb7c85ec22ec389136d1a17f2b79e",
+        "at": "2026-12-16T11:31:45.162153Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-16T11:13:28.377774Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementer validation (worktree indigo_server on port 7790, isolated HOME, Guider Agent + CCD Guider Simulator, built-in browser; served guider.html compared byte-identical with the edited file).\n1. Capture dark with CCD_FRAME_TYPE DARK: button busy, all other start buttons disabled, Stop aborts ('Dark frame capture aborted'), full run ends with 'Dark frame captured: 10 frames of 0.2 s ...', frame type back to LIGHT.\n2. Two-step flow: no bundled simulator hides CCD_FRAME_TYPE, so a temporary copy of ccd_simulator with that property hidden was loaded (scratch only, removed). First click shows 'Cover the guide camera and start CAPTURE_DARK again' at the page top, second click captures and shows '... uncover the guide camera'.\n3. Correction choice: none -> SUBTRACT_DARK -> USE_DARK_DEFECT_MAP and back; the agent's values were never both true.\n4. Preview and guiding ran with each correction; calibration ran with each started, completed with USE_DARK_DEFECT_MAP. SUBTRACT_DARK preview was exercised on the build before the message line moved to the page top.\n5. Clear dark, then PREVIEW, PREVIEW_1, CALIBRATION and GUIDING each end ALERT with 'Dark frame not usable: no dark frame captured with ...' visible at the page top; also 'Dark defect map not usable' with the other mode.\n6. Items removed in page state: controls and message line disappear; with only SUBTRACT_DARK the menu offers none + subtract.\n7. Layout at 1280x800, 1200x800 and 375x812: no horizontal overflow, command row fits. Console: only WebSocket errors from restarting the test server.\nNot verified: real hardware, remote/older server, temperature warning, light appearance, changing the correction while a process runs, pages in other browsers.\nAutomated: make -C indigo_test test-guider-dark 6/6; flow check whitespace and unit passed. No agent change needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-16T11:18:21.374348Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision after trying the page: remove the added top message line from guider.html and instead pin the existing bottom status bar to the bottom of the window, on all WebGUI pages (scope extended by the owner beyond guider.html).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-16T11:20:27.980849Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner addition: update the copyright year in the WebGUI footer to 2026 (2019-2026) everywhere it appears.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-16T11:21:48.853691Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Status bar change validated in the built-in browser against the worktree server (port 7790, isolated HOME, simulators): all 7 pages at 1280x800 and 375x812. The status line stays 4 px above the window bottom before scrolling and above the copyright line at the page end; on short pages both sit at the window bottom; footer shows 2019-2026. Horizontal overflow (mng, ctrl 8 px; astrometry 30 px at 375) is identical with the old layout. Measured with the connected message; the failed and message variants share the same CSS rule. Node page tests after the change: test-guider-dark 6/6, test-imager-download 18/18, test-indigo-js-formatting 16/16.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-16T11:27:07.356535Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point 5 (agent behaviour, out of scope): a dark correction enabled while a process runs is accepted even when no matching master dark is loaded and frames stay uncorrected without a message until the next start (dark_apply, indigo_agent_guider.c:1432-1438); the page shows the correction as selected.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-16T11:27:07.484739Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point 1 is resolved by a separate 'factory: ' commit after closing, because repository rules keep AGENTS.md out of the product commit. It adds one line for test-guider-dark to indigo_test/AGENTS.md beside test-imager-download.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Review passed. Open points before closing (resolve here / note / drop): 1) test-guider-dark is not listed in indigo_test/AGENTS.md; 2) three new if statements in guider.html have no braces; 3) Clear dark deletes the saved dark without confirmation; 4) the new top message line shows all INDIGO messages; 5) agent accepts a correction enabled mid-process without a master dark and silently does not apply it; 6) start buttons do not turn red after a refused start; 7) the tooltip above a command button briefly covers the dropdown over it. Proposal: resolve 1 and 2, note 5, drop 3, 4, 6 and 7, then close with commit and merge.",
+        "at": "2026-12-16T11:15:47.706881Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner agreed: resolve 1 and 2, note 5, drop 3, 6 and 7 (4 is obsolete, the top line was removed); after checks and a repeated review close with commit and merge, no push.",
+        "answered_at": "2026-12-16T11:27:07.217966Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "ddfba98d8d5c3d559b8de7c2970f5baf2f42e99a",
+      "tree": "9c6222241decb7c85ec22ec389136d1a17f2b79e",
+      "base": "master",
+      "at": "2026-12-16T11:32:04.028902Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-15T21:56:16.384435Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-15T22:07:04.276778Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1139681.68,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 51,
+    "sha256": "f5bfe56fe4d77f06201d67077468ea82ec488a0927d1cd0c292022ebda8570c5"
+  }
+}
