@@ -121,27 +121,27 @@ The rows of the tasks of the example in section 4 after the `GRACEFUL_STOP`, fro
 
 ```text
 #1 | Test | DONE | - | normal 50 | 1/1 | 0 | 0h01 set | - | #1.1 SUCCEEDED | -
-#2 | Park | QUEUED | hook | hook shutdown | - | - | 0h01 estimated | - | #2.1 SUCCEEDED | -
-#3 | Long | QUEUED | - | high 60 | 1/2 | 0 | 0h01 measured | 2026-12-03T00:06:34Z | #3.2 SUCCEEDED | -
+#2 | Park | HOOK | hook | hook shutdown | - | - | 0h01 estimated | - | #2.1 SUCCEEDED | -
+#3 | Long | PLANNED | - | high 60 | 1/2 | 0 | 0h01 measured | 2026-12-03T00:06:34Z | #3.2 SUCCEEDED | -
 #4 | Broken | RETRY | - | normal 50 | 0/1 | 0 | 0h01 estimated | 2026-12-03T00:07:34Z | #4.1 FAILED | -
 ```
 
 and rows with flags and reasons:
 
 ```text
-#7 | M42 | QUEUED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit
-#12 | M31 | WAITING | - | normal 50 | 1/3 | 2 | 0h45 measured | 2026-12-01T21:55:00Z | #12.1 SUCCEEDED | target below the altitude limit
-#15 | NGC 253 | QUEUED | unreachable | normal 50 | 0/1 | 0 | 1h00 set | - | - | culminates at 16.7°, below the minimum altitude 20°
-#51 | Dome close | QUEUED | disabled,hook | hook idle | - | - | 0h05 set | - | - | -
+#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit
+#12 | M31 | PLANNED | - | normal 50 | 1/3 | 2 | 0h45 measured | 2026-12-01T21:55:00Z | #12.1 SUCCEEDED | target below the altitude limit
+#15 | NGC 253 | UNREACHABLE | unreachable | normal 50 | 0/1 | 0 | 1h00 set | - | - | culminates at 16.7°, below the minimum altitude 20°
+#51 | Dome close | DISABLED | disabled,hook | hook idle | - | - | 0h05 set | - | - | -
 ```
 
-- `STATE` is the state of the state machine only: `QUEUED`, `WAITING`, `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`, `ABORTED`.
+- `STATE` of a task the state machine has `QUEUED` or `WAITING` is the first that applies of `DISABLED`, `ERROR` (script error), `UNREACHABLE`, `HOOK`, `PLANNED` (it has a next run in the plan, `NEXT`), `UNPLANNED` (no run in the latest plan) and `QUEUED` (no plan has taken it yet); `WAITING` is never shown. Every other task shows its state: `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`, `ABORTED`. The status is derived for the list only and never saved.
 - `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled` (`@enabled no` in the header, the only enabled state of a task), `script error`, `unreachable`, `hook`, `unplanned`, in this order; `-` for none. A hook task never has `unreachable` or `unplanned`.
 - `PRIORITY` is `<class> <level>`, `urgent`, the first hook the task serves (`hook startup` … `hook safe`), or `hook` for a task with `@priority hook` that no hook names.
 - `RUNS` is `<done>/<repeat>`, `RETRIES` the retries left, both `-` for a hook. `DURATION` is `<h>h<mm>` and its source: `set`, `measured`, `estimated` or `default`.
 - `NEXT` is the planned start of the task's next run, from the planned records.
 - `LAST` is the ID and the state of its latest finished record in the store, so `-` once the last run has left the history.
-- `REASON` is filled only for an unreachable, unplanned or `WAITING` task; `-` for every other task, a disabled task, a task with a script error and a hook included.
+- `REASON` is filled only for an unreachable or unplanned task and for a task whose constraints fail now (the state machine's `WAITING`), which is `PLANNED` or `QUEUED`; `-` for every other task, a disabled task, a task with a script error and a hook included.
 - Property state: Alert while any task is `FAILED` or `EXPIRED`, has a script error or is unreachable (a hook task never is); Busy while a task or a hook runs; Ok otherwise.
 - The property is defined again only when a task is added or deleted. Every other change, a rename included, is an update in place.
 
@@ -174,7 +174,7 @@ From the agent, while `Long` waited for its repeat delay:
 
 - `REPEAT` of a planned run is the successful runs before it; `REASON` is `-` or `meridian flip`.
 - Only the night hooks are planned ahead; a running hook of any kind is the running record.
-- A task without a run in the plan is not listed; it has the flag `unplanned` with its reason in the task list, or keeps its other flags.
+- A task without a run in the plan is not listed; it is `UNPLANNED` with the flag `unplanned` and its reason in the task list, or shows `DISABLED`, `ERROR`, `UNREACHABLE` or `HOOK` with its other flags.
 - The property is updated in place and never defined again. A kept `VISIBILITY` plan is not sent again.
 
 ### 5.4 Timeline: `AGENT_SCHEDULER_TIMELINE` (text, read-only)

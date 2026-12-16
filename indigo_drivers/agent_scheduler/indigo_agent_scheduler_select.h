@@ -144,6 +144,10 @@ extern int scheduler_select_urgent(const scheduler_model *model, time_t now);
  */
 extern void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_selection *selection);
 
+/** Every selectable task that is not waiting for its estimate becomes WAITING with the reason or QUEUED at now, as at a selection; selects nothing, so the task list is not stale while a task runs or the scheduler is stopped.
+ */
+extern void scheduler_refresh_waiting(const scheduler_model *model, time_t now);
+
 /** Evaluates the measured sky conditions of every task that is neither a hook nor finished at now, see scheduler_conditions_track_update(); a task without a measured constraint passes them. Returns 1 when a verdict has changed since the last plan and has lasted CONDITIONS_HOLD, so the plan follows it, -1 when only a verdict changed between failing and passing, 0 otherwise.
  */
 extern int scheduler_track_conditions(const scheduler_model *model, time_t now);
@@ -164,7 +168,11 @@ extern const char *scheduler_task_priority_text(const scheduler_model *model, sc
  */
 extern void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
 
-/** The row of the task in AGENT_SCHEDULER_TASKS, SCHEDULER_TASKS_HEADER, without a line feed; next is the NEXT column (the planned start in ISO 8601 UTC) and last the LAST column (the ID and the state of the latest finished run), NULL or empty for "-". The REASON of a running task is "paused" while the scheduler is paused.
+/** The STATE column of the task list: for a task the state machine has QUEUED or WAITING the first that applies of "DISABLED", "ERROR" (script error), "UNREACHABLE", "HOOK", "PLANNED" (planned tells it has a next run in the plan), "UNPLANNED" (no run in the latest plan) and "QUEUED" (no plan has taken it yet); the name of every other state.
+ */
+extern const char *scheduler_task_status(const scheduler_model *model, scheduler_task *task, bool planned);
+
+/** The row of the task in AGENT_SCHEDULER_TASKS, SCHEDULER_TASKS_HEADER, without a line feed; STATE is scheduler_task_status(), planned when next is set; next is the NEXT column (the planned start in ISO 8601 UTC) and last the LAST column (the ID and the state of the latest finished run), NULL or empty for "-". The REASON of a running task is "paused" while the scheduler is paused.
  */
 extern void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size);
 

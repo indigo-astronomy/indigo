@@ -310,7 +310,7 @@ class Topology:
 		return self.client.view_rows("AGENT_SCHEDULER_TASKS")
 
 	def task_state(self, name):
-		# the state the task list shows, see Client.task_shown()
+		# the STATE column of the task list, see Client.task_shown()
 		return self.client.task_shown(name) or None
 
 	def wait(self, predicate, timeout, describe):
@@ -498,8 +498,8 @@ class Topology:
 			self.control("ABORT")
 			self.wait_stopped()
 			assert client.state(AGENT, "AGENT_SCHEDULER_STATE") == "Alert", "state after ABORT " + str(client.state(AGENT, "AGENT_SCHEDULER_STATE"))
-			# an abort does not consume a retry; RETRY returns to QUEUED at once without a retry delay
-			self.wait(lambda: self.task_state(running) in ("RETRY", "QUEUED"), 30, lambda: "task " + running + " back in the queue (row '" + client.task_text(running) + "')")
+			# an abort does not consume a retry; RETRY returns to the tasks waiting to run at once without a retry delay
+			self.wait(lambda: self.task_state(running) in ("RETRY", "PLANNED", "UNPLANNED", "QUEUED"), 30, lambda: "task " + running + " back in the queue (row '" + client.task_text(running) + "')")
 			assert client.task_row(running).get("RETRIES") == "2", "the abort used a retry: " + client.task_text(running)
 			self.wait_idle_agents()
 			interrupted = len(self.frames(running))
