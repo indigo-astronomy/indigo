@@ -25,6 +25,7 @@
 
 #define DRIVER_VERSION 0x03000014
 #define DRIVER_NAME	"indigo_agent_planner"
+#define CONFLICTING_DRIVER	"indigo_agent_scheduler"
 
 #include <stdlib.h>
 #include <string.h>
@@ -4237,8 +4238,8 @@ indigo_result indigo_agent_planner(indigo_driver_action action, indigo_driver_in
 	switch (action) {
 		case INDIGO_DRIVER_INIT:
 			// the Scheduler Agent drives the same Scripting Agent sequencer, last_action stays SHUTDOWN so a later INIT is retried
-			if (indigo_driver_initialized("indigo_agent_scheduler")) {
-				INDIGO_DRIVER_ERROR(DRIVER_NAME, "indigo_agent_scheduler is loaded, indigo_agent_planner cannot be loaded with it");
+			if (indigo_driver_initialized(CONFLICTING_DRIVER)) {
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "%s is loaded, %s cannot be loaded with it", CONFLICTING_DRIVER, DRIVER_NAME);
 				return INDIGO_FAILED;
 			}
 			last_action = action;
