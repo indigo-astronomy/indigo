@@ -1,0 +1,463 @@
+{
+  "schema_version": 1,
+  "ticket_id": "cf70005b-95a0-403f-b382-9ef0036353cc",
+  "revision": 22,
+  "title": "indigo_agent_scheduler, indigo_agent_planner: the agents refuse to load while the other is loaded",
+  "description": "The Scheduler Agent and the Planner Agent both drive the Scripting Agent's sequencer and must not run in one indigo_server together. Use the mechanism of indigo_ccd_qhy / indigo_ccd_qhy2 (indigo_driver_initialized(), indigo_ccd_qhy.driver on_init): \n1. indigo_agent_scheduler(), INDIGO_DRIVER_INIT: when indigo_driver_initialized(\"indigo_agent_planner\") is true, log an error (INDIGO_DRIVER_ERROR naming the loaded agent, e.g. 'indigo_agent_planner is loaded, indigo_agent_scheduler cannot be loaded with it') and return INDIGO_FAILED, leaving last_action at INDIGO_DRIVER_SHUTDOWN and allocating nothing.\n2. indigo_agent_planner(), INDIGO_DRIVER_INIT: the same check for \"indigo_agent_scheduler\" (owner explicitly requested this change in the planner; keep it to these lines).\n3. Bump DRIVER_VERSION of both agents.\n4. Integration test: load either agent, then the other in the same process (both orders): the second load fails and attaches no device; after the first is unloaded, the second loads.\n5. One sentence each in indigo_drivers/agent_scheduler/doc/SCHEDULER.md, indigo_drivers/agent_planner/doc/DESIGN.md, indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_docs/INDIGO_PLANNER_GUIDE.md. No README.md changes.\nOut of scope: agents on different servers (not detectable this way).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-16T21:49:43.285301Z",
+  "status": "closed",
+  "branch": "ticket/cf70005b-95a0-403f-b382-9ef0036353cc",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "889ffc55-5755-4c13-a705-fc9fdf99c0c1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-16T21:50:31.623514Z",
+          "last_activity_at": "2026-12-16T22:23:52.032822Z",
+          "ended_at": "2026-12-16T22:23:52.032822Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2000409.308,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T21:50:31.623514Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/cf70005b-95a0-403f-b382-9ef0036353cc"
+        },
+        {
+          "at": "2026-12-16T22:23:52.032822Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2000409.308,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "09f9903b-692e-4ce0-8d1b-fdfa417e179e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bc99a0c8-b609-4eef-8f2a-afb8597ff205",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-16T22:23:52.032975Z",
+          "last_activity_at": "2026-12-16T22:25:52.732791Z",
+          "ended_at": "2026-12-16T22:25:52.732791Z",
+          "outcome": {
+            "summary": "Read the full diff against master (d7e6b928f). Verified: check runs before last_action/allocation in both entry points; repeated INIT re-checks (last_action stays SHUTDOWN) and SHUTDOWN of a refused driver is a no-op (action == last_action); driver table names come from SET_DRIVER_INFO __FUNCTION__ via add_driver INFO, identical for indigo_add_driver (server static list) and indigo_load_driver (dlopen); add_driver releases its mutex before INIT and indigo_driver_initialized takes no lock, so no deadlock; server LOAD/DRIVERS/UNLOAD handlers are serialized through execute_drivers_request; same pattern as indigo_agent_platesolver/indigo_ccd_qhy. Planner change limited to include, version bump and the check. Versions 0x57->0x58 and 0x13->0x14 above master. Test, Makefile (INTEGRATION_TESTS, archive prerequisites, TEST_LDFLAGS), header, private home and Xcode entry follow indigo_test/AGENTS.md. Not run by me: no tests rerun (implementer recorded exclusion 2/2 and passing whitespace/unit checks on c0fc06395); the dlopen path of indigo_load_driver is not exercised by the test; no Windows build.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 120699.816,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T22:23:52.032975Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-16T22:25:52.732791Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff against master (d7e6b928f). Verified: check runs before last_action/allocation in both entry points; repeated INIT re-checks (last_action stays SHUTDOWN) and SHUTDOWN of a refused driver is a no-op (action == last_action); driver table names come from SET_DRIVER_INFO __FUNCTION__ via add_driver INFO, identical for indigo_add_driver (server static list) and indigo_load_driver (dlopen); add_driver releases its mutex before INIT and indigo_driver_initialized takes no lock, so no deadlock; server LOAD/DRIVERS/UNLOAD handlers are serialized through execute_drivers_request; same pattern as indigo_agent_platesolver/indigo_ccd_qhy. Planner change limited to include, version bump and the check. Versions 0x57->0x58 and 0x13->0x14 above master. Test, Makefile (INTEGRATION_TESTS, archive prerequisites, TEST_LDFLAGS), header, private home and Xcode entry follow indigo_test/AGENTS.md. Not run by me: no tests rerun (implementer recorded exclusion 2/2 and passing whitespace/unit checks on c0fc06395); the dlopen path of indigo_load_driver is not exercised by the test; no Windows build."
+        }
+      ],
+      "result": {
+        "summary": "Read the full diff against master (d7e6b928f). Verified: check runs before last_action/allocation in both entry points; repeated INIT re-checks (last_action stays SHUTDOWN) and SHUTDOWN of a refused driver is a no-op (action == last_action); driver table names come from SET_DRIVER_INFO __FUNCTION__ via add_driver INFO, identical for indigo_add_driver (server static list) and indigo_load_driver (dlopen); add_driver releases its mutex before INIT and indigo_driver_initialized takes no lock, so no deadlock; server LOAD/DRIVERS/UNLOAD handlers are serialized through execute_drivers_request; same pattern as indigo_agent_platesolver/indigo_ccd_qhy. Planner change limited to include, version bump and the check. Versions 0x57->0x58 and 0x13->0x14 above master. Test, Makefile (INTEGRATION_TESTS, archive prerequisites, TEST_LDFLAGS), header, private home and Xcode entry follow indigo_test/AGENTS.md. Not run by me: no tests rerun (implementer recorded exclusion 2/2 and passing whitespace/unit checks on c0fc06395); the dlopen path of indigo_load_driver is not exercised by the test; no Windows build.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 120699.816,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "44f90deb-9bae-4d31-bdfb-d62f3ba7b762",
+      "event": "ticket/created",
+      "at": "2026-12-16T21:49:43.286039Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "10ca0bdd-ba7d-4ab4-bf3b-f1a8554a8f0f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-16T21:50:20.393243Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ab804f10-029f-4f12-8b76-c023caa1d758",
+      "event": "task/progress",
+      "at": "2026-12-16T21:50:31.623667Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Implementation started on branch ticket/cf70005b-95a0-403f-b382-9ef0036353cc"
+    },
+    {
+      "event_id": "a07b19f8-026c-4ff4-bf12-433b1e447df1",
+      "event": "ticket/started",
+      "at": "2026-12-16T21:50:31.626357Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/cf70005b-95a0-403f-b382-9ef0036353cc",
+      "base": "master"
+    },
+    {
+      "event_id": "17f66ec3-067a-4df2-a9be-04be7fb90d8d",
+      "event": "task/progress",
+      "at": "2026-12-16T21:50:45.607953Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Implementer launched",
+      "attempt_id": "889ffc55-5755-4c13-a705-fc9fdf99c0c1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3e1781aa-bf51-46df-b5c3-d8d2d75dc469",
+      "event": "task/progress",
+      "at": "2026-12-16T21:51:51.114941Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Adding the mutual exclusion check to both agent entry points"
+    },
+    {
+      "event_id": "466a48d5-19ba-46c8-9968-53efb2c76a15",
+      "event": "task/progress",
+      "at": "2026-12-16T21:52:11.458949Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Building libindigo and the agent archives in the worktree"
+    },
+    {
+      "event_id": "292f8cd0-6626-4902-b8e5-69d7e29d3418",
+      "event": "task/progress",
+      "at": "2026-12-16T21:54:39.926968Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Writing integration test test_agent_scheduler_planner_exclusion"
+    },
+    {
+      "event_id": "30f6a3b9-dadb-4fb5-9cda-a69293ad442a",
+      "event": "task/progress",
+      "at": "2026-12-16T21:55:14.793771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Running test_agent_scheduler_planner_exclusion"
+    },
+    {
+      "event_id": "8877418a-3211-4d6b-b536-c40b3f59fb22",
+      "event": "task/progress",
+      "at": "2026-12-16T21:55:52.477825Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Adding one sentence to each of the four scheduler/planner documents"
+    },
+    {
+      "event_id": "b2cb1175-5b9f-48a6-accf-6a319db0b715",
+      "event": "task/progress",
+      "at": "2026-12-16T21:56:24.944108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8103d9d9-3c74-459e-b6ab-61556ab65635",
+      "event": "task/progress",
+      "at": "2026-12-16T21:56:25.017117Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ca54665e-a18d-46c2-9d28-b19a49b8e1b7",
+      "event": "task/progress",
+      "at": "2026-12-16T21:56:25.023831Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ddbfa5a6-624d-4186-a7fd-8b3ee3bedbcd",
+      "event": "task/progress",
+      "at": "2026-12-16T22:04:07.659873Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "03bda68a-85a7-4421-b2e8-73a944eaa477",
+      "event": "check/passed",
+      "at": "2026-12-16T22:04:07.667286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c0fc063950e78b6fe491ede0ce31ef5af3fc1781",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "244d642e-9350-4c9b-8177-7def2155038e",
+      "event": "task/progress",
+      "at": "2026-12-16T22:04:16.230864Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Running exclusion, scheduler and planner integration suites"
+    },
+    {
+      "event_id": "1c47f2f3-343d-4afd-9a32-929dc5da430f",
+      "event": "task/progress",
+      "at": "2026-12-16T22:23:32.923158Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Before fix the new test failed 2/2; after: exclusion 2/2, planner 105/105, scheduler suite exit 0"
+    },
+    {
+      "event_id": "ca0b9d5c-6405-46ad-85bd-f48978f06899",
+      "event": "task/progress",
+      "at": "2026-12-16T22:23:33.187411Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "15921cc8-b053-4438-8891-96f4d8b33dac",
+      "text": "Implementation done; flow check whitespace and unit passed"
+    },
+    {
+      "event_id": "557f055f-f15b-46fd-8d66-6222c1f2cde8",
+      "event": "task/progress",
+      "at": "2026-12-16T22:23:52.033134Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "09f9903b-692e-4ce0-8d1b-fdfa417e179e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "04bc042a-948d-4c5d-a8b3-8192a0b93f25",
+      "event": "review/started",
+      "at": "2026-12-16T22:23:52.034329Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "cee458bc-a6dd-47df-956f-a105defb699d",
+      "event": "task/progress",
+      "at": "2026-12-16T22:24:03.565126Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "09f9903b-692e-4ce0-8d1b-fdfa417e179e",
+      "text": "Reviewer launched",
+      "attempt_id": "bc99a0c8-b609-4eef-8f2a-afb8597ff205",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "56cb692c-1229-48b7-be9f-ce84990e1ab2",
+      "event": "task/progress",
+      "at": "2026-12-16T22:25:52.732889Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "09f9903b-692e-4ce0-8d1b-fdfa417e179e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fc33259b-cf55-48f4-a5f4-0e22b3dedfa9",
+      "event": "review/passed",
+      "at": "2026-12-16T22:25:52.733586Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "09f9903b-692e-4ce0-8d1b-fdfa417e179e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c0fc063950e78b6fe491ede0ce31ef5af3fc1781",
+      "returned": 0
+    },
+    {
+      "event_id": "dafb3d6a-2b7d-495b-88ad-de3aac343faa",
+      "event": "ticket/closed",
+      "at": "2026-12-16T22:32:27.069391Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-16T22:32:27.069335Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "fd408d9681b5cab991e8250800465f1045442d2f"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c0fc063950e78b6fe491ede0ce31ef5af3fc1781",
+        "tree": "c758155b65efaf2361180d4b77ecdf2410585271",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T21:56:25.015644Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/cf70005b-95a0-403f-b382-9ef0036353cc/c758155b65ef-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c0fc063950e78b6fe491ede0ce31ef5af3fc1781",
+        "tree": "c758155b65efaf2361180d4b77ecdf2410585271",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T22:04:07.658977Z",
+        "duration_s": 462.6,
+        "log": "/tmp/factory-flow/cf70005b-95a0-403f-b382-9ef0036353cc/c758155b65ef-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff against master (d7e6b928f). Verified: check runs before last_action/allocation in both entry points; repeated INIT re-checks (last_action stays SHUTDOWN) and SHUTDOWN of a refused driver is a no-op (action == last_action); driver table names come from SET_DRIVER_INFO __FUNCTION__ via add_driver INFO, identical for indigo_add_driver (server static list) and indigo_load_driver (dlopen); add_driver releases its mutex before INIT and indigo_driver_initialized takes no lock, so no deadlock; server LOAD/DRIVERS/UNLOAD handlers are serialized through execute_drivers_request; same pattern as indigo_agent_platesolver/indigo_ccd_qhy. Planner change limited to include, version bump and the check. Versions 0x57->0x58 and 0x13->0x14 above master. Test, Makefile (INTEGRATION_TESTS, archive prerequisites, TEST_LDFLAGS), header, private home and Xcode entry follow indigo_test/AGENTS.md. Not run by me: no tests rerun (implementer recorded exclusion 2/2 and passing whitespace/unit checks on c0fc06395); the dlopen path of indigo_load_driver is not exercised by the test; no Windows build.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "c0fc063950e78b6fe491ede0ce31ef5af3fc1781",
+        "tree": "c758155b65efaf2361180d4b77ecdf2410585271",
+        "at": "2026-12-16T22:25:52.732753Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "fd408d9681b5cab991e8250800465f1045442d2f",
+      "tree": "c758155b65efaf2361180d4b77ecdf2410585271",
+      "base": "master",
+      "at": "2026-12-16T22:32:26.915232Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-16T21:49:43.285301Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-16T21:50:20.393120Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2121109.124,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 28,
+    "sha256": "24d5a688bc28d52e883966ff47ecea6b92923bb689d6abe59c8b24b14e3e196e"
+  }
+}
