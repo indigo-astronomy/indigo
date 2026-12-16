@@ -65,6 +65,8 @@ The agent follows the structure of the small filter agents: `agent_device_attach
 
 `indigo_filter_device_attach()` hides `CONFIG` and `PROFILE` and creates the related-agent list hidden. The planner makes `FILTER_RELATED_AGENT_LIST` visible, hides `CONNECTION`, and selects no device. `CONFIG` and `PROFILE` stay hidden but are handled (`config_handler()`, `profile_handler()`).
 
+The Scheduler Agent drives the same Scripting Agent sequencer, so `indigo_agent_planner()` refuses `INDIGO_DRIVER_INIT` with an error and `INDIGO_FAILED`, attaching nothing, while `indigo_driver_initialized("indigo_agent_scheduler")` is true in the same process, and the scheduler refuses to load with the planner the same way (`test_agent_scheduler_planner_exclusion.c`); agents in different servers are not detected.
+
 ### 3.2 Queue and threads
 
 - **The model owner is the device queue.** Every handler that changes tasks, records, plan or process state runs on the device queue. A planning run never sees a concurrent mutation; requests that arrive meanwhile wait.

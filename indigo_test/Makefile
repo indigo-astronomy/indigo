@@ -195,6 +195,7 @@ INTEGRATION_TESTS = $(INTEGRATION_BUILD)/test_additional_instances \
 	$(INTEGRATION_BUILD)/test_agent_planner_scripting \
 	$(INTEGRATION_BUILD)/test_agent_planner_hooks \
 	$(INTEGRATION_BUILD)/test_agent_planner_safety \
+	$(INTEGRATION_BUILD)/test_agent_scheduler_planner_exclusion \
 	$(INTEGRATION_BUILD)/test_agent_imager_guider_mount \
 	$(INTEGRATION_BUILD)/test_agent_imager_instances \
 	$(INTEGRATION_BUILD)/test_ccd_simulator \
@@ -2853,6 +2854,14 @@ $(INTEGRATION_BUILD)/test_agent_planner_safety: integration/test_agent_planner_s
 .PHONY: test-agent-planner-safety
 test-agent-planner-safety: check-lib $(INTEGRATION_BUILD)/test_agent_planner_safety
 	$(INTEGRATION_BUILD)/test_agent_planner_safety
+
+# the Scheduler Agent and the Planner Agent refuse to load while the other is loaded in the same process
+$(INTEGRATION_BUILD)/test_agent_scheduler_planner_exclusion: integration/test_agent_scheduler_planner_exclusion.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler.h ../indigo_drivers/agent_planner/indigo_agent_planner.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(BUILD_DRIVERS)/indigo_agent_planner.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
+
+.PHONY: test-agent-scheduler-planner-exclusion
+test-agent-scheduler-planner-exclusion: check-lib $(INTEGRATION_BUILD)/test_agent_scheduler_planner_exclusion
+	$(INTEGRATION_BUILD)/test_agent_scheduler_planner_exclusion
 
 # Opt-in native server acceptance: the Planner Agent executes its plan with capture, slew, guiding and urgent tasks against
 # the CCD, mount and guider simulators, and the unsafe hold with the Auxiliary Agent and the weather station of the aux

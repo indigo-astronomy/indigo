@@ -93,6 +93,8 @@ indigo_prop_tool set "Server.LOAD.DRIVER=indigo_agent_scheduler"
 
 Add `indigo_agent_imager`, `indigo_agent_guider` and a plate solver agent for tasks that capture, guide or solve. Add `indigo_agent_auxiliary` for the weather and safety.
 
+The Scheduler Agent and the [Planner Agent](INDIGO_PLANNER_GUIDE.md) cannot run in the same server: whichever of them is loaded second fails to load with an error naming the other, so unload one before you load the other.
+
 ### How to talk to the scheduler
 
 You can use the dedicated scheduler windows of the INDIGO clients. They show the task list, the night plan, the history and the messages. A generic property editor may edit text in a single line only. Upload tasks with `indigo_prop_tool` in that case.

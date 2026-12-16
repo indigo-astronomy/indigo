@@ -25,7 +25,9 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000057
+#define DRIVER_VERSION 0x03000058
+
+#include <indigo/indigo_client.h>
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -718,6 +720,11 @@ indigo_result indigo_agent_scheduler(indigo_driver_action action, indigo_driver_
 	}
 	switch (action) {
 		case INDIGO_DRIVER_INIT:
+			// the Planner Agent drives the same Scripting Agent sequencer, last_action stays SHUTDOWN so a later INIT is retried
+			if (indigo_driver_initialized("indigo_agent_planner")) {
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "indigo_agent_planner is loaded, indigo_agent_scheduler cannot be loaded with it");
+				return INDIGO_FAILED;
+			}
 			last_action = action;
 			private_data = indigo_safe_malloc(sizeof(scheduler_private_data));
 			agent_device = indigo_safe_malloc_copy(sizeof(indigo_device), &agent_device_template);

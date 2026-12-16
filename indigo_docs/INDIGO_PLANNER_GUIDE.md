@@ -83,6 +83,8 @@ Add the device drivers your equipment needs. Or load the agents into a running s
 indigo_prop_tool set "Server.LOAD.DRIVER=indigo_agent_planner"
 ```
 
+The Planner Agent and the [Scheduler Agent](INDIGO_SCHEDULER_GUIDE.md) cannot run in the same server: whichever of them is loaded second fails to load with an error naming the other, so unload one before you load the other.
+
 Then relate the agents. Each item of `FILTER_RELATED_AGENT_LIST` is the name of an agent on the bus:
 
 ```
