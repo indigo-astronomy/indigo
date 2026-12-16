@@ -90,6 +90,21 @@ int scheduler_select_urgent(const scheduler_model *model, time_t now) {
 	return best;
 }
 
+// a task selectable as an ordinary task, a task waiting for its estimate included
+static bool selectable(const scheduler_model *model, scheduler_task *task) {
+	return is_selectable_state(task->state) && is_enabled(task) && !task->script_error && !is_unreachable(task) && !scheduler_is_hook(model, task);
+}
+
+// WAITING with the reason or QUEUED as the task can run from now or not, the task list shows the change at the next refresh; returns whether it can
+static bool select_state(const scheduler_model *model, scheduler_task *task, time_t now) {
+	const char *reason = NULL;
+	bool later = false;
+	char buffer[SCHEDULER_CONDITIONS_REASON_SIZE];
+	bool eligible = eligible_now(model, task, now, &reason, &later, buffer, sizeof(buffer));
+	scheduler_task_select(task, eligible, reason, later);
+	return eligible;
+}
+
 // selects the task to run now, -1 if none; keeps why each task waits and tells why nothing can run
 void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_selection *selection) {
 	int best = scheduler_select_urgent(model, now);
@@ -101,19 +116,14 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 	for (int i = 0; i < model->slot_count; i++) {
 		int slot = model->slots[i];
 		scheduler_task *task = model->tasks + slot;
-		if (!is_selectable_state(task->state) || !is_enabled(task) || task->script_error || is_unreachable(task) || scheduler_is_hook(model, task)) {
+		if (!selectable(model, task)) {
 			continue;
 		}
-		const char *reason = NULL;
-		bool later = false;
 		if (scheduler_estimate_pending(model, slot)) {
 			estimating = true;
 			continue;
 		}
-		char buffer[SCHEDULER_CONDITIONS_REASON_SIZE];
-		bool eligible = eligible_now(model, task, now, &reason, &later, buffer, sizeof(buffer));
-		// WAITING with the reason or QUEUED, the task list shows the change at the next refresh
-		scheduler_task_select(task, eligible, reason, later);
+		bool eligible = select_state(model, task, now);
 		if (!eligible) {
 			waiting = true;
 			continue;
@@ -148,6 +158,17 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 		selection->reason = SELECTION_WAITING;
 	} else {
 		selection->reason = SELECTION_NOT_READY;
+	}
+}
+
+// the same states and reasons as a selection at now, without selecting: the task list is not stale while a task runs or the scheduler is stopped
+void scheduler_refresh_waiting(const scheduler_model *model, time_t now) {
+	for (int i = 0; i < model->slot_count; i++) {
+		int slot = model->slots[i];
+		scheduler_task *task = model->tasks + slot;
+		if (selectable(model, task) && !scheduler_estimate_pending(model, slot)) {
+			select_state(model, task, now);
+		}
 	}
 }
 
@@ -300,8 +321,34 @@ void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, ch
 	}
 }
 
+const char *scheduler_task_status(const scheduler_model *model, scheduler_task *task, bool planned) {
+	if (!is_selectable_state(task->state)) {
+		return task_state_names[task->state];
+	}
+	bool hook = scheduler_is_hook(model, task);
+	if (!is_enabled(task)) {
+		return "DISABLED";
+	}
+	if (task->script_error) {
+		return "ERROR";
+	}
+	// a hook never runs as a task, its altitude limits do not apply
+	if (is_unreachable(task) && !hook) {
+		return "UNREACHABLE";
+	}
+	if (hook) {
+		return "HOOK";
+	}
+	if (planned) {
+		return "PLANNED";
+	}
+	// QUEUED while no plan has taken the task yet, as before the first plan or after an add or an edit
+	return is_unplanned(task) ? "UNPLANNED" : "QUEUED";
+}
+
 void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size) {
 	bool hook = scheduler_is_hook(model, task);
+	bool planned = next != NULL && *next;
 	// the reason column is filled only for an unreachable, unplanned or waiting task, and for a running task while the scheduler is paused
 	const char *reason = hook ? "" : task->state == TASK_RUNNING && model->paused ? "paused" : task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
 	char flags[64], priority[48], runs[32] = "-", retries[32] = "-", duration[48];
@@ -314,7 +361,7 @@ void scheduler_task_row(const scheduler_model *model, scheduler_task *task, cons
 	}
 	int minutes = (task_duration(task, &source) + 59) / 60;
 	snprintf(duration, sizeof(duration), "%dh%02d %s", minutes / 60, minutes % 60, source);
-	snprintf(row, size, "#%d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", task->id, task->header.name, task_state_names[task->state], flags, priority_text, runs, retries, duration, next && *next ? next : "-", last && *last ? last : "-", *reason ? reason : "-");
+	snprintf(row, size, "#%d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", task->id, task->header.name, scheduler_task_status(model, task, planned), flags, priority_text, runs, retries, duration, planned ? next : "-", last && *last ? last : "-", *reason ? reason : "-");
 }
 
 indigo_property_state scheduler_tasks_state(const scheduler_model *model) {

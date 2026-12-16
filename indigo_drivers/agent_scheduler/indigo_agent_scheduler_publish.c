@@ -409,6 +409,8 @@ void update_plan(indigo_device *device, time_t now) {
 	}
 	scheduler_model model;
 	build_model(device, &model);
+	// the task list shows the waiting reasons as of the plan, also while a task runs or the scheduler is stopped; the selection evaluates them again
+	scheduler_refresh_waiting(&model, now);
 	int count = scheduler_plan_input(&model, now, hold_end, PRIVATE_DATA->plan_tasks, PRIVATE_DATA->plan_slots);
 	// the plan follows a change of the measured sky conditions once the new verdict has lasted CONDITIONS_HOLD, see scheduler_track_conditions()
 	for (int i = 0; i < count; i++) {

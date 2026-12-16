@@ -1721,6 +1721,10 @@ void scheduler_pass(indigo_device *device) {
 	// a valid VISIBILITY plan is kept, it is not computed again at every check
 	if (pass.plan && !PRIVATE_DATA->due.plan_dirty && visibility_plan_valid(device, pass.now)) {
 		PRIVATE_DATA->due.plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+		// the waiting reasons are refreshed as at a new plan
+		scheduler_model model;
+		build_model(device, &model);
+		scheduler_refresh_waiting(&model, pass.now);
 	} else if (pass.plan || PRIVATE_DATA->due.plan_dirty) {
 		plan_now(device, pass.now);
 	}

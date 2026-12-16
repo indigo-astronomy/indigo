@@ -180,15 +180,8 @@ class Client:
 		return " | ".join(self.task_row(name).values())
 
 	def task_shown(self, name):
-		# the state the list shows: a hook is HOOK or DISABLED, another task the first of SCRIPT ERROR, UNREACHABLE, DISABLED and UNPLANNED its FLAGS name, or its STATE
-		row = self.task_row(name)
-		flags = row.get("FLAGS", "-").split(",")
-		if "hook" in flags:
-			return "DISABLED" if "disabled" in flags else "HOOK"
-		for flag in ("script error", "unreachable", "disabled", "unplanned"):
-			if flag in flags:
-				return flag.upper()
-		return row.get("STATE", "")
+		# the state the list shows, its STATE column as the agent publishes it, empty when the task is not listed
+		return self.task_row(name).get("STATE", "")
 
 	def message_count(self, text):
 		return sum(text in m for d, m in self.messages if d == AGENT)
@@ -531,8 +524,8 @@ def main():
 				native.indigo_jnow_to_j2k(ctypes.byref(ra), ctypes.byref(dec))
 				run.upload("// @task Rising\n// @target " + sexagesimal(ra.value, False) + " " + sexagesimal(dec.value, True) + "\n// @twilight none\n// @duration 10\n\n" + capture_body(images, "rising", 1, 0.2, False))
 				run.control("START")
-				run.wait_task("Rising", "WAITING", 30)
-				client.wait(lambda: client.task_row("Rising").get("STATE") == "WAITING" and client.task_row("Rising").get("REASON") == "target below the horizon", 30, "reason of the waiting task")
+				run.wait_task("Rising", "PLANNED", 30)
+				client.wait(lambda: client.task_row("Rising").get("STATE") == "PLANNED" and client.task_row("Rising").get("REASON") == "target below the horizon", 30, "reason of the waiting task")
 				# REASON names the first planned task run of the night plan, the run of Rising
 				def next_run_reason():
 					for row in client.view_rows("AGENT_SCHEDULER_PLAN"):

@@ -1,0 +1,992 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f3b7d475-62d9-4085-8743-62112a9d57ba",
+  "revision": 56,
+  "title": "indigo_agent_scheduler: the task list shows one status for a pending task, PLANNED or UNPLANNED from the night plan, and no stale QUEUED or WAITING",
+  "description": "Problem: the STATE column of AGENT_SCHEDULER_TASKS mixes two independent things. QUEUED/WAITING says whether the constraints hold now, set only by scheduler_select_task() at an idle decision (select.c:114, called from idle_select() exec.c:1529 and hooks.c:308). The planned/unplanned flag and the NEXT column say whether tonight's plan has a run (publish.c:504-536). Users see QUEUED with next 01:07, WAITING with next 03:38, WAITING,unplanned and QUEUED,unplanned, which read as contradictions. The state is also stale: (1) no task is re-selected while a task runs, so WAITING reasons freeze during a long run; (2) disabled, script-error, unreachable and hook tasks are skipped before scheduler_task_select (select.c:104) and keep an old QUEUED, e.g. 'QUEUED disabled', 'QUEUED hook'; (3) while the scheduler is stopped every new, edited or restored task is QUEUED.\n\nChange: keep TASK_QUEUED/TASK_WAITING as internal states of the state machine; publish a derived status in the STATE column of the task row (scheduler_task_row, select.c:304) for a task in QUEUED or WAITING, by precedence: DISABLED, ERROR (script error), UNREACHABLE, HOOK, PLANNED (the task has a next planned run), UNPLANNED (enabled, selectable, no run in the latest plan; its unplanned reason in the reason column), QUEUED (no plan yet, e.g. stopped or estimating). Other states (RUNNING, RETRY, REPEAT, DONE, FAILED, EXPIRED, ABORTED) unchanged. FLAGS column unchanged. The reason column keeps its current rules; for a PLANNED task the current waiting reason may remain. Refresh the waiting reason of the selectable tasks when the plan is rebuilt, not only at an idle decision, so it is not stale during a run or while stopped. Saved status is unaffected (WAITING is saved as QUEUED already; the derived status is never saved). Update INDIGO_SCHEDULER_GUIDE.md (task list examples and the state table, the 'snapshot' note), SCHEDULER_DATA_MODEL.md if it lists the column values, indigo_docs/PROPERTIES.md if affected, and the integration tests in indigo_test/integration/test_agent_scheduler.c that check row text. Ain Imager's SchedulerWidget is updated separately in the indigo_imager repository.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-16T07:52:34.707997Z",
+  "status": "closed",
+  "branch": "ticket/f3b7d475-62d9-4085-8743-62112a9d57ba",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b3713ae4-4132-4b01-914b-b472b4c146b6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-16T07:56:36.129233Z",
+          "last_activity_at": "2026-12-16T09:08:12.550640Z",
+          "ended_at": "2026-12-16T09:08:12.550640Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4296421.407,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T07:56:36.129233Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/f3b7d475-62d9-4085-8743-62112a9d57ba"
+        },
+        {
+          "at": "2026-12-16T09:08:12.550640Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4296421.407,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "1edfc6c0-97fb-4e83-bf75-f61dd9435d5a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d5a9ca02-4dda-44b8-b46a-86f1c6f877df",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-16T09:08:12.550695Z",
+          "last_activity_at": "2026-12-16T09:12:17.687855Z",
+          "ended_at": "2026-12-16T09:12:17.687855Z",
+          "outcome": {
+            "summary": "Reviewed da10e8eef against master. (1) STATE precedence: scheduler_task_status() (select.c:324-347) gives DISABLED, ERROR, UNREACHABLE, HOOK, PLANNED, UNPLANNED, QUEUED for QUEUED/WAITING tasks, plain words, time only in NEXT (owner note met); other states unchanged; FLAGS unchanged. A hook is exempt from UNREACHABLE (select.c:336), consistent with the existing flag and list-state rule and unit-tested. (2) scheduler_refresh_waiting() (select.c:164-173) only calls scheduler_task_select() on tasks that pass the same selectable() filter and are not estimate-pending, so the only transitions are QUEUED<->WAITING plus waiting_reason (transition table rows SELECT); eligible_now() and scheduler_conditions_met() are read-only; QUEUED vs WAITING is not read by scheduler_plan_input, the urgent selection, expiry or saving (WAITING saved as QUEUED). Both call sites (update_plan via plan_now, and the kept-VISIBILITY branch in scheduler_pass, exec.c:1724-1727) run inside scheduler_pass, the same context as the existing selection, so no new concurrency; at select_task->select_planned->plan_now the refresh uses the same now and reproduces the selection's result. (3) Goldens: all 500 slot/reason/urgent/finished columns unchanged; only hashes changed. Probe (scratch copy of the test with the master golden table and the STATE column rewritten to task_state_names[state] in regression_case, compiled against the ticket's archive): seeded_regression PASSES, so the re-recorded hashes reflect only the STATE text, not state/reason/candidate/plan-input changes. (4) Docs (guide examples, state table, snapshot note, PROPERTIES.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, SCHEDULER_COMPARISON.md) agree with the code. (5) Repo consumers: only the integration Python scripts parse STATE; Ain Imager's task_light() still works. Open points (non-blocking): a) indigo_test/integration/run_scheduler_simulators.py:182-191 task_shown() still derives a status from FLAGS with its own precedence (SCRIPT ERROR no",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 245137.16,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8dbe4b92-0bf5-4142-966c-cbe1215a3590",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-16T10:08:41.043781Z",
+          "last_activity_at": "2026-12-16T10:08:41.043795Z",
+          "ended_at": "2026-12-16T10:08:41.043795Z",
+          "outcome": {
+            "summary": "Re-review of da10e8eef..42b8c523f (tree 4ae73e20). (a) run_scheduler_simulators.py:182-184 task_shown() and test_agent_scheduler.c:506-517 task_condition() now return the published STATE (and REASON); no 'SCRIPT ERROR' remains in indigo_test/ or tools/; the seven callers use ERROR; hook_with_a_script_error_is_flagged keeps the full-row check STATE=ERROR;FLAGS=script error,hook and drops only the old client-derived HOOK wait, which contradicted the published status, so no coverage is lost. (b) Journal records run_scheduler_simulators.py 13/13 and run_scheduler_two_servers.py 10/10 on 6f08cfd, which differs from HEAD only in test_agent_scheduler.c (1 line), so the Python result holds for the final tree; these are progress-log entries, not flow-check records. (c) visibility_kept_plan_refreshes_the_waiting_reason (test_agent_scheduler.c:5234-5257): VISIBILITY, Busy with @duration 5 runs past the window opening of Later, whose planned run is after Busy's expected end, so visibility_plan_valid() keeps the plan and only the exec.c kept-plan branch can clear the reason; it asserts no start of Later. Implementer's reverted probe (journal) shows it fails without the call. (d) SCHEDULER.md:195-196 and indigo_agent_scheduler_task.c:132 describe the refresh. Checks at 42b8c523f: whitespace and unit passed, command-1 (scheduler integration, 334 cases) passed; not rerun. No new findings.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.014,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T09:08:12.550695Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-16T09:12:17.687855Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed da10e8eef against master. (1) STATE precedence: scheduler_task_status() (select.c:324-347) gives DISABLED, ERROR, UNREACHABLE, HOOK, PLANNED, UNPLANNED, QUEUED for QUEUED/WAITING tasks, plain words, time only in NEXT (owner note met); other states unchanged; FLAGS unchanged. A hook is exempt from UNREACHABLE (select.c:336), consistent with the existing flag and list-state rule and unit-tested. (2) scheduler_refresh_waiting() (select.c:164-173) only calls scheduler_task_select() on tasks that pass the same selectable() filter and are not estimate-pending, so the only transitions are QUEUED<->WAITING plus waiting_reason (transition table rows SELECT); eligible_now() and scheduler_conditions_met() are read-only; QUEUED vs WAITING is not read by scheduler_plan_input, the urgent selection, expiry or saving (WAITING saved as QUEUED). Both call sites (update_plan via plan_now, and the kept-VISIBILITY branch in scheduler_pass, exec.c:1724-1727) run inside scheduler_pass, the same context as the existing selection, so no new concurrency; at select_task->select_planned->plan_now the refresh uses the same now and reproduces the selection's result. (3) Goldens: all 500 slot/reason/urgent/finished columns unchanged; only hashes changed. Probe (scratch copy of the test with the master golden table and the STATE column rewritten to task_state_names[state] in regression_case, compiled against the ticket's archive): seeded_regression PASSES, so the re-recorded hashes reflect only the STATE text, not state/reason/candidate/plan-input changes. (4) Docs (guide examples, state table, snapshot note, PROPERTIES.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, SCHEDULER_COMPARISON.md) agree with the code. (5) Repo consumers: only the integration Python scripts parse STATE; Ain Imager's task_light() still works. Open points (non-blocking): a) indigo_test/integration/run_scheduler_simulators.py:182-191 task_shown() still derives a status from FLAGS with its own precedence (SCRIPT ERROR no"
+        },
+        {
+          "at": "2026-12-16T10:08:41.043781Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-16T10:08:41.043795Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of da10e8eef..42b8c523f (tree 4ae73e20). (a) run_scheduler_simulators.py:182-184 task_shown() and test_agent_scheduler.c:506-517 task_condition() now return the published STATE (and REASON); no 'SCRIPT ERROR' remains in indigo_test/ or tools/; the seven callers use ERROR; hook_with_a_script_error_is_flagged keeps the full-row check STATE=ERROR;FLAGS=script error,hook and drops only the old client-derived HOOK wait, which contradicted the published status, so no coverage is lost. (b) Journal records run_scheduler_simulators.py 13/13 and run_scheduler_two_servers.py 10/10 on 6f08cfd, which differs from HEAD only in test_agent_scheduler.c (1 line), so the Python result holds for the final tree; these are progress-log entries, not flow-check records. (c) visibility_kept_plan_refreshes_the_waiting_reason (test_agent_scheduler.c:5234-5257): VISIBILITY, Busy with @duration 5 runs past the window opening of Later, whose planned run is after Busy's expected end, so visibility_plan_valid() keeps the plan and only the exec.c kept-plan branch can clear the reason; it asserts no start of Later. Implementer's reverted probe (journal) shows it fails without the call. (d) SCHEDULER.md:195-196 and indigo_agent_scheduler_task.c:132 describe the refresh. Checks at 42b8c523f: whitespace and unit passed, command-1 (scheduler integration, 334 cases) passed; not rerun. No new findings."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of da10e8eef..42b8c523f (tree 4ae73e20). (a) run_scheduler_simulators.py:182-184 task_shown() and test_agent_scheduler.c:506-517 task_condition() now return the published STATE (and REASON); no 'SCRIPT ERROR' remains in indigo_test/ or tools/; the seven callers use ERROR; hook_with_a_script_error_is_flagged keeps the full-row check STATE=ERROR;FLAGS=script error,hook and drops only the old client-derived HOOK wait, which contradicted the published status, so no coverage is lost. (b) Journal records run_scheduler_simulators.py 13/13 and run_scheduler_two_servers.py 10/10 on 6f08cfd, which differs from HEAD only in test_agent_scheduler.c (1 line), so the Python result holds for the final tree; these are progress-log entries, not flow-check records. (c) visibility_kept_plan_refreshes_the_waiting_reason (test_agent_scheduler.c:5234-5257): VISIBILITY, Busy with @duration 5 runs past the window opening of Later, whose planned run is after Busy's expected end, so visibility_plan_valid() keeps the plan and only the exec.c kept-plan branch can clear the reason; it asserts no start of Later. Implementer's reverted probe (journal) shows it fails without the call. (d) SCHEDULER.md:195-196 and indigo_agent_scheduler_task.c:132 describe the refresh. Checks at 42b8c523f: whitespace and unit passed, command-1 (scheduler integration, 334 cases) passed; not rerun. No new findings.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 245137.174,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "f65040fa-8527-4c3a-9c9d-95e3c3b637c5",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9efd8229-b731-44ce-beef-bebcae8098a7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-16T11:21:18.573412Z",
+          "last_activity_at": "2026-12-16T11:21:34.812227Z",
+          "ended_at": "2026-12-16T11:21:34.812227Z",
+          "outcome": {
+            "summary": "i agree with the design",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 16238.815,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T11:21:18.573412Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-16T11:21:34.812227Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "i agree with the design"
+        }
+      ],
+      "result": {
+        "summary": "i agree with the design",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 16238.815,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "fd44cad7-dd54-45e3-a8a0-09039a1a71d3",
+      "event": "ticket/created",
+      "at": "2026-12-16T07:52:34.708865Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "full"
+    },
+    {
+      "event_id": "3eac01df-9009-49e1-a23a-5527d8e4d468",
+      "event": "ticket/confirmed",
+      "at": "2026-12-16T07:56:26.205808Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "80ab0e03-e928-41b7-8592-33144ff67e1b",
+      "event": "task/progress",
+      "at": "2026-12-16T07:56:36.130563Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Implementation started on branch ticket/f3b7d475-62d9-4085-8743-62112a9d57ba"
+    },
+    {
+      "event_id": "17a923e5-f780-45e5-a7e4-6d081ac04c64",
+      "event": "ticket/started",
+      "at": "2026-12-16T07:56:36.135181Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/f3b7d475-62d9-4085-8743-62112a9d57ba",
+      "base": "master"
+    },
+    {
+      "event_id": "0617526c-8a8c-4cd0-bee8-89febfcf1588",
+      "event": "ticket/note",
+      "at": "2026-12-16T07:56:42.064853Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: the status is the plain word PLANNED (and UNPLANNED); the planned start time stays only in the NEXT column, never in the STATE text.",
+      "tokens": null
+    },
+    {
+      "event_id": "82da768c-c62d-4eb7-8aef-fa88e01ad2a6",
+      "event": "task/progress",
+      "at": "2026-12-16T07:56:59.476422Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Implementer started",
+      "attempt_id": "b3713ae4-4132-4b01-914b-b472b4c146b6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c29ac380-f005-4848-8f55-f189623c36b6",
+      "event": "task/progress",
+      "at": "2026-12-16T07:58:10.729536Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Implementing the derived task status and the waiting refresh at each plan"
+    },
+    {
+      "event_id": "3c40583c-d90d-4602-b2fc-4fe999a143b9",
+      "event": "task/progress",
+      "at": "2026-12-16T07:59:11.616085Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Building the library and scheduler archive in the worktree"
+    },
+    {
+      "event_id": "e142f849-9506-420a-a3e5-ecf6c01a33bb",
+      "event": "task/progress",
+      "at": "2026-12-16T08:00:41.469408Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Running unit test: test_agent_scheduler_select"
+    },
+    {
+      "event_id": "5d297358-8a85-4e69-9888-d0ea4ad8aac5",
+      "event": "task/progress",
+      "at": "2026-12-16T08:01:33.200429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Running integration test: test_agent_scheduler (to find row-text expectations)"
+    },
+    {
+      "event_id": "fe729e7a-08a1-4c34-ae55-ceb85ac7c2b7",
+      "event": "task/progress",
+      "at": "2026-12-16T08:17:46.937032Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Running integration test: test_agent_scheduler, the cases that failed"
+    },
+    {
+      "event_id": "b7178603-db28-4ed3-958c-e120e3e42313",
+      "event": "task/progress",
+      "at": "2026-12-16T08:29:45.109198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Probe: new refresh test without the refresh calls, to show it reproduces the stale reason"
+    },
+    {
+      "event_id": "d6c64b69-0432-4e72-8a56-5e46ea8a00c6",
+      "event": "task/progress",
+      "at": "2026-12-16T08:30:49.519548Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Running integration test: full test_agent_scheduler on the final tree"
+    },
+    {
+      "event_id": "744bcd54-2980-4940-8f6e-9bfe7e2761fa",
+      "event": "task/progress",
+      "at": "2026-12-16T08:45:53.997392Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7d24f435-679e-417c-8979-94f080c31dff",
+      "event": "task/progress",
+      "at": "2026-12-16T08:45:54.037916Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "683fdd9c-a587-4594-ad17-51015d7792ab",
+      "event": "task/progress",
+      "at": "2026-12-16T08:45:54.042425Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "161edc73-4af4-492d-bec1-db813a12f930",
+      "event": "task/progress",
+      "at": "2026-12-16T08:48:46.427754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f1b7c8b5-8e90-48ea-bb93-b499cbfae488",
+      "event": "check/passed",
+      "at": "2026-12-16T08:48:46.435787Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "da10e8eef18c5570accf6b0b75e7b41dcd480802",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "55f484b0-e700-434d-8b16-a6d9842965b1",
+      "event": "task/progress",
+      "at": "2026-12-16T08:50:56.835490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Check command-1 started: make -C indigo_test build/integration/test_agent_scheduler && indigo_test/build/integration/test_agent_scheduler"
+    },
+    {
+      "event_id": "befbe8f2-07d9-43fb-8097-6e500010598a",
+      "event": "task/progress",
+      "at": "2026-12-16T08:51:00.406158Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Recording the scheduler integration suite (333 cases) through flow check --command"
+    },
+    {
+      "event_id": "2aceb954-2867-4765-8ccc-631d92682783",
+      "event": "task/progress",
+      "at": "2026-12-16T09:05:06.817556Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e636f6f-3997-4729-b71f-4d1c2da5f0f3",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "066dca2b-08f9-4ee3-a92a-6d0bbe4cd41a",
+      "event": "check/passed",
+      "at": "2026-12-16T09:05:06.828960Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "da10e8eef18c5570accf6b0b75e7b41dcd480802",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "a62f8656-75f2-4db5-bf91-530f7a361c61",
+      "event": "task/progress",
+      "at": "2026-12-16T09:08:12.550737Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1edfc6c0-97fb-4e83-bf75-f61dd9435d5a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "cb24f5a0-3fff-4681-93e4-23c205605f8c",
+      "event": "review/started",
+      "at": "2026-12-16T09:08:12.550999Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c80d2b94-d2c2-45bb-acdb-41b2d8edd0cf",
+      "event": "task/progress",
+      "at": "2026-12-16T09:08:23.366987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1edfc6c0-97fb-4e83-bf75-f61dd9435d5a",
+      "text": "Reviewer started",
+      "attempt_id": "d5a9ca02-4dda-44b8-b46a-86f1c6f877df",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "45c12c85-714f-4663-8a5c-8fd91b13d928",
+      "event": "task/progress",
+      "at": "2026-12-16T09:10:14.616329Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1edfc6c0-97fb-4e83-bf75-f61dd9435d5a",
+      "text": "Probe: regression hashes with the old STATE text must equal the master goldens"
+    },
+    {
+      "event_id": "f1c60a9a-8afb-4656-afc5-f485fa810bc0",
+      "event": "task/progress",
+      "at": "2026-12-16T09:12:17.687919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1edfc6c0-97fb-4e83-bf75-f61dd9435d5a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fbd263bd-2613-4e77-9763-b5ff99e3645c",
+      "event": "review/passed",
+      "at": "2026-12-16T09:12:17.688271Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1edfc6c0-97fb-4e83-bf75-f61dd9435d5a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "da10e8eef18c5570accf6b0b75e7b41dcd480802"
+    },
+    {
+      "event_id": "1567d2a0-fc8e-49ae-a8a6-7ffd817ff139",
+      "event": "ticket/note",
+      "at": "2026-12-16T09:17:05.096939Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision after review (pass): resolve in this ticket: (1) integration helpers task_shown() in run_scheduler_simulators.py and task_condition() in test_agent_scheduler.c (and run_scheduler_two_servers.py if similar) read the published STATE column instead of deriving a status from FLAGS; (2) run run_scheduler_simulators.py and run_scheduler_two_servers.py if they can run locally, otherwise record why not; (3) add an integration case for the waiting-reason refresh at the scheduler_pass branch that keeps a valid VISIBILITY plan (exec.c:1724-1727); (4) SCHEDULER.md transition table SELECT rows (195-196) mention the refresh at each plan check.",
+      "tokens": null
+    },
+    {
+      "event_id": "37225709-806d-4930-9765-bfce4ed9b1ad",
+      "event": "task/progress",
+      "at": "2026-12-16T09:17:19.542510Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Resolving the four review follow-ups: helpers read STATE, scripts, VISIBILITY test, doc"
+    },
+    {
+      "event_id": "2ab57a0d-2b76-4348-ace4-152d2b97c749",
+      "event": "task/progress",
+      "at": "2026-12-16T09:20:06.454840Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Probe: VISIBILITY kept-plan test without the kept-plan refresh call (reverted after)"
+    },
+    {
+      "event_id": "0457f608-f498-4537-a4ca-9322594b5daa",
+      "event": "task/progress",
+      "at": "2026-12-16T09:24:29.340392Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Building indigo_server and the simulator/agent drivers the scheduler Python scripts need"
+    },
+    {
+      "event_id": "0ee8db52-d75e-4c95-a384-87e1fb8c8479",
+      "event": "task/progress",
+      "at": "2026-12-16T09:24:57.233216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running integration script: run_scheduler_simulators.py"
+    },
+    {
+      "event_id": "f585a574-29de-47a5-af88-3ba9ae0afaed",
+      "event": "task/progress",
+      "at": "2026-12-16T09:29:57.410576Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "run_scheduler_simulators.py: 13 passed, 0 failed; running run_scheduler_two_servers.py"
+    },
+    {
+      "event_id": "244cf7bd-7664-4e7b-80b4-1063a2a05e83",
+      "event": "task/progress",
+      "at": "2026-12-16T09:32:57.687986Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "run_scheduler_two_servers.py: 10 passed, 0 failed; running flow checks"
+    },
+    {
+      "event_id": "ac37dc82-0644-4a3c-80c8-360df0b20d83",
+      "event": "task/progress",
+      "at": "2026-12-16T09:33:01.217555Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f268e53d-7794-45fd-b549-d57a8e8d0eb5",
+      "event": "task/progress",
+      "at": "2026-12-16T09:33:01.258611Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2707f740-4834-4e29-9a86-df7c2f133d44",
+      "event": "task/progress",
+      "at": "2026-12-16T09:33:01.263410Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e915451e-44a9-4f1f-9ab1-31c6ad3aa02d",
+      "event": "task/progress",
+      "at": "2026-12-16T09:35:32.006038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "debd299b-843c-4690-a709-1c43a44dc566",
+      "event": "check/passed",
+      "at": "2026-12-16T09:35:32.012463Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6f08cfd182e1729580f9066a48f2be5f53e3d775",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0dcb51d2-0248-47d6-8f2d-07ec26c1ce6c",
+      "event": "task/progress",
+      "at": "2026-12-16T09:35:32.142067Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test build/integration/test_agent_scheduler && indigo_test/build/integration/test_agent_scheduler"
+    },
+    {
+      "event_id": "2b421904-5a15-48c3-b7c4-35dd891074d9",
+      "event": "task/progress",
+      "at": "2026-12-16T09:49:53.594878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 failed: exit code 1"
+    },
+    {
+      "event_id": "1b0fdb24-0935-49e7-874d-c5ba5cf5e160",
+      "event": "check/failed",
+      "at": "2026-12-16T09:49:53.605622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6f08cfd182e1729580f9066a48f2be5f53e3d775",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "fedd404a-db9d-4178-87c1-813cc135c46f",
+      "event": "task/progress",
+      "at": "2026-12-16T09:51:10.645571Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Fixed hook_with_a_script_error_is_flagged (ERROR, not HOOK); rerunning flow checks"
+    },
+    {
+      "event_id": "519d7bd4-d5ee-4836-a84d-fd7b7dbae9de",
+      "event": "task/progress",
+      "at": "2026-12-16T09:51:10.837054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a39d830b-d68c-494e-84a9-af9caac5534e",
+      "event": "task/progress",
+      "at": "2026-12-16T09:51:10.860057Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ba26874f-83bf-4340-8c8a-6a1a86b4db3b",
+      "event": "task/progress",
+      "at": "2026-12-16T09:51:10.864535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "19a4ec99-ed0a-4141-80ee-b7946790d7de",
+      "event": "task/progress",
+      "at": "2026-12-16T09:53:37.710878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "b0ff3764-b4ba-4eda-bad3-f18164ca33f7",
+      "event": "check/passed",
+      "at": "2026-12-16T09:53:37.720086Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "42b8c523f7cdb8257dcf32c181c9a8f20fd7bdb2",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2d9585a8-6456-475c-a256-a2c52fb32488",
+      "event": "task/progress",
+      "at": "2026-12-16T09:53:37.864709Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test build/integration/test_agent_scheduler && indigo_test/build/integration/test_agent_scheduler"
+    },
+    {
+      "event_id": "f5705013-8d7d-49db-8d86-d1e7dc03d6b8",
+      "event": "task/progress",
+      "at": "2026-12-16T10:06:12.423199Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "fe85cd0b-1c53-4c60-a5f0-534c6eb5a5ed",
+      "event": "check/passed",
+      "at": "2026-12-16T10:06:12.434261Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "42b8c523f7cdb8257dcf32c181c9a8f20fd7bdb2",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e4217a19-746b-4e25-9ce7-c82155f894fa",
+      "event": "task/progress",
+      "at": "2026-12-16T10:07:58.056322Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Follow-ups done: flow check passed, scheduler integration 334/334 on tree 4ae73e20"
+    },
+    {
+      "event_id": "f2505ce5-da69-4cd3-ac59-3ea1b527d214",
+      "event": "task/progress",
+      "at": "2026-12-16T10:08:41.043831Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1edfc6c0-97fb-4e83-bf75-f61dd9435d5a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "064c5212-5243-4b08-8511-3e201baa4c78",
+      "event": "review/passed",
+      "at": "2026-12-16T10:08:41.044127Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1edfc6c0-97fb-4e83-bf75-f61dd9435d5a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "42b8c523f7cdb8257dcf32c181c9a8f20fd7bdb2"
+    },
+    {
+      "event_id": "6f783f3e-f29e-47cb-a1d4-7ddf9a81fac0",
+      "event": "task/progress",
+      "at": "2026-12-16T11:21:18.573509Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f65040fa-8527-4c3a-9c9d-95e3c3b637c5",
+      "text": "Design started"
+    },
+    {
+      "event_id": "869ab4fb-f5c3-4e71-b708-0bf81fd974d4",
+      "event": "stage/started",
+      "at": "2026-12-16T11:21:18.574031Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "f65040fa-8527-4c3a-9c9d-95e3c3b637c5"
+    },
+    {
+      "event_id": "ce96d1ff-a796-412f-92fd-a52bcc28463c",
+      "event": "task/progress",
+      "at": "2026-12-16T11:21:34.812325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f65040fa-8527-4c3a-9c9d-95e3c3b637c5",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "b4dc5efd-b247-4c80-9f24-41d82076a4ce",
+      "event": "stage/approved",
+      "at": "2026-12-16T11:21:34.812708Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "f65040fa-8527-4c3a-9c9d-95e3c3b637c5",
+      "file": "design.md"
+    },
+    {
+      "event_id": "d29c1c90-3bb4-4982-9080-f45fc78898bc",
+      "event": "ticket/note",
+      "at": "2026-12-16T11:21:34.880737Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision on open point 5: Ain Imager's SchedulerWidget is fixed after this ticket closes, in the indigo_imager repository.",
+      "tokens": null
+    },
+    {
+      "event_id": "35d093e1-b9c8-4645-a79b-9c5f47206207",
+      "event": "ticket/closed",
+      "at": "2026-12-16T11:22:27.592724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-16T11:22:27.592705Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7136ff9c5bb2f3d76ca52c76418db5e21ee7f4bc"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "da10e8eef18c5570accf6b0b75e7b41dcd480802",
+        "tree": "432c2108570c944277d0f2f421cf7bc7addfa1f6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T08:45:54.037565Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/432c2108570c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "da10e8eef18c5570accf6b0b75e7b41dcd480802",
+        "tree": "432c2108570c944277d0f2f421cf7bc7addfa1f6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T08:48:46.425525Z",
+        "duration_s": 172.4,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/432c2108570c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test build/integration/test_agent_scheduler && indigo_test/build/integration/test_agent_scheduler",
+        "commit": "da10e8eef18c5570accf6b0b75e7b41dcd480802",
+        "tree": "432c2108570c944277d0f2f421cf7bc7addfa1f6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T09:05:06.812625Z",
+        "duration_s": 850.0,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/432c2108570c-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6f08cfd182e1729580f9066a48f2be5f53e3d775",
+        "tree": "96e4aaab6c4aad77d1331c789da744b52ebf1099",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T09:33:01.258149Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/96e4aaab6c4a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6f08cfd182e1729580f9066a48f2be5f53e3d775",
+        "tree": "96e4aaab6c4aad77d1331c789da744b52ebf1099",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T09:35:32.001640Z",
+        "duration_s": 150.7,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/96e4aaab6c4a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test build/integration/test_agent_scheduler && indigo_test/build/integration/test_agent_scheduler",
+        "commit": "6f08cfd182e1729580f9066a48f2be5f53e3d775",
+        "tree": "96e4aaab6c4aad77d1331c789da744b52ebf1099",
+        "exit_code": 1,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-16T09:49:53.591462Z",
+        "duration_s": 861.5,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/96e4aaab6c4a-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "42b8c523f7cdb8257dcf32c181c9a8f20fd7bdb2",
+        "tree": "4ae73e20a4f0729080d0d6238834eaa3bc5d2768",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T09:51:10.859571Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/4ae73e20a4f0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "42b8c523f7cdb8257dcf32c181c9a8f20fd7bdb2",
+        "tree": "4ae73e20a4f0729080d0d6238834eaa3bc5d2768",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T09:53:37.707876Z",
+        "duration_s": 146.8,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/4ae73e20a4f0-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test build/integration/test_agent_scheduler && indigo_test/build/integration/test_agent_scheduler",
+        "commit": "42b8c523f7cdb8257dcf32c181c9a8f20fd7bdb2",
+        "tree": "4ae73e20a4f0729080d0d6238834eaa3bc5d2768",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T10:06:12.420966Z",
+        "duration_s": 754.6,
+        "log": "/tmp/factory-flow/f3b7d475-62d9-4085-8743-62112a9d57ba/4ae73e20a4f0-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed da10e8eef against master. (1) STATE precedence: scheduler_task_status() (select.c:324-347) gives DISABLED, ERROR, UNREACHABLE, HOOK, PLANNED, UNPLANNED, QUEUED for QUEUED/WAITING tasks, plain words, time only in NEXT (owner note met); other states unchanged; FLAGS unchanged. A hook is exempt from UNREACHABLE (select.c:336), consistent with the existing flag and list-state rule and unit-tested. (2) scheduler_refresh_waiting() (select.c:164-173) only calls scheduler_task_select() on tasks that pass the same selectable() filter and are not estimate-pending, so the only transitions are QUEUED<->WAITING plus waiting_reason (transition table rows SELECT); eligible_now() and scheduler_conditions_met() are read-only; QUEUED vs WAITING is not read by scheduler_plan_input, the urgent selection, expiry or saving (WAITING saved as QUEUED). Both call sites (update_plan via plan_now, and the kept-VISIBILITY branch in scheduler_pass, exec.c:1724-1727) run inside scheduler_pass, the same context as the existing selection, so no new concurrency; at select_task->select_planned->plan_now the refresh uses the same now and reproduces the selection's result. (3) Goldens: all 500 slot/reason/urgent/finished columns unchanged; only hashes changed. Probe (scratch copy of the test with the master golden table and the STATE column rewritten to task_state_names[state] in regression_case, compiled against the ticket's archive): seeded_regression PASSES, so the re-recorded hashes reflect only the STATE text, not state/reason/candidate/plan-input changes. (4) Docs (guide examples, state table, snapshot note, PROPERTIES.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, SCHEDULER_COMPARISON.md) agree with the code. (5) Repo consumers: only the integration Python scripts parse STATE; Ain Imager's task_light() still works. Open points (non-blocking): a) indigo_test/integration/run_scheduler_simulators.py:182-191 task_shown() still derives a status from FLAGS with its own precedence (SCRIPT ERROR not ERROR, UNREACHABLE before DISABLED, hook+script error gives HOOK), contradicting the now-published STATE and masking it for wait_task(\"South\",\"UNREACHABLE\"); it could just return STATE. b) the two Python simulator scripts were edited but not run (no record). c) the kept-VISIBILITY refresh branch exec.c:1724-1727 has no direct test; the new integration case covers the update_plan path. d) SCHEDULER.md transition table rows for SELECT still say 'at a selection' only (the refresh is described at line 482).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "da10e8eef18c5570accf6b0b75e7b41dcd480802",
+        "tree": "432c2108570c944277d0f2f421cf7bc7addfa1f6",
+        "at": "2026-12-16T09:12:17.687796Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of da10e8eef..42b8c523f (tree 4ae73e20). (a) run_scheduler_simulators.py:182-184 task_shown() and test_agent_scheduler.c:506-517 task_condition() now return the published STATE (and REASON); no 'SCRIPT ERROR' remains in indigo_test/ or tools/; the seven callers use ERROR; hook_with_a_script_error_is_flagged keeps the full-row check STATE=ERROR;FLAGS=script error,hook and drops only the old client-derived HOOK wait, which contradicted the published status, so no coverage is lost. (b) Journal records run_scheduler_simulators.py 13/13 and run_scheduler_two_servers.py 10/10 on 6f08cfd, which differs from HEAD only in test_agent_scheduler.c (1 line), so the Python result holds for the final tree; these are progress-log entries, not flow-check records. (c) visibility_kept_plan_refreshes_the_waiting_reason (test_agent_scheduler.c:5234-5257): VISIBILITY, Busy with @duration 5 runs past the window opening of Later, whose planned run is after Busy's expected end, so visibility_plan_valid() keeps the plan and only the exec.c kept-plan branch can clear the reason; it asserts no start of Later. Implementer's reverted probe (journal) shows it fails without the call. (d) SCHEDULER.md:195-196 and indigo_agent_scheduler_task.c:132 describe the refresh. Checks at 42b8c523f: whitespace and unit passed, command-1 (scheduler integration, 334 cases) passed; not rerun. No new findings.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "42b8c523f7cdb8257dcf32c181c9a8f20fd7bdb2",
+        "tree": "4ae73e20a4f0729080d0d6238834eaa3bc5d2768",
+        "at": "2026-12-16T10:08:41.043754Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "i agree with the design",
+        "sha256": "e60e22ec2b2038d1bcda7d9381516bca83e025dabc05ebb75fb8f0475f141318",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-16T11:21:34.811303Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-16T07:56:42.064573Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: the status is the plain word PLANNED (and UNPLANNED); the planned start time stays only in the NEXT column, never in the STATE text.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-16T09:17:05.096563Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision after review (pass): resolve in this ticket: (1) integration helpers task_shown() in run_scheduler_simulators.py and task_condition() in test_agent_scheduler.c (and run_scheduler_two_servers.py if similar) read the published STATE column instead of deriving a status from FLAGS; (2) run run_scheduler_simulators.py and run_scheduler_two_servers.py if they can run locally, otherwise record why not; (3) add an integration case for the waiting-reason refresh at the scheduler_pass branch that keeps a valid VISIBILITY plan (exec.c:1724-1727); (4) SCHEDULER.md transition table SELECT rows (195-196) mention the refresh at each plan check.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-16T11:21:34.880441Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision on open point 5: Ain Imager's SchedulerWidget is fixed after this ticket closes, in the indigo_imager repository.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "7136ff9c5bb2f3d76ca52c76418db5e21ee7f4bc",
+      "tree": "4ae73e20a4f0729080d0d6238834eaa3bc5d2768",
+      "base": "master",
+      "at": "2026-12-16T11:22:27.267148Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "full",
+    "at": "2026-12-16T07:52:34.707997Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-16T07:56:26.205757Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4557797.396,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 68,
+    "sha256": "3736da2d48dec50766ba763b6d9efa166ee9a396a765e69de2ce82501d070206"
+  }
+}

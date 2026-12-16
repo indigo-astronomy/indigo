@@ -503,28 +503,15 @@ static bool task_row(const char *reference, view_header *header, char *row) {
 	return found;
 }
 
-// the state the task list shows for the task, as in the old light list: a hook is HOOK or, disabled, DISABLED; another task the first of SCRIPT ERROR, UNREACHABLE, DISABLED and UNPLANNED that its FLAGS name, or its STATE
+// the state the task list shows for the task, its STATE column as the agent publishes it, and its REASON
 static bool task_condition(const char *name, char *condition, char *reason) {
 	view_header header;
-	char row[ROW_SIZE], flags[ROW_SIZE];
-	if (!task_row(name, &header, row) || !row_value(&header, row, "FLAGS", flags) || !row_value(&header, row, "STATE", condition)) {
+	char row[ROW_SIZE];
+	if (!task_row(name, &header, row) || !row_value(&header, row, "STATE", condition)) {
 		return false;
 	}
 	if (reason != NULL) {
 		row_value(&header, row, "REASON", reason);
-	}
-	char list[ROW_SIZE + 2];
-	snprintf(list, sizeof(list), ",%s,", flags);
-	if (strstr(list, ",hook,")) {
-		strcpy(condition, strstr(list, ",disabled,") ? "DISABLED" : "HOOK");
-	} else if (strstr(list, ",script error,")) {
-		strcpy(condition, "SCRIPT ERROR");
-	} else if (strstr(list, ",unreachable,")) {
-		strcpy(condition, "UNREACHABLE");
-	} else if (strstr(list, ",disabled,")) {
-		strcpy(condition, "DISABLED");
-	} else if (strstr(list, ",unplanned,")) {
-		strcpy(condition, "UNPLANNED");
 	}
 	return true;
 }
@@ -1962,7 +1949,7 @@ static void store_edit_and_delete(void) {
 	ASSERT_STREQ("Alpha", task->label);
 	ASSERT_TRUE(strstr(indigo_get_text_item_value(task->items), "// @priority high 70") != NULL);
 	indigo_release_property(task);
-	ASSERT_TRUE(task_matches("Alpha", "STATE=QUEUED"));
+	ASSERT_TRUE(task_matches("Alpha", "STATE=PLANNED"));
 	// invalid and duplicate uploads are rejected with the line and the problem
 	char message[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Beta\n// @altitude > 30\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
@@ -2067,7 +2054,7 @@ static void commands_by_id_and_name(void) {
 	ASSERT_TRUE(command_with_reply("Nobody", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME, INDIGO_ALERT_STATE, message));
 	ASSERT_STREQ("Task 'Nobody' not found", message);
 	ASSERT_TRUE(task_name_emptied(AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
-	ASSERT_TRUE(task_matches("One", "STATE=QUEUED;FLAGS=-") && task_matches("Two", "STATE=QUEUED;FLAGS=-") && task_matches("Three", "STATE=QUEUED;FLAGS=-"));
+	ASSERT_TRUE(task_matches("One", "STATE=PLANNED;FLAGS=-") && task_matches("Two", "STATE=PLANNED;FLAGS=-") && task_matches("Three", "STATE=PLANNED;FLAGS=-"));
 	// a delete by ID, then by name
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#3", INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_3") == NULL);
@@ -2148,7 +2135,7 @@ static void window_wait_and_expiry(void) {
 	snprintf(text, sizeof(text), "// @task TooShort\n// @window .. %s\n// @duration 5\n" BODY_WAIT(1), short_end);
 	REQUIRE(upload(text));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
-	ASSERT_TRUE(wait_task_reason("Window", "WAITING", "window not open yet", 5));
+	ASSERT_TRUE(wait_task_reason("Window", "PLANNED", "window not open yet", 5));
 	// no run fits the window of TooShort, it is UNPLANNED until it expires
 	ASSERT_TRUE(wait_task_reason("TooShort", "UNPLANNED", "window ends before the task can finish", 5));
 	// REASON names the planned run, which starts when the window opens
@@ -2201,9 +2188,9 @@ static void repeat_retry_and_failures(void) {
 	ASSERT_TRUE(wait_message("Task 'Broken' failed: Error: broken body, it will be retried", 1, 15));
 	ASSERT_TRUE(wait_task_state("Broken", "FAILED", 15));
 	ASSERT_EQ_INT(2, count_messages("Starting task 'Broken'"));
-	ASSERT_TRUE(wait_task_state("Syntax", "SCRIPT ERROR", 15));
+	ASSERT_TRUE(wait_task_state("Syntax", "ERROR", 15));
 	ASSERT_TRUE(wait_message("Task 'Syntax' has a script error: SyntaxError", 1, 5));
-	ASSERT_TRUE(wait_task_state("Thrown", "SCRIPT ERROR", 15));
+	ASSERT_TRUE(wait_task_state("Thrown", "ERROR", 15));
 	ASSERT_TRUE(wait_message("Task 'Thrown' has a script error: Error: always", 1, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Syntax'"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Thrown'"));
@@ -2250,7 +2237,7 @@ static void task_property_follows_the_estimate(void) {
 	take_states("AGENT_SCHEDULER_TASK_1", states);
 	ASSERT_TRUE(states[0] == 'B' && strchr(states, 'O') == NULL && strchr(states, 'A') == states + strlen(states) - 1);
 	ASSERT_EQ_INT(1, count_messages("Task 'Checked' has a script error"));
-	ASSERT_TRUE(wait_task_state("Checked", "SCRIPT ERROR", 5));
+	ASSERT_TRUE(wait_task_state("Checked", "ERROR", 5));
 	// RESET estimates the text again, the property is Busy and then Alert again
 	unsigned before = revision("AGENT_SCHEDULER_TASK_1");
 	REQUIRE(command("Checked", AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME));
@@ -2262,7 +2249,7 @@ static void task_property_follows_the_estimate(void) {
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Checked\n" BODY_WAIT(2), INDIGO_OK_STATE, NULL));
 	take_states("AGENT_SCHEDULER_TASK_1", states);
 	ASSERT_TRUE(states[0] == 'B' && strchr(states, 'A') == NULL && strchr(states, 'O') == states + strlen(states) - 1);
-	ASSERT_TRUE(wait_task("Checked", "STATE=QUEUED;FLAGS=-", 5));
+	ASSERT_TRUE(wait_task("Checked", "STATE=PLANNED;FLAGS=-", 5));
 	// a restored task is Busy until its estimate, which waits for the Scripting Agent
 	ASSERT_TRUE(saved_configuration_contains("wait(2)", 5));
 	indigo_agent_scripting(INDIGO_DRIVER_SHUTDOWN, NULL);
@@ -2334,7 +2321,7 @@ static void urgent_waits_for_eligibility(void) {
 	REQUIRE(urgent(text));
 	ASSERT_TRUE(wait_message("Task 'Steady' completed", 1, 15));
 	ASSERT_EQ_INT(0, count_messages("preempted"));
-	ASSERT_TRUE(wait_task_reason("Later", "WAITING", "window not open yet", 5));
+	ASSERT_TRUE(wait_task_reason("Later", "PLANNED", "window not open yet", 5));
 }
 
 static void second_urgent_waits_for_the_first(void) {
@@ -2612,7 +2599,7 @@ static void task_ids_are_never_reused(void) {
 	ASSERT_TRUE(saved_configuration_contains("id=1 next_run=1", 2));
 	ASSERT_TRUE(saved_configuration_contains("id=2 next_run=1", 2));
 	REQUIRE(start_scheduler());
-	ASSERT_TRUE(wait_task_state("B", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("B", "PLANNED", 5));
 	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_2");
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("B", task->label);
@@ -2628,7 +2615,7 @@ static void task_ids_are_never_reused(void) {
 	stop_scheduler();
 	REQUIRE(edit_saved_configuration("<oneText name='NEXT_TASK_ID'>7</oneText>", "<oneText name='NEXT_TASK_ID'>2</oneText>"));
 	REQUIRE(start_scheduler());
-	ASSERT_TRUE(wait_task_state("F", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("F", "PLANNED", 5));
 	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task G\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Task #7 'G' added", message);
 }
@@ -2642,7 +2629,7 @@ static void task_ids_used_up_refuse_new_tasks(void) {
 	REQUIRE(edit_saved_configuration("id=1 next_run=1", "id=2147483647 next_run=1"));
 	REQUIRE(start_scheduler());
 	// the saved ID is out of range: A gets a new one, never an ID in use
-	ASSERT_TRUE(wait_task_state("A", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("A", "PLANNED", 5));
 	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_2147483647") == NULL);
 	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
 	REQUIRE(task != NULL);
@@ -2749,7 +2736,7 @@ static void saved_task_that_no_longer_validates_is_skipped(void) {
 	REQUIRE(edit_saved_configuration("@priority low", "@priority lew"));
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(start_scheduler());
-	ASSERT_TRUE(wait_task_state("Kept", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("Kept", "PLANNED", 5));
 	ASSERT_FALSE(task_matches("Broken", "NAME=Broken"));
 	ASSERT_FALSE(task_matches("Nameless", "NAME=Nameless"));
 	// the task is named when its @task line was read before the error
@@ -2770,7 +2757,7 @@ static void running_task_restored_without_using_a_retry(void) {
 	stop_scheduler();
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(start_scheduler());
-	ASSERT_TRUE(wait_task_state("Interrupted", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("Interrupted", "PLANNED", 5));
 	ASSERT_TRUE(task_matches("Interrupted", "RETRIES=2"));
 	// a submitted urgent task is not stored
 	ASSERT_FALSE(task_matches("Pending", "NAME=Pending"));
@@ -3839,7 +3826,7 @@ static void commands_of_two_clients_reach_their_tasks(void) {
 	ASSERT_STREQ("Task 'Barrier' not found", message);
 	// a delete reaching Two, or a command reaching another task than the one it names, would leave another list or a not found
 	ASSERT_TRUE(task_list_is((const int[]){ 2 }, (const char *[]){ "Two" }, 1));
-	ASSERT_TRUE(task_matches("Two", "STATE=QUEUED;FLAGS=-"));
+	ASSERT_TRUE(task_matches("Two", "STATE=PLANNED;FLAGS=-"));
 	ASSERT_EQ_INT(1, count_messages("not found"));
 	// the barrier left the reset Alert; the deletes are Ok and both NAME items are empty
 	ASSERT_EQ_INT(INDIGO_OK_STATE, property_state(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME));
@@ -3918,8 +3905,8 @@ static void reset_all_keeps_running_task_and_urgent_order(void) {
 	// the running task is left alone, the others run again
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Tasks reset: 2, 'Long' is running and was not reset", message);
-	ASSERT_TRUE(wait_task_state("Done once", "QUEUED", 5));
-	ASSERT_TRUE(wait_task_state("Broken", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("Done once", "PLANNED", 5));
+	ASSERT_TRUE(wait_task_state("Broken", "PLANNED", 5));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 5));
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME, 0, 5));
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME, 0, 5));
@@ -3929,8 +3916,8 @@ static void reset_all_keeps_running_task_and_urgent_order(void) {
 	// the reset is saved
 	stop_scheduler();
 	REQUIRE(start_scheduler());
-	ASSERT_TRUE(wait_task_state("Done once", "QUEUED", 5));
-	ASSERT_TRUE(wait_task_state("Broken", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("Done once", "PLANNED", 5));
+	ASSERT_TRUE(wait_task_state("Broken", "PLANNED", 5));
 }
 
 static void hook_priority_class_keeps_a_task_from_running(void) {
@@ -3939,7 +3926,7 @@ static void hook_priority_class_keeps_a_task_from_running(void) {
 	// uploaded to a running idle scheduler, the task is not started as an ordinary one
 	REQUIRE(upload("// @task Park\n// @priority hook\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook", 5));
-	ASSERT_TRUE(task_matches("Park", "STATE=QUEUED;FLAGS=hook;PRIORITY=hook;RUNS=-;RETRIES=-;NEXT=-;LAST=-;REASON=-"));
+	ASSERT_TRUE(task_matches("Park", "STATE=HOOK;FLAGS=hook;PRIORITY=hook;RUNS=-;RETRIES=-;NEXT=-;LAST=-;REASON=-"));
 	ASSERT_TRUE(wait_list_state(INDIGO_OK_STATE, 5));
 	indigo_usleep(3000000);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Park'"));
@@ -4405,15 +4392,15 @@ static void reset_all_runs_finished_work_again(void) {
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_task("Twice", "STATE=DONE;FLAGS=-;PRIORITY=normal 50;RUNS=2/2", 5));
 	ASSERT_TRUE(wait_task("Broken", "STATE=FAILED;FLAGS=-;PRIORITY=low 50;RUNS=0/1;RETRIES=0", 5));
-	ASSERT_TRUE(wait_task_state("Syntax", "SCRIPT ERROR", 5));
+	ASSERT_TRUE(wait_task_state("Syntax", "ERROR", 5));
 	ASSERT_EQ_INT(1, count_messages("Task 'Syntax' has a script error"));
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Tasks reset: 4", message);
 	// the run and retry counters are cleared, the script is checked again, a disabled task stays disabled
-	ASSERT_TRUE(wait_task("Twice", "STATE=QUEUED;FLAGS=-;PRIORITY=normal 50;RUNS=0/2", 5));
-	ASSERT_TRUE(wait_task("Broken", "STATE=QUEUED;FLAGS=-;PRIORITY=low 50;RUNS=0/1;RETRIES=1", 5));
+	ASSERT_TRUE(wait_task("Twice", "STATE=PLANNED;FLAGS=-;PRIORITY=normal 50;RUNS=0/2", 5));
+	ASSERT_TRUE(wait_task("Broken", "STATE=PLANNED;FLAGS=-;PRIORITY=low 50;RUNS=0/1;RETRIES=1", 5));
 	ASSERT_TRUE(wait_message("Task 'Syntax' has a script error", 2, 15));
-	ASSERT_TRUE(wait_task_state("Syntax", "SCRIPT ERROR", 5));
+	ASSERT_TRUE(wait_task_state("Syntax", "ERROR", 5));
 	ASSERT_TRUE(wait_task_state("Off", "DISABLED", 5));
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME, 0, 5));
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME, 0, 5));
@@ -4505,9 +4492,9 @@ static void hhmm(time_t t, char *text) {
 	sprintf(text, "%02d:%02d", tm.tm_hour, tm.tm_min);
 }
 
-// a waiting task never started that has a run in the plan, WAITING with its reason in the task list; REASON names the next planned run, of the task next
+// a waiting task never started that has a run in the plan, PLANNED with its reason in the task list; REASON names the next planned run, of the task next
 static bool waits_with_reason(const char *name, const char *reason, const char *next) {
-	CHECK(wait_task_reason(name, "WAITING", reason, 10));
+	CHECK(wait_task_reason(name, "PLANNED", reason, 10));
 	CHECK(wait_next_run_reason(next, 10));
 	char text[128];
 	snprintf(text, sizeof(text), "Starting task '%s'", name);
@@ -4525,7 +4512,7 @@ static bool unplanned_with_reason(const char *name, const char *reason, const ch
 	return true;
 }
 
-// the sky cases run at noon on the equator with @twilight none: the plan lasts until the sunrise after the next sunset, about 18 hours, so a target that meets its constraints within hours has a run and is WAITING
+// the sky cases run at noon on the equator with @twilight none: the plan lasts until the sunrise after the next sunset, about 18 hours, so a target that meets its constraints within hours has a run and is PLANNED
 static void altitude_limit_decides_and_follows_the_sky(void) {
 	double longitude = longitude_at_hour(12);
 	set_site(0, longitude);
@@ -4552,7 +4539,7 @@ static void global_altitude_limits_decide_and_recover(void) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// Low reaches the minimum in about 20 minutes, before Steep falls below the maximum
 	ASSERT_TRUE(waits_with_reason("Low", "target below the altitude limit", "Low"));
-	ASSERT_TRUE(wait_task_reason("Steep", "WAITING", "target above the altitude limit", 5));
+	ASSERT_TRUE(wait_task_reason("Steep", "PLANNED", "target above the altitude limit", 5));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, 10));
 	ASSERT_TRUE(wait_task_state("Low", "DONE", 15));
 	ASSERT_TRUE(waits_with_reason("Steep", "target above the altitude limit", "Steep"));
@@ -4573,7 +4560,7 @@ static void global_minimum_altitude_rules_out_the_night(void) {
 	ASSERT_EQ_INT(0, count_messages("can never run"));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, 20));
 	ASSERT_TRUE(wait_plan_contains("NAME=Zenith;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED", true, 10));
-	ASSERT_TRUE(wait_task_reason("Zenith", "QUEUED", "-", 5));
+	ASSERT_TRUE(wait_task_reason("Zenith", "PLANNED", "-", 5));
 }
 
 // a minimum at or above the maximum is refused and the old values are kept
@@ -4640,15 +4627,12 @@ static bool unreachable_listed(const char *name, const char *reason) {
 	return true;
 }
 
-// a task that can run again is QUEUED without a reason, or UNPLANNED with a reason of the plan when the target does not stand within the limits before the end of the night, which depends on the date; the reasons of an unreachable task have a degree sign, the plan reasons of a task with @twilight none do not
+// a task that can run again is PLANNED, with the reason it waits for when its target does not stand within the limits now, or UNPLANNED with a reason of the plan when the target does not stand within the limits before the end of the night, which depends on the date; the reasons of an unreachable task have a degree sign, the waiting and plan reasons of a task with @twilight none do not
 static bool wait_task_reachable(const char *name, double timeout) {
 	char condition[ROW_SIZE] = "", reason[ROW_SIZE] = "";
 	for (double t = 0; t < timeout; t += 0.01) {
 		if (task_condition(name, condition, reason)) {
-			if (!strcmp(condition, "QUEUED") && !strcmp(reason, "-")) {
-				return true;
-			}
-			if (!strcmp(condition, "UNPLANNED") && strstr(reason, "°") == NULL) {
+			if ((!strcmp(condition, "PLANNED") || !strcmp(condition, "UNPLANNED")) && strstr(reason, "°") == NULL) {
 				return true;
 			}
 		}
@@ -4672,7 +4656,7 @@ static void unreachable_tasks_are_marked_and_skipped(void) {
 	ASSERT_TRUE(task_matches("Low", "REASON~°, below the minimum altitude 20°"));
 	// Polaris never sinks below about 47.4 degrees
 	REQUIRE(upload("// @task Polar\n// @target 02:31:49 89:15:51\n// @twilight none\n// @altitude > 30\n// @duration 5\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_task_reason("Polar", "QUEUED", "-", 5));
+	ASSERT_TRUE(wait_task_reason("Polar", "PLANNED", "-", 5));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, 45));
 	ASSERT_TRUE(wait_message("Task 'Polar' can never run: the target is never below 4", 1, 5));
 	ASSERT_EQ_INT(1, count_messages("°, above the maximum altitude 45°"));
@@ -4785,12 +4769,12 @@ static void hour_angle_ranges_including_wrapped(void) {
 	ASSERT_TRUE(wait_task_state("West", "DONE", 15));
 	ASSERT_TRUE(wait_task_state("Off meridian", "DONE", 15));
 	ASSERT_TRUE(unplanned_with_reason("East", "hour angle out of range", "Low sides"));
-	ASSERT_TRUE(wait_task_reason("Low sides", "WAITING", "hour angle out of range", 5));
+	ASSERT_TRUE(wait_task_reason("Low sides", "PLANNED", "hour angle out of range", 5));
 	// two hours earlier in sidereal time the target is at -1h: East runs, the meridian is still outside 3 .. -3 and Low sides waits four hours, within the plan
 	set_site(0, fmod(longitude - 30 + 360, 360));
 	ASSERT_TRUE(wait_task_state("East", "DONE", 15));
 	indigo_usleep(2000000);
-	ASSERT_TRUE(wait_task_reason("Low sides", "WAITING", "hour angle out of range", 5));
+	ASSERT_TRUE(wait_task_reason("Low sides", "PLANNED", "hour angle out of range", 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Low sides'"));
 }
 
@@ -4889,7 +4873,7 @@ static void nightly_windows(void) {
 	ASSERT_TRUE(wait_task_state("Around", "DONE", 15));
 	// Gap opens an hour before Outside, its run comes first
 	ASSERT_TRUE(waits_with_reason("Outside", "outside of the nightly window", "Gap"));
-	ASSERT_TRUE(wait_task_reason("Gap", "WAITING", "outside of the nightly window", 5));
+	ASSERT_TRUE(wait_task_reason("Gap", "PLANNED", "outside of the nightly window", 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Gap'"));
 	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Outside", INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(unplanned_with_reason("Too short", "nightly window ends before the task can finish", "Gap"));
@@ -4911,7 +4895,7 @@ static void duration_must_fit_before_the_target_sets(void) {
 	ASSERT_TRUE(waits_with_reason("Long look", "target below the horizon before the end of the run", "Long look"));
 }
 
-// the reason of a WAITING task is the one of its last selection: gone once the selection finds the task QUEUED, here while a sequence started by hand keeps it from starting
+// the reason of a task that waits is the one of its last selection or plan: gone once the task can run, here while a sequence started by hand keeps it from starting
 static void waiting_reason_is_cleared_when_queued(void) {
 	double longitude = longitude_at_hour(12);
 	set_site(0, longitude);
@@ -4926,9 +4910,27 @@ static void waiting_reason_is_cleared_when_queued(void) {
 	ASSERT_TRUE(wait_reason("another sequence is running", 5));
 	// three hours of sidereal time later the target culminates
 	set_site(0, fmod(longitude + 45, 360));
-	ASSERT_TRUE(wait_task_reason("Rising", "QUEUED", "-", 5));
+	ASSERT_TRUE(wait_task_reason("Rising", "PLANNED", "-", 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Rising'"));
 	ASSERT_TRUE(wait_task_state("Rising", "DONE", 25));
+}
+
+// the reason of a task that waits follows every plan, also while the scheduler is stopped and while another task runs, and only the selection starts the task
+static void waiting_reason_follows_the_plan_while_stopped_and_running(void) {
+	double longitude = longitude_at_hour(12);
+	set_site(0, longitude);
+	// 45 degrees high and rising, below its own limit now; the stopped scheduler selects nothing
+	REQUIRE(upload_placed("Rising", -3, 0, "// @altitude > 70\n// @duration 5\n"));
+	ASSERT_TRUE(wait_task_reason("Rising", "PLANNED", "target below the altitude limit", 5));
+	// a task of a higher priority runs while the target culminates, three hours of sidereal time later
+	REQUIRE(upload("// @task Busy\n// @priority high\n" BODY_WAIT(20)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Busy", "RUNNING", 15));
+	set_site(0, fmod(longitude + 45, 360));
+	ASSERT_TRUE(wait_task_reason("Rising", "PLANNED", "-", 5));
+	ASSERT_TRUE(task_matches("Busy", "STATE=RUNNING"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Rising'"));
+	ASSERT_TRUE(wait_task_state("Rising", "DONE", 40));
 }
 
 static void unknown_site_blocks_only_sky_constraints(void) {
@@ -5139,8 +5141,8 @@ static void visibility_waits_for_the_plan(void) {
 	// the run of 5 minutes is planned at the culmination about two hours ahead
 	int minutes = (int)((time(NULL) % 86400) / 60);
 	ASSERT_TRUE(minutes_between(minutes, start) > 100 && minutes_between(minutes, start) < 130);
-	// the task stays queued and the plan lists its run at the planned start
-	ASSERT_TRUE(wait_task_state("Target", "QUEUED", 5));
+	// the task stays PLANNED and the plan lists its run at the planned start
+	ASSERT_TRUE(wait_task_state("Target", "PLANNED", 5));
 	ASSERT_TRUE(wait_plan_contains("NAME=Target", true, 10));
 	int plan_start, plan_end;
 	ASSERT_TRUE(find_plan_item("NAME=Target", &plan_start, &plan_end));
@@ -5191,7 +5193,7 @@ static void visibility_starts_at_the_planned_time(void) {
 	int start;
 	ASSERT_TRUE(wait_planned(name, &start));
 	ASSERT_EQ_INT((int)((best % 86400) / 60), start);
-	ASSERT_TRUE(wait_task_state(name, "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state(name, "PLANNED", 5));
 	// the planned start is up to seven minutes ahead: the wait follows it, not the time the case began
 	time_t started = wait_start(name, 1, (double)(best - time(NULL)) + 60);
 	REQUIRE(started > 0);
@@ -5227,6 +5229,31 @@ static void visibility_due_run_starts_after_a_run(void) {
 	ASSERT_TRUE(started_before("Before", "Target"));
 	ASSERT_TRUE(wait_task_state("Target", "DONE", 15));
 	ASSERT_EQ_INT(1, count_messages("Starting task 'Target'"));
+}
+
+// a valid VISIBILITY plan is kept while a task runs, it is not made again; its plan check refreshes the reason of a task that waits all the same
+static void visibility_kept_plan_refreshes_the_waiting_reason(void) {
+	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	// the window of Later opens at a full minute at least 20 s ahead
+	time_t now = time(NULL);
+	time_t opens = now - now % 60 + 60;
+	if (opens < now + 20) {
+		opens += 60;
+	}
+	char start[32], text[512];
+	utc(opens, start);
+	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n// @duration 1\n" BODY_WAIT(1), start);
+	REQUIRE(upload(text));
+	// Busy runs first and past the opening of the window; its @duration plans the run of Later after its expected end, so the plan stays valid during the run
+	snprintf(text, sizeof(text), "// @task Busy\n// @priority high\n// @duration 5\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(%ld - Math.floor(Date.now() / 1000));\nsequence.start();\n", (long)(opens + 30));
+	REQUIRE(upload(text));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Busy", "RUNNING", 15));
+	ASSERT_TRUE(wait_task_reason("Later", "PLANNED", "window not open yet", 5));
+	// the window opens during the run: the reason is gone, the run of Later stays planned
+	ASSERT_TRUE(wait_task_reason("Later", "PLANNED", "-", (double)(opens - time(NULL)) + 5));
+	ASSERT_TRUE(task_matches("Busy", "STATE=RUNNING"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Later'"));
 }
 
 // a run that ends long before its @duration lets the run planned right after it start at once, not at its planned start
@@ -5337,7 +5364,7 @@ static void visibility_wait_stops_with_the_shutdown_hook(void) {
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Target'"));
-	ASSERT_TRUE(wait_task_state("Target", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("Target", "PLANNED", 5));
 }
 
 static void strategy_switch_back_starts_at_once(void) {
@@ -5508,7 +5535,7 @@ static void full_task_table_add_delete_restart_and_night(void) {
 		}
 		indigo_release_property(task);
 	}
-	ASSERT_TRUE(task_matches("#1025", "NAME=Late;STATE=QUEUED;FLAGS=disabled"));
+	ASSERT_TRUE(task_matches("#1025", "NAME=Late;STATE=DISABLED;FLAGS=disabled"));
 	ASSERT_TRUE(task_matches("#2", "NAME=Window0002"));
 	// the 1015th task of the list in ID order is planned, the plan takes every task
 	ASSERT_TRUE(wait_plan_contains("ID=#1020.1;NAME=Last1020;STATE=PLANNED", true, 10));
@@ -5524,7 +5551,7 @@ static void full_task_table_add_delete_restart_and_night(void) {
 	}
 	printf("    shortened night of 8 runs among %d tasks in %.1f s\n", TASK_LIMIT - 1, indigo_monotonic_time() - started);
 	ASSERT_TRUE(wait_history_count(8, 5));
-	ASSERT_TRUE(task_matches("Window0002", "STATE=WAITING"));
+	ASSERT_TRUE(task_matches("Window0002", "STATE=UNPLANNED;FLAGS=unplanned;REASON=window not open yet"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Window"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Target"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Disabled"));
@@ -5543,7 +5570,7 @@ static void plan_takes_every_task_and_tells_its_run_limit(void) {
 	REQUIRE(upload("// @task Late\n// @priority high\n// @duration 1\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_plan_contains("ID=#300.1;NAME=Late;STATE=PLANNED", true, 30));
 	ASSERT_TRUE(wait_task_reason("Fill299", "UNPLANNED", "the plan holds at most 256 runs", 30));
-	ASSERT_TRUE(wait_task_reason("Fill001", "QUEUED", "-", 5));
+	ASSERT_TRUE(wait_task_reason("Fill001", "PLANNED", "-", 5));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Late", "DONE", 300));
 	ASSERT_TRUE(history_matches("Late", 0, "ID=#300.1;STATE=SUCCEEDED"));
@@ -6330,11 +6357,11 @@ static void views_parse_back_by_their_header(void) {
 	// the task list: a row per task by its HEADER, the reason last
 	char label[ROW_SIZE], value[ROW_SIZE];
 	ASSERT_EQ_INT(5, check_task_list());
-	ASSERT_TRUE(task_matches("Good", "ID=#2;STATE=QUEUED;FLAGS=-;PRIORITY=normal 50;RUNS=0/2;RETRIES=1;DURATION~0h01 ;LAST=-;REASON=-"));
-	ASSERT_TRUE(task_matches("Park", "ID=#1;STATE=QUEUED;FLAGS=hook;PRIORITY=hook shutdown;RUNS=-;RETRIES=-;NEXT=-;LAST=-;REASON=-"));
-	ASSERT_TRUE(task_matches("Off", "STATE=QUEUED;FLAGS=disabled;NEXT=-;REASON=-"));
+	ASSERT_TRUE(task_matches("Good", "ID=#2;STATE=PLANNED;FLAGS=-;PRIORITY=normal 50;RUNS=0/2;RETRIES=1;DURATION~0h01 ;LAST=-;REASON=-"));
+	ASSERT_TRUE(task_matches("Park", "ID=#1;STATE=HOOK;FLAGS=hook;PRIORITY=hook shutdown;RUNS=-;RETRIES=-;NEXT=-;LAST=-;REASON=-"));
+	ASSERT_TRUE(task_matches("Off", "STATE=DISABLED;FLAGS=disabled;NEXT=-;REASON=-"));
 	// a task without a run in the plan has the flag unplanned with the reason
-	ASSERT_TRUE(task_matches("Later", "STATE=QUEUED;FLAGS=unplanned;RUNS=0/1;NEXT=-;REASON=window not open yet"));
+	ASSERT_TRUE(task_matches("Later", "STATE=UNPLANNED;FLAGS=unplanned;RUNS=0/1;NEXT=-;REASON=window not open yet"));
 	// the night plan: only the planned runs, the run numbers they get when they start
 	ASSERT_EQ_INT(3, check_view(AGENT_SCHEDULER_PLAN_PROPERTY_NAME));
 	static char rows[16][ROW_SIZE];
@@ -6551,28 +6578,28 @@ static void plan_gives_the_reasons(void) {
 	// a run may start before the end of the night and last beyond it, a second one then finds no time
 	REQUIRE(upload("// @task Endless\n// @priority high\n// @duration 1380\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Later\n// @duration 1380\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_task_reason("Thrown", "SCRIPT ERROR", "-", 15));
+	ASSERT_TRUE(wait_task_reason("Thrown", "ERROR", "-", 15));
 	ASSERT_TRUE(wait_list_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_TRUE(wait_task_reason("Later", "UNPLANNED", "no time left tonight", 5));
-	ASSERT_TRUE(wait_task_reason("Endless", "QUEUED", "-", 5));
+	ASSERT_TRUE(wait_task_reason("Endless", "PLANNED", "-", 5));
 	ASSERT_TRUE(wait_plan(1, "NAME=Endless;REPEAT=0/1;PRIORITY=high 50", 5));
 	ASSERT_EQ_INT(1, count_plan_items("STATE=PLANNED"));
 	ASSERT_EQ_INT(0, count_plan_items("NAME=Later"));
 	// with the long task disabled the other one is planned and no longer UNPLANNED, the disabled task is not UNPLANNED
 	REQUIRE(set_enabled("Endless", false));
 	ASSERT_TRUE(wait_plan(1, "NAME=Later;REPEAT=0/1;PRIORITY=normal 50", 5));
-	ASSERT_TRUE(wait_task_reason("Later", "QUEUED", "-", 5));
+	ASSERT_TRUE(wait_task_reason("Later", "PLANNED", "-", 5));
 	ASSERT_TRUE(wait_task_reason("Endless", "DISABLED", "-", 5));
 	// enabled again it has the higher priority, the other one is UNPLANNED once more
 	REQUIRE(set_enabled("Endless", true));
 	ASSERT_TRUE(wait_task_reason("Later", "UNPLANNED", "no time left tonight", 5));
-	ASSERT_TRUE(wait_task_reason("Endless", "QUEUED", "-", 5));
+	ASSERT_TRUE(wait_task_reason("Endless", "PLANNED", "-", 5));
 	// a running and a finished task are never UNPLANNED
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_reason("Endless", "RUNNING", "-", 15));
 	ASSERT_TRUE(wait_task_reason("Endless", "DONE", "-", 15));
 	ASSERT_TRUE(wait_task_reason("Later", "DONE", "-", 15));
-	ASSERT_TRUE(wait_task_reason("Thrown", "SCRIPT ERROR", "-", 5));
+	ASSERT_TRUE(wait_task_reason("Thrown", "ERROR", "-", 5));
 }
 
 // waits until the plan is exactly the rows with the values of the specifications, read from one snapshot so that a run ending in between cannot mix two plans
@@ -6616,7 +6643,7 @@ static void urgent_insertion(bool fail) {
 	const char *during[] = { "ID=#3.1;NAME=Flash;KIND=urgent;REPEAT=0/1;PRIORITY=urgent;STATE=RUNNING", "ID=#2.1;NAME=Queued;REPEAT=0/1;PRIORITY=normal 60;STATE=PLANNED", "ID=#1.2;NAME=Long;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED" };
 	ASSERT_TRUE(wait_plan_exactly(fail ? 2 : 3, during, 5));
 	// without a retry delay the retried task is queued again at once
-	ASSERT_TRUE(wait_task_state("Long", fail ? "FAILED" : "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("Long", fail ? "FAILED" : "PLANNED", 5));
 	// the preemption does not use a retry in either case
 	ASSERT_TRUE(wait_task("Long", "RETRIES=1", 5));
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 20));
@@ -7661,7 +7688,7 @@ static bool start_with_crossing_task(void) {
 	CHECK(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// Sequencer.js defines MERIDIAN_FLIP disabled when it is loaded
 	CHECK(wait_flip(0, 0, 15));
-	CHECK(wait_task_state("Crossing", "QUEUED", 10));
+	CHECK(wait_task_state("Crossing", "PLANNED", 10));
 	CHECK(wait_plan_contains("NAME=Crossing", true, 10));
 	CHECK(wait_plan_contains("REASON=meridian flip", false, 5));
 	return true;
@@ -7782,7 +7809,7 @@ static void unsafe_hold_aborts_a_running_task(void) {
 	ASSERT_TRUE(wait_current("", 1));
 	ASSERT_TRUE(history_matches("Work #1", 0, "KIND=task;PRIORITY=normal 50;STATE=UNSAFE;REPEAT=0/1;QUALITY=-;REASON=unsafe conditions"));
 	// the run used no retry and had no retry delay
-	ASSERT_TRUE(wait_task_state("Work", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("Work", "PLANNED", 5));
 	ASSERT_TRUE(task_matches("Work", "RETRIES=1"));
 	indigo_property *state = snapshot(AGENT_SCHEDULER_STATE_PROPERTY_NAME);
 	REQUIRE(state != NULL);
@@ -7841,7 +7868,7 @@ static void unsafe_hold_aborts_an_urgent_task(void) {
 	ASSERT_TRUE(wait_message("Task 'Flash' aborted by unsafe conditions, it will be retried", 1, 10));
 	ASSERT_TRUE(history_matches("Flash #1", 0, "KIND=urgent;PRIORITY=urgent;STATE=UNSAFE;REPEAT=0/1;QUALITY=-;REASON=unsafe conditions"));
 	// the one-off urgent task stays in the list
-	ASSERT_TRUE(wait_task_state("Flash", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state("Flash", "PLANNED", 5));
 	indigo_usleep(2000000);
 	ASSERT_EQ_INT(1, count_messages("Starting task 'Flash'"));
 	set_safety(INDIGO_OK_STATE);
@@ -9888,7 +9915,7 @@ static void start_timeout_does_not_abort_a_sequence_of_another_client(void) {
 	ASSERT_EQ_INT(0, count_messages("Task 'Victim' failed"));
 	send_remote_result("busy");
 	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 10));
-	ASSERT_TRUE(task_matches("Victim", "STATE=QUEUED;RETRIES=1"));
+	ASSERT_TRUE(task_matches("Victim", "STATE=PLANNED;RETRIES=1"));
 	ASSERT_EQ_INT(0, history_count());
 	indigo_usleep(1000000);
 	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
@@ -10033,7 +10060,7 @@ static void abort_of_a_refused_start_records_no_run(void) {
 	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Task 'Victim' aborted"));
-	ASSERT_TRUE(task_matches("Victim", "STATE=QUEUED;RETRIES=1"));
+	ASSERT_TRUE(task_matches("Victim", "STATE=PLANNED;RETRIES=1"));
 	ASSERT_EQ_INT(0, history_count());
 	// the other sequence runs to its end
 	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 10));
@@ -10074,7 +10101,7 @@ static void unsafe_hold_during_a_refused_start_records_no_run(void) {
 	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 15));
 	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 10));
 	ASSERT_EQ_INT(0, count_messages("Task 'Victim' aborted"));
-	ASSERT_TRUE(task_matches("Victim", "STATE=QUEUED;RETRIES=1"));
+	ASSERT_TRUE(task_matches("Victim", "STATE=PLANNED;RETRIES=1"));
 	ASSERT_TRUE(wait_message("A sequence started by hand was aborted by unsafe conditions", 1, 10));
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends", 1, 10));
@@ -10275,16 +10302,15 @@ static void scripting_agent_change_forgets_the_meridian_flip(void) {
 	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", true, 10));
 }
 
-// a hook task with a script error: still a hook, with the flag script error, and the task list turns Alert
+// a hook task with a script error: still a hook by its flag and priority, ERROR with the flag script error, and the task list turns Alert
 static void hook_with_a_script_error_is_flagged(void) {
 	REQUIRE(set_hooks("Broken", "", ""));
 	REQUIRE(upload("// @task Broken\nvar = ;\n"));
 	ASSERT_TRUE(wait_task("Broken", "FLAGS=hook;PRIORITY=hook startup", 5));
 	ASSERT_TRUE(wait_list_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_message("Task 'Broken' has a script error: SyntaxError", 1, 20));
-	ASSERT_TRUE(wait_task("Broken", "STATE=QUEUED;FLAGS=script error,hook;PRIORITY=hook startup;REASON=-", 5));
+	ASSERT_TRUE(wait_task("Broken", "STATE=ERROR;FLAGS=script error,hook;PRIORITY=hook startup;REASON=-", 5));
 	ASSERT_TRUE(wait_list_state(INDIGO_ALERT_STATE, 5));
-	ASSERT_TRUE(wait_task_state("Broken", "HOOK", 5));
 }
 
 // -------------------------------------------------------------------------------- Configuration
@@ -10351,8 +10377,8 @@ static void restore_runs_one_pass_for_all_tasks(void) {
 	ASSERT_EQ_INT(before + 2, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
 	ASSERT_EQ_INT(100, check_task_list());
 	ASSERT_EQ_INT(100, state_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME));
-	ASSERT_TRUE(task_matches("Stored001", "ID=#1;STATE=QUEUED;FLAGS=disabled"));
-	ASSERT_TRUE(task_matches("Stored100", "ID=#100;STATE=QUEUED;FLAGS=disabled"));
+	ASSERT_TRUE(task_matches("Stored001", "ID=#1;STATE=DISABLED;FLAGS=disabled"));
+	ASSERT_TRUE(task_matches("Stored100", "ID=#100;STATE=DISABLED;FLAGS=disabled"));
 	ASSERT_TRUE(wait_plan_contains("ID=#50.1;NAME=Stored050;STATE=PLANNED", true, 10));
 	ASSERT_TRUE(check_view(AGENT_SCHEDULER_PLAN_PROPERTY_NAME) >= 1);
 	ASSERT_TRUE(check_view(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME) >= 0);
@@ -10436,7 +10462,7 @@ static void restore_while_a_task_runs_keeps_the_unsafe_hold(void) {
 // SCHEDULER.md "Persistence": the started scheduler waits idle for a window two hours ahead; unsafe conditions reported after the first replayed task start the unsafe hold and its UNSAFE hook before the last replayed task
 static void restore_while_idle_and_started_keeps_the_unsafe_hold(void) {
 	char text[256], future[32];
-	// the plan lasts until the sunrise that ends the night; at the default site the window of Later would open after it (UNPLANNED, not WAITING) from two hours before the sunrise until the nautical dawn, at noon the plan reaches the sunrise after the next sunset
+	// the plan lasts until the sunrise that ends the night; at the default site the window of Later would open after it (UNPLANNED, not PLANNED) from two hours before the sunrise until the nautical dawn, at noon the plan reaches the sunrise after the next sunset
 	set_site(0, longitude_at_hour(12));
 	time_t now = time(NULL);
 	utc(now - now % 60 + 7200, future);
@@ -10448,7 +10474,7 @@ static void restore_while_idle_and_started_keeps_the_unsafe_hold(void) {
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
 	REQUIRE(fill_saved_tasks(1022));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
-	ASSERT_TRUE(wait_task_state("Later", "WAITING", 15));
+	ASSERT_TRUE(wait_task_state("Later", "PLANNED", 15));
 	REQUIRE(load_until_the_first_replay());
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 10));
@@ -10495,8 +10521,8 @@ static void commands_during_the_restore_are_answered(void) {
 	ASSERT_EQ_INT(1023, count);
 	ASSERT_EQ_INT(before + 2, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
 	ASSERT_TRUE(wait_task_gone("Kept0001", 1));
-	ASSERT_TRUE(task_matches("Rush", "STATE=QUEUED"));
-	ASSERT_TRUE(task_matches("Kept1023", "STATE=QUEUED;FLAGS=disabled"));
+	ASSERT_TRUE(task_matches("Rush", "STATE=PLANNED"));
+	ASSERT_TRUE(task_matches("Kept1023", "STATE=DISABLED;FLAGS=disabled"));
 }
 
 // -------------------------------------------------------------------------------- Pause
@@ -10730,7 +10756,7 @@ static int sequence_step(void) {
 static void pause_while_starting_reaches_the_sequence(void) {
 	char message[INDIGO_VALUE_SIZE], trace[sizeof(current_trace)];
 	REQUIRE(upload("// @task Slow\nvar slow_sequence = new Sequence(scheduler_task.name);\nslow_sequence.wait(1);\nslow_sequence.wait(1);\nslow_sequence.wait(1);\nslow_sequence.start();\n"));
-	ASSERT_TRUE(wait_task("Slow", "STATE=QUEUED", 15));
+	ASSERT_TRUE(wait_task("Slow", "STATE=PLANNED", 15));
 	// the pass that takes an estimate queues another one; with the estimate taken before the start, no queued pass is ahead of the pause request
 	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
 	// the observer requests the pause on the message the scheduler sends right before the wrapper, in the thread of the scheduler: the request is queued before the wrapper runs and before the pass its result asks for, so the scheduler handles it while the run is starting.
@@ -11072,7 +11098,7 @@ static void pending_edit_of_an_aborted_task_run_as_a_hook_queues_it(void) {
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, edited, INDIGO_BUSY_STATE, NULL));
 	ASSERT_TRUE(wait_message("Hook 'Flat' completed", 1, 15));
 	ASSERT_TRUE(wait_task_text("AGENT_SCHEDULER_TASK_1", edited, 5));
-	ASSERT_TRUE(wait_task("Flat", "STATE=QUEUED;FLAGS=hook", 5));
+	ASSERT_TRUE(wait_task("Flat", "STATE=HOOK;FLAGS=hook", 5));
 	ASSERT_EQ_INT(1, count_messages(ABORTED_TASK("Flat")));
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
@@ -11180,7 +11206,7 @@ static void abort_task_is_refused_for_a_hook(void) {
 	indigo_usleep(1000000);
 	ASSERT_TRUE(wait_current_state("HOOK", 1));
 	ASSERT_EQ_INT(0, count_messages("aborted"));
-	ASSERT_TRUE(task_matches("Work", "STATE=QUEUED"));
+	ASSERT_TRUE(task_matches("Work", "STATE=PLANNED"));
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Prep' aborted", 1, 10));
 }
@@ -11193,7 +11219,7 @@ static void abort_task_is_refused_during_the_unsafe_hold(void) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_current_state("UNSAFE_HOLD", 10));
 	REQUIRE(abort_task_refused(INDIGO_ALERT_STATE, "The unsafe hold"));
-	ASSERT_TRUE(task_matches("Work", "STATE=QUEUED"));
+	ASSERT_TRUE(task_matches("Work", "STATE=PLANNED"));
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_task_state("Work", "DONE", 15));
 }
@@ -11385,7 +11411,7 @@ static void sky_conditions_seeing_scaled_to_the_target(void) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("High", "DONE", 15));
 	// about 3.0", the altitude of the agent's target grid is refracted
-	ASSERT_TRUE(wait_task_reason_prefix("Low", "WAITING", "seeing 2.9", 10) || wait_task_reason_prefix("Low", "WAITING", "seeing 3.0", 1));
+	ASSERT_TRUE(wait_task_reason_prefix("Low", "PLANNED", "seeing 2.9", 10) || wait_task_reason_prefix("Low", "PLANNED", "seeing 3.0", 1));
 	// the plan assumes the seeing persists and places the run where the target stands high enough
 	ASSERT_TRUE(wait_plan_contains("NAME=Low;STATE=PLANNED", true, 10));
 	ASSERT_TRUE(wait_next_run_reason("Low", 10));
@@ -11405,7 +11431,7 @@ static void sky_conditions_hold_and_stale(void) {
 	time_t clear = time(NULL);
 	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
 	// the plan has the run at the end of the hold
-	ASSERT_TRUE(wait_task_reason("Clear", "WAITING", "conditions hold 1 min", 5));
+	ASSERT_TRUE(wait_task_reason("Clear", "PLANNED", "conditions hold 1 min", 5));
 	time_t started = wait_start("Clear", 1, 20);
 	ASSERT_TRUE(started >= clear + 5);
 	ASSERT_TRUE(wait_task_state("Clear", "DONE", 15));
@@ -11716,6 +11742,7 @@ static const indigo_test_case cases[] = {
 	{ "nightly_windows", nightly_windows },
 	{ "duration_must_fit_before_the_target_sets", duration_must_fit_before_the_target_sets },
 	{ "waiting_reason_is_cleared_when_queued", waiting_reason_is_cleared_when_queued },
+	{ "waiting_reason_follows_the_plan_while_stopped_and_running", waiting_reason_follows_the_plan_while_stopped_and_running },
 	{ "unknown_site_blocks_only_sky_constraints", unknown_site_blocks_only_sky_constraints },
 	{ "disabled_in_the_header_stays_disabled", disabled_in_the_header_stays_disabled },
 	{ "sky_bonuses_order_equal_priorities", sky_bonuses_order_equal_priorities },
@@ -11725,6 +11752,7 @@ static const indigo_test_case cases[] = {
 	{ "visibility_starts_at_the_planned_time", visibility_starts_at_the_planned_time },
 	{ "visibility_due_run_starts_after_a_run", visibility_due_run_starts_after_a_run },
 	{ "visibility_early_end_starts_the_next_run", visibility_early_end_starts_the_next_run },
+	{ "visibility_kept_plan_refreshes_the_waiting_reason", visibility_kept_plan_refreshes_the_waiting_reason },
 	{ "visibility_slightly_early_end_starts_the_next_run", visibility_slightly_early_end_starts_the_next_run },
 	{ "visibility_wait_runs_the_idle_hook", visibility_wait_runs_the_idle_hook },
 	{ "visibility_short_wait_keeps_the_idle_hook", visibility_short_wait_keeps_the_idle_hook },

@@ -129,7 +129,7 @@ const scheduler_task_transition scheduler_task_transitions[] = {
 	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_FAILED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_EXPIRED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_ABORTED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
-	// constraints fail or hold at a selection
+	// constraints fail or hold at a selection, or at the refresh of each plan check
 	{ TASK_EVENT_SELECT, STATE_BIT(TASK_QUEUED), TASK_WAITING, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	{ TASK_EVENT_SELECT, STATE_BIT(TASK_WAITING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	// edit of the text, which also returns an aborted task to the selection
