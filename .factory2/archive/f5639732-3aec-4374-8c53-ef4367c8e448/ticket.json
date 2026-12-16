@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f5639732-3aec-4374-8c53-ef4367c8e448",
+  "revision": 7,
+  "title": "indigo_agent_scheduler, indigo_agent_planner: name the conflicting agent in a CONFLICTING_DRIVER define as indigo_ccd_qhy2 does",
+  "description": "The load exclusion added in fd408d968 writes the other agent's name as string literals in the indigo_driver_initialized() call and in the error message. Define CONFLICTING_DRIVER once in each agent, as indigo_ccd_qhy2 does, and use it with DRIVER_NAME in the message. No behaviour change: no version bump; rebuild and run test_agent_scheduler_planner_exclusion.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-16T22:51:00.697807Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5b78fdf7-c19f-414a-bfcc-1d8713592611",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c0c0f09d-af3b-4022-ad93-fa900489c87f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-16T22:51:03.599284Z",
+          "last_activity_at": "2026-12-16T22:56:07.092423Z",
+          "ended_at": "2026-12-16T22:56:07.092423Z",
+          "outcome": {
+            "summary": "Owner-directed closure after checks.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 303493.139,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T22:51:03.599284Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Owner-directed work in the primary checkout"
+        },
+        {
+          "at": "2026-12-16T22:56:07.092423Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Owner-directed closure after checks."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 303493.139,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "dba35eb0-049a-44fb-9764-237ccb198a65",
+      "event": "ticket/created",
+      "at": "2026-12-16T22:51:00.706413Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "interactive"
+    },
+    {
+      "event_id": "962bc7bc-0519-45e6-b167-f78cabd22f3c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-16T22:51:03.320457Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "interactive",
+      "corrected": null
+    },
+    {
+      "event_id": "1bb35590-eec2-4161-9cac-465b67779440",
+      "event": "ticket/started",
+      "at": "2026-12-16T22:51:03.600276Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "base": "master"
+    },
+    {
+      "event_id": "a6d26a25-c300-4ecf-b349-c0b798f60620",
+      "event": "task/progress",
+      "at": "2026-12-16T22:51:51.980081Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5b78fdf7-c19f-414a-bfcc-1d8713592611",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3b90a94d-be62-423c-8281-e21174bdf0c8",
+      "event": "task/progress",
+      "at": "2026-12-16T22:51:51.999930Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5b78fdf7-c19f-414a-bfcc-1d8713592611",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "60063307-89c7-4fe3-b940-978d09ff2c14",
+      "event": "check/passed",
+      "at": "2026-12-16T22:51:52.008538Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4e941917e35b4e8d03b34f07816f6791dac3dfa5",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "9a6e8184-ee70-4db8-a1f0-2d3ff9912bf1",
+      "event": "ticket/closed",
+      "at": "2026-12-16T22:56:07.092466Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Owner-directed closure after checks.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-16T22:56:07.092445Z",
+    "reason": "Owner-directed closure after checks.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_owner"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "interactive",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4e941917e35b4e8d03b34f07816f6791dac3dfa5",
+        "tree": "05a340ec293d4c091d7cd8096b8f5d020124a66c920b59152dbd9e51cb02ec42",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T22:51:51.998739Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/f5639732-3aec-4374-8c53-ef4367c8e448/05a340ec293d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "interactive",
+    "at": "2026-12-16T22:51:00.697807Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-16T22:51:03.320364Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 303493.139,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 9,
+    "sha256": "4fe5b3581814aea5f7da337ebe7752023972a5fd5218b152813663916f52e2d6"
+  }
+}
