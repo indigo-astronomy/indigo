@@ -1,0 +1,435 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f2bb005c-4052-45c1-bd8c-010775513709",
+  "revision": 17,
+  "title": "indigo_server: scheduler.html: the field labels of the task editor fit on one line, the inputs are narrower",
+  "description": "Follow-up of 9d91ffda (field grid). In the task editor the label column is 9.5rem wide, so longer labels such as 'Moon illumination (%)' and 'Sky brightness (mag)' wrap onto two lines while the others take one, and the input area stretches across the whole left column, making the inputs longer than their values need.\n\nChange: widen the label column so that every field label fits on one line (labels do not wrap), and limit the width of the inputs area so the inputs are shorter; the column grid of 9d91ffda (prefix | first input | prefix | second input) stays and remains aligned across rows. Narrow windows still wrap the inputs below the label. CSS only; no change to parsing, formatting or the task text.\n\nTests: make -C indigo_test test-scheduler-page and the unit check pass; render the form at desktop and narrow widths and check that every label is on one line.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-17T10:42:50.162396Z",
+  "status": "closed",
+  "branch": "ticket/f2bb005c-4052-45c1-bd8c-010775513709",
+  "related_ticket_id": "9d91ffda-69f8-4623-b581-2edf7ff8c7f4",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f4bd6f46-b9bf-4924-9a4e-00d7635cb767",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T10:43:15.176845Z",
+          "last_activity_at": "2026-12-17T10:46:55.794688Z",
+          "ended_at": "2026-12-17T10:46:55.794688Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 220617.843,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T10:43:15.176845Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/f2bb005c-4052-45c1-bd8c-010775513709"
+        },
+        {
+          "at": "2026-12-17T10:46:55.794688Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 220617.843,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "a752be5e-c93c-41e5-8fe2-342c4bb8298d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2011b841-4870-467c-8c2d-56e93c246e7f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T10:46:55.794736Z",
+          "last_activity_at": "2026-12-17T10:47:28.249579Z",
+          "ended_at": "2026-12-17T10:47:28.249579Z",
+          "outcome": {
+            "summary": "Read the CSS diff (scheduler.html .scheduler-field-label 11.5rem nowrap, .scheduler-field-inputs max-width 26rem) and all 23 labels of schedulerFields; the longest is 'Moon illumination (%)' (about 173px at the 16px base font in the implementer's render, inside the 184px column), then 'Sky brightness (mag)'. Viewed the implementer's static renders at 1400 and 380 px: every label on one line, column grid aligned across rows, inputs wrap below the label at narrow width. Not verified in the live Vue page or in a browser other than Firefox; no own render made.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 32454.843,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T10:46:55.794736Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T10:47:28.249579Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the CSS diff (scheduler.html .scheduler-field-label 11.5rem nowrap, .scheduler-field-inputs max-width 26rem) and all 23 labels of schedulerFields; the longest is 'Moon illumination (%)' (about 173px at the 16px base font in the implementer's render, inside the 184px column), then 'Sky brightness (mag)'. Viewed the implementer's static renders at 1400 and 380 px: every label on one line, column grid aligned across rows, inputs wrap below the label at narrow width. Not verified in the live Vue page or in a browser other than Firefox; no own render made."
+        }
+      ],
+      "result": {
+        "summary": "Read the CSS diff (scheduler.html .scheduler-field-label 11.5rem nowrap, .scheduler-field-inputs max-width 26rem) and all 23 labels of schedulerFields; the longest is 'Moon illumination (%)' (about 173px at the 16px base font in the implementer's render, inside the 184px column), then 'Sky brightness (mag)'. Viewed the implementer's static renders at 1400 and 380 px: every label on one line, column grid aligned across rows, inputs wrap below the label at narrow width. Not verified in the live Vue page or in a browser other than Firefox; no own render made.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 32454.843,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5b1e96be-5f9d-444a-bb66-b88ca420f80c",
+      "event": "ticket/created",
+      "at": "2026-12-17T10:42:50.162734Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "fb099089-9ccd-45b1-bdcd-866ae43a95d0",
+      "event": "ticket/confirmed",
+      "at": "2026-12-17T10:43:08.450785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "08d710b2-b911-4537-a2e2-f5c4cceb6eb3",
+      "event": "task/progress",
+      "at": "2026-12-17T10:43:15.177196Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "text": "Implementation started on branch ticket/f2bb005c-4052-45c1-bd8c-010775513709"
+    },
+    {
+      "event_id": "146c0d36-52f8-4bde-98a5-ed81da88cd17",
+      "event": "ticket/started",
+      "at": "2026-12-17T10:43:15.178624Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/f2bb005c-4052-45c1-bd8c-010775513709",
+      "base": "scheduler_webui"
+    },
+    {
+      "event_id": "d345b694-a4b3-48a8-ac6e-6e3b50d4ae61",
+      "event": "task/progress",
+      "at": "2026-12-17T10:43:18.461159Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "text": "Coordinator implements: one-line labels, narrower inputs",
+      "attempt_id": "f4bd6f46-b9bf-4924-9a4e-00d7635cb767",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6ce99a4d-e2d9-4988-b698-b403fb462e13",
+      "event": "task/progress",
+      "at": "2026-12-17T10:43:40.265486Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d68f6ffd-b682-4109-9612-f2e69b7efadf",
+      "event": "task/progress",
+      "at": "2026-12-17T10:43:40.287128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e987480b-36c7-4507-a3f3-c36f9f868b8e",
+      "event": "task/progress",
+      "at": "2026-12-17T10:43:40.291557Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0f49461a-aca2-4858-a86d-66e161114e8b",
+      "event": "task/progress",
+      "at": "2026-12-17T10:46:53.635120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7a73c9d5-ffd6-4e72-9285-591c1f971c01",
+      "event": "check/passed",
+      "at": "2026-12-17T10:46:53.640741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1ffae42cb8dbd9f0eaffdf4d42eca22f3b5021fb",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "60cd6c6b-f214-4169-a2d3-8c5cb9f926e0",
+      "event": "task/progress",
+      "at": "2026-12-17T10:46:53.758345Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "cbd6ae75-8c6f-43c5-9dc5-de9ff75a359a",
+      "event": "task/progress",
+      "at": "2026-12-17T10:46:53.879905Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1691e498-248a-4d85-aa62-d38f84129071",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ff7ef8ca-34be-4225-b022-57ecbf8df78d",
+      "event": "check/passed",
+      "at": "2026-12-17T10:46:53.885508Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1ffae42cb8dbd9f0eaffdf4d42eca22f3b5021fb",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "73a16939-f882-4eb9-a077-4dbe951ee60c",
+      "event": "task/progress",
+      "at": "2026-12-17T10:46:55.794788Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a752be5e-c93c-41e5-8fe2-342c4bb8298d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2d0f74da-5812-41ac-b252-02aba09f1bb7",
+      "event": "review/started",
+      "at": "2026-12-17T10:46:55.795091Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "845791ce-123f-4511-9e73-9b84f21fc3c0",
+      "event": "task/progress",
+      "at": "2026-12-17T10:47:07.451710Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a752be5e-c93c-41e5-8fe2-342c4bb8298d",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "2011b841-4870-467c-8c2d-56e93c246e7f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8a671df5-78cb-4313-9d15-846dea75105b",
+      "event": "task/progress",
+      "at": "2026-12-17T10:47:28.249636Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a752be5e-c93c-41e5-8fe2-342c4bb8298d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "57a1e232-0e2a-41ab-82af-33f7056ced59",
+      "event": "review/passed",
+      "at": "2026-12-17T10:47:28.249950Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a752be5e-c93c-41e5-8fe2-342c4bb8298d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1ffae42cb8dbd9f0eaffdf4d42eca22f3b5021fb",
+      "returned": 0
+    },
+    {
+      "event_id": "dc1d7250-3ef3-4433-ad4d-c1977c0b6101",
+      "event": "ticket/closed",
+      "at": "2026-12-17T10:49:59.113462Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-17T10:49:59.113435Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "adb5850dfd13baccbed7971eb93bd4772ed23a61"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_webui",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1ffae42cb8dbd9f0eaffdf4d42eca22f3b5021fb",
+        "tree": "92430f67d2ba206aa13044631eeb7cad2bb91c98",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:43:40.286813Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/f2bb005c-4052-45c1-bd8c-010775513709/92430f67d2ba-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "1ffae42cb8dbd9f0eaffdf4d42eca22f3b5021fb",
+        "tree": "92430f67d2ba206aa13044631eeb7cad2bb91c98",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:46:53.632887Z",
+        "duration_s": 193.3,
+        "log": "/tmp/factory-flow/f2bb005c-4052-45c1-bd8c-010775513709/92430f67d2ba-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page",
+        "commit": "1ffae42cb8dbd9f0eaffdf4d42eca22f3b5021fb",
+        "tree": "92430f67d2ba206aa13044631eeb7cad2bb91c98",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:46:53.878852Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/f2bb005c-4052-45c1-bd8c-010775513709/92430f67d2ba-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the CSS diff (scheduler.html .scheduler-field-label 11.5rem nowrap, .scheduler-field-inputs max-width 26rem) and all 23 labels of schedulerFields; the longest is 'Moon illumination (%)' (about 173px at the 16px base font in the implementer's render, inside the 184px column), then 'Sky brightness (mag)'. Viewed the implementer's static renders at 1400 and 380 px: every label on one line, column grid aligned across rows, inputs wrap below the label at narrow width. Not verified in the live Vue page or in a browser other than Firefox; no own render made.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "1ffae42cb8dbd9f0eaffdf4d42eca22f3b5021fb",
+        "tree": "92430f67d2ba206aa13044631eeb7cad2bb91c98",
+        "at": "2026-12-17T10:47:28.249526Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "adb5850dfd13baccbed7971eb93bd4772ed23a61",
+      "tree": "92430f67d2ba206aa13044631eeb7cad2bb91c98",
+      "base": "scheduler_webui",
+      "at": "2026-12-17T10:49:59.052224Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-17T10:42:50.162396Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-17T10:43:08.450701Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 253072.686,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 23,
+    "sha256": "e367005fd3c070488c9a14672949d4ae3873b93c2bb35e1d607981c79740d06a"
+  }
+}
