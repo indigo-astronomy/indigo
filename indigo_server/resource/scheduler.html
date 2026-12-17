@@ -140,12 +140,15 @@
 				gap: 0.25rem 0.5rem;
 				padding: 0.15rem 0.25rem;
 			}
+			/* wide enough for the longest label, "Moon illumination (%)", on one line */
 			.scheduler-field-label {
-				flex: 0 0 9.5rem;
+				flex: 0 0 11.5rem;
+				white-space: nowrap;
 			}
 			/* one grid for all fields: prefix | first input | prefix | second input, so the inputs line up in columns */
 			.scheduler-field-inputs {
 				flex: 1 1 14rem;
+				max-width: 26rem;
 				display: grid;
 				grid-template-columns: 0.75rem minmax(0, 1fr) 2.75rem minmax(0, 1fr);
 				align-items: center;
