@@ -145,6 +145,10 @@
 				flex: 0 0 11.5rem;
 				white-space: nowrap;
 			}
+			/* the catalog search ends where the field inputs end (0.25rem row padding + 11.5rem label + 0.5rem gap + 26rem inputs = 38.25rem), plus its two right paddings, px-1 of the wrapper and p-1 of the search, 0.25rem each */
+			.scheduler-search {
+				max-width: 38.75rem;
+			}
 			/* one grid for all fields: prefix | first input | prefix | second input, so the inputs line up in columns */
 			.scheduler-field-inputs {
 				flex: 1 1 14rem;
@@ -655,7 +659,7 @@
 											<div v-if="window.schedulerHookConflicts().length > 0" class="alert alert-warning m-1 py-1" role="status">A hook task takes none of these keys: {{window.schedulerHookConflicts().join(', ')}}.</div>
 											<template v-for="group in window.schedulerFormGroups(window.schedulerView.editor.page)" :key="group.title">
 												<div class="scheduler-section">{{group.title}}</div>
-												<div v-if="group.target" class="px-1">
+												<div v-if="group.target" class="px-1 scheduler-search">
 													<indigo-query-db :dark="dark"></indigo-query-db>
 												</div>
 												<div v-for="field in group.fields" :key="field.key" class="scheduler-field" :title="field.tip">
