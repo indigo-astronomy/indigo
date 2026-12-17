@@ -1632,7 +1632,24 @@
 			return schedulerHeader(schedulerView.editor.text).keys.filter(function(entry) { return schedulerFields[entry.key] == null; }).map(function(entry) { return "// " + entry.raw; });
 		}
 
-		/* A catalog object found by indigo-query-db: RA in hours and Dec in degrees */
+		/* The name of a catalog label "NGC598, M33, Triangulum Galaxy" that the search text matches, compared without whitespace and case like the search: an exact match, then a name starting with it, then one containing it, otherwise the first name */
+		function schedulerCatalogName(label, query) {
+			var normalize = function(value) { return String(value).replace(/\s/g, "").toUpperCase(); };
+			var names = String(label).split(",").map(function(name) { return name.trim(); }).filter(function(name) { return name != ""; });
+			var pattern = query != null ? normalize(query) : "";
+			if (pattern != "") {
+				var tests = [ function(name) { return name == pattern; }, function(name) { return name.startsWith(pattern); }, function(name) { return name.includes(pattern); } ];
+				for (var i = 0; i < tests.length; i++) {
+					var found = names.find(function(name) { return tests[i](normalize(name)); });
+					if (found != null) {
+						return found;
+					}
+				}
+			}
+			return names.length > 0 ? names[0] : "";
+		}
+
+		/* A catalog object found by indigo-query-db: RA in hours and Dec in degrees, and the search text as query */
 		window.selectObject = function(object) {
 			if (!schedulerView.editor.open || object == null) {
 				return;
@@ -1640,8 +1657,8 @@
 			delete schedulerView.editor.invalid.target;
 			schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "target", formatTargetCoordinate(Number(object.ra), true) + " " + formatTargetCoordinate(Number(object.dec), false));
 			var name = schedulerKeyValue(schedulerView.editor.text, "task");
-			if ((name == null || name == "" || name == "New task") && object.name) {
-				var title = String(object.name).replace(/\|/g, "/");
+			var title = object.name ? schedulerCatalogName(object.name, object.query).replace(/\|/g, "/") : "";
+			if ((name == null || name == "" || name == "New task") && title != "") {
 				while (schedulerBytes(title) > 40) {
 					title = title.substring(0, title.length - 1);
 				}

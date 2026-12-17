@@ -127,6 +127,30 @@ test('a catalog object sets the target and names a new task', () => {
 	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'task'), 'M31');
 });
 
+test('a catalog object names a new task after the name the search text matches', () => {
+	const named = (name, query) => {
+		const f = fixture();
+		f.js.schedulerNew();
+		f.js.window.selectObject({ name, query, ra: 1.564, dec: 30.66 });
+		return f.js.schedulerKeyValue(f.view.editor.text, 'task');
+	};
+	const m33 = 'NGC598, M33, Triangulum Galaxy, Triangulum Pinwheel';
+	assert.equal(named(m33, 'm3'), 'M33');
+	assert.equal(named(m33, 'M 33'), 'M33');
+	assert.equal(named(m33, 'triangulum'), 'Triangulum Galaxy');
+	assert.equal(named(m33, 'pinwheel'), 'Triangulum Pinwheel');
+	assert.equal(named(m33, 'ngc 598'), 'NGC598');
+	assert.equal(named('NGC5272, M3', 'm3'), 'M3');
+	assert.equal(named('NGC7089, M2, M 2 Cluster', 'M2'), 'M2');
+	assert.equal(named('Sirius, α CMa, HIP32349', 'sirius'), 'Sirius');
+	assert.equal(named('Sirius, α CMa, HIP32349', '32349'), 'HIP32349');
+	assert.equal(named(m33, 'andromeda'), 'NGC598');
+	assert.equal(named(m33, undefined), 'NGC598');
+	assert.equal(named(m33, ''), 'NGC598');
+	assert.equal(named('NGC1|2, A' + 'b'.repeat(45), 'ab'), 'A' + 'b'.repeat(39));
+	assert.equal(named('NGC1|2, M1', 'ngc'), 'NGC1/2');
+});
+
 test('the task list is parsed by the header and grouped by state', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_TASKS', {

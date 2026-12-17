@@ -2033,8 +2033,9 @@ app.component('indigo-query-db', {
 			});
 		},
 		setTarget: function(object) {
+			/* a copy with the search text, so that a page can tell which of the names of the object was found */
 			if (window.selectObject != null)
-				window.selectObject(object);
+				window.selectObject(Object.assign({}, object, { query: this.query }));
 		},
 		onChange: function(e) {
 			this.query = e.target.value;
