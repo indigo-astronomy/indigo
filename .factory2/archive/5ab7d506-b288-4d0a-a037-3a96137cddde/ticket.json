@@ -1,0 +1,875 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5ab7d506-b288-4d0a-a037-3a96137cddde",
+  "revision": 44,
+  "title": "indigo_server: web Scheduler page added, the navbar shows the Scheduler or the Planner icon by the loaded agent",
+  "description": "The web interface (indigo_server/resource) always shows the Planner icon (components.js indigo-navbar appLinks). The Scheduler Agent has no web page.\n\nOwner-approved direction, mockups: https://claude.ai/artifact/M771AXzqhwhYxZiYGcQkCB (4 artboards: navbar cases, Scheduler page Tasks tab, task editor, Night plan).\n\n1. Navbar (components.js indigo-navbar): show the Scheduler icon (scheduler.html) when the device 'Scheduler Agent' is on the bus, the Planner icon (planner.html) when 'Planner Agent' is, neither when none is loaded (the two agents cannot be loaded together, fd408d968). React live to agents loaded/unloaded. Do not change planner.html or the planner's behaviour; the navbar change is the only shared edit.\n2. New page indigo_server/resource/scheduler.html modelled on AIN's scheduler view (/home/rumen/work/indigo_imager.git/ain_imager_src/scheduler/SchedulerWidget.cpp, SchedulerTaskEditor.cpp, SchedulerTaskForm.cpp, SchedulerSkyChart.cpp), built with the existing Vue/Bootstrap components and indigo.css state colours:\n   - left control panel: agent selector, Start, Pause, Stop (GRACEFUL_STOP), Abort task (AGENT_ABORT_PROCESS.ABORT_TASK), Abort (with confirmation); scheduler state (AGENT_SCHEDULER_CURRENT), current task, reason, next run, counters (AGENT_SCHEDULER_STATE); task progress (exposure, batch, sequence); tonight's sky chart of the targets.\n   - right tabs: Tasks (table with AIN's columns ID, Name, State, Flags, Priority, Runs, Retries, Duration, Next, Last, Reason; state badges incl. ABORTED; toolbar New, Edit, Duplicate, Reset, Delete, All tasks menu: import/export/reset all/delete all; order by state or ID), Night plan (timeline plus plan table), History (with filter and clear), Hooks, Settings (the scheduler's settings properties).\n   - task editor replacing the task list (back to Tasks, Discard, Submit) with sub-tabs Scheduling (form of the header keys grouped Task / Target / When / Runs and retries, target altitude tonight), Extra, Text (the task text edited directly). A graphical Steps editor as in AIN is out of scope for now (proposed in the mockup review; record the owner's answer).\n   - buttons with icon plus text (proposed; confirm with the owner).\n   - all data from the scheduler's properties as documented in indigo_drivers/agent_scheduler/doc/SCHEDULER.md and indigo_docs/PROPERTIES.md; the page never changes uploaded task text except through an explicit edit by the user.\n3. New scheduler.png icon; register scheduler.html and scheduler.png in indigo_server.c (like planner) and in indigo_server/Makefile CTRLPANEL_FILES (.data files are generated, not checked in). Add the new resource files to indigo.xcodeproj/project.pbxproj.\n4. Verify in a browser against a local indigo_server with the Scheduler Agent loaded and with the Planner Agent loaded (no agent too), light and dark theme, desktop and phone width. Document the page briefly in indigo_docs/INDIGO_SCHEDULER_GUIDE.md. No README.md changes.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-16T23:13:21.626333Z",
+  "status": "closed",
+  "branch": "ticket/5ab7d506-b288-4d0a-a037-3a96137cddde",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b5fb9848-a615-40e6-b81a-8e7847a302d3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-16T23:15:30.553730Z",
+          "last_activity_at": "2026-12-16T23:57:37.843705Z",
+          "ended_at": "2026-12-16T23:57:37.843705Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2527289.975,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cc7fad4b-60d1-4a52-8481-dc681092573d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T00:03:00.900838Z",
+          "last_activity_at": "2026-12-17T00:12:40.657938Z",
+          "ended_at": "2026-12-17T00:12:40.657938Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 579757.1,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T23:15:30.553730Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5ab7d506-b288-4d0a-a037-3a96137cddde"
+        },
+        {
+          "at": "2026-12-16T23:57:37.843705Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-17T00:03:00.900838Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-17T00:12:40.657938Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3107047.075,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7d30ddae-2887-431c-b06c-170c84251cb1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-16T23:57:37.843769Z",
+          "last_activity_at": "2026-12-17T00:03:00.900747Z",
+          "ended_at": "2026-12-17T00:03:00.900747Z",
+          "outcome": {
+            "summary": "1) indigo_server/resource/scheduler.html:2285 (schedulerChart): for an unsaved task (New or Duplicate, editor.id == null) the editor chart draws the target curve twice and prints 'Highest tonight ... / No run of the task is planned tonight.' twice (visible in shot_editor_scheduling.png; reproduced with a probe: 2 curves, 4 notes, with or without a running task). Cause: the first filter (target.id != marked && target.id != running) keeps the target because null != '' and null != running, and the third filter (which == 'editor') adds it again. Fix: in editor mode use the single target as is (var order = which == 'editor' ? targets : ...), and add a test case for a new task. 2) scheduler.html:967-970 (schedulerCanAbortTask): Abort task is disabled while AGENT_SCHEDULER_CURRENT.STATE is STARTING or STOPPING, although the agent accepts ABORT_TASK for a starting task and during a graceful stop (doc/SCHEDULER.md:234, :769 'ABORT_TASK during a graceful stop aborts the task and the graceful stop continues', :779); after Stop the user cannot abort only the long running task. Fix: enable it while CURRENT names a task and STATE is not HOOK or IDLE, leave the remaining refusals to the agent (it answers with Alert and a message); update the expectation in indigo_test/unit/test_scheduler_page.js:256. 3) scheduler.html:1947-1960 (schedulerNight/schedulerNightText): the agent writes an unknown time as '-' (indigo_agent_scheduler_publish.c:745), so the page shows 'dusk -, dawn -, the plan ends at -' and the 'no night at the night limit' branch is unreachable. Fix: treat '-' as empty in time(). 4) indigo_docs/INDIGO_PLANNER_GUIDE.md:98 still says to 'use the Planner icon in the navigation bar of the other INDIGO web pages'; after this change the icon is shown only while a Planner Agent is loaded. Fix: say so (otherwise open planner.html by its URL). 5) The navbar change, the only shared edit (components.js:2099-2111 visibleAppLinks: Planner, Scheduler, neither, 'Name @ host'), has no ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 323056.978,
+          "tokens": null
+        },
+        {
+          "attempt_id": "89287856-8c1c-4869-847e-1b3bc779c9f9",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T00:12:40.657963Z",
+          "last_activity_at": "2026-12-17T00:12:57.106326Z",
+          "ended_at": "2026-12-17T00:12:57.106326Z",
+          "outcome": {
+            "summary": "Recheck of the five findings at commit 835a7815a: editor chart (scheduler.html:2289-2290), Abort task gating (scheduler.html:967-972), unknown night times (scheduler.html:1949-1964), INDIGO_PLANNER_GUIDE.md:98, navbar test (test_scheduler_page.js:353-375) all verified by reading the diff. node --test unit/test_scheduler_page.js 16/16 pass; test_planner_page.js 67/67 with --experimental-global-webcrypto on the local Node 18. Not rechecked in a browser or against a live server; dark/light and phone width rely on the implementer's screenshots.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 16448.363,
+          "tokens": null
+        },
+        {
+          "attempt_id": "723b4ecb-d68e-481c-b1a2-896d9ddc7e7f",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T01:04:00.937466Z",
+          "last_activity_at": "2026-12-17T01:04:47.328694Z",
+          "ended_at": "2026-12-17T01:04:47.328694Z",
+          "outcome": {
+            "summary": "Recheck of the owner's three UI fixes at commit 1a51b3e9c (only scheduler.html and test_scheduler_page.js changed; the CSS is page-local, no other page affected): textarea height (scheduler.html:158-173), Gantt timeline (scheduler.html:488-512, 2073-2215: one lane per task in order of first run, event lanes without colour, 2px gaps, 4px minimum, clamped x, tick step by spacing, dusk/dawn shading, toggle only when compact; empty data returns null), ResizeObserver (scheduler.html:2083-2101: one observer, disconnected before a new element is observed, null on unmount ignored, zero width of a detached element ignored; the last detached element stays referenced until the next mount, bounded), task colour dots, button alignment. Read fix_after_plan_running_dark_desktop, fix_after_plan_only_light_phone, fix_after_editor_text_light_desktop and fix_after_buttons_zoom_dark: the fixes are visible. node --test unit/test_scheduler_page.js 17/17 pass. Not run in a browser by the reviewer.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 46391.228,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-16T23:57:37.843769Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T00:03:00.900747Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) indigo_server/resource/scheduler.html:2285 (schedulerChart): for an unsaved task (New or Duplicate, editor.id == null) the editor chart draws the target curve twice and prints 'Highest tonight ... / No run of the task is planned tonight.' twice (visible in shot_editor_scheduling.png; reproduced with a probe: 2 curves, 4 notes, with or without a running task). Cause: the first filter (target.id != marked && target.id != running) keeps the target because null != '' and null != running, and the third filter (which == 'editor') adds it again. Fix: in editor mode use the single target as is (var order = which == 'editor' ? targets : ...), and add a test case for a new task. 2) scheduler.html:967-970 (schedulerCanAbortTask): Abort task is disabled while AGENT_SCHEDULER_CURRENT.STATE is STARTING or STOPPING, although the agent accepts ABORT_TASK for a starting task and during a graceful stop (doc/SCHEDULER.md:234, :769 'ABORT_TASK during a graceful stop aborts the task and the graceful stop continues', :779); after Stop the user cannot abort only the long running task. Fix: enable it while CURRENT names a task and STATE is not HOOK or IDLE, leave the remaining refusals to the agent (it answers with Alert and a message); update the expectation in indigo_test/unit/test_scheduler_page.js:256. 3) scheduler.html:1947-1960 (schedulerNight/schedulerNightText): the agent writes an unknown time as '-' (indigo_agent_scheduler_publish.c:745), so the page shows 'dusk -, dawn -, the plan ends at -' and the 'no night at the night limit' branch is unreachable. Fix: treat '-' as empty in time(). 4) indigo_docs/INDIGO_PLANNER_GUIDE.md:98 still says to 'use the Planner icon in the navigation bar of the other INDIGO web pages'; after this change the icon is shown only while a Planner Agent is loaded. Fix: say so (otherwise open planner.html by its URL). 5) The navbar change, the only shared edit (components.js:2099-2111 visibleAppLinks: Planner, Scheduler, neither, 'Name @ host'), has no "
+        },
+        {
+          "at": "2026-12-17T00:12:40.657963Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T00:12:57.106326Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the five findings at commit 835a7815a: editor chart (scheduler.html:2289-2290), Abort task gating (scheduler.html:967-972), unknown night times (scheduler.html:1949-1964), INDIGO_PLANNER_GUIDE.md:98, navbar test (test_scheduler_page.js:353-375) all verified by reading the diff. node --test unit/test_scheduler_page.js 16/16 pass; test_planner_page.js 67/67 with --experimental-global-webcrypto on the local Node 18. Not rechecked in a browser or against a live server; dark/light and phone width rely on the implementer's screenshots."
+        },
+        {
+          "at": "2026-12-17T01:04:00.937466Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T01:04:47.328694Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the owner's three UI fixes at commit 1a51b3e9c (only scheduler.html and test_scheduler_page.js changed; the CSS is page-local, no other page affected): textarea height (scheduler.html:158-173), Gantt timeline (scheduler.html:488-512, 2073-2215: one lane per task in order of first run, event lanes without colour, 2px gaps, 4px minimum, clamped x, tick step by spacing, dusk/dawn shading, toggle only when compact; empty data returns null), ResizeObserver (scheduler.html:2083-2101: one observer, disconnected before a new element is observed, null on unmount ignored, zero width of a detached element ignored; the last detached element stays referenced until the next mount, bounded), task colour dots, button alignment. Read fix_after_plan_running_dark_desktop, fix_after_plan_only_light_phone, fix_after_editor_text_light_desktop and fix_after_buttons_zoom_dark: the fixes are visible. node --test unit/test_scheduler_page.js 17/17 pass. Not run in a browser by the reviewer."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of the owner's three UI fixes at commit 1a51b3e9c (only scheduler.html and test_scheduler_page.js changed; the CSS is page-local, no other page affected): textarea height (scheduler.html:158-173), Gantt timeline (scheduler.html:488-512, 2073-2215: one lane per task in order of first run, event lanes without colour, 2px gaps, 4px minimum, clamped x, tick step by spacing, dusk/dawn shading, toggle only when compact; empty data returns null), ResizeObserver (scheduler.html:2083-2101: one observer, disconnected before a new element is observed, null on unmount ignored, zero width of a detached element ignored; the last detached element stays referenced until the next mount, bounded), task colour dots, button alignment. Read fix_after_plan_running_dark_desktop, fix_after_plan_only_light_phone, fix_after_editor_text_light_desktop and fix_after_buttons_zoom_dark: the fixes are visible. node --test unit/test_scheduler_page.js 17/17 pass. Not run in a browser by the reviewer.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 385896.569,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "58f44f88-08c0-4812-b96e-55810ef1b2a2",
+      "event": "ticket/created",
+      "at": "2026-12-16T23:13:21.627038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9d7c1747-66a2-41d0-92c1-5575d84542cc",
+      "event": "ticket/confirmed",
+      "at": "2026-12-16T23:15:18.831532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "adf8178e-271d-4698-8b3f-c1d1cb273fca",
+      "event": "ticket/note",
+      "at": "2026-12-16T23:15:18.969866Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner confirmed (2026-12-17): no graphical Steps editor for now, the task text is edited directly in the Text tab; buttons with icon plus text.",
+      "tokens": null
+    },
+    {
+      "event_id": "2a80751d-8620-4be1-9a20-61449b7d2825",
+      "event": "task/progress",
+      "at": "2026-12-16T23:15:30.553834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Implementation started on branch ticket/5ab7d506-b288-4d0a-a037-3a96137cddde"
+    },
+    {
+      "event_id": "07c1c060-8041-41c2-82fb-a2c17f7858c7",
+      "event": "ticket/started",
+      "at": "2026-12-16T23:15:30.554440Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5ab7d506-b288-4d0a-a037-3a96137cddde",
+      "base": "master"
+    },
+    {
+      "event_id": "d9ec2c32-d8f2-4376-bc2b-3c95b16cd524",
+      "event": "task/progress",
+      "at": "2026-12-16T23:15:50.853590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Implementer launched",
+      "attempt_id": "b5fb9848-a615-40e6-b81a-8e7847a302d3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1dde263e-8289-4861-87f8-e5d05f8c4165",
+      "event": "task/progress",
+      "at": "2026-12-16T23:18:16.568541Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Read the brief, mockups, AIN scheduler sources and the planner page; designing scheduler.html"
+    },
+    {
+      "event_id": "784fcc91-2bd0-4c64-8163-cb8fe45e9fcc",
+      "event": "task/progress",
+      "at": "2026-12-16T23:19:01.224943Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Building libindigo, agents, simulators and indigo_server in the worktree"
+    },
+    {
+      "event_id": "6d8be1f1-2c97-4128-bd58-d152dff862f6",
+      "event": "task/progress",
+      "at": "2026-12-16T23:23:38.806069Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Writing scheduler.html and the navbar change"
+    },
+    {
+      "event_id": "bf5650e2-b6d6-4aad-bf2f-7f67cb3dd31e",
+      "event": "task/progress",
+      "at": "2026-12-16T23:36:46.425789Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Page, icon and registration written; rebuilding indigo_server and testing in headless Chrome on port 17624"
+    },
+    {
+      "event_id": "4fc92118-1131-40a6-b84c-b5066ed9ba6e",
+      "event": "task/progress",
+      "at": "2026-12-16T23:46:43.971594Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Running the new Node page test test_scheduler_page.js"
+    },
+    {
+      "event_id": "8444ace7-6872-491e-9e23-f9a629ea5630",
+      "event": "task/progress",
+      "at": "2026-12-16T23:49:47.058443Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Browser checks done; running the related Node page tests, then flow check"
+    },
+    {
+      "event_id": "7f8a1eca-11cf-45b7-a812-af1c9f7b0c1f",
+      "event": "task/progress",
+      "at": "2026-12-16T23:49:54.311286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e08ca9d5-2d02-4008-a521-b89e879ed7f6",
+      "event": "task/progress",
+      "at": "2026-12-16T23:49:54.349735Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1b269fd7-457c-46b6-a7c3-846df3ef1ce3",
+      "event": "task/progress",
+      "at": "2026-12-16T23:49:54.354943Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "6ca925ea-f019-43d7-829a-72573f2e96a3",
+      "event": "task/progress",
+      "at": "2026-12-16T23:56:52.104631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0e91d6ff-c9bd-40d8-935d-6a8462258753",
+      "event": "check/passed",
+      "at": "2026-12-16T23:56:52.109721Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "45fef9f11bad72a519e581e7be6661a77a9edd2f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7dc88367-8ce4-4933-8559-8a52c69ba223",
+      "event": "task/progress",
+      "at": "2026-12-16T23:56:58.488164Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "flow check passed (whitespace, unit); reporting to the coordinator"
+    },
+    {
+      "event_id": "fbe6ff46-f26a-45e7-af85-a20b5c06f1db",
+      "event": "task/progress",
+      "at": "2026-12-16T23:57:37.843871Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a5260ad4-e14e-4107-94de-368b7990b8d6",
+      "event": "review/started",
+      "at": "2026-12-16T23:57:37.844834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "493cb82e-b01f-4840-a3d4-4a8e057a30ae",
+      "event": "task/progress",
+      "at": "2026-12-16T23:57:52.808350Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Reviewer launched",
+      "attempt_id": "7d30ddae-2887-431c-b06c-170c84251cb1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "945bf4b8-19d0-42cf-8977-22e93762d71e",
+      "event": "task/progress",
+      "at": "2026-12-17T00:01:47.302543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Running node page tests (no recorded pass): test_scheduler_page.js, test_planner_page.js"
+    },
+    {
+      "event_id": "82abaf6c-cef6-4b5b-b5c5-3bb92e19f6ed",
+      "event": "task/progress",
+      "at": "2026-12-17T00:03:00.900828Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "0fbd86f1-f505-4711-bd53-760421008c08",
+      "event": "task/progress",
+      "at": "2026-12-17T00:03:00.900868Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "3c21f9d7-16e3-4822-a758-454cb9860b4b",
+      "event": "review/changes_requested",
+      "at": "2026-12-17T00:03:00.901516Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "45fef9f11bad72a519e581e7be6661a77a9edd2f",
+      "returned": 0
+    },
+    {
+      "event_id": "688702d1-89f7-4ec5-b10e-45a8b08988cc",
+      "event": "task/progress",
+      "at": "2026-12-17T00:03:33.643461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Fixing review notes: editor chart, Abort task enabling, night '-', planner guide sentence, navbar test"
+    },
+    {
+      "event_id": "93d10339-e63c-4a0e-91dd-4e07f8e26a97",
+      "event": "task/progress",
+      "at": "2026-12-17T00:05:53.133687Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Review fixes applied; running flow check"
+    },
+    {
+      "event_id": "bfbe61c4-bc22-4a94-b467-7375ec5d0acc",
+      "event": "task/progress",
+      "at": "2026-12-17T00:05:53.443224Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bc1a2bb1-b3a9-455b-bc44-9a2bd9fa207c",
+      "event": "task/progress",
+      "at": "2026-12-17T00:05:53.482987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3c855b57-4ae3-4294-8191-eb48a999d7dd",
+      "event": "task/progress",
+      "at": "2026-12-17T00:05:53.488268Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "16cb36f1-6cc3-4827-a1f2-e1856ad14047",
+      "event": "task/progress",
+      "at": "2026-12-17T00:12:15.360106Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e70ccae4-de34-4aad-bcb9-9a3c54c1502e",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "dfe3b064-f232-4998-b998-1861616019b2",
+      "event": "check/passed",
+      "at": "2026-12-17T00:12:15.366457Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "835a7815a43c813a84ccfceaf09b6f9def596341",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "bc4334e8-3455-4245-8c45-c162e58ebbc7",
+      "event": "task/progress",
+      "at": "2026-12-17T00:12:40.658074Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Review started"
+    },
+    {
+      "event_id": "10cae3eb-634e-425e-b5f4-9b99e91af834",
+      "event": "review/started",
+      "at": "2026-12-17T00:12:40.659514Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e1c58291-ea71-4a32-801f-7a13de9c8ac7",
+      "event": "task/progress",
+      "at": "2026-12-17T00:12:51.132076Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Recheck: running test_scheduler_page.js (16 tests) and test_planner_page.js with webcrypto flag"
+    },
+    {
+      "event_id": "c07b8b0d-9bb1-4ead-95ad-f96b7050f363",
+      "event": "task/progress",
+      "at": "2026-12-17T00:12:57.106410Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "24659f8d-e029-47a8-bdbe-1223ad171e20",
+      "event": "review/passed",
+      "at": "2026-12-17T00:12:57.107593Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "835a7815a43c813a84ccfceaf09b6f9def596341",
+      "returned": 0
+    },
+    {
+      "event_id": "018b5c42-ef51-471e-a4ec-d00988b6d3e8",
+      "event": "ticket/note",
+      "at": "2026-12-17T00:28:25.418309Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision 2026-12-17: the reviewed change is committed on the new branch scheduler_webui (3f4c393df product, 0a7513933 factory: AGENTS.md line), not merged to master yet. The ticket stays open until the owner merges scheduler_webui into master.",
+      "tokens": null
+    },
+    {
+      "event_id": "36f7b4fd-8bab-474a-a136-79fe1362a850",
+      "event": "ticket/note",
+      "at": "2026-12-17T00:48:31.857587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner feedback after the commit to scheduler_webui: 1) the Text tab textarea is only 2-3 lines high, it must scale with the browser window; 2) the night plan timeline is ugly: runs not well separated, fonts too big, bars too high and not vertically centred; 3) button icons and text are not on one line, icons sit higher. Fix on the ticket branch, review again, then commit on top of scheduler_webui (no merge to master).",
+      "tokens": null
+    },
+    {
+      "event_id": "b5ed92f0-be34-47bc-a358-187b9abb47b8",
+      "event": "task/progress",
+      "at": "2026-12-17T00:48:35.734974Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner fixes: text tab height, Gantt timeline, button alignment"
+    },
+    {
+      "event_id": "1ed25186-393b-4915-9535-64d46e18d341",
+      "event": "task/progress",
+      "at": "2026-12-17T00:56:47.896778Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner fixes done (text height, Gantt timeline, button alignment); running flow check"
+    },
+    {
+      "event_id": "2e6c9b3f-7bb5-42b9-a6f6-9774bae4749c",
+      "event": "task/progress",
+      "at": "2026-12-17T00:56:48.208723Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "56f6a9d3-5f11-4c13-8e79-d821e5725a9c",
+      "event": "task/progress",
+      "at": "2026-12-17T00:56:48.280574Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "fd7ff9da-a930-483d-a2fd-4bbebbc0faf6",
+      "event": "task/progress",
+      "at": "2026-12-17T00:56:48.286921Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "db2bf105-6007-43a4-ad63-143cf0ca20a7",
+      "event": "task/progress",
+      "at": "2026-12-17T01:03:17.432578Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0bd3b5bb-ac8d-4632-ba9d-e06b450bc161",
+      "event": "check/passed",
+      "at": "2026-12-17T01:03:17.439726Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1a51b3e9cbe404d0ba27437d962a7a924418a98c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b6f592c2-f83a-4ee1-bcfb-0877cf4f6538",
+      "event": "task/progress",
+      "at": "2026-12-17T01:04:00.937659Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Review started"
+    },
+    {
+      "event_id": "74a5a1b8-270e-4e09-abbd-1bf23d003db4",
+      "event": "review/started",
+      "at": "2026-12-17T01:04:00.938653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "928a5a55-eed9-4779-97e1-c47642d73a30",
+      "event": "task/progress",
+      "at": "2026-12-17T01:04:26.734683Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Recheck 3: running test_scheduler_page.js (17 tests)"
+    },
+    {
+      "event_id": "af038a8a-998a-4585-b5ff-a59fa50dec39",
+      "event": "task/progress",
+      "at": "2026-12-17T01:04:47.328777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "530c395a-4dd2-48da-ab95-10f868e6872d",
+      "event": "review/passed",
+      "at": "2026-12-17T01:04:47.329555Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f586a4d-e770-42b3-a7bd-63d9e2ddd105",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1a51b3e9cbe404d0ba27437d962a7a924418a98c",
+      "returned": 0
+    },
+    {
+      "event_id": "34231875-cf4f-4928-8afc-62790ffc243c",
+      "event": "ticket/closed",
+      "at": "2026-12-17T01:32:27.697415Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Reviewed change committed on branch scheduler_webui (3f4c393df, 0a7513933, 35f652b61); the owner merges it into master himself when satisfied.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-17T01:32:27.697376Z",
+    "reason": "Reviewed change committed on branch scheduler_webui (3f4c393df, 0a7513933, 35f652b61); the owner merges it into master himself when satisfied.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "45fef9f11bad72a519e581e7be6661a77a9edd2f",
+        "tree": "db29c0bce5117b88485309608e93cf625ea54c64",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T23:49:54.348993Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5ab7d506-b288-4d0a-a037-3a96137cddde/db29c0bce511-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "45fef9f11bad72a519e581e7be6661a77a9edd2f",
+        "tree": "db29c0bce5117b88485309608e93cf625ea54c64",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-16T23:56:52.103783Z",
+        "duration_s": 417.7,
+        "log": "/tmp/factory-flow/5ab7d506-b288-4d0a-a037-3a96137cddde/db29c0bce511-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "835a7815a43c813a84ccfceaf09b6f9def596341",
+        "tree": "3e4c3498186e633838cf8892c79bf10cb3cd7aa6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T00:05:53.482052Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5ab7d506-b288-4d0a-a037-3a96137cddde/3e4c3498186e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "835a7815a43c813a84ccfceaf09b6f9def596341",
+        "tree": "3e4c3498186e633838cf8892c79bf10cb3cd7aa6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T00:12:15.359056Z",
+        "duration_s": 381.9,
+        "log": "/tmp/factory-flow/5ab7d506-b288-4d0a-a037-3a96137cddde/3e4c3498186e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1a51b3e9cbe404d0ba27437d962a7a924418a98c",
+        "tree": "bacc6676343249a23aee3ca6d46d4595925f0118",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T00:56:48.279411Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5ab7d506-b288-4d0a-a037-3a96137cddde/bacc66763432-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "1a51b3e9cbe404d0ba27437d962a7a924418a98c",
+        "tree": "bacc6676343249a23aee3ca6d46d4595925f0118",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T01:03:17.431366Z",
+        "duration_s": 389.1,
+        "log": "/tmp/factory-flow/5ab7d506-b288-4d0a-a037-3a96137cddde/bacc66763432-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) indigo_server/resource/scheduler.html:2285 (schedulerChart): for an unsaved task (New or Duplicate, editor.id == null) the editor chart draws the target curve twice and prints 'Highest tonight ... / No run of the task is planned tonight.' twice (visible in shot_editor_scheduling.png; reproduced with a probe: 2 curves, 4 notes, with or without a running task). Cause: the first filter (target.id != marked && target.id != running) keeps the target because null != '' and null != running, and the third filter (which == 'editor') adds it again. Fix: in editor mode use the single target as is (var order = which == 'editor' ? targets : ...), and add a test case for a new task. 2) scheduler.html:967-970 (schedulerCanAbortTask): Abort task is disabled while AGENT_SCHEDULER_CURRENT.STATE is STARTING or STOPPING, although the agent accepts ABORT_TASK for a starting task and during a graceful stop (doc/SCHEDULER.md:234, :769 'ABORT_TASK during a graceful stop aborts the task and the graceful stop continues', :779); after Stop the user cannot abort only the long running task. Fix: enable it while CURRENT names a task and STATE is not HOOK or IDLE, leave the remaining refusals to the agent (it answers with Alert and a message); update the expectation in indigo_test/unit/test_scheduler_page.js:256. 3) scheduler.html:1947-1960 (schedulerNight/schedulerNightText): the agent writes an unknown time as '-' (indigo_agent_scheduler_publish.c:745), so the page shows 'dusk -, dawn -, the plan ends at -' and the 'no night at the night limit' branch is unreachable. Fix: treat '-' as empty in time(). 4) indigo_docs/INDIGO_PLANNER_GUIDE.md:98 still says to 'use the Planner icon in the navigation bar of the other INDIGO web pages'; after this change the icon is shown only while a Planner Agent is loaded. Fix: say so (otherwise open planner.html by its URL). 5) The navbar change, the only shared edit (components.js:2099-2111 visibleAppLinks: Planner, Scheduler, neither, 'Name @ host'), has no automated test; add a small Node case (like the vm fixture of test_scheduler_page.js) for devices {}, {'Planner Agent'}, {'Scheduler Agent @ host'} and a non-agent link. Checked and found correct: item and switch names of every request (START/GRACEFUL_STOP, ABORT/ABORT_TASK, PAUSE_WAIT, ADD_TASK.TASK, AGENT_SCHEDULER_TASK_<id>.TASK, DELETE/RESET_TASK.NAME '#id', TASK_COMMAND RESET_ALL/DELETE_ALL incl. warn_on_set, CLEAR_HISTORY, HOOKS all items sent, SETTINGS/OPERATION_DURATIONS partial numbers, DATA any-of-many, DATA_DIR, NIGHT/STRATEGY/SAFETY_MISSING/agent lists one-of); header parser matches indigo_scheduler_parse_header, field edits change only their own line; agent answers arrive as update then standalone message (indigo_bus.c:1329-1331), as the page and its test assume; no v-html/innerHTML; registration in indigo_server.c, Makefile, Xcode. node --test unit/test_scheduler_page.js: 13/13 pass (run because no passing result was recorded).",
+        "coverage": "Not run in a browser or against a live server; relied on the implementer's screenshots for dark/light and phone width. test_planner_page.js fails on the local Node 18 (ReferenceError: crypto is not defined in its own fixture, file unchanged by this ticket), an environment limitation, not a regression of this change.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "45fef9f11bad72a519e581e7be6661a77a9edd2f",
+        "tree": "db29c0bce5117b88485309608e93cf625ea54c64",
+        "at": "2026-12-17T00:03:00.900719Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of the five findings at commit 835a7815a: editor chart (scheduler.html:2289-2290), Abort task gating (scheduler.html:967-972), unknown night times (scheduler.html:1949-1964), INDIGO_PLANNER_GUIDE.md:98, navbar test (test_scheduler_page.js:353-375) all verified by reading the diff. node --test unit/test_scheduler_page.js 16/16 pass; test_planner_page.js 67/67 with --experimental-global-webcrypto on the local Node 18. Not rechecked in a browser or against a live server; dark/light and phone width rely on the implementer's screenshots.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "835a7815a43c813a84ccfceaf09b6f9def596341",
+        "tree": "3e4c3498186e633838cf8892c79bf10cb3cd7aa6",
+        "at": "2026-12-17T00:12:57.106296Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of the owner's three UI fixes at commit 1a51b3e9c (only scheduler.html and test_scheduler_page.js changed; the CSS is page-local, no other page affected): textarea height (scheduler.html:158-173), Gantt timeline (scheduler.html:488-512, 2073-2215: one lane per task in order of first run, event lanes without colour, 2px gaps, 4px minimum, clamped x, tick step by spacing, dusk/dawn shading, toggle only when compact; empty data returns null), ResizeObserver (scheduler.html:2083-2101: one observer, disconnected before a new element is observed, null on unmount ignored, zero width of a detached element ignored; the last detached element stays referenced until the next mount, bounded), task colour dots, button alignment. Read fix_after_plan_running_dark_desktop, fix_after_plan_only_light_phone, fix_after_editor_text_light_desktop and fix_after_buttons_zoom_dark: the fixes are visible. node --test unit/test_scheduler_page.js 17/17 pass. Not run in a browser by the reviewer.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "1a51b3e9cbe404d0ba27437d962a7a924418a98c",
+        "tree": "bacc6676343249a23aee3ca6d46d4595925f0118",
+        "at": "2026-12-17T01:04:47.328663Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-16T23:15:18.969365Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner confirmed (2026-12-17): no graphical Steps editor for now, the task text is edited directly in the Text tab; buttons with icon plus text.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-17T00:28:25.417618Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision 2026-12-17: the reviewed change is committed on the new branch scheduler_webui (3f4c393df product, 0a7513933 factory: AGENTS.md line), not merged to master yet. The ticket stays open until the owner merges scheduler_webui into master.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-17T00:48:31.856742Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner feedback after the commit to scheduler_webui: 1) the Text tab textarea is only 2-3 lines high, it must scale with the browser window; 2) the night plan timeline is ugly: runs not well separated, fonts too big, bars too high and not vertically centred; 3) button icons and text are not on one line, icons sit higher. Fix on the ticket branch, review again, then commit on top of scheduler_webui (no merge to master).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-16T23:13:21.626333Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-16T23:15:18.831488Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3492943.644,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 62,
+    "sha256": "152f8bf0574bb85c2180f2e58673b4f36f8c38310078deecb3479fc2dc00cbf5"
+  }
+}
