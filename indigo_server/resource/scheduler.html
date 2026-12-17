@@ -143,17 +143,37 @@
 			.scheduler-field-label {
 				flex: 0 0 9.5rem;
 			}
+			/* one grid for all fields: prefix | first input | prefix | second input, so the inputs line up in columns */
 			.scheduler-field-inputs {
 				flex: 1 1 14rem;
-				display: flex;
+				display: grid;
+				grid-template-columns: 0.75rem minmax(0, 1fr) 2.75rem minmax(0, 1fr);
 				align-items: center;
 				gap: 0.35rem;
 				min-width: 0;
 			}
-			.scheduler-field-inputs .form-control,
-			.scheduler-field-inputs .form-select {
-				flex: 1 1 0;
-				min-width: 4rem;
+			.scheduler-field-prefix {
+				white-space: nowrap;
+				text-align: right;
+			}
+			.scheduler-field-prefix.scheduler-part-0 {
+				grid-column: 1;
+			}
+			.scheduler-field-prefix.scheduler-part-1 {
+				grid-column: 3;
+			}
+			.scheduler-field-value.scheduler-part-0 {
+				grid-column: 2 / 5;
+			}
+			.scheduler-field-value.scheduler-part-0:not(:last-child) {
+				grid-column: 2;
+			}
+			.scheduler-field-value.scheduler-part-1 {
+				grid-column: 4;
+			}
+			.scheduler-field-inputs .form-check-input {
+				justify-self: start;
+				margin-top: 0;
 			}
 			/* the text fills the window below the editor header, at least about 15 lines */
 			.scheduler-task-text {
@@ -639,13 +659,13 @@
 													<label class="scheduler-field-label" :for="'scheduler-field-' + field.key">{{field.label}}</label>
 													<div class="scheduler-field-inputs">
 														<template v-for="(part, index) in field.parts" :key="index">
-															<span v-if="part.prefix" class="text-nowrap">{{part.prefix}}</span>
-															<input v-if="part.check" :id="index == 0 ? 'scheduler-field-' + field.key : null" type="checkbox" class="form-check-input" :checked="window.schedulerFieldValue(field, index) != 'no'" @change="window.schedulerFieldChange(field, index, $event.target.checked ? 'yes' : 'no')">
-															<select v-else-if="part.options" :id="index == 0 ? 'scheduler-field-' + field.key : null" class="form-select form-select-sm" :class="{ 'is-invalid': window.schedulerFieldInvalid(field) }" :value="window.schedulerFieldValue(field, index)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
+															<span v-if="part.prefix" class="scheduler-field-prefix" :class="'scheduler-part-' + index">{{part.prefix}}</span>
+															<input v-if="part.check" :id="index == 0 ? 'scheduler-field-' + field.key : null" type="checkbox" class="form-check-input scheduler-field-value" :class="'scheduler-part-' + index" :checked="window.schedulerFieldValue(field, index) != 'no'" @change="window.schedulerFieldChange(field, index, $event.target.checked ? 'yes' : 'no')">
+															<select v-else-if="part.options" :id="index == 0 ? 'scheduler-field-' + field.key : null" class="form-select form-select-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :value="window.schedulerFieldValue(field, index)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
 																<option value="">{{part.empty || '(default)'}}</option>
 																<option v-for="option in window.schedulerFieldOptions(field, index)" :value="option">{{option}}</option>
 															</select>
-															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': window.schedulerFieldInvalid(field) }" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :value="window.schedulerFieldValue(field, index)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
+															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :value="window.schedulerFieldValue(field, index)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
 														</template>
 													</div>
 												</div>
