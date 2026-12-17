@@ -1,0 +1,507 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c363305b-11d7-4b83-a996-58b44d8f22af",
+  "revision": 26,
+  "title": "indigo_server: scheduler.html: a task created from the catalog search is named after the matched catalog name, not the whole list of names",
+  "description": "In the task editor, choosing a catalog object found by the search (indigo-query-db) names a new task (empty name or 'New task') after the object's whole label. The label joins all names of the object, so searching 'm3' and choosing M33 names the task 'NGC598, M33, Triangulum Galaxy, Triangul...' (cut at 40 bytes) instead of 'M33'. DSO labels are '<id>, <names>' (indigo_server.c indigo_add_dso_json_resource); star labels are '<name>, <desig>, HIP<id>' (components.js indigoLoadCelestialCatalogs).\n\nChange:\n- components.js, indigo-query-db setTarget: pass window.selectObject a copy of the chosen object with the search text added as 'query'. Mount and Planner use only ra/dec of the object and are unaffected; the signature of selectObject is unchanged.\n- scheduler.html window.selectObject: split the label at commas into names and use the one that matches the search text (compared like the search: whitespace removed, case ignored): an exact match first, then a name starting with the search text, then a name containing it; without a match or without a query, the first name. The name is still cut to 40 bytes and '|' replaced as now. The target coordinates and the rule that only an empty or 'New task' name is replaced stay as they are.\n\nTests: indigo_test/unit/test_scheduler_page.js cases for the chosen name (M33 from 'm3', exact over prefix, common name, star label, no query, no match); make -C indigo_test test-scheduler-page, test-planner-page/mount Node tests where they exist, and the unit check pass.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-17T11:28:42.121207Z",
+  "status": "closed",
+  "branch": "ticket/c363305b-11d7-4b83-a996-58b44d8f22af",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ce2d95f1-10e6-426e-a88b-2b5a83a69fd4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T11:30:09.156013Z",
+          "last_activity_at": "2026-12-17T11:34:05.348611Z",
+          "ended_at": "2026-12-17T11:34:05.348611Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 236192.598,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T11:30:09.156013Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/c363305b-11d7-4b83-a996-58b44d8f22af"
+        },
+        {
+          "at": "2026-12-17T11:34:05.348611Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 236192.598,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "6757a92e-1047-48da-b73f-21760c997a4e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f6525339-7a0f-4ea3-8d69-5b0c7dd07e78",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T11:34:05.348657Z",
+          "last_activity_at": "2026-12-17T11:34:46.730743Z",
+          "ended_at": "2026-12-17T11:34:46.730743Z",
+          "outcome": {
+            "summary": "Read the diff (components.js setTarget, scheduler.html schedulerCatalogName/window.selectObject, unit tests). Checked callers: mount.html selectObject(object, dec) and planner.html selectObject read only ra/dec and accept the copied object; the sky-map path in mount.html does not go through setTarget. Confirmed labels: DSO label is id + ', ' + indigocat_dso.c names, which are themselves ', '-separated (e.g. 'M33, Triangulum Galaxy, Triangulum Pinwheel'); star labels join name/desig (also ', '-separated lists in indigocat_star.c) and HIP id; normalization matches indigoCatalogNormalize. A query matching only across a comma, or containing a comma, falls back to the first name as specified. No probe run; checks reported as passed were not rerun; not tested in a browser.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 41382.086,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T11:34:05.348657Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T11:34:46.730743Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the diff (components.js setTarget, scheduler.html schedulerCatalogName/window.selectObject, unit tests). Checked callers: mount.html selectObject(object, dec) and planner.html selectObject read only ra/dec and accept the copied object; the sky-map path in mount.html does not go through setTarget. Confirmed labels: DSO label is id + ', ' + indigocat_dso.c names, which are themselves ', '-separated (e.g. 'M33, Triangulum Galaxy, Triangulum Pinwheel'); star labels join name/desig (also ', '-separated lists in indigocat_star.c) and HIP id; normalization matches indigoCatalogNormalize. A query matching only across a comma, or containing a comma, falls back to the first name as specified. No probe run; checks reported as passed were not rerun; not tested in a browser."
+        }
+      ],
+      "result": {
+        "summary": "Read the diff (components.js setTarget, scheduler.html schedulerCatalogName/window.selectObject, unit tests). Checked callers: mount.html selectObject(object, dec) and planner.html selectObject read only ra/dec and accept the copied object; the sky-map path in mount.html does not go through setTarget. Confirmed labels: DSO label is id + ', ' + indigocat_dso.c names, which are themselves ', '-separated (e.g. 'M33, Triangulum Galaxy, Triangulum Pinwheel'); star labels join name/desig (also ', '-separated lists in indigocat_star.c) and HIP id; normalization matches indigoCatalogNormalize. A query matching only across a comma, or containing a comma, falls back to the first name as specified. No probe run; checks reported as passed were not rerun; not tested in a browser.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 41382.086,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "918d8b8f-f914-4771-b8f5-75b151fade0b",
+      "event": "ticket/created",
+      "at": "2026-12-17T11:28:42.121542Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "7d1c7e5a-aef8-416b-b4ae-39eac5f022ee",
+      "event": "ticket/confirmed",
+      "at": "2026-12-17T11:30:01.684602Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "bece4268-0c9f-4eee-afe6-62f45998f69b",
+      "event": "task/progress",
+      "at": "2026-12-17T11:30:09.156371Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Implementation started on branch ticket/c363305b-11d7-4b83-a996-58b44d8f22af"
+    },
+    {
+      "event_id": "badd051f-399e-4ee6-ab94-53211472a1df",
+      "event": "ticket/started",
+      "at": "2026-12-17T11:30:09.157315Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/c363305b-11d7-4b83-a996-58b44d8f22af",
+      "base": "scheduler_webui"
+    },
+    {
+      "event_id": "c8b14a71-d2cf-41d3-b119-b0565879d27f",
+      "event": "task/progress",
+      "at": "2026-12-17T11:30:09.364255Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Coordinator implements: matched catalog name for the task name",
+      "attempt_id": "ce2d95f1-10e6-426e-a88b-2b5a83a69fd4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "09e154bf-1d76-4eb4-a141-30d7d83a2435",
+      "event": "task/progress",
+      "at": "2026-12-17T11:30:32.241663Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "280757ce-00c7-46b4-b93b-a493c83765f9",
+      "event": "task/progress",
+      "at": "2026-12-17T11:30:32.274567Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "a95ac664-f433-4c07-b8fe-a6ea3c737848",
+      "event": "check/failed",
+      "at": "2026-12-17T11:30:32.282851Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "560c7b95-c4fc-43cb-b02c-6ef72e7390a2",
+      "event": "task/progress",
+      "at": "2026-12-17T11:30:37.455629Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "13e919f8-07a4-432d-9bbe-42d6a62b2e60",
+      "event": "task/progress",
+      "at": "2026-12-17T11:30:37.492239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8515b2ab-b78f-45fb-ae7a-ca496d6c6565",
+      "event": "task/progress",
+      "at": "2026-12-17T11:30:37.497291Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0656853a-eae0-41bf-95a3-c5408e664cf0",
+      "event": "task/progress",
+      "at": "2026-12-17T11:33:57.157530Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "4ccb1bf0-cdcb-40cd-978e-b54e8244e9a6",
+      "event": "check/passed",
+      "at": "2026-12-17T11:33:57.165396Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8167f9b7-3d65-4846-b267-9b7a805d990d",
+      "event": "task/progress",
+      "at": "2026-12-17T11:33:57.397822Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "9b4ae259-a93a-41f4-8586-bde3541bdbd3",
+      "event": "task/progress",
+      "at": "2026-12-17T11:33:57.571059Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "7ccd57fa-a339-4004-b453-c2f639ed5ad2",
+      "event": "check/passed",
+      "at": "2026-12-17T11:33:57.575632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "da5e91ac-38bd-4e8d-a5f5-bbbc1f253f76",
+      "event": "task/progress",
+      "at": "2026-12-17T11:33:57.676730Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-planner-page"
+    },
+    {
+      "event_id": "4c9d3626-76d0-462a-9889-0ee22a3655ca",
+      "event": "task/progress",
+      "at": "2026-12-17T11:33:57.948278Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "d365ca8e-cbe8-4618-99b1-823245dee1ba",
+      "event": "check/passed",
+      "at": "2026-12-17T11:33:57.954178Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "cb1d5de4-49e7-4f47-983b-0ff6c362b036",
+      "event": "task/progress",
+      "at": "2026-12-17T11:33:58.055061Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-mount-manual-motion"
+    },
+    {
+      "event_id": "6ec754ec-c6e2-4756-aee2-35e101b4df71",
+      "event": "task/progress",
+      "at": "2026-12-17T11:33:58.125858Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b721e14e-87b2-4ff5-abdc-04ffc6b4e2d8",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "6512a545-428f-4708-aedc-91e1e36ceb17",
+      "event": "check/passed",
+      "at": "2026-12-17T11:33:58.131157Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "1614c681-7a67-4f2e-83d5-c3e8914d15b8",
+      "event": "task/progress",
+      "at": "2026-12-17T11:34:05.348713Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6757a92e-1047-48da-b73f-21760c997a4e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c4cb826d-24e7-41a2-a847-3226f05c004e",
+      "event": "review/started",
+      "at": "2026-12-17T11:34:05.349028Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "66b32447-4739-4800-bfb4-8e9d20ec4aa4",
+      "event": "task/progress",
+      "at": "2026-12-17T11:34:19.435600Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6757a92e-1047-48da-b73f-21760c997a4e",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "f6525339-7a0f-4ea3-8d69-5b0c7dd07e78",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "86a8b1b3-ae93-4bd8-bcbc-2d4bf7809174",
+      "event": "task/progress",
+      "at": "2026-12-17T11:34:46.730843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6757a92e-1047-48da-b73f-21760c997a4e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c45cc4b2-2279-4961-8aa6-62f566af886f",
+      "event": "review/passed",
+      "at": "2026-12-17T11:34:46.731229Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6757a92e-1047-48da-b73f-21760c997a4e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+      "returned": 0
+    },
+    {
+      "event_id": "c6858d53-da43-41e8-bcc6-ca166d0333e2",
+      "event": "ticket/closed",
+      "at": "2026-12-17T11:38:46.992946Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-17T11:38:46.992924Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "a0828ffbb6ec4ea540e99cc85ddd015a5ec21e77"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_webui",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+        "tree": "d6ee051de078860ebd3399ea7c28f1e886d3b829",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:30:37.491851Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/c363305b-11d7-4b83-a996-58b44d8f22af/d6ee051de078-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+        "tree": "d6ee051de078860ebd3399ea7c28f1e886d3b829",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:33:57.155222Z",
+        "duration_s": 199.7,
+        "log": "/tmp/factory-flow/c363305b-11d7-4b83-a996-58b44d8f22af/d6ee051de078-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-mount-manual-motion",
+        "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+        "tree": "d6ee051de078860ebd3399ea7c28f1e886d3b829",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:33:58.125459Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/c363305b-11d7-4b83-a996-58b44d8f22af/d6ee051de078-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the diff (components.js setTarget, scheduler.html schedulerCatalogName/window.selectObject, unit tests). Checked callers: mount.html selectObject(object, dec) and planner.html selectObject read only ra/dec and accept the copied object; the sky-map path in mount.html does not go through setTarget. Confirmed labels: DSO label is id + ', ' + indigocat_dso.c names, which are themselves ', '-separated (e.g. 'M33, Triangulum Galaxy, Triangulum Pinwheel'); star labels join name/desig (also ', '-separated lists in indigocat_star.c) and HIP id; normalization matches indigoCatalogNormalize. A query matching only across a comma, or containing a comma, falls back to the first name as specified. No probe run; checks reported as passed were not rerun; not tested in a browser.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cdbaa0efbda00febedb51c692d9f35735069b948",
+        "tree": "d6ee051de078860ebd3399ea7c28f1e886d3b829",
+        "at": "2026-12-17T11:34:46.730683Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "a0828ffbb6ec4ea540e99cc85ddd015a5ec21e77",
+      "tree": "d6ee051de078860ebd3399ea7c28f1e886d3b829",
+      "base": "scheduler_webui",
+      "at": "2026-12-17T11:38:46.924335Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-17T11:28:42.121207Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-17T11:30:01.684559Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 277574.684,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 32,
+    "sha256": "a8f59c0861810356f25ea25e0643a67d3029b09f551bfdd2c196035f6bdb48c6"
+  }
+}
