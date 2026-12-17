@@ -148,7 +148,7 @@ test('the task list is parsed by the header and grouped by state', () => {
 	assert.deepEqual(plain(f.js.schedulerTaskGroups()[0].tasks.map(task => task.id)), [ '3', '4', '7', '9', '12', '15', '16' ]);
 });
 
-test('the history is newest first and filtered by name or run ID', () => {
+test('the history is oldest first and filtered by name or run ID', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: ROW, ENTRIES: [
 		'2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #15.1 | M31 | task | normal 50 | SUCCEEDED | 1/2 | 90% | -',
@@ -157,13 +157,39 @@ test('the history is newest first and filtered by name or run ID', () => {
 		'2026-11-20 | 2026-11-20T22:00:00Z | 2026-11-20T23:00:00Z | #15.2 | M31 | task | normal 50 | SUCCEEDED | 2/2 | 80% | -'
 	].join('\n') });
 	const ids = () => f.js.schedulerHistoryRows().map(row => row.ID);
-	assert.deepEqual(plain(ids()), [ '#15.2', '#150.1', 'E1', '#15.1' ]);
-	for (const [ filter, expected ] of [ [ '#15', [ '#15.2', '#15.1' ] ], [ '#15.', [ '#15.2', '#15.1' ] ], [ '#15.1', [ '#15.1' ] ], [ '#', [ '#15.2', '#150.1', '#15.1' ] ], [ 'm42', [ '#150.1' ] ], [ 'unsafe', [ 'E1' ] ] ]) {
+	assert.deepEqual(plain(ids()), [ '#15.1', 'E1', '#150.1', '#15.2' ]);
+	for (const [ filter, expected ] of [ [ '#15', [ '#15.1', '#15.2' ] ], [ '#15.', [ '#15.1', '#15.2' ] ], [ '#15.1', [ '#15.1' ] ], [ '#', [ '#15.1', '#150.1', '#15.2' ] ], [ 'm42', [ '#150.1' ] ], [ 'unsafe', [ 'E1' ] ] ]) {
 		f.view.historyFilter = filter;
 		assert.deepEqual(plain(ids()), expected, filter);
 	}
 	assert.equal(f.js.schedulerRunLight('FAILED'), 'alert-state');
 	assert.equal(f.js.schedulerRunLight(''), 'idle-state');
+});
+
+test('the history follows its end like a log unless it was scrolled up', () => {
+	const f = fixture();
+	const listeners = [];
+	const element = { scrollTop: 0, clientHeight: 100, scrollHeight: 400, addEventListener: (name, listener) => listeners.push([ name, listener ]) };
+	f.js.schedulerHistoryElement(element);
+	assert.equal(element.scrollTop, 400);
+	assert.equal(listeners.length, 1);
+	assert.equal(listeners[0][0], 'scroll');
+	element.scrollTop = 120;
+	listeners[0][1]();
+	element.scrollHeight = 430;
+	f.js.schedulerHistoryElement(element);
+	assert.equal(element.scrollTop, 120);
+	assert.equal(listeners.length, 1);
+	f.js.schedulerHistoryFilter('m31');
+	assert.equal(f.view.historyFilter, 'm31');
+	f.js.schedulerHistoryElement(element);
+	assert.equal(element.scrollTop, 430);
+	element.scrollTop = 330;
+	listeners[0][1]();
+	element.scrollHeight = 460;
+	f.js.schedulerHistoryElement(element);
+	assert.equal(element.scrollTop, 460);
+	f.js.schedulerHistoryElement(null);
 });
 
 test('a new task is added, then edited, with the answers of the agent', () => {

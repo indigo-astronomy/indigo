@@ -542,13 +542,13 @@
 										<div class="d-flex flex-wrap gap-1 p-1 scheduler-buttons">
 											<div class="input-group input-group-sm flex-grow-1 w-auto">
 												<span class="input-group-text">Filter</span>
-												<input type="text" class="form-control" placeholder="A name, #15 for every run of task 15, #15.1 for one run" :value="window.schedulerView.historyFilter" @input="window.schedulerView.historyFilter = $event.target.value">
+												<input type="text" class="form-control" placeholder="A name, #15 for every run of task 15, #15.1 for one run" :value="window.schedulerView.historyFilter" @input="window.schedulerHistoryFilter($event.target.value)">
 											</div>
 											<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_CLEAR_HISTORY')" title="Delete all history entries permanently" @click="window.schedulerClearHistory()">
 												<span class="glyphicons glyphicons-bin" aria-hidden="true"></span>Clear
 											</button>
 										</div>
-										<div class="table-responsive scheduler-scroll mx-1">
+										<div class="table-responsive scheduler-scroll mx-1" :ref="window.schedulerHistoryElement">
 											<table class="table table-sm scheduler-table mb-1">
 												<thead>
 													<tr>
@@ -2048,9 +2048,9 @@
 			return row.NAME;
 		}
 
-		/* Newest first; "#15" or "#15." matches every run of task 15, "#15.1" one run, "#" every run, other text the name. */
+		/* Oldest first, as the agent publishes it; "#15" or "#15." matches every run of task 15, "#15.1" one run, "#" every run, other text the name. */
 		function schedulerHistoryRows() {
-			var rows = schedulerRows("AGENT_SCHEDULER_HISTORY").reverse();
+			var rows = schedulerRows("AGENT_SCHEDULER_HISTORY");
 			var filter = schedulerView.historyFilter.trim();
 			if (filter == "") {
 				return rows;
@@ -2077,6 +2077,31 @@
 		function schedulerTaskColor(id) {
 			var match = /^#?(\d+)(\.\d+)?$/.exec(String(id || ""));
 			return match != null && Number(match[1]) > 0 ? schedulerTaskColors[(Number(match[1]) - 1) % schedulerTaskColors.length] : "";
+		}
+
+		/* The history follows its end like a log, as in AIN, unless it was scrolled up; a new filter returns to the end */
+		var schedulerHistoryScrolled = null;
+		var schedulerHistoryAtEnd = true;
+
+		function schedulerHistoryElement(element) {
+			if (element == null) {
+				return;
+			}
+			if (element != schedulerHistoryScrolled) {
+				schedulerHistoryScrolled = element;
+				schedulerHistoryAtEnd = true;
+				element.addEventListener("scroll", function() {
+					schedulerHistoryAtEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 2;
+				});
+			}
+			if (schedulerHistoryAtEnd) {
+				element.scrollTop = element.scrollHeight;
+			}
+		}
+
+		function schedulerHistoryFilter(value) {
+			schedulerHistoryAtEnd = true;
+			schedulerView.historyFilter = value;
 		}
 
 		/* The width of the timeline in pixels, so its text keeps its size at any window width */
