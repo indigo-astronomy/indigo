@@ -2096,11 +2096,20 @@ app.component('indigo-navbar', {
 				{ id: "guider", href: "guider.html", icon: "guider.png", title: "Guider" },
 				{ id: "astrometry", href: "astrometry.html", icon: "astrometry.png", title: "Astrometry" },
 				{ id: "script", href: "script.html", icon: "script.png", title: "Script" },
-				{ id: "planner", href: "planner.html", icon: "planner.png", title: "Planner" }
+				{ id: "planner", href: "planner.html", icon: "planner.png", title: "Planner", agent: "Planner Agent" },
+				{ id: "scheduler", href: "scheduler.html", icon: "scheduler.png", title: "Scheduler", agent: "Scheduler Agent" }
 			]
 		};
 	},
 	computed: {
+		/* A link that belongs to an agent is shown only while the agent, local or attached from another server, exists. */
+		visibleAppLinks: function() {
+			var devices = this.$root != null ? this.$root.devices : null;
+			var names = devices != null ? Object.keys(devices) : [];
+			return this.appLinks.filter(function(link) {
+				return link.agent == null || names.some(function(name) { return name == link.agent || name.startsWith(link.agent + " @ "); });
+			});
+		},
 		navbarClass: function() {
 			return "navbar navbar-expand-" + this.expand + " navbar-light";
 		},
@@ -2162,7 +2171,7 @@ app.component('indigo-navbar', {
 						<img src="ctrl.png" width="40" height="40" class="align-middle" alt=""/>
 					</a>
 					<template v-if="webApps">
-						<a v-for="link in appLinks" :key="link.id" class="nav-link" :href="link.href" data-bs-toggle="tooltip" :title="link.title">
+						<a v-for="link in visibleAppLinks" :key="link.id" class="nav-link" :href="link.href" data-bs-toggle="tooltip" :title="link.title">
 							<img :src="link.icon" width="40" height="40" class="d-inline-block align-middle" alt=""/>
 						</a>
 					</template>

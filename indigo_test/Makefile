@@ -384,7 +384,7 @@ POLARALIGN_MLASTRO_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_polaralign_m
 
 .PHONY: test test-unit test-integration test-buildsystem benchmark test-clean check-lib
 
-test: test-examples test-shell-compliance-framework test-driver-test-recording test-unit test-integration test-buildsystem test-imager-download test-guider-dark test-planner-page test-indigo-js-formatting test-tool-input-safety test-mount-manual-motion test-gps-compliance-script test-omnisim-startup test-harness-verdicts test-selected-transport-tools
+test: test-examples test-shell-compliance-framework test-driver-test-recording test-unit test-integration test-buildsystem test-imager-download test-guider-dark test-planner-page test-scheduler-page test-indigo-js-formatting test-tool-input-safety test-mount-manual-motion test-gps-compliance-script test-omnisim-startup test-harness-verdicts test-selected-transport-tools
 
 # Client example regressions use isolated files, processes and loopback connections.
 .PHONY: test-examples
@@ -412,6 +412,10 @@ test-guider-dark:
 .PHONY: test-planner-page
 test-planner-page:
 	node --test unit/test_planner_page.js
+
+.PHONY: test-scheduler-page
+test-scheduler-page:
+	node --test unit/test_scheduler_page.js
 
 .PHONY: test-indigo-js-formatting
 test-indigo-js-formatting:

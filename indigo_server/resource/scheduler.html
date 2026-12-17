@@ -1,0 +1,2417 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="utf-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"/>
+		<link rel="stylesheet" href="bootstrap.min.css"/>
+		<link rel="stylesheet" href="glyphicons.css"/>
+		<link rel="stylesheet" href="indigo.css"/>
+		<style>
+			:root {
+				--scheduler-accent: #0d6efd;
+				--scheduler-sky: #3d7ccf;
+			}
+			[data-theme="dark"] {
+				--scheduler-accent: #8bb9fe;
+				--scheduler-sky: #6c9be0;
+			}
+			.scheduler-buttons .btn {
+				white-space: nowrap;
+			}
+			.scheduler-buttons .btn .glyphicons:before {
+				padding: 0 0.35rem 0 0;
+			}
+			.scheduler-text-color {
+				color: var(--text-color);
+			}
+			.scheduler-muted {
+				opacity: 0.7;
+			}
+			.scheduler-badge {
+				font-size: 0.75rem;
+				font-weight: 600;
+			}
+			.scheduler-state > div {
+				padding: 0.1rem 0.25rem;
+			}
+			.scheduler-progress {
+				height: 1.1rem;
+				background-color: var(--readonly-chip-bg);
+			}
+			.scheduler-progress .progress-bar {
+				background-color: #5cb85c;
+			}
+			.scheduler-progress-label {
+				font-size: 0.8rem;
+				padding: 0.2rem 0.25rem 0.1rem;
+			}
+			.scheduler-tabs {
+				border-bottom-color: var(--chip-border);
+			}
+			.scheduler-tabs .nav-link {
+				color: var(--text-color);
+				padding: 0.35rem 0.75rem;
+			}
+			.scheduler-tabs .nav-link.active {
+				color: var(--text-color);
+				background-color: var(--input-bg);
+				border-color: var(--chip-border) var(--chip-border) transparent;
+			}
+			.scheduler-table {
+				font-size: 0.85rem;
+				color: var(--text-color);
+				--bs-table-bg: transparent;
+				--bs-table-color: var(--text-color);
+				--bs-table-hover-color: var(--text-color);
+				--bs-table-hover-bg: rgba(128, 128, 128, 0.15);
+				--bs-table-border-color: var(--chip-border);
+			}
+			.scheduler-table th {
+				white-space: nowrap;
+				position: sticky;
+				top: 0;
+				z-index: 1;
+				background-color: var(--bg-card);
+			}
+			.scheduler-table td {
+				vertical-align: middle;
+			}
+			.scheduler-table .scheduler-nowrap {
+				white-space: nowrap;
+			}
+			.scheduler-table > tbody > tr.scheduler-selected > td {
+				--bs-table-bg-state: rgba(13, 110, 253, 0.25);
+			}
+			.scheduler-table > tbody > tr.scheduler-group > td {
+				font-weight: 600;
+				--bs-table-bg-state: rgba(128, 128, 128, 0.2);
+			}
+			.scheduler-table > tbody > tr {
+				cursor: default;
+			}
+			@media (min-width: 992px) {
+				.scheduler-scroll {
+					max-height: calc(100vh - 230px);
+					overflow: auto;
+				}
+			}
+			.scheduler-section {
+				font-weight: 600;
+				margin: 0.75rem 0.25rem 0.25rem;
+			}
+			.scheduler-settings {
+				max-width: 48rem;
+			}
+			.scheduler-setting {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 0.5rem;
+				padding: 0.15rem 0.25rem;
+			}
+			.scheduler-setting > label {
+				flex: 1 1 14rem;
+			}
+			.scheduler-setting > .form-control,
+			.scheduler-setting > .form-select {
+				flex: 0 1 16rem;
+				width: 16rem;
+			}
+			.scheduler-setting > .scheduler-wide {
+				flex: 1 1 20rem;
+				width: auto;
+			}
+			.scheduler-field {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 0.5rem;
+				padding: 0.15rem 0.25rem;
+			}
+			.scheduler-field-label {
+				flex: 0 0 9.5rem;
+			}
+			.scheduler-field-inputs {
+				flex: 1 1 14rem;
+				display: flex;
+				align-items: center;
+				gap: 0.35rem;
+				min-width: 0;
+			}
+			.scheduler-field-inputs .form-control,
+			.scheduler-field-inputs .form-select {
+				flex: 1 1 0;
+				min-width: 4rem;
+			}
+			.scheduler-task-text {
+				font-family: monospace;
+				font-size: 0.85rem;
+				min-height: 60vh;
+				white-space: pre;
+			}
+			.scheduler-chart {
+				width: 100%;
+				height: auto;
+				display: block;
+				color: var(--text-color);
+			}
+			.scheduler-chart-plot {
+				fill: var(--input-bg);
+				stroke: currentColor;
+				stroke-opacity: 0.3;
+			}
+			.scheduler-chart-day {
+				fill: var(--scheduler-sky);
+			}
+			.scheduler-chart-grid {
+				stroke: currentColor;
+				stroke-opacity: 0.25;
+				stroke-dasharray: 2 3;
+			}
+			.scheduler-chart-limit {
+				stroke: currentColor;
+				stroke-opacity: 0.6;
+				stroke-dasharray: 3 3;
+			}
+			.scheduler-chart-limit.marked {
+				stroke: var(--scheduler-accent);
+			}
+			.scheduler-chart-label {
+				fill: currentColor;
+				font-size: 11px;
+			}
+			.scheduler-chart-moon {
+				fill: none;
+				stroke: currentColor;
+				stroke-opacity: 0.65;
+				stroke-width: 1.2;
+				stroke-dasharray: 5 3;
+			}
+			.scheduler-chart-curve {
+				fill: none;
+				stroke: currentColor;
+				stroke-opacity: 0.55;
+				stroke-width: 1.2;
+			}
+			.scheduler-chart-curve.marked {
+				stroke: var(--scheduler-accent);
+				stroke-opacity: 1;
+				stroke-width: 2;
+			}
+			.scheduler-chart-run {
+				fill: none;
+				stroke-width: 4;
+				stroke-linecap: round;
+			}
+			.scheduler-chart-run.marked {
+				stroke-width: 5;
+			}
+			.scheduler-chart-ok {
+				stroke: #5cb85c;
+				fill: #5cb85c;
+			}
+			.scheduler-chart-busy {
+				stroke: #f0ad4e;
+				fill: #f0ad4e;
+			}
+			.scheduler-chart-alert {
+				stroke: #d9534f;
+				fill: #d9534f;
+			}
+			.scheduler-chart-idle {
+				stroke: currentColor;
+				fill: currentColor;
+				stroke-opacity: 0.55;
+				fill-opacity: 0.55;
+			}
+			.scheduler-chart-idle.marked {
+				stroke: var(--scheduler-accent);
+				fill: var(--scheduler-accent);
+				stroke-opacity: 1;
+				fill-opacity: 1;
+			}
+			.scheduler-chart-run.scheduler-chart-ok,
+			.scheduler-chart-run.scheduler-chart-busy,
+			.scheduler-chart-run.scheduler-chart-alert,
+			.scheduler-chart-run.scheduler-chart-idle {
+				fill: none;
+			}
+			.scheduler-chart-now {
+				stroke: currentColor;
+				stroke-width: 1;
+			}
+			.scheduler-chart-night {
+				stroke: currentColor;
+				stroke-opacity: 0.5;
+				stroke-dasharray: 4 3;
+			}
+			.scheduler-chart-name {
+				fill: var(--scheduler-accent);
+				font-size: 11px;
+			}
+			.scheduler-timeline-text {
+				fill: #fff;
+				font-size: 10px;
+				pointer-events: none;
+			}
+			.scheduler-timeline-text.idle {
+				fill: var(--input-bg);
+			}
+		</style>
+	</head>
+	<title>INDIGO Scheduler</title>
+	<body class="bg-secondary">
+		<div id="ROOT">
+			<indigo-navbar active="scheduler" title="INDIGO Scheduler" icon="scheduler.png" expand="md"></indigo-navbar>
+			<div class="container-fluid">
+				<div v-if="!Object.keys(devices).some(name => name == 'Scheduler Agent' || name.startsWith('Scheduler Agent @ '))" class="alert alert-warning m-1" role="alert">
+					<template v-if="devices['Planner Agent'] != null">
+						The Planner Agent is loaded. The Scheduler Agent and the Planner Agent cannot be loaded together: unload the Planner Agent in the Server Manager to use the scheduler.
+					</template>
+					<template v-else>
+						Waiting for Scheduler agent...
+					</template>
+				</div>
+				<template v-else>
+					<div class="row g-0">
+						<div class="col-xl-3 col-lg-4 indigo-side-panel">
+							<div class="card p-1 m-1 bg-light scheduler-text-color">
+								<div class="input-group input-group-sm p-1">
+									<span class="input-group-text">Agent</span>
+									<select class="form-select form-select-sm" :disabled="window.schedulerAgents().length < 2" :value="window.schedulerAgent()" @change="window.schedulerView.agent = $event.target.value">
+										<option v-for="agent in window.schedulerAgents()" :value="agent">{{agent}}</option>
+									</select>
+								</div>
+								<div class="d-flex flex-wrap gap-1 p-1 scheduler-buttons">
+									<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanStart()" title="Run the startup hook, then schedule the tasks; during a stop after the running task, keep the scheduler running" @click="window.schedulerStart()">
+										<span class="glyphicons glyphicons-play" aria-hidden="true"></span>Start
+									</button>
+									<button type="button" class="btn btn-sm" :class="window.schedulerPaused() ? 'busy-state' : 'idle-state'" :disabled="!window.schedulerCanPause()" :aria-pressed="window.schedulerPaused()" :title="window.schedulerPaused() ? 'Resume the paused task and the scheduling' : 'Pause the running task before its next operation and start nothing new until resumed; the unsafe, night end and shutdown hooks still run'" @click="window.schedulerTogglePause()">
+										<span class="glyphicons" :class="window.schedulerPaused() ? 'glyphicons-play' : 'glyphicons-pause'" aria-hidden="true"></span>{{window.schedulerPaused() ? 'Resume' : 'Pause'}}
+									</button>
+									<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanStop()" title="Let the running task finish, then run the shutdown hook and stop" @click="window.schedulerStop()">
+										<span class="glyphicons glyphicons-stop" aria-hidden="true"></span>Stop
+									</button>
+									<button v-if="window.schedulerHasAbortTask()" type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanAbortTask()" title="Abort only the running task and go on with the next one; the task is not run again until it is reset or edited" @click="window.schedulerConfirmAbortTask()">
+										<span class="glyphicons glyphicons-remove-circle" aria-hidden="true"></span>Abort task
+									</button>
+									<button type="button" class="btn btn-sm alert-state" :disabled="!window.schedulerCanAbort()" title="Abort the running task at once, run the shutdown hook and stop" @click="window.schedulerConfirmAbort()">
+										<span class="glyphicons glyphicons-ban-circle" aria-hidden="true"></span>Abort
+									</button>
+								</div>
+								<div class="scheduler-state p-1">
+									<div>
+										<span class="badge scheduler-badge" :class="window.schedulerStateLight()">{{window.schedulerStateText()}}</span>
+									</div>
+									<div class="text-break">
+										Task:
+										<template v-if="window.schedulerCurrent() != null">
+											<b>{{window.schedulerCurrent().name}}</b> <span class="scheduler-muted">{{window.schedulerCurrent().run}}</span>
+										</template>
+										<i v-else>none</i>
+									</div>
+									<div v-if="window.schedulerWaiting() != ''" class="text-break">Waiting: {{window.schedulerWaiting()}}</div>
+									<div v-if="window.schedulerNext() != ''" class="text-break">Next: {{window.schedulerNext()}}</div>
+									<div>{{window.schedulerCounters()}}</div>
+								</div>
+								<div class="p-1">
+									<template v-for="bar in window.schedulerProgress()">
+										<div class="scheduler-progress-label text-truncate" :title="bar.text">{{bar.text}}</div>
+										<div class="progress scheduler-progress mx-1" role="progressbar" :aria-label="bar.text" :aria-valuenow="bar.percent" aria-valuemin="0" aria-valuemax="100">
+											<div class="progress-bar" :style="{ width: bar.percent + '%' }"></div>
+										</div>
+									</template>
+								</div>
+							</div>
+							<div class="card p-1 m-1 bg-light scheduler-text-color">
+								<div class="px-1 fw-bold">Tonight <span class="fw-normal scheduler-muted small">(UTC)</span></div>
+								<template v-for="chart in [ window.schedulerChart('panel') ]" :key="'panel'">
+									<svg class="scheduler-chart" v-bind="{ viewBox: '0 0 ' + chart.width + ' ' + chart.height }" role="img" aria-label="Altitude of the targets tonight">
+										<rect class="scheduler-chart-plot" :x="chart.plot.x" :y="chart.plot.y" :width="chart.plot.w" :height="chart.plot.h"/>
+										<template v-if="chart.site">
+											<rect v-for="shade in chart.shades" class="scheduler-chart-day" :x="shade.x" :y="chart.plot.y" :width="shade.w" :height="chart.plot.h" :fill-opacity="shade.opacity"/>
+											<line v-for="y in chart.grid" class="scheduler-chart-grid" :x1="chart.plot.x" :x2="chart.plot.x + chart.plot.w" :y1="y" :y2="y"/>
+											<line v-for="limit in chart.limits" class="scheduler-chart-limit" :class="limit.cls" :x1="chart.plot.x" :x2="chart.plot.x + chart.plot.w" :y1="limit.y" :y2="limit.y"/>
+											<text v-for="label in chart.yLabels" class="scheduler-chart-label" :x="chart.plot.x - 3" :y="label.y + 3" text-anchor="end">{{label.text}}</text>
+											<text v-for="label in chart.xLabels" class="scheduler-chart-label" :x="label.x" :y="chart.plot.y + chart.plot.h + 18" text-anchor="middle">{{label.text}}</text>
+											<path class="scheduler-chart-moon" :d="chart.moon"/>
+											<path v-for="curve in chart.curves" class="scheduler-chart-curve" :class="curve.cls" :d="curve.d"/>
+											<path v-for="run in chart.runs" class="scheduler-chart-run" :class="run.cls" :d="run.d"/>
+											<rect v-for="bar in chart.bars" :class="bar.cls" :x="bar.x" :y="chart.plot.y + chart.plot.h + 2" :width="bar.w" height="4"/>
+											<text v-for="name in chart.names" class="scheduler-chart-name" :x="name.x" :y="name.y" :text-anchor="name.anchor">{{name.text}}</text>
+											<line v-if="chart.now != null" class="scheduler-chart-now" :x1="chart.now" :x2="chart.now" :y1="chart.plot.y" :y2="chart.plot.y + chart.plot.h"/>
+										</template>
+										<text v-else class="scheduler-chart-label" :x="chart.width / 2" :y="chart.height / 2" text-anchor="middle">The site is not known: the Mount Agent of the scheduler sets it</text>
+									</svg>
+								</template>
+							</div>
+						</div>
+						<div class="col-xl-9 col-lg-8">
+							<div class="card p-1 m-1 bg-light scheduler-text-color">
+								<template v-if="!window.schedulerView.editor.open">
+									<ul class="nav nav-tabs scheduler-tabs mx-1 mt-1">
+										<li v-for="tab in window.schedulerTabs" class="nav-item">
+											<a href="#" class="nav-link" :class="{ active: window.schedulerView.tab == tab.id }" @click.prevent="window.schedulerView.tab = tab.id">{{tab.title}}</a>
+										</li>
+									</ul>
+									<template v-if="window.schedulerView.tab == 'tasks'">
+										<div class="d-flex flex-wrap gap-1 p-1 scheduler-buttons">
+											<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_ADD_TASK')" title="Write a new task" @click="window.schedulerNew()">
+												<span class="glyphicons glyphicons-plus" aria-hidden="true"></span>New
+											</button>
+											<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerSelectedTask() == null" title="Edit the selected task" @click="window.schedulerEdit(window.schedulerView.selected)">
+												<span class="glyphicons glyphicons-pencil" aria-hidden="true"></span>Edit
+											</button>
+											<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerSelectedTask() == null || !window.schedulerWritable('AGENT_SCHEDULER_ADD_TASK')" title="Write a new task from a copy of the selected task" @click="window.schedulerDuplicate()">
+												<span class="glyphicons glyphicons-duplicate" aria-hidden="true"></span>Duplicate
+											</button>
+											<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerSelectedTask() == null || !window.schedulerWritable('AGENT_SCHEDULER_RESET_TASK')" title="Reset the progress of the selected task: its runs, retries and the result of its last run" @click="window.schedulerConfirmReset()">
+												<span class="glyphicons glyphicons-restart" aria-hidden="true"></span>Reset
+											</button>
+											<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerSelectedTask() == null || !window.schedulerWritable('AGENT_SCHEDULER_DELETE_TASK')" title="Delete the selected task" @click="window.schedulerConfirmDelete()">
+												<span class="glyphicons glyphicons-bin" aria-hidden="true"></span>Delete
+											</button>
+											<div class="dropdown">
+												<button type="button" class="btn btn-sm idle-state dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Commands for all tasks">
+													<span class="glyphicons glyphicons-menu-hamburger" aria-hidden="true"></span>All tasks
+												</button>
+												<div class="dropdown-menu">
+													<a class="dropdown-item" href="#" @click.prevent="window.schedulerImport()">Import tasks...</a>
+													<a class="dropdown-item" href="#" @click.prevent="window.schedulerExport()">Export all tasks</a>
+													<div class="dropdown-divider"></div>
+													<a class="dropdown-item" href="#" @click.prevent="window.schedulerTaskCommand('RESET_ALL')">Reset all tasks</a>
+													<a class="dropdown-item" href="#" @click.prevent="window.schedulerTaskCommand('DELETE_ALL')">Delete all tasks</a>
+												</div>
+											</div>
+											<div class="input-group input-group-sm w-auto ms-auto">
+												<span class="input-group-text">Order by</span>
+												<select class="form-select form-select-sm" :value="window.schedulerView.order" @change="window.schedulerSetOrder($event.target.value)">
+													<option value="state">State</option>
+													<option value="id">Task ID</option>
+												</select>
+											</div>
+										</div>
+										<input id="scheduler-import" type="file" class="d-none" multiple accept=".task,.js,.txt,text/plain" @change="window.schedulerImportFiles($event)">
+										<div class="table-responsive scheduler-scroll mx-1">
+											<table class="table table-sm table-hover scheduler-table mb-1">
+												<thead>
+													<tr>
+														<th>ID</th><th>Name</th><th>State</th><th>Flags</th><th>Priority</th><th>Runs</th><th>Retries</th><th>Duration</th><th>Next</th><th>Last</th><th>Reason</th>
+													</tr>
+												</thead>
+												<tbody>
+													<template v-for="group in window.schedulerTaskGroups()" :key="group.title">
+														<tr v-if="group.title != ''" class="scheduler-group">
+															<td colspan="11">{{group.title}} ({{group.tasks.length}})</td>
+														</tr>
+														<tr v-for="task in group.tasks" :key="task.id" :class="{ 'scheduler-selected': window.schedulerView.selected == task.id }" @click="window.schedulerView.selected = task.id" @dblclick="window.schedulerEdit(task.id)">
+															<td class="scheduler-nowrap">#{{task.id}}</td>
+															<td class="text-break">{{task.NAME}}</td>
+															<td><span class="badge scheduler-badge" :class="window.schedulerTaskLight(task)">{{task.STATE}}</span></td>
+															<td>{{task.FLAGS}}</td>
+															<td class="scheduler-nowrap">{{task.PRIORITY}}</td>
+															<td>{{task.RUNS}}</td>
+															<td>{{task.RETRIES}}</td>
+															<td class="scheduler-nowrap">{{task.DURATION}}</td>
+															<td class="scheduler-nowrap">{{window.schedulerShortTime(task.NEXT)}}</td>
+															<td class="scheduler-nowrap">{{task.LAST}}</td>
+															<td>{{task.REASON}}</td>
+														</tr>
+													</template>
+													<tr v-if="window.schedulerTasks().length == 0">
+														<td colspan="11" class="text-center scheduler-muted">No tasks. Write one with New or import task files from the All tasks menu.</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</template>
+									<template v-else-if="window.schedulerView.tab == 'plan'">
+										<div class="p-1 small">{{window.schedulerNightText()}}</div>
+										<template v-for="timeline in [ window.schedulerTimeline() ]" :key="'timeline'">
+											<svg v-if="timeline != null" class="scheduler-chart px-1" v-bind="{ viewBox: '0 0 ' + timeline.width + ' ' + timeline.height }" role="img" aria-label="Timeline of tonight">
+												<rect class="scheduler-chart-plot" x="0" y="0" :width="timeline.width" :height="timeline.plot"/>
+												<line v-for="line in timeline.night" class="scheduler-chart-night" :x1="line.x" :x2="line.x" y1="0" :y2="timeline.plot"/>
+												<template v-for="bar in timeline.bars">
+													<rect :class="bar.cls" :x="bar.x" :y="bar.y" :width="bar.w" :height="bar.h" rx="2">
+														<title>{{bar.title}}</title>
+													</rect>
+													<text v-if="bar.label != ''" class="scheduler-timeline-text" :class="bar.textCls" :x="bar.x + 3" :y="bar.y + bar.h - 5">{{bar.label}}</text>
+												</template>
+												<template v-for="tick in timeline.ticks">
+													<line class="scheduler-chart-grid" :x1="tick.x" :x2="tick.x" :y1="timeline.plot" :y2="timeline.plot + 4"/>
+													<text v-if="tick.text != ''" class="scheduler-chart-label" :x="tick.x" :y="timeline.plot + 15" text-anchor="middle">{{tick.text}}</text>
+												</template>
+												<line v-if="timeline.now != null" class="scheduler-chart-now" :x1="timeline.now" :x2="timeline.now" y1="0" :y2="timeline.plot"/>
+											</svg>
+										</template>
+										<div class="table-responsive scheduler-scroll mx-1">
+											<table class="table table-sm scheduler-table mb-1">
+												<thead>
+													<tr>
+														<th>Start</th><th>End</th><th>ID</th><th>Name</th><th>Kind</th><th>Priority</th><th>State</th><th>Repeat</th><th>Quality</th><th>Reason</th>
+													</tr>
+												</thead>
+												<tbody>
+													<tr v-for="row in window.schedulerRows('AGENT_SCHEDULER_PLAN')" :key="row.ID + row.START">
+														<td class="scheduler-nowrap">{{window.schedulerHM(row.START)}}</td>
+														<td class="scheduler-nowrap">{{window.schedulerHM(row.END)}}</td>
+														<td class="scheduler-nowrap">{{row.ID}}</td>
+														<td class="text-break">{{row.NAME}}</td>
+														<td>{{row.KIND}}</td>
+														<td class="scheduler-nowrap">{{row.PRIORITY}}</td>
+														<td><span class="badge scheduler-badge" :class="window.schedulerRunLight(row.STATE)">{{row.STATE}}</span></td>
+														<td>{{row.REPEAT}}</td>
+														<td>{{row.QUALITY}}</td>
+														<td>{{row.REASON}}</td>
+													</tr>
+													<tr v-if="window.schedulerRows('AGENT_SCHEDULER_PLAN').length == 0">
+														<td colspan="10" class="text-center scheduler-muted">Nothing is planned for the rest of the night.</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</template>
+									<template v-else-if="window.schedulerView.tab == 'history'">
+										<div class="d-flex flex-wrap gap-1 p-1 scheduler-buttons">
+											<div class="input-group input-group-sm flex-grow-1 w-auto">
+												<span class="input-group-text">Filter</span>
+												<input type="text" class="form-control" placeholder="A name, #15 for every run of task 15, #15.1 for one run" :value="window.schedulerView.historyFilter" @input="window.schedulerView.historyFilter = $event.target.value">
+											</div>
+											<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_CLEAR_HISTORY')" title="Delete all history entries permanently" @click="window.schedulerClearHistory()">
+												<span class="glyphicons glyphicons-bin" aria-hidden="true"></span>Clear
+											</button>
+										</div>
+										<div class="table-responsive scheduler-scroll mx-1">
+											<table class="table table-sm scheduler-table mb-1">
+												<thead>
+													<tr>
+														<th>Night</th><th>Start</th><th>End</th><th>ID</th><th>Name</th><th>Kind</th><th>Priority</th><th>State</th><th>Repeat</th><th>Quality</th><th>Reason</th>
+													</tr>
+												</thead>
+												<tbody>
+													<tr v-for="row in window.schedulerHistoryRows()" :key="row.ID + row.START">
+														<td class="scheduler-nowrap">{{row.NIGHT}}</td>
+														<td class="scheduler-nowrap">{{window.schedulerHM(row.START)}}</td>
+														<td class="scheduler-nowrap">{{window.schedulerHM(row.END)}}</td>
+														<td class="scheduler-nowrap">{{row.ID}}</td>
+														<td class="text-break">{{window.schedulerRowTitle(row)}}</td>
+														<td>{{row.KIND}}</td>
+														<td class="scheduler-nowrap">{{row.PRIORITY}}</td>
+														<td><span class="badge scheduler-badge" :class="window.schedulerRunLight(row.STATE)">{{row.STATE}}</span></td>
+														<td>{{row.REPEAT}}</td>
+														<td>{{row.QUALITY}}</td>
+														<td>{{row.REASON}}</td>
+													</tr>
+													<tr v-if="window.schedulerHistoryRows().length == 0">
+														<td colspan="11" class="text-center scheduler-muted">No runs.</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</template>
+									<div v-else class="scheduler-settings p-1">
+										<template v-for="section in window.schedulerSettingSections(window.schedulerView.tab)" :key="section.title">
+											<div class="scheduler-section">{{section.title}}</div>
+											<div v-for="row in section.rows" :key="row.key" class="scheduler-setting" :title="row.tip">
+												<div v-if="row.type == 'check'" class="form-check ms-1">
+													<input :id="row.key" class="form-check-input" type="checkbox" :checked="row.value" :disabled="row.disabled" @change="window.schedulerSetCheck(row, $event.target.checked)">
+													<label class="form-check-label" :for="row.key">{{row.label}}</label>
+												</div>
+												<template v-else>
+													<label :for="row.key">{{row.label}}</label>
+													<input v-if="row.type == 'number'" :id="row.key" type="number" class="form-control form-control-sm" :class="row.state" :min="row.min" :max="row.max" :step="row.step" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetNumber(row, $event)">
+													<input v-else-if="row.type == 'text'" :id="row.key" type="text" class="form-control form-control-sm scheduler-wide" :class="row.state" :placeholder="row.placeholder" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetText(row, $event.target.value)">
+													<select v-else :id="row.key" class="form-select form-select-sm" :class="row.state" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetSelect(row, $event.target.value)">
+														<option v-for="option in row.options" :value="option.value">{{option.label}}</option>
+													</select>
+												</template>
+											</div>
+										</template>
+									</div>
+								</template>
+								<template v-else>
+									<div class="d-flex flex-wrap align-items-center gap-1 p-1 scheduler-buttons">
+										<button type="button" class="btn btn-sm idle-state" title="Back to the task list" @click="window.schedulerBack()">
+											<span class="glyphicons glyphicons-chevron-left" aria-hidden="true"></span>Tasks
+										</button>
+										<span class="fw-bold text-break mx-1">{{window.schedulerEditorTitle()}}</span>
+										<span v-if="window.schedulerEditorTask() != null" class="badge scheduler-badge" :class="window.schedulerTaskLight(window.schedulerEditorTask())">{{window.schedulerEditorTask().STATE}}</span>
+										<span v-if="window.schedulerDirty()" class="badge scheduler-badge busy-state">unsaved changes</span>
+										<span v-if="window.schedulerView.editor.pending != null" class="badge scheduler-badge idle-state">sending...</span>
+										<span class="ms-auto"></span>
+										<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerDirty() || window.schedulerView.editor.pending != null" title="Discard the changes" @click="window.schedulerDiscard()">
+											<span class="glyphicons glyphicons-undo" aria-hidden="true"></span>Discard
+										</button>
+										<button type="button" class="btn btn-sm ok-state" :disabled="!window.schedulerCanSubmit()" title="Send the task to the scheduler" @click="window.schedulerSubmit()">
+											<span class="glyphicons glyphicons-ok" aria-hidden="true"></span>Submit
+										</button>
+									</div>
+									<div v-if="window.schedulerView.editor.result != null" class="alert m-1 py-1 text-break" :class="window.schedulerView.editor.result.ok ? 'alert-success' : 'alert-danger'" role="status">{{window.schedulerView.editor.result.text}}</div>
+									<div v-if="Object.keys(window.schedulerView.editor.invalid).length > 0" class="alert alert-warning m-1 py-1" role="status">Fix the marked fields: they are not written into the task until they are valid.</div>
+									<div v-if="window.schedulerView.editor.conflict" class="alert alert-warning m-1 py-1 d-flex flex-wrap align-items-center gap-2" role="status">
+										The task was changed on the server while you edited it.
+										<button type="button" class="btn btn-sm idle-state" @click="window.schedulerLoadStored()">Load the server version</button>
+									</div>
+									<ul class="nav nav-tabs scheduler-tabs mx-1 mt-1">
+										<li v-for="page in window.schedulerEditorPages" class="nav-item">
+											<a href="#" class="nav-link" :class="{ active: window.schedulerView.editor.page == page.id }" @click.prevent="window.schedulerView.editor.page = page.id">{{page.title}}</a>
+										</li>
+									</ul>
+									<div v-if="window.schedulerView.editor.page == 'text'" class="p-1">
+										<textarea class="form-control scheduler-task-text" spellcheck="false" aria-label="Task text" :value="window.schedulerView.editor.text" @input="window.schedulerEditText($event.target.value)"></textarea>
+									</div>
+									<div v-else class="row g-0">
+										<div :class="window.schedulerView.editor.page == 'scheduling' ? 'col-lg-7' : 'col-12'">
+											<div v-if="window.schedulerHookConflicts().length > 0" class="alert alert-warning m-1 py-1" role="status">A hook task takes none of these keys: {{window.schedulerHookConflicts().join(', ')}}.</div>
+											<template v-for="group in window.schedulerFormGroups(window.schedulerView.editor.page)" :key="group.title">
+												<div class="scheduler-section">{{group.title}}</div>
+												<div v-if="group.target" class="px-1">
+													<indigo-query-db :dark="dark"></indigo-query-db>
+												</div>
+												<div v-for="field in group.fields" :key="field.key" class="scheduler-field" :title="field.tip">
+													<label class="scheduler-field-label" :for="'scheduler-field-' + field.key">{{field.label}}</label>
+													<div class="scheduler-field-inputs">
+														<template v-for="(part, index) in field.parts" :key="index">
+															<span v-if="part.prefix" class="text-nowrap">{{part.prefix}}</span>
+															<input v-if="part.check" :id="index == 0 ? 'scheduler-field-' + field.key : null" type="checkbox" class="form-check-input" :checked="window.schedulerFieldValue(field, index) != 'no'" @change="window.schedulerFieldChange(field, index, $event.target.checked ? 'yes' : 'no')">
+															<select v-else-if="part.options" :id="index == 0 ? 'scheduler-field-' + field.key : null" class="form-select form-select-sm" :class="{ 'is-invalid': window.schedulerFieldInvalid(field) }" :value="window.schedulerFieldValue(field, index)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
+																<option value="">{{part.empty || '(default)'}}</option>
+																<option v-for="option in window.schedulerFieldOptions(field, index)" :value="option">{{option}}</option>
+															</select>
+															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': window.schedulerFieldInvalid(field) }" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :value="window.schedulerFieldValue(field, index)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
+														</template>
+													</div>
+												</div>
+											</template>
+											<template v-if="window.schedulerView.editor.page == 'extra' && window.schedulerOtherKeys().length > 0">
+												<div class="scheduler-section">Other header keys</div>
+												<div class="px-1 small">These keys are kept as they are; edit them in the Text tab.</div>
+												<div v-for="line in window.schedulerOtherKeys()" class="px-1 font-monospace small text-break">{{line}}</div>
+											</template>
+										</div>
+										<div v-if="window.schedulerView.editor.page == 'scheduling'" class="col-lg-5">
+											<div class="scheduler-section">{{window.schedulerEditorTargetTitle()}}</div>
+											<template v-if="window.schedulerEditorTarget() != null">
+												<template v-for="chart in [ window.schedulerChart('editor') ]" :key="'editor'">
+													<svg class="scheduler-chart px-1" v-bind="{ viewBox: '0 0 ' + chart.width + ' ' + chart.height }" role="img" aria-label="Altitude of the target tonight">
+														<rect class="scheduler-chart-plot" :x="chart.plot.x" :y="chart.plot.y" :width="chart.plot.w" :height="chart.plot.h"/>
+														<template v-if="chart.site">
+															<rect v-for="shade in chart.shades" class="scheduler-chart-day" :x="shade.x" :y="chart.plot.y" :width="shade.w" :height="chart.plot.h" :fill-opacity="shade.opacity"/>
+															<line v-for="y in chart.grid" class="scheduler-chart-grid" :x1="chart.plot.x" :x2="chart.plot.x + chart.plot.w" :y1="y" :y2="y"/>
+															<line v-for="limit in chart.limits" class="scheduler-chart-limit" :class="limit.cls" :x1="chart.plot.x" :x2="chart.plot.x + chart.plot.w" :y1="limit.y" :y2="limit.y"/>
+															<text v-for="label in chart.yLabels" class="scheduler-chart-label" :x="chart.plot.x - 3" :y="label.y + 3" text-anchor="end">{{label.text}}</text>
+															<text v-for="label in chart.xLabels" class="scheduler-chart-label" :x="label.x" :y="chart.plot.y + chart.plot.h + 18" text-anchor="middle">{{label.text}}</text>
+															<path class="scheduler-chart-moon" :d="chart.moon"/>
+															<path v-for="curve in chart.curves" class="scheduler-chart-curve" :class="curve.cls" :d="curve.d"/>
+															<path v-for="run in chart.runs" class="scheduler-chart-run" :class="run.cls" :d="run.d"/>
+															<rect v-for="bar in chart.bars" :class="bar.cls" :x="bar.x" :y="chart.plot.y + chart.plot.h + 2" :width="bar.w" height="4"/>
+															<line v-if="chart.now != null" class="scheduler-chart-now" :x1="chart.now" :x2="chart.now" :y1="chart.plot.y" :y2="chart.plot.y + chart.plot.h"/>
+														</template>
+														<text v-else class="scheduler-chart-label" :x="chart.width / 2" :y="chart.height / 2" text-anchor="middle">The site is not known: the Mount Agent of the scheduler sets it</text>
+													</svg>
+													<div v-for="line in chart.notes" class="px-1 small">{{line}}</div>
+												</template>
+											</template>
+											<div v-else class="px-1 small">The task has no target. Set one with RA and Dec or find an object in the catalog.</div>
+										</div>
+									</div>
+								</template>
+							</div>
+						</div>
+					</div>
+				</template>
+				<indigo-status-bar></indigo-status-bar>
+			</div>
+			<div id="scheduler-confirm" class="modal" tabindex="-1" aria-labelledby="scheduler-confirm-title">
+				<div class="modal-dialog modal-dialog-centered">
+					<div class="modal-content bg-light scheduler-text-color">
+						<div class="modal-body">
+							<h5 id="scheduler-confirm-title" class="text-break">{{window.schedulerView != null ? window.schedulerView.confirm.title : ''}}</h5>
+							{{window.schedulerView != null ? window.schedulerView.confirm.text : ''}}
+						</div>
+						<div class="d-flex justify-content-end gap-2 p-3 pt-0">
+							<button type="button" class="btn alert-state" data-bs-dismiss="modal" @click="window.schedulerConfirmed()">{{window.schedulerView != null ? window.schedulerView.confirm.button : ''}}</button>
+							<button type="button" class="btn idle-state" data-bs-dismiss="modal">Cancel</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</body>
+	<script src="jquery.min.js"></script>
+	<script src="bootstrap.min.js"></script>
+	<script src="vue.global.prod.js"></script>
+	<script src="indigo.js"></script>
+	<script src="components.js"></script>
+	<script>
+
+		indigoURL = new URL((window.location.protocol == "https:" ? "wss://" : "ws://") + window.location.host);
+		guiSetup();
+		window.addEventListener("load", init, false);
+
+		var SCHEDULER = "Scheduler Agent";
+		var PLANNER = "Planner Agent";
+
+		var schedulerTabs = [
+			{ id: "tasks", title: "Tasks" },
+			{ id: "plan", title: "Night plan" },
+			{ id: "history", title: "History" },
+			{ id: "hooks", title: "Hooks" },
+			{ id: "settings", title: "Settings" }
+		];
+
+		var schedulerEditorPages = [
+			{ id: "scheduling", title: "Scheduling" },
+			{ id: "extra", title: "Extra" },
+			{ id: "text", title: "Text" }
+		];
+
+		var schedulerTaskTemplate = "// @task New task\n\nvar sequence = new Sequence(scheduler_task.name);\n// sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);\n// sequence.capture_batch(10, 60);\nsequence.start();\n";
+
+		var schedulerView = Vue.reactive({
+			agent: null,
+			tab: "tasks",
+			order: localStorage.getItem("scheduler_order") == "id" ? "id" : "state",
+			selected: null,
+			historyFilter: "",
+			abortingTask: false,
+			minute: Math.floor(Date.now() / 60000),
+			checked: false,
+			confirm: { title: "", text: "", button: "", action: null },
+			editor: { open: false, id: null, text: "", base: "", page: "scheduling", invalid: { }, pending: null, answer: null, result: null, conflict: false }
+		});
+
+		setInterval(function() {
+			schedulerView.minute = Math.floor(Date.now() / 60000);
+		}, 10000);
+
+		/* ---- Agent and properties ---- */
+
+		function schedulerAgents() {
+			return Object.keys(INDIGO.devices).filter(function(name) {
+				return name == SCHEDULER || name.startsWith(SCHEDULER + " @ ");
+			}).sort();
+		}
+
+		function schedulerAgent() {
+			var agents = schedulerAgents();
+			if (schedulerView.agent != null && agents.includes(schedulerView.agent)) {
+				return schedulerView.agent;
+			}
+			return agents.length > 0 ? agents[0] : SCHEDULER;
+		}
+
+		function schedulerProperty(name) {
+			var properties = INDIGO.devices[schedulerAgent()];
+			return properties != null ? properties[name] : null;
+		}
+
+		function schedulerItem(name, item) {
+			var property = schedulerProperty(name);
+			return property != null ? property.item(item) : null;
+		}
+
+		function schedulerText(name, item) {
+			var found = schedulerItem(name, item);
+			return found != null && found.value != null ? String(found.value) : "";
+		}
+
+		function schedulerNumber(name, item) {
+			var found = schedulerItem(name, item);
+			return found != null ? Number(found.value) : 0;
+		}
+
+		function schedulerWritable(name) {
+			var property = schedulerProperty(name);
+			return property != null && property.perm != "ro";
+		}
+
+		function schedulerChange(name, values) {
+			return changeProperty(schedulerAgent(), name, values);
+		}
+
+		/* An agent the scheduler works with, as AGENT_SCHEDULER_AGENTS names it; a remote scheduler names its agents
+		   without the host the client sees them with. */
+		function schedulerRelated(role, fallback) {
+			var name = schedulerText("AGENT_SCHEDULER_AGENTS", role) || fallback;
+			var agent = schedulerAgent();
+			var at = agent.indexOf(" @ ");
+			if (at >= 0 && name.indexOf(" @ ") < 0) {
+				name += agent.substring(at);
+			}
+			return name;
+		}
+
+		function schedulerRelatedProperty(role, fallback, name) {
+			var properties = INDIGO.devices[schedulerRelated(role, fallback)];
+			return properties != null ? properties[name] : null;
+		}
+
+		function schedulerSite() {
+			var property = schedulerRelatedProperty("MOUNT", "Mount Agent", "GEOGRAPHIC_COORDINATES");
+			if (property == null || property.item("LATITUDE") == null || property.item("LONGITUDE") == null) {
+				return null;
+			}
+			return { latitude: Number(property.item("LATITUDE").value), longitude: Number(property.item("LONGITUDE").value) };
+		}
+
+		/* ---- Text tables ---- */
+
+		/* A row of a view: the columns are named by HEADER, "-" is empty and the last column takes the rest of the row. */
+		function schedulerParseRow(columns, text) {
+			var parts = text.split(" | ");
+			var row = { };
+			for (var i = 0; i < columns.length; i++) {
+				var value = i == columns.length - 1 ? parts.slice(i).join(" | ") : parts[i];
+				value = value == null ? "" : value.trim();
+				row[columns[i]] = value == "-" ? "" : value;
+			}
+			return row;
+		}
+
+		function schedulerColumns(property) {
+			var header = property != null ? property.item("HEADER") : null;
+			return header != null && header.value ? header.value.split(" | ").map(function(column) { return column.trim(); }) : [];
+		}
+
+		function schedulerRows(name) {
+			var property = schedulerProperty(name);
+			if (property == null || property.item("ENTRIES") == null) {
+				return [];
+			}
+			var columns = schedulerColumns(property);
+			return String(property.item("ENTRIES").value || "").split("\n").filter(function(line) { return line.trim() != ""; }).map(function(line) { return schedulerParseRow(columns, line); });
+		}
+
+		function schedulerTasks() {
+			var property = schedulerProperty("AGENT_SCHEDULER_TASKS");
+			if (property == null) {
+				return [];
+			}
+			var columns = schedulerColumns(property);
+			var tasks = [];
+			for (var i = 0; i < property.items.length; i++) {
+				var item = property.items[i];
+				if (item.name == "HEADER" || !item.value) {
+					continue;
+				}
+				var row = schedulerParseRow(columns, item.value);
+				row.id = (row.ID || item.name).replace(/^#/, "");
+				tasks.push(row);
+			}
+			return tasks;
+		}
+
+		function schedulerTask(id) {
+			if (id == null) {
+				return null;
+			}
+			return schedulerTasks().find(function(task) { return task.id == id; }) || null;
+		}
+
+		function schedulerSelectedTask() {
+			return schedulerTask(schedulerView.selected);
+		}
+
+		function schedulerTaskText(id) {
+			var property = schedulerProperty("AGENT_SCHEDULER_TASK_" + id);
+			var item = property != null ? property.item("TASK") : null;
+			return item != null && item.value != null ? String(item.value) : null;
+		}
+
+		function schedulerTaskLight(task) {
+			var flags = (task.FLAGS || "").split(",");
+			if (task.STATE == "RUNNING") {
+				return "busy-state";
+			}
+			if (task.STATE == "DONE") {
+				return "ok-state";
+			}
+			if ([ "FAILED", "EXPIRED", "ABORTED", "ERROR", "UNREACHABLE" ].includes(task.STATE) || flags.includes("script error") || flags.includes("unreachable")) {
+				return "alert-state";
+			}
+			return "idle-state";
+		}
+
+		function schedulerRunLight(state) {
+			if (state == "SUCCEEDED") {
+				return "ok-state";
+			}
+			if (state == "RUNNING" || state == "ACTIVE") {
+				return "busy-state";
+			}
+			if (state == "PLANNED" || state == "ENDED" || state == "" || state == null) {
+				return "idle-state";
+			}
+			return "alert-state";
+		}
+
+		var schedulerGroups = [
+			{ title: "Running & planned", states: [ "RUNNING", "PLANNED", "RETRY", "REPEAT" ] },
+			{ title: "Queued", states: [ "QUEUED", "WAITING" ] },
+			{ title: "Unplanned", states: [ "UNPLANNED" ] },
+			{ title: "Held back", states: [ "DISABLED", "ERROR", "UNREACHABLE" ] },
+			{ title: "Hooks", states: [ "HOOK" ] },
+			{ title: "Finished", states: [ "DONE", "FAILED", "EXPIRED", "ABORTED" ] }
+		];
+
+		function schedulerCompareTasks(a, b) {
+			var running = (a.STATE == "RUNNING" ? 0 : 1) - (b.STATE == "RUNNING" ? 0 : 1);
+			if (running != 0) {
+				return running;
+			}
+			if (a.NEXT != b.NEXT) {
+				if (a.NEXT == "") {
+					return 1;
+				}
+				if (b.NEXT == "") {
+					return -1;
+				}
+				return a.NEXT < b.NEXT ? -1 : 1;
+			}
+			return Number(a.id) - Number(b.id);
+		}
+
+		function schedulerTaskGroups() {
+			var tasks = schedulerTasks();
+			if (schedulerView.order == "id") {
+				return [ { title: "", tasks: tasks.sort(function(a, b) { return Number(a.id) - Number(b.id); }) } ];
+			}
+			var groups = schedulerGroups.map(function(group) {
+				return { title: group.title, tasks: tasks.filter(function(task) { return group.states.includes(task.STATE); }).sort(schedulerCompareTasks) };
+			});
+			var known = [].concat.apply([], schedulerGroups.map(function(group) { return group.states; }));
+			groups.push({ title: "Other", tasks: tasks.filter(function(task) { return !known.includes(task.STATE); }).sort(schedulerCompareTasks) });
+			return groups.filter(function(group) { return group.tasks.length > 0; });
+		}
+
+		function schedulerSetOrder(order) {
+			schedulerView.order = order;
+			localStorage.setItem("scheduler_order", order);
+		}
+
+		/* ---- Times ---- */
+
+		function schedulerSeconds(iso) {
+			var time = Date.parse(iso);
+			return isNaN(time) ? null : time / 1000;
+		}
+
+		function schedulerHM(iso) {
+			return iso != null && iso.length >= 16 ? iso.substring(11, 16) : (iso || "");
+		}
+
+		function schedulerShortTime(iso) {
+			return iso != null && iso.length >= 16 ? iso.substring(5, 10) + " " + iso.substring(11, 16) : (iso || "");
+		}
+
+		function schedulerClock(seconds) {
+			var s = Math.max(0, Math.round(seconds));
+			return [ Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60 ].map(function(part) { return String(part).padStart(2, "0"); }).join(":");
+		}
+
+		/* ---- State ---- */
+
+		function schedulerBusy() {
+			var start = schedulerProperty("AGENT_START_PROCESS");
+			if (start != null) {
+				return start.state == "Busy";
+			}
+			var state = schedulerProperty("AGENT_SCHEDULER_STATE");
+			return state != null && state.state == "Busy";
+		}
+
+		function schedulerStopping() {
+			var item = schedulerItem("AGENT_START_PROCESS", "GRACEFUL_STOP");
+			return schedulerBusy() && item != null && item.value == true;
+		}
+
+		function schedulerAbortBusy() {
+			var abort = schedulerProperty("AGENT_ABORT_PROCESS");
+			return abort != null && abort.state == "Busy";
+		}
+
+		function schedulerAborting() {
+			return schedulerAbortBusy() && !schedulerView.abortingTask;
+		}
+
+		function schedulerPaused() {
+			var pause = schedulerProperty("AGENT_PAUSE_PROCESS");
+			if (pause == null || !schedulerBusy()) {
+				return false;
+			}
+			var item = pause.item("PAUSE_WAIT");
+			return pause.state == "Busy" || (item != null && item.value == true);
+		}
+
+		function schedulerCanStart() {
+			return schedulerWritable("AGENT_START_PROCESS") && (!schedulerBusy() || schedulerStopping());
+		}
+
+		function schedulerCanStop() {
+			return schedulerWritable("AGENT_START_PROCESS") && schedulerBusy() && !schedulerStopping() && !schedulerAborting();
+		}
+
+		function schedulerCanAbort() {
+			return schedulerWritable("AGENT_ABORT_PROCESS") && !schedulerAborting();
+		}
+
+		function schedulerCanPause() {
+			return schedulerWritable("AGENT_PAUSE_PROCESS") && schedulerBusy() && !schedulerAborting();
+		}
+
+		function schedulerHasAbortTask() {
+			return schedulerItem("AGENT_ABORT_PROCESS", "ABORT_TASK") != null;
+		}
+
+		/* The agent accepts ABORT_TASK while a task runs, also while it starts or a stop waits for it, and refuses
+		   the rest with Alert and a message; a hook is not a task. */
+		function schedulerCanAbortTask() {
+			var state = schedulerText("AGENT_SCHEDULER_CURRENT", "STATE");
+			return schedulerHasAbortTask() && !schedulerAbortBusy() && schedulerText("AGENT_SCHEDULER_CURRENT", "CURRENT") != "" && state != "HOOK" && state != "IDLE";
+		}
+
+		function schedulerStateText() {
+			var state = schedulerProperty("AGENT_SCHEDULER_STATE");
+			if (state == null) {
+				return "No scheduler agent";
+			}
+			if (schedulerAborting()) {
+				return "Aborting";
+			}
+			if (schedulerAbortBusy()) {
+				return "Aborting the task";
+			}
+			var current = schedulerText("AGENT_SCHEDULER_CURRENT", "STATE");
+			if (current == "") {
+				current = !schedulerBusy() ? "IDLE" : schedulerStopping() ? "STOPPING" : schedulerPaused() ? "PAUSED" : "RUNNING";
+			}
+			switch (current) {
+				case "IDLE":
+					return state.state == "Ok" ? "Stopped" : state.state == "Alert" ? "Stopped, see the log" : "Not started";
+				case "STOPPING":
+					return !schedulerStopping() ? "Stopping" : schedulerPaused() ? "Paused, stopping after the running task" : "Stopping after the running task";
+				case "PAUSED":
+					return "Paused";
+				case "STARTING":
+					return "Starting a task";
+				case "RUNNING":
+					return "Running";
+				case "HOOK":
+					return "Running a hook";
+				case "UNSAFE_HOLD":
+					return "Holding, unsafe conditions";
+				case "STANDBY":
+					return "Standby, waiting for a task";
+				case "WAITING":
+					return "Waiting for a task";
+			}
+			return current;
+		}
+
+		function schedulerStateLight() {
+			var state = schedulerProperty("AGENT_SCHEDULER_STATE");
+			if (state == null) {
+				return "idle-state";
+			}
+			if (schedulerText("AGENT_SCHEDULER_CURRENT", "STATE") == "UNSAFE_HOLD") {
+				return "alert-state";
+			}
+			if (schedulerText("AGENT_SCHEDULER_CURRENT", "STATE") == "IDLE" && state.state == "Busy") {
+				return "idle-state";
+			}
+			return state.state.toLowerCase() + "-state";
+		}
+
+		/* "#42.2 Name" of AGENT_SCHEDULER_CURRENT */
+		function schedulerCurrent() {
+			var current = schedulerText("AGENT_SCHEDULER_CURRENT", "CURRENT").trim();
+			if (current == "") {
+				return null;
+			}
+			var match = /^(#\d+(?:\.\d+)?)\s+(.*)$/.exec(current);
+			if (match == null) {
+				return { id: null, run: "", name: current };
+			}
+			return { id: match[1].substring(1).split(".")[0], run: match[1], name: match[2] };
+		}
+
+		/* The reason is why nothing runs now; it is stale while the scheduler is stopped. */
+		function schedulerWaiting() {
+			var state = schedulerProperty("AGENT_SCHEDULER_STATE");
+			if (state == null || state.state != "Busy" || schedulerCurrent() != null) {
+				return "";
+			}
+			return schedulerText("AGENT_SCHEDULER_CURRENT", "REASON");
+		}
+
+		function schedulerNext() {
+			var row = schedulerRows("AGENT_SCHEDULER_PLAN").find(function(row) { return row.STATE == "PLANNED"; });
+			if (row == null) {
+				return "";
+			}
+			return row.NAME + " at " + schedulerHM(row.START) + " UTC";
+		}
+
+		function schedulerCounters() {
+			if (schedulerProperty("AGENT_SCHEDULER_STATE") == null) {
+				return "";
+			}
+			var number = function(item) { return Math.round(schedulerNumber("AGENT_SCHEDULER_STATE", item)); };
+			return "Done " + number("DONE") + " · Failed " + number("FAILED") + " · Urgent " + number("URGENT_DONE") + "/" + number("URGENT_FAILED") + " · Total " + number("TOTAL");
+		}
+
+		/* The exposure and the batch of the Imager Agent, and the progress of the task, while a task runs. */
+		function schedulerProgress() {
+			var bars = [];
+			var running = schedulerCurrent() != null;
+			var process = schedulerRelatedProperty("IMAGER", "Imager Agent", "AGENT_START_PROCESS");
+			var stats = schedulerRelatedProperty("IMAGER", "Imager Agent", "AGENT_IMAGER_STATS");
+			var batch = schedulerRelatedProperty("IMAGER", "Imager Agent", "AGENT_IMAGER_BATCH");
+			var exposing = running && process != null && process.state == "Busy" && process.item("EXPOSURE") != null && process.item("EXPOSURE").value == true && stats != null;
+			if (exposing) {
+				var exposure = batch != null && batch.item("EXPOSURE") != null ? Number(batch.item("EXPOSURE").target != null ? batch.item("EXPOSURE").target : batch.item("EXPOSURE").value) : 0;
+				var left = stats.item("EXPOSURE") != null ? Number(stats.item("EXPOSURE").value) : 0;
+				var elapsed = Math.min(Math.max(exposure - left, 0), exposure);
+				bars.push({ percent: exposure > 0 ? Math.round(elapsed / exposure * 100) : 0, text: "Exposure: " + Math.round(left) + " s left of " + exposure + " s" });
+				var frame = stats.item("FRAME") != null ? Math.round(Number(stats.item("FRAME").value)) : 0;
+				var frames = stats.item("FRAMES") != null ? Math.round(Number(stats.item("FRAMES").value)) : 0;
+				bars.push({ percent: frames > 0 ? Math.round(Math.max(frame - 1, 0) / frames * 100) : 0, text: frames > 0 ? "Batch: frame " + frame + " of " + frames : "Batch: frame " + frame });
+			} else {
+				bars.push({ percent: 0, text: "Exposure: idle" });
+				bars.push({ percent: 0, text: "Batch: idle" });
+			}
+			if (running) {
+				var percent = Math.min(Math.max(Math.round(schedulerNumber("AGENT_SCHEDULER_TASK_PROGRESS", "PROGRESS")), 0), 100);
+				var text = "Task: " + percent + " % complete";
+				var sequence = schedulerRelatedProperty("SCRIPTING", "Scripting Agent", "SEQUENCE_STATE");
+				if (sequence != null && sequence.item("EXPOSURE_TOTAL") != null && Number(sequence.item("EXPOSURE_TOTAL").value) > 0) {
+					var total = Number(sequence.item("EXPOSURE_TOTAL").value);
+					var done = sequence.item("EXPOSURE") != null ? Number(sequence.item("EXPOSURE").value) : 0;
+					text += ", exposure " + schedulerClock(total) + " (" + schedulerClock(total - done) + " left)";
+				}
+				bars.push({ percent: percent, text: text });
+			} else {
+				bars.push({ percent: 0, text: "Task: none running" });
+			}
+			return bars;
+		}
+
+		/* ---- Process control ---- */
+
+		function schedulerConfirm(title, text, button, action) {
+			schedulerView.confirm.title = title;
+			schedulerView.confirm.text = text;
+			schedulerView.confirm.button = button;
+			schedulerView.confirm.action = action;
+			bootstrap.Modal.getOrCreateInstance(document.getElementById("scheduler-confirm")).show();
+		}
+
+		function schedulerConfirmed() {
+			var action = schedulerView.confirm.action;
+			schedulerView.confirm.action = null;
+			if (action != null) {
+				action();
+			}
+		}
+
+		function schedulerStart() {
+			schedulerChange("AGENT_START_PROCESS", { "START": true });
+		}
+
+		function schedulerStop() {
+			schedulerChange("AGENT_START_PROCESS", { "GRACEFUL_STOP": true });
+		}
+
+		function schedulerTogglePause() {
+			schedulerChange("AGENT_PAUSE_PROCESS", { "PAUSE_WAIT": !schedulerPaused() });
+		}
+
+		function schedulerConfirmAbort() {
+			schedulerConfirm("Abort the scheduler?", "The running task is aborted at once, then the shutdown hook runs and the scheduler stops.", "Abort", function() {
+				schedulerView.abortingTask = false;
+				schedulerChange("AGENT_ABORT_PROCESS", { "ABORT": true });
+			});
+		}
+
+		function schedulerConfirmAbortTask() {
+			var current = schedulerCurrent();
+			schedulerConfirm("Abort the task '" + (current != null ? current.name : "") + "'?", "Only the running task is aborted and the scheduler goes on with the next one. The task is not run again until it is reset or edited.", "Abort task", function() {
+				schedulerView.abortingTask = true;
+				schedulerChange("AGENT_ABORT_PROCESS", { "ABORT_TASK": true });
+			});
+		}
+
+		/* A command whose item has a warn_on_set hint is confirmed by changeProperty itself. */
+		function schedulerCommand(property, item, title, text, button) {
+			var found = schedulerItem(property, item);
+			if (found == null) {
+				return;
+			}
+			if (found.hints != null && found.hints.indexOf("warn_on_set:") >= 0) {
+				schedulerChange(property, { [item]: true });
+			} else {
+				schedulerConfirm(title, text, button, function() {
+					schedulerChange(property, { [item]: true });
+				});
+			}
+		}
+
+		function schedulerTaskCommand(item) {
+			if (item == "RESET_ALL") {
+				schedulerCommand("AGENT_SCHEDULER_TASK_COMMAND", item, "Reset all tasks?", "The progress of all tasks is reset.", "Reset all");
+			} else {
+				schedulerCommand("AGENT_SCHEDULER_TASK_COMMAND", item, "Delete all tasks?", "All tasks except the hooks are deleted.", "Delete all");
+			}
+		}
+
+		function schedulerClearHistory() {
+			schedulerCommand("AGENT_SCHEDULER_CLEAR_HISTORY", "CLEAR", "Clear the history?", "All history entries are deleted permanently.", "Clear");
+		}
+
+		/* ---- Task commands ---- */
+
+		function schedulerConfirmDelete() {
+			var task = schedulerSelectedTask();
+			if (task == null) {
+				return;
+			}
+			var current = schedulerCurrent();
+			var text = current != null && current.id == task.id ? "The task is running, it will be aborted." : "The task and its progress are removed; its runs stay in the history.";
+			schedulerConfirm("Delete the task '" + task.NAME + "'?", text, "Delete", function() {
+				schedulerChange("AGENT_SCHEDULER_DELETE_TASK", { "NAME": "#" + task.id });
+			});
+		}
+
+		function schedulerConfirmReset() {
+			var task = schedulerSelectedTask();
+			if (task == null) {
+				return;
+			}
+			schedulerConfirm("Reset the task '" + task.NAME + "'?", "Its runs and retries start again from the beginning; the history is kept.", "Reset", function() {
+				schedulerChange("AGENT_SCHEDULER_RESET_TASK", { "NAME": "#" + task.id });
+			});
+		}
+
+		function schedulerImport() {
+			var input = document.getElementById("scheduler-import");
+			if (input != null) {
+				input.value = "";
+				input.click();
+			}
+		}
+
+		function schedulerImportFiles(event) {
+			var files = Array.from(event.target.files || []);
+			files.forEach(function(file) {
+				var reader = new FileReader();
+				reader.onload = function() {
+					schedulerChange("AGENT_SCHEDULER_ADD_TASK", { "TASK": String(reader.result) });
+				};
+				reader.readAsText(file);
+			});
+		}
+
+		function schedulerDownload(name, text) {
+			var link = document.createElement("a");
+			link.href = URL.createObjectURL(new Blob([ text ], { type: "text/plain" }));
+			link.download = name.replace(/[\\/:*?"<>|]/g, "_") + ".task";
+			document.body.appendChild(link);
+			link.click();
+			link.remove();
+			setTimeout(function() { URL.revokeObjectURL(link.href); }, 1000);
+		}
+
+		function schedulerExport() {
+			schedulerTasks().forEach(function(task, index) {
+				var text = schedulerTaskText(task.id);
+				if (text != null) {
+					setTimeout(function() { schedulerDownload(task.NAME || "task_" + task.id, text); }, index * 300);
+				}
+			});
+		}
+
+		/* ---- Task header ---- */
+
+		/* The header as the agent reads it: "// @key value" lines from the top, empty "//" lines allowed;
+		   a blank line, code or a plain comment ends it. Lines keep their "\r". */
+		function schedulerHeader(text) {
+			var bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+			var lines = text.substring(bom.length).split("\n");
+			var keys = [];
+			for (var i = 0; i < lines.length; i++) {
+				var match = /^[ \t]*\/\/[ \t]*(.*)$/.exec(lines[i].replace(/[\r \t]+$/, ""));
+				if (match == null) {
+					break;
+				}
+				if (match[1] == "") {
+					continue;
+				}
+				if (match[1].charAt(0) != "@") {
+					break;
+				}
+				var key = /^[A-Za-z_]*/.exec(match[1].substring(1))[0];
+				var value = match[1].substring(1 + key.length);
+				/* a malformed key, which the agent rejects, matches no field and is kept as it is */
+				keys.push({ line: i, key: /^([ \t]|$)/.test(value) ? key.toLowerCase() : "", value: value.trim(), raw: match[1] });
+			}
+			return { bom: bom, lines: lines, keys: keys, crlf: text.includes("\r\n") };
+		}
+
+		function schedulerKeyValue(text, key) {
+			var found = schedulerHeader(text).keys.find(function(entry) { return entry.key == key; });
+			return found != null ? found.value : null;
+		}
+
+		/* Replaces, inserts or, with an empty value, removes one key; every other byte stays as it is. */
+		function schedulerSetKey(text, key, value) {
+			var header = schedulerHeader(text);
+			var lines = header.lines;
+			var found = header.keys.find(function(entry) { return entry.key == key; });
+			value = value == null ? "" : String(value).trim();
+			if (found != null) {
+				if (value == "") {
+					lines.splice(found.line, 1);
+				} else {
+					lines[found.line] = "// @" + key + " " + value + (lines[found.line].endsWith("\r") ? "\r" : "");
+				}
+			} else if (value != "") {
+				var index = header.keys.length > 0 ? header.keys[header.keys.length - 1].line + 1 : 0;
+				var eol = header.crlf ? "\r" : "";
+				if (index == lines.length) {
+					lines[index - 1] += eol;
+					lines.push("// @" + key + " " + value);
+				} else {
+					lines.splice(index, 0, "// @" + key + " " + value + eol);
+				}
+			}
+			return header.bom + lines.join("\n");
+		}
+
+		function schedulerBytes(text) {
+			return new TextEncoder().encode(text).length;
+		}
+
+		/* An angle as the agent reads it: decimal or sexagesimal with ":" */
+		function schedulerAngle(text) {
+			var match = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)(?::(\d+(?:\.\d*)?))?(?::(\d+(?:\.\d*)?))?$/.exec(String(text).trim());
+			if (match == null) {
+				return null;
+			}
+			var value = parseFloat(match[2]) + (match[3] ? parseFloat(match[3]) / 60 : 0) + (match[4] ? parseFloat(match[4]) / 3600 : 0);
+			return match[1] == "-" ? -value : value;
+		}
+
+		function schedulerTarget(value) {
+			if (value == null) {
+				return null;
+			}
+			var parts = value.trim().split(/\s+/);
+			if (parts.length != 2) {
+				return null;
+			}
+			var ra = schedulerAngle(parts[0]);
+			var dec = schedulerAngle(parts[1]);
+			if (ra == null || dec == null || ra < 0 || ra >= 24 || dec < -90 || dec > 90) {
+				return null;
+			}
+			return { ra: ra, dec: dec };
+		}
+
+		function schedulerIsNumber(text) {
+			return /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(String(text).trim());
+		}
+
+		/* ---- Task form: every field reads its key from the text and writes only that key ---- */
+
+		function schedulerWhole(value) {
+			return [ value ];
+		}
+
+		function schedulerOperator(operator) {
+			return {
+				parse: function(value) { return [ value.replace(/^\s*[<>]=?\s*/, "") ]; },
+				format: function(parts) { return parts[0] == "" ? "" : schedulerIsNumber(parts[0]) ? operator + " " + parts[0] : null; }
+			};
+		}
+
+		function schedulerCount(word) {
+			return {
+				parse: function(value) {
+					var match = new RegExp("^\\s*(\\S*)(?:\\s+" + word + "\\s+(\\S+))?", "i").exec(value);
+					return [ match[1] || "", match[2] || "" ];
+				},
+				format: function(parts) {
+					if (parts[0] == "") {
+						return parts[1] == "" ? "" : null;
+					}
+					if (!/^\d+$/.test(parts[0]) || (parts[1] != "" && !schedulerIsNumber(parts[1]))) {
+						return null;
+					}
+					return parts[0] + (parts[1] != "" ? " " + word + " " + parts[1] : "");
+				}
+			};
+		}
+
+		function schedulerRange(numbers) {
+			return {
+				parse: function(value) {
+					var at = value.indexOf("..");
+					return at < 0 ? [ value.trim(), "" ] : [ value.substring(0, at).trim(), value.substring(at + 2).trim() ];
+				},
+				format: function(parts) {
+					if (parts[0] == "" && parts[1] == "") {
+						return "";
+					}
+					if (numbers && !(schedulerIsNumber(parts[0]) && schedulerIsNumber(parts[1]))) {
+						return null;
+					}
+					return (parts[0] + " .. " + parts[1]).trim();
+				}
+			};
+		}
+
+		function schedulerChoice(options) {
+			return {
+				parts: [ { options: options } ],
+				parse: function(value) { return [ value.toLowerCase() ]; },
+				format: function(parts) { return parts[0]; }
+			};
+		}
+
+		function schedulerTextField(key, label, tip, placeholder, limit) {
+			return { key: key, label: label, tip: tip, parts: [ { placeholder: placeholder } ], parse: schedulerWhole, format: function(parts) {
+				return parts[0].includes("|") || schedulerBytes(parts[0]) > limit ? null : parts[0];
+			} };
+		}
+
+		var schedulerFields = {
+			task: { label: "Name", tip: "Name of the task, 1-40 bytes, without '|'; unique", parts: [ { placeholder: "required" } ], parse: schedulerWhole, format: function(parts) {
+				return parts[0] == "" || parts[0].includes("|") || schedulerBytes(parts[0]) > 40 ? null : parts[0];
+			} },
+			priority: { label: "Priority", tip: "The priority class and a level 0-100; a hook task has no level", parts: [ { options: [ "urgent", "high", "normal", "low", "hook" ], empty: "(default) normal" }, { prefix: "level", placeholder: "50" } ], parse: function(value) {
+				var words = value.trim().split(/\s+/);
+				return [ (words[0] || "").toLowerCase(), words[1] || "" ];
+			}, format: function(parts) {
+				if (parts[0] == "") {
+					return "";
+				}
+				if (parts[0] == "hook") {
+					return "hook";
+				}
+				if (parts[1] != "" && !/^\d+$/.test(parts[1])) {
+					return null;
+				}
+				return parts[0] + (parts[1] != "" ? " " + parts[1] : "");
+			} },
+			enabled: { label: "Enabled", tip: "A disabled task is kept but never selected", parts: [ { check: true } ], parse: function(value) { return [ value.toLowerCase() ]; }, format: function(parts, existed) {
+				return parts[0] == "no" ? "no" : existed ? "yes" : "";
+			} },
+			duration: { label: "Duration (min)", tip: "Expected length of a run, 1-1440 minutes; empty estimates it from the body", parts: [ { placeholder: "estimated" } ], parse: schedulerWhole, format: function(parts) {
+				return parts[0] == "" || schedulerIsNumber(parts[0]) ? parts[0] : null;
+			} },
+			target: { label: "RA / Dec (J2000)", tip: "RA in hours (hh:mm:ss.s or decimal) and Dec in degrees (±dd:mm:ss or decimal)", parts: [ { placeholder: "RA hh:mm:ss" }, { placeholder: "Dec ±dd:mm:ss" } ], parse: function(value) {
+				var words = value.trim().split(/\s+/);
+				return [ words[0] || "", words.slice(1).join(" ") ];
+			}, format: function(parts) {
+				if (parts[0] == "" && parts[1] == "") {
+					return "";
+				}
+				return schedulerTarget(parts[0] + " " + parts[1]) != null ? parts[0] + " " + parts[1] : null;
+			} },
+			altitude: Object.assign({ label: "Min. altitude (°)", tip: "Minimum target altitude, 0-90; MIN_ALTITUDE of the settings applies when it is higher", parts: [ { prefix: ">", placeholder: "off" } ] }, schedulerOperator(">")),
+			airmass: Object.assign({ label: "Max. airmass", tip: "Maximum airmass, 1-100", parts: [ { prefix: "<", placeholder: "off" } ] }, schedulerOperator("<")),
+			ha: Object.assign({ label: "Hour angle (h)", tip: "Allowed hour angle in hours, -12 to +12; when from is greater than to, the range wraps across 12h", parts: [ { placeholder: "from" }, { prefix: "..", placeholder: "to" } ] }, schedulerRange(true)),
+			moon: { label: "Moon distance (°)", tip: "Minimum distance from the Moon, 0-180°, with an optional width of 0.5-30 days", parts: [ { prefix: ">", placeholder: "off" }, { prefix: "width", placeholder: "days" } ], parse: function(value) {
+				var match = /^\s*>?=?\s*(\S*)(?:\s+width\s+(\S+))?/i.exec(value);
+				return [ match[1] || "", match[2] || "" ];
+			}, format: function(parts) {
+				if (parts[0] == "") {
+					return parts[1] == "" ? "" : null;
+				}
+				if (!schedulerIsNumber(parts[0]) || (parts[1] != "" && !schedulerIsNumber(parts[1]))) {
+					return null;
+				}
+				return "> " + parts[0] + (parts[1] != "" ? " width " + parts[1] : "");
+			} },
+			illumination: Object.assign({ label: "Moon illumination (%)", tip: "Maximum Moon illumination, 0-100", parts: [ { prefix: "<", placeholder: "off" } ] }, schedulerOperator("<")),
+			window: Object.assign({ label: "Window (UTC)", tip: "Time window in UTC: HH:MM every night or YYYY-MM-DD HH:MM; either end may be left open", parts: [ { placeholder: "start" }, { prefix: "..", placeholder: "end" } ] }, schedulerRange(false)),
+			twilight: Object.assign({ label: "Twilight", tip: "The Sun must be below -6°, -12° or -18°; none allows daylight. Default astronomical with a target, otherwise none" }, schedulerChoice([ "none", "civil", "nautical", "astronomical" ])),
+			repeat: Object.assign({ label: "Runs", tip: "Number of successful runs, 1-10000, with an optional pause of 0-100000 minutes between them", parts: [ { placeholder: "1" }, { prefix: "every", placeholder: "minutes" } ] }, schedulerCount("every")),
+			retry: Object.assign({ label: "Retries", tip: "Number of reruns after failures, 0-100, with an optional delay of 0-100000 minutes", parts: [ { placeholder: "0" }, { prefix: "after", placeholder: "minutes" } ] }, schedulerCount("after")),
+			preempted: Object.assign({ label: "When preempted", tip: "What happens to the task when an urgent task, the unsafe hold or its own bad conditions interrupt it" }, schedulerChoice([ "retry", "fail" ])),
+			transparency: Object.assign({ label: "Transparency", tip: "The worst cloud level the task accepts, from AUX_CLOUD; default clear" }, schedulerChoice([ "photometric", "clear", "cirrus", "any" ])),
+			sky: Object.assign({ label: "Sky brightness (mag)", tip: "The minimum sky brightness in mag/arcsec², 0-25", parts: [ { prefix: ">", placeholder: "off" } ] }, schedulerOperator(">")),
+			seeing: Object.assign({ label: "Seeing (arcsec)", tip: "The maximum seeing in arcseconds, 0-5, scaled to the airmass of the target", parts: [ { prefix: "<", placeholder: "off" } ] }, schedulerOperator("<")),
+			conditions: Object.assign({ label: "Bad conditions", tip: "Whether a run goes on or is aborted when a sky condition fails during it" }, schedulerChoice([ "continue", "abort" ])),
+			folder: schedulerTextField("folder", "Folder", "The folder for the frames of this task, 1-40 bytes, or none for no folder", "set by the settings", 40),
+			observer: schedulerTextField("observer", "Observer", "The observer, written as the FITS header OBSERVER", "no header", 56),
+			pi: schedulerTextField("pi", "PI", "The principal investigator, written as the FITS header PI_NAME", "no header", 56),
+			project: schedulerTextField("project", "Project", "The project or proposal identifier, written as the FITS header PROPID; it also names the project folder", "no header", 56)
+		};
+
+		Object.keys(schedulerFields).forEach(function(key) {
+			schedulerFields[key].key = key;
+		});
+
+		var schedulerFormLayout = [
+			{ page: "scheduling", title: "Task", keys: [ "task", "priority", "enabled", "duration" ] },
+			{ page: "scheduling", title: "Target", target: true, keys: [ "target", "altitude", "airmass", "ha", "moon", "illumination" ] },
+			{ page: "scheduling", title: "When", keys: [ "window", "twilight" ] },
+			{ page: "scheduling", title: "Runs and retries", keys: [ "repeat", "retry", "preempted" ] },
+			{ page: "scheduling", title: "Sky conditions", keys: [ "transparency", "sky", "seeing", "conditions" ] },
+			{ page: "extra", title: "Data and FITS headers", keys: [ "folder", "observer", "pi", "project" ] }
+		];
+
+		var schedulerHookRejects = [ "repeat", "retry", "window", "altitude", "airmass", "ha", "moon", "illumination", "twilight", "preempted", "transparency", "sky", "seeing", "conditions" ];
+
+		function schedulerFormGroups(page) {
+			return schedulerFormLayout.filter(function(group) { return group.page == page; }).map(function(group) {
+				return { title: group.title, target: group.target, fields: group.keys.map(function(key) { return schedulerFields[key]; }) };
+			});
+		}
+
+		function schedulerFieldParts(field) {
+			var invalid = schedulerView.editor.invalid[field.key];
+			if (invalid != null) {
+				return invalid;
+			}
+			var value = schedulerKeyValue(schedulerView.editor.text, field.key);
+			return field.parse(value == null ? "" : value);
+		}
+
+		function schedulerFieldValue(field, index) {
+			return schedulerFieldParts(field)[index] || "";
+		}
+
+		/* The options of a select, with a value of the text that is not one of them kept visible. */
+		function schedulerFieldOptions(field, index) {
+			var options = field.parts[index].options;
+			var value = schedulerFieldValue(field, index);
+			return value != "" && !options.includes(value) ? options.concat([ value ]) : options;
+		}
+
+		function schedulerFieldInvalid(field) {
+			return schedulerView.editor.invalid[field.key] != null;
+		}
+
+		function schedulerFieldChange(field, index, value) {
+			var parts = schedulerFieldParts(field).slice();
+			while (parts.length < field.parts.length) {
+				parts.push("");
+			}
+			parts[index] = String(value).trim();
+			var existed = schedulerKeyValue(schedulerView.editor.text, field.key) != null;
+			var formatted = field.format(parts, existed);
+			if (formatted == null) {
+				schedulerView.editor.invalid[field.key] = parts;
+				return;
+			}
+			delete schedulerView.editor.invalid[field.key];
+			schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, field.key, formatted);
+		}
+
+		function schedulerHookConflicts() {
+			var header = schedulerHeader(schedulerView.editor.text);
+			var priority = header.keys.find(function(entry) { return entry.key == "priority"; });
+			if (priority == null || priority.value.toLowerCase() != "hook") {
+				return [];
+			}
+			return header.keys.filter(function(entry) { return schedulerHookRejects.includes(entry.key); }).map(function(entry) { return "@" + entry.key; });
+		}
+
+		function schedulerOtherKeys() {
+			return schedulerHeader(schedulerView.editor.text).keys.filter(function(entry) { return schedulerFields[entry.key] == null; }).map(function(entry) { return "// " + entry.raw; });
+		}
+
+		/* A catalog object found by indigo-query-db: RA in hours and Dec in degrees */
+		window.selectObject = function(object) {
+			if (!schedulerView.editor.open || object == null) {
+				return;
+			}
+			delete schedulerView.editor.invalid.target;
+			schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "target", formatTargetCoordinate(Number(object.ra), true) + " " + formatTargetCoordinate(Number(object.dec), false));
+			var name = schedulerKeyValue(schedulerView.editor.text, "task");
+			if ((name == null || name == "" || name == "New task") && object.name) {
+				var title = String(object.name).replace(/\|/g, "/");
+				while (schedulerBytes(title) > 40) {
+					title = title.substring(0, title.length - 1);
+				}
+				schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "task", title);
+			}
+		};
+
+		/* ---- Task editor ---- */
+
+		function schedulerOpenEditor(id, text) {
+			var editor = schedulerView.editor;
+			editor.id = id;
+			editor.text = text;
+			editor.base = text;
+			editor.page = "scheduling";
+			editor.invalid = { };
+			editor.pending = null;
+			editor.answer = null;
+			editor.result = null;
+			editor.conflict = false;
+			editor.open = true;
+		}
+
+		function schedulerNew() {
+			schedulerOpenEditor(null, schedulerTaskTemplate);
+		}
+
+		function schedulerEdit(id) {
+			var text = schedulerTaskText(id);
+			if (text == null) {
+				return;
+			}
+			schedulerView.selected = id;
+			schedulerOpenEditor(id, text);
+		}
+
+		function schedulerDuplicate() {
+			var task = schedulerSelectedTask();
+			var text = task != null ? schedulerTaskText(task.id) : null;
+			if (text == null) {
+				return;
+			}
+			var name = schedulerKeyValue(text, "task") || task.NAME;
+			while (schedulerBytes(name + " copy") > 40) {
+				name = name.substring(0, name.length - 1);
+			}
+			schedulerOpenEditor(null, schedulerSetKey(text, "task", name.trim() + " copy"));
+			schedulerView.editor.base = "";
+		}
+
+		function schedulerDirty() {
+			return schedulerView.editor.text != schedulerView.editor.base;
+		}
+
+		function schedulerCanSubmit() {
+			var editor = schedulerView.editor;
+			if (editor.pending != null || Object.keys(editor.invalid).length > 0 || !schedulerKeyValue(editor.text, "task")) {
+				return false;
+			}
+			if (editor.id != null && schedulerProperty("AGENT_SCHEDULER_TASK_" + editor.id) != null) {
+				return schedulerDirty() && schedulerWritable("AGENT_SCHEDULER_TASK_" + editor.id);
+			}
+			return schedulerWritable("AGENT_SCHEDULER_ADD_TASK");
+		}
+
+		function schedulerSubmit() {
+			if (!schedulerCanSubmit()) {
+				return;
+			}
+			var editor = schedulerView.editor;
+			var name = editor.id != null && schedulerProperty("AGENT_SCHEDULER_TASK_" + editor.id) != null ? "AGENT_SCHEDULER_TASK_" + editor.id : "AGENT_SCHEDULER_ADD_TASK";
+			editor.result = null;
+			editor.answer = null;
+			editor.conflict = false;
+			editor.pending = { property: name, text: editor.text, seen: false };
+			if (!schedulerChange(name, { "TASK": editor.text })) {
+				editor.pending = null;
+				editor.result = { ok: false, text: "The scheduler does not accept the task now." };
+			}
+		}
+
+		/* The agent may store a text without its final line feed. */
+		function schedulerSameText(stored, text) {
+			return String(stored).replace(/\s+$/, "") == String(text).replace(/\s+$/, "");
+		}
+
+		/* The stored task with this text; task names are unique, so are their texts. */
+		function schedulerTaskIdOfText(text) {
+			var properties = INDIGO.devices[schedulerAgent()] || { };
+			var name = Object.keys(properties).find(function(name) {
+				var item = /^AGENT_SCHEDULER_TASK_\d+$/.test(name) ? properties[name].item("TASK") : null;
+				return item != null && schedulerSameText(item.value, text);
+			});
+			return name != null ? name.substring("AGENT_SCHEDULER_TASK_".length) : null;
+		}
+
+		/* The answer to a submitted task: Busy first, then Ok or Alert; the message of the agent follows the update. */
+		function schedulerPendingUpdate(property) {
+			var editor = schedulerView.editor;
+			var pending = editor.pending;
+			if (property.state == "Busy") {
+				pending.seen = true;
+				return;
+			}
+			if (!pending.seen && property.state != "Alert") {
+				return;
+			}
+			editor.pending = null;
+			editor.answer = { property: pending.property, ok: property.state == "Ok", time: Date.now() };
+			if (pending.property == "AGENT_SCHEDULER_ADD_TASK") {
+				if (property.state == "Ok") {
+					editor.id = schedulerTaskIdOfText(pending.text);
+					editor.base = pending.text;
+					if (editor.id != null) {
+						schedulerView.selected = editor.id;
+					}
+					editor.result = { ok: true, text: "The task was added." };
+				} else {
+					editor.result = { ok: false, text: "The task was rejected." };
+				}
+				return;
+			}
+			var item = property.item("TASK");
+			if (item != null && schedulerSameText(item.value, pending.text)) {
+				editor.base = pending.text;
+				editor.result = { ok: property.state == "Ok", text: property.state == "Ok" ? "The task was saved." : "The task was saved, but its body has an error." };
+			} else {
+				editor.result = { ok: false, text: "The edit was rejected." };
+			}
+		}
+
+		/* The message of the agent about the submitted task, such as "Task #3 'M31' added" or the reason of a rejection. */
+		function schedulerPendingMessage(message) {
+			var editor = schedulerView.editor;
+			var text = String(message.message || "");
+			if (editor.pending != null && message.name == editor.pending.property && /takes effect/.test(text)) {
+				editor.base = editor.pending.text;
+				editor.pending = null;
+				editor.result = { ok: true, text: text };
+				return;
+			}
+			var answer = editor.answer;
+			if (answer == null || message.name != answer.property || Date.now() - answer.time > 10000) {
+				return;
+			}
+			editor.answer = null;
+			editor.result = { ok: editor.result != null ? editor.result.ok : answer.ok, text: text };
+			var match = answer.property == "AGENT_SCHEDULER_ADD_TASK" && answer.ok ? /^Task #(\d+) /.exec(text) : null;
+			if (match != null && editor.id == null) {
+				editor.id = match[1];
+				schedulerView.selected = match[1];
+			}
+		}
+
+		/* The stored text changed on the server: an unchanged editor follows it, an edited one warns. */
+		function schedulerStoredChanged(property) {
+			var editor = schedulerView.editor;
+			var item = property.item("TASK");
+			if (editor.pending != null || item == null || item.value == editor.base) {
+				return;
+			}
+			if (!schedulerDirty()) {
+				editor.text = item.value;
+				editor.base = item.value;
+				editor.invalid = { };
+			} else {
+				editor.conflict = true;
+			}
+		}
+
+		function schedulerLoadStored() {
+			var text = schedulerView.editor.id != null ? schedulerTaskText(schedulerView.editor.id) : null;
+			if (text != null) {
+				schedulerView.editor.text = text;
+				schedulerView.editor.base = text;
+				schedulerView.editor.invalid = { };
+			}
+			schedulerView.editor.conflict = false;
+		}
+
+		function schedulerDiscard() {
+			schedulerView.editor.text = schedulerView.editor.base != "" || schedulerView.editor.id != null ? schedulerView.editor.base : schedulerTaskTemplate;
+			schedulerView.editor.invalid = { };
+			schedulerView.editor.conflict = false;
+			schedulerView.editor.result = null;
+		}
+
+		function schedulerEditText(text) {
+			schedulerView.editor.text = text;
+			schedulerView.editor.invalid = { };
+		}
+
+		function schedulerCloseEditor() {
+			schedulerView.editor.open = false;
+			schedulerView.editor.pending = null;
+			schedulerView.editor.result = null;
+		}
+
+		function schedulerBack() {
+			if (schedulerDirty() && (schedulerView.editor.id != null || schedulerView.editor.base != "" || schedulerView.editor.text != schedulerTaskTemplate)) {
+				schedulerConfirm("Discard the changes?", "The changes of the task have not been submitted.", "Discard", schedulerCloseEditor);
+			} else {
+				schedulerCloseEditor();
+			}
+		}
+
+		function schedulerEditorTask() {
+			return schedulerView.editor.id != null ? schedulerTask(schedulerView.editor.id) : null;
+		}
+
+		function schedulerEditorTitle() {
+			var name = schedulerKeyValue(schedulerView.editor.text, "task") || "";
+			return schedulerView.editor.id != null ? "#" + schedulerView.editor.id + " " + name : "New task: " + name;
+		}
+
+		function schedulerEditorTarget() {
+			return schedulerTarget(schedulerKeyValue(schedulerView.editor.text, "target"));
+		}
+
+		function schedulerEditorTargetTitle() {
+			return (schedulerKeyValue(schedulerView.editor.text, "task") || "The target") + " tonight (UTC)";
+		}
+
+		/* ---- Settings and hooks ---- */
+
+		var schedulerSettingTips = {
+			NIGHT_START_OFFSET: "Shift of the night start for the night hooks; negative is earlier",
+			NIGHT_END_OFFSET: "Shift of the night end for the night hooks; negative is earlier",
+			SETTING_WEIGHT: "How strongly tasks whose constraints end soon are preferred within a priority class: up to 100 × weight points, 0 lets the level decide",
+			ALTITUDE_WEIGHT: "How strongly targets near their own culmination are preferred within a priority class: up to 100 × weight points, 0 lets the level decide",
+			LOOKAHEAD_WEIGHT: "How strongly targets with few good nights left are preferred within a priority class: 100 / good nights left × weight points; 0 is off",
+			LOOKAHEAD_NIGHTS: "The nights over which the good nights of a target are counted for the fewest good nights left weight",
+			MIN_ALTITUDE: "Targets are scheduled only above this altitude; a task's own @altitude can only raise it. A task whose target never gets above it is unreachable",
+			MAX_ALTITUDE: "Targets are scheduled only below this altitude, for example to avoid the zenith. A task whose target never gets below it is unreachable",
+			VISIBILITY_FLIP_PENALTY: "Best visibility only: the minutes of full-quality imaging given up to avoid one meridian flip, 0 switches the cost off",
+			SAFE_DELAY: "How long the conditions must be safe without interruption before the unsafe hold ends or a waiting start begins",
+			IDLE_HOOK_DELAY: "Time without an eligible task before the Idle hook runs",
+			IDLE_CHECK_INTERVAL: "How often the scheduler checks the constraints while it waits, and checks for urgent tasks while a task runs",
+			START_TIMEOUT: "Time allowed for a started task's sequence to begin",
+			STOP_TIMEOUT: "Time allowed for an aborted sequence and its agents to stop",
+			CONDITIONS_HOLD: "How long a transparency, sky brightness or seeing reading must meet the limit of a task without interruption before the task can start",
+			CONDITIONS_STALE: "A reading of the Auxiliary Agent older than this counts as missing"
+		};
+
+		var schedulerSettingLabels = {
+			LOOKAHEAD_WEIGHT: "Fewest good nights left weight",
+			LOOKAHEAD_NIGHTS: "Good nights counted ahead",
+			VISIBILITY_FLIP_PENALTY: "Best visibility: meridian flip penalty (min)"
+		};
+
+		var schedulerHookItems = [
+			[ "STARTUP", "Startup" ],
+			[ "SHUTDOWN", "Shutdown" ],
+			[ "NIGHT_START", "Night start" ],
+			[ "NIGHT_END", "Night end" ],
+			[ "IDLE", "Idle" ],
+			[ "RESUME", "Resume" ],
+			[ "UNSAFE", "Unsafe" ],
+			[ "SAFE", "Safe" ]
+		];
+
+		function schedulerRowState(property) {
+			return property.state == "Alert" ? "is-invalid" : "";
+		}
+
+		function schedulerNumberRows(name, items, used) {
+			var property = schedulerProperty(name);
+			if (property == null) {
+				return [];
+			}
+			return items.filter(function(item) { return property.item(item) != null; }).map(function(item) {
+				var found = property.item(item);
+				if (used != null) {
+					used.push(item);
+				}
+				return { key: name + "." + item, type: "number", property: name, item: item, label: schedulerSettingLabels[item] || found.label, tip: schedulerSettingTips[item] || found.label, value: found.target != null ? found.target : found.value, min: found.min, max: found.max, step: found.step, state: schedulerRowState(property), disabled: property.perm == "ro" };
+			});
+		}
+
+		function schedulerSwitchRow(name, label, tip) {
+			var property = schedulerProperty(name);
+			if (property == null) {
+				return [];
+			}
+			var selected = property.items.find(function(item) { return item.value == true; });
+			var options = property.items.map(function(item) { return { value: item.name, label: item.label }; });
+			if (selected == null) {
+				options.unshift({ value: "", label: "(none)" });
+			}
+			return [ { key: name, type: "select", property: name, label: label || property.label, tip: tip, value: selected != null ? selected.name : "", options: options, state: schedulerRowState(property), disabled: property.perm == "ro" } ];
+		}
+
+		function schedulerHookRows() {
+			var property = schedulerProperty("AGENT_SCHEDULER_HOOKS");
+			if (property == null) {
+				return [];
+			}
+			var tasks = schedulerTasks().sort(function(a, b) { return Number(a.id) - Number(b.id); });
+			return schedulerHookItems.filter(function(hook) { return property.item(hook[0]) != null; }).map(function(hook) {
+				var value = String(property.item(hook[0]).value || "");
+				var options = [ { value: "", label: "(none)" } ].concat(tasks.map(function(task) { return { value: "#" + task.id, label: "#" + task.id + " " + task.NAME }; }));
+				var known = options.find(function(option) { return option.value == value; });
+				if (known == null) {
+					var task = tasks.find(function(task) { return task.NAME.toLowerCase() == value.toLowerCase(); });
+					options.push({ value: value, label: task != null ? value + " (#" + task.id + ")" : value + " (not found)" });
+				}
+				return { key: "AGENT_SCHEDULER_HOOKS." + hook[0], type: "hook", property: "AGENT_SCHEDULER_HOOKS", item: hook[0], label: hook[1], tip: "The stored task that runs at this moment; a hook task is never scheduled as an ordinary task", value: value, options: options, state: schedulerRowState(property), disabled: property.perm == "ro" };
+			});
+		}
+
+		function schedulerAgentRows() {
+			var rows = [];
+			[ [ "SCRIPTING", "Scripting agent" ], [ "IMAGER", "Imager agent" ], [ "MOUNT", "Mount agent" ], [ "GUIDER", "Guider agent" ], [ "AUX", "Auxiliary agent" ], [ "SOLVER", "Solver agent" ] ].forEach(function(role) {
+				rows = rows.concat(schedulerSwitchRow("AGENT_SCHEDULER_" + role[0] + "_AGENT_LIST", role[1], "The " + role[1].toLowerCase() + " the scheduler uses"));
+			});
+			return rows;
+		}
+
+		function schedulerSettingSections(tab) {
+			var sections = [];
+			var used = [];
+			if (tab == "hooks") {
+				sections.push({ title: "Event hooks", rows: schedulerHookRows() });
+				sections.push({ title: "Hook timing", rows: schedulerSwitchRow("AGENT_SCHEDULER_NIGHT", "Night limit", "How dark it must be for the night of the night hooks; each task keeps its own @twilight").concat(schedulerNumberRows("AGENT_SCHEDULER_SETTINGS", [ "NIGHT_START_OFFSET", "NIGHT_END_OFFSET", "IDLE_HOOK_DELAY", "SAFE_DELAY" ])) });
+				return sections.filter(function(section) { return section.rows.length > 0; });
+			}
+			var data = schedulerProperty("AGENT_SCHEDULER_DATA");
+			var dataRows = [];
+			if (data != null) {
+				dataRows = data.items.map(function(item) {
+					return { key: "AGENT_SCHEDULER_DATA." + item.name, type: "check", property: "AGENT_SCHEDULER_DATA", item: item.name, label: item.label, tip: item.label, value: item.value == true, disabled: data.perm == "ro" };
+				});
+			}
+			var dir = schedulerProperty("AGENT_SCHEDULER_DATA_DIR");
+			if (dir != null && dir.item("BASE") != null) {
+				dataRows.push({ key: "AGENT_SCHEDULER_DATA_DIR.BASE", type: "text", property: "AGENT_SCHEDULER_DATA_DIR", item: "BASE", label: "Base subfolder", placeholder: "scheduler/%-N", tip: "Subfolder of the task folders, relative to the folder of the Imager Agent, with the placeholders of the subfolder template, like %-N for the night; empty puts the task folders in the folder of the Imager Agent", value: dir.item("BASE").value, state: schedulerRowState(dir), disabled: dir.perm == "ro" });
+			}
+			sections.push({ title: "Observation data", rows: dataRows });
+			sections.push({ title: "Task selection", rows: schedulerSwitchRow("AGENT_SCHEDULER_STRATEGY", "Strategy", "Compact: the best task starts as soon as one can run, the night fills from dusk. Best visibility: the scheduler plans the whole night and places the runs where their targets stand highest; it may wait for a planned run").concat(schedulerNumberRows("AGENT_SCHEDULER_SETTINGS", [ "SETTING_WEIGHT", "ALTITUDE_WEIGHT", "LOOKAHEAD_WEIGHT", "LOOKAHEAD_NIGHTS", "VISIBILITY_FLIP_PENALTY" ], used)) });
+			sections.push({ title: "Target altitude", rows: schedulerNumberRows("AGENT_SCHEDULER_SETTINGS", [ "MIN_ALTITUDE", "MAX_ALTITUDE" ], used) });
+			sections.push({ title: "Sky conditions", rows: schedulerNumberRows("AGENT_SCHEDULER_SETTINGS", [ "CONDITIONS_HOLD", "CONDITIONS_STALE" ], used) });
+			sections.push({ title: "Safety", rows: schedulerSwitchRow("AGENT_SCHEDULER_SAFETY_MISSING", "Missing safety information", "What no safety information means: no Auxiliary Agent, no AGENT_AUX_SAFETY or an Idle light; treated as unsafe, the scheduler holds until a safe signal arrives") });
+			sections.push({ title: "Timings", rows: schedulerNumberRows("AGENT_SCHEDULER_SETTINGS", [ "IDLE_CHECK_INTERVAL", "START_TIMEOUT", "STOP_TIMEOUT" ], used) });
+			var durations = schedulerProperty("AGENT_SCHEDULER_OPERATION_DURATIONS");
+			if (durations != null) {
+				sections.push({ title: "Task duration estimate", rows: schedulerNumberRows("AGENT_SCHEDULER_OPERATION_DURATIONS", durations.items.map(function(item) { return item.name; })).map(function(row) {
+					row.tip = row.item == "FRAME_OVERHEAD" ? "Time added per frame in the duration estimate (download, saving, dithering)" : row.item == "OPERATION_OVERHEAD" ? "Time added per slew, centering, focus or guiding start in the duration estimate" : "Time the duration estimate counts for each such operation of a task";
+					return row;
+				}) });
+			}
+			var history = schedulerNumberRows("AGENT_SCHEDULER_HISTORY_LENGTH", [ "LENGTH" ]).concat(schedulerNumberRows("AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW", [ "HOURS" ]));
+			sections.push({ title: "History", rows: history });
+			sections.push({ title: "Agents", rows: schedulerAgentRows() });
+			var settings = schedulerProperty("AGENT_SCHEDULER_SETTINGS");
+			if (settings != null) {
+				var hooks = [ "NIGHT_START_OFFSET", "NIGHT_END_OFFSET", "IDLE_HOOK_DELAY", "SAFE_DELAY" ];
+				var other = settings.items.map(function(item) { return item.name; }).filter(function(item) { return !used.includes(item) && !hooks.includes(item); });
+				sections.push({ title: "Other", rows: schedulerNumberRows("AGENT_SCHEDULER_SETTINGS", other) });
+			}
+			return sections.filter(function(section) { return section.rows.length > 0; });
+		}
+
+		function schedulerSetNumber(row, event) {
+			var value = Number(event.target.value);
+			if (event.target.value.trim() == "" || !isFinite(value)) {
+				event.target.value = row.value;
+				return;
+			}
+			schedulerChange(row.property, { [row.item]: value });
+		}
+
+		function schedulerSetText(row, value) {
+			schedulerChange(row.property, { [row.item]: value.trim() });
+		}
+
+		function schedulerSetCheck(row, checked) {
+			var property = schedulerProperty(row.property);
+			if (property == null) {
+				return;
+			}
+			var values = { };
+			property.items.forEach(function(item) {
+				values[item.name] = item.name == row.item ? checked : item.value == true;
+			});
+			schedulerChange(row.property, values);
+		}
+
+		/* Only the edited hook changes, the others are sent with the values of the agent. */
+		function schedulerSetSelect(row, value) {
+			if (row.type == "hook") {
+				var property = schedulerProperty(row.property);
+				if (property == null) {
+					return;
+				}
+				var values = { };
+				property.items.forEach(function(item) {
+					values[item.name] = item.name == row.item ? value : String(item.value || "");
+				});
+				schedulerChange(row.property, values);
+			} else if (value != "") {
+				schedulerChange(row.property, { [value]: true });
+			}
+		}
+
+		/* ---- Night plan and history ---- */
+
+		function schedulerNight() {
+			var night = schedulerText("AGENT_SCHEDULER_PLAN", "NIGHT");
+			if (night == "") {
+				return null;
+			}
+			var parts = night.split(" | ");
+			var time = function(index, word) {
+				var part = (parts[index] || "").trim();
+				var value = part.startsWith(word + " ") ? part.substring(word.length + 1).trim() : "";
+				/* an unknown time is "-" */
+				return value == "-" ? "" : value;
+			};
+			return { date: parts[0], dusk: time(1, "dusk"), dawn: time(2, "dawn"), end: time(3, "plan end") };
+		}
+
+		function schedulerNightText() {
+			var night = schedulerNight();
+			var strategy = schedulerProperty("AGENT_SCHEDULER_STRATEGY");
+			var selected = strategy != null ? strategy.items.find(function(item) { return item.value == true; }) : null;
+			var text = "A forecast of the rest of the night, every run assumed to succeed with its expected duration.";
+			if (night != null) {
+				text += " Night of " + night.date + ": " + (night.dusk != "" || night.dawn != "" ? [ night.dusk != "" ? "dusk " + schedulerHM(night.dusk) : "", night.dawn != "" ? "dawn " + schedulerHM(night.dawn) : "" ].filter(function(part) { return part != ""; }).join(", ") : "no night at the night limit") + (night.end != "" ? ", the plan ends at " + schedulerHM(night.end) : "") + ".";
+			}
+			if (selected != null) {
+				text += " Strategy: " + selected.label + ".";
+			}
+			return text + " Times in UTC.";
+		}
+
+		function schedulerRowTitle(row) {
+			if (row.KIND == "hold") {
+				return "Unsafe hold";
+			}
+			if (row.KIND == "stopped") {
+				return "Stopped";
+			}
+			return row.NAME;
+		}
+
+		/* Newest first; "#15" or "#15." matches every run of task 15, "#15.1" one run, "#" every run, other text the name. */
+		function schedulerHistoryRows() {
+			var rows = schedulerRows("AGENT_SCHEDULER_HISTORY").reverse();
+			var filter = schedulerView.historyFilter.trim();
+			if (filter == "") {
+				return rows;
+			}
+			if (filter.startsWith("#")) {
+				var id = filter.substring(1);
+				if (id == "") {
+					return rows.filter(function(row) { return row.ID.startsWith("#"); });
+				}
+				if (id.endsWith(".") || id.indexOf(".") < 0) {
+					var prefix = "#" + id.replace(/\.$/, "") + ".";
+					return rows.filter(function(row) { return row.ID.startsWith(prefix); });
+				}
+				return rows.filter(function(row) { return row.ID == filter; });
+			}
+			filter = filter.toLowerCase();
+			return rows.filter(function(row) { return schedulerRowTitle(row).toLowerCase().indexOf(filter) >= 0; });
+		}
+
+		function schedulerTimelineCls(state) {
+			return "scheduler-chart-" + schedulerRunLight(state).replace("-state", "");
+		}
+
+		/* The rows of AGENT_SCHEDULER_TIMELINE in lanes over the night */
+		function schedulerTimeline() {
+			var now = schedulerView.minute * 60;
+			var night = schedulerNight();
+			var items = schedulerRows("AGENT_SCHEDULER_TIMELINE").map(function(row) {
+				var start = schedulerSeconds(row.START);
+				var end = schedulerSeconds(row.END);
+				if (end == null) {
+					end = Math.max(now, start != null ? start + 60 : now);
+				}
+				return { row: row, start: start, end: Math.max(end, start != null ? start + 60 : end) };
+			}).filter(function(item) { return item.start != null; });
+			var bounds = items.map(function(item) { return item.start; }).concat(items.map(function(item) { return item.end; }));
+			if (night != null) {
+				[ night.dusk, night.dawn, night.end ].forEach(function(time) {
+					var seconds = schedulerSeconds(time);
+					if (seconds != null) {
+						bounds.push(seconds);
+					}
+				});
+			}
+			if (bounds.length == 0) {
+				return null;
+			}
+			var from = Math.floor(Math.min.apply(null, bounds) / 3600) * 3600;
+			var to = Math.ceil(Math.max.apply(null, bounds) / 3600) * 3600;
+			if (to <= from) {
+				to = from + 3600;
+			}
+			var width = 800;
+			var x = function(t) { return 14 + (t - from) / (to - from) * (width - 28); };
+			var lanes = [];
+			items.sort(function(a, b) { return a.start - b.start; });
+			var bars = items.map(function(item) {
+				var lane = lanes.findIndex(function(end) { return end <= item.start; });
+				if (lane < 0) {
+					lane = lanes.length;
+					lanes.push(item.end);
+				} else {
+					lanes[lane] = item.end;
+				}
+				var row = item.row;
+				var title = schedulerRowTitle(row);
+				var w = Math.max(2, x(item.end) - x(item.start));
+				var chars = Math.floor((w - 6) / 6);
+				var label = chars >= 3 ? (title.length > chars ? title.substring(0, chars - 1) + "…" : title) : "";
+				var cls = schedulerTimelineCls(row.STATE);
+				return { x: x(item.start), y: 4 + lane * 20, w: w, h: 16, cls: cls, textCls: cls == "scheduler-chart-idle" ? "idle" : "", label: label, title: row.ID + " " + title + ", " + schedulerHM(row.START) + "-" + schedulerHM(row.END) + " UTC, " + (row.STATE || row.KIND) + (row.REASON ? ": " + row.REASON : "") };
+			});
+			var plot = 8 + Math.max(lanes.length, 1) * 20;
+			var hours = (to - from) / 3600;
+			var step = [ 1, 2, 3, 4, 6, 12, 24 ].find(function(step) { return (width - 28) / hours * step >= 36; }) || 24;
+			var ticks = [];
+			for (var t = from; t <= to; t += 3600) {
+				var hour = Math.floor(t / 3600) % 24;
+				ticks.push({ x: x(t), text: hour % step == 0 ? String(hour).padStart(2, "0") + "h" : "" });
+			}
+			var lines = [];
+			if (night != null) {
+				[ night.dusk, night.dawn ].forEach(function(time) {
+					var seconds = schedulerSeconds(time);
+					if (seconds != null) {
+						lines.push({ x: x(seconds) });
+					}
+				});
+			}
+			return { width: width, height: plot + 20, plot: plot, bars: bars, ticks: ticks, night: lines, now: now >= from && now <= to ? x(now) : null };
+		}
+
+		/* ---- Sky ---- */
+
+		var schedulerDeg = Math.PI / 180;
+
+		function schedulerJulianDay(t) {
+			return t / 86400 + 2440587.5;
+		}
+
+		function schedulerNormalize(degrees) {
+			degrees = degrees % 360;
+			return degrees < 0 ? degrees + 360 : degrees;
+		}
+
+		function schedulerEquatorial(longitude, latitude, obliquity) {
+			var l = longitude * schedulerDeg, b = latitude * schedulerDeg, e = obliquity * schedulerDeg;
+			var x = Math.cos(b) * Math.cos(l);
+			var y = Math.cos(e) * Math.cos(b) * Math.sin(l) - Math.sin(e) * Math.sin(b);
+			var z = Math.sin(e) * Math.cos(b) * Math.sin(l) + Math.cos(e) * Math.sin(b);
+			return { ra: schedulerNormalize(Math.atan2(y, x) / schedulerDeg) / 15, dec: Math.asin(z) / schedulerDeg };
+		}
+
+		function schedulerSun(t) {
+			var n = schedulerJulianDay(t) - 2451545;
+			var l = schedulerNormalize(280.460 + 0.9856474 * n);
+			var g = schedulerNormalize(357.528 + 0.9856003 * n) * schedulerDeg;
+			return schedulerEquatorial(l + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g), 0, 23.439 - 0.0000004 * n);
+		}
+
+		function schedulerMoon(t) {
+			var n = schedulerJulianDay(t) - 2451545;
+			var c = n / 36525;
+			var s = function(degrees) { return Math.sin(schedulerNormalize(degrees) * schedulerDeg); };
+			var k = function(degrees) { return Math.cos(schedulerNormalize(degrees) * schedulerDeg); };
+			var lambda = 218.32 + 481267.881 * c + 6.29 * s(135.0 + 477198.87 * c) - 1.27 * s(259.3 - 413335.36 * c) + 0.66 * s(235.7 + 890534.22 * c) + 0.21 * s(269.9 + 954397.74 * c) - 0.19 * s(357.5 + 35999.05 * c) - 0.11 * s(186.5 + 966404.03 * c);
+			var beta = 5.13 * s(93.3 + 483202.02 * c) + 0.28 * s(228.2 + 960400.89 * c) - 0.28 * s(318.3 + 6003.15 * c) - 0.17 * s(217.6 - 407332.21 * c);
+			var parallax = 0.9508 + 0.0518 * k(134.9 + 477198.85 * c) + 0.0095 * k(259.2 - 413335.38 * c) + 0.0078 * k(235.7 + 890534.23 * c) + 0.0028 * k(269.9 + 954397.70 * c);
+			var position = schedulerEquatorial(lambda, beta, 23.439 - 0.0000004 * n);
+			position.parallax = parallax;
+			return position;
+		}
+
+		function schedulerAltitude(ra, dec, t, site) {
+			var gmst = 280.46061837 + 360.98564736629 * (schedulerJulianDay(t) - 2451545);
+			var hourAngle = (gmst + site.longitude - ra * 15) * schedulerDeg;
+			var phi = site.latitude * schedulerDeg, delta = dec * schedulerDeg;
+			var sinAltitude = Math.sin(phi) * Math.sin(delta) + Math.cos(phi) * Math.cos(delta) * Math.cos(hourAngle);
+			return Math.asin(Math.min(Math.max(sinAltitude, -1), 1)) / schedulerDeg;
+		}
+
+		/* J2000 coordinates precessed to the date, enough for a chart */
+		function schedulerTargetAltitude(ra, dec, t, site) {
+			var years = (schedulerJulianDay(t) - 2451545) / 365.25;
+			var alpha = ra * 15 * schedulerDeg, delta = Math.min(Math.max(dec, -89.9), 89.9) * schedulerDeg;
+			var raDate = ra + (3.075 + 1.336 * Math.sin(alpha) * Math.tan(delta)) * years / 3600;
+			var decDate = dec + 20.04 * Math.cos(alpha) * years / 3600;
+			return schedulerAltitude(raDate, decDate, t, site);
+		}
+
+		function schedulerSunAltitude(t, site) {
+			var sun = schedulerSun(t);
+			return schedulerAltitude(sun.ra, sun.dec, t, site);
+		}
+
+		function schedulerMoonAltitude(t, site) {
+			var moon = schedulerMoon(t);
+			var geocentric = schedulerAltitude(moon.ra, moon.dec, t, site);
+			return geocentric - moon.parallax * Math.cos(geocentric * schedulerDeg);
+		}
+
+		/* From an hour before sunset to an hour after sunrise, in whole hours */
+		function schedulerNightWindow(now, site) {
+			var step = 600, day = 86400;
+			var dark = function(t) { return schedulerSunAltitude(t, site) < -0.833; };
+			var wholeHours = function(start, end) {
+				return [ start - (((start % 3600) + 3600) % 3600), end + ((3600 - (((end % 3600) + 3600) % 3600)) % 3600) ];
+			};
+			var start = now;
+			if (dark(now)) {
+				while (start > now - day && dark(start - step)) {
+					start -= step;
+				}
+			} else {
+				while (start < now + day && !dark(start)) {
+					start += step;
+				}
+			}
+			var end = start;
+			while (end < start + day && dark(end)) {
+				end += step;
+			}
+			if (start <= now - day || start >= now + day || end >= start + day) {
+				return wholeHours(now - 2 * 3600, now + 22 * 3600);
+			}
+			return wholeHours(start - 3600 - step, end + 3600);
+		}
+
+		/* The runs of the timeline by task: finished, running and planned */
+		function schedulerChartRuns() {
+			return schedulerRows("AGENT_SCHEDULER_TIMELINE").map(function(row) {
+				var match = /^#(\d+)\.\d+$/.exec(row.ID);
+				var start = schedulerSeconds(row.START);
+				var end = schedulerSeconds(row.END);
+				if (match == null || start == null) {
+					return null;
+				}
+				return { id: match[1], start: start, end: end != null ? end : Math.max(start + 60, schedulerView.minute * 60), light: schedulerRunLight(row.STATE).replace("-state", "") };
+			}).filter(function(run) { return run != null; });
+		}
+
+		function schedulerOwnAltitude(text) {
+			var value = text != null ? schedulerKeyValue(text, "altitude") : null;
+			var match = value != null ? /^\s*>=?\s*(\S+)/.exec(value) : null;
+			return match != null && schedulerIsNumber(match[1]) ? Number(match[1]) : 0;
+		}
+
+		function schedulerChartTargets(which) {
+			if (which == "editor") {
+				var target = schedulerEditorTarget();
+				if (target == null) {
+					return [];
+				}
+				return [ { id: schedulerView.editor.id, name: schedulerKeyValue(schedulerView.editor.text, "task") || "", ra: target.ra, dec: target.dec, min: schedulerOwnAltitude(schedulerView.editor.text) } ];
+			}
+			var targets = [];
+			schedulerTasks().forEach(function(task) {
+				var text = schedulerTaskText(task.id);
+				var target = text != null ? schedulerTarget(schedulerKeyValue(text, "target")) : null;
+				if (target != null) {
+					targets.push({ id: task.id, name: task.NAME, ra: target.ra, dec: target.dec, min: schedulerOwnAltitude(text) });
+				}
+			});
+			return targets;
+		}
+
+		var schedulerChartCache = { };
+
+		/* The altitude of the targets tonight with the Sun, the Moon, the altitude limits and the runs, as in Ain */
+		function schedulerChart(which) {
+			var site = schedulerSite();
+			var now = schedulerView.minute * 60;
+			var limits = [ schedulerNumber("AGENT_SCHEDULER_SETTINGS", "MIN_ALTITUDE"), schedulerItem("AGENT_SCHEDULER_SETTINGS", "MAX_ALTITUDE") != null ? schedulerNumber("AGENT_SCHEDULER_SETTINGS", "MAX_ALTITUDE") : 90 ];
+			var targets = schedulerChartTargets(which);
+			var current = schedulerCurrent();
+			var marked = which == "editor" ? schedulerView.editor.id || "" : schedulerView.editor.open ? schedulerView.editor.id : schedulerView.selected;
+			var running = current != null ? current.id : null;
+			var runs = schedulerChartRuns().filter(function(run) { return which != "editor" || run.id == schedulerView.editor.id; });
+			var key = JSON.stringify([ site, now, limits, targets, marked, running, runs ]);
+			var cached = schedulerChartCache[which];
+			if (cached != null && cached.key == key) {
+				return cached.value;
+			}
+			var width = 400, height = 204;
+			var plot = { x: 28, y: 8, w: 362, h: 170 };
+			var chart = { width: width, height: height, plot: plot, site: site != null, shades: [], grid: [], limits: [], yLabels: [], xLabels: [], moon: "", curves: [], runs: [], bars: [], names: [], now: null, notes: [] };
+			if (site != null) {
+				var range = schedulerNightWindow(now, site);
+				var span = range[1] - range[0];
+				var xOf = function(t) { return plot.x + (t - range[0]) / span * plot.w; };
+				var yOf = function(altitude) { return plot.y + plot.h - Math.min(Math.max(altitude, 0), 90) / 90 * plot.h; };
+				var round = function(value) { return Math.round(value * 10) / 10; };
+				for (var t = range[0]; t < range[1]; t += 600) {
+					var sun = schedulerSunAltitude(t + 300, site);
+					var opacity = sun >= 0 ? 0.55 : sun >= -6 ? 0.4 : sun >= -12 ? 0.25 : sun >= -18 ? 0.12 : 0;
+					var last = chart.shades[chart.shades.length - 1];
+					if (opacity == 0) {
+						continue;
+					}
+					if (last != null && last.opacity == opacity && Math.abs(last.x + last.w - xOf(t)) < 0.01) {
+						last.w = xOf(Math.min(t + 600, range[1])) - last.x;
+					} else {
+						chart.shades.push({ x: xOf(t), w: xOf(Math.min(t + 600, range[1])) - xOf(t), opacity: opacity });
+					}
+				}
+				chart.grid = [ yOf(30), yOf(60) ];
+				if (limits[0] > 0) {
+					chart.limits.push({ y: yOf(limits[0]), cls: "" });
+				}
+				if (limits[1] < 90) {
+					chart.limits.push({ y: yOf(limits[1]), cls: "" });
+				}
+				chart.yLabels = [ 0, 30, 60, 90 ].map(function(altitude) { return { y: yOf(altitude), text: altitude + "°" }; });
+				var hours = span / 3600;
+				var step = [ 1, 2, 3, 4, 6 ].find(function(step) { return plot.w / hours * step >= 30; }) || 6;
+				for (var hour = range[0]; hour <= range[1]; hour += 3600) {
+					var h = Math.floor(hour / 3600) % 24;
+					if (h % step == 0) {
+						chart.xLabels.push({ x: xOf(hour), text: String(h).padStart(2, "0") + "h" });
+					}
+				}
+				var curve = function(altitudeAt, from, to) {
+					var path = "";
+					var drawing = false;
+					for (var t = from; ; t += 300) {
+						var at = Math.min(t, to);
+						var altitude = altitudeAt(at);
+						var point = round(xOf(at)) + " " + round(yOf(altitude));
+						if (altitude < 0) {
+							if (drawing) {
+								path += " L" + point;
+							}
+							drawing = false;
+						} else {
+							path += (drawing ? " L" : " M") + point;
+							drawing = true;
+						}
+						if (at >= to) {
+							break;
+						}
+					}
+					return path.trim();
+				};
+				chart.moon = curve(function(t) { return schedulerMoonAltitude(t, site); }, range[0], range[1]);
+				/* the editor shows its one target; the panel draws the running and the marked task over the others */
+				var order = which == "editor" ? targets : targets.filter(function(target) { return target.id != marked && target.id != running; }).concat(targets.filter(function(target) { return target.id != marked && target.id == running; }), targets.filter(function(target) { return target.id == marked; }));
+				order.forEach(function(target) {
+					var isMarked = which == "editor" || target.id == marked;
+					var altitudeAt = function(t) { return schedulerTargetAltitude(target.ra, target.dec, t, site); };
+					if (isMarked && target.min > limits[0]) {
+						chart.limits.push({ y: yOf(target.min), cls: "marked" });
+					}
+					chart.curves.push({ d: curve(altitudeAt, range[0], range[1]), cls: isMarked ? "marked" : "" });
+					runs.filter(function(run) { return run.id == target.id && run.end >= range[0] && run.start <= range[1]; }).forEach(function(run) {
+						chart.runs.push({ d: curve(altitudeAt, Math.max(run.start, range[0]), Math.min(run.end, range[1])), cls: "scheduler-chart-" + run.light + (isMarked ? " marked" : "") });
+					});
+					var best = range[0], bestAltitude = -90;
+					for (var t = range[0]; t <= range[1]; t += 300) {
+						var altitude = altitudeAt(t);
+						if (altitude > bestAltitude) {
+							bestAltitude = altitude;
+							best = t;
+						}
+					}
+					if (bestAltitude > 0 && (isMarked || target.id == running)) {
+						var x = xOf(best);
+						chart.names.push({ x: Math.min(Math.max(x, plot.x + 30), plot.x + plot.w - 30), y: Math.max(plot.y + 10, yOf(bestAltitude) - 4), text: target.name.length > 24 ? target.name.substring(0, 23) + "…" : target.name, anchor: "middle" });
+					}
+					if (which == "editor") {
+						var hm = function(t) { return new Date(t * 1000).toISOString().substring(11, 16); };
+						chart.notes.push(bestAltitude > 0 ? "Highest tonight: " + Math.round(bestAltitude) + "° at " + hm(best) + " UTC." : "The target stays below the horizon tonight.");
+						var planned = runs.filter(function(run) { return run.light == "idle" && run.end >= now; });
+						chart.notes.push(planned.length > 0 ? "Planned tonight: " + planned.map(function(run) { return hm(run.start) + "-" + hm(run.end); }).join(", ") + " UTC." : "No run of the task is planned tonight.");
+					}
+				});
+				var markedIds = which == "editor" ? [ schedulerView.editor.id ] : [ marked ];
+				runs.filter(function(run) { return run.end >= range[0] && run.start <= range[1]; }).forEach(function(run) {
+					var x1 = Math.max(plot.x, xOf(run.start));
+					var x2 = Math.min(plot.x + plot.w, xOf(Math.max(run.end, run.start + 60)));
+					chart.bars.push({ x: x1, w: Math.max(2, x2 - x1), cls: "scheduler-chart-" + run.light + (markedIds.includes(run.id) ? " marked" : "") });
+				});
+				if (now >= range[0] && now <= range[1]) {
+					chart.now = xOf(now);
+				}
+			}
+			schedulerChartCache[which] = { key: key, value: chart };
+			return chart;
+		}
+
+		/* ---- Bus ---- */
+
+		function schedulerLoadDriver(server, device, driver) {
+			if (INDIGO.devices[device] != null) {
+				return;
+			}
+			console.log("No '" + device + "' device.");
+			if (server["DRIVERS"] == null) {
+				return;
+			}
+			if (server["DRIVERS"].item(driver) == null) {
+				console.log("Trying to load '" + driver + "' driver.");
+				changeProperty("Server", "LOAD", { "DRIVER": driver });
+			} else if (!server["DRIVERS"].item(driver).value) {
+				console.log("Trying to enable '" + driver + "' driver.");
+				changeProperty("Server", "DRIVERS", { [driver]: true });
+			}
+		}
+
+		/* The Scheduler Agent refuses to load while the Planner Agent is loaded, so nothing is loaded then. */
+		function checkState() {
+			schedulerView.checked = true;
+			var server = INDIGO.devices["Server"];
+			if (server == null) {
+				console.log("No 'Server' device.");
+				return;
+			}
+			var hostTime = server["HOST_TIME"];
+			if (hostTime != null && hostTime.items[0].value == "") {
+				changeProperty("Server", "HOST_TIME", { "TIME": timestamp() });
+			}
+			if (INDIGO.devices[PLANNER] != null) {
+				console.log("The Planner Agent is loaded, the Scheduler Agent is not loaded.");
+				return;
+			}
+			if (schedulerAgents().length > 0) {
+				return;
+			}
+			schedulerLoadDriver(server, "Scripting Agent", "indigo_agent_scripting");
+			schedulerLoadDriver(server, SCHEDULER, "indigo_agent_scheduler");
+		}
+
+		function onDefineProperty(property) {
+			onUpdateProperty(property);
+		}
+
+		function onUpdateProperty(property) {
+			if (property.device == schedulerAgent()) {
+				var editor = schedulerView.editor;
+				if (editor.pending != null && property.name == editor.pending.property) {
+					schedulerPendingUpdate(property);
+				} else if (editor.open && editor.id != null && property.name == "AGENT_SCHEDULER_TASK_" + editor.id) {
+					schedulerStoredChanged(property);
+				}
+				if (property.name == "AGENT_ABORT_PROCESS" && property.state != "Busy") {
+					schedulerView.abortingTask = false;
+				}
+			}
+			guiSetup();
+		}
+
+		function onBusMessage(message) {
+			if (message.device == schedulerAgent() && schedulerView.editor.open) {
+				schedulerPendingMessage(message);
+			}
+		}
+
+		function onDeleteProperty(property) {
+			var editor = schedulerView.editor;
+			if (property != null && property.device == schedulerAgent() && editor.open && editor.id != null && property.name == "AGENT_SCHEDULER_TASK_" + editor.id) {
+				if (!schedulerDirty()) {
+					schedulerCloseEditor();
+				} else {
+					editor.id = null;
+					editor.base = "";
+					editor.pending = null;
+					editor.result = { ok: false, text: "The task was deleted on the server; Submit adds it again." };
+				}
+			}
+			guiSetup();
+		}
+
+	</script>
+</html>

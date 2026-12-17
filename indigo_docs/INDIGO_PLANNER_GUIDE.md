@@ -95,7 +95,7 @@ The selection is not saved, as for every filter agent. Relate the agents again a
 
 ### The web page
 
-`indigo_server` has a web page for the planner. Open `http://<host>:7624/planner.html`, or use the Planner icon in the navigation bar of the other INDIGO web pages. The page:
+`indigo_server` has a web page for the planner. Open `http://<host>:7624/planner.html`, or use the Planner icon in the navigation bar of the other INDIGO web pages, which is shown while a Planner Agent is loaded; otherwise open the page by its URL. The page:
 
 - loads the Scripting and the Planner Agent when they are missing, and relates one available agent for each role while no process runs. It doesn't load a Mount Agent: without a related one that has a site, the page shows a warning;
 - lists the tasks with their state and time, and shows the phase of the planner, the running and the next execution and the night;

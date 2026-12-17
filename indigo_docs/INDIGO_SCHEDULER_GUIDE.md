@@ -126,6 +126,18 @@ The examples in this guide use `indigo_prop_tool`, which can do everything:
 
 `indigo_prop_tool` also prints the messages of the Scheduler Agent that answer your change, such as the reason of a rejection.
 
+### The web page
+
+`indigo_server` serves the page `scheduler.html`, for example `http://localhost:7624/scheduler.html`. The navigation bar of the web pages shows its icon while a Scheduler Agent is loaded, and the Planner icon while a Planner Agent is loaded. The page loads the Scripting Agent and the Scheduler Agent when they are missing. It loads nothing while the Planner Agent is loaded, because the two agents cannot be loaded together; it says so instead.
+
+- **Control panel.** The agent, the buttons Start, Pause, Stop, Abort task and Abort, the [scheduler state](#scheduler-state) with the running task, the reason of a wait and the next planned run, the counters, the progress of the exposure, the batch and the task, and a chart of the altitude of the targets tonight with the Moon, the twilight, the altitude limits and the runs. Abort and Abort task ask for a confirmation.
+- **Tasks.** The [task list](#the-task-list), grouped by state or ordered by the task ID. New, Edit, Duplicate, Reset and Delete work on the selected task, a double click edits it. The All tasks menu imports task files, exports every task to a `.task` file, resets all tasks and deletes all tasks.
+- **Night plan.** The [timeline](#views) of the night and the [night plan](#the-night-plan).
+- **History.** The [history](#the-history), newest first. The filter takes a name, `#15` for every run of task 15 or `#15.1` for one run. Clear deletes the history after a confirmation.
+- **Hooks** and **Settings.** The [hooks](#hooks-and-the-night) and the [settings](#settings). A change is sent at once.
+
+The task editor replaces the task list. The Scheduling and Extra tabs are a form of the [header keys](#header-keys); the Text tab edits the whole text. A field writes only its own key line and an empty field removes the key, so the rest of the text stays as it is; a field with an invalid value is marked and not written. The Target group searches the star and object catalogs and shows the altitude of the target tonight. Submit sends the task, and the answer of the agent appears above the form, such as `Task #3 'M31' added` or the reason of a rejection. The page changes the text of a task only when you submit an edit. All times are in UTC.
+
 ### A first task in five minutes
 
 This walk-through needs only the Scheduler and Scripting Agents. The test task waits ten seconds and uses no equipment.
