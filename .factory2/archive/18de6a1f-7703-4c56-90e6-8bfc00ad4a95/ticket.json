@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "ticket_id": "18de6a1f-7703-4c56-90e6-8bfc00ad4a95",
+  "revision": 14,
+  "title": "indigo_server: scheduler.html: the History tab lists the runs oldest first, like the agent and AIN",
+  "description": "The web Scheduler page (on branch scheduler_webui) reverses the history and shows the newest run first. The agent publishes it oldest first (doc/SCHEDULER.md: 'the finished runs and the unsafe holds and stops of the last nights, oldest first') and AIN shows it in that order. Drop the reversal in indigo_server/resource/scheduler.html, update the expected order in indigo_test/unit/test_scheduler_page.js, check the History tab (and anything else using the reversed list, such as the filter) in the browser. Commit on top of scheduler_webui, not master.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-17T01:36:31.766823Z",
+  "status": "closed",
+  "branch": "ticket/18de6a1f-7703-4c56-90e6-8bfc00ad4a95",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "efe69c5e-efab-469a-8f9a-326764db3fdc",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d44feb7b-7940-4b6e-90bd-067e80611475",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "medium"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T01:36:43.845033Z",
+          "last_activity_at": "2026-12-17T01:46:47.573358Z",
+          "ended_at": "2026-12-17T01:46:47.573358Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 603728.325,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T01:36:43.845033Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/18de6a1f-7703-4c56-90e6-8bfc00ad4a95"
+        },
+        {
+          "at": "2026-12-17T01:46:47.573358Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 603728.325,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "e64f3811-a959-4ecf-b4bd-3162ef7c9069",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c8676664-2211-4e67-bd0e-edc5786d9211",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T01:46:47.573401Z",
+          "last_activity_at": "2026-12-17T01:49:09.671030Z",
+          "ended_at": "2026-12-17T01:49:09.671030Z",
+          "outcome": {
+            "summary": "Read the diff (scheduler.html, test_scheduler_page.js, INDIGO_SCHEDULER_GUIDE.md). Verified the function-ref timing against the bundled Vue 3.5.41 with a fake-renderer probe of the real template shape (scratchpad, not committed): the ref is called on every patch of the single root component after the history rows are patched (scrollHeight already includes new rows), with null on unmount, and re-entering the History tab (v-if) mounts a new element which resets to the end; the old element's listener is dropped with the element (only the last detached element is retained by schedulerHistoryScrolled until the next mount). Phone layout: .scheduler-scroll has no max-height below 992px, so scrollTop clamps to 0 and the at-end flag stays true; harmless. AGENT_SCHEDULER_HISTORY is read only by schedulerHistoryRows; no other consumer relied on the reversed order. Ran node --test unit/test_scheduler_page.js because make test-unit does not include it (18/18 pass). Not checked in a real browser; the race where a user scroll and a re-render happen within one frame before the scroll event can snap back once, same as AIN.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 142097.629,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T01:46:47.573401Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T01:49:09.671030Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the diff (scheduler.html, test_scheduler_page.js, INDIGO_SCHEDULER_GUIDE.md). Verified the function-ref timing against the bundled Vue 3.5.41 with a fake-renderer probe of the real template shape (scratchpad, not committed): the ref is called on every patch of the single root component after the history rows are patched (scrollHeight already includes new rows), with null on unmount, and re-entering the History tab (v-if) mounts a new element which resets to the end; the old element's listener is dropped with the element (only the last detached element is retained by schedulerHistoryScrolled until the next mount). Phone layout: .scheduler-scroll has no max-height below 992px, so scrollTop clamps to 0 and the at-end flag stays true; harmless. AGENT_SCHEDULER_HISTORY is read only by schedulerHistoryRows; no other consumer relied on the reversed order. Ran node --test unit/test_scheduler_page.js because make test-unit does not include it (18/18 pass). Not checked in a real browser; the race where a user scroll and a re-render happen within one frame before the scroll event can snap back once, same as AIN."
+        }
+      ],
+      "result": {
+        "summary": "Read the diff (scheduler.html, test_scheduler_page.js, INDIGO_SCHEDULER_GUIDE.md). Verified the function-ref timing against the bundled Vue 3.5.41 with a fake-renderer probe of the real template shape (scratchpad, not committed): the ref is called on every patch of the single root component after the history rows are patched (scrollHeight already includes new rows), with null on unmount, and re-entering the History tab (v-if) mounts a new element which resets to the end; the old element's listener is dropped with the element (only the last detached element is retained by schedulerHistoryScrolled until the next mount). Phone layout: .scheduler-scroll has no max-height below 992px, so scrollTop clamps to 0 and the at-end flag stays true; harmless. AGENT_SCHEDULER_HISTORY is read only by schedulerHistoryRows; no other consumer relied on the reversed order. Ran node --test unit/test_scheduler_page.js because make test-unit does not include it (18/18 pass). Not checked in a real browser; the race where a user scroll and a re-render happen within one frame before the scroll event can snap back once, same as AIN.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 142097.629,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "2cf8796e-ac93-446b-ac15-032a9bbbeb24",
+      "event": "ticket/created",
+      "at": "2026-12-17T01:36:31.767821Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "18216eaa-ff7f-4240-bbce-26c1944523d6",
+      "event": "ticket/confirmed",
+      "at": "2026-12-17T01:36:31.915102Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b430707f-a24b-4f3d-9214-b3c0a9e166ca",
+      "event": "task/progress",
+      "at": "2026-12-17T01:36:43.845289Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "efe69c5e-efab-469a-8f9a-326764db3fdc",
+      "text": "Implementation started on branch ticket/18de6a1f-7703-4c56-90e6-8bfc00ad4a95"
+    },
+    {
+      "event_id": "ac486431-f37a-427a-b4bc-e6ce0f90e4b4",
+      "event": "ticket/started",
+      "at": "2026-12-17T01:36:43.848161Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/18de6a1f-7703-4c56-90e6-8bfc00ad4a95",
+      "base": "scheduler_webui"
+    },
+    {
+      "event_id": "89b37cbf-0337-4e9d-8c9a-a4b14ce26af5",
+      "event": "task/progress",
+      "at": "2026-12-17T01:36:47.922468Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "efe69c5e-efab-469a-8f9a-326764db3fdc",
+      "text": "Coordinator implements: history order oldest first",
+      "attempt_id": "d44feb7b-7940-4b6e-90bd-067e80611475",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "medium"
+      }
+    },
+    {
+      "event_id": "0c8620ae-5c7f-4752-9dfc-62139ee6edbb",
+      "event": "task/progress",
+      "at": "2026-12-17T01:37:48.873370Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "efe69c5e-efab-469a-8f9a-326764db3fdc",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c9c8c8c5-6fd7-4d34-a171-e3c34a73d208",
+      "event": "task/progress",
+      "at": "2026-12-17T01:37:48.947842Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "efe69c5e-efab-469a-8f9a-326764db3fdc",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "59a23873-6717-4a4f-b622-3bf28430240a",
+      "event": "task/progress",
+      "at": "2026-12-17T01:37:48.958477Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "efe69c5e-efab-469a-8f9a-326764db3fdc",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e004b780-9f19-48d1-946c-d6096939e287",
+      "event": "task/progress",
+      "at": "2026-12-17T01:46:42.418688Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "efe69c5e-efab-469a-8f9a-326764db3fdc",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "4aa6e1d3-f14e-466c-87de-e75509fec765",
+      "event": "check/passed",
+      "at": "2026-12-17T01:46:42.425378Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f8ae7f212ff2783b9a6381ef8a8a9ee2094e6558",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "274e5bd6-e0c5-4809-8eb7-f99a5529dbe8",
+      "event": "task/progress",
+      "at": "2026-12-17T01:46:47.573491Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e64f3811-a959-4ecf-b4bd-3162ef7c9069",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d0256a82-6b6a-4989-b77c-a085aa4aee70",
+      "event": "review/started",
+      "at": "2026-12-17T01:46:47.574160Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "695bdc56-5da9-47b3-a9a0-011ad1a27c77",
+      "event": "task/progress",
+      "at": "2026-12-17T01:47:01.212732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e64f3811-a959-4ecf-b4bd-3162ef7c9069",
+      "text": "Reviewer launched",
+      "attempt_id": "c8676664-2211-4e67-bd0e-edc5786d9211",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d41164ed-50f6-41df-977a-4b60b69158c6",
+      "event": "task/progress",
+      "at": "2026-12-17T01:48:59.910297Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e64f3811-a959-4ecf-b4bd-3162ef7c9069",
+      "text": "Running node --test unit/test_scheduler_page.js (no recorded run on this tree)"
+    },
+    {
+      "event_id": "f8b7439a-7097-4a22-896a-dbc3c6a27aa8",
+      "event": "task/progress",
+      "at": "2026-12-17T01:49:09.671109Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e64f3811-a959-4ecf-b4bd-3162ef7c9069",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2cf3386a-44bc-414b-bb67-18895cf9d5ef",
+      "event": "review/passed",
+      "at": "2026-12-17T01:49:09.671742Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e64f3811-a959-4ecf-b4bd-3162ef7c9069",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f8ae7f212ff2783b9a6381ef8a8a9ee2094e6558",
+      "returned": 0
+    },
+    {
+      "event_id": "22901bd6-5be8-408d-a30a-9f55fe49d872",
+      "event": "ticket/closed",
+      "at": "2026-12-17T06:14:25.010837Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed on scheduler_webui as 5134cd301; not merged to master by the owner's decision",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-17T06:14:25.010801Z",
+    "reason": "Committed on scheduler_webui as 5134cd301; not merged to master by the owner's decision",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_webui",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f8ae7f212ff2783b9a6381ef8a8a9ee2094e6558",
+        "tree": "aa9af0ea1a63fa9393ea59da18227579112d2eca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T01:37:48.946956Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/18de6a1f-7703-4c56-90e6-8bfc00ad4a95/aa9af0ea1a63-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f8ae7f212ff2783b9a6381ef8a8a9ee2094e6558",
+        "tree": "aa9af0ea1a63fa9393ea59da18227579112d2eca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T01:46:42.417865Z",
+        "duration_s": 533.5,
+        "log": "/tmp/factory-flow/18de6a1f-7703-4c56-90e6-8bfc00ad4a95/aa9af0ea1a63-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the diff (scheduler.html, test_scheduler_page.js, INDIGO_SCHEDULER_GUIDE.md). Verified the function-ref timing against the bundled Vue 3.5.41 with a fake-renderer probe of the real template shape (scratchpad, not committed): the ref is called on every patch of the single root component after the history rows are patched (scrollHeight already includes new rows), with null on unmount, and re-entering the History tab (v-if) mounts a new element which resets to the end; the old element's listener is dropped with the element (only the last detached element is retained by schedulerHistoryScrolled until the next mount). Phone layout: .scheduler-scroll has no max-height below 992px, so scrollTop clamps to 0 and the at-end flag stays true; harmless. AGENT_SCHEDULER_HISTORY is read only by schedulerHistoryRows; no other consumer relied on the reversed order. Ran node --test unit/test_scheduler_page.js because make test-unit does not include it (18/18 pass). Not checked in a real browser; the race where a user scroll and a re-render happen within one frame before the scroll event can snap back once, same as AIN.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f8ae7f212ff2783b9a6381ef8a8a9ee2094e6558",
+        "tree": "aa9af0ea1a63fa9393ea59da18227579112d2eca",
+        "at": "2026-12-17T01:49:09.670999Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-17T01:36:31.766823Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-17T01:36:31.915021Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 745825.954,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 21,
+    "sha256": "57c206f5bb5789d0d88402aefa3f62e6ff7dd4611009adf15640b3ee255d3eb5"
+  }
+}
