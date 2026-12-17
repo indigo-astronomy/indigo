@@ -1,0 +1,508 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9d91ffda-69f8-4623-b581-2edf7ff8c7f4",
+  "revision": 26,
+  "title": "indigo_server: scheduler.html: the constraint fields of the task editor are aligned in columns",
+  "description": "In the Scheduling tab of the task editor (indigo_server/resource/scheduler.html) every field row lays out its prefixes ('>', '<', '..', 'width', 'every', 'after', 'level') and inputs with flexbox and equal-share inputs, so the input boxes start at different positions from row to row: a field with a '>' prefix starts its input further right than one without, the second inputs of two-part fields (Hour angle '..', Moon distance 'width', Runs 'every', Retries 'after', Window '..', Priority 'level', RA / Dec) do not line up, and one-part and two-part rows have different input widths.\n\nChange: lay out the inputs of each field on a common grid (label | prefix | first input | prefix | second input) shared by all rows, so that first inputs, second-part prefixes and second inputs line up in columns across all groups (Task, Target, When, Runs and retries, Sky conditions, Data and FITS headers); one-part fields span the inputs area, the checkbox stays left-aligned in the first input column; prefixes right-aligned next to their inputs. Narrow windows still wrap the inputs below the label. CSS and template only; no change to parsing, formatting or the task text.\n\nTests: indigo_test/unit/test_scheduler_page.js still passes; check the layout in a browser at desktop and narrow widths, light and dark.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-17T10:08:58.954267Z",
+  "status": "closed",
+  "branch": "ticket/9d91ffda-69f8-4623-b581-2edf7ff8c7f4",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0b66a2c1-997e-4078-8afd-d720689c1abe",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T10:16:40.475424Z",
+          "last_activity_at": "2026-12-17T10:26:11.918190Z",
+          "ended_at": "2026-12-17T10:26:11.918190Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 571442.766,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T10:16:40.475424Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/9d91ffda-69f8-4623-b581-2edf7ff8c7f4"
+        },
+        {
+          "at": "2026-12-17T10:26:11.918190Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 571442.766,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "d814bd24-a24b-4f11-b134-74bf36bcfedf",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9566f751-bca0-495f-bbd5-0f346658fc12",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T10:26:11.918223Z",
+          "last_activity_at": "2026-12-17T10:26:52.514977Z",
+          "ended_at": "2026-12-17T10:26:52.514977Z",
+          "outcome": {
+            "summary": "Read the diff, the template and all schedulerFields definitions (check, select, text, one-part/two-part, with and without part-0 and part-1 prefixes, at most two parts). Grid auto-placement with explicit columns keeps each field on one row; :last-child ignores Vue's v-if comment placeholders and fragment anchors, so one-part values span columns 2-4 and two-part first values take column 2. Longest second prefix ('width') fits the 2.75rem column per the implementer's Firefox renders at 1400/520 px; the renders are static markup, not the live Vue page, and the wrapped-below-label layout at very narrow widths and the Node-based page test (reservation 1101f537) were not exercised by me.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 40596.754,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T10:26:11.918223Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T10:26:52.514977Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the diff, the template and all schedulerFields definitions (check, select, text, one-part/two-part, with and without part-0 and part-1 prefixes, at most two parts). Grid auto-placement with explicit columns keeps each field on one row; :last-child ignores Vue's v-if comment placeholders and fragment anchors, so one-part values span columns 2-4 and two-part first values take column 2. Longest second prefix ('width') fits the 2.75rem column per the implementer's Firefox renders at 1400/520 px; the renders are static markup, not the live Vue page, and the wrapped-below-label layout at very narrow widths and the Node-based page test (reservation 1101f537) were not exercised by me."
+        }
+      ],
+      "result": {
+        "summary": "Read the diff, the template and all schedulerFields definitions (check, select, text, one-part/two-part, with and without part-0 and part-1 prefixes, at most two parts). Grid auto-placement with explicit columns keeps each field on one row; :last-child ignores Vue's v-if comment placeholders and fragment anchors, so one-part values span columns 2-4 and two-part first values take column 2. Longest second prefix ('width') fits the 2.75rem column per the implementer's Firefox renders at 1400/520 px; the renders are static markup, not the live Vue page, and the wrapped-below-label layout at very narrow widths and the Node-based page test (reservation 1101f537) were not exercised by me.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 40596.754,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "cbaecf39-6c66-4799-ba32-726828cf33df",
+      "event": "ticket/created",
+      "at": "2026-12-17T10:08:58.954831Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "acae668d-4fd6-4f46-ad45-70f0c9ead0c8",
+      "event": "ticket/confirmed",
+      "at": "2026-12-17T10:16:31.714563Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "4fd7658b-ca85-4f6b-827d-9e6448b363a1",
+      "event": "task/progress",
+      "at": "2026-12-17T10:16:40.476964Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Implementation started on branch ticket/9d91ffda-69f8-4623-b581-2edf7ff8c7f4"
+    },
+    {
+      "event_id": "c663a3c3-4b32-47e0-9b51-772043a520c1",
+      "event": "ticket/started",
+      "at": "2026-12-17T10:16:40.480088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/9d91ffda-69f8-4623-b581-2edf7ff8c7f4",
+      "base": "scheduler_webui"
+    },
+    {
+      "event_id": "a50f2251-3be5-4eb0-a168-8b0be0e2ca30",
+      "event": "task/progress",
+      "at": "2026-12-17T10:16:47.642337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Coordinator implements: grid layout for the task editor fields",
+      "attempt_id": "0b66a2c1-997e-4078-8afd-d720689c1abe",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fc8545ac-f90d-4758-9580-ea49f9009aff",
+      "event": "task/progress",
+      "at": "2026-12-17T10:20:01.289462Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2ad1a0db-3b30-4388-82d9-05d6754c4a4b",
+      "event": "task/progress",
+      "at": "2026-12-17T10:20:01.327729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f09511f0-0c6a-4194-9582-afb2ded2db6c",
+      "event": "task/progress",
+      "at": "2026-12-17T10:20:01.331889Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ad8f4d1b-3f4f-406a-9ef2-83531e8c548f",
+      "event": "task/progress",
+      "at": "2026-12-17T10:23:18.113023Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "6efa17fd-6b84-4e34-97be-4da5a1bb878d",
+      "event": "check/passed",
+      "at": "2026-12-17T10:23:18.122666Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "4978181e-25b2-4ce7-9bd8-7f06922ec566",
+      "event": "task/progress",
+      "at": "2026-12-17T10:23:21.084946Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check command-1 started: make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "cd27b0c6-9a9e-40ac-8d4b-54db962ddaae",
+      "event": "task/progress",
+      "at": "2026-12-17T10:23:21.109663Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "77a5dae9-8997-478a-8205-0953cd4f2e5e",
+      "event": "check/failed",
+      "at": "2026-12-17T10:23:21.115073Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "8ce79d22-33f0-4ded-96da-cdc8b234aaab",
+      "event": "reservation/added",
+      "at": "2026-12-17T10:23:36.244173Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reservation_id": "1101f537-f1cc-442c-b3a8-fbbb9bdadab0",
+      "kind": "check",
+      "title": "Run test-scheduler-page for the scheduler.html field alignment where Node.js is available"
+    },
+    {
+      "event_id": "715cb516-1c17-4a15-a126-d1ccc1454a77",
+      "event": "task/progress",
+      "at": "2026-12-17T10:23:39.823224Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1458b4f5-097a-4ec3-afef-9686cdfe986c",
+      "event": "task/progress",
+      "at": "2026-12-17T10:23:39.865155Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b93c85bf-b6e1-44fe-9c57-850a3bd7308c",
+      "event": "task/progress",
+      "at": "2026-12-17T10:23:39.870783Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "fdd18bce-e9bf-470f-986c-947e542ccace",
+      "event": "task/progress",
+      "at": "2026-12-17T10:26:07.936366Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "78664995-6161-4920-b967-c4a49aee7f9a",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e773c42a-7117-4b2f-9f3b-fa7e0353d5d3",
+      "event": "check/passed",
+      "at": "2026-12-17T10:26:07.942673Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6707f724-3e9e-4249-87aa-4c2a09bc443a",
+      "event": "task/progress",
+      "at": "2026-12-17T10:26:11.918269Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d814bd24-a24b-4f11-b134-74bf36bcfedf",
+      "text": "Review started"
+    },
+    {
+      "event_id": "24095db5-ddf7-403f-b2a9-905b14cb392e",
+      "event": "review/started",
+      "at": "2026-12-17T10:26:11.918585Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ae0bc20d-e391-426c-a0d0-3a09a50b1747",
+      "event": "task/progress",
+      "at": "2026-12-17T10:26:29.420868Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d814bd24-a24b-4f11-b134-74bf36bcfedf",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "9566f751-bca0-495f-bbd5-0f346658fc12",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6ad8f08c-e175-49a7-98f7-5e769ebd565f",
+      "event": "task/progress",
+      "at": "2026-12-17T10:26:52.515027Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d814bd24-a24b-4f11-b134-74bf36bcfedf",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fa71ffa8-f634-47cf-bade-e6e81e8b3e59",
+      "event": "review/passed",
+      "at": "2026-12-17T10:26:52.515282Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d814bd24-a24b-4f11-b134-74bf36bcfedf",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+      "returned": 0
+    },
+    {
+      "event_id": "9f69c400-6d59-4dc4-9d12-e952589d758b",
+      "event": "task/progress",
+      "at": "2026-12-17T10:34:50.796105Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "f4e2f7a8-4adf-410b-a1f1-2679186a086a",
+      "event": "task/progress",
+      "at": "2026-12-17T10:34:50.917348Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "cd528a3c-073d-4979-9172-c9870566427a",
+      "event": "check/passed",
+      "at": "2026-12-17T10:34:50.922174Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "9ae32a90-0e43-4dfc-803c-ff2bbe48d840",
+      "event": "ticket/closed",
+      "at": "2026-12-17T10:35:02.081504Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 1
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-17T10:35:02.081489Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "f283c64a45552c7d352ce4e27aa27b782d8e9c78"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_webui",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+        "tree": "74948aad157f7f9d0d5cf85162aff0e4953ec62b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:23:39.864705Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9d91ffda-69f8-4623-b581-2edf7ff8c7f4/74948aad157f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+        "tree": "74948aad157f7f9d0d5cf85162aff0e4953ec62b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:26:07.933947Z",
+        "duration_s": 148.1,
+        "log": "/tmp/factory-flow/9d91ffda-69f8-4623-b581-2edf7ff8c7f4/74948aad157f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page",
+        "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+        "tree": "74948aad157f7f9d0d5cf85162aff0e4953ec62b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:34:50.916904Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9d91ffda-69f8-4623-b581-2edf7ff8c7f4/74948aad157f-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the diff, the template and all schedulerFields definitions (check, select, text, one-part/two-part, with and without part-0 and part-1 prefixes, at most two parts). Grid auto-placement with explicit columns keeps each field on one row; :last-child ignores Vue's v-if comment placeholders and fragment anchors, so one-part values span columns 2-4 and two-part first values take column 2. Longest second prefix ('width') fits the 2.75rem column per the implementer's Firefox renders at 1400/520 px; the renders are static markup, not the live Vue page, and the wrapped-below-label layout at very narrow widths and the Node-based page test (reservation 1101f537) were not exercised by me.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a1af7631b52e61130a8b3ca4c456b22103e675af",
+        "tree": "74948aad157f7f9d0d5cf85162aff0e4953ec62b",
+        "at": "2026-12-17T10:26:52.514954Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "f283c64a45552c7d352ce4e27aa27b782d8e9c78",
+      "tree": "74948aad157f7f9d0d5cf85162aff0e4953ec62b",
+      "base": "scheduler_webui",
+      "at": "2026-12-17T10:35:02.022970Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-17T10:08:58.954267Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-17T10:16:31.714502Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 612039.52,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 32,
+    "sha256": "8a84cd340973450aa72a5baf4550834d04147e9916222dfc1b31577b7dc40da1"
+  }
+}
