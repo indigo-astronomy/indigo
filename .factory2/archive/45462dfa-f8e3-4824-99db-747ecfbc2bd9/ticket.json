@@ -1,0 +1,654 @@
+{
+  "schema_version": 1,
+  "ticket_id": "45462dfa-f8e3-4824-99db-747ecfbc2bd9",
+  "revision": 27,
+  "title": "indigo_server: scheduler.html: the altitude chart of the task editor follows the fields without a gap",
+  "description": "Follow-up of f2bb005c and 1dfa2e94 (field inputs limited to 26rem, catalog search as wide as the fields). On the Scheduling page of the task editor the fields stay in a col-lg-7 column and the target altitude chart in col-lg-5, so on wide windows a large empty gap separates the field rows (about 39rem wide) from the chart.\n\nChange: on large screens give the field column the width of the field rows (instead of 7/12 of the window) and let the chart column take the space right after it, with a maximum width so that the chart (fixed 400:204 aspect) does not grow very tall on wide windows. Below the lg breakpoint the chart stays below the fields at full width, as now. The Text and FITS pages (col-12) are unchanged. scheduler.html CSS and column classes only.\n\nTests: the unit check and make -C indigo_test test-scheduler-page pass; render the Scheduling page at about 1400 px and 1920 px and below the lg breakpoint and check the chart follows the fields without the gap.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-17T11:09:53.056545Z",
+  "status": "closed",
+  "branch": "ticket/45462dfa-f8e3-4824-99db-747ecfbc2bd9",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d0501761-2f6b-45c5-8330-27eeca71dbf2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T11:13:58.862735Z",
+          "last_activity_at": "2026-12-17T11:17:46.760085Z",
+          "ended_at": "2026-12-17T11:17:46.760085Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 227897.35,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b9cf7b82-c05a-43eb-9551-16fd1505f168",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T11:18:57.971669Z",
+          "last_activity_at": "2026-12-17T11:22:09.594681Z",
+          "ended_at": "2026-12-17T11:22:09.594681Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 191623.012,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T11:13:58.862735Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/45462dfa-f8e3-4824-99db-747ecfbc2bd9"
+        },
+        {
+          "at": "2026-12-17T11:17:46.760085Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-17T11:18:57.971669Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-17T11:22:09.594681Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 419520.362,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "28107439-2989-45ac-8d55-edfa972373ab",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "80775cf4-2fcf-444d-86a3-9416faf192e5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-17T11:17:46.760119Z",
+          "last_activity_at": "2026-12-17T11:18:57.971583Z",
+          "ended_at": "2026-12-17T11:18:57.971583Z",
+          "outcome": {
+            "summary": "indigo_server/resource/scheduler.html:152-160,668,696: at the lg breakpoint the chart column (col-lg, flex 1 0 0%) never wraps below the fixed 38.75rem field column, but the editor card sits in col-lg-8 (line 445), only about 645-785px wide for windows 992-1199px (col-xl-9 above). The chart column gets what is left: about 0-25px at a 1000px window (the chart effectively disappears) and about 105px at 1150px (a postage-stamp chart), where before it had 5/12 of the card (about 260-330px). Rendered with Firefox headless using the implementer's static markup wrapped in the page's real col-lg-4/col-lg-8 + card p-1 m-1 structure (the implementer's renders put the row directly in a full-window container-fluid, so they show more room than the live page has). The side-by-side layout must only apply when the card is wide enough for the fields plus a usable chart (e.g. switch at xl or a wider breakpoint, or give the chart column a min-width such as flex: 1 1 20rem with wrapping), otherwise the chart should stay below the fields at full width.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 71211.464,
+          "tokens": null
+        },
+        {
+          "attempt_id": "412501d2-df75-4a59-81b7-eb3acd2d6cc1",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T11:22:09.594696Z",
+          "last_activity_at": "2026-12-17T11:22:23.105392Z",
+          "ended_at": "2026-12-17T11:22:23.105392Z",
+          "outcome": {
+            "summary": "Re-reviewed diff on tree 759fe011: chart column is col-12 + .scheduler-chart-column (flex 1 1 20rem, width auto, max-width 40rem at lg+), overriding col-12 by source order with equal specificity; it now wraps below the 38.75rem field column when under 20rem remain (confirmed in renders at 1150px: wrapped below; 1400px: beside the fields, ~360px). Previous finding resolved. Static renders in a col-lg-8 card harness only, not the live Vue page; when wrapped at lg+ the chart is capped at 40rem rather than full card width, which matches the ticket's max-width intent.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 13510.696,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T11:17:46.760119Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T11:18:57.971583Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_server/resource/scheduler.html:152-160,668,696: at the lg breakpoint the chart column (col-lg, flex 1 0 0%) never wraps below the fixed 38.75rem field column, but the editor card sits in col-lg-8 (line 445), only about 645-785px wide for windows 992-1199px (col-xl-9 above). The chart column gets what is left: about 0-25px at a 1000px window (the chart effectively disappears) and about 105px at 1150px (a postage-stamp chart), where before it had 5/12 of the card (about 260-330px). Rendered with Firefox headless using the implementer's static markup wrapped in the page's real col-lg-4/col-lg-8 + card p-1 m-1 structure (the implementer's renders put the row directly in a full-window container-fluid, so they show more room than the live page has). The side-by-side layout must only apply when the card is wide enough for the fields plus a usable chart (e.g. switch at xl or a wider breakpoint, or give the chart column a min-width such as flex: 1 1 20rem with wrapping), otherwise the chart should stay below the fields at full width."
+        },
+        {
+          "at": "2026-12-17T11:22:09.594696Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T11:22:23.105392Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-reviewed diff on tree 759fe011: chart column is col-12 + .scheduler-chart-column (flex 1 1 20rem, width auto, max-width 40rem at lg+), overriding col-12 by source order with equal specificity; it now wraps below the 38.75rem field column when under 20rem remain (confirmed in renders at 1150px: wrapped below; 1400px: beside the fields, ~360px). Previous finding resolved. Static renders in a col-lg-8 card harness only, not the live Vue page; when wrapped at lg+ the chart is capped at 40rem rather than full card width, which matches the ticket's max-width intent."
+        }
+      ],
+      "result": {
+        "summary": "Re-reviewed diff on tree 759fe011: chart column is col-12 + .scheduler-chart-column (flex 1 1 20rem, width auto, max-width 40rem at lg+), overriding col-12 by source order with equal specificity; it now wraps below the 38.75rem field column when under 20rem remain (confirmed in renders at 1150px: wrapped below; 1400px: beside the fields, ~360px). Previous finding resolved. Static renders in a col-lg-8 card harness only, not the live Vue page; when wrapped at lg+ the chart is capped at 40rem rather than full card width, which matches the ticket's max-width intent.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 84722.16,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e7f2d2c9-090e-4ffe-b986-97479866a88b",
+      "event": "ticket/created",
+      "at": "2026-12-17T11:09:53.056945Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "21b0e08a-149e-4c85-9316-fb92dfd2eed2",
+      "event": "ticket/confirmed",
+      "at": "2026-12-17T11:13:51.146019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "4ba7a4f2-3eab-49b6-98bd-49bcdf2aa130",
+      "event": "task/progress",
+      "at": "2026-12-17T11:13:58.863439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Implementation started on branch ticket/45462dfa-f8e3-4824-99db-747ecfbc2bd9"
+    },
+    {
+      "event_id": "d32e6d32-8958-42da-91e9-d72e9de71d28",
+      "event": "ticket/started",
+      "at": "2026-12-17T11:13:58.865111Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/45462dfa-f8e3-4824-99db-747ecfbc2bd9",
+      "base": "scheduler_webui"
+    },
+    {
+      "event_id": "7dd197ec-dd17-45a8-a73f-881760973bf0",
+      "event": "task/progress",
+      "at": "2026-12-17T11:13:59.132663Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Coordinator implements: field column fits the fields, chart follows",
+      "attempt_id": "d0501761-2f6b-45c5-8330-27eeca71dbf2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "26342fdb-3779-46a1-b742-35b879e91759",
+      "event": "task/progress",
+      "at": "2026-12-17T11:14:26.937892Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e280bcdf-b263-4483-9d5a-e662c2f69b9d",
+      "event": "task/progress",
+      "at": "2026-12-17T11:14:26.975878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e6b82715-5343-41ca-a07e-0c1fdf616f47",
+      "event": "task/progress",
+      "at": "2026-12-17T11:14:26.980068Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "732e7aec-cee9-4fa8-bf75-0c467588c2bf",
+      "event": "task/progress",
+      "at": "2026-12-17T11:17:46.371904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2848b752-03e1-48e2-b4e3-88e9293d45c0",
+      "event": "check/passed",
+      "at": "2026-12-17T11:17:46.378463Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e128fc11259a2de0c07d067b6102f07df168a234",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "27aa0d3d-8e39-4cf7-a26b-46c0ac812019",
+      "event": "task/progress",
+      "at": "2026-12-17T11:17:46.556763Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "f66ab0e6-fa80-4b0f-9baf-b2047cc61812",
+      "event": "task/progress",
+      "at": "2026-12-17T11:17:46.679065Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "b3a1f484-69af-44d4-94f3-41ed9b987e04",
+      "event": "check/passed",
+      "at": "2026-12-17T11:17:46.685499Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e128fc11259a2de0c07d067b6102f07df168a234",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "50624366-864c-4698-b2e2-81695fa239a8",
+      "event": "task/progress",
+      "at": "2026-12-17T11:17:46.760168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "28107439-2989-45ac-8d55-edfa972373ab",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a0007841-f25f-4710-bcb5-f59c0b888333",
+      "event": "review/started",
+      "at": "2026-12-17T11:17:46.760485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "76b8c789-70ae-4eab-ad76-450e12a57aa3",
+      "event": "task/progress",
+      "at": "2026-12-17T11:17:58.913239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "28107439-2989-45ac-8d55-edfa972373ab",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "80775cf4-2fcf-444d-86a3-9416faf192e5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c1ba3818-e2ac-45f6-a12a-164ed333e2c0",
+      "event": "task/progress",
+      "at": "2026-12-17T11:18:57.971664Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "28107439-2989-45ac-8d55-edfa972373ab",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f6ab6f9b-9959-43f5-b503-a1ec8ba2d77c",
+      "event": "task/progress",
+      "at": "2026-12-17T11:18:57.971682Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "911f8862-d91d-4b91-8d2d-678f536b0815",
+      "event": "review/changes_requested",
+      "at": "2026-12-17T11:18:57.972061Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "28107439-2989-45ac-8d55-edfa972373ab",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "e128fc11259a2de0c07d067b6102f07df168a234",
+      "returned": 0
+    },
+    {
+      "event_id": "3ec09c93-30b7-4438-b866-b04f87bb6e8f",
+      "event": "task/progress",
+      "at": "2026-12-17T11:19:40.131802Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f6e9d597-50df-444d-ba2d-237196bf1e34",
+      "event": "task/progress",
+      "at": "2026-12-17T11:19:40.172517Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "55b1e628-af3f-4f88-a31f-1d559aafe493",
+      "event": "task/progress",
+      "at": "2026-12-17T11:19:40.179184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bc8c1e72-a24c-4aa2-b7ba-dc3415b54d4a",
+      "event": "task/progress",
+      "at": "2026-12-17T11:22:09.205094Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "57476b7c-801e-4bb8-aba2-c8c30378f008",
+      "event": "check/passed",
+      "at": "2026-12-17T11:22:09.212096Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "957e0142196446cd3296ad900ad39645e6ffba2d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "4755c3ba-b22c-48cf-af32-6f0259087e86",
+      "event": "task/progress",
+      "at": "2026-12-17T11:22:09.350054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "7b54f2e4-d209-44c7-b876-c6fdb96efdb0",
+      "event": "task/progress",
+      "at": "2026-12-17T11:22:09.522088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7fda59b-4ea7-4320-b536-b550767e8643",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "0e86124a-6d90-40d9-a8e6-3ac04e1ad04a",
+      "event": "check/passed",
+      "at": "2026-12-17T11:22:09.529544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "957e0142196446cd3296ad900ad39645e6ffba2d",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "79875bc4-1695-4ee3-912b-c74d57b02440",
+      "event": "task/progress",
+      "at": "2026-12-17T11:22:09.594730Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "28107439-2989-45ac-8d55-edfa972373ab",
+      "text": "Review started"
+    },
+    {
+      "event_id": "81368b0b-c5be-4261-bef0-de7dfcb53770",
+      "event": "review/started",
+      "at": "2026-12-17T11:22:09.594952Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "58e09bf7-7cb9-4257-a651-207112a8198e",
+      "event": "task/progress",
+      "at": "2026-12-17T11:22:23.105450Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "28107439-2989-45ac-8d55-edfa972373ab",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9dd9a48b-282d-4010-8f45-7e6f595e3241",
+      "event": "review/passed",
+      "at": "2026-12-17T11:22:23.105773Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "28107439-2989-45ac-8d55-edfa972373ab",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "957e0142196446cd3296ad900ad39645e6ffba2d",
+      "returned": 0
+    },
+    {
+      "event_id": "91541295-f4e0-4874-8e08-fa6232ae3f36",
+      "event": "ticket/closed",
+      "at": "2026-12-17T11:22:45.881045Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-17T11:22:45.881025Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7d9454c7d00bfcc00159b30c740d73972b7bc989"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_webui",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e128fc11259a2de0c07d067b6102f07df168a234",
+        "tree": "68f7c50a0df83e516a8e46d04febd7be952d3d04",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:14:26.975568Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/45462dfa-f8e3-4824-99db-747ecfbc2bd9/68f7c50a0df8-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e128fc11259a2de0c07d067b6102f07df168a234",
+        "tree": "68f7c50a0df83e516a8e46d04febd7be952d3d04",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:17:46.368602Z",
+        "duration_s": 199.4,
+        "log": "/tmp/factory-flow/45462dfa-f8e3-4824-99db-747ecfbc2bd9/68f7c50a0df8-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page",
+        "commit": "e128fc11259a2de0c07d067b6102f07df168a234",
+        "tree": "68f7c50a0df83e516a8e46d04febd7be952d3d04",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:17:46.678699Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/45462dfa-f8e3-4824-99db-747ecfbc2bd9/68f7c50a0df8-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "957e0142196446cd3296ad900ad39645e6ffba2d",
+        "tree": "759fe011050093e0e1739c89550b6e5fd8ff31c2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:19:40.171957Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/45462dfa-f8e3-4824-99db-747ecfbc2bd9/759fe0110500-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "957e0142196446cd3296ad900ad39645e6ffba2d",
+        "tree": "759fe011050093e0e1739c89550b6e5fd8ff31c2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:22:09.203605Z",
+        "duration_s": 149.0,
+        "log": "/tmp/factory-flow/45462dfa-f8e3-4824-99db-747ecfbc2bd9/759fe0110500-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page",
+        "commit": "957e0142196446cd3296ad900ad39645e6ffba2d",
+        "tree": "759fe011050093e0e1739c89550b6e5fd8ff31c2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:22:09.521574Z",
+        "duration_s": 0.2,
+        "log": "/tmp/factory-flow/45462dfa-f8e3-4824-99db-747ecfbc2bd9/759fe0110500-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_server/resource/scheduler.html:152-160,668,696: at the lg breakpoint the chart column (col-lg, flex 1 0 0%) never wraps below the fixed 38.75rem field column, but the editor card sits in col-lg-8 (line 445), only about 645-785px wide for windows 992-1199px (col-xl-9 above). The chart column gets what is left: about 0-25px at a 1000px window (the chart effectively disappears) and about 105px at 1150px (a postage-stamp chart), where before it had 5/12 of the card (about 260-330px). Rendered with Firefox headless using the implementer's static markup wrapped in the page's real col-lg-4/col-lg-8 + card p-1 m-1 structure (the implementer's renders put the row directly in a full-window container-fluid, so they show more room than the live page has). The side-by-side layout must only apply when the card is wide enough for the fields plus a usable chart (e.g. switch at xl or a wider breakpoint, or give the chart column a min-width such as flex: 1 1 20rem with wrapping), otherwise the chart should stay below the fields at full width.",
+        "coverage": "Reviewed the diff, CSS precedence (page <style> after bootstrap 5.3.3; .scheduler-chart-column max-width beats .row>* by source order; col-lg beats col-12 at lg), the extra page col-12 branch (unchanged), no other col-lg-7/col-lg-5 users. Width 38.75rem matches the field rows plus paddings and .scheduler-search. Static renders only, not the live Vue page.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e128fc11259a2de0c07d067b6102f07df168a234",
+        "tree": "68f7c50a0df83e516a8e46d04febd7be952d3d04",
+        "at": "2026-12-17T11:18:57.971503Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-reviewed diff on tree 759fe011: chart column is col-12 + .scheduler-chart-column (flex 1 1 20rem, width auto, max-width 40rem at lg+), overriding col-12 by source order with equal specificity; it now wraps below the 38.75rem field column when under 20rem remain (confirmed in renders at 1150px: wrapped below; 1400px: beside the fields, ~360px). Previous finding resolved. Static renders in a col-lg-8 card harness only, not the live Vue page; when wrapped at lg+ the chart is capped at 40rem rather than full card width, which matches the ticket's max-width intent.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "957e0142196446cd3296ad900ad39645e6ffba2d",
+        "tree": "759fe011050093e0e1739c89550b6e5fd8ff31c2",
+        "at": "2026-12-17T11:22:23.105361Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "7d9454c7d00bfcc00159b30c740d73972b7bc989",
+      "tree": "759fe011050093e0e1739c89550b6e5fd8ff31c2",
+      "base": "scheduler_webui",
+      "at": "2026-12-17T11:22:45.830407Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-17T11:09:53.056545Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-17T11:13:51.145975Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 504242.522,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 40,
+    "sha256": "60c4268cf502654a288ca69c99498deed04331e66256481ae1e03a18f3dd0985"
+  }
+}
