@@ -1,0 +1,654 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1dfa2e94-b8f1-4725-88c1-490a28a16a08",
+  "revision": 27,
+  "title": "indigo_server: scheduler.html: the catalog search of the task editor is as wide as the fields",
+  "description": "Follow-up of f2bb005c (one-line labels, inputs limited to 26rem). In the Target group of the task editor the catalog search (indigo-query-db from components.js) still fills the whole left column, much wider than the field rows below it.\n\nChange: limit the width of the search wrapper in scheduler.html so that its input ends where the field inputs end (label column + gap + 26rem inputs area); the result list follows the same width. scheduler.html CSS and its wrapper only; the shared indigo-query-db component in components.js and the Mount and Planner pages are unchanged.\n\nTests: the unit check and make -C indigo_test test-scheduler-page pass; render the form at desktop and narrow widths and check that the search ends at the right edge of the fields.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-17T10:52:51.698558Z",
+  "status": "closed",
+  "branch": "ticket/1dfa2e94-b8f1-4725-88c1-490a28a16a08",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c5dbaa1e-e2fe-40c3-8a1a-015625ae9873",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T10:56:21.250781Z",
+          "last_activity_at": "2026-12-17T10:59:54.088235Z",
+          "ended_at": "2026-12-17T10:59:54.088235Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 212837.454,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b7a75217-caa3-468f-989f-4e52002b1c8b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T11:00:23.552975Z",
+          "last_activity_at": "2026-12-17T11:03:05.528348Z",
+          "ended_at": "2026-12-17T11:03:05.528348Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 161975.373,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T10:56:21.250781Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/1dfa2e94-b8f1-4725-88c1-490a28a16a08"
+        },
+        {
+          "at": "2026-12-17T10:59:54.088235Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-17T11:00:23.552975Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-17T11:03:05.528348Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 374812.827,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "2f8ee028-b806-45e7-9097-bf714fc65009",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "00e44e88-228b-4748-b5a3-ae686d5bcd16",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-17T10:59:54.088263Z",
+          "last_activity_at": "2026-12-17T11:00:23.552913Z",
+          "ended_at": "2026-12-17T11:00:23.552913Z",
+          "outcome": {
+            "summary": "indigo_server/resource/scheduler.html:148: the CSS comment does not add up to the value it explains. Its terms are 0.25rem row padding + 11.5rem label + 0.5rem gap + 26rem inputs + 0.25rem search padding = 38.5rem, but max-width is 38.75rem. The value 38.75rem is correct: with border-box sizing the wrapper's px-1 right padding (0.25rem) and the right p-1 padding of the component's input-group (0.25rem) both lie inside the max-width, so the input ends at 38.75 - 0.5 = 38.25rem, the same as the field inputs (0.25 + 11.5 + 0.5 + 26). Fix the comment so that it names both right paddings, the wrapper's px-1 and the input-group's p-1; leave the value as it is.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 29464.65,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cb18996d-206d-4b67-9a33-f7117a8a713a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T11:03:05.528364Z",
+          "last_activity_at": "2026-12-17T11:03:14.699014Z",
+          "ended_at": "2026-12-17T11:03:14.699014Z",
+          "outcome": {
+            "summary": "Recheck of tree b08b2a4f: the comment is fixed. Its terms are 38.25rem for the field inputs plus 0.25rem for the wrapper's px-1 and 0.25rem for the search's p-1, which is 38.75rem, matching max-width. Nothing else changed since the previous round. Not checked in the live Vue page or a real browser.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 9170.65,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T10:59:54.088263Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T11:00:23.552913Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_server/resource/scheduler.html:148: the CSS comment does not add up to the value it explains. Its terms are 0.25rem row padding + 11.5rem label + 0.5rem gap + 26rem inputs + 0.25rem search padding = 38.5rem, but max-width is 38.75rem. The value 38.75rem is correct: with border-box sizing the wrapper's px-1 right padding (0.25rem) and the right p-1 padding of the component's input-group (0.25rem) both lie inside the max-width, so the input ends at 38.75 - 0.5 = 38.25rem, the same as the field inputs (0.25 + 11.5 + 0.5 + 26). Fix the comment so that it names both right paddings, the wrapper's px-1 and the input-group's p-1; leave the value as it is."
+        },
+        {
+          "at": "2026-12-17T11:03:05.528364Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T11:03:14.699014Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of tree b08b2a4f: the comment is fixed. Its terms are 38.25rem for the field inputs plus 0.25rem for the wrapper's px-1 and 0.25rem for the search's p-1, which is 38.75rem, matching max-width. Nothing else changed since the previous round. Not checked in the live Vue page or a real browser."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of tree b08b2a4f: the comment is fixed. Its terms are 38.25rem for the field inputs plus 0.25rem for the wrapper's px-1 and 0.25rem for the search's p-1, which is 38.75rem, matching max-width. Nothing else changed since the previous round. Not checked in the live Vue page or a real browser.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 38635.3,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "94f38534-94da-4aa6-8308-3c0c83dad0ab",
+      "event": "ticket/created",
+      "at": "2026-12-17T10:52:51.699029Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e2e22691-285a-4bea-94fc-8fbc1f6b0633",
+      "event": "ticket/confirmed",
+      "at": "2026-12-17T10:56:12.198948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "0e3ac514-2590-4549-a198-a5daddd0563a",
+      "event": "task/progress",
+      "at": "2026-12-17T10:56:21.251084Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Implementation started on branch ticket/1dfa2e94-b8f1-4725-88c1-490a28a16a08"
+    },
+    {
+      "event_id": "d4899249-d547-4a68-a312-a9940d24fe50",
+      "event": "ticket/started",
+      "at": "2026-12-17T10:56:21.252259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/1dfa2e94-b8f1-4725-88c1-490a28a16a08",
+      "base": "scheduler_webui"
+    },
+    {
+      "event_id": "9484051d-1c39-47b9-8744-54918785bb86",
+      "event": "task/progress",
+      "at": "2026-12-17T10:56:21.597499Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Coordinator implements: catalog search width limited to the fields",
+      "attempt_id": "c5dbaa1e-e2fe-40c3-8a1a-015625ae9873",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8b150e08-4be9-447c-b7fd-359d704fadcd",
+      "event": "task/progress",
+      "at": "2026-12-17T10:56:40.966790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "852de5d8-4554-4cc6-bcdb-22172ef722eb",
+      "event": "task/progress",
+      "at": "2026-12-17T10:56:40.988289Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8490b30f-0aac-4fb5-b133-d99e5f9c795f",
+      "event": "task/progress",
+      "at": "2026-12-17T10:56:40.993127Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f14490bd-b39b-4eaa-b290-df3ccc7d0458",
+      "event": "task/progress",
+      "at": "2026-12-17T10:59:53.689878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "46bbfb04-98f1-4740-93be-4daa16a93af1",
+      "event": "check/passed",
+      "at": "2026-12-17T10:59:53.695636Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b6e2c397892ec19134abacdbfa6fd3d667a47380",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e3a673c6-9237-4808-a1b2-45de3d5ccb81",
+      "event": "task/progress",
+      "at": "2026-12-17T10:59:53.844771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "5993ecb9-e176-4ee5-afe2-0744bcce0bb8",
+      "event": "task/progress",
+      "at": "2026-12-17T10:59:54.014834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "4cc01b0b-e079-4dc3-bfcb-869dba3b1816",
+      "event": "check/passed",
+      "at": "2026-12-17T10:59:54.019631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b6e2c397892ec19134abacdbfa6fd3d667a47380",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "b22ee8b2-1c75-45fc-9a8e-de863025523b",
+      "event": "task/progress",
+      "at": "2026-12-17T10:59:54.088301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f8ee028-b806-45e7-9097-bf714fc65009",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a418c56c-637b-40f1-8020-5a86753b95d8",
+      "event": "review/started",
+      "at": "2026-12-17T10:59:54.088546Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b146c613-528a-4acf-a211-0ba6fde4e5ea",
+      "event": "task/progress",
+      "at": "2026-12-17T11:00:04.947591Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f8ee028-b806-45e7-9097-bf714fc65009",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "00e44e88-228b-4748-b5a3-ae686d5bcd16",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6e0b6f5c-2b22-4c8e-95d5-1152cd71262e",
+      "event": "task/progress",
+      "at": "2026-12-17T11:00:23.552971Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f8ee028-b806-45e7-9097-bf714fc65009",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "6e35db1f-c6a1-4086-96a6-0ad6c280810b",
+      "event": "task/progress",
+      "at": "2026-12-17T11:00:23.552989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "f0a6acc8-0bc6-4947-ac64-6bca96e873ae",
+      "event": "review/changes_requested",
+      "at": "2026-12-17T11:00:23.553313Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f8ee028-b806-45e7-9097-bf714fc65009",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b6e2c397892ec19134abacdbfa6fd3d667a47380",
+      "returned": 0
+    },
+    {
+      "event_id": "c65bd3bf-e9c6-4991-a431-a9042e4b9942",
+      "event": "task/progress",
+      "at": "2026-12-17T11:00:39.565662Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2b1555b0-4f99-4057-b468-900198cf4583",
+      "event": "task/progress",
+      "at": "2026-12-17T11:00:39.604755Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c953b8be-a961-47de-bbc2-73f333b57dd9",
+      "event": "task/progress",
+      "at": "2026-12-17T11:00:39.609353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7072a252-0763-4b98-aa48-9159d695bb92",
+      "event": "task/progress",
+      "at": "2026-12-17T11:03:05.174035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "bd831600-31b9-4dff-907a-43b71d395d63",
+      "event": "check/passed",
+      "at": "2026-12-17T11:03:05.180654Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bc4ab010ce687fb50ddad271dc46aba17658a7fb",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "63c86547-3781-439b-9c62-fc4650f01f31",
+      "event": "task/progress",
+      "at": "2026-12-17T11:03:05.334757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check command-1 started: PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page"
+    },
+    {
+      "event_id": "f952470f-d4bc-4de5-b714-72795b39f466",
+      "event": "task/progress",
+      "at": "2026-12-17T11:03:05.455445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a4c839f-14f3-4b6b-8f28-c7c89c2b599b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "32629210-812f-4951-bbae-6bfdca641703",
+      "event": "check/passed",
+      "at": "2026-12-17T11:03:05.461656Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bc4ab010ce687fb50ddad271dc46aba17658a7fb",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "57a611b5-eb15-4087-b9b8-02dac270c976",
+      "event": "task/progress",
+      "at": "2026-12-17T11:03:05.528401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f8ee028-b806-45e7-9097-bf714fc65009",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a2458802-b3d8-442e-a845-ad2e10c10aa5",
+      "event": "review/started",
+      "at": "2026-12-17T11:03:05.528672Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "3f45b1a9-9752-4d1a-aed8-de1b89d9bc39",
+      "event": "task/progress",
+      "at": "2026-12-17T11:03:14.699078Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f8ee028-b806-45e7-9097-bf714fc65009",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b208b25f-6b75-4f05-a749-ed9499c29e3a",
+      "event": "review/passed",
+      "at": "2026-12-17T11:03:14.699419Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f8ee028-b806-45e7-9097-bf714fc65009",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "bc4ab010ce687fb50ddad271dc46aba17658a7fb",
+      "returned": 0
+    },
+    {
+      "event_id": "395af836-e846-4a19-aa93-13c6c8a6f00a",
+      "event": "ticket/closed",
+      "at": "2026-12-17T11:03:35.380925Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-17T11:03:35.380900Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "44b78f303a059e395c35b4b6d0fc125551939900"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_webui",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b6e2c397892ec19134abacdbfa6fd3d667a47380",
+        "tree": "c6d15eae940916045378aef684c3df5c24b51de9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:56:40.987976Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/1dfa2e94-b8f1-4725-88c1-490a28a16a08/c6d15eae9409-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b6e2c397892ec19134abacdbfa6fd3d667a47380",
+        "tree": "c6d15eae940916045378aef684c3df5c24b51de9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:59:53.686880Z",
+        "duration_s": 192.7,
+        "log": "/tmp/factory-flow/1dfa2e94-b8f1-4725-88c1-490a28a16a08/c6d15eae9409-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page",
+        "commit": "b6e2c397892ec19134abacdbfa6fd3d667a47380",
+        "tree": "c6d15eae940916045378aef684c3df5c24b51de9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T10:59:54.014315Z",
+        "duration_s": 0.2,
+        "log": "/tmp/factory-flow/1dfa2e94-b8f1-4725-88c1-490a28a16a08/c6d15eae9409-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bc4ab010ce687fb50ddad271dc46aba17658a7fb",
+        "tree": "b08b2a4f95ad52de702bdc5e4dea44466b15d3b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:00:39.604295Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/1dfa2e94-b8f1-4725-88c1-490a28a16a08/b08b2a4f95ad-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "bc4ab010ce687fb50ddad271dc46aba17658a7fb",
+        "tree": "b08b2a4f95ad52de702bdc5e4dea44466b15d3b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:03:05.172711Z",
+        "duration_s": 145.6,
+        "log": "/tmp/factory-flow/1dfa2e94-b8f1-4725-88c1-490a28a16a08/b08b2a4f95ad-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "PATH=/tmp/claude-1000/s/074842041251/scratchpad/nodejs/node-v22.21.1-linux-arm64/bin:$PATH make -C indigo_test test-scheduler-page",
+        "commit": "bc4ab010ce687fb50ddad271dc46aba17658a7fb",
+        "tree": "b08b2a4f95ad52de702bdc5e4dea44466b15d3b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T11:03:05.454947Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/1dfa2e94-b8f1-4725-88c1-490a28a16a08/b08b2a4f95ad-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_server/resource/scheduler.html:148: the CSS comment does not add up to the value it explains. Its terms are 0.25rem row padding + 11.5rem label + 0.5rem gap + 26rem inputs + 0.25rem search padding = 38.5rem, but max-width is 38.75rem. The value 38.75rem is correct: with border-box sizing the wrapper's px-1 right padding (0.25rem) and the right p-1 padding of the component's input-group (0.25rem) both lie inside the max-width, so the input ends at 38.75 - 0.5 = 38.25rem, the same as the field inputs (0.25 + 11.5 + 0.5 + 26). Fix the comment so that it names both right paddings, the wrapper's px-1 and the input-group's p-1; leave the value as it is.",
+        "coverage": "Read the diff, the .scheduler-field, .scheduler-field-label and .scheduler-field-inputs CSS, and the indigo-query-db template in components.js:2064-2075 (input-group p-1 w-100, list-group p-1 w-100). Checked the arithmetic by hand and looked at the static renders at 1400px and 380px. Not checked in the live Vue page or a real browser.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b6e2c397892ec19134abacdbfa6fd3d667a47380",
+        "tree": "c6d15eae940916045378aef684c3df5c24b51de9",
+        "at": "2026-12-17T11:00:23.552884Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of tree b08b2a4f: the comment is fixed. Its terms are 38.25rem for the field inputs plus 0.25rem for the wrapper's px-1 and 0.25rem for the search's p-1, which is 38.75rem, matching max-width. Nothing else changed since the previous round. Not checked in the live Vue page or a real browser.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "bc4ab010ce687fb50ddad271dc46aba17658a7fb",
+        "tree": "b08b2a4f95ad52de702bdc5e4dea44466b15d3b6",
+        "at": "2026-12-17T11:03:14.698982Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "44b78f303a059e395c35b4b6d0fc125551939900",
+      "tree": "b08b2a4f95ad52de702bdc5e4dea44466b15d3b6",
+      "base": "scheduler_webui",
+      "at": "2026-12-17T11:03:35.324920Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-17T10:52:51.698558Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-17T10:56:12.198893Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 413448.127,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 40,
+    "sha256": "5cda2daa4ef7af2be613b953acac83a34eeb55bd13a01e324f03f03a00d0f86b"
+  }
+}
