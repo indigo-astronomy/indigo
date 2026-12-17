@@ -70,6 +70,7 @@ Run `make all` from the repository root first if `build/lib/libindigo` or the re
 - `make -C indigo_test test-imager-download` runs the browser download regression with Node.js 18+ and its built-in test runner; it needs no native build. The full `test` target includes this check.
 - `make -C indigo_test test-guider-dark` runs the Node.js regression of the dark frame commands and dark correction choice in `indigo_server/resource/guider.html`; the full `test` target includes it.
 - `make -C indigo_test test-planner-page` runs the Node.js regression of the task text, form, task list and write protocol of `indigo_server/resource/planner.html`; the full `test` target includes it.
+- `make -C indigo_test test-scheduler-page` runs the Node.js regression of the task header, form fields, views, process buttons and write protocol of `indigo_server/resource/scheduler.html` and the agent links of the navigation bar in `components.js`; the full `test` target includes it.
 - `make -C indigo_test test-indigo-js-formatting` runs the Node.js regression of the sexagesimal and HOST_TIME timestamp helpers in `indigo_server/resource/indigo.js`; the full `test` target includes it.
 - `make -C indigo_test benchmark` builds and runs the benchmarks. They are not part of `test`.
 - `make -C indigo_test test-clean` removes generated `indigo_test/build` binaries and dSYM files.
