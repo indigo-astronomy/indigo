@@ -16,10 +16,19 @@
 				--scheduler-sky: #6c9be0;
 			}
 			.scheduler-buttons .btn {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.35rem;
 				white-space: nowrap;
 			}
+			.scheduler-buttons .btn .glyphicons {
+				font-size: 1em;
+				line-height: 1;
+				vertical-align: middle;
+			}
 			.scheduler-buttons .btn .glyphicons:before {
-				padding: 0 0.35rem 0 0;
+				display: block;
+				padding: 0;
 			}
 			.scheduler-text-color {
 				color: var(--text-color);
@@ -78,6 +87,9 @@
 			}
 			.scheduler-table .scheduler-nowrap {
 				white-space: nowrap;
+			}
+			.scheduler-table .scheduler-name {
+				min-width: 9rem;
 			}
 			.scheduler-table > tbody > tr.scheduler-selected > td {
 				--bs-table-bg-state: rgba(13, 110, 253, 0.25);
@@ -143,11 +155,21 @@
 				flex: 1 1 0;
 				min-width: 4rem;
 			}
+			/* the text fills the window below the editor header, at least about 15 lines */
 			.scheduler-task-text {
 				font-family: monospace;
 				font-size: 0.85rem;
-				min-height: 60vh;
 				white-space: pre;
+				overflow: auto;
+				height: calc(100vh - 310px);
+				min-height: 21rem;
+				resize: vertical;
+			}
+			@media (max-width: 991.98px) {
+				.scheduler-task-text {
+					height: 70vh;
+					min-height: 18rem;
+				}
 			}
 			.scheduler-chart {
 				width: 100%;
@@ -249,13 +271,50 @@
 				fill: var(--scheduler-accent);
 				font-size: 11px;
 			}
-			.scheduler-timeline-text {
-				fill: #fff;
-				font-size: 10px;
-				pointer-events: none;
+			.scheduler-timeline {
+				color: var(--text-color);
 			}
-			.scheduler-timeline-text.idle {
-				fill: var(--input-bg);
+			.scheduler-timeline svg {
+				display: block;
+				width: 100%;
+			}
+			.scheduler-timeline-lane {
+				fill: currentColor;
+				fill-opacity: 0.04;
+			}
+			.scheduler-timeline-lane.odd {
+				fill-opacity: 0.09;
+			}
+			.scheduler-timeline-label {
+				fill: currentColor;
+				font-size: 11px;
+				dominant-baseline: central;
+			}
+			.scheduler-timeline-day {
+				fill: var(--scheduler-sky);
+				fill-opacity: 0.22;
+			}
+			.scheduler-timeline-bar {
+				stroke-width: 1;
+			}
+			.scheduler-timeline-bar.planned {
+				fill-opacity: 0.6;
+			}
+			.scheduler-timeline-bar.running {
+				stroke: currentColor;
+				stroke-width: 1.5;
+			}
+			.scheduler-timeline-bar.failed {
+				stroke: #d9534f;
+				stroke-width: 2;
+			}
+			.scheduler-task-dot {
+				display: inline-block;
+				width: 0.6rem;
+				height: 0.6rem;
+				border-radius: 2px;
+				margin-right: 0.35rem;
+				vertical-align: baseline;
 			}
 		</style>
 	</head>
@@ -406,7 +465,7 @@
 														</tr>
 														<tr v-for="task in group.tasks" :key="task.id" :class="{ 'scheduler-selected': window.schedulerView.selected == task.id }" @click="window.schedulerView.selected = task.id" @dblclick="window.schedulerEdit(task.id)">
 															<td class="scheduler-nowrap">#{{task.id}}</td>
-															<td class="text-break">{{task.NAME}}</td>
+															<td class="text-break scheduler-name"><span class="scheduler-task-dot" :style="{ backgroundColor: window.schedulerTaskColor(task.id) }" aria-hidden="true"></span>{{task.NAME}}</td>
 															<td><span class="badge scheduler-badge" :class="window.schedulerTaskLight(task)">{{task.STATE}}</span></td>
 															<td>{{task.FLAGS}}</td>
 															<td class="scheduler-nowrap">{{task.PRIORITY}}</td>
@@ -426,23 +485,31 @@
 										</div>
 									</template>
 									<template v-else-if="window.schedulerView.tab == 'plan'">
-										<div class="p-1 small">{{window.schedulerNightText()}}</div>
 										<template v-for="timeline in [ window.schedulerTimeline() ]" :key="'timeline'">
-											<svg v-if="timeline != null" class="scheduler-chart px-1" v-bind="{ viewBox: '0 0 ' + timeline.width + ' ' + timeline.height }" role="img" aria-label="Timeline of tonight">
-												<rect class="scheduler-chart-plot" x="0" y="0" :width="timeline.width" :height="timeline.plot"/>
-												<line v-for="line in timeline.night" class="scheduler-chart-night" :x1="line.x" :x2="line.x" y1="0" :y2="timeline.plot"/>
-												<template v-for="bar in timeline.bars">
-													<rect :class="bar.cls" :x="bar.x" :y="bar.y" :width="bar.w" :height="bar.h" rx="2">
-														<title>{{bar.title}}</title>
-													</rect>
-													<text v-if="bar.label != ''" class="scheduler-timeline-text" :class="bar.textCls" :x="bar.x + 3" :y="bar.y + bar.h - 5">{{bar.label}}</text>
-												</template>
-												<template v-for="tick in timeline.ticks">
-													<line class="scheduler-chart-grid" :x1="tick.x" :x2="tick.x" :y1="timeline.plot" :y2="timeline.plot + 4"/>
-													<text v-if="tick.text != ''" class="scheduler-chart-label" :x="tick.x" :y="timeline.plot + 15" text-anchor="middle">{{tick.text}}</text>
-												</template>
-												<line v-if="timeline.now != null" class="scheduler-chart-now" :x1="timeline.now" :x2="timeline.now" y1="0" :y2="timeline.plot"/>
-											</svg>
+											<div class="d-flex flex-wrap align-items-center gap-1 p-1">
+												<div class="small flex-grow-1">{{window.schedulerNightText()}}</div>
+												<div v-if="timeline != null && timeline.compact" class="btn-group btn-group-sm" role="group" aria-label="Time range of the timeline">
+													<button type="button" class="btn" :class="window.schedulerView.timelineRange != 'plan' ? 'ok-state' : 'idle-state'" :aria-pressed="window.schedulerView.timelineRange != 'plan'" title="Show the whole night" @click="window.schedulerView.timelineRange = 'night'">Whole night</button>
+													<button type="button" class="btn" :class="window.schedulerView.timelineRange == 'plan' ? 'ok-state' : 'idle-state'" :aria-pressed="window.schedulerView.timelineRange == 'plan'" title="Show only the time of the runs" @click="window.schedulerView.timelineRange = 'plan'">Plan only</button>
+												</div>
+											</div>
+											<div v-if="timeline != null" class="scheduler-timeline px-1" :ref="window.schedulerTimelineElement">
+												<svg v-bind="{ viewBox: '0 0 ' + timeline.width + ' ' + timeline.height, height: timeline.height }" role="img" aria-label="Timeline of tonight">
+													<rect v-for="(lane, index) in timeline.lanes" class="scheduler-timeline-lane" :class="{ odd: index % 2 == 1 }" x="0" :y="lane.y" :width="timeline.right" :height="timeline.lane"/>
+													<rect v-for="day in timeline.days" class="scheduler-timeline-day" :x="day.x" y="0" :width="day.w" :height="timeline.plot"/>
+													<line v-for="tick in timeline.ticks" class="scheduler-chart-grid" :x1="tick.x" :x2="tick.x" y1="0" :y2="timeline.plot + 3"/>
+													<template v-for="lane in timeline.lanes" :key="lane.key">
+														<rect v-if="lane.color != ''" x="2" :y="lane.y + timeline.lane / 2 - 4" width="8" height="8" rx="2" :fill="lane.color"/>
+														<text class="scheduler-timeline-label" :x="lane.color != '' ? 14 : 2" :y="lane.y + timeline.lane / 2"><title>{{lane.title}}</title>{{lane.label}}</text>
+														<rect v-for="bar in lane.bars" class="scheduler-timeline-bar" :class="bar.state" :x="bar.x" :y="lane.barY" :width="bar.w" :height="timeline.bar" rx="2" :fill="bar.color != '' ? bar.color : 'currentColor'" :stroke="bar.state == 'planned' ? (bar.color != '' ? bar.color : 'currentColor') : null" :fill-opacity="bar.color == '' && bar.state != 'planned' ? 0.55 : null">
+															<title>{{bar.title}}</title>
+														</rect>
+													</template>
+													<line class="scheduler-chart-grid" :x1="timeline.left" :x2="timeline.right" :y1="timeline.plot" :y2="timeline.plot"/>
+													<text v-for="tick in timeline.ticks" class="scheduler-chart-label" :x="tick.x" :y="timeline.plot + 14" :text-anchor="tick.anchor">{{tick.text}}</text>
+													<line v-if="timeline.now != null" class="scheduler-chart-now" :x1="timeline.now" :x2="timeline.now" y1="0" :y2="timeline.plot"/>
+												</svg>
+											</div>
 										</template>
 										<div class="table-responsive scheduler-scroll mx-1">
 											<table class="table table-sm scheduler-table mb-1">
@@ -456,7 +523,7 @@
 														<td class="scheduler-nowrap">{{window.schedulerHM(row.START)}}</td>
 														<td class="scheduler-nowrap">{{window.schedulerHM(row.END)}}</td>
 														<td class="scheduler-nowrap">{{row.ID}}</td>
-														<td class="text-break">{{row.NAME}}</td>
+														<td class="text-break scheduler-name"><span v-if="window.schedulerTaskColor(row.ID) != ''" class="scheduler-task-dot" :style="{ backgroundColor: window.schedulerTaskColor(row.ID) }" aria-hidden="true"></span>{{row.NAME}}</td>
 														<td>{{row.KIND}}</td>
 														<td class="scheduler-nowrap">{{row.PRIORITY}}</td>
 														<td><span class="badge scheduler-badge" :class="window.schedulerRunLight(row.STATE)">{{row.STATE}}</span></td>
@@ -494,7 +561,7 @@
 														<td class="scheduler-nowrap">{{window.schedulerHM(row.START)}}</td>
 														<td class="scheduler-nowrap">{{window.schedulerHM(row.END)}}</td>
 														<td class="scheduler-nowrap">{{row.ID}}</td>
-														<td class="text-break">{{window.schedulerRowTitle(row)}}</td>
+														<td class="text-break scheduler-name">{{window.schedulerRowTitle(row)}}</td>
 														<td>{{row.KIND}}</td>
 														<td class="scheduler-nowrap">{{row.PRIORITY}}</td>
 														<td><span class="badge scheduler-badge" :class="window.schedulerRunLight(row.STATE)">{{row.STATE}}</span></td>
@@ -675,6 +742,8 @@
 			selected: null,
 			historyFilter: "",
 			abortingTask: false,
+			timelineRange: "night",
+			timelineWidth: 800,
 			minute: Math.floor(Date.now() / 60000),
 			checked: false,
 			confirm: { title: "", text: "", button: "", action: null },
@@ -2001,23 +2070,51 @@
 			return rows.filter(function(row) { return schedulerRowTitle(row).toLowerCase().indexOf(filter) >= 0; });
 		}
 
-		function schedulerTimelineCls(state) {
-			return "scheduler-chart-" + schedulerRunLight(state).replace("-state", "");
+		/* One colour per task, the same in the timeline and in the tables; red is left to failures */
+		var schedulerTaskColors = [ "#4e79a7", "#f28e2b", "#59a14f", "#b07aa1", "#76b7b2", "#edc948", "#9c755f", "#ff9da7", "#a0cbe8", "#8cd17d" ];
+
+		/* The colour of task "7", "#7" or a run "#7.2"; events have none */
+		function schedulerTaskColor(id) {
+			var match = /^#?(\d+)(\.\d+)?$/.exec(String(id || ""));
+			return match != null && Number(match[1]) > 0 ? schedulerTaskColors[(Number(match[1]) - 1) % schedulerTaskColors.length] : "";
 		}
 
-		/* The rows of AGENT_SCHEDULER_TIMELINE in lanes over the night */
-		function schedulerTimeline() {
+		/* The width of the timeline in pixels, so its text keeps its size at any window width */
+		var schedulerTimelineObserved = null;
+		var schedulerTimelineObserver = null;
+
+		function schedulerTimelineElement(element) {
+			if (element == null || element == schedulerTimelineObserved || typeof ResizeObserver == "undefined") {
+				return;
+			}
+			if (schedulerTimelineObserver != null) {
+				schedulerTimelineObserver.disconnect();
+			}
+			schedulerTimelineObserved = element;
+			schedulerTimelineObserver = new ResizeObserver(function(entries) {
+				var width = Math.round(entries[0].contentRect.width);
+				if (width > 0 && width != schedulerView.timelineWidth) {
+					schedulerView.timelineWidth = width;
+				}
+			});
+			schedulerTimelineObserver.observe(element);
+		}
+
+		function schedulerTimelineRuns() {
 			var now = schedulerView.minute * 60;
-			var night = schedulerNight();
-			var items = schedulerRows("AGENT_SCHEDULER_TIMELINE").map(function(row) {
+			return schedulerRows("AGENT_SCHEDULER_TIMELINE").map(function(row) {
 				var start = schedulerSeconds(row.START);
 				var end = schedulerSeconds(row.END);
-				if (end == null) {
-					end = Math.max(now, start != null ? start + 60 : now);
+				if (end == null && start != null) {
+					end = Math.max(now, start + 60);
 				}
-				return { row: row, start: start, end: Math.max(end, start != null ? start + 60 : end) };
-			}).filter(function(item) { return item.start != null; });
-			var bounds = items.map(function(item) { return item.start; }).concat(items.map(function(item) { return item.end; }));
+				return { row: row, start: start, end: end != null ? Math.max(end, start + 60) : null };
+			}).filter(function(run) { return run.start != null; });
+		}
+
+		/* The whole night, or only the time of the runs when they fill less than half of it */
+		function schedulerTimelineRange(runs, night) {
+			var bounds = runs.map(function(run) { return run.start; }).concat(runs.map(function(run) { return run.end; }));
 			if (night != null) {
 				[ night.dusk, night.dawn, night.end ].forEach(function(time) {
 					var seconds = schedulerSeconds(time);
@@ -2030,48 +2127,91 @@
 				return null;
 			}
 			var from = Math.floor(Math.min.apply(null, bounds) / 3600) * 3600;
-			var to = Math.ceil(Math.max.apply(null, bounds) / 3600) * 3600;
-			if (to <= from) {
-				to = from + 3600;
-			}
-			var width = 800;
-			var x = function(t) { return 14 + (t - from) / (to - from) * (width - 28); };
-			var lanes = [];
-			items.sort(function(a, b) { return a.start - b.start; });
-			var bars = items.map(function(item) {
-				var lane = lanes.findIndex(function(end) { return end <= item.start; });
-				if (lane < 0) {
-					lane = lanes.length;
-					lanes.push(item.end);
-				} else {
-					lanes[lane] = item.end;
+			var to = Math.max(Math.ceil(Math.max.apply(null, bounds) / 3600) * 3600, from + 3600);
+			var range = { from: from, to: to, compact: false, plan: false };
+			if (runs.length > 0) {
+				var first = Math.min.apply(null, runs.map(function(run) { return run.start; }));
+				var last = Math.max.apply(null, runs.map(function(run) { return run.end; }));
+				range.compact = last - first < (to - from) / 2;
+				if (range.compact && schedulerView.timelineRange == "plan") {
+					var pad = Math.max(300, (last - first) / 20);
+					range.from = Math.floor((first - pad) / 300) * 300;
+					range.to = Math.ceil((last + pad) / 300) * 300;
+					range.plan = true;
 				}
-				var row = item.row;
-				var title = schedulerRowTitle(row);
-				var w = Math.max(2, x(item.end) - x(item.start));
-				var chars = Math.floor((w - 6) / 6);
-				var label = chars >= 3 ? (title.length > chars ? title.substring(0, chars - 1) + "…" : title) : "";
-				var cls = schedulerTimelineCls(row.STATE);
-				return { x: x(item.start), y: 4 + lane * 20, w: w, h: 16, cls: cls, textCls: cls == "scheduler-chart-idle" ? "idle" : "", label: label, title: row.ID + " " + title + ", " + schedulerHM(row.START) + "-" + schedulerHM(row.END) + " UTC, " + (row.STATE || row.KIND) + (row.REASON ? ": " + row.REASON : "") };
+			}
+			return range;
+		}
+
+		function schedulerTimelineState(state) {
+			var light = schedulerRunLight(state);
+			return light == "ok-state" ? "done" : light == "busy-state" ? "running" : light == "idle-state" ? "planned" : "failed";
+		}
+
+		/* AGENT_SCHEDULER_TIMELINE as a Gantt chart: one lane per task (and per kind of event), named at the left */
+		function schedulerTimeline() {
+			var now = schedulerView.minute * 60;
+			var night = schedulerNight();
+			var runs = schedulerTimelineRuns();
+			var range = schedulerTimelineRange(runs, night);
+			if (range == null) {
+				return null;
+			}
+			var width = Math.max(240, schedulerView.timelineWidth || 800);
+			var labelWidth = Math.round(Math.min(180, Math.max(70, width * 0.2)));
+			var left = labelWidth + 6, right = width - 4;
+			var lane = 22, bar = 16, top = 2;
+			var x = function(t) { return left + (Math.min(Math.max(t, range.from), range.to) - range.from) / (range.to - range.from) * (right - left); };
+			var lanes = [], keys = { };
+			runs.sort(function(a, b) { return a.start - b.start; });
+			runs.forEach(function(run) {
+				var row = run.row;
+				var match = /^#(\d+)\./.exec(row.ID || "");
+				var key = match != null ? "#" + match[1] : "kind " + row.KIND;
+				if (keys[key] == null) {
+					keys[key] = lanes.length;
+					lanes.push({ key: key, name: schedulerRowTitle(row), color: match != null ? schedulerTaskColor(match[1]) : "", bars: [ ] });
+				}
+				var target = lanes[keys[key]];
+				if (run.end <= range.from || run.start >= range.to) {
+					return;
+				}
+				/* a gap of 2 pixels between adjacent runs, and at least 4 pixels for a short one */
+				var x1 = x(run.start) + 1, x2 = x(run.end) - 1;
+				var w = Math.max(4, x2 - x1);
+				if (x1 + w > right) {
+					x1 = right - w;
+				}
+				var state = schedulerTimelineState(row.STATE);
+				target.bars.push({ x: x1, w: w, state: state, color: target.color, title: schedulerRowTitle(row) + " (" + row.ID + "), " + schedulerHM(row.START) + "-" + schedulerHM(row.END) + " UTC, " + (row.STATE || row.KIND) + (row.REASON ? ": " + row.REASON : "") });
 			});
-			var plot = 8 + Math.max(lanes.length, 1) * 20;
-			var hours = (to - from) / 3600;
-			var step = [ 1, 2, 3, 4, 6, 12, 24 ].find(function(step) { return (width - 28) / hours * step >= 36; }) || 24;
+			var chars = Math.max(3, Math.floor((labelWidth - 16) / 5.8));
+			lanes.forEach(function(item, index) {
+				item.y = top + index * lane;
+				item.barY = item.y + (lane - bar) / 2;
+				item.label = item.name.length > chars ? item.name.substring(0, chars - 1) + "…" : item.name;
+				item.title = (item.key.startsWith("#") ? item.key + " " : "") + item.name;
+			});
+			var plot = top + Math.max(lanes.length, 1) * lane;
+			var span = range.to - range.from;
+			var step = [ 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600, 43200 ].find(function(step) { return (right - left) / span * step >= 48; }) || 86400;
 			var ticks = [];
-			for (var t = from; t <= to; t += 3600) {
-				var hour = Math.floor(t / 3600) % 24;
-				ticks.push({ x: x(t), text: hour % step == 0 ? String(hour).padStart(2, "0") + "h" : "" });
+			for (var t = Math.ceil(range.from / step) * step; t <= range.to; t += step) {
+				var date = new Date(t * 1000);
+				/* the labels at the ends stay inside the chart */
+				ticks.push({ x: x(t), anchor: x(t) > right - 16 ? "end" : x(t) < left + 16 ? "start" : "middle", text: String(date.getUTCHours()).padStart(2, "0") + ":" + String(date.getUTCMinutes()).padStart(2, "0") });
 			}
-			var lines = [];
+			var days = [];
 			if (night != null) {
-				[ night.dusk, night.dawn ].forEach(function(time) {
-					var seconds = schedulerSeconds(time);
-					if (seconds != null) {
-						lines.push({ x: x(seconds) });
-					}
-				});
+				var dusk = schedulerSeconds(night.dusk), dawn = schedulerSeconds(night.dawn);
+				if (dusk != null && dusk > range.from) {
+					days.push({ x: left, w: x(dusk) - left });
+				}
+				if (dawn != null && dawn < range.to) {
+					days.push({ x: x(dawn), w: right - x(dawn) });
+				}
 			}
-			return { width: width, height: plot + 20, plot: plot, bars: bars, ticks: ticks, night: lines, now: now >= from && now <= to ? x(now) : null };
+			return { width: width, height: plot + 18, plot: plot, left: left, right: right, lane: lane, bar: bar, lanes: lanes, ticks: ticks, days: days, compact: range.compact, plan: range.plan, now: now >= range.from && now <= range.to ? x(now) : null };
 		}
 
 		/* ---- Sky ---- */

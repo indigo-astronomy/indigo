@@ -352,6 +352,78 @@ test('an unknown time of the night is not shown', () => {
 	assert.match(f.js.schedulerNightText(), /Night of 2026-11-20: dusk 16:41, dawn 03:46, the plan ends at 05:23\./);
 });
 
+test('the timeline is a Gantt chart with one lane per task', () => {
+	const f = fixture();
+	f.view.minute = Date.parse('2026-12-16T22:30:00Z') / 60000;
+	f.view.timelineWidth = 1000;
+	const night = '2026-12-16 | dusk 2026-12-16T17:00:00Z | dawn 2026-12-17T05:00:00Z | plan end 2026-12-17T06:00:00Z';
+	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: night, ENTRIES: '' });
+	const run = (start, end, id, name, kind, state) => `2026-12-16 | ${start} | ${end} | ${id} | ${name} | ${kind} | normal 50 | ${state} | - | - | -`;
+	const entries = [
+		run('2026-12-16T22:00:00Z', '2026-12-16T22:20:00Z', '#2.1', 'M31 Andromeda with a very long name for the label', 'task', 'SUCCEEDED'),
+		run('2026-12-16T22:20:00Z', '-', '#2.2', 'M31 Andromeda with a very long name for the label', 'task', 'RUNNING'),
+		run('2026-12-16T22:40:00Z', '2026-12-16T23:00:00Z', '#2.3', 'M31 Andromeda with a very long name for the label', 'task', 'PLANNED'),
+		run('2026-12-16T21:00:00Z', '2026-12-16T21:10:00Z', '#11.1', 'Flats', 'task', 'FAILED'),
+		run('2026-12-16T21:30:00Z', '2026-12-16T21:45:00Z', 'E1', '-', 'hold', 'ENDED'),
+		run('2026-12-16T23:00:00Z', '2026-12-16T23:00:10Z', '#11.2', 'Flats', 'task', 'PLANNED')
+	].join('\n');
+	f.agent('AGENT_SCHEDULER_TIMELINE', { HEADER: ROW, ENTRIES: entries });
+	assert.equal(f.js.schedulerTaskColor('2'), f.js.schedulerTaskColor('#2.3'));
+	assert.notEqual(f.js.schedulerTaskColor('1'), f.js.schedulerTaskColor('2'));
+	assert.equal(f.js.schedulerTaskColor('11'), f.js.schedulerTaskColor('1'));
+	assert.equal(f.js.schedulerTaskColor('E1'), '');
+	let timeline = f.js.schedulerTimeline();
+	assert.equal(timeline.width, 1000);
+	// the lanes follow the first run of each task; the unsafe hold gets its own lane without a colour
+	assert.deepEqual(plain(timeline.lanes.map(lane => [ lane.key, lane.name, lane.bars.length, lane.color != '' ])), [
+		[ '#11', 'Flats', 2, true ], [ 'kind hold', 'Unsafe hold', 1, false ], [ '#2', 'M31 Andromeda with a very long name for the label', 3, true ]
+	]);
+	const m31 = timeline.lanes[2];
+	assert.match(m31.label, /…$/);
+	assert.ok(m31.label.length < m31.name.length);
+	assert.equal(m31.title, '#2 M31 Andromeda with a very long name for the label');
+	assert.equal(m31.barY, m31.y + (timeline.lane - timeline.bar) / 2);
+	assert.equal(timeline.lanes[1].y - timeline.lanes[0].y, timeline.lane);
+	assert.equal(timeline.height, timeline.plot + 18);
+	assert.ok(timeline.plot <= 3 * timeline.lane + 2);
+	assert.deepEqual(plain(m31.bars.map(bar => bar.state)), [ 'done', 'running', 'planned' ]);
+	assert.equal(timeline.lanes[0].bars[0].state, 'failed');
+	// adjacent runs are 2 pixels apart, a short run is still 4 pixels wide
+	assert.ok(Math.abs(m31.bars[1].x - (m31.bars[0].x + m31.bars[0].w) - 2) < 1e-9);
+	assert.equal(timeline.lanes[0].bars[1].w, 4);
+	assert.match(m31.bars[2].title, /^M31 Andromeda with a very long name for the label \(#2\.3\), 22:40-23:00 UTC, PLANNED$/);
+	assert.ok(timeline.now > m31.bars[1].x && timeline.now < m31.bars[2].x);
+	// the whole night: hourly ticks from 17:00 to 06:00, the end labels inside, the daylight shaded
+	assert.equal(timeline.ticks[0].text, '17:00');
+	assert.equal(timeline.ticks[0].anchor, 'start');
+	assert.equal(timeline.ticks[timeline.ticks.length - 1].text, '06:00');
+	assert.equal(timeline.ticks[timeline.ticks.length - 1].anchor, 'end');
+	assert.equal(timeline.days.length, 1);
+	assert.equal(timeline.compact, true);
+	assert.equal(timeline.plan, false);
+	// only the time of the runs
+	f.view.timelineRange = 'plan';
+	timeline = f.js.schedulerTimeline();
+	assert.equal(timeline.plan, true);
+	assert.equal(timeline.ticks[0].text, '20:50');
+	assert.equal(timeline.ticks[timeline.ticks.length - 1].text, '23:10');
+	assert.equal(timeline.days.length, 0);
+	// runs over most of the night offer no compact range
+	f.agent('AGENT_SCHEDULER_TIMELINE', { HEADER: ROW, ENTRIES: run('2026-12-16T17:30:00Z', '2026-12-17T04:30:00Z', '#3.1', 'Long', 'task', 'PLANNED') }, 'Ok', false);
+	timeline = f.js.schedulerTimeline();
+	assert.equal(timeline.compact, false);
+	assert.equal(timeline.plan, false);
+	assert.equal(timeline.ticks[0].text, '17:00');
+	// a narrow window keeps the text size and thins the ticks
+	f.view.timelineWidth = 358;
+	timeline = f.js.schedulerTimeline();
+	assert.equal(timeline.width, 358);
+	assert.ok(timeline.ticks.length <= 8);
+	f.agent('AGENT_SCHEDULER_TIMELINE', { HEADER: ROW, ENTRIES: '' }, 'Ok', false);
+	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '', ENTRIES: '' }, 'Ok', false);
+	assert.equal(f.js.schedulerTimeline(), null);
+});
+
 test('the navigation bar shows an agent link only while its agent is loaded', () => {
 	const components = readFileSync(join(__dirname, '../../indigo_server/resource/components.js'), 'utf8');
 	const source = components.match(/^app\.component\('indigo-navbar', \{[\s\S]*?^\}\);/m)[0];
