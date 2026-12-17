@@ -149,6 +149,18 @@
 			.scheduler-search {
 				max-width: 38.75rem;
 			}
+			/* on large screens the field column is as wide as the catalog search and the altitude chart follows it, 20-40rem wide; when the editor has no room for 20rem beside the fields, the chart wraps below them */
+			@media (min-width: 992px) {
+				.scheduler-form-column {
+					flex: 0 0 auto;
+					width: 38.75rem;
+				}
+				.scheduler-chart-column {
+					flex: 1 1 20rem;
+					width: auto;
+					max-width: 40rem;
+				}
+			}
 			/* one grid for all fields: prefix | first input | prefix | second input, so the inputs line up in columns */
 			.scheduler-field-inputs {
 				flex: 1 1 14rem;
@@ -655,7 +667,7 @@
 										<textarea class="form-control scheduler-task-text" spellcheck="false" aria-label="Task text" :value="window.schedulerView.editor.text" @input="window.schedulerEditText($event.target.value)"></textarea>
 									</div>
 									<div v-else class="row g-0">
-										<div :class="window.schedulerView.editor.page == 'scheduling' ? 'col-lg-7' : 'col-12'">
+										<div :class="window.schedulerView.editor.page == 'scheduling' ? 'col-12 scheduler-form-column' : 'col-12'">
 											<div v-if="window.schedulerHookConflicts().length > 0" class="alert alert-warning m-1 py-1" role="status">A hook task takes none of these keys: {{window.schedulerHookConflicts().join(', ')}}.</div>
 											<template v-for="group in window.schedulerFormGroups(window.schedulerView.editor.page)" :key="group.title">
 												<div class="scheduler-section">{{group.title}}</div>
@@ -683,7 +695,7 @@
 												<div v-for="line in window.schedulerOtherKeys()" class="px-1 font-monospace small text-break">{{line}}</div>
 											</template>
 										</div>
-										<div v-if="window.schedulerView.editor.page == 'scheduling'" class="col-lg-5">
+										<div v-if="window.schedulerView.editor.page == 'scheduling'" class="col-12 scheduler-chart-column">
 											<div class="scheduler-section">{{window.schedulerEditorTargetTitle()}}</div>
 											<template v-if="window.schedulerEditorTarget() != null">
 												<template v-for="chart in [ window.schedulerChart('editor') ]" :key="'editor'">
