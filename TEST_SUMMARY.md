@@ -454,6 +454,7 @@
 |  | 2026-10-04 00:07 | 3.0.0.1 | linux arm64 | OnStepX mount, firmware 10.28x | 20 / 16 | ❌ Failed |
 |  | 2026-10-04 01:18 | 3.0.0.1 | linux x64 | Askar-WAF Focuser | 8 / 8 | ✅ OK |
 |  | 2026-10-10 21:50 | 3.0.0.5 | mac arm64 | simulator | 320 / 320 | ✅ OK |
+|  | 2026-12-18 03:00 | 3.0.0.7 | linux x64 | simulator | 321 / 321 | ✅ OK |
 | wheel_asi | 2026-09-21 00:42 | 3.0.0.15 | mac arm64 | ASI EFW mini | 16 / 16 | ✅ OK |
 |  | 2026-09-27 22:39 | 3.0.0.17 | mac arm64 | fake SDK | 5 / 5 | ✅ OK |
 |  | 2026-09-30 19:13 | 3.0.0.17 | linux arm64 | EFW | 16 / 16 | ✅ OK |
