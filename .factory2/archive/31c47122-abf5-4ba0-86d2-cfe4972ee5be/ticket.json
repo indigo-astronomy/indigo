@@ -1,0 +1,653 @@
+{
+  "schema_version": 1,
+  "ticket_id": "31c47122-abf5-4ba0-86d2-cfe4972ee5be",
+  "revision": 34,
+  "title": "indigo_agent_scripting: Sequencer.js: custom track rate steps (set_track_rate, set_track_rate_offset, reset_track_rate_offset, set_object_motion)",
+  "description": "Add custom track rate steps to the Sequencer library (indigo_drivers/agent_scripting/library/Sequencer.js), using MOUNT_TRACK_RATE and MOUNT_TRACK_RATE_OFFSET (added by ticket 914729d1) through their Mount Agent proxies (the agent re-publishes MOUNT_* properties of the selected mount under the same name; no agent C change is needed). Base branch: custom_tracking.\n\nNew Sequence methods (each one step, executor function of the same name):\n- set_track_rate(rate): select MOUNT_TRACK_RATE SIDEREAL, SOLAR, LUNAR or KING (item labels accepted as by set_switch); an already selected rate passes silently (allow_same_value).\n- set_track_rate_offset(ra, dec): set MOUNT_TRACK_RATE_OFFSET in arcsec per second; RA is the rate of the RA coordinate (not multiplied by cos dec), as the property defines it; dec optional, default 0.\n- reset_track_rate_offset(): set_track_rate_offset(0, 0); passes on a mount without the property.\n- set_object_motion(ra_rate, dec_rate, unit): ephemeris rates as JPL Horizons and the MPC publish them, ra_rate = dRA*cos(dec), unit \"s\", \"min\" or \"h\" (arcsec per second, minute, hour). At execution time it reads the mount's current DEC from the Mount Agent and sets RA = ra_rate / cos(dec) / unit seconds, DEC = dec_rate / unit seconds.\n\nExecution behaviour:\n- Steps complete when the property returns to Ok; Alert from the driver (e.g. iOptron 'Track rate offset needs the sidereal rate') fails the step through the normal failure handling.\n- MOUNT_TRACK_RATE_OFFSET missing (mount without support, property hidden) and a non-zero request: fail with 'The mount does not support a track rate offset'; a (0, 0) request passes.\n- Non-zero DEC and the property has no DEC item (count 1, e.g. iOptron): fail with 'The mount does not support a DEC rate offset' instead of letting the unknown item be ignored.\n- set_object_motion fails when |dec| > 89 deg or when the mount coordinates are not available; range checks beyond that are left to the driver.\n- No automatic reset of the offset at the end of a sequence, on abort or on park (owner decision): the user takes care of it with reset_track_rate_offset().\n\nDocumentation (owner: document set_object_motion well):\n- Sequencer.md Mount section: the four steps, units, the cos(dec) convention and the difference between set_track_rate_offset (coordinate rate) and set_object_motion (on-sky ephemeris rate), a worked comet example (slew, set_track_rate SIDEREAL, set_object_motion, precise_goto, capture, reset_track_rate_offset), that set_track_rate must precede the offset because selecting a non-sidereal rate resets the offset, that the offset is not saved and resets on connect, that the sequencer never resets it, and that not every mount supports it or the DEC item.\n- indigo_docs/mcp/agents/sequencer.md: the new steps and their property mapping.\n\nGenerated copies: regenerate library/Sequencer.js.dat and indigo_drivers/agent_scheduler/Sequencer.js.dat.\n\nTests (indigo_test/integration/test_agent_scripting_sequencer.c): call the new methods in the public-method coverage test (count 110 -> 114); Mount Simulator cases for set_track_rate, set_track_rate_offset RA/DEC, set_object_motion conversion (checked against the mount's DEC) and reset; failure cases for a missing property and a DEC request on an RA-only property.\n\nOut of scope: Scheduler Agent use (follow-up ticket).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-18T07:54:18.326216Z",
+  "status": "closed",
+  "branch": "ticket/31c47122-abf5-4ba0-86d2-cfe4972ee5be",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3b4fb6d6-db24-4fac-a37d-ba79970bb8ce",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T07:56:00.520673Z",
+          "last_activity_at": "2026-12-18T08:29:12.566019Z",
+          "ended_at": "2026-12-18T08:29:12.566019Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1992045.346,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T07:56:00.520673Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/31c47122-abf5-4ba0-86d2-cfe4972ee5be"
+        },
+        {
+          "at": "2026-12-18T08:29:12.566019Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1992045.346,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7d1611d2-fa5b-4073-8246-345bde356322",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T08:29:12.566059Z",
+          "last_activity_at": "2026-12-18T08:37:30.268617Z",
+          "ended_at": "2026-12-18T08:37:30.268617Z",
+          "outcome": {
+            "summary": "Reviewed git diff custom_tracking...HEAD (Sequencer.js steps, Sequencer.md, mcp/agents/sequencer.md, tests, .dat, DRIVER_VERSION 0x0300001A->0x0300001B). Conversion RA = ra_rate/cos(dec)/unit seconds, DEC = dec_rate/unit seconds verified; DEC read at execution from the Mount Agent proxy MOUNT_EQUATORIAL_COORDINATES. Flag interaction checked against set_switch/change_numbers (allow_same_value consumed by set_switch; change_numbers busy check and wait_for_property; Alert -> 'MOUNT_TRACK_RATE_OFFSET reports alert'). Doc claims checked against indigo_mount_driver.c, mount_ioptron (offset reset on non-sidereal rate, Alert 'needs the sidereal rate', count 1, V3 readback on connect), mount_simulator (reset on connect) and system_alpaca (readback, DEC item only with cansetdeclinationrate). library/Sequencer.js.dat decoded byte-identical to Sequencer.js. git diff --check on the ticket diff is clean. Ran make -C indigo_test test-agent-scripting-sequencer: 98/98 passed incl. the 4 new cases; test-clean run afterwards. Not run: opt-in test-sequencer-simulators (sequencer_simulators.js cases only read). agent_scheduler/Sequencer.js.dat is untracked and not part of the diff.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 497702.558,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a9fde03b-b5c9-419e-9c7b-bfc5c22dc4a7",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T08:43:59.565659Z",
+          "last_activity_at": "2026-12-18T08:44:02.722430Z",
+          "ended_at": "2026-12-18T08:44:02.722430Z",
+          "outcome": {
+            "summary": "Delta 1ffe45bc1c..HEAD is only two whitespace-only lines of .factory2/archive/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/design.md; no uncommitted changes; git diff --check master...HEAD clean",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3156.771,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T08:29:12.566059Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T08:37:30.268617Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed git diff custom_tracking...HEAD (Sequencer.js steps, Sequencer.md, mcp/agents/sequencer.md, tests, .dat, DRIVER_VERSION 0x0300001A->0x0300001B). Conversion RA = ra_rate/cos(dec)/unit seconds, DEC = dec_rate/unit seconds verified; DEC read at execution from the Mount Agent proxy MOUNT_EQUATORIAL_COORDINATES. Flag interaction checked against set_switch/change_numbers (allow_same_value consumed by set_switch; change_numbers busy check and wait_for_property; Alert -> 'MOUNT_TRACK_RATE_OFFSET reports alert'). Doc claims checked against indigo_mount_driver.c, mount_ioptron (offset reset on non-sidereal rate, Alert 'needs the sidereal rate', count 1, V3 readback on connect), mount_simulator (reset on connect) and system_alpaca (readback, DEC item only with cansetdeclinationrate). library/Sequencer.js.dat decoded byte-identical to Sequencer.js. git diff --check on the ticket diff is clean. Ran make -C indigo_test test-agent-scripting-sequencer: 98/98 passed incl. the 4 new cases; test-clean run afterwards. Not run: opt-in test-sequencer-simulators (sequencer_simulators.js cases only read). agent_scheduler/Sequencer.js.dat is untracked and not part of the diff."
+        },
+        {
+          "at": "2026-12-18T08:43:59.565659Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T08:44:02.722430Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Delta 1ffe45bc1c..HEAD is only two whitespace-only lines of .factory2/archive/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/design.md; no uncommitted changes; git diff --check master...HEAD clean"
+        }
+      ],
+      "result": {
+        "summary": "Delta 1ffe45bc1c..HEAD is only two whitespace-only lines of .factory2/archive/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/design.md; no uncommitted changes; git diff --check master...HEAD clean",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 500859.329,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "fe0fff58-6cab-40ee-83fa-209885c13274",
+      "event": "ticket/created",
+      "at": "2026-12-18T07:54:18.326821Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "0bd16626-f96c-41ef-b660-dce10bb66faa",
+      "event": "ticket/confirmed",
+      "at": "2026-12-18T07:55:50.559207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "baeabfff-3af3-4ddc-a4c1-b08c3e2d7815",
+      "event": "task/progress",
+      "at": "2026-12-18T07:56:00.520772Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Implementation started on branch ticket/31c47122-abf5-4ba0-86d2-cfe4972ee5be"
+    },
+    {
+      "event_id": "47ed0ccd-f7f7-4114-b60b-07f80f5ca2ee",
+      "event": "ticket/started",
+      "at": "2026-12-18T07:56:00.521397Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/31c47122-abf5-4ba0-86d2-cfe4972ee5be",
+      "base": "custom_tracking"
+    },
+    {
+      "event_id": "d1bd1686-f0c9-4e8c-877f-aff04eccdb5c",
+      "event": "task/progress",
+      "at": "2026-12-18T07:56:28.960193Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Implementer launched",
+      "attempt_id": "3b4fb6d6-db24-4fac-a37d-ba79970bb8ce",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3536fd10-e268-4f7d-a516-76493037e6c2",
+      "event": "task/progress",
+      "at": "2026-12-18T07:58:55.071433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Adding the four track rate steps to Sequencer.js"
+    },
+    {
+      "event_id": "f63c658a-6b77-4b81-9331-55faec9bfc6e",
+      "event": "task/progress",
+      "at": "2026-12-18T08:00:44.197751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Running flow check (builds the library in the worktree)"
+    },
+    {
+      "event_id": "abdd0712-7315-4031-9278-1752f772632c",
+      "event": "task/progress",
+      "at": "2026-12-18T08:00:44.439437Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "83e4ed66-ed8c-4037-ad71-554b1e7c26c9",
+      "event": "task/progress",
+      "at": "2026-12-18T08:00:44.509147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Check whitespace failed: exit code 2"
+    },
+    {
+      "event_id": "081543fd-5acb-4c6a-8ea7-ddb8778b07cc",
+      "event": "check/failed",
+      "at": "2026-12-18T08:00:44.514195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "16734819f5c32cedee4cf718d362e91659ba2c08",
+      "checks": "whitespace FAILED"
+    },
+    {
+      "event_id": "9f1f2967-5fd1-459f-aae8-7fee2a741a17",
+      "event": "task/progress",
+      "at": "2026-12-18T08:00:54.922609Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Building libindigo and regenerating Sequencer.js.dat in the worktree"
+    },
+    {
+      "event_id": "8d1370b9-3b30-4fe2-b3e3-92c2fc558ce5",
+      "event": "task/progress",
+      "at": "2026-12-18T08:01:58.742545Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Building test_agent_scripting_sequencer and running the new track rate cases"
+    },
+    {
+      "event_id": "6e23d6fe-2610-423e-b273-160b7de23ef6",
+      "event": "task/progress",
+      "at": "2026-12-18T08:03:00.943210Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Documenting the track rate steps in Sequencer.md and mcp/agents/sequencer.md"
+    },
+    {
+      "event_id": "e1dbcd9d-8837-4eb2-84a4-d9caf5d649b2",
+      "event": "task/progress",
+      "at": "2026-12-18T08:04:48.352277Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Building server and simulator drivers for the opt-in sequencer simulator suite"
+    },
+    {
+      "event_id": "04da3985-11a1-4179-b200-02ac5e6395c7",
+      "event": "task/progress",
+      "at": "2026-12-18T08:05:35.016827Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Running the opt-in sequencer simulator suite (run_sequencer_simulators.py)"
+    },
+    {
+      "event_id": "67273dde-01fc-44b7-b84d-8e125c4bd382",
+      "event": "task/progress",
+      "at": "2026-12-18T08:22:12.633706Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Running the full test_agent_scripting_sequencer suite"
+    },
+    {
+      "event_id": "52c104a7-d936-4b0c-b69b-0981fd342be6",
+      "event": "task/progress",
+      "at": "2026-12-18T08:28:28.564870Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "35d41897-3d30-4e30-88c3-1cb2697c7fb1",
+      "event": "task/progress",
+      "at": "2026-12-18T08:28:28.688862Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Check whitespace failed: exit code 2"
+    },
+    {
+      "event_id": "df189d7c-5221-4f27-8156-fb3364585728",
+      "event": "check/failed",
+      "at": "2026-12-18T08:28:28.703494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1ffe45bc1cbe9a3e546e449cd252009db9e91796",
+      "checks": "whitespace FAILED"
+    },
+    {
+      "event_id": "5c601478-82ec-4cac-b56c-7125386ed801",
+      "event": "task/progress",
+      "at": "2026-12-18T08:28:34.894301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4bb01a7d-844f-452f-bb85-faf93b6cf3eb",
+      "text": "Done: sequencer 98/98, opt-in simulator suite 146/147 (baseline flip failure); whitespace check fails on archived 914729d1 design.md only"
+    },
+    {
+      "event_id": "b3935fd6-56b0-4414-aa55-d9d2830276ff",
+      "event": "task/progress",
+      "at": "2026-12-18T08:29:12.566129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "text": "Review started"
+    },
+    {
+      "event_id": "14e9eb10-f629-43ab-acd4-d811bfca3daa",
+      "event": "review/started",
+      "at": "2026-12-18T08:29:12.566743Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "75637d94-d13b-419a-9a6a-9cd1dd8616d1",
+      "event": "task/progress",
+      "at": "2026-12-18T08:29:24.498070Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "text": "Reviewer launched",
+      "attempt_id": "7d1611d2-fa5b-4073-8246-345bde356322",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3ed0f082-9e71-4482-96f3-ee10f783a22e",
+      "event": "question/asked",
+      "at": "2026-12-18T08:29:25.484241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "The whitespace check (git diff --check master...HEAD) fails only on two indented blank lines (lines 33 and 112) of .factory2/archive/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/design.md, which is on the custom_tracking base branch. Remove the two trailing-whitespace runs from that archived file in this ticket, or handle it otherwise?"
+    },
+    {
+      "event_id": "a0f18a9e-6fe8-4d2e-b88b-f44a3ac91ee8",
+      "event": "task/progress",
+      "at": "2026-12-18T08:29:28.122613Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "text": "Reviewer launched",
+      "attempt_id": "7d1611d2-fa5b-4073-8246-345bde356322",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8313e5c6-fcc3-408f-9077-d8e36d618546",
+      "event": "task/progress",
+      "at": "2026-12-18T08:30:35.557891Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "text": "Running make test-agent-scripting-sequencer in the worktree"
+    },
+    {
+      "event_id": "8084bef4-f52e-4eb6-bdef-af4d33795f53",
+      "event": "task/progress",
+      "at": "2026-12-18T08:37:30.268692Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "070d3fdf-cd27-4104-8d8f-b0de60d0dff3",
+      "event": "review/passed",
+      "at": "2026-12-18T08:37:30.269326Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1ffe45bc1cbe9a3e546e449cd252009db9e91796",
+      "returned": 0
+    },
+    {
+      "event_id": "eaf6fab5-6e42-433d-bb77-14d5443c4ebe",
+      "event": "question/answered",
+      "at": "2026-12-18T08:43:40.480421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Option 1: strip the trailing whitespace from the two lines of the archived 914729d1 design.md in this ticket."
+    },
+    {
+      "event_id": "fae800f0-49f5-4590-9490-f9d9dede7fd4",
+      "event": "task/progress",
+      "at": "2026-12-18T08:43:40.789516Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2a4b7bea-2e41-4ad8-9ab7-43ba2fc1e851",
+      "event": "task/progress",
+      "at": "2026-12-18T08:43:40.910545Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c49e286d-b1eb-4eef-9499-0d76fabe763d",
+      "event": "check/passed",
+      "at": "2026-12-18T08:43:40.916431Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cd5b5d66c8358663a0a42e2d4ee6d5e4657c7e15",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b0ce7872-ce52-4e43-962a-d78c50b68d72",
+      "event": "task/progress",
+      "at": "2026-12-18T08:43:59.565763Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "text": "Review started"
+    },
+    {
+      "event_id": "33ccc7c8-1f31-45bf-bfff-d871bc991988",
+      "event": "review/started",
+      "at": "2026-12-18T08:43:59.566745Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "00d33f36-d338-40e2-a35b-8490840c91d3",
+      "event": "task/progress",
+      "at": "2026-12-18T08:43:59.718777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "text": "Re-review of whitespace-only delta",
+      "attempt_id": "a9fde03b-b5c9-419e-9c7b-bfc5c22dc4a7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "f06a102d-3a98-4f6a-8a95-119481ec769d",
+      "event": "task/progress",
+      "at": "2026-12-18T08:44:02.722504Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a270d8c3-f824-4a0e-96bd-507beba20016",
+      "event": "review/passed",
+      "at": "2026-12-18T08:44:02.723205Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8686604-063a-470f-ae51-81abbf4cadfc",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cd5b5d66c8358663a0a42e2d4ee6d5e4657c7e15",
+      "returned": 0
+    },
+    {
+      "event_id": "cc9cee61-fd0a-480f-95b1-c28babca94c7",
+      "event": "ticket/closed",
+      "at": "2026-12-18T08:45:43.981759Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-18T08:45:43.981712Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4fcd52094dbc926012cfe019e3268d1e893a2817"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "custom_tracking",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "16734819f5c32cedee4cf718d362e91659ba2c08",
+        "tree": "f5c2e7ad0cdb365ac0411725e299960c41224714",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-18T08:00:44.508465Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/31c47122-abf5-4ba0-86d2-cfe4972ee5be/f5c2e7ad0cdb-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1ffe45bc1cbe9a3e546e449cd252009db9e91796",
+        "tree": "8e414ffb5a2a508e50e65c5c559469fa28c67350",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-18T08:28:28.685414Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/31c47122-abf5-4ba0-86d2-cfe4972ee5be/8e414ffb5a2a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cd5b5d66c8358663a0a42e2d4ee6d5e4657c7e15",
+        "tree": "4f36f20eaf1d1d92797b93aa2100e574b3086749",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T08:43:40.909591Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/31c47122-abf5-4ba0-86d2-cfe4972ee5be/4f36f20eaf1d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed git diff custom_tracking...HEAD (Sequencer.js steps, Sequencer.md, mcp/agents/sequencer.md, tests, .dat, DRIVER_VERSION 0x0300001A->0x0300001B). Conversion RA = ra_rate/cos(dec)/unit seconds, DEC = dec_rate/unit seconds verified; DEC read at execution from the Mount Agent proxy MOUNT_EQUATORIAL_COORDINATES. Flag interaction checked against set_switch/change_numbers (allow_same_value consumed by set_switch; change_numbers busy check and wait_for_property; Alert -> 'MOUNT_TRACK_RATE_OFFSET reports alert'). Doc claims checked against indigo_mount_driver.c, mount_ioptron (offset reset on non-sidereal rate, Alert 'needs the sidereal rate', count 1, V3 readback on connect), mount_simulator (reset on connect) and system_alpaca (readback, DEC item only with cansetdeclinationrate). library/Sequencer.js.dat decoded byte-identical to Sequencer.js. git diff --check on the ticket diff is clean. Ran make -C indigo_test test-agent-scripting-sequencer: 98/98 passed incl. the 4 new cases; test-clean run afterwards. Not run: opt-in test-sequencer-simulators (sequencer_simulators.js cases only read). agent_scheduler/Sequencer.js.dat is untracked and not part of the diff.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "1ffe45bc1cbe9a3e546e449cd252009db9e91796",
+        "tree": "8e414ffb5a2a508e50e65c5c559469fa28c67350",
+        "at": "2026-12-18T08:37:30.268592Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Delta 1ffe45bc1c..HEAD is only two whitespace-only lines of .factory2/archive/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/design.md; no uncommitted changes; git diff --check master...HEAD clean",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cd5b5d66c8358663a0a42e2d4ee6d5e4657c7e15",
+        "tree": "4f36f20eaf1d1d92797b93aa2100e574b3086749",
+        "at": "2026-12-18T08:44:02.722405Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [
+      {
+        "text": "The whitespace check (git diff --check master...HEAD) fails only on two indented blank lines (lines 33 and 112) of .factory2/archive/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/design.md, which is on the custom_tracking base branch. Remove the two trailing-whitespace runs from that archived file in this ticket, or handle it otherwise?",
+        "at": "2026-12-18T08:29:25.483642Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Option 1: strip the trailing whitespace from the two lines of the archived 914729d1 design.md in this ticket.",
+        "answered_at": "2026-12-18T08:43:40.479641Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "4fcd52094dbc926012cfe019e3268d1e893a2817",
+      "tree": "4f36f20eaf1d1d92797b93aa2100e574b3086749",
+      "base": "custom_tracking",
+      "at": "2026-12-18T08:45:43.885117Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-18T07:54:18.326216Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-18T07:55:50.559178Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2492904.675,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 44,
+    "sha256": "652cdee5e45f7663313513977bac6198c5b19b7717d4e11f6b2243511ff7a2a9"
+  }
+}
