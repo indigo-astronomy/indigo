@@ -1,0 +1,436 @@
+{
+  "schema_version": 1,
+  "ticket_id": "961b2775-9c5c-4b39-8479-019628301a05",
+  "revision": 20,
+  "title": "indigo_test: sequencer_simulators.js: compare the solver exposure set by the meridian flip with a tolerance, indigo_atod() parses 0.15 as 0.15000000000000002",
+  "description": "Found during ticket 31c47122 (2026-12-18). The opt-in simulator suite indigo_test/integration/run_sequencer_simulators.py (sequencer_simulators.js) fails one case: 'natural transit flip with native solver correction - flip did not set the solver exposure'. It fails the same way with the custom_tracking base branch's Sequencer.js (before 31c47122), so it is pre-existing and not caused by the track rate steps. To do: reproduce, determine whether the flipper (indigo_flipper in indigo_drivers/agent_scripting/library/Sequencer.js) or the test expectation is wrong, fix, and rerun the full opt-in suite (146 passed / 1 failed at discovery).",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-18T08:45:48.756937Z",
+  "status": "closed",
+  "branch": "ticket/961b2775-9c5c-4b39-8479-019628301a05",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1d7c6eed-f0f1-4690-abd4-f5e1b15c0f5e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T08:47:26.819927Z",
+          "last_activity_at": "2026-12-18T09:20:52.311259Z",
+          "ended_at": "2026-12-18T09:20:52.311259Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2005491.332,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T08:47:26.819927Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/961b2775-9c5c-4b39-8479-019628301a05"
+        },
+        {
+          "at": "2026-12-18T09:20:52.311259Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 2005491.332,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "dfb9d0c3-c9e1-447e-9f20-cba1f7377160",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "23a59f23-a70a-40c1-a522-b3bbb9d313ed",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T09:20:52.311290Z",
+          "last_activity_at": "2026-12-18T09:21:17.431755Z",
+          "ended_at": "2026-12-18T09:21:17.431755Z",
+          "outcome": {
+            "summary": "Reviewed the one-line diff in sequencer_simulators.js. Replayed indigo_atod's loop in Python: it gives 0.15000000000000002. Checked Sequencer.js lines 846-847 and 917-920: the flipper sets solver_exposure from the enable_meridian_flip argument. A tolerance of 0.001 still separates 0.15 from earlier values such as 0.1, and the check fails if the exposure is never set. I did not run the opt-in suite. Note: line 370 compares readbacks with === (0.01, 0.2, -0.01). It passes today, but it is fragile in the same way.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 25120.465,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T09:20:52.311290Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T09:21:17.431755Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed the one-line diff in sequencer_simulators.js. Replayed indigo_atod's loop in Python: it gives 0.15000000000000002. Checked Sequencer.js lines 846-847 and 917-920: the flipper sets solver_exposure from the enable_meridian_flip argument. A tolerance of 0.001 still separates 0.15 from earlier values such as 0.1, and the check fails if the exposure is never set. I did not run the opt-in suite. Note: line 370 compares readbacks with === (0.01, 0.2, -0.01). It passes today, but it is fragile in the same way."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed the one-line diff in sequencer_simulators.js. Replayed indigo_atod's loop in Python: it gives 0.15000000000000002. Checked Sequencer.js lines 846-847 and 917-920: the flipper sets solver_exposure from the enable_meridian_flip argument. A tolerance of 0.001 still separates 0.15 from earlier values such as 0.1, and the check fails if the exposure is never set. I did not run the opt-in suite. Note: line 370 compares readbacks with === (0.01, 0.2, -0.01). It passes today, but it is fragile in the same way.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 25120.465,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d4cccc8d-1c80-40c7-9162-94dff2633f58",
+      "event": "ticket/created",
+      "at": "2026-12-18T08:45:48.757711Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3ab5dd45-3109-43a4-a706-1bb6b11bc877",
+      "event": "ticket/confirmed",
+      "at": "2026-12-18T08:47:16.648597Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7829d14b-d26a-49d8-8b19-1648aa125855",
+      "event": "task/progress",
+      "at": "2026-12-18T08:47:26.820054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Implementation started on branch ticket/961b2775-9c5c-4b39-8479-019628301a05"
+    },
+    {
+      "event_id": "1ed1ca4c-8eac-4bb7-a4b6-e2e27111326a",
+      "event": "ticket/started",
+      "at": "2026-12-18T08:47:26.820856Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/961b2775-9c5c-4b39-8479-019628301a05",
+      "base": "custom_tracking"
+    },
+    {
+      "event_id": "043f134a-d2dc-4287-956e-6d9d74826b3f",
+      "event": "task/progress",
+      "at": "2026-12-18T08:47:40.652278Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Implementer launched",
+      "attempt_id": "1d7c6eed-f0f1-4690-abd4-f5e1b15c0f5e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "466bcb55-5b69-452f-b410-c04adfc34e31",
+      "event": "task/progress",
+      "at": "2026-12-18T08:48:00.877291Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Building the worktree (make all) for the opt-in simulator suite"
+    },
+    {
+      "event_id": "820c146c-462d-4883-aa88-dc74215dcef2",
+      "event": "task/progress",
+      "at": "2026-12-18T08:50:04.525108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Reproducing the solver flip case with a filtered opt-in suite run"
+    },
+    {
+      "event_id": "66d92284-acbe-40a4-ae6b-c01b23738993",
+      "event": "task/progress",
+      "at": "2026-12-18T08:56:17.142109Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Diagnostic opt-in run: detecting skipped relay requests"
+    },
+    {
+      "event_id": "3b2a50da-a32a-4eb9-a61f-9a887ee46136",
+      "event": "task/progress",
+      "at": "2026-12-18T09:02:08.379396Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Running full opt-in sequencer simulator suite after the test fix (run 1)"
+    },
+    {
+      "event_id": "d8332534-dfd1-40dc-948b-395d0ce9d99b",
+      "event": "task/progress",
+      "at": "2026-12-18T09:07:53.277402Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Running full opt-in sequencer simulator suite (run 2)"
+    },
+    {
+      "event_id": "06e2279d-40f0-4dd2-898b-9959703027c7",
+      "event": "task/progress",
+      "at": "2026-12-18T09:13:30.338891Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Running make test-agent-scripting-sequencer"
+    },
+    {
+      "event_id": "a90c020a-f453-4635-8b68-a4b5e90ae5c8",
+      "event": "task/progress",
+      "at": "2026-12-18T09:20:22.425228Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3f3452e3-90b6-4581-b666-d9c9251a32f4",
+      "event": "task/progress",
+      "at": "2026-12-18T09:20:22.549232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38c06a71-4c34-4b58-a5f5-a0152e851b67",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0b9cd4d9-a421-42ea-9ec4-65fa7762cc40",
+      "event": "check/passed",
+      "at": "2026-12-18T09:20:22.569244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "451298278154e1fe75249a80c62048152324596f",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "420fa150-27f1-4e99-86c1-1884a8d42fac",
+      "event": "ticket/note",
+      "at": "2026-12-18T09:20:36.449260Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: full opt-in run (worktree make all, --index-dir ~/.indigo/solver) gave 146/147, only failure 'flip did not set the solver exposure'. Diagnostic run printed the actual AGENT_PLATESOLVER_EXPOSURE.EXPOSURE = 0.15000000000000002: the flipper did set the exposure. The authenticated test relay sends the change as JSON text and the server parses it with indigo_atod() (indigo_libs/indigo_bus.c:2759), which accumulates fraction digits as 0.1*1 + 0.01*5 = 0.15000000000000002 (1 ULP off); the case compared with ===. Product behaviour (Sequencer.js flipper, platesolver agent) is correct. Fix: the case now compares with a 0.001 tolerance like seqtest.scalar() and reports the actual value. After fix: opt-in suite 147/147 twice, make -C indigo_test test-agent-scripting-sequencer 98/98, flow check passed. No driver version change (test-only).",
+      "tokens": null
+    },
+    {
+      "event_id": "d47ff075-156c-4d61-81f5-885d8c8e09c0",
+      "event": "task/progress",
+      "at": "2026-12-18T09:20:52.311353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dfb9d0c3-c9e1-447e-9f20-cba1f7377160",
+      "text": "Review started"
+    },
+    {
+      "event_id": "31c81193-b53a-47d6-97aa-e3e8ad93308f",
+      "event": "review/started",
+      "at": "2026-12-18T09:20:52.311876Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "dd62fd56-0714-4501-8228-0201f34d767a",
+      "event": "task/progress",
+      "at": "2026-12-18T09:21:05.772231Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dfb9d0c3-c9e1-447e-9f20-cba1f7377160",
+      "text": "Reviewer launched",
+      "attempt_id": "23a59f23-a70a-40c1-a522-b3bbb9d313ed",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "ae97f1e0-5ec7-4f74-885b-412099ad2a22",
+      "event": "task/progress",
+      "at": "2026-12-18T09:21:17.431830Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dfb9d0c3-c9e1-447e-9f20-cba1f7377160",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b2558e4c-ef2f-4362-ad15-872d1cf6f478",
+      "event": "review/passed",
+      "at": "2026-12-18T09:21:17.432467Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dfb9d0c3-c9e1-447e-9f20-cba1f7377160",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "451298278154e1fe75249a80c62048152324596f",
+      "returned": 0
+    },
+    {
+      "event_id": "a935190e-8f21-4f48-bddb-c1ba92c81be8",
+      "event": "ticket/title_changed",
+      "at": "2026-12-18T09:23:16.308328Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scripting: Sequencer.js: natural transit meridian flip with native solver correction does not set the solver exposure",
+      "title": "indigo_test: sequencer_simulators.js: compare the solver exposure set by the meridian flip with a tolerance, indigo_atod() parses 0.15 as 0.15000000000000002"
+    },
+    {
+      "event_id": "8d028ca8-1775-48e9-9657-c88b69d1d301",
+      "event": "ticket/closed",
+      "at": "2026-12-18T09:23:16.582095Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-18T09:23:16.582067Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "acec2c0886ae0795ceb9a0201964a8326de45fbb"
+  },
+  "priority": "low",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "custom_tracking",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "451298278154e1fe75249a80c62048152324596f",
+        "tree": "c3020693f06be497ba72db7d338dc31999c0069f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T09:20:22.546029Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/961b2775-9c5c-4b39-8479-019628301a05/c3020693f06b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed the one-line diff in sequencer_simulators.js. Replayed indigo_atod's loop in Python: it gives 0.15000000000000002. Checked Sequencer.js lines 846-847 and 917-920: the flipper sets solver_exposure from the enable_meridian_flip argument. A tolerance of 0.001 still separates 0.15 from earlier values such as 0.1, and the check fails if the exposure is never set. I did not run the opt-in suite. Note: line 370 compares readbacks with === (0.01, 0.2, -0.01). It passes today, but it is fragile in the same way.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "451298278154e1fe75249a80c62048152324596f",
+        "tree": "c3020693f06be497ba72db7d338dc31999c0069f",
+        "at": "2026-12-18T09:21:17.431731Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-18T09:20:36.448714Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: full opt-in run (worktree make all, --index-dir ~/.indigo/solver) gave 146/147, only failure 'flip did not set the solver exposure'. Diagnostic run printed the actual AGENT_PLATESOLVER_EXPOSURE.EXPOSURE = 0.15000000000000002: the flipper did set the exposure. The authenticated test relay sends the change as JSON text and the server parses it with indigo_atod() (indigo_libs/indigo_bus.c:2759), which accumulates fraction digits as 0.1*1 + 0.01*5 = 0.15000000000000002 (1 ULP off); the case compared with ===. Product behaviour (Sequencer.js flipper, platesolver agent) is correct. Fix: the case now compares with a 0.001 tolerance like seqtest.scalar() and reports the actual value. After fix: opt-in suite 147/147 twice, make -C indigo_test test-agent-scripting-sequencer 98/98, flow check passed. No driver version change (test-only).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "acec2c0886ae0795ceb9a0201964a8326de45fbb",
+      "tree": "c3020693f06be497ba72db7d338dc31999c0069f",
+      "base": "custom_tracking",
+      "at": "2026-12-18T09:23:16.501391Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-18T08:45:48.756937Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-18T08:47:16.648559Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2030611.797,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "7364018c79fd92e31574c3f84abca3ea797f92792b68a8a268a6e481f20ff75b"
+  }
+}
