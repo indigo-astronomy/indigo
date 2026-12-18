@@ -1,0 +1,1280 @@
+{
+  "schema_version": 1,
+  "ticket_id": "914729d1-5d05-4e3c-ad5f-3f79d7d92c6f",
+  "revision": 67,
+  "title": "indigo_libs, indigo_mount_ioptron, indigo_mount_simulator, indigo_system_alpaca, indigo_agent_alpaca: replace the RA-only custom tracking rate with MOUNT_TRACK_RATE_OFFSET RA/DEC offsets in \"/s and map Alpaca RightAscensionRate/DeclinationRate to it",
+  "description": "Replace the RA-only custom tracking rate with a generic tracking-rate offset that has RA and DEC items, and map the ASCOM Alpaca RightAscensionRate/DeclinationRate to it in both Alpaca drivers. Work on base branch custom_tracking.\n\nOwner decisions:\n- Name: MOUNT_TRACK_RATE_OFFSET, items RA and DEC.\n- Remove MOUNT_CUSTOM_TRACKING_RATE (property, names, macros, context field) and the MOUNT_TRACK_RATE.CUSTOM item (item, name, macro) outright. agent_mount, indigo_server mount.html and the INDI name mapping in indigo_version.c do not use them.\n- The offset is not saved in the device configuration (unlike MOUNT_CUSTOM_TRACKING_RATE today); it starts at 0.\n\nProperty:\n- Both items in arcsec per SI second, offset applied on top of the selected MOUNT_TRACK_RATE, default 0. RA is the rate of change of the RA coordinate (not scaled by cos dec), positive = RA increasing; DEC positive = north.\n- Framework creates it with 2 items, hidden by default, generous default range; RA is mandatory, a driver without a DEC offset sets count = 1. Default change handler copies values and sets OK.\n\nDrivers:\n- mount_ioptron (.driver, regenerate, version bump): offset 0 -> :RT0; non-zero -> :RT4 + :RR with multiplier 1 + offset / 15.0410686 (\"/s per x sidereal). Range V2.5+ 0.1..1.9 x sidereal (+-13.537 \"/s), HC8407/V1.0/V2.0 +-0.01 (+-0.150 \"/s); count = 1; mode 4 read back shows SIDEREAL + offset from :GTR; non-zero offset with LUNAR/SOLAR/KING -> ALERT; HC8406 keeps it hidden.\n- mount_simulator (.driver, regenerate, version bump): drop CUSTOM (count = 4), expose RA and DEC, apply the offsets to the simulated drift while tracking.\n- system_alpaca (version bump): replace X_ALPACA_OFFSET_RATE with MOUNT_TRACK_RATE_OFFSET; RA \"/s = RightAscensionRate (s of RA per sidereal s) x 15.0410686, DEC 1:1; visible when CanSetRightAscensionRate, count = 2 only with CanSetDeclinationRate.\n- agent_alpaca (version bump): implement GET/PUT rightascensionrate and declinationrate and cansetrightascensionrate/cansetdeclinationrate from the device's MOUNT_TRACK_RATE_OFFSET (visibility, perm, count) with the same conversion; non-zero offset while TrackingRate is not sidereal -> InvalidOperation.\n\nDocs and tests:\n- indigo_docs/PROPERTIES.md (new property, removals, affected driver sections); indigo_test/DRIVER_TESTING_RULES.md mount checklist entry.\n- Update the tests that reference MOUNT_CUSTOM_TRACKING_RATE; add coverage for ioptron conversion and per-protocol :RR, ranges and non-sidereal ALERT, simulator drift, system_alpaca conversion and agent_alpaca GET/PUT and can* flags.\n\nOut of scope: other mounts with native custom-rate support (LX200/OnStep, PMC8, SynScan, NexStar AUX) - follow-up tickets. Off-limits drivers stay untouched. CHANGELOG.md is handled at release time.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-17T15:08:48.047297Z",
+  "status": "closed",
+  "branch": "ticket/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2bfbb7e0-88a1-48c7-940f-4445f8bfa5ea",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T15:09:56.905316Z",
+          "last_activity_at": "2026-12-17T23:09:12.130126Z",
+          "ended_at": "2026-12-17T23:09:12.130126Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 28755224.81,
+          "tokens": null
+        },
+        {
+          "attempt_id": "db36a89c-c387-4275-ac52-9aa65a939d5a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T23:12:11.351646Z",
+          "last_activity_at": "2026-12-17T23:31:24.183250Z",
+          "ended_at": "2026-12-17T23:31:24.183250Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1152831.604,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T15:09:56.905316Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f"
+        },
+        {
+          "at": "2026-12-17T23:09:12.130126Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-17T23:12:11.351646Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-17T23:31:24.183250Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 29908056.414,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "82b33dec-dc33-4d76-b9a0-0711d407e751",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "10ea223d-6bae-435e-9f24-4c79d44c29ff",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-17T15:10:05.804621Z",
+          "last_activity_at": "2026-12-17T22:16:05.108007Z",
+          "ended_at": "2026-12-17T22:16:05.108007Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 25559303.386,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T15:10:05.804621Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-17T22:16:05.108007Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 25559303.386,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "59cc84c9-2917-49a6-8cbc-29a02678cdc7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-17T23:09:12.130177Z",
+          "last_activity_at": "2026-12-17T23:12:11.351562Z",
+          "ended_at": "2026-12-17T23:12:11.351562Z",
+          "outcome": {
+            "summary": "mount_ioptron: setting MOUNT_TRACK_RATE_OFFSET.RA = 0 while LUNAR/SOLAR/KING is selected silently switches the mount to the sidereal rate. indigo_drivers/mount_ioptron/indigo_mount_ioptron.driver, inherited MOUNT_TRACK_RATE_OFFSET on_change (generated indigo_mount_ioptron.c ~l. 2509-2516): the refusal only covers 'offset != 0 && !SIDEREAL'; for offset == 0 with a non-sidereal rate it falls through to ioptron_set_tracking_rate(device, 0, 0, false), which sends ':RT0#' (custom == false, tracking_rate 0) and sets last_tracking_rate = 0, while MOUNT_TRACK_RATE still shows LUNAR/SOLAR/KING with OK. Impact: any client writing an offset of 0 changes the tracking rate behind the client's back; this is reachable through agent_alpaca, which deliberately forwards PUT RightAscensionRate=0 while TrackingRate is not sidereal (indigo_alpaca_mount.c alpaca_set_track_rate_offset, covered by the lunar_zero step of test_agent_alpaca_mapping.c), and ConformU writes RightAscensionRate=0. Correction: when SIDEREAL is not selected and the requested offset is 0, send nothing (the offset is already 0 there because selecting LUNAR/SOLAR/KING resets it), or pass the currently selected rate code instead of 0; add a case to check_track_rate_offset in indigo_test/integration/test_mount_ioptron_simulator.c that, with LUNAR selected, sets the offset to 0 and asserts OK, no new RT0/RT4/RR events and MOUNT_TRACK_RATE still LUNAR.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 179221.385,
+          "tokens": null
+        },
+        {
+          "attempt_id": "eddfbb39-5871-4b7b-a8bf-4dee7890a9df",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-17T23:31:24.183276Z",
+          "last_activity_at": "2026-12-17T23:31:39.632348Z",
+          "ended_at": "2026-12-17T23:31:39.632348Z",
+          "outcome": {
+            "summary": "Recheck of 13381f3a9..958993e6e: the ioptron MOUNT_TRACK_RATE_OFFSET on_change now sends nothing when SIDEREAL is not selected (value/target restored to the stored offset, 0 request OK, non-zero ALERT); sidereal path unchanged. Regenerated mount_ioptron from the .driver with the worktree generator in a scratch dir: .c/.h/_main.c byte-identical. Regression assertions added to check_track_rate_offset for all five dialects. No tests rerun by the reviewer: relied on the passing flow check at 958993e6e and the implementer's reported ioptron simulator (151 PASS) and agent_alpaca mapping (7/7) runs. Earlier coverage notes of the first round still apply.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 15449.072,
+          "tokens": null
+        },
+        {
+          "attempt_id": "25f59e8a-5723-4f6f-b189-017a833f22e3",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-18T00:13:07.634850Z",
+          "last_activity_at": "2026-12-18T00:13:22.097678Z",
+          "ended_at": "2026-12-18T00:13:22.097678Z",
+          "outcome": {
+            "summary": "Recheck of 958993e6e..2cea358e7 (test-only: system_alpaca_test_common.h adds sa_message_arrives() = SA_WAIT(sa_message_seen(text), SA_TIMEOUT); mount_message() in mount_cases.h uses it). Diagnosis confirmed in indigo_libs/indigo_bus.c l. 1326-1331: indigo_update_property calls client->update_property(..., NULL) and only then client->send_message(...), so a check made right after seeing the state can precede the cached message. All mount_message() call sites (mount_cases.h and guider_cases.h) are positive; none is negated or nested inside an SA_WAIT condition, and the timing check at mount_cases.h:1373 is evaluated before the message wait, so no negative or timing semantics changed. No other files moved in the delta. Reviewer did not rerun tests: relied on the passing flow check and the implementer's 277/277 system_alpaca run. Earlier rounds' coverage notes still apply.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 14462.828,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ed80da47-2eb5-4d39-9a39-ee5bf889580f",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-18T00:43:35.377562Z",
+          "last_activity_at": "2026-12-18T00:44:19.152007Z",
+          "ended_at": "2026-12-18T00:44:19.152007Z",
+          "outcome": {
+            "summary": "Recheck of 2cea358e7..e8d7fe41d (test-only). Mechanical verification by script over git diff -U0: every changed line pair differs only by sa_message_seen( -> sa_message_arrives( / sa_message_seen_since( -> sa_message_arrives_since( (206 converted calls, 1:1 line pairs in 13 files), plus the new sa_message_arrives_since() helper in system_alpaca_test_common.h. No converted call is negated; the only '!'-prefixed converted calls are the ccd_cases.h diagnostic wrappers (l. 348, 1306), whose intent is 'message expected, else print and fail'. Remaining negative checks are exactly the 11 listed (safety 282/379, core 563/1068, dome 786, interface 551, mount 1603/1718/1725/1777, switch 840 negated half kept as sa_message_seen). No converted call sits inside an SA_WAIT/other wait condition (a parser hit at lightbox was an unbalanced '(' inside a string literal). Time-bounded assertions: in 5 statements (dome Slew timeout, lightbox Open cover timeout, weather set_period timeout, wheel Move timeout x2) the message wait precedes an upper-bound 'monotonic - started < 4' check, as the one-shot check did before; SA_WAIT tests the condition before sleeping and the message is delivered right after the already-awaited update, so the added time is at most one 10 ms poll, and a missing message short-circuits to failure as before - no meaning change. Other timing checks (core/weather '< 5', focuser/safety elapsed) are evaluated before the message wait. No reviewer test runs: relied on the passing flow check and the implementer's two 277/277 system_alpaca runs.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 43774.445,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T23:09:12.130177Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T23:12:11.351562Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "mount_ioptron: setting MOUNT_TRACK_RATE_OFFSET.RA = 0 while LUNAR/SOLAR/KING is selected silently switches the mount to the sidereal rate. indigo_drivers/mount_ioptron/indigo_mount_ioptron.driver, inherited MOUNT_TRACK_RATE_OFFSET on_change (generated indigo_mount_ioptron.c ~l. 2509-2516): the refusal only covers 'offset != 0 && !SIDEREAL'; for offset == 0 with a non-sidereal rate it falls through to ioptron_set_tracking_rate(device, 0, 0, false), which sends ':RT0#' (custom == false, tracking_rate 0) and sets last_tracking_rate = 0, while MOUNT_TRACK_RATE still shows LUNAR/SOLAR/KING with OK. Impact: any client writing an offset of 0 changes the tracking rate behind the client's back; this is reachable through agent_alpaca, which deliberately forwards PUT RightAscensionRate=0 while TrackingRate is not sidereal (indigo_alpaca_mount.c alpaca_set_track_rate_offset, covered by the lunar_zero step of test_agent_alpaca_mapping.c), and ConformU writes RightAscensionRate=0. Correction: when SIDEREAL is not selected and the requested offset is 0, send nothing (the offset is already 0 there because selecting LUNAR/SOLAR/KING resets it), or pass the currently selected rate code instead of 0; add a case to check_track_rate_offset in indigo_test/integration/test_mount_ioptron_simulator.c that, with LUNAR selected, sets the offset to 0 and asserts OK, no new RT0/RT4/RR events and MOUNT_TRACK_RATE still LUNAR."
+        },
+        {
+          "at": "2026-12-17T23:31:24.183276Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-17T23:31:39.632348Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of 13381f3a9..958993e6e: the ioptron MOUNT_TRACK_RATE_OFFSET on_change now sends nothing when SIDEREAL is not selected (value/target restored to the stored offset, 0 request OK, non-zero ALERT); sidereal path unchanged. Regenerated mount_ioptron from the .driver with the worktree generator in a scratch dir: .c/.h/_main.c byte-identical. Regression assertions added to check_track_rate_offset for all five dialects. No tests rerun by the reviewer: relied on the passing flow check at 958993e6e and the implementer's reported ioptron simulator (151 PASS) and agent_alpaca mapping (7/7) runs. Earlier coverage notes of the first round still apply."
+        },
+        {
+          "at": "2026-12-18T00:13:07.634850Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T00:13:22.097678Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of 958993e6e..2cea358e7 (test-only: system_alpaca_test_common.h adds sa_message_arrives() = SA_WAIT(sa_message_seen(text), SA_TIMEOUT); mount_message() in mount_cases.h uses it). Diagnosis confirmed in indigo_libs/indigo_bus.c l. 1326-1331: indigo_update_property calls client->update_property(..., NULL) and only then client->send_message(...), so a check made right after seeing the state can precede the cached message. All mount_message() call sites (mount_cases.h and guider_cases.h) are positive; none is negated or nested inside an SA_WAIT condition, and the timing check at mount_cases.h:1373 is evaluated before the message wait, so no negative or timing semantics changed. No other files moved in the delta. Reviewer did not rerun tests: relied on the passing flow check and the implementer's 277/277 system_alpaca run. Earlier rounds' coverage notes still apply."
+        },
+        {
+          "at": "2026-12-18T00:43:35.377562Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T00:44:19.152007Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of 2cea358e7..e8d7fe41d (test-only). Mechanical verification by script over git diff -U0: every changed line pair differs only by sa_message_seen( -> sa_message_arrives( / sa_message_seen_since( -> sa_message_arrives_since( (206 converted calls, 1:1 line pairs in 13 files), plus the new sa_message_arrives_since() helper in system_alpaca_test_common.h. No converted call is negated; the only '!'-prefixed converted calls are the ccd_cases.h diagnostic wrappers (l. 348, 1306), whose intent is 'message expected, else print and fail'. Remaining negative checks are exactly the 11 listed (safety 282/379, core 563/1068, dome 786, interface 551, mount 1603/1718/1725/1777, switch 840 negated half kept as sa_message_seen). No converted call sits inside an SA_WAIT/other wait condition (a parser hit at lightbox was an unbalanced '(' inside a string literal). Time-bounded assertions: in 5 statements (dome Slew timeout, lightbox Open cover timeout, weather set_period timeout, wheel Move timeout x2) the message wait precedes an upper-bound 'monotonic - started < 4' check, as the one-shot check did before; SA_WAIT tests the condition before sleeping and the message is delivered right after the already-awaited update, so the added time is at most one 10 ms poll, and a missing message short-circuits to failure as before - no meaning change. Other timing checks (core/weather '< 5', focuser/safety elapsed) are evaluated before the message wait. No reviewer test runs: relied on the passing flow check and the implementer's two 277/277 system_alpaca runs."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of 2cea358e7..e8d7fe41d (test-only). Mechanical verification by script over git diff -U0: every changed line pair differs only by sa_message_seen( -> sa_message_arrives( / sa_message_seen_since( -> sa_message_arrives_since( (206 converted calls, 1:1 line pairs in 13 files), plus the new sa_message_arrives_since() helper in system_alpaca_test_common.h. No converted call is negated; the only '!'-prefixed converted calls are the ccd_cases.h diagnostic wrappers (l. 348, 1306), whose intent is 'message expected, else print and fail'. Remaining negative checks are exactly the 11 listed (safety 282/379, core 563/1068, dome 786, interface 551, mount 1603/1718/1725/1777, switch 840 negated half kept as sa_message_seen). No converted call sits inside an SA_WAIT/other wait condition (a parser hit at lightbox was an unbalanced '(' inside a string literal). Time-bounded assertions: in 5 statements (dome Slew timeout, lightbox Open cover timeout, weather set_period timeout, wheel Move timeout x2) the message wait precedes an upper-bound 'monotonic - started < 4' check, as the one-shot check did before; SA_WAIT tests the condition before sleeping and the message is delivered right after the already-awaited update, so the added time is at most one 10 ms poll, and a missing message short-circuits to failure as before - no meaning change. Other timing checks (core/weather '< 5', focuser/safety elapsed) are evaluated before the message wait. No reviewer test runs: relied on the passing flow check and the implementer's two 277/277 system_alpaca runs.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 252907.73,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "672e293f-3857-421b-9f3e-07a8f8e2962e",
+      "event": "ticket/created",
+      "at": "2026-12-17T15:08:48.048207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "70412741-32d9-403d-95c4-e6d1fe7e0313",
+      "event": "ticket/confirmed",
+      "at": "2026-12-17T15:09:47.056383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "90a6a6b5-16ac-42be-ade9-d8adb0d2be62",
+      "event": "task/progress",
+      "at": "2026-12-17T15:09:56.905419Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Implementation started on branch ticket/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f"
+    },
+    {
+      "event_id": "1431361a-995b-41b0-8da4-d6540aab2d79",
+      "event": "ticket/started",
+      "at": "2026-12-17T15:09:56.906040Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f",
+      "base": "custom_tracking"
+    },
+    {
+      "event_id": "f21e7aa1-de3b-45cb-a806-1658df8a91c9",
+      "event": "task/progress",
+      "at": "2026-12-17T15:10:05.804708Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82b33dec-dc33-4d76-b9a0-0711d407e751",
+      "text": "Design started"
+    },
+    {
+      "event_id": "f53dbad9-cd48-49e3-a1d2-a2306b132576",
+      "event": "stage/started",
+      "at": "2026-12-17T15:10:05.805305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "82b33dec-dc33-4d76-b9a0-0711d407e751"
+    },
+    {
+      "event_id": "69c14114-72d2-44f8-8790-aab2b79f36b0",
+      "event": "task/progress",
+      "at": "2026-12-17T15:10:28.086299Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82b33dec-dc33-4d76-b9a0-0711d407e751",
+      "text": "Design worker started",
+      "attempt_id": "10ea223d-6bae-435e-9f24-4c79d44c29ff",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c18cd951-7334-45ea-bf05-f0ba5770d4f4",
+      "event": "task/progress",
+      "at": "2026-12-17T15:16:44.918886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82b33dec-dc33-4d76-b9a0-0711d407e751",
+      "text": "Writing design.md"
+    },
+    {
+      "event_id": "250f328e-9a15-4f25-a51e-dbf06bd0db73",
+      "event": "stage/presented",
+      "at": "2026-12-17T15:18:48.685088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "ed2f8fc8-e663-4dd7-a14c-d398f27cce6e",
+      "event": "ticket/note",
+      "at": "2026-12-17T22:12:38.782551Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner answers to design questions (2026-12-18): Q1 multiplier = 1 - offset/15.0410686 OK. Q2 V2.5 range +-7.5205\"/s (0.5..1.5x), V3.0 +-13.537\"/s OK. Q3 (a): iOptron in mode 4 at connect without :GTR -> send :RT0 so the mount tracks sidereal with offset 0. Q4 (b): selecting LUNAR/SOLAR/KING while the offset is non-zero is accepted and the offset is reset to 0 with a message. Q5: a loaded/saved MOUNT_TRACK_RATE that leaves no item selected (old CUSTOM) falls back to SIDEREAL; the custom rate is not saved. Q6: system_alpaca mounts with CanSetDeclinationRate but not CanSetRightAscensionRate show both RA and DEC items; RA is always reset to 0 there (only DEC is sent). RightAscensionRate units confirmed from ASCOM docs: seconds of RA per sidereal second (x15.0410686 -> \"/s); DeclinationRate is \"/s. agent_alpaca GET returns 0 for both when TrackingRate is not sidereal (ASCOM V4). ConformU will be run later by the owner (no reservation needed).",
+      "tokens": null
+    },
+    {
+      "event_id": "2cc5df81-4eb2-438d-99fb-a52b98602a06",
+      "event": "task/progress",
+      "at": "2026-12-17T22:16:05.108082Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "82b33dec-dc33-4d76-b9a0-0711d407e751",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "c80be73e-88e7-4700-b721-2c47ed741dc4",
+      "event": "stage/approved",
+      "at": "2026-12-17T22:16:05.108630Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "82b33dec-dc33-4d76-b9a0-0711d407e751",
+      "file": "design.md"
+    },
+    {
+      "event_id": "2a413e4c-af70-42de-b965-61d4fd9d6fda",
+      "event": "task/progress",
+      "at": "2026-12-17T22:16:19.285600Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Implementer started",
+      "attempt_id": "2bfbb7e0-88a1-48c7-940f-4445f8bfa5ea",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3756ce7d-b73b-46c2-861f-2961eb159fa3",
+      "event": "task/progress",
+      "at": "2026-12-17T22:18:16.626737Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Framework and mount_simulator done; implementing mount_ioptron offset"
+    },
+    {
+      "event_id": "bf00a28c-1cad-482d-887e-167a60500c1d",
+      "event": "task/progress",
+      "at": "2026-12-17T22:22:10.179155Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "ioptron and system_alpaca done; implementing agent_alpaca rate mapping"
+    },
+    {
+      "event_id": "b5d4150a-1140-4142-9f1b-4cd152b3a27e",
+      "event": "task/progress",
+      "at": "2026-12-17T22:24:42.689838Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Running mount simulator integration test: test_mount_simulator"
+    },
+    {
+      "event_id": "18a126cb-aaf8-42d7-aa38-b9326b63844a",
+      "event": "task/progress",
+      "at": "2026-12-17T22:30:41.440744Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Running iOptron simulator tests: test_mount_ioptron_simulator"
+    },
+    {
+      "event_id": "3b4a0ff1-b330-47d2-a393-d51fe4f1f7ac",
+      "event": "task/progress",
+      "at": "2026-12-17T22:32:04.263426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Running system_alpaca simulator mount cases"
+    },
+    {
+      "event_id": "18d810b7-c693-41ff-83e1-3cbb49ff2bb2",
+      "event": "task/progress",
+      "at": "2026-12-17T22:34:09.329132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Rerunning system_alpaca mount cases after the poll case fix"
+    },
+    {
+      "event_id": "e59caaa8-b8fb-4fd4-9370-d39644306b64",
+      "event": "task/progress",
+      "at": "2026-12-17T22:39:31.415675Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Full mount_simulator integration rerun; framework unit test and agent_alpaca mapping test added and passing"
+    },
+    {
+      "event_id": "99bb0fdf-d1b5-49a3-bde8-f36323435514",
+      "event": "task/progress",
+      "at": "2026-12-17T22:43:24.138371Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Full ioptron simulator rerun after the 0300 handshake expectation update and the no-selection case"
+    },
+    {
+      "event_id": "269bcd98-3b1e-478d-9cae-21b6bea9bb4c",
+      "event": "task/progress",
+      "at": "2026-12-17T22:55:49.914183Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "39f9fa8b-ada5-485c-8e96-4c4f8e755ab7",
+      "event": "task/progress",
+      "at": "2026-12-17T22:55:49.984372Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "24811041-ea28-40d5-a3e6-d447f4ff9576",
+      "event": "task/progress",
+      "at": "2026-12-17T22:55:49.990131Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "722ce327-ce11-4c14-b69a-b586e9bac0c9",
+      "event": "task/progress",
+      "at": "2026-12-17T23:02:28.911757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c9d3b430-48de-4923-887d-a686739b8723",
+      "event": "check/passed",
+      "at": "2026-12-17T23:02:28.919367Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a291635d0f405de6f5aac6b0be2aa28d5f0910e6",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e89de900-2558-46d9-ae57-932026414d3d",
+      "event": "task/progress",
+      "at": "2026-12-17T23:03:10.594381Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "DRIVER_TESTING_RULES.md Tracking and rates cell updated for MOUNT_TRACK_RATE_OFFSET; rerunning flow check"
+    },
+    {
+      "event_id": "74f7e648-e6b3-4ed0-9c61-8bee027923b7",
+      "event": "task/progress",
+      "at": "2026-12-17T23:03:14.255240Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "93e91c58-a0f5-448d-9325-ece8e5847da0",
+      "event": "task/progress",
+      "at": "2026-12-17T23:03:14.325568Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "34050c53-d6bf-484a-9634-87925d8dab90",
+      "event": "task/progress",
+      "at": "2026-12-17T23:03:14.331060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a28e8e30-cd98-4a38-84f1-b6cab8a7eacb",
+      "event": "task/progress",
+      "at": "2026-12-17T23:09:03.778331Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0306e522-c662-4ba0-aceb-2cd38b38fd60",
+      "event": "check/passed",
+      "at": "2026-12-17T23:09:03.785176Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "13381f3a91581940ad83b4f0a13a23fadb99cda8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "57c454e4-9da5-4b80-9ca5-1f0ff89270ba",
+      "event": "task/progress",
+      "at": "2026-12-17T23:09:12.130255Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8ec35c2b-cbd5-448a-ab6b-334590c1e310",
+      "event": "review/started",
+      "at": "2026-12-17T23:09:12.130976Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "fbddc4ad-5003-410f-9305-ecc835d4236e",
+      "event": "task/progress",
+      "at": "2026-12-17T23:09:24.262433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Reviewer started",
+      "attempt_id": "59cc84c9-2917-49a6-8cbc-29a02678cdc7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "54719760-6864-4ad7-9a37-91a94672026a",
+      "event": "task/progress",
+      "at": "2026-12-17T23:09:51.467449Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Reviewing mount_ioptron .driver changes"
+    },
+    {
+      "event_id": "55bf1144-4865-41ca-8be5-ae84b17c699a",
+      "event": "task/progress",
+      "at": "2026-12-17T23:10:34.814838Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Reviewing mount_simulator and system_alpaca changes"
+    },
+    {
+      "event_id": "1918aa45-2654-4f31-a306-fd2bfd2cdc90",
+      "event": "task/progress",
+      "at": "2026-12-17T23:10:56.140079Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Reviewing agent_alpaca mapping and Alpaca tests"
+    },
+    {
+      "event_id": "58db8639-3c73-4e35-8553-2e52d2238d2c",
+      "event": "task/progress",
+      "at": "2026-12-17T23:12:11.351637Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "1acae5ac-a0df-4d6f-9cf3-2781dddf72b8",
+      "event": "task/progress",
+      "at": "2026-12-17T23:12:11.351674Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "a3da2304-3aee-46e3-adbb-c54510ab5ac7",
+      "event": "review/changes_requested",
+      "at": "2026-12-17T23:12:11.352363Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "13381f3a91581940ad83b4f0a13a23fadb99cda8",
+      "returned": 0
+    },
+    {
+      "event_id": "ce080a7d-75ed-4cff-a398-c7da90514069",
+      "event": "task/progress",
+      "at": "2026-12-17T23:12:56.993516Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Review fix: zero offset with a non-sidereal rate sends nothing; rerunning full ioptron simulator suite and agent_alpaca mapping"
+    },
+    {
+      "event_id": "a7acc070-4ebf-45a2-b65c-71e5712af189",
+      "event": "task/progress",
+      "at": "2026-12-17T23:25:23.869378Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2d136679-cb9c-48be-9441-4e169977f7b6",
+      "event": "task/progress",
+      "at": "2026-12-17T23:25:23.940725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2dd45135-9b60-47f9-b349-3e88ccc90e17",
+      "event": "task/progress",
+      "at": "2026-12-17T23:25:23.947128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "589d51dd-f978-419d-8afb-0613dfeecc4f",
+      "event": "task/progress",
+      "at": "2026-12-17T23:31:12.279401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1ee1ba11-0b4a-46cf-8e02-d9627706dafc",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "42ee00c1-df7f-4a75-b1f8-0d208c8c8326",
+      "event": "check/passed",
+      "at": "2026-12-17T23:31:12.286081Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "958993e6e262706cd5e8c6273cac95820ac7e8a3",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "059ae810-c1e2-4e9c-8feb-477b701884d3",
+      "event": "task/progress",
+      "at": "2026-12-17T23:31:24.183368Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Review started"
+    },
+    {
+      "event_id": "bdabf3ab-c780-4634-8de3-fd5613f82bd1",
+      "event": "review/started",
+      "at": "2026-12-17T23:31:24.184378Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "77c7f4d6-9a95-455e-b2e5-e32825c05e72",
+      "event": "task/progress",
+      "at": "2026-12-17T23:31:32.219414Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Re-review: ioptron zero-offset fix since 13381f3a9"
+    },
+    {
+      "event_id": "c081b881-2673-4aef-92ef-553a156005f1",
+      "event": "task/progress",
+      "at": "2026-12-17T23:31:39.632423Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e6a163c8-d99f-428b-877d-87a4d785d115",
+      "event": "review/passed",
+      "at": "2026-12-17T23:31:39.633200Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "958993e6e262706cd5e8c6273cac95820ac7e8a3",
+      "returned": 0
+    },
+    {
+      "event_id": "44a8ea87-1159-4744-875d-ed5fd42ba867",
+      "event": "task/progress",
+      "at": "2026-12-17T23:36:18.389756Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Recorded non-interactive simulator runs of the 4 drivers"
+    },
+    {
+      "event_id": "cdfaff6f-5d5b-41dd-bdfd-ecc49a1f06f3",
+      "event": "task/progress",
+      "at": "2026-12-17T23:55:41.327637Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Investigating intermittent system_alpaca mount_request_failures (park failure message)"
+    },
+    {
+      "event_id": "e5ddaf5d-86de-4b06-abec-a5b35dadbd16",
+      "event": "task/progress",
+      "at": "2026-12-18T00:03:30.923092Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "system_alpaca harness: expected messages are waited for (update and message are two client calls); repeating mount_request_failures and running the full system_alpaca simulator suite"
+    },
+    {
+      "event_id": "67c3be0d-b575-4b6c-b511-ab2d10ccad10",
+      "event": "task/progress",
+      "at": "2026-12-18T00:06:49.407912Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f45150ca-3fa7-424b-bfb4-3caf8a6dfab9",
+      "event": "task/progress",
+      "at": "2026-12-18T00:06:49.479024Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "adefd35e-7377-42c0-bcc4-a2eb60005e74",
+      "event": "task/progress",
+      "at": "2026-12-18T00:06:49.485608Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "29bffa3f-0edf-42ce-b7d5-e675a65ef13f",
+      "event": "task/progress",
+      "at": "2026-12-18T00:12:37.053852Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7970dea3-48ba-4d5b-b55f-53c50f230573",
+      "event": "check/passed",
+      "at": "2026-12-18T00:12:37.061183Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2cea358e75fdf5dd0ea02a6ce5c913543e97a0f8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d2b21eb9-a19b-4a30-bfd6-b61bbd540a5f",
+      "event": "task/progress",
+      "at": "2026-12-18T00:13:07.634928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Review started"
+    },
+    {
+      "event_id": "47ecda7e-d128-4301-8588-66c59984d349",
+      "event": "review/started",
+      "at": "2026-12-18T00:13:07.635666Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "0d561a60-cae0-4ed8-a2f8-49316dfe913d",
+      "event": "task/progress",
+      "at": "2026-12-18T00:13:10.825937Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Re-review: system_alpaca message wait fix 958993e6e..2cea358e7"
+    },
+    {
+      "event_id": "56a5ac12-d759-414a-bc01-ef05de0a3f74",
+      "event": "task/progress",
+      "at": "2026-12-18T00:13:22.097754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "80e6b7f5-b7c0-4482-a213-5772c3a93aa3",
+      "event": "review/passed",
+      "at": "2026-12-18T00:13:22.098559Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "2cea358e75fdf5dd0ea02a6ce5c913543e97a0f8",
+      "returned": 0
+    },
+    {
+      "event_id": "6f54ee60-3b3b-4a7b-9b67-c3b5d0e7459d",
+      "event": "task/progress",
+      "at": "2026-12-18T00:32:30.118133Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "system_alpaca harness: converting every positive one-shot message check to a wait (sa_message_arrives)"
+    },
+    {
+      "event_id": "beca58f7-3358-4c01-bf81-5f4eaf5cca28",
+      "event": "task/progress",
+      "at": "2026-12-18T00:37:22.651222Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a0444bac-e051-4a6e-83c9-4c61cda13bc5",
+      "event": "task/progress",
+      "at": "2026-12-18T00:37:22.722860Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b95ae154-7183-4112-8fa4-ea5b72405a59",
+      "event": "task/progress",
+      "at": "2026-12-18T00:37:22.729709Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "671fe572-40f2-4763-a300-83c52ac18096",
+      "event": "task/progress",
+      "at": "2026-12-18T00:43:11.060697Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d021dcf0-e07e-4c46-94a2-3dc5fbb5bbaa",
+      "event": "check/passed",
+      "at": "2026-12-18T00:43:11.067672Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e8d7fe41d8937bb9e63e49db238da50815f7677e",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1c4d3620-2309-4d0d-9ab1-d6a93896c03d",
+      "event": "task/progress",
+      "at": "2026-12-18T00:43:35.377642Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Review started"
+    },
+    {
+      "event_id": "31df49d7-351c-419f-b981-795dbbf1817e",
+      "event": "review/started",
+      "at": "2026-12-18T00:43:35.378432Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "4933ff0c-42d9-4509-a730-c02a2526ac5d",
+      "event": "task/progress",
+      "at": "2026-12-18T00:43:38.758118Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Re-review: system_alpaca message waits 2cea358e7..e8d7fe41d"
+    },
+    {
+      "event_id": "78cb21a0-7908-442d-b439-da4a4fd860b0",
+      "event": "task/progress",
+      "at": "2026-12-18T00:44:19.152085Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fdb450df-2dcc-476c-8516-300957101bc9",
+      "event": "review/passed",
+      "at": "2026-12-18T00:44:19.152912Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47b179cc-e94d-41d3-ab62-77db6358e127",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e8d7fe41d8937bb9e63e49db238da50815f7677e",
+      "returned": 0
+    },
+    {
+      "event_id": "889d7575-227b-4883-812b-dca19693599f",
+      "event": "ticket/title_changed",
+      "at": "2026-12-18T07:29:38.912408Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "Generic MOUNT_TRACK_RATE_OFFSET (RA/DEC) replacing MOUNT_CUSTOM_TRACKING_RATE; map Alpaca RightAscensionRate/DeclinationRate",
+      "title": "indigo_libs, indigo_mount_ioptron, indigo_mount_simulator, indigo_system_alpaca, indigo_agent_alpaca: replace the RA-only custom tracking rate with MOUNT_TRACK_RATE_OFFSET RA/DEC offsets in \"/s and map Alpaca RightAscensionRate/DeclinationRate to it"
+    },
+    {
+      "event_id": "63e7dade-44ab-4a97-b3b4-22676408c585",
+      "event": "ticket/closed",
+      "at": "2026-12-18T07:29:46.186425Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-18T07:29:46.186399Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "74bd9e6cd485727970c6b55a19fe2428fcdafb58"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full",
+    "base": "custom_tracking",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a291635d0f405de6f5aac6b0be2aa28d5f0910e6",
+        "tree": "db2c52287d86152ffb87fda0372455d8a9cc7ca3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T22:55:49.983527Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/db2c52287d86-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a291635d0f405de6f5aac6b0be2aa28d5f0910e6",
+        "tree": "db2c52287d86152ffb87fda0372455d8a9cc7ca3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T23:02:28.909777Z",
+        "duration_s": 398.9,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/db2c52287d86-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "13381f3a91581940ad83b4f0a13a23fadb99cda8",
+        "tree": "da4117cb5adaf5c705f96dde1179a27e2027a989",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T23:03:14.324675Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/da4117cb5ada-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "13381f3a91581940ad83b4f0a13a23fadb99cda8",
+        "tree": "da4117cb5adaf5c705f96dde1179a27e2027a989",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T23:09:03.776701Z",
+        "duration_s": 349.4,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/da4117cb5ada-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "958993e6e262706cd5e8c6273cac95820ac7e8a3",
+        "tree": "1671086b53fe034deea1e96606594d0d40adb436",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T23:25:23.939657Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/1671086b53fe-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "958993e6e262706cd5e8c6273cac95820ac7e8a3",
+        "tree": "1671086b53fe034deea1e96606594d0d40adb436",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-17T23:31:12.278229Z",
+        "duration_s": 348.3,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/1671086b53fe-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2cea358e75fdf5dd0ea02a6ce5c913543e97a0f8",
+        "tree": "ec257587979e60a8955e464b2b08e070b728a4e4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T00:06:49.477778Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/ec257587979e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "2cea358e75fdf5dd0ea02a6ce5c913543e97a0f8",
+        "tree": "ec257587979e60a8955e464b2b08e070b728a4e4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T00:12:37.052655Z",
+        "duration_s": 347.6,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/ec257587979e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e8d7fe41d8937bb9e63e49db238da50815f7677e",
+        "tree": "34236b99356b6e48a205af6fef5278531251cf1e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T00:37:22.721423Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/34236b99356b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e8d7fe41d8937bb9e63e49db238da50815f7677e",
+        "tree": "34236b99356b6e48a205af6fef5278531251cf1e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T00:43:11.058316Z",
+        "duration_s": 348.3,
+        "log": "/tmp/factory-flow/914729d1-5d05-4e3c-ad5f-3f79d7d92c6f/34236b99356b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "mount_ioptron: setting MOUNT_TRACK_RATE_OFFSET.RA = 0 while LUNAR/SOLAR/KING is selected silently switches the mount to the sidereal rate. indigo_drivers/mount_ioptron/indigo_mount_ioptron.driver, inherited MOUNT_TRACK_RATE_OFFSET on_change (generated indigo_mount_ioptron.c ~l. 2509-2516): the refusal only covers 'offset != 0 && !SIDEREAL'; for offset == 0 with a non-sidereal rate it falls through to ioptron_set_tracking_rate(device, 0, 0, false), which sends ':RT0#' (custom == false, tracking_rate 0) and sets last_tracking_rate = 0, while MOUNT_TRACK_RATE still shows LUNAR/SOLAR/KING with OK. Impact: any client writing an offset of 0 changes the tracking rate behind the client's back; this is reachable through agent_alpaca, which deliberately forwards PUT RightAscensionRate=0 while TrackingRate is not sidereal (indigo_alpaca_mount.c alpaca_set_track_rate_offset, covered by the lunar_zero step of test_agent_alpaca_mapping.c), and ConformU writes RightAscensionRate=0. Correction: when SIDEREAL is not selected and the requested offset is 0, send nothing (the offset is already 0 there because selecting LUNAR/SOLAR/KING resets it), or pass the currently selected rate code instead of 0; add a case to check_track_rate_offset in indigo_test/integration/test_mount_ioptron_simulator.c that, with LUNAR selected, sets the offset to 0 and asserts OK, no new RT0/RT4/RR events and MOUNT_TRACK_RATE still LUNAR.",
+        "coverage": "Read the full diff against custom_tracking and the approved design incl. owner decisions Q1-Q7. Regenerated mount_ioptron and mount_simulator from their .driver files in a scratch dir with the worktree generator: .c/.h/_main.c identical to the checked-in output. Verified conversions/signs (iOptron multiplier 1 - offset/K, :RR encodings and ranges per protocol, quantized readback, :GTR; Alpaca RA scale 15/0.9972695663 both directions; DEC 1:1), framework Q5 fallback and non-persistence (unit test reads the saved config), simulator drift reset per position_handler call, system_alpaca Q6, agent_alpaca GET/PUT ordering, locking and ValueNotSet/InvalidOperation codes, version bumps, PROPERTIES.md, DRIVER_TESTING_RULES.md, Xcode/Makefile membership, no remaining references to the removed names. Did not rerun any tests: unit/whitespace checks are recorded as passing on this tree and the implementer journal records the integration runs; agent_alpaca's busy-flag wait shares the existing geographic-coordinates pattern's theoretical window for a stale OK update and was not treated as a finding.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "13381f3a91581940ad83b4f0a13a23fadb99cda8",
+        "tree": "da4117cb5adaf5c705f96dde1179a27e2027a989",
+        "at": "2026-12-17T23:12:11.351538Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of 13381f3a9..958993e6e: the ioptron MOUNT_TRACK_RATE_OFFSET on_change now sends nothing when SIDEREAL is not selected (value/target restored to the stored offset, 0 request OK, non-zero ALERT); sidereal path unchanged. Regenerated mount_ioptron from the .driver with the worktree generator in a scratch dir: .c/.h/_main.c byte-identical. Regression assertions added to check_track_rate_offset for all five dialects. No tests rerun by the reviewer: relied on the passing flow check at 958993e6e and the implementer's reported ioptron simulator (151 PASS) and agent_alpaca mapping (7/7) runs. Earlier coverage notes of the first round still apply.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "958993e6e262706cd5e8c6273cac95820ac7e8a3",
+        "tree": "1671086b53fe034deea1e96606594d0d40adb436",
+        "at": "2026-12-17T23:31:39.632323Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of 958993e6e..2cea358e7 (test-only: system_alpaca_test_common.h adds sa_message_arrives() = SA_WAIT(sa_message_seen(text), SA_TIMEOUT); mount_message() in mount_cases.h uses it). Diagnosis confirmed in indigo_libs/indigo_bus.c l. 1326-1331: indigo_update_property calls client->update_property(..., NULL) and only then client->send_message(...), so a check made right after seeing the state can precede the cached message. All mount_message() call sites (mount_cases.h and guider_cases.h) are positive; none is negated or nested inside an SA_WAIT condition, and the timing check at mount_cases.h:1373 is evaluated before the message wait, so no negative or timing semantics changed. No other files moved in the delta. Reviewer did not rerun tests: relied on the passing flow check and the implementer's 277/277 system_alpaca run. Earlier rounds' coverage notes still apply.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "2cea358e75fdf5dd0ea02a6ce5c913543e97a0f8",
+        "tree": "ec257587979e60a8955e464b2b08e070b728a4e4",
+        "at": "2026-12-18T00:13:22.097652Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of 2cea358e7..e8d7fe41d (test-only). Mechanical verification by script over git diff -U0: every changed line pair differs only by sa_message_seen( -> sa_message_arrives( / sa_message_seen_since( -> sa_message_arrives_since( (206 converted calls, 1:1 line pairs in 13 files), plus the new sa_message_arrives_since() helper in system_alpaca_test_common.h. No converted call is negated; the only '!'-prefixed converted calls are the ccd_cases.h diagnostic wrappers (l. 348, 1306), whose intent is 'message expected, else print and fail'. Remaining negative checks are exactly the 11 listed (safety 282/379, core 563/1068, dome 786, interface 551, mount 1603/1718/1725/1777, switch 840 negated half kept as sa_message_seen). No converted call sits inside an SA_WAIT/other wait condition (a parser hit at lightbox was an unbalanced '(' inside a string literal). Time-bounded assertions: in 5 statements (dome Slew timeout, lightbox Open cover timeout, weather set_period timeout, wheel Move timeout x2) the message wait precedes an upper-bound 'monotonic - started < 4' check, as the one-shot check did before; SA_WAIT tests the condition before sleeping and the message is delivered right after the already-awaited update, so the added time is at most one 10 ms poll, and a missing message short-circuits to failure as before - no meaning change. Other timing checks (core/weather '< 5', focuser/safety elapsed) are evaluated before the message wait. No reviewer test runs: relied on the passing flow check and the implementer's two 277/277 system_alpaca runs.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e8d7fe41d8937bb9e63e49db238da50815f7677e",
+        "tree": "34236b99356b6e48a205af6fef5278531251cf1e",
+        "at": "2026-12-18T00:44:19.151974Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "b05524c8003cccb69f93228237446dc2ea0b9e9c8ad889821f67919175e118ac",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-17T22:16:05.106573Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-17T22:12:38.781998Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner answers to design questions (2026-12-18): Q1 multiplier = 1 - offset/15.0410686 OK. Q2 V2.5 range +-7.5205\"/s (0.5..1.5x), V3.0 +-13.537\"/s OK. Q3 (a): iOptron in mode 4 at connect without :GTR -> send :RT0 so the mount tracks sidereal with offset 0. Q4 (b): selecting LUNAR/SOLAR/KING while the offset is non-zero is accepted and the offset is reset to 0 with a message. Q5: a loaded/saved MOUNT_TRACK_RATE that leaves no item selected (old CUSTOM) falls back to SIDEREAL; the custom rate is not saved. Q6: system_alpaca mounts with CanSetDeclinationRate but not CanSetRightAscensionRate show both RA and DEC items; RA is always reset to 0 there (only DEC is sent). RightAscensionRate units confirmed from ASCOM docs: seconds of RA per sidereal second (x15.0410686 -> \"/s); DeclinationRate is \"/s. agent_alpaca GET returns 0 for both when TrackingRate is not sidereal (ASCOM V4). ConformU will be run later by the owner (no reservation needed).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-17T15:18:48.684507Z"
+      }
+    ],
+    "landing": {
+      "commit": "74bd9e6cd485727970c6b55a19fe2428fcdafb58",
+      "tree": "34236b99356b6e48a205af6fef5278531251cf1e",
+      "base": "custom_tracking",
+      "at": "2026-12-18T07:29:46.069674Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-12-17T15:08:48.047297Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-17T15:09:47.056356Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 55720267.53,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 7
+    }
+  },
+  "journal": {
+    "entries": 92,
+    "sha256": "4574f19fce23fef2d3617d6986875aac250859576263e428b82a02a8cbb81463"
+  }
+}
