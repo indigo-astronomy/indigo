@@ -24,6 +24,7 @@
 |  | 2026-10-04 10:43 | 3.0.0.13 | mac arm64 | ConformU 4.5.0 Switch, ALPACA Switch Simulator (OmniSim 0.5.0 via system_alpaca) | 331 / 331 | ✅ OK |
 |  | 2026-10-04 10:52 | 3.0.0.13 | mac arm64 | ConformU 4.5.0 Telescope, ALPACA Telescope Simulator (OmniSim 0.5.0 via system_alpaca) | 234 / 234 | ✅ OK |
 |  | 2026-11-22 22:05 | 3.0.0.20 | mac arm64 | simulator | 6 / 6 | ✅ OK |
+|  | 2026-12-18 03:02 | 3.0.0.22 | linux x64 | simulator | 10 / 10 | ✅ OK |
 | agent_astrometry | 2026-10-01 15:27 | 2.0.0.27 | mac arm64 | simulator | 68 / 68 | ✅ OK |
 |  | 2026-10-26 20:55 | 2.0.0.34 | linux x64 | simulator | 87 / 87 | ✅ OK |
 | agent_auxiliary | 2026-12-07 10:35 | 3.0.0.8 | linux x64 | simulator | 18 / 18 | ✅ OK |
