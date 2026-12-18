@@ -277,6 +277,7 @@ static void apply_agent_changes(indigo_device *device, const bool *changed) {
 	}
 	if (changed[ROLE_MOUNT]) {
 		observed->site_known = false;
+		observed->track_offset_defined = observed->track_offset_dec = false;
 		observed->agents_busy &= ~AGENT_MOUNT_BUSY;
 	}
 	if (changed[ROLE_GUIDER]) {

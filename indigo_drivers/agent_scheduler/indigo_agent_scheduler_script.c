@@ -101,9 +101,14 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 	char *scripting = json_string(view);
 	char *body = json_string(task->text);
 	char *name = json_string(task->name);
-	char target[128] = "";
+	char target[256] = "";
 	if (task->has_target) {
 		snprintf(target, sizeof(target), " ra: %.8f, dec: %.8f,", task->ra, task->dec);
+	}
+	// the rates of @motion in arcsec/s, for set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, "s")
+	if (task->has_motion) {
+		size_t length = strlen(target);
+		snprintf(target + length, sizeof(target) - length, " ra_rate: %.12g, dec_rate: %.12g,", task->ra_rate, task->dec_rate);
 	}
 	char report[2048];
 	snprintf(report, sizeof(report), "var scheduler_report = function(result, message) { indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);

@@ -515,6 +515,51 @@ static void test_flip_site_imager_and_safety(void) {
 	ASSERT_TRUE(observed.safety_seen);
 }
 
+// MOUNT_TRACK_RATE_OFFSET of a device with the RA item and, with dec set, the DEC item
+static void track_rate_offset(const char *device, bool dec) {
+	indigo_property *property = indigo_init_number_property(NULL, device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "", "", INDIGO_OK_STATE, INDIGO_RW_PERM, dec ? 2 : 1);
+	indigo_init_number_item(property->items + 0, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, "", -3600, 3600, 0, 0.5);
+	if (dec) {
+		indigo_init_number_item(property->items + 1, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, "", -3600, 3600, 0, -0.25);
+	}
+	observe(property);
+}
+
+// the track rate offset of the configured Mount Agent, which the scheduler clears around every run: defined only while the Mount Agent has the property, with or without its DEC item
+static void test_track_rate_offset(void) {
+	reset();
+	ASSERT_FALSE(observed.track_offset_defined);
+	ASSERT_FALSE(observed.track_offset_dec);
+	// another mount agent, or another device of the same property name, does not count
+	track_rate_offset("Mount Agent #1", true);
+	track_rate_offset("Mount Simulator", true);
+	ASSERT_FALSE(observed.track_offset_defined);
+	track_rate_offset("Mount Agent", true);
+	ASSERT_TRUE(observed.track_offset_defined);
+	ASSERT_TRUE(observed.track_offset_dec);
+	// a mount with an RA offset only
+	track_rate_offset("Mount Agent", false);
+	ASSERT_TRUE(observed.track_offset_defined);
+	ASSERT_FALSE(observed.track_offset_dec);
+	// the deletion of the property, e.g. at the disconnection of the mount or when another mount without an offset is selected
+	delete("Mount Agent", MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME);
+	ASSERT_FALSE(observed.track_offset_defined);
+	track_rate_offset("Mount Agent", true);
+	// the deletion of another property keeps it
+	delete("Mount Agent", GEOGRAPHIC_COORDINATES_PROPERTY_NAME);
+	ASSERT_TRUE(observed.track_offset_defined);
+	ASSERT_TRUE(observed.track_offset_dec);
+	// the deletion of all properties of the Mount Agent
+	delete("Mount Agent", "");
+	ASSERT_FALSE(observed.track_offset_defined);
+	ASSERT_FALSE(observed.track_offset_dec);
+	// a property of that name without the RA item is no track rate offset
+	indigo_property *property = indigo_init_number_property(NULL, "Mount Agent", MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "", "", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+	indigo_init_number_item(property->items + 0, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, "", -3600, 3600, 0, 0);
+	observe(property);
+	ASSERT_FALSE(observed.track_offset_defined);
+}
+
 // AUX_CLOUD of the Auxiliary Agent with the lights of its four levels, best first, and the property state
 static void cloud(indigo_property_state state, int lit, const char *device) {
 	static const char *names[] = { AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME };
@@ -627,6 +672,7 @@ int main(void) {
 		{ "presence_is_limited_to_16", test_presence_is_limited_to_16 },
 		{ "role_names", test_role_names },
 		{ "flip_site_imager_and_safety", test_flip_site_imager_and_safety },
+		{ "track_rate_offset", test_track_rate_offset },
 		{ "sky_conditions", test_sky_conditions },
 	};
 	return indigo_run_tests("test_agent_scheduler_observe", cases, sizeof(cases) / sizeof(cases[0]));

@@ -356,6 +356,9 @@ void scheduler_observe_property(scheduler_observed *observed, indigo_property *p
 			observed->elevation = elevation ? elevation->number.value : 0;
 			observed->site_known = true;
 		}
+	} else if (!strcmp(property->device, observed->agents[ROLE_MOUNT]) && !strcmp(property->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)) {
+		observed->track_offset_defined = property->type == INDIGO_NUMBER_VECTOR && indigo_get_item(property, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) != NULL;
+		observed->track_offset_dec = observed->track_offset_defined && indigo_get_item(property, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME) != NULL;
 	}
 	if (!strcmp(property->device, observed->agents[ROLE_IMAGER]) && !strcmp(property->name, CCD_LOCAL_MODE_PROPERTY_NAME)) {
 		indigo_item *dir = indigo_get_item(property, CCD_LOCAL_MODE_DIR_ITEM_NAME);
@@ -405,8 +408,13 @@ void scheduler_observe_delete(scheduler_observed *observed, indigo_property *pro
 			observed->flip_enabled = false;
 			observed->flip_generation++;
 		}
-	} else if (!strcmp(property->device, observed->agents[ROLE_MOUNT]) && (*property->name == 0 || !strcmp(property->name, GEOGRAPHIC_COORDINATES_PROPERTY_NAME))) {
-		observed->site_known = false;
+	} else if (!strcmp(property->device, observed->agents[ROLE_MOUNT])) {
+		if (*property->name == 0 || !strcmp(property->name, GEOGRAPHIC_COORDINATES_PROPERTY_NAME)) {
+			observed->site_known = false;
+		}
+		if (*property->name == 0 || !strcmp(property->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)) {
+			observed->track_offset_defined = observed->track_offset_dec = false;
+		}
 	} else if (!strcmp(property->device, observed->agents[ROLE_AUX])) {
 		if (*property->name == 0 || !strcmp(property->name, AUX_SAFETY_PROPERTY)) {
 			observed->safety_defined = false;

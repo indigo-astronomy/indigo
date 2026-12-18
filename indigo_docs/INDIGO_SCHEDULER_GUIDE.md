@@ -37,6 +37,7 @@ See also: [Sequencer.js](../indigo_drivers/agent_scripting/library/Sequencer.md)
 - Two strategies: `COMPACT` starts the best task at once, `VISIBILITY` plans the night so that targets run close to their culmination. See [Choosing a strategy](#choosing-a-strategy).
 - The night plan shows the expected runs and hooks for the rest of the night. The task list shows the tasks without a planned run as `UNPLANNED`, with the reason. See [The night plan](#the-night-plan).
 - The night plan takes meridian flips into account, and `VISIBILITY` avoids short flips. See [Meridian flips](#meridian-flips).
+- Comets and asteroids: `@motion` gives the body the rates of the target from an ephemeris, and the body tracks it with them. The scheduler clears the track rate offset of the mount between runs. See [Comets and asteroids](#comets-and-asteroids).
 
 **Runs**
 
@@ -237,6 +238,7 @@ The header lines are comments, so the whole task is valid JavaScript. Only `@tas
 |---|---|
 | `scheduler_task.name` | The task name from `@task`. Name the sequence after it, as in `new Sequence(scheduler_task.name)` |
 | `scheduler_task.ra`, `scheduler_task.dec` | The `@target` coordinates, RA in hours and Dec in degrees, J2000. Defined only with `@target` |
+| `scheduler_task.ra_rate`, `scheduler_task.dec_rate` | The `@motion` rates in arcsec per second, the RA rate on the sky (dRA·cos(dec)) and the Dec rate. Defined only with `@motion`. Use them as `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, "s")` |
 | `scheduler_task.run` | The number of this run, starting at 1 |
 | `scheduler_task.estimate` | Defined only while the scheduler estimates the duration |
 | `scheduler_task.token` | An internal identifier of the run |
@@ -782,6 +784,41 @@ In a simulation of 1000 random nights at 42° N with `OFFSET` 0, the default pen
 
 Details: [Meridian flip rules](#meridian-flip-rules).
 
+### Comets and asteroids
+
+A comet or an asteroid moves against the stars, so the mount must track it a little faster or slower than the stars. Get its position and rates for the time of the observation from an ephemeris service such as JPL Horizons or the Minor Planet Center, and put them in the header:
+
+- `@target` is the position, J2000, at the time you plan to observe.
+- `@motion` is the motion, `ra_rate dec_rate unit`. Copy the rates as the ephemeris lists them: the RA rate on the sky, dRA·cos(dec) (Horizons calls it `dRA*cosD`), and the Dec rate (`d(DEC)/dt`). The unit is `arcsec/s`, `arcsec/min` or `arcsec/h`. Each rate may be at most 3600 arcsec/s.
+
+```js
+// @task       C/2025 A1
+// @target     10:25:55.6 +35:07:23
+// @motion     45.2 -12.8 arcsec/h
+// @window     2026-12-18 19:00 .. 2026-12-18 21:00
+// @altitude   > 30
+// @duration   45
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.unpark();
+sequence.enable_tracking();
+sequence.slew(scheduler_task.ra, scheduler_task.dec);
+sequence.set_track_rate("SIDEREAL");
+sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, "s");
+sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);
+sequence.capture_batch("C2025A1", 30, 60);
+sequence.reset_track_rate_offset();
+sequence.start();
+```
+
+**The body applies the motion.** The scheduler gives the rates to the body as `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, converted to arcsec per second, and does nothing else with them. Slew to the target first, then select the sidereal rate, then call `set_object_motion()` with the unit `"s"`: it converts the rates for the declination the mount points at. A body that does not call it tracks at the sidereal rate. `@motion` needs `@target`.
+
+**The plan uses `@target` as it is.** The night plan, the altitude, airmass, hour angle, Moon and seeing limits and the slew all use the fixed `@target`; the scheduler does not move it by `@motion`. A fast target leaves that position soon: at 1 arcmin per minute it moves 1° in an hour. Keep the `@window` of a fast target short, an hour or two around the time `@target` is for, and edit `@target`, `@motion` and `@window` from a new ephemeris for every night.
+
+**The offset is cleared between runs.** The scheduler sets the track rate offset of the mount (`MOUNT_TRACK_RATE_OFFSET` of the Mount Agent) to 0 before every task or hook starts and after it ends, also when it fails, is interrupted by an urgent task, the weather or its sky conditions, or is aborted. So the next target never drifts with the motion of the comet. A mount without a track rate offset is left alone; that is no error, but a task that calls `set_object_motion()` fails on it. Still end the body with `reset_track_rate_offset()`, so that it also leaves the mount clean when you run it by hand.
+
+Details: [Header keys](#header-keys), [Tracking moving objects](../indigo_drivers/agent_scripting/library/Sequencer.md#tracking-moving-objects) in the Sequencer manual.
+
 ### Where the data goes
 
 By default, the Imager Agent saves the frames of all tasks into the same folder. The scheduler can mark the frames with the task that made them. Before every run, it sets on the Imager Agent:
@@ -1073,6 +1110,7 @@ See also: [Tasks](#tasks).
 | `@task` | `name` | Name of the task, 1–40 bytes, without `\|`. Unique, not case-sensitive | required |
 | `@priority` | `urgent`, `high`, `normal` or `low`, optionally followed by a level 0–100, or `hook` without a level | The priority class and level | `normal 50` |
 | `@target` | `ra dec` | J2000 coordinates. RA in hours (`hh:mm:ss.s` or decimal), Dec in degrees (`±dd:mm:ss` or decimal). The target must also be above the horizon | none |
+| `@motion` | `ra_rate dec_rate unit` | The motion of a comet or an asteroid: the RA rate on the sky, dRA·cos(dec), and the Dec rate, each at most 3600 arcsec/s, with the unit `arcsec/s`, `arcsec/min` or `arcsec/h`. The body applies it, see [Comets and asteroids](#comets-and-asteroids) | none |
 | `@altitude` | `> degrees` | Minimum target altitude, 0–90. The setting `MIN_ALTITUDE` applies when it is higher | off |
 | `@airmass` | `< value` | Maximum airmass, 1–100 | off |
 | `@ha` | `from .. to` | Allowed hour angle in hours, −12 to +12. When `from` is greater than `to`, the range wraps across 12h | off |
@@ -1094,7 +1132,7 @@ See also: [Tasks](#tasks).
 | `@seeing` | `< arcsec` | The maximum seeing in arcseconds, 0–5, from `SEEING` of `AUX_WEATHER`, scaled to the airmass of `@target` | off |
 | `@conditions` | `continue` or `abort` | Whether a run goes on or is aborted when a sky condition fails during it | `continue` |
 
-`@altitude`, `@airmass`, `@ha`, `@moon` and `@illumination` need `@target`. A task with `@priority hook` takes none of the constraint keys, `@transparency`, `@sky`, `@seeing` and `@conditions` included.
+`@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination` and `@motion` need `@target`. A task with `@priority hook` takes none of the constraint keys, `@transparency`, `@sky`, `@seeing` and `@conditions` included.
 
 See also: [Constraints](#constraints), [Priorities](#priorities), [Where the data goes](#where-the-data-goes).
 
@@ -1393,7 +1431,7 @@ See also: [Where the data goes](#where-the-data-goes).
 ### Rules for the body
 
 - **Build, then start.** The body runs once on every upload and edit, to estimate the duration. In that pass `sequence.start()` executes nothing; it only adds up the times of the steps. Code outside sequence steps still runs in that pass, so up to `sequence.start()` the body must only build the sequence. It must not change properties, start timers or send messages itself. Everything that acts on the equipment belongs in sequence steps.
-- **Set up everything you rely on.** The scheduler does not reset the agents between tasks. A setting made by one task stays for the next one. Set the filter, the binning and other options in every task. The scheduler resets only the object name, the folder and the FITS keywords it sets itself.
+- **Set up everything you rely on.** The scheduler does not reset the agents between tasks. A setting made by one task stays for the next one. Set the filter, the binning and other options in every task. The scheduler resets only the object name, the folder and the FITS keywords it sets itself, and the track rate offset of the mount, see [Comets and asteroids](#comets-and-asteroids).
 - **Leave the meridian flip alone.** Set it once, in the `STARTUP` hook. The night plan assumes that it holds for the whole night.
 - **End the sequence in the right state.** A sequence that ends Ok counts as a success. One that ends Alert counts as a failure.
 - **No waits, no checkpoints.** Do not use `wait_until()`, `wait_until_solar_altitude_below()` or `wait_until_target_altitude_above()`, and avoid `break_at()`, `break_at_ha()`, `break_if_…()` and `resume_point()`. Put the limits in the header and size the sequence to fit. See [Constraints](#constraints).

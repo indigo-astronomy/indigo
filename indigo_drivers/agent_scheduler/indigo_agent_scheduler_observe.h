@@ -108,6 +108,9 @@ typedef struct {
 	double estimate_values[ESTIMATE_VALUE_COUNT];
 	bool site_known;
 	double latitude, longitude, elevation;
+	// MOUNT_TRACK_RATE_OFFSET of the Mount Agent, defined only while its mount supports a track rate offset; track_offset_dec is false for a mount with an RA offset only
+	bool track_offset_defined;
+	bool track_offset_dec;
 	unsigned agents_busy;
 	// CCD_LOCAL_MODE of the Imager Agent; imager_has_subdir is false for the camera of an older driver without SUBDIR
 	bool imager_known;

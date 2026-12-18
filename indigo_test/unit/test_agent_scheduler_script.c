@@ -231,6 +231,26 @@ static void test_wrapper_keeps_the_task_text(void) {
 	free(script);
 }
 
+// @motion gives scheduler_task.ra_rate and dec_rate in arcsec/s, in the run and in the estimate; a task without @motion has neither
+static void test_wrapper_of_a_task_with_motion(void) {
+	scheduler_script_task task = { "Comet", "await wait(1);\n", true, 10.5, 35.25, 2, true, -12.4 / 60, 3.1 / 60 };
+	char *script = wrapper_script("Scripting Agent", &task, 9, false);
+	ASSERT_TRUE(strstr(script, "var scheduler_task = { name: \"Comet\", ra: 10.50000000, dec: 35.25000000, ra_rate: -0.206666666667, dec_rate: 0.0516666666667, run: 2, token: 9 };\n") != NULL);
+	free(script);
+	script = wrapper_script("Scripting Agent", &task, 10, true);
+	ASSERT_TRUE(strstr(script, "var scheduler_task = { name: \"Comet\", ra: 10.50000000, dec: 35.25000000, ra_rate: -0.206666666667, dec_rate: 0.0516666666667, run: 2, token: 10, estimate: true };\n") != NULL);
+	free(script);
+	task.ra_rate = 3600;
+	task.dec_rate = -0.0001 / 3600;
+	script = wrapper_script("Scripting Agent", &task, 11, false);
+	ASSERT_TRUE(strstr(script, " ra_rate: 3600, dec_rate: -2.77777777778e-08, run: 2,") != NULL);
+	free(script);
+	task.has_motion = false;
+	script = wrapper_script("Scripting Agent", &task, 12, false);
+	ASSERT_TRUE(strstr(script, "_rate") == NULL);
+	free(script);
+}
+
 // -------------------------------------------------------------------------------- Sequencer owner
 
 static void test_take_and_release_on_a_local_scripting_agent(void) {
@@ -372,6 +392,7 @@ int main(void) {
 		{ "wrapper_of_a_remote_task_with_target_and_special_characters", test_wrapper_of_a_remote_task_with_target_and_special_characters },
 		{ "estimate_wrapper_of_a_remote_task", test_estimate_wrapper_of_a_remote_task },
 		{ "wrapper_keeps_the_task_text", test_wrapper_keeps_the_task_text },
+		{ "wrapper_of_a_task_with_motion", test_wrapper_of_a_task_with_motion },
 		{ "take_and_release_on_a_local_scripting_agent", test_take_and_release_on_a_local_scripting_agent },
 		{ "take_and_release_on_a_remote_scripting_agent", test_take_and_release_on_a_remote_scripting_agent },
 		{ "load_on_a_local_scripting_agent", test_load_on_a_local_scripting_agent },

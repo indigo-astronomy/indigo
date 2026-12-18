@@ -406,6 +406,58 @@ static void test_sky_condition_keys(void) {
 	assert_rejected("// @task A\n// @conditions abort\n// @priority hook\n" BODY, "line 3: @conditions: not allowed with @priority hook");
 }
 
+// @motion: the ephemeris rates dRA*cos(dec) and dDEC converted to arcsec/s, see SCHEDULER.md "Moving targets"
+static void test_motion_key(void) {
+	ASSERT_TRUE(parse("// @task A\n// @target 10 20\n" BODY));
+	ASSERT_FALSE(header.has_motion);
+	ASSERT_NEAR(0, header.ra_rate, 1e-12);
+	ASSERT_NEAR(0, header.dec_rate, 1e-12);
+	ASSERT_TRUE(parse("// @task Comet\n// @target 10:24:55.6 +35:07:23\n// @motion -12.4 3.1 arcsec/min\n" BODY));
+	ASSERT_TRUE(header.has_motion);
+	ASSERT_NEAR(-12.4 / 60, header.ra_rate, 1e-12);
+	ASSERT_NEAR(3.1 / 60, header.dec_rate, 1e-12);
+	ASSERT_TRUE(parse("// @task Comet\n// @target 10 20\n// @motion 45.2 -12.8 arcsec/h\n" BODY));
+	ASSERT_NEAR(45.2 / 3600, header.ra_rate, 1e-12);
+	ASSERT_NEAR(-12.8 / 3600, header.dec_rate, 1e-12);
+	// the unit is compared without regard to case, a rate may be 0 and carry a sign
+	ASSERT_TRUE(parse("// @task NEO\n// @motion  +0.75\t-0 ARCSEC/S\n// @target 10 20\n" BODY));
+	ASSERT_TRUE(header.has_motion);
+	ASSERT_NEAR(0.75, header.ra_rate, 1e-12);
+	ASSERT_NEAR(0, header.dec_rate, 1e-12);
+	// at most 3600 arcsec/s, the range of MOUNT_TRACK_RATE_OFFSET, in every unit
+	ASSERT_TRUE(parse("// @task A\n// @target 10 20\n// @motion 3600 -3600 arcsec/s\n" BODY));
+	ASSERT_TRUE(parse("// @task A\n// @target 10 20\n// @motion -12960000 12960000 arcsec/h\n" BODY));
+	ASSERT_NEAR(-3600, header.ra_rate, 1e-9);
+	ASSERT_NEAR(3600, header.dec_rate, 1e-9);
+	const char *expected = "line 3: @motion: expected 'ra_rate dec_rate unit' with the rates dRA*cos(dec) and dDEC of at most 3600 arcsec/s and the unit 'arcsec/s', 'arcsec/min' or 'arcsec/h'";
+	// an unknown or missing unit
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 2 arcmin/h\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 2 h\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 2 arcsec/day\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 2\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 2 arcsec/s extra\n" BODY, expected);
+	// numbers in plain decimal form only
+	assert_rejected("// @task A\n// @target 10 20\n// @motion fast 2 arcsec/s\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 2x arcsec/s\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1e2 2 arcsec/s\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 0x10 2 arcsec/s\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion inf 2 arcsec/s\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 1:30 arcsec/s\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1,5 2 arcsec/s\n" BODY, expected);
+	// beyond 3600 arcsec/s
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 3600.1 0 arcsec/s\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 0 -216001 arcsec/min\n" BODY, expected);
+	assert_rejected("// @task A\n// @target 10 20\n// @motion\n" BODY, "line 3: @motion: expected");
+	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 2 arcsec/s\n// @motion 1 2 arcsec/s\n" BODY, "line 4: @motion: repeated key");
+	// the motion is that of the target
+	assert_rejected("// @task A\n// @motion 1 2 arcsec/s\n" BODY, "@motion requires @target");
+	// planning keeps the J2000 position of @target, the motion does not change it
+	ASSERT_TRUE(parse("// @task Comet\n// @target 10:30 +35\n// @motion 3600 3600 arcsec/s\n" BODY));
+	ASSERT_NEAR(10.5, header.ra, 1e-9);
+	ASSERT_NEAR(35, header.dec, 1e-9);
+	ASSERT_EQ_INT(SCHEDULER_TWILIGHT_ASTRONOMICAL, header.twilight);
+}
+
 // the folder of a run of the parsed text below the data base folder, "<none>" when it gets none; '<' never appears in a sanitized folder
 static const char *run_folder(const char *text, bool hook, bool per_task, bool per_project) {
 	static char folder[SCHEDULER_RUN_FOLDER_SIZE];
@@ -495,6 +547,7 @@ int main(void) {
 		{ "hook_priority_accepts_enabled", test_hook_priority_accepts_enabled },
 		{ "hook_priority_rejects_scheduling_keys", test_hook_priority_rejects_scheduling_keys },
 		{ "sky_condition_keys", test_sky_condition_keys },
+		{ "motion_key", test_motion_key },
 		{ "run_folder_combinations", test_run_folder_combinations },
 		{ "run_folder_without_project", test_run_folder_without_project },
 		{ "run_folder_folder_key", test_run_folder_folder_key },

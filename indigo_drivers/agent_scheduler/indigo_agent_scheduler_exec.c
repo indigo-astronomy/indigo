@@ -414,6 +414,21 @@ static void restore_context(indigo_device *device) {
 	}
 }
 
+// a track rate offset that a run set, e.g. by set_object_motion() of a task with @motion, never carries into another run: MOUNT_TRACK_RATE_OFFSET of the Mount Agent is set to 0 before every run and after every run of a task or a hook, whatever ended it;
+// it is sent whenever the Mount Agent has the property, so that it follows a change still on its way to the mount; a mount without a track rate offset has no such property, nothing is sent then and that is no error
+static void clear_track_rate_offset(indigo_device *device) {
+	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+	bool defined = PRIVATE_DATA->observed.track_offset_defined;
+	bool dec = PRIVATE_DATA->observed.track_offset_dec;
+	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+	if (!defined) {
+		return;
+	}
+	const char *items[] = { MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME };
+	const double values[] = { 0, 0 };
+	indigo_change_number_property(agent_client, agent_name(device, ROLE_MOUNT), MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, dec ? 2 : 1, items, values);
+}
+
 void stop_scheduler(indigo_device *device, indigo_property_state state, const char *message) {
 	scheduler_process_state from = process_state(device);
 	// the hold ends with the stop, and the stopped period lasts until the next START
@@ -536,6 +551,7 @@ static void finish_hook(indigo_device *device, run_result result, const char *me
 	run_kind kind = PRIVATE_DATA->kind;
 	check_run_end(device, task, time(NULL));
 	restore_context(device);
+	clear_track_rate_offset(device);
 	add_history(device, task, result, message);
 	set_phase(device, RUN_IDLE);
 	PRIVATE_DATA->current = -1;
@@ -685,6 +701,7 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	time_t now = time(NULL);
 	check_run_end(device, task, now);
 	restore_context(device);
+	clear_track_rate_offset(device);
 	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
 	// the measured duration leaves out the pauses of the run, as AGENT_SCHEDULER_TASK_PROGRESS does
 	time_t paused = PRIVATE_DATA->run_paused + (PRIVATE_DATA->run_pause_start != 0 ? now - PRIVATE_DATA->run_pause_start : 0);
@@ -737,6 +754,7 @@ static void finish_stopped_run(indigo_device *device) {
 		return;
 	}
 	restore_context(device);
+	clear_track_rate_offset(device);
 	set_phase(device, RUN_IDLE);
 	PRIVATE_DATA->current = -1;
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
@@ -797,7 +815,7 @@ void begin_stop(indigo_device *device, stop_reason reason) {
 
 // the wrapper script of a task, the run number is that of its next run
 static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate) {
-	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1 };
+	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate };
 	return wrapper_script(agent_name(device, ROLE_SCRIPTING), &script_task, token, estimate);
 }
 
@@ -851,6 +869,8 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 		}
 		indigo_send_message(device, NULL, "Starting hook '%s'", task->header.name);
 	}
+	// a leftover offset of an earlier run or of a client is cleared before the body runs
+	clear_track_rate_offset(device);
 	// the Scripting Agent runs the scripts in the order they are sent, the take comes before the task when the tick has not sent it yet
 	if (PRIVATE_DATA->started && !PRIVATE_DATA->owner_released && !owner_is_current(device)) {
 		send_owner_script(device, true);

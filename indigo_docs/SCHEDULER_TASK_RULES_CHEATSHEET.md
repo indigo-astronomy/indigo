@@ -1,6 +1,6 @@
 # INDIGO Scheduler Agent Task Rules Cheatsheet
 
-Revision: 07.12.2026
+Revision: 18.12.2026
 
 Author: **Rumen G. Bogdanovski**
 
@@ -41,7 +41,7 @@ sequence.start();
 
 1. **Header:** `// @key value` lines at the top. Only `@task` is required. Every key may appear once, and keys are not case-sensitive.
 2. **End of header:** the first line that is not a header line, such as a blank line, code or `// a plain comment`. A `// @key` after that belongs to the body and is ignored.
-3. **Body:** a `Sequencer.js` sequence ending with `sequence.start()`. Before it runs, the scheduler defines `scheduler_task.name`, `.ra` and `.dec` (only with `@target`), and `.run`.
+3. **Body:** a `Sequencer.js` sequence ending with `sequence.start()`. Before it runs, the scheduler defines `scheduler_task.name`, `.ra` and `.dec` (only with `@target`), `.ra_rate` and `.dec_rate` in arcsec/s (only with `@motion`), and `.run`.
 4. **Duration estimate:** after every upload or edit the scheduler runs the body once to estimate the duration. In that pass `sequence.start()` executes nothing; it only adds up the times of the steps. Code outside sequence steps, such as a direct property change, still runs in that pass, so the body must only add steps to the sequence and leave every action to them.
 5. **Upload:** `indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_ADD_TASK.TASK=m31.task"`
 
@@ -70,6 +70,7 @@ These need `@target`, except `@twilight`.
 | `@moon` | `> deg [width days]` | off | Minimum Moon distance 0–180°. With `width w`: d / (1 + (t/w)²), t = days from full moon. Ignored while the Moon is down |
 | `@illumination` | `< percent` | off | Maximum Moon illumination. Ignored while the Moon is down |
 | `@twilight` | `none\|civil\|nautical\|astronomical` | `astronomical` with `@target`, else `none` | Sun below −6°, −12° or −18°. Without a target the task may run in daylight |
+| `@motion` | `ra_rate dec_rate arcsec/s\|arcsec/min\|arcsec/h` | none | Comet or asteroid rates as the ephemeris lists them: dRA·cos(dec) and dDEC, each at most 3600 arcsec/s. Only passed to the body as `scheduler_task.ra_rate`/`.dec_rate` in arcsec/s; the plan keeps the fixed `@target` |
 
 ### Time
 
@@ -112,7 +113,7 @@ Most surprises come from one key changing what another means.
 
 ### `@target` unlocks and changes
 
-- Required by `@altitude`, `@airmass`, `@ha`, `@moon` and `@illumination`.
+- Required by `@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination` and `@motion`.
 - Makes `@twilight` default to `astronomical`; without a target it defaults to `none`.
 - Brings in `MIN_ALTITUDE` 20° and `MAX_ALTITUDE`, even without `@altitude`.
 - Scales `@seeing` to the airmass. Without a target the zenith value counts as it is.
@@ -154,6 +155,12 @@ Most surprises come from one key changing what another means.
 - It does nothing without a measured condition: `@transparency any` with no `@sky` or `@seeing`.
 - A paused run is aborted only after the resume.
 
+### `@motion` needs the body and a short `@window`
+
+- The scheduler only passes the rates; the body applies them after its slew: `set_track_rate("SIDEREAL")`, then `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, "s")`. Without that step the target is tracked at the sidereal rate.
+- Every constraint and the plan use the fixed `@target`, not the moving position. Keep `@window` short around the time `@target` was computed for, and update `@target`, `@motion` and `@window` every night.
+- The scheduler sets `MOUNT_TRACK_RATE_OFFSET` of the Mount Agent to 0 before and after every run of a task or hook, whatever ended it (done, failed, preempted, aborted, unsafe). A mount without the property is skipped without error, but `set_object_motion()` fails on it.
+
 ### `@repeat` and `@retry` share one budget
 
 - The task is `DONE` after `count` successful runs; other tasks may run in between.
@@ -191,7 +198,7 @@ Three things can stop a running task. `@preempted` decides between retry and fai
 | Unsafe hold | `AGENT_AUX_SAFETY` Alert, e.g. overcast or rain | RETRY, no delay, runs after the hold; no retry used | FAILED |
 | `@conditions abort` | Own measured condition failed for `CONDITIONS_HOLD` | RETRY, after its `@retry` `after` delay; no retry used | FAILED |
 
-A one-off urgent task with `retry` stays in the list; with `fail` it leaves the list and counts in `URGENT_FAILED`. Overcast is unsafe (the Auxiliary Agent's `AUX_WEATHER_SAFETY`); cirrus and a bright sky are not, and only the measured keys react to them.
+A one-off urgent task with `retry` stays in the list; with `fail` it leaves the list and counts in `URGENT_FAILED`. After every interruption, as after every other end of a run, the track rate offset of the mount is set to 0. Overcast is unsafe (the Auxiliary Agent's `AUX_WEATHER_SAFETY`); cirrus and a bright sky are not, and only the measured keys react to them.
 
 ## Recipes
 
@@ -245,6 +252,28 @@ A one-off urgent task with `retry` stays in the list; with `fail` it leaves the 
 // @folder M31
 ```
 
+**Comet with a short window.** Rates copied from JPL Horizons (`dRA*cosD`, `d(DEC)/dt`), `@target` for the middle of the window; the body applies the motion after the slew.
+
+```js
+// @task C/2025 A1
+// @target 10:25:55.6 +35:07:23
+// @motion 45.2 -12.8 arcsec/h
+// @window 2026-12-18 19:00 .. 2026-12-18 21:00
+// @altitude > 30
+// @duration 45
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.unpark();
+sequence.enable_tracking();
+sequence.slew(scheduler_task.ra, scheduler_task.dec);
+sequence.set_track_rate("SIDEREAL");
+sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, "s");
+sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);
+sequence.capture_batch("C2025A1", 30, 60);
+sequence.reset_track_rate_offset();
+sequence.start();
+```
+
 **Hook task.** Name it in `AGENT_SCHEDULER_HOOKS`, e.g. `IDLE=Park;SHUTDOWN=Park`. Upload it before naming it, so it never starts as a task.
 
 ```js
@@ -267,6 +296,8 @@ A one-off urgent task with `retry` stays in the list; with `fail` it leaves the 
 - **Header:** a repeated key, a missing comparison sign or a line over 255 bytes rejects the upload, and nothing is stored.
 - **Header:** `@ha 22 .. 2` is invalid (range ±12). Write `@ha 10 .. -10` for a range that wraps.
 - **Header:** `@priority hook 50` is an error: a hook takes no level.
+- **Header:** `@motion` without `@target`, a unit other than `arcsec/s`, `arcsec/min` or `arcsec/h`, and a rate in exponent form (`1e2`) are errors.
+- **Comets:** the rates must be the on-sky RA rate dRA·cos(dec) as ephemerides list it, not the rate of the RA coordinate; `set_object_motion()` converts it at the mount's declination.
 - **Clouds:** every task defaults to `@transparency clear`. Without a cloud sensor this costs nothing: a missing reading counts as clear, so no task waits. Once a cloud sensor reports, every task without its own `@transparency` waits while the sky is cirrus or worse. Write `@transparency cirrus` or `any` on tasks that can run through thin cloud. A reading that stops arriving is used for `CONDITIONS_STALE` minutes (default 10) and then counts as missing, that is, as clear.
 - **Altitude:** `@altitude > 15` does nothing while `MIN_ALTITUDE` is 20.
 - **Daylight:** a task without `@target` and without `@twilight` can run in daylight.

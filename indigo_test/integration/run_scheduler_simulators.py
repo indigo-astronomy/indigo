@@ -33,6 +33,7 @@ an earlier one fails without it.
 import argparse
 import ctypes
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -377,7 +378,7 @@ def main():
 	run = None
 	error = None
 	records = os.environ.get("INDIGO_TEST_RESULTS")
-	cases = ["library loaded by the scheduler", "guider calibration task", "slew, guiding and capture task", "urgent task preempts a guided capture", "urgent task fails a preempted capture", "target below the horizon waits", "shutdown hook parks the mount", "night hooks prepare and put away the devices", "LRGB filters, frame types and pointing in the frames", "targets run in priority order and point the mount", "failing device steps are retried and the next task runs", "unsafe weather holds the scheduler and the hooks run", "task folder is a subfolder of the Imager Agent folder"]
+	cases = ["library loaded by the scheduler", "guider calibration task", "slew, guiding and capture task", "urgent task preempts a guided capture", "urgent task fails a preempted capture", "target below the horizon waits", "shutdown hook parks the mount", "night hooks prepare and put away the devices", "LRGB filters, frame types and pointing in the frames", "targets run in priority order and point the mount", "failing device steps are retried and the next task runs", "unsafe weather holds the scheduler and the hooks run", "task folder is a subfolder of the Imager Agent folder", "comet task tracks its motion and the offset is cleared"]
 	only = [n.strip() for n in os.environ.get("SCHEDULER_SIMULATORS_ONLY", "").split(",") if n.strip()]
 	unknown = [n for n in only if n not in cases]
 	if unknown:
@@ -863,6 +864,55 @@ def main():
 				client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_DATA_DIR", "BASE") == "", 10, "BASE cleared")
 
 			run.case(cases[12], task_folder)
+
+			def offset():
+				return (client.value("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", "RA"), client.value("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", "DEC"))
+
+			def comet_motion():
+				# the body of SCHEDULER.md "Moving targets": slew, select the sidereal rate, apply @motion from scheduler_task; the scheduler clears the offset when the run is preempted or aborted
+				fresh_start()
+				client.wait(lambda: client.property("Mount Agent", "MOUNT_TRACK_RATE_OFFSET") is not None, 10, "MOUNT_TRACK_RATE_OFFSET of the Mount Agent")
+				# a leftover offset of a client is cleared before the run
+				client.change_number("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", {"RA": 0.5, "DEC": 0.5})
+				client.wait(lambda: offset() == (0.5, 0.5), 10, "leftover offset")
+				body = devices_prologue()
+				body += "sequence.disable_meridian_flip();\n"
+				body += "sequence.unpark();\n"
+				body += "sequence.enable_tracking();\n"
+				body += "sequence.slew(scheduler_task.ra, scheduler_task.dec);\n"
+				body += "sequence.set_track_rate(\"SIDEREAL\");\n"
+				body += "sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\n"
+				body += "sequence.wait(120);\n"
+				body += "sequence.reset_track_rate_offset();\n"
+				body += "sequence.start();\n"
+				run.upload("// @task Comet\n// @target " + zenith(0) + "\n// @twilight none\n// @motion 45.2 -12.8 arcsec/h\n// @retry 1\n// @duration 10\n\n" + body)
+				run.wait_task("Comet", "RUNNING", 60)
+
+				def applied():
+					ra, dec = offset()
+					return ra is not None and ra != 0 and ra != 0.5
+				client.wait(applied, 120, "the motion applied (offset " + str(offset()) + ")")
+				# the RA coordinate rate is the on-sky rate divided by cos(dec) at the mount's declination, both in arcsec/s
+				mount_dec = client.value("Mount Agent", "MOUNT_EQUATORIAL_COORDINATES", "DEC")
+				ra, dec = offset()
+				expected = 45.2 / 3600 / math.cos(math.radians(mount_dec))
+				assert abs(ra - expected) < 1e-4 * expected and abs(dec + 12.8 / 3600) < 1e-7, "offset %s, expected RA %.6f DEC %.6f at DEC %.3f" % (str(offset()), expected, -12.8 / 3600, mount_dec)
+				assert client.value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "RA") == ra, "the Mount Simulator has another offset"
+				client.change_text(AGENT, "AGENT_SCHEDULER_URGENT_TASK", {"TASK": "// @task Flash\n// @duration 10\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\nsequence.start();\n"})
+				client.wait(lambda: client.message_count("Task 'Comet' preempted by an urgent task, it will be retried") == 1, 60, "preemption")
+				client.wait(lambda: offset() == (0, 0), 10, "offset cleared after the preemption (offset " + str(offset()) + ")")
+				client.wait(lambda: client.message_count("Task 'Flash' completed") == 1, 60, "urgent task")
+				client.wait(lambda: client.message_count("Starting task 'Comet'") == 2, 60, "preempted task restarted")
+				client.wait(applied, 120, "the motion applied again")
+				run.control("ABORT")
+				run.wait_task("Comet", "RETRY", 60)
+				client.wait(lambda: offset() == (0, 0), 10, "offset cleared after the abort (offset " + str(offset()) + ")")
+				assert client.value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "RA") == 0 and client.value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "DEC") == 0, "the Mount Simulator keeps an offset"
+
+			def comet_cleanup():
+				client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": "Comet"})
+
+			run.case(cases[13], comet_motion, comet_cleanup)
 	except (OSError, RuntimeError, TimeoutError, ValueError, StopIteration) as exception:
 		error = str(exception)
 		print(error, file=sys.stderr)

@@ -110,6 +110,12 @@ static atomic_bool safety_published;
 static indigo_property *cloud_property, *weather_property;
 static atomic_bool conditions_published;
 static bool aux_attached;
+// MOUNT_TRACK_RATE_OFFSET and MOUNT_EQUATORIAL_COORDINATES of the Mount Agent stand-in, defined while track_offset_published is set, as the Mount Agent of a mount with a track rate offset does
+static indigo_property *track_offset_property, *mount_coordinates_property;
+static atomic_bool track_offset_published;
+// the changes of MOUNT_TRACK_RATE_OFFSET the Mount Agent stand-in received, also while it has no such property, one "OFFSET <item>=<value> ..." line each, each line preceded by a newline
+static char mount_log[16384] = "";
+static pthread_mutex_t mount_mutex = PTHREAD_MUTEX_INITIALIZER;
 // INFO of the stand-ins, by which the scheduler lists the agents of each role
 static indigo_property *mount_info, *guider_info, *imager_info, *aux_info;
 // the messages of the Scripting Agent, one per line
@@ -1176,6 +1182,37 @@ static indigo_result mount_enumerate(indigo_device *device, indigo_client *clien
 	if (indigo_property_match(site_property, property)) {
 		indigo_define_property(device, site_property, NULL);
 	}
+	if (atomic_load(&track_offset_published) && indigo_property_match(mount_coordinates_property, property)) {
+		indigo_define_property(device, mount_coordinates_property, NULL);
+	}
+	if (atomic_load(&track_offset_published) && indigo_property_match(track_offset_property, property)) {
+		indigo_define_property(device, track_offset_property, NULL);
+	}
+	return INDIGO_OK;
+}
+
+// logs every change of MOUNT_TRACK_RATE_OFFSET and, while the property is defined, acknowledges it like the Mount Agent
+static indigo_result mount_change(indigo_device *device, indigo_client *client, indigo_property *property) {
+	if (strcmp(property->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) || property->type != INDIGO_NUMBER_VECTOR) {
+		return INDIGO_OK;
+	}
+	char event[256] = "OFFSET";
+	for (int i = 0; i < property->count; i++) {
+		snprintf(event + strlen(event), sizeof(event) - strlen(event), " %s=%g", property->items[i].name, property->items[i].number.value);
+	}
+	pthread_mutex_lock(&mount_mutex);
+	if (strlen(mount_log) + strlen(event) + 2 < sizeof(mount_log)) {
+		strcat(mount_log, "\n");
+		strcat(mount_log, event);
+	}
+	pthread_mutex_unlock(&mount_mutex);
+	if (atomic_load(&track_offset_published) && indigo_property_match_changeable(track_offset_property, property)) {
+		indigo_property_copy_values(track_offset_property, property, false);
+		track_offset_property->state = INDIGO_BUSY_STATE;
+		indigo_update_property(device, track_offset_property, NULL);
+		track_offset_property->state = INDIGO_OK_STATE;
+		indigo_update_property(device, track_offset_property, NULL);
+	}
 	return INDIGO_OK;
 }
 
@@ -1205,7 +1242,7 @@ static indigo_result guider_change(indigo_device *device, indigo_client *client,
 	return INDIGO_OK;
 }
 
-static indigo_device mount_standin = INDIGO_DEVICE_INITIALIZER("Mount Agent", NULL, mount_enumerate, NULL, NULL, NULL);
+static indigo_device mount_standin = INDIGO_DEVICE_INITIALIZER("Mount Agent", NULL, mount_enumerate, mount_change, NULL, NULL);
 static indigo_device guider_standin = INDIGO_DEVICE_INITIALIZER("Guider Agent", NULL, guider_enumerate, guider_change, NULL, NULL);
 
 static bool imager_camera_selected(void) {
@@ -1844,6 +1881,13 @@ static bool setup(void) {
 	indigo_init_switch_item(guider_process_property->items, "GUIDING", "Guiding", false);
 	guider_abort_property = indigo_init_switch_property(NULL, guider_standin.name, AGENT_ABORT_PROCESS_PROPERTY_NAME, "Guider", "Abort", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 1);
 	indigo_init_switch_item(guider_abort_property->items, AGENT_ABORT_PROCESS_ITEM_NAME, "Abort", false);
+	// created here, defined only by the cases of the track rate offset; the mount points at DEC 60, where the coordinate rate of RA is twice the on-sky rate
+	track_offset_property = indigo_init_number_property(NULL, mount_standin.name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "Mount", "Track rate offset", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+	indigo_init_number_item(track_offset_property->items + 0, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, "RA offset (\"/s)", -3600, 3600, 0, 0);
+	indigo_init_number_item(track_offset_property->items + 1, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, "DEC offset (\"/s)", -3600, 3600, 0, 0);
+	mount_coordinates_property = indigo_init_number_property(NULL, mount_standin.name, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, "Mount", "Coordinates", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+	indigo_init_number_item(mount_coordinates_property->items + 0, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME, "RA", 0, 24, 0, 10);
+	indigo_init_number_item(mount_coordinates_property->items + 1, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME, "DEC", -90, 90, 0, 60);
 	mount_info = info_property(mount_standin.name);
 	guider_info = info_property(guider_standin.name);
 	imager_info = info_property(imager_standin.name);
@@ -1924,6 +1968,8 @@ static void cleanup(void) {
 	indigo_release_property(safety_property);
 	indigo_release_property(cloud_property);
 	indigo_release_property(weather_property);
+	indigo_release_property(track_offset_property);
+	indigo_release_property(mount_coordinates_property);
 	indigo_release_property(mount_info);
 	indigo_release_property(guider_info);
 	indigo_release_property(imager_info);
@@ -11616,6 +11662,145 @@ static void sky_conditions_keys_survive_a_restart(void) {
 	ASSERT_TRUE(wait_task_reason("Kept", "UNPLANNED", "transparency: no data, assumed clear", 10));
 }
 
+// -------------------------------------------------------------------------------- Moving targets
+
+// the body that SCHEDULER.md "Moving targets" recommends after the slew, without the track rate the stand-in does not have, and a wait of seconds
+#define BODY_MOTION(seconds) "var sequence = new Sequence(scheduler_task.name);\nsequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\nsequence.wait(" #seconds ");\nsequence.start();\n"
+
+// defines MOUNT_EQUATORIAL_COORDINATES and MOUNT_TRACK_RATE_OFFSET with the offset given on the Mount Agent stand-in, as for a mount with a track rate offset
+static void publish_track_offset(double ra, double dec) {
+	track_offset_property->items[0].number.value = track_offset_property->items[0].number.target = ra;
+	track_offset_property->items[1].number.value = track_offset_property->items[1].number.target = dec;
+	atomic_store(&track_offset_published, true);
+	indigo_define_property(&mount_standin, mount_coordinates_property, NULL);
+	indigo_define_property(&mount_standin, track_offset_property, NULL);
+}
+
+// position of the event, a whole line of the Mount Agent stand-in log, after the offset; -1 if there is none
+static long mount_position(const char *event, long after) {
+	char line[300];
+	snprintf(line, sizeof(line), "\n%s\n", event);
+	pthread_mutex_lock(&mount_mutex);
+	char *log = indigo_safe_malloc(strlen(mount_log) + 2);
+	sprintf(log, "%s\n", mount_log);
+	pthread_mutex_unlock(&mount_mutex);
+	const char *found = strstr(log + (after > 0 ? after : 0), line);
+	long result = found ? (long)(found - log) : -1;
+	free(log);
+	return result;
+}
+
+// waits for the event after the offset and returns the offset after it, -1 after the timeout
+static long wait_mount_event(const char *event, long after, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		long position = mount_position(event, after);
+		if (position >= 0) {
+			return position + (long)strlen(event) + 1;
+		}
+		indigo_usleep(10000);
+	}
+	pthread_mutex_lock(&mount_mutex);
+	fprintf(stderr, "Timeout waiting for the Mount Agent event '%s' after %ld, log:%s\n", event, after, mount_log);
+	pthread_mutex_unlock(&mount_mutex);
+	return -1;
+}
+
+// waits until the Mount Agent stand-in log is the text given
+static bool wait_mount_log(const char *expected, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		pthread_mutex_lock(&mount_mutex);
+		bool same = !strcmp(mount_log, expected);
+		pthread_mutex_unlock(&mount_mutex);
+		if (same) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	pthread_mutex_lock(&mount_mutex);
+	fprintf(stderr, "Mount Agent log:%s\nexpected:%s\n", mount_log, expected);
+	pthread_mutex_unlock(&mount_mutex);
+	return false;
+}
+
+// a task with a target at the zenith, @motion and the body given
+static bool upload_moving(const char *name, const char *header, const char *body) {
+	char target[64], text[2048];
+	target_at(0, site_property->items[0].number.value, target, sizeof(target));
+	snprintf(text, sizeof(text), "// @task %s\n// @target %s\n// @twilight none\n%s%s", name, target, header, body);
+	return upload(text);
+}
+
+// a leftover offset is cleared before the first run, the body applies the motion of @motion given in scheduler_task in arcsec/s, and the offset is cleared after that run and around the next one
+static void motion_offset_is_cleared_around_runs(void) {
+	publish_track_offset(1.5, -0.5);
+	REQUIRE(upload_moving("Comet", "// @motion -12 3 arcsec/min\n// @priority high\n", BODY_MOTION(1)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Next' completed", 1, 20));
+	// -12 arcsec/min on the sky is -0.2 arcsec/s, -0.4 arcsec/s of the RA coordinate at DEC 60; 3 arcsec/min is 0.05 arcsec/s
+	ASSERT_TRUE(wait_mount_log("\nOFFSET RA=0 DEC=0\nOFFSET RA=-0.4 DEC=0.05\nOFFSET RA=0 DEC=0\nOFFSET RA=0 DEC=0\nOFFSET RA=0 DEC=0", 5));
+	ASSERT_NEAR(0, track_offset_property->items[0].number.value, 0);
+	ASSERT_NEAR(0, track_offset_property->items[1].number.value, 0);
+	ASSERT_TRUE(task_matches("Comet", "STATE=DONE"));
+}
+
+// the offset of a run is cleared when an urgent task preempts it, when the scheduler aborts it and when it fails
+static void motion_offset_is_cleared_after_preemption_abort_and_failure(void) {
+	publish_track_offset(0, 0);
+	REQUIRE(upload_moving("Comet", "// @motion 30 -6 arcsec/h\n// @retry 1\n", BODY_MOTION(30)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	// 30 arcsec/h on the sky is 1/60 arcsec/s of the RA coordinate at DEC 60, -6 arcsec/h is -1/600 arcsec/s
+	long position = wait_mount_event("OFFSET RA=0.0166667 DEC=-0.00166667", 0, 20);
+	REQUIRE(position >= 0);
+	REQUIRE(urgent("// @task Burst\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_message("Task 'Comet' preempted by an urgent task, it will be retried", 1, 10));
+	position = wait_mount_event("OFFSET RA=0 DEC=0", position, 5);
+	ASSERT_TRUE(position >= 0);
+	ASSERT_TRUE(wait_message("Task 'Burst' completed", 1, 10));
+	ASSERT_TRUE(wait_message("Starting task 'Comet'", 2, 10));
+	position = wait_mount_event("OFFSET RA=0.0166667 DEC=-0.00166667", position, 20);
+	REQUIRE(position >= 0);
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Comet", "RETRY", 10));
+	position = wait_mount_event("OFFSET RA=0 DEC=0", position, 5);
+	ASSERT_TRUE(position >= 0);
+	ASSERT_NEAR(0, track_offset_property->items[0].number.value, 0);
+	// a body that fails after it applied the motion
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Comet", INDIGO_OK_STATE, NULL));
+	REQUIRE(upload_moving("Broken", "// @motion 30 -6 arcsec/h\n", "var sequence = new Sequence(scheduler_task.name);\nsequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\nsequence.set_gain(100);\nsequence.start();\n"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Broken' failed: There is no CCD_GAIN on Imager Agent", 1, 20));
+	position = wait_mount_event("OFFSET RA=0.0166667 DEC=-0.00166667", position, 5);
+	REQUIRE(position >= 0);
+	position = wait_mount_event("OFFSET RA=0 DEC=0", position, 5);
+	ASSERT_TRUE(position >= 0);
+	ASSERT_NEAR(0, track_offset_property->items[0].number.value, 0);
+	ASSERT_NEAR(0, track_offset_property->items[1].number.value, 0);
+}
+
+// a mount with an RA offset only gets the RA item; a mount without a track rate offset gets no change, and its runs are no failure
+static void motion_offset_without_dec_or_without_property(void) {
+	track_offset_property->count = 1;
+	publish_track_offset(2, 0);
+	REQUIRE(upload("// @task Plain\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Plain' completed", 1, 20));
+	ASSERT_TRUE(wait_mount_log("\nOFFSET RA=0\nOFFSET RA=0", 5));
+	atomic_store(&track_offset_published, false);
+	indigo_delete_property(&mount_standin, track_offset_property, NULL);
+	indigo_delete_property(&mount_standin, mount_coordinates_property, NULL);
+	pthread_mutex_lock(&mount_mutex);
+	mount_log[0] = 0;
+	pthread_mutex_unlock(&mount_mutex);
+	// reset_track_rate_offset() passes on a mount without the offset
+	REQUIRE(upload_moving("Comet", "// @motion 1 1 arcsec/s\n", "var sequence = new Sequence(scheduler_task.name);\nsequence.reset_track_rate_offset();\nsequence.wait(1);\nsequence.start();\n"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Comet' completed", 1, 20));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 15));
+	ASSERT_TRUE(wait_mount_log("", 0.5));
+	ASSERT_EQ_INT(0, count_messages("failed"));
+}
+
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
@@ -11951,6 +12136,9 @@ static const indigo_test_case cases[] = {
 	{ "abort_wins_over_abort_task", abort_wins_over_abort_task },
 	{ "abort_task_during_a_graceful_stop", abort_task_during_a_graceful_stop },
 	{ "abort_task_of_a_refused_start_records_no_run", abort_task_of_a_refused_start_records_no_run },
+	{ "motion_offset_is_cleared_around_runs", motion_offset_is_cleared_around_runs },
+	{ "motion_offset_is_cleared_after_preemption_abort_and_failure", motion_offset_is_cleared_after_preemption_abort_and_failure },
+	{ "motion_offset_without_dec_or_without_property", motion_offset_without_dec_or_without_property },
 };
 
 static const char *case_filter = NULL;

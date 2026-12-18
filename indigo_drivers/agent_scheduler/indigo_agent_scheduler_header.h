@@ -40,6 +40,8 @@ extern "C" {
 #define SCHEDULER_RUN_FOLDER_SIZE	(SCHEDULER_FITS_TEXT_SIZE + SCHEDULER_TASK_NAME_SIZE)
 #define SCHEDULER_TASK_TEXT_LIMIT	16384
 #define SCHEDULER_DEFAULT_DURATION	60
+// the largest @motion rate in arcsec/s, the range of MOUNT_TRACK_RATE_OFFSET
+#define SCHEDULER_MAX_MOTION_RATE	3600
 
 typedef enum {
 	SCHEDULER_PRIORITY_LOW = 0,
@@ -76,6 +78,9 @@ typedef struct {
 	int level;
 	bool has_target;
 	double ra, dec;
+	// @motion: the ephemeris rates of a moving target in arcsec/s, ra_rate the on-sky rate dRA*cos(dec) and dec_rate dDEC, converted from the unit of the header
+	bool has_motion;
+	double ra_rate, dec_rate;
 	bool has_min_altitude;
 	double min_altitude;
 	bool has_max_airmass;

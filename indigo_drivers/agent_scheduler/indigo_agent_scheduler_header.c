@@ -58,6 +58,7 @@
 #define KEY_SKY						0x100000
 #define KEY_SEEING				0x200000
 #define KEY_CONDITIONS		0x400000
+#define KEY_MOTION				0x800000
 
 // the keys a hook never uses
 #define HOOK_REJECTED_KEYS (KEY_ALTITUDE | KEY_AIRMASS | KEY_HA | KEY_MOON | KEY_ILLUMINATION | KEY_TWILIGHT | KEY_WINDOW | KEY_REPEAT | KEY_RETRY | KEY_PREEMPTED | KEY_TRANSPARENCY | KEY_SKY | KEY_SEEING | KEY_CONDITIONS)
@@ -91,6 +92,7 @@ static const key_definition keys[] = {
 	{ "sky", KEY_SKY },
 	{ "seeing", KEY_SEEING },
 	{ "conditions", KEY_CONDITIONS },
+	{ "motion", KEY_MOTION },
 	{ NULL, 0 }
 };
 
@@ -523,6 +525,24 @@ static bool parse_value(int key, char *value, scheduler_header *header, const ch
 			}
 			header->has_seeing = true;
 			return true;
+		case KEY_MOTION: {
+			static const char *units[] = { "arcsec/s", "arcsec/min", "arcsec/h" };
+			static const double seconds[] = { 1, 60, 3600 };
+			int unit;
+			double ra_rate, dec_rate;
+			*expected = "'ra_rate dec_rate unit' with the rates dRA*cos(dec) and dDEC of at most 3600 arcsec/s and the unit 'arcsec/s', 'arcsec/min' or 'arcsec/h'";
+			if (tokenize(value, tokens, 3) != 3 || !parse_keyword(tokens[2], units, 3, &unit)) {
+				return false;
+			}
+			double limit = SCHEDULER_MAX_MOTION_RATE * seconds[unit];
+			if (!parse_number(tokens[0], -limit, limit, &ra_rate) || !parse_number(tokens[1], -limit, limit, &dec_rate)) {
+				return false;
+			}
+			header->ra_rate = ra_rate / seconds[unit];
+			header->dec_rate = dec_rate / seconds[unit];
+			header->has_motion = true;
+			return true;
+		}
 		case KEY_CONDITIONS: {
 			static const char *actions[] = { "continue", "abort" };
 			int action;
@@ -646,6 +666,11 @@ bool indigo_scheduler_parse_header(const char *text, scheduler_header *header, s
 	}
 	if (!header->has_target && (found & (KEY_ALTITUDE | KEY_AIRMASS | KEY_HA | KEY_MOON | KEY_ILLUMINATION))) {
 		snprintf(error, error_size, "@altitude, @airmass, @ha, @moon and @illumination require @target");
+		return false;
+	}
+	// the motion is that of the target, whose position the body slews to before it applies the motion
+	if (!header->has_target && (found & KEY_MOTION)) {
+		snprintf(error, error_size, "@motion requires @target");
 		return false;
 	}
 	if (header->priority_class == SCHEDULER_PRIORITY_HOOK && conflict_line) {
