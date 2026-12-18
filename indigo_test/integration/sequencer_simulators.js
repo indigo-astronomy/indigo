@@ -427,7 +427,7 @@ if (seqtest_options.solver) {
 		s.enable_meridian_flip(0.15, -0.03);
 		s.capture_batch("solver_flipped_XXX", 1, 0.1);
 		s.disable_meridian_flip();
-	}, function() { seqtest.check(seqtest.observed.flip_solver === true && seqtest.property("Scripting Agent", "FLIPPER_STATE").state === "Ok", "solver-assisted flip did not complete"); seqtest.check(seqtest.property("Platesolver Agent", "AGENT_PLATESOLVER_WCS").state === "Ok", "flip did not produce WCS"); seqtest.check(seqtest.value("Platesolver Agent", "AGENT_PLATESOLVER_EXPOSURE", "EXPOSURE") === 0.15, "flip did not set the solver exposure"); }, "Ok", 150);
+	}, function() { seqtest.check(seqtest.observed.flip_solver === true && seqtest.property("Scripting Agent", "FLIPPER_STATE").state === "Ok", "solver-assisted flip did not complete"); seqtest.check(seqtest.property("Platesolver Agent", "AGENT_PLATESOLVER_WCS").state === "Ok", "flip did not produce WCS"); var exposure = seqtest.value("Platesolver Agent", "AGENT_PLATESOLVER_EXPOSURE", "EXPOSURE"); seqtest.check(Math.abs(exposure - 0.15) < 0.001, "flip did not set the solver exposure: expected 0.15, got " + exposure); }, "Ok", 150);
 }
 seqtest.switchCase("disable_tracking", [], "Mount Agent", "MOUNT_TRACKING", "OFF");
 seqtest.switchCase("park", [], "Mount Agent", "MOUNT_PARK", "PARKED");
