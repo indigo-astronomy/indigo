@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "ticket_id": "f894c26a-9407-4a93-b14b-e0b072ce859b",
-  "revision": 1,
+  "revision": 2,
   "title": "mount_ioptron: driver test run",
-  "description": "Test run of indigo_mount_ioptron with tools/run_driver_test.py mount_ioptron (mode to be confirmed by the owner: simulator or hardware). Fix defects found, rerun the full scope, record the run in README.md and TEST_SUMMARY.md.",
+  "description": "Non-interactive simulator test run of indigo_mount_ioptron with tools/run_driver_test.py mount_ioptron (host-side serial simulator). Fix defects found, rerun the full scope, record the run in README.md and TEST_SUMMARY.md.",
   "type": "change",
   "discovered_at": null,
   "created_at": "2026-12-18T18:04:47.522899Z",
@@ -21,6 +21,14 @@
       "priority": "medium",
       "severity": "low",
       "profile": "simple"
+    },
+    {
+      "event_id": "fa77c9ad-36b4-4249-8530-ec1a3ba3893b",
+      "event": "ticket/description_changed",
+      "at": "2026-12-18T18:15:50.450834Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Test run of indigo_mount_ioptron with tools/run_driver_test.py mount_ioptron (mode to be confirmed by the owner: simulator or hardware). Fix defects found, rerun the full scope, record the run in README.md and TEST_SUMMARY.md.",
+      "description": "Non-interactive simulator test run of indigo_mount_ioptron with tools/run_driver_test.py mount_ioptron (host-side serial simulator). Fix defects found, rerun the full scope, record the run in README.md and TEST_SUMMARY.md."
     }
   ],
   "closure": null,
@@ -57,7 +65,7 @@
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "09d920798c32770694caea4f257c4b2da87cb34359cd080ab737bc33cc240684"
+    "entries": 2,
+    "sha256": "2e974fcdaab2dcd40b8c05b7dd3f187b73dfb30e9249b11f5f7bf433c63d5fee"
   }
 }
