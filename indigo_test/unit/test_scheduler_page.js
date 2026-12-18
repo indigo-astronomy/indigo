@@ -117,6 +117,65 @@ test('a form field writes only its key and keeps invalid input out of the text',
 	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'task'), 'M42');
 });
 
+test('the motion field is offered with a target and validated as the agent reads @motion', () => {
+	const f = fixture();
+	f.js.schedulerNew();
+	const motion = f.js.schedulerFields.motion;
+	const template = f.view.editor.text;
+	assert.equal(f.js.schedulerFieldDisabled(motion), true);
+	assert.deepEqual(plain(f.js.schedulerUnmetKeys()), []);
+	f.js.schedulerFieldChange(f.js.schedulerFields.target, 0, '10:25:55.6');
+	f.js.schedulerFieldChange(f.js.schedulerFields.target, 1, '+35:07:23');
+	assert.equal(f.js.schedulerFieldDisabled(motion), false);
+	f.js.schedulerFieldChange(motion, 0, '45.2');
+	assert.deepEqual(plain(f.view.editor.invalid.motion), [ '45.2', '', '' ]);
+	assert.equal(f.js.schedulerCanSubmit(), false);
+	f.js.schedulerFieldChange(motion, 1, '-12.8');
+	assert.equal(f.view.editor.invalid.motion != null, true);
+	f.js.schedulerFieldChange(motion, 2, 'arcsec/h');
+	assert.equal(f.view.editor.invalid.motion, undefined);
+	assert.equal(f.view.editor.text, template.replace('// @task New task\n', '// @task New task\n// @target 10:25:55.6 +35:07:23\n// @motion 45.2 -12.8 arcsec/h\n'));
+	assert.deepEqual(plain(Object.keys(f.view.editor.invalid)), []);
+	// each rate at most 3600 arcsec/s in the unit given, decimal numbers only
+	for (const [ index, value ] of [ [ 0, '3600.1' ], [ 1, '-1e3' ], [ 0, 'fast' ], [ 1, '0x10' ] ]) {
+		f.js.schedulerFieldChange(motion, 2, 'arcsec/s');
+		f.js.schedulerFieldChange(motion, index, value);
+		assert.equal(f.view.editor.invalid.motion != null, true, value);
+		assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'motion'), '45.2 -12.8 arcsec/s');
+		f.js.schedulerFieldChange(motion, index, index == 0 ? '45.2' : '-12.8');
+	}
+	f.js.schedulerFieldChange(motion, 0, '-3600');
+	f.js.schedulerFieldChange(motion, 1, '+.5');
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'motion'), '-3600 +.5 arcsec/s');
+	f.js.schedulerFieldChange(motion, 0, '216000');
+	assert.equal(f.view.editor.invalid.motion != null, true);
+	f.js.schedulerFieldChange(motion, 2, 'arcsec/min');
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'motion'), '216000 +.5 arcsec/min');
+	f.js.schedulerFieldChange(motion, 0, '12960000');
+	f.js.schedulerFieldChange(motion, 2, 'arcsec/h');
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'motion'), '12960000 +.5 arcsec/h');
+	// the unit is not case-sensitive in the text, the field shows and writes it in lower case
+	f.view.editor.text = f.js.schedulerSetKey(f.view.editor.text, 'motion', '1 2 ARCSEC/Min');
+	assert.deepEqual([ 0, 1, 2 ].map(index => f.js.schedulerFieldValue(motion, index)), [ '1', '2', 'arcsec/min' ]);
+	f.js.schedulerFieldChange(motion, 0, '3');
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'motion'), '3 2 arcsec/min');
+	// without the target the motion is kept, marked and can still be cleared, then the field is disabled
+	f.js.schedulerFieldChange(f.js.schedulerFields.target, 0, '');
+	f.js.schedulerFieldChange(f.js.schedulerFields.target, 1, '');
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'target'), null);
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'motion'), '3 2 arcsec/min');
+	assert.equal(f.js.schedulerFieldInvalid(motion), true);
+	assert.equal(f.js.schedulerFieldDisabled(motion), false);
+	assert.deepEqual(plain(f.js.schedulerUnmetKeys()), [ '@motion requires @target: set RA / Dec (J2000) or clear Motion RA / Dec.' ]);
+	for (const index of [ 0, 1, 2 ]) {
+		f.js.schedulerFieldChange(motion, index, '');
+	}
+	assert.equal(f.view.editor.text, template);
+	assert.deepEqual(plain(f.js.schedulerUnmetKeys()), []);
+	assert.equal(f.js.schedulerFieldInvalid(motion), false);
+	assert.equal(f.js.schedulerFieldDisabled(motion), true);
+});
+
 test('a catalog object sets the target and names a new task', () => {
 	const f = fixture();
 	f.js.schedulerNew();

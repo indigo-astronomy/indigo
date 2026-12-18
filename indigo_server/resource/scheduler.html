@@ -190,6 +190,13 @@
 			.scheduler-field-value.scheduler-part-1 {
 				grid-column: 4;
 			}
+			/* a third part goes to the next row, under the second input */
+			.scheduler-field-prefix.scheduler-part-2 {
+				grid-column: 3;
+			}
+			.scheduler-field-value.scheduler-part-2 {
+				grid-column: 4;
+			}
 			.scheduler-field-inputs .form-check-input {
 				justify-self: start;
 				margin-top: 0;
@@ -669,6 +676,7 @@
 									<div v-else class="row g-0">
 										<div :class="window.schedulerView.editor.page == 'scheduling' ? 'col-12 scheduler-form-column' : 'col-12'">
 											<div v-if="window.schedulerHookConflicts().length > 0" class="alert alert-warning m-1 py-1" role="status">A hook task takes none of these keys: {{window.schedulerHookConflicts().join(', ')}}.</div>
+											<div v-for="line in window.schedulerUnmetKeys()" class="alert alert-warning m-1 py-1" role="status">{{line}}</div>
 											<template v-for="group in window.schedulerFormGroups(window.schedulerView.editor.page)" :key="group.title">
 												<div class="scheduler-section">{{group.title}}</div>
 												<div v-if="group.target" class="px-1 scheduler-search">
@@ -679,12 +687,12 @@
 													<div class="scheduler-field-inputs">
 														<template v-for="(part, index) in field.parts" :key="index">
 															<span v-if="part.prefix" class="scheduler-field-prefix" :class="'scheduler-part-' + index">{{part.prefix}}</span>
-															<input v-if="part.check" :id="index == 0 ? 'scheduler-field-' + field.key : null" type="checkbox" class="form-check-input scheduler-field-value" :class="'scheduler-part-' + index" :checked="window.schedulerFieldValue(field, index) != 'no'" @change="window.schedulerFieldChange(field, index, $event.target.checked ? 'yes' : 'no')">
-															<select v-else-if="part.options" :id="index == 0 ? 'scheduler-field-' + field.key : null" class="form-select form-select-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :value="window.schedulerFieldValue(field, index)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
+															<input v-if="part.check" :id="index == 0 ? 'scheduler-field-' + field.key : null" type="checkbox" class="form-check-input scheduler-field-value" :class="'scheduler-part-' + index" :checked="window.schedulerFieldValue(field, index) != 'no'" :disabled="window.schedulerFieldDisabled(field)" @change="window.schedulerFieldChange(field, index, $event.target.checked ? 'yes' : 'no')">
+															<select v-else-if="part.options" :id="index == 0 ? 'scheduler-field-' + field.key : null" class="form-select form-select-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :value="window.schedulerFieldValue(field, index)" :disabled="window.schedulerFieldDisabled(field)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
 																<option value="">{{part.empty || '(default)'}}</option>
 																<option v-for="option in window.schedulerFieldOptions(field, index)" :value="option">{{option}}</option>
 															</select>
-															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :value="window.schedulerFieldValue(field, index)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
+															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :value="window.schedulerFieldValue(field, index)" :disabled="window.schedulerFieldDisabled(field)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
 														</template>
 													</div>
 												</div>
@@ -1493,6 +1501,8 @@
 			} };
 		}
 
+		var schedulerMotionUnits = [ "arcsec/s", "arcsec/min", "arcsec/h" ];
+
 		var schedulerFields = {
 			task: { label: "Name", tip: "Name of the task, 1-40 bytes, without '|'; unique", parts: [ { placeholder: "required" } ], parse: schedulerWhole, format: function(parts) {
 				return parts[0] == "" || parts[0].includes("|") || schedulerBytes(parts[0]) > 40 ? null : parts[0];
@@ -1526,6 +1536,23 @@
 					return "";
 				}
 				return schedulerTarget(parts[0] + " " + parts[1]) != null ? parts[0] + " " + parts[1] : null;
+			} },
+			motion: { label: "Motion RA / Dec", tip: "The motion of a comet or an asteroid from an ephemeris: the RA rate on the sky, dRA·cos(dec), and the Dec rate, each at most 3600 arcsec/s. Needs RA / Dec. The body applies it: set_track_rate(\"SIDEREAL\"), then set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\"), and reset_track_rate_offset() at its end", requires: "target", parts: [ { placeholder: "RA rate" }, { placeholder: "Dec rate" }, { prefix: "unit", options: schedulerMotionUnits, empty: "(required)" } ], parse: function(value) {
+				var words = value.trim().split(/\s+/);
+				return [ words[0] || "", words[1] || "", words.slice(2).join(" ").toLowerCase() ];
+			}, format: function(parts) {
+				if (parts[0] == "" && parts[1] == "" && parts[2] == "") {
+					return "";
+				}
+				/* as the agent reads it: decimal rates of at most 3600 arcsec/s each, in the given unit */
+				var seconds = { "arcsec/s": 1, "arcsec/min": 60, "arcsec/h": 3600 }[parts[2]];
+				if (seconds == null || !schedulerIsNumber(parts[0]) || !schedulerIsNumber(parts[1])) {
+					return null;
+				}
+				if (Math.abs(parseFloat(parts[0])) > 3600 * seconds || Math.abs(parseFloat(parts[1])) > 3600 * seconds) {
+					return null;
+				}
+				return parts[0] + " " + parts[1] + " " + parts[2];
 			} },
 			altitude: Object.assign({ label: "Min. altitude (°)", tip: "Minimum target altitude, 0-90; MIN_ALTITUDE of the settings applies when it is higher", parts: [ { prefix: ">", placeholder: "off" } ] }, schedulerOperator(">")),
 			airmass: Object.assign({ label: "Max. airmass", tip: "Maximum airmass, 1-100", parts: [ { prefix: "<", placeholder: "off" } ] }, schedulerOperator("<")),
@@ -1564,7 +1591,7 @@
 
 		var schedulerFormLayout = [
 			{ page: "scheduling", title: "Task", keys: [ "task", "priority", "enabled", "duration" ] },
-			{ page: "scheduling", title: "Target", target: true, keys: [ "target", "altitude", "airmass", "ha", "moon", "illumination" ] },
+			{ page: "scheduling", title: "Target", target: true, keys: [ "target", "motion", "altitude", "airmass", "ha", "moon", "illumination" ] },
 			{ page: "scheduling", title: "When", keys: [ "window", "twilight" ] },
 			{ page: "scheduling", title: "Runs and retries", keys: [ "repeat", "retry", "preempted" ] },
 			{ page: "scheduling", title: "Sky conditions", keys: [ "transparency", "sky", "seeing", "conditions" ] },
@@ -1599,8 +1626,26 @@
 			return value != "" && !options.includes(value) ? options.concat([ value ]) : options;
 		}
 
+		/* A field that needs another key, such as @motion, which needs @target, is set only together with it */
+		function schedulerFieldUnmet(field) {
+			var text = schedulerView.editor.text;
+			return field.requires != null && schedulerKeyValue(text, field.key) != null && schedulerKeyValue(text, field.requires) == null;
+		}
+
 		function schedulerFieldInvalid(field) {
-			return schedulerView.editor.invalid[field.key] != null;
+			return schedulerView.editor.invalid[field.key] != null || schedulerFieldUnmet(field);
+		}
+
+		/* disabled while the key it needs is missing, unless it holds a value that can still be cleared */
+		function schedulerFieldDisabled(field) {
+			var text = schedulerView.editor.text;
+			return field.requires != null && schedulerKeyValue(text, field.requires) == null && schedulerKeyValue(text, field.key) == null && schedulerView.editor.invalid[field.key] == null;
+		}
+
+		function schedulerUnmetKeys() {
+			return Object.keys(schedulerFields).filter(function(key) { return schedulerFieldUnmet(schedulerFields[key]); }).map(function(key) {
+				return "@" + key + " requires @" + schedulerFields[key].requires + ": set " + schedulerFields[schedulerFields[key].requires].label + " or clear " + schedulerFields[key].label + ".";
+			});
 		}
 
 		function schedulerFieldChange(field, index, value) {
