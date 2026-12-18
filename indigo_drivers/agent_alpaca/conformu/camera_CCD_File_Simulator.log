@@ -1,200 +1,200 @@
-10:04:34.854 ASCOM Universal Device Conformance Checker Version 4.5.0.53834, Build time: Thu 01 October 2026 08:14:51          
-10:04:34.854                                              
-10:04:34.857 Operating system is macOS 27.0.0, Processor is ARM 64bit, Application is 64bit.          
-10:04:34.857                                              
-10:04:34.857 Alpaca device:  (localhost:7804 Camera/4)          
-10:04:34.857                                              
-10:04:34.858 CreateDevice                        INFO     Creating Alpaca device: IP address: localhost, IP Port: 7804, Alpaca device number: 4
-10:04:34.866 CreateDevice                        INFO     Alpaca device created OK
-10:04:35.871 CreateDevice                        INFO     Successfully created driver
-10:04:35.929 CreateDevice                        OK       Found a valid interface version: 3
-10:04:35.929 CreateDevice                        OK       Driver instance created successfully
-10:04:35.929                                              
-10:04:35.929 Connect to device                            
-10:04:36.008 Connected                           OK       Connected to device successfully using Connected = True
-10:04:36.008                                              
-10:04:36.012 Common Driver Methods                        
-10:04:36.013 InterfaceVersion                    OK       3
-10:04:36.014 Connected                           OK       True
-10:04:36.015 Description                         OK       CCD File Simulator
-10:04:36.016 DriverInfo                          OK       indigo_ccd_simulator
-10:04:36.017 DriverVersion                       OK       3.0.0.43
-10:04:36.017 Name                                OK       CCD File Simulator
-10:04:36.017                                              
-10:04:36.018 SupportedActions                    OK       Driver returned an empty action list
-10:04:36.018 Action                              INFO     Conform cannot test the Action method
-10:04:36.018                                              
-10:04:36.018 DeviceState                         INFO     DeviceState tests omitted - DeviceState is not a member of this interface version.
-10:04:36.018                                              
-10:04:36.018 Can Properties                               
-10:04:36.019 CanAbortExposure                    OK       True
-10:04:36.020 CanAsymmetricBin                    OK       False
-10:04:36.020 CanGetCoolerPower                   OK       False
-10:04:36.020 CanPulseGuide                       OK       False
-10:04:36.021 CanSetCCDTemperature                OK       False
-10:04:36.021 CanStopExposure                     OK       False
-10:04:36.021 CanFastReadout                      OK       False
-10:04:36.021                                              
-10:04:36.021 Pre-run Checks                               
-10:04:36.022                                              
-10:04:36.022 Last Tests                                   
-10:04:36.039 LastExposureDuration                OK       LastExposureDuration returned an error before an exposure was made: Invalid operation
-10:04:36.040 LastExposureStartTime               OK       LastExposureStartTime returned an error before an exposure was made: Invalid operation
-10:04:36.040                                              
-10:04:36.040 Properties                                   
-10:04:36.045 MaxBinX                             OK       1
-10:04:36.046 MaxBinY                             OK       1
-10:04:36.047 BinX Read                           OK       1
-10:04:36.047 BinY Read                           OK       1
-10:04:36.048 BinX Write                          OK       Received error on setting BinX to 0: Invalid value
-10:04:36.048 BinX Write                          OK       Received error on setting BinX to 2: Invalid value
-10:04:36.049 BinY Write                          OK       Received error on setting BinY to 0: Invalid value
-10:04:36.049 BinY Write                          OK       Received error on setting BinY to 2: Invalid value
-10:04:36.050 BinXY Write                         OK       Successfully set symmetric XY binning: 1 x 1
-10:04:36.064 CameraState                         OK       Idle
-10:04:36.076 CameraXSize                         OK       640
-10:04:36.076 CameraYSize                         OK       480
-10:04:36.078 CCDTemperature                      OK       Optional member returned a NotImplementedException error.
-10:04:36.082 CoolerOn Read                       OK       Optional member returned a NotImplementedException error.
-10:04:36.083 CoolerOn Read                       OK       Optional member returned a NotImplementedException error.
-10:04:36.083 CoolerPower                         OK       Optional member returned a NotImplementedException error.
-10:04:36.084 ElectronsPerADU                     OK       1
-10:04:36.085 FullWellCapacity                    OK       65536
-10:04:36.085 HasShutter                          OK       False
-10:04:36.085 HeatSinkTemperature                 OK       Optional member returned a NotImplementedException error.
-10:04:36.086 ImageReady                          OK       False
-10:04:36.093 ImageArray                          OK       Received error when ImageReady is false: Invalid operation
-10:04:36.106 ImageArrayVariant                   OK       Received error when ImageReady is false: Invalid operation
-10:04:36.112 IsPulseGuiding                      OK       False
-10:04:36.113 MaxADU                              OK       65535
-10:04:36.114 NumX Read                           OK       640
-10:04:36.114 NumX write                          OK       Successfully wrote 320
-10:04:36.115 NumY Read                           OK       480
-10:04:36.115 NumY write                          OK       Successfully wrote 240
-10:04:36.116 PixelSizeX                          OK       1
-10:04:36.116 PixelSizeY                          OK       1
-10:04:36.116 SetCCDTemperature Read              OK       Optional member returned a NotImplementedException error.
-10:04:36.117 SetCCDTemperature Write             OK       Optional member returned a NotImplementedException error.
-10:04:36.117 StartX Read                         OK       0
-10:04:36.118 StartX write                        OK       Successfully wrote 320
-10:04:36.118 StartY Read                         OK       0
-10:04:36.118 StartY write                        OK       Successfully wrote 240
-10:04:36.136 SensorType Read                     OK       Monochrome
-10:04:36.137 BayerOffsetX Read                   OK       Sensor type is Monochrome and a NotImplementedException error was generated as expected
-10:04:36.138 BayerOffsetY Read                   OK       Sensor type is Monochrome and a NotImplementedException error was generated as expected
-10:04:36.139 ExposureMax Read                    OK       10000
-10:04:36.139 ExposureMin Read                    OK       0
-10:04:36.139 ExposureMin                         OK       ExposureMin is less than or equal to ExposureMax
-10:04:36.140 ExposureResolution Read             OK       0
-10:04:36.140 ExposureResolution                  OK       ExposureResolution is less than or equal to ExposureMax
-10:04:36.141 FastReadout Read                    OK       Optional member returned a NotImplementedException error.
-10:04:36.142 FastReadout Write                   OK       Optional member returned a NotImplementedException error.
-10:04:36.143 GainMin Read                        OK       Optional member returned a NotImplementedException error.
-10:04:36.144 GainMax Read                        OK       Optional member returned a NotImplementedException error.
-10:04:36.146 Gains Read                          OK       Optional member returned a NotImplementedException error.
-10:04:36.148 Gain Read                           OK       Optional member returned a NotImplementedException error.
-10:04:36.149 Gain Read                           OK       All four gain properties return errors - the driver is in "Gain Not Implemented" mode.
-10:04:36.149 Gain Write                          OK       PropertyNotImplemented error is expected and a NotImplementedException error was generated as expected
-10:04:36.150 PercentCompleted Read               OK       Optional member returned a NotImplementedException error.
-10:04:36.151 ReadoutModes Read                   OK       Default mode
-10:04:36.152 ReadoutMode Read                    OK       0
-10:04:36.152 ReadoutMode Index                   OK       ReadReadoutMode is within the bounds of the ReadoutModes ArrayList
-10:04:36.152 ReadoutMode Index                   INFO     Current value: Default mode
-10:04:36.152 SensorName Read                     OK       The driver returned an empty string
-10:04:36.153 OffsetMin Read                      OK       Optional member returned a NotImplementedException error.
-10:04:36.153 OffsetMax Read                      OK       Optional member returned a NotImplementedException error.
-10:04:36.155 Offsets Read                        OK       Optional member returned a NotImplementedException error.
-10:04:36.158 Offset Read                         OK       Optional member returned a NotImplementedException error.
-10:04:36.158 Offset Read                         OK       All four offset properties return errors - the driver is in "Offset Not Implemented" mode.
-10:04:36.159 Offset Write                        OK       PropertyNotImplemented error is expected and a NotImplementedException error was generated as expected
-10:04:36.160 SubExposureDuration                 OK       Optional member returned a NotImplementedException error.
-10:04:36.160 SubExposureDuration write           OK       Optional member returned a NotImplementedException error.
-10:04:36.161                                              
-10:04:36.161 Methods                                      
-10:04:36.166 AbortExposure                       OK       No error returned when camera is already idle
-10:04:36.167 PulseGuide                          OK       CanPulseGuide is false and an error was returned when calling the method: Property or method not implemented
-10:04:36.168 StopExposure                        OK       CanStopExposure is false and an error was returned: Property or method not implemented
-10:04:36.179                                              
-10:04:36.179 Taking full frame image 1 x 1 bin (640 x 480) - 0,3 MPix          
-10:04:36.185 StartExposure                       OK       Completed successfully.
-10:04:38.197 ImageReady                          OK       ImageReady is True after a successful exposure of 2 seconds.
-10:04:38.198 LastExposureDuration                OK       Last exposure duration is: 2,000 seconds
-10:04:38.200 LastExposureStartTime               OK       LastExposureStartTime is correct to within 2 seconds: 2026-10-01T08:04:36 UTC
-10:04:38.201 CameraState                         OK       The camera returned the camera state as Camera.Idle after exposure completed.
-10:04:38.211 ImageArray                          OK       Successfully read 32 bit integer array (1 plane) 640 x 480 pixels in 8ms.
-10:04:38.220 ImageArrayVariant                   OK       Successfully read variant array (1 plane) with System.Int32 elements 640 x 480 pixels in 5ms.
-10:04:38.232                                              
-10:04:38.232 StartExposure error cases                    
-10:04:38.234 Reject Negative Duration            OK       Received error: Invalid value
-10:04:38.236 Reject Bad XSize (bin 1 x 1)        OK       Received error: Invalid value
-10:04:38.238 Reject Bad YSize (bin 1 x 1)        OK       Received error: Invalid value
-10:04:38.240 Reject Bad XStart (bin 1 x 1)       OK       Received error: Invalid value
-10:04:38.242 Reject Bad YStart (bin 1 x 1)       OK       Received error: Invalid value
-10:04:38.242                                              
-10:04:38.242 Post-run Checks                              
-10:04:38.244                                              
-10:04:38.244 Disconnect from device                       
-10:04:38.297 Connected                           OK       False
-10:04:38.297                                              
-10:04:38.297 Conformance test has finished                
-10:04:38.297                                              
-10:04:38.297 Congratulations, no errors, warnings or issues found: your driver passes ASCOM validation!!          
-10:04:38.298                                     
-10:04:38.298 Timing Summary                               See Help for further information.
-10:04:38.298 Timing Summary                               FAST target response time: 0,1 seconds, (configuration and state reporting members).
-10:04:38.298 Timing Summary                               STANDARD target response time: 1,0 second, (property write and asynchronous initiators).
-10:04:38.298 Timing Summary                               EXTENDED target response time: 600,0 seconds, (synchronous methods, ImageArray and ImageArrayVariant).
-10:04:38.298 Timing Summary                               Conform is configured to report both good and bad timing outcomes.
-10:04:38.298                                              
-10:04:38.298 InterfaceVersion                             At 10:04:36.012 InterfaceVersion         0,000 seconds. ✓ (FAST)
-10:04:38.298 Connected                                    At 10:04:36.013 Connected                0,001 seconds. ✓ (FAST)
-10:04:38.298 Description                                  At 10:04:36.015 Description              0,001 seconds. ✓ (FAST)
-10:04:38.298 DriverInfo                                   At 10:04:36.016 DriverInfo               0,000 seconds. ✓ (FAST)
-10:04:38.298 DriverVersion                                At 10:04:36.017 DriverVersion            0,000 seconds. ✓ (FAST)
-10:04:38.298 Name                                         At 10:04:36.017 Name                     0,000 seconds. ✓ (FAST)
-10:04:38.298 SupportedActions                             At 10:04:36.018 SupportedActions         0,001 seconds. ✓ (FAST)
-10:04:38.298 CanAbortExposure                             At 10:04:36.019 CanAbortExposure         0,000 seconds. ✓ (FAST)
-10:04:38.298 CanAsymmetricBin                             At 10:04:36.020 CanAsymmetricBin         0,000 seconds. ✓ (FAST)
-10:04:38.298 CanGetCoolerPower                            At 10:04:36.020 CanGetCoolerPower        0,000 seconds. ✓ (FAST)
-10:04:38.298 CanPulseGuide                                At 10:04:36.020 CanPulseGuide            0,000 seconds. ✓ (FAST)
-10:04:38.298 CanSetCCDTemperature                         At 10:04:36.021 CanSetCCDTemperature     0,000 seconds. ✓ (FAST)
-10:04:38.298 CanStopExposure                              At 10:04:36.021 CanStopExposure          0,000 seconds. ✓ (FAST)
-10:04:38.298 CanFastReadout                               At 10:04:36.021 CanFastReadout           0,000 seconds. ✓ (FAST)
-10:04:38.298 MaxBinX                                      At 10:04:36.045 MaxBinX                  0,001 seconds. ✓ (FAST)
-10:04:38.298 MaxBinY                                      At 10:04:36.046 MaxBinY                  0,000 seconds. ✓ (FAST)
-10:04:38.298 BinX Read                                    At 10:04:36.047 BinX Read                0,001 seconds. ✓ (FAST)
-10:04:38.298 BinY Read                                    At 10:04:36.047 BinY Read                0,000 seconds. ✓ (FAST)
-10:04:38.298 BinX Write                                   At 10:04:36.050 BinX Write               0,000 seconds. ✓ (STANDARD)
-10:04:38.298 BinY Write                                   At 10:04:36.050 BinY Write               0,000 seconds. ✓ (STANDARD)
-10:04:38.298 CameraState                                  At 10:04:36.064 CameraState              0,013 seconds. ✓ (FAST)
-10:04:38.298 CameraXSize                                  At 10:04:36.076 CameraXSize              0,011 seconds. ✓ (FAST)
-10:04:38.298 CameraYSize                                  At 10:04:36.076 CameraYSize              0,000 seconds. ✓ (FAST)
-10:04:38.298 ElectronsPerADU                              At 10:04:36.084 ElectronsPerADU          0,001 seconds. ✓ (FAST)
-10:04:38.298 FullWellCapacity                             At 10:04:36.084 FullWellCapacity         0,000 seconds. ✓ (FAST)
-10:04:38.298 HasShutter                                   At 10:04:36.085 HasShutter               0,000 seconds. ✓ (FAST)
-10:04:38.298 ImageReady                                   At 10:04:36.086 ImageReady               0,000 seconds. ✓ (FAST)
-10:04:38.298 IsPulseGuiding                               At 10:04:36.112 IsPulseGuiding           0,002 seconds. ✓ (FAST)
-10:04:38.298 MaxADU                                       At 10:04:36.113 MaxADU                   0,001 seconds. ✓ (FAST)
-10:04:38.298 NumX Read                                    At 10:04:36.114 NumX Read                0,000 seconds. ✓ (FAST)
-10:04:38.298 NumX write                                   At 10:04:36.114 NumX write               0,001 seconds. ✓ (STANDARD)
-10:04:38.298 NumY Read                                    At 10:04:36.115 NumY Read                0,000 seconds. ✓ (FAST)
-10:04:38.298 NumY write                                   At 10:04:36.115 NumY write               0,000 seconds. ✓ (STANDARD)
-10:04:38.298 PixelSizeX                                   At 10:04:36.116 PixelSizeX               0,000 seconds. ✓ (FAST)
-10:04:38.298 PixelSizeY                                   At 10:04:36.116 PixelSizeY               0,000 seconds. ✓ (FAST)
-10:04:38.298 StartX Read                                  At 10:04:36.117 StartX Read              0,000 seconds. ✓ (FAST)
-10:04:38.298 StartX write                                 At 10:04:36.118 StartX write             0,000 seconds. ✓ (STANDARD)
-10:04:38.298 StartY Read                                  At 10:04:36.118 StartY Read              0,000 seconds. ✓ (FAST)
-10:04:38.298 StartY write                                 At 10:04:36.118 StartY write             0,000 seconds. ✓ (STANDARD)
-10:04:38.298 SensorType                                   At 10:04:36.136 SensorType               0,018 seconds. ✓ (FAST)
-10:04:38.298 ExposureMax Read                             At 10:04:36.138 ExposureMax Read         0,000 seconds. ✓ (FAST)
-10:04:38.298 ExposureMin Read                             At 10:04:36.139 ExposureMin Read         0,001 seconds. ✓ (FAST)
-10:04:38.298 ExposureResolution Read                      At 10:04:36.140 ExposureResolution Read  0,001 seconds. ✓ (FAST)
-10:04:38.298 ReadoutModes                                 At 10:04:36.151 ReadoutModes             0,001 seconds. ✓ (FAST)
-10:04:38.298 ReadoutMode Read                             At 10:04:36.151 ReadoutMode Read         0,001 seconds. ✓ (FAST)
-10:04:38.298 SensorName Read                              At 10:04:36.152 SensorName Read          0,000 seconds. ✓ (FAST)
-10:04:38.298 AbortExposure                                At 10:04:36.166 AbortExposure            0,000 seconds. ✓ (STANDARD)
-10:04:38.299 StartExposure                                At 10:04:36.185 StartExposure            0,002 seconds. ✓ (STANDARD)
-10:04:38.299 ImageArray                                   At 10:04:38.211 ImageArray               0,009 seconds. ✓ (EXTENDED)
-10:04:38.299 ImageArrayVariant                            At 10:04:38.220 ImageArrayVariant        0,005 seconds. ✓ (EXTENDED)
-10:04:38.299                                              
-10:04:38.299 Congratulations, all members returned within their target response times!!          
+21:28:12.093 ASCOM Universal Device Conformance Checker Version 4.3.0.49708, Build time: Mon 30 March 2026 14:53:37
+21:28:12.094
+21:28:12.094 Operating system is macOS 27.2.1, Processor is ARM 64bit, Application is 64bit.
+21:28:12.094
+21:28:12.095 Alpaca device:  (127.0.0.1:56336 Camera/4)
+21:28:12.095
+21:28:12.095 CreateDevice                        INFO     Creating Alpaca device: IP address: 127.0.0.1, IP Port: 56336, Alpaca device number: 4
+21:28:12.100 CreateDevice                        INFO     Alpaca device created OK
+21:28:13.108 CreateDevice                        INFO     Successfully created driver
+21:28:13.169 CreateDevice                        OK       Found a valid interface version: 3
+21:28:13.169 CreateDevice                        OK       Driver instance created successfully
+21:28:13.169
+21:28:13.169 Connect to device
+21:28:13.241 Connected                           OK       Connected to device successfully using Connected = True
+21:28:13.241
+21:28:13.244 Common Driver Methods
+21:28:13.244 InterfaceVersion                    OK       3
+21:28:13.244 Connected                           OK       True
+21:28:13.246 Description                         OK       CCD File Simulator
+21:28:13.246 DriverInfo                          OK       indigo_ccd_simulator
+21:28:13.246 DriverVersion                       OK       3.0.0.49
+21:28:13.247 Name                                OK       CCD File Simulator
+21:28:13.247
+21:28:13.248 SupportedActions                    OK       Driver returned an empty action list
+21:28:13.248 Action                              INFO     Conform cannot test the Action method
+21:28:13.248
+21:28:13.248 DeviceState                         INFO     DeviceState tests omitted - DeviceState is not a member of this interface version.
+21:28:13.248
+21:28:13.248 Can Properties
+21:28:13.249 CanAbortExposure                    OK       True
+21:28:13.249 CanAsymmetricBin                    OK       False
+21:28:13.249 CanGetCoolerPower                   OK       False
+21:28:13.250 CanPulseGuide                       OK       False
+21:28:13.250 CanSetCCDTemperature                OK       False
+21:28:13.250 CanStopExposure                     OK       False
+21:28:13.251 CanFastReadout                      OK       False
+21:28:13.251
+21:28:13.251 Pre-run Checks
+21:28:13.251
+21:28:13.251 Last Tests
+21:28:13.263 LastExposureDuration                OK       LastExposureDuration returned an error before an exposure was made: Invalid operation
+21:28:13.264 LastExposureStartTime               OK       LastExposureStartTime returned an error before an exposure was made: Invalid operation
+21:28:13.264
+21:28:13.264 Properties
+21:28:13.268 MaxBinX                             OK       1
+21:28:13.268 MaxBinY                             OK       1
+21:28:13.268 BinX Read                           OK       1
+21:28:13.269 BinY Read                           OK       1
+21:28:13.269 BinX Write                          OK       Received error on setting BinX to 0: Invalid value
+21:28:13.269 BinX Write                          OK       Received error on setting BinX to 2: Invalid value
+21:28:13.270 BinY Write                          OK       Received error on setting BinY to 0: Invalid value
+21:28:13.270 BinY Write                          OK       Received error on setting BinY to 2: Invalid value
+21:28:13.271 BinXY Write                         OK       Successfully set symmetric XY binning: 1 x 1
+21:28:13.279 CameraState                         OK       Idle
+21:28:13.285 CameraXSize                         OK       640
+21:28:13.286 CameraYSize                         OK       480
+21:28:13.287 CCDTemperature                      OK       Optional member returned a NotImplementedException error.
+21:28:13.288 CoolerOn Read                       OK       Optional member returned a NotImplementedException error.
+21:28:13.288 CoolerOn Read                       OK       Optional member returned a NotImplementedException error.
+21:28:13.289 CoolerPower                         OK       Optional member returned a NotImplementedException error.
+21:28:13.289 ElectronsPerADU                     OK       1
+21:28:13.290 FullWellCapacity                    OK       65536
+21:28:13.290 HasShutter                          OK       False
+21:28:13.290 HeatSinkTemperature                 OK       Optional member returned a NotImplementedException error.
+21:28:13.290 ImageReady                          OK       False
+21:28:13.292 ImageArray                          OK       Received error when ImageReady is false: Invalid operation
+21:28:13.298 ImageArrayVariant                   OK       Received error when ImageReady is false: Invalid operation
+21:28:13.300 IsPulseGuiding                      OK       False
+21:28:13.300 MaxADU                              OK       65535
+21:28:13.301 NumX Read                           OK       640
+21:28:13.301 NumX write                          OK       Successfully wrote 320
+21:28:13.301 NumY Read                           OK       480
+21:28:13.302 NumY write                          OK       Successfully wrote 240
+21:28:13.302 PixelSizeX                          OK       1
+21:28:13.302 PixelSizeY                          OK       1
+21:28:13.303 SetCCDTemperature Read              OK       Optional member returned a NotImplementedException error.
+21:28:13.303 SetCCDTemperature Write             OK       Optional member returned a NotImplementedException error.
+21:28:13.303 StartX Read                         OK       0
+21:28:13.304 StartX write                        OK       Successfully wrote 320
+21:28:13.304 StartY Read                         OK       0
+21:28:13.304 StartY write                        OK       Successfully wrote 240
+21:28:13.311 SensorType Read                     OK       Monochrome
+21:28:13.311 BayerOffsetX Read                   OK       Sensor type is Monochrome and a NotImplementedException error was generated as expected
+21:28:13.312 BayerOffsetY Read                   OK       Sensor type is Monochrome and a NotImplementedException error was generated as expected
+21:28:13.312 ExposureMax Read                    OK       10000
+21:28:13.312 ExposureMin Read                    OK       0
+21:28:13.312 ExposureMin                         OK       ExposureMin is less than or equal to ExposureMax
+21:28:13.312 ExposureResolution Read             OK       0
+21:28:13.312 ExposureResolution                  OK       ExposureResolution is less than or equal to ExposureMax
+21:28:13.313 FastReadout Read                    OK       Optional member returned a NotImplementedException error.
+21:28:13.313 FastReadout Write                   OK       Optional member returned a NotImplementedException error.
+21:28:13.314 GainMin Read                        OK       Optional member returned a NotImplementedException error.
+21:28:13.314 GainMax Read                        OK       Optional member returned a NotImplementedException error.
+21:28:13.314 Gains Read                          OK       Optional member returned a NotImplementedException error.
+21:28:13.315 Gain Read                           OK       Optional member returned a NotImplementedException error.
+21:28:13.315 Gain Read                           OK       All four gain properties return errors - the driver is in "Gain Not Implemented" mode.
+21:28:13.315 Gain Write                          OK       PropertyNotImplemented error is expected and a NotImplementedException error was generated as expected
+21:28:13.316 PercentCompleted Read               OK       Optional member returned a NotImplementedException error.
+21:28:13.316 ReadoutModes Read                   OK       Default mode
+21:28:13.317 ReadoutMode Read                    OK       0
+21:28:13.317 ReadoutMode Index                   OK       ReadReadoutMode is within the bounds of the ReadoutModes ArrayList
+21:28:13.317 ReadoutMode Index                   INFO     Current value: Default mode
+21:28:13.317 SensorName Read                     OK       The driver returned an empty string
+21:28:13.317 OffsetMin Read                      OK       Optional member returned a NotImplementedException error.
+21:28:13.318 OffsetMax Read                      OK       Optional member returned a NotImplementedException error.
+21:28:13.318 Offsets Read                        OK       Optional member returned a NotImplementedException error.
+21:28:13.318 Offset Read                         OK       Optional member returned a NotImplementedException error.
+21:28:13.319 Offset Read                         OK       All four offset properties return errors - the driver is in "Offset Not Implemented" mode.
+21:28:13.319 Offset Write                        OK       PropertyNotImplemented error is expected and a NotImplementedException error was generated as expected
+21:28:13.319 SubExposureDuration                 OK       Optional member returned a NotImplementedException error.
+21:28:13.320 SubExposureDuration write           OK       Optional member returned a NotImplementedException error.
+21:28:13.320
+21:28:13.320 Methods
+21:28:13.322 AbortExposure                       OK       No error returned when camera is already idle
+21:28:13.322 PulseGuide                          OK       CanPulseGuide is false and an error was returned when calling the method: Property or method not implemented
+21:28:13.323 StopExposure                        OK       CanStopExposure is false and an error was returned: Property or method not implemented
+21:28:13.326
+21:28:13.326 Taking full frame image 1 x 1 bin (640 x 480) - 0,3 MPix
+21:28:13.329 StartExposure                       OK       Completed successfully.
+21:28:15.350 ImageReady                          OK       ImageReady is True after a successful exposure of 2 seconds.
+21:28:15.352 LastExposureDuration                OK       Last exposure duration is: 2,000 seconds
+21:28:15.354 LastExposureStartTime               OK       LastExposureStartTime is correct to within 2 seconds: 2026-12-18T20:28:13 UTC
+21:28:15.354 CameraState                         OK       The camera returned the camera state as Camera.Idle after exposure completed.
+21:28:15.370 ImageArray                          OK       Successfully read 32 bit integer array (1 plane) 640 x 480 pixels in 12ms.
+21:28:15.379 ImageArrayVariant                   OK       Successfully read variant array (1 plane) with System.Int32 elements 640 x 480 pixels in 4ms.
+21:28:15.389
+21:28:15.389 StartExposure error cases
+21:28:15.392 Reject Negative Duration            OK       Received error: Invalid value
+21:28:15.394 Reject Bad XSize (bin 1 x 1)        OK       Received error: Invalid value
+21:28:15.396 Reject Bad YSize (bin 1 x 1)        OK       Received error: Invalid value
+21:28:15.398 Reject Bad XStart (bin 1 x 1)       OK       Received error: Invalid value
+21:28:15.400 Reject Bad YStart (bin 1 x 1)       OK       Received error: Invalid value
+21:28:15.400
+21:28:15.400 Post-run Checks
+21:28:15.402
+21:28:15.402 Disconnect from device
+21:28:15.454 Connected                           OK       False
+21:28:15.454
+21:28:15.454 Conformance test has finished
+21:28:15.454
+21:28:15.454 Congratulations, no errors, warnings or issues found: your driver passes ASCOM validation!!
+21:28:15.454
+21:28:15.454 Timing Summary                               See Help for further information.
+21:28:15.454 Timing Summary                               FAST target response time: 0,1 seconds, (configuration and state reporting members).
+21:28:15.454 Timing Summary                               STANDARD target response time: 1,0 second, (property write and asynchronous initiators).
+21:28:15.455 Timing Summary                               EXTENDED target response time: 600,0 seconds, (synchronous methods, ImageArray and ImageArrayVariant).
+21:28:15.455 Timing Summary                               Conform is configured to report both good and bad timing outcomes.
+21:28:15.455
+21:28:15.455 InterfaceVersion                             At 21:28:13.244 InterfaceVersion         0,000 seconds. ✓ (FAST)
+21:28:15.455 Connected                                    At 21:28:13.244 Connected                0,000 seconds. ✓ (FAST)
+21:28:15.455 Description                                  At 21:28:13.246 Description              0,001 seconds. ✓ (FAST)
+21:28:15.455 DriverInfo                                   At 21:28:13.246 DriverInfo               0,000 seconds. ✓ (FAST)
+21:28:15.455 DriverVersion                                At 21:28:13.246 DriverVersion            0,000 seconds. ✓ (FAST)
+21:28:15.455 Name                                         At 21:28:13.247 Name                     0,000 seconds. ✓ (FAST)
+21:28:15.455 SupportedActions                             At 21:28:13.248 SupportedActions         0,001 seconds. ✓ (FAST)
+21:28:15.455 CanAbortExposure                             At 21:28:13.249 CanAbortExposure         0,000 seconds. ✓ (FAST)
+21:28:15.455 CanAsymmetricBin                             At 21:28:13.249 CanAsymmetricBin         0,000 seconds. ✓ (FAST)
+21:28:15.455 CanGetCoolerPower                            At 21:28:13.249 CanGetCoolerPower        0,000 seconds. ✓ (FAST)
+21:28:15.455 CanPulseGuide                                At 21:28:13.250 CanPulseGuide            0,000 seconds. ✓ (FAST)
+21:28:15.455 CanSetCCDTemperature                         At 21:28:13.250 CanSetCCDTemperature     0,000 seconds. ✓ (FAST)
+21:28:15.455 CanStopExposure                              At 21:28:13.250 CanStopExposure          0,000 seconds. ✓ (FAST)
+21:28:15.455 CanFastReadout                               At 21:28:13.251 CanFastReadout           0,000 seconds. ✓ (FAST)
+21:28:15.455 MaxBinX                                      At 21:28:13.268 MaxBinX                  0,000 seconds. ✓ (FAST)
+21:28:15.455 MaxBinY                                      At 21:28:13.268 MaxBinY                  0,000 seconds. ✓ (FAST)
+21:28:15.455 BinX Read                                    At 21:28:13.268 BinX Read                0,000 seconds. ✓ (FAST)
+21:28:15.455 BinY Read                                    At 21:28:13.269 BinY Read                0,000 seconds. ✓ (FAST)
+21:28:15.455 BinX Write                                   At 21:28:13.270 BinX Write               0,000 seconds. ✓ (STANDARD)
+21:28:15.455 BinY Write                                   At 21:28:13.271 BinY Write               0,000 seconds. ✓ (STANDARD)
+21:28:15.455 CameraState                                  At 21:28:13.279 CameraState              0,007 seconds. ✓ (FAST)
+21:28:15.455 CameraXSize                                  At 21:28:13.285 CameraXSize              0,007 seconds. ✓ (FAST)
+21:28:15.455 CameraYSize                                  At 21:28:13.286 CameraYSize              0,000 seconds. ✓ (FAST)
+21:28:15.455 ElectronsPerADU                              At 21:28:13.289 ElectronsPerADU          0,001 seconds. ✓ (FAST)
+21:28:15.455 FullWellCapacity                             At 21:28:13.290 FullWellCapacity         0,000 seconds. ✓ (FAST)
+21:28:15.455 HasShutter                                   At 21:28:13.290 HasShutter               0,000 seconds. ✓ (FAST)
+21:28:15.455 ImageReady                                   At 21:28:13.290 ImageReady               0,000 seconds. ✓ (FAST)
+21:28:15.455 IsPulseGuiding                               At 21:28:13.300 IsPulseGuiding           0,001 seconds. ✓ (FAST)
+21:28:15.455 MaxADU                                       At 21:28:13.300 MaxADU                   0,000 seconds. ✓ (FAST)
+21:28:15.455 NumX Read                                    At 21:28:13.301 NumX Read                0,000 seconds. ✓ (FAST)
+21:28:15.455 NumX write                                   At 21:28:13.301 NumX write               0,000 seconds. ✓ (STANDARD)
+21:28:15.455 NumY Read                                    At 21:28:13.301 NumY Read                0,000 seconds. ✓ (FAST)
+21:28:15.455 NumY write                                   At 21:28:13.302 NumY write               0,000 seconds. ✓ (STANDARD)
+21:28:15.455 PixelSizeX                                   At 21:28:13.302 PixelSizeX               0,000 seconds. ✓ (FAST)
+21:28:15.455 PixelSizeY                                   At 21:28:13.302 PixelSizeY               0,000 seconds. ✓ (FAST)
+21:28:15.455 StartX Read                                  At 21:28:13.303 StartX Read              0,000 seconds. ✓ (FAST)
+21:28:15.455 StartX write                                 At 21:28:13.304 StartX write             0,000 seconds. ✓ (STANDARD)
+21:28:15.455 StartY Read                                  At 21:28:13.304 StartY Read              0,000 seconds. ✓ (FAST)
+21:28:15.455 StartY write                                 At 21:28:13.304 StartY write             0,000 seconds. ✓ (STANDARD)
+21:28:15.455 SensorType                                   At 21:28:13.311 SensorType               0,007 seconds. ✓ (FAST)
+21:28:15.455 ExposureMax Read                             At 21:28:13.312 ExposureMax Read         0,000 seconds. ✓ (FAST)
+21:28:15.455 ExposureMin Read                             At 21:28:13.312 ExposureMin Read         0,000 seconds. ✓ (FAST)
+21:28:15.455 ExposureResolution Read                      At 21:28:13.312 ExposureResolution Read  0,000 seconds. ✓ (FAST)
+21:28:15.455 ReadoutModes                                 At 21:28:13.316 ReadoutModes             0,000 seconds. ✓ (FAST)
+21:28:15.455 ReadoutMode Read                             At 21:28:13.317 ReadoutMode Read         0,000 seconds. ✓ (FAST)
+21:28:15.455 SensorName Read                              At 21:28:13.317 SensorName Read          0,000 seconds. ✓ (FAST)
+21:28:15.455 AbortExposure                                At 21:28:13.322 AbortExposure            0,000 seconds. ✓ (STANDARD)
+21:28:15.455 StartExposure                                At 21:28:13.329 StartExposure            0,001 seconds. ✓ (STANDARD)
+21:28:15.455 ImageArray                                   At 21:28:15.370 ImageArray               0,012 seconds. ✓ (EXTENDED)
+21:28:15.455 ImageArrayVariant                            At 21:28:15.379 ImageArrayVariant        0,005 seconds. ✓ (EXTENDED)
+21:28:15.455
+21:28:15.455 Congratulations, all members returned within their target response times!!

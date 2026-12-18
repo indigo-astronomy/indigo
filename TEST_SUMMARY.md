@@ -23,8 +23,23 @@
 |  | 2026-10-04 10:39 | 3.0.0.13 | mac arm64 | ConformU 4.5.0 Rotator, ALPACA Rotator Simulator - 0 (OmniSim 0.5.0 via system_alpaca) | 73 / 73 | ✅ OK |
 |  | 2026-10-04 10:43 | 3.0.0.13 | mac arm64 | ConformU 4.5.0 Switch, ALPACA Switch Simulator (OmniSim 0.5.0 via system_alpaca) | 331 / 331 | ✅ OK |
 |  | 2026-10-04 10:52 | 3.0.0.13 | mac arm64 | ConformU 4.5.0 Telescope, ALPACA Telescope Simulator (OmniSim 0.5.0 via system_alpaca) | 234 / 234 | ✅ OK |
-|  | 2026-11-22 22:05 | 3.0.0.20 | mac arm64 | simulator | 6 / 6 | ✅ OK |
 |  | 2026-12-18 03:02 | 3.0.0.22 | linux x64 | simulator | 10 / 10 | ✅ OK |
+|  | 2026-12-18 21:26 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Camera, CCD Imager Simulator | 118 / 118 | ✅ OK |
+|  | 2026-12-18 21:27 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Camera, CCD Guider Simulator | 115 / 115 | ✅ OK |
+|  | 2026-12-18 21:27 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Camera, CCD Bahtinov Mask Simulator | 107 / 107 | ✅ OK |
+|  | 2026-12-18 21:28 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Camera, CCD File Simulator | 107 / 107 | ✅ OK |
+|  | 2026-12-18 21:28 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Camera, DSLR Simulator | 107 / 107 | ✅ OK |
+|  | 2026-12-18 21:29 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 FilterWheel, CCD Imager Simulator (wheel) | 49 / 49 | ✅ OK |
+|  | 2026-12-18 21:31 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Focuser, CCD Imager Simulator (focuser) | 35 / 35 | ✅ OK |
+|  | 2026-12-18 21:31 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Focuser, Ultimate Powerbox 3 (focuser) | 28 / 28 | ✅ OK |
+|  | 2026-12-18 21:45 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Telescope, Mount Simulator | 316 / 316 | ✅ OK |
+|  | 2026-12-18 21:49 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Telescope, Mount LX200 | 234 / 234 | ✅ OK |
+|  | 2026-12-18 21:55 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Dome, Dome Simulator | 69 / 69 | ✅ OK |
+|  | 2026-12-18 22:00 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Rotator, Field Rotator Simulator | 73 / 73 | ✅ OK |
+|  | 2026-12-18 22:00 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 CoverCalibrator, FlipFlat | 40 / 39 | ❌ Failed |
+|  | 2026-12-18 22:09 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Switch, Pocket Powerbox | 241 / 241 | ✅ OK |
+|  | 2026-12-18 22:32 | 3.0.0.23 | mac arm64 | ConformU 4.3.0 Switch, Ultimate Powerbox 3 | 772 / 772 | ✅ OK |
+|  | 2026-12-18 22:33 | 3.0.0.23 | mac arm64 | simulator | 12 / 12 | ✅ OK |
 | agent_astrometry | 2026-10-01 15:27 | 2.0.0.27 | mac arm64 | simulator | 68 / 68 | ✅ OK |
 |  | 2026-10-26 20:55 | 2.0.0.34 | linux x64 | simulator | 87 / 87 | ✅ OK |
 | agent_auxiliary | 2026-12-07 10:35 | 3.0.0.8 | linux x64 | simulator | 18 / 18 | ✅ OK |
@@ -409,8 +424,8 @@
 |  | 2026-09-27 12:23 | 3.0.0.21 | linux x64 | simulator | 18 / 18 | ✅ OK |
 |  | 2026-11-21 08:41 | 3.0.0.28 | mac arm64 | simulator | 42 / 42 | ✅ OK |
 | mount_simulator | 2026-10-04 11:19 | 3.0.0.24 | linux arm64 | simulator | 20 / 20 | ✅ OK |
-|  | 2026-11-23 16:45 | 3.0.0.30 | mac arm64 | simulator | 35 / 35 | ✅ OK |
 |  | 2026-12-18 02:43 | 3.0.0.31 | linux x64 | simulator | 36 / 36 | ✅ OK |
+|  | 2026-12-18 22:33 | 3.0.0.32 | mac arm64 | simulator | 36 / 36 | ✅ OK |
 | mount_starbook | 2026-09-27 12:08 | 3.0.0.11 | linux x64 | simulator | 13 / 13 | ✅ OK |
 |  | 2026-11-21 08:44 | 3.0.0.15 | mac arm64 | simulator | 29 / 29 | ✅ OK |
 | mount_synscan | 2026-09-24 09:35 | 3.0.0.7 | mac arm64 | MountSim 2.3 (EQMOD) | 15 / 15 | ✅ OK |

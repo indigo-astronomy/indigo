@@ -396,8 +396,15 @@ long indigo_alpaca_append_value_int(char *buffer, long buffer_length, int value,
 	return snprintf(buffer, buffer_length, "\"Value\": %d, \"ErrorNumber\": %d, \"ErrorMessage\": \"%s\"", value, result, indigo_alpaca_error_string(result));
 }
 
+// A client reads back the exact value it wrote (ConformU RightAscensionRate 0.0033333333333333335), so the value is written with
+// the shortest of 15 or 17 significant digits that parses back to the same double; "%f" kept only 6 decimals.
 long indigo_alpaca_append_value_double(char *buffer, long buffer_length, double value, indigo_alpaca_error result) {
-	return snprintf(buffer, buffer_length, "\"Value\": %f, \"ErrorNumber\": %d, \"ErrorMessage\": \"%s\"", value, result, indigo_alpaca_error_string(result));
+	char number[32];
+	snprintf(number, sizeof(number), "%.15g", value);
+	if (strtod(number, NULL) != value) {
+		snprintf(number, sizeof(number), "%.17g", value);
+	}
+	return snprintf(buffer, buffer_length, "\"Value\": %s, \"ErrorNumber\": %d, \"ErrorMessage\": \"%s\"", number, result, indigo_alpaca_error_string(result));
 }
 
 long indigo_alpaca_append_value_string(char *buffer, long buffer_length, char *value, indigo_alpaca_error result) {

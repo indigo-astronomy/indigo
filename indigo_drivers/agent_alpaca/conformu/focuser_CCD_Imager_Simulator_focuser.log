@@ -1,90 +1,90 @@
-23:36:10.489 ASCOM Universal Device Conformance Checker Version 4.5.0.53834, Build time: Thu 06 August 2026 12:47:41          
-23:36:10.489                                              
-23:36:10.491 Operating system is macOS 27.0.0, Processor is ARM 64bit, Application is 64bit.          
-23:36:10.491                                              
-23:36:10.491 Alpaca device:  (127.0.0.1:7700 Focuser/20)          
-23:36:10.491                                              
-23:36:10.492 CreateDevice                        INFO     Creating Alpaca device: IP address: 127.0.0.1, IP Port: 7700, Alpaca device number: 20
-23:36:10.499 CreateDevice                        INFO     Alpaca device created OK
-23:36:10.500 CreateDevice                        INFO     Successfully created driver
-23:36:11.552 CreateDevice                        OK       Found a valid interface version: 3
-23:36:11.553 CreateDevice                        OK       Driver instance created successfully
-23:36:11.553                                              
-23:36:11.553 Connect to device                            
-23:36:11.633 Connected                           OK       Connected to device successfully using Connected = True
-23:36:11.633                                              
-23:36:11.636 Common Driver Methods                        
-23:36:11.637 InterfaceVersion                    OK       3
-23:36:11.637 Connected                           OK       True
-23:36:11.638 Description                         OK       CCD Imager Simulator (focuser)
-23:36:11.639 DriverInfo                          OK       indigo_ccd_simulator
-23:36:11.639 DriverVersion                       OK       3.0.0.43
-23:36:11.640 Name                                OK       CCD Imager Simulator (focuser)
-23:36:11.640                                              
-23:36:11.641 SupportedActions                    OK       Driver returned an empty action list
-23:36:11.641 Action                              INFO     Conform cannot test the Action method
-23:36:11.641                                              
-23:36:11.641 DeviceState                         INFO     DeviceState tests omitted - DeviceState is not a member of this interface version.
-23:36:11.641                                              
-23:36:11.641 Properties                                   
-23:36:11.642 Absolute                            OK       True
-23:36:11.642 IsMoving                            OK       False
-23:36:11.653 MaxStep                             OK       40000
-23:36:11.653 MaxIncrement                        OK       40000
-23:36:11.654 Position                            OK       20000
-23:36:11.670 StepSize                            OK       Optional member returned a NotImplementedException error.
-23:36:11.672 TempCompAvailable                   OK       True
-23:36:11.672 TempComp Read                       OK       False
-23:36:11.673 TempComp Write                      OK       Successfully turned temperature compensation on
-23:36:11.673 TempComp Write                      OK       Successfully turned temperature compensation off
-23:36:11.674 Temperature                         OK       25
-23:36:11.674                                              
-23:36:11.674 Methods                                      
-23:36:11.675 Halt                                OK       Focuser halted OK
-23:36:16.183 Move - TempComp False               OK       Absolute move OK
-23:36:25.199 Move - TempComp True V3             OK       Absolute move OK
-23:36:50.712 Move - To 0                         OK       Reported position: 0.
-23:36:50.714 Move - Below 0                      OK       Movement below 0 was not permitted. (Actually moved to 0)
-23:37:11.722 Move - To MidPoint                  OK       Reported position: 20000.
-23:37:32.730 Move - To MaxStep                   OK       Reported position: 40000.
-23:37:32.732 Move - Above MaxStep                OK       Movement above MaxStep was not permitted. (Actually moved to 40000)
-23:37:32.733                                              
-23:37:32.733 Disconnect from device                       
-23:37:32.789 Connected                           OK       False
-23:37:32.789                                              
-23:37:32.789 Conformance test has finished                
-23:37:32.789                                              
-23:37:32.790 Congratulations, no errors, warnings or issues found: your driver passes ASCOM validation!!          
-23:37:32.790                                     
-23:37:32.790 Timing Summary                               See Help for further information.
-23:37:32.790 Timing Summary                               FAST target response time: 0,1 seconds, (configuration and state reporting members).
-23:37:32.790 Timing Summary                               STANDARD target response time: 1,0 second, (property write and asynchronous initiators).
-23:37:32.790 Timing Summary                               EXTENDED target response time: 600,0 seconds, (synchronous methods, ImageArray and ImageArrayVariant).
-23:37:32.790 Timing Summary                               Conform is configured to report both good and bad timing outcomes.
-23:37:32.790                                              
-23:37:32.790 InterfaceVersion                             At 23:36:11.636 InterfaceVersion         0,000 seconds. ✓ (FAST)
-23:37:32.790 Connected                                    At 23:36:11.637 Connected                0,000 seconds. ✓ (FAST)
-23:37:32.790 Description                                  At 23:36:11.638 Description              0,001 seconds. ✓ (FAST)
-23:37:32.790 DriverInfo                                   At 23:36:11.639 DriverInfo               0,000 seconds. ✓ (FAST)
-23:37:32.790 DriverVersion                                At 23:36:11.639 DriverVersion            0,000 seconds. ✓ (FAST)
-23:37:32.790 Name                                         At 23:36:11.640 Name                     0,000 seconds. ✓ (FAST)
-23:37:32.790 SupportedActions                             At 23:36:11.641 SupportedActions         0,001 seconds. ✓ (FAST)
-23:37:32.790 Absolute                                     At 23:36:11.642 Absolute                 0,000 seconds. ✓ (FAST)
-23:37:32.790 IsMoving                                     At 23:36:11.642 IsMoving                 0,000 seconds. ✓ (FAST)
-23:37:32.790 MaxStep                                      At 23:36:11.653 MaxStep                  0,010 seconds. ✓ (FAST)
-23:37:32.790 MaxIncrement                                 At 23:36:11.653 MaxIncrement             0,000 seconds. ✓ (FAST)
-23:37:32.790 Position                                     At 23:36:11.654 Position                 0,000 seconds. ✓ (FAST)
-23:37:32.790 TempCompAvailable                            At 23:36:11.672 TempCompAvailable        0,001 seconds. ✓ (FAST)
-23:37:32.790 TempComp Read                                At 23:36:11.672 TempComp Read            0,000 seconds. ✓ (FAST)
-23:37:32.790 TempComp Write                               At 23:36:11.673 TempComp Write           0,000 seconds. ✓ (STANDARD)
-23:37:32.790 Temperature                                  At 23:36:11.674 Temperature              0,001 seconds. ✓ (FAST)
-23:37:32.790 Halt                                         At 23:36:11.675 Halt                     0,000 seconds. ✓ (STANDARD)
-23:37:32.790 Move to 24000                                At 23:36:11.678 Move to 24000            0,000 seconds. ✓ (STANDARD)
-23:37:32.790 Move to 24000                                At 23:36:20.691 Move to 24000            0,000 seconds. ✓ (STANDARD)
-23:37:32.790 Move to 0                                    At 23:36:29.705 Move to 0                0,000 seconds. ✓ (STANDARD)
-23:37:32.790 Move to -10                                  At 23:36:50.713 Move to -10              0,000 seconds. ✓ (STANDARD)
-23:37:32.790 Move to 20000                                At 23:36:50.715 Move to 20000            0,000 seconds. ✓ (STANDARD)
-23:37:32.790 Move to 40000                                At 23:37:11.723 Move to 40000            0,000 seconds. ✓ (STANDARD)
-23:37:32.790 Move to 40010                                At 23:37:32.731 Move to 40010            0,000 seconds. ✓ (STANDARD)
-23:37:32.790                                              
-23:37:32.790 Congratulations, all members returned within their target response times!!          
+21:29:58.405 ASCOM Universal Device Conformance Checker Version 4.3.0.49708, Build time: Mon 30 March 2026 14:53:37
+21:29:58.405
+21:29:58.406 Operating system is macOS 27.2.1, Processor is ARM 64bit, Application is 64bit.
+21:29:58.406
+21:29:58.406 Alpaca device:  (127.0.0.1:56448 Focuser/6)
+21:29:58.406
+21:29:58.407 CreateDevice                        INFO     Creating Alpaca device: IP address: 127.0.0.1, IP Port: 56448, Alpaca device number: 6
+21:29:58.412 CreateDevice                        INFO     Alpaca device created OK
+21:29:58.412 CreateDevice                        INFO     Successfully created driver
+21:29:59.485 CreateDevice                        OK       Found a valid interface version: 3
+21:29:59.485 CreateDevice                        OK       Driver instance created successfully
+21:29:59.485
+21:29:59.485 Connect to device
+21:29:59.557 Connected                           OK       Connected to device successfully using Connected = True
+21:29:59.557
+21:29:59.560 Common Driver Methods
+21:29:59.560 InterfaceVersion                    OK       3
+21:29:59.560 Connected                           OK       True
+21:29:59.562 Description                         OK       CCD Imager Simulator (focuser)
+21:29:59.562 DriverInfo                          OK       indigo_ccd_simulator
+21:29:59.562 DriverVersion                       OK       3.0.0.49
+21:29:59.563 Name                                OK       CCD Imager Simulator (focuser)
+21:29:59.563
+21:29:59.564 SupportedActions                    OK       Driver returned an empty action list
+21:29:59.564 Action                              INFO     Conform cannot test the Action method
+21:29:59.564
+21:29:59.564 DeviceState                         INFO     DeviceState tests omitted - DeviceState is not a member of this interface version.
+21:29:59.564
+21:29:59.564 Properties
+21:29:59.565 Absolute                            OK       True
+21:29:59.565 IsMoving                            OK       False
+21:29:59.574 MaxStep                             OK       40000
+21:29:59.574 MaxIncrement                        OK       40000
+21:29:59.574 Position                            OK       20000
+21:29:59.587 StepSize                            OK       Optional member returned a NotImplementedException error.
+21:29:59.588 TempCompAvailable                   OK       True
+21:29:59.588 TempComp Read                       OK       False
+21:29:59.589 TempComp Write                      OK       Successfully turned temperature compensation on
+21:29:59.589 TempComp Write                      OK       Successfully turned temperature compensation off
+21:29:59.590 Temperature                         OK       25
+21:29:59.590
+21:29:59.590 Methods
+21:29:59.591 Halt                                OK       Focuser halted OK
+21:30:04.110 Move - TempComp False               OK       Absolute move OK
+21:30:13.133 Move - TempComp True V3             OK       Absolute move OK
+21:30:38.659 Move - To 0                         OK       Reported position: 0.
+21:30:38.663 Move - Below 0                      OK       Movement below 0 was not permitted. (Actually moved to 0)
+21:30:59.678 Move - To MidPoint                  OK       Reported position: 20000.
+21:31:21.188 Move - To MaxStep                   OK       Reported position: 40000.
+21:31:21.195 Move - Above MaxStep                OK       Movement above MaxStep was not permitted. (Actually moved to 40000)
+21:31:21.196
+21:31:21.197 Disconnect from device
+21:31:21.254 Connected                           OK       False
+21:31:21.254
+21:31:21.254 Conformance test has finished
+21:31:21.254
+21:31:21.254 Congratulations, no errors, warnings or issues found: your driver passes ASCOM validation!!
+21:31:21.254
+21:31:21.254 Timing Summary                               See Help for further information.
+21:31:21.254 Timing Summary                               FAST target response time: 0,1 seconds, (configuration and state reporting members).
+21:31:21.254 Timing Summary                               STANDARD target response time: 1,0 second, (property write and asynchronous initiators).
+21:31:21.254 Timing Summary                               EXTENDED target response time: 600,0 seconds, (synchronous methods, ImageArray and ImageArrayVariant).
+21:31:21.254 Timing Summary                               Conform is configured to report both good and bad timing outcomes.
+21:31:21.255
+21:31:21.255 InterfaceVersion                             At 21:29:59.560 InterfaceVersion         0,000 seconds. ✓ (FAST)
+21:31:21.255 Connected                                    At 21:29:59.560 Connected                0,000 seconds. ✓ (FAST)
+21:31:21.255 Description                                  At 21:29:59.562 Description              0,001 seconds. ✓ (FAST)
+21:31:21.255 DriverInfo                                   At 21:29:59.562 DriverInfo               0,000 seconds. ✓ (FAST)
+21:31:21.255 DriverVersion                                At 21:29:59.562 DriverVersion            0,000 seconds. ✓ (FAST)
+21:31:21.255 Name                                         At 21:29:59.563 Name                     0,000 seconds. ✓ (FAST)
+21:31:21.255 SupportedActions                             At 21:29:59.564 SupportedActions         0,001 seconds. ✓ (FAST)
+21:31:21.255 Absolute                                     At 21:29:59.565 Absolute                 0,000 seconds. ✓ (FAST)
+21:31:21.255 IsMoving                                     At 21:29:59.565 IsMoving                 0,000 seconds. ✓ (FAST)
+21:31:21.255 MaxStep                                      At 21:29:59.574 MaxStep                  0,008 seconds. ✓ (FAST)
+21:31:21.255 MaxIncrement                                 At 21:29:59.574 MaxIncrement             0,000 seconds. ✓ (FAST)
+21:31:21.255 Position                                     At 21:29:59.574 Position                 0,000 seconds. ✓ (FAST)
+21:31:21.255 TempCompAvailable                            At 21:29:59.588 TempCompAvailable        0,000 seconds. ✓ (FAST)
+21:31:21.255 TempComp Read                                At 21:29:59.588 TempComp Read            0,000 seconds. ✓ (FAST)
+21:31:21.255 TempComp Write                               At 21:29:59.589 TempComp Write           0,000 seconds. ✓ (STANDARD)
+21:31:21.255 Temperature                                  At 21:29:59.590 Temperature              0,001 seconds. ✓ (FAST)
+21:31:21.255 Halt                                         At 21:29:59.591 Halt                     0,000 seconds. ✓ (STANDARD)
+21:31:21.255 Move to 24000                                At 21:29:59.593 Move to 24000            0,000 seconds. ✓ (STANDARD)
+21:31:21.255 Move to 24000                                At 21:30:08.618 Move to 24000            0,001 seconds. ✓ (STANDARD)
+21:31:21.255 Move to 0                                    At 21:30:17.644 Move to 0                0,001 seconds. ✓ (STANDARD)
+21:31:21.255 Move to -10                                  At 21:30:38.660 Move to -10              0,001 seconds. ✓ (STANDARD)
+21:31:21.255 Move to 20000                                At 21:30:38.664 Move to 20000            0,001 seconds. ✓ (STANDARD)
+21:31:21.255 Move to 40000                                At 21:30:59.680 Move to 40000            0,001 seconds. ✓ (STANDARD)
+21:31:21.255 Move to 40010                                At 21:31:21.191 Move to 40010            0,001 seconds. ✓ (STANDARD)
+21:31:21.255
+21:31:21.255 Congratulations, all members returned within their target response times!!

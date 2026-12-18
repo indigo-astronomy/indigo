@@ -302,6 +302,109 @@ static void mount_sync_while_slewing_is_refused(void) {
 	ASSERT_EQ_INT(2, idle_requests);
 }
 
+#define PARK_MOUNT_NAME "Park mount"
+
+static int park_requests, unpark_requests, refused_park_requests;
+static bool parking;
+
+static void publish_park(const char *name, indigo_property_state state, bool parked) {
+	indigo_property *park = indigo_init_switch_property(NULL, name, MOUNT_PARK_PROPERTY_NAME, "Test", "Park", state, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
+	indigo_init_switch_item(park->items, MOUNT_PARK_PARKED_ITEM_NAME, "Parked", parked);
+	indigo_init_switch_item(park->items + 1, MOUNT_PARK_UNPARKED_ITEM_NAME, "Unparked", !parked);
+	indigo_alpaca_update_property(get_alpaca_device(name, false), park);
+	indigo_release_property(park);
+}
+
+// Stands for a mount driver whose park takes a while (MOUNT_PARK BUSY until the test ends it) and whose unpark is immediate.
+// Like a driver behind INDIGO_COPY_SWITCH_PROCESS_CHANGE it refuses a change of the busy property.
+static indigo_result park_mount_change_property(indigo_device *device, indigo_client *client, indigo_property *property) {
+	if (!strcmp(property->name, MOUNT_PARK_PROPERTY_NAME)) {
+		if (parking) {
+			refused_park_requests++;
+			return INDIGO_OK;
+		}
+		bool parked = !strcmp(property->items[0].name, MOUNT_PARK_PARKED_ITEM_NAME) == property->items[0].sw.value;
+		if (parked) {
+			park_requests++;
+			parking = true;
+			publish_park(device->name, INDIGO_BUSY_STATE, true);
+		} else {
+			unpark_requests++;
+			publish_park(device->name, INDIGO_OK_STATE, false);
+		}
+	}
+	return INDIGO_OK;
+}
+
+static char unpark_result[256];
+
+static void *unpark_thread(void *arg) {
+	indigo_alpaca_mount_set_command((indigo_alpaca_device *)arg, 1, "unpark", unpark_result, sizeof(unpark_result), NULL, NULL);
+	return NULL;
+}
+
+// Park followed at once by Unpark (ConformU alpacaprotocol sends both groups back to back) must leave the mount unparked: the
+// Unpark waits until the park the driver is still busy with has ended and then unparks, it is not a no-op because the mount is
+// not parked yet. An Unpark of a mount that is neither parked nor parking still sends nothing.
+static void mount_unpark_right_after_park_unparks(void) {
+	indigo_device agent = { 0 };
+	indigo_device mount_device = { 0 };
+	indigo_client client = { 0 };
+	alpaca_agent_private_data data = { 0 };
+	INDIGO_COPY_NAME(agent.name, "Alpaca park test");
+	INDIGO_COPY_NAME(mount_device.name, PARK_MOUNT_NAME);
+	INDIGO_COPY_NAME(client.name, "Alpaca park client");
+	mount_device.change_property = park_mount_change_property;
+	private_data = &data;
+	indigo_agent_alpaca_device = &agent;
+	indigo_agent_alpaca_client = &client;
+	park_requests = unpark_requests = refused_park_requests = 0;
+	parking = false;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_attach(&agent, DRIVER_NAME, DRIVER_VERSION, INDIGO_INTERFACE_AGENT));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_attach_client(&client));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_attach_device(&mount_device));
+	indigo_alpaca_device *mount = get_alpaca_device(PARK_MOUNT_NAME, true);
+	mount->indigo_interface = INDIGO_INTERFACE_MOUNT;
+	publish_connection(PARK_MOUNT_NAME, INDIGO_OK_STATE, true);
+	publish_park(PARK_MOUNT_NAME, INDIGO_OK_STATE, false);
+	char idle_result[256], park_result[256];
+	indigo_alpaca_mount_set_command(mount, 1, "unpark", idle_result, sizeof(idle_result), NULL, NULL);
+	int idle_unpark_requests = unpark_requests;
+	indigo_alpaca_mount_set_command(mount, 1, "park", park_result, sizeof(park_result), NULL, NULL);
+	pthread_t thread;
+	ASSERT_EQ_INT(0, pthread_create(&thread, NULL, unpark_thread, mount));
+	indigo_usleep(300000);
+	int unpark_requests_while_parking = unpark_requests;
+	// the park ends
+	parking = false;
+	publish_park(PARK_MOUNT_NAME, INDIGO_OK_STATE, true);
+	pthread_join(thread, NULL);
+	bool atpark = mount->mount.atpark;
+	while (alpaca_devices) {
+		indigo_alpaca_device *next = alpaca_devices->next;
+		pthread_mutex_destroy(&alpaca_devices->mutex);
+		indigo_safe_free(alpaca_devices);
+		alpaca_devices = next;
+	}
+	ASSERT_EQ_INT(INDIGO_OK, indigo_detach_device(&mount_device));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_detach_client(&client));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_detach(&agent));
+	indigo_agent_alpaca_client = NULL;
+	indigo_agent_alpaca_device = NULL;
+	private_data = NULL;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+	ASSERT_TRUE(strstr(idle_result, "\"ErrorNumber\": 0,") != NULL);
+	ASSERT_EQ_INT(0, idle_unpark_requests);
+	ASSERT_TRUE(strstr(park_result, "\"ErrorNumber\": 0,") != NULL);
+	ASSERT_EQ_INT(1, park_requests);
+	ASSERT_EQ_INT(0, unpark_requests_while_parking);
+	ASSERT_TRUE(strstr(unpark_result, "\"ErrorNumber\": 0,") != NULL);
+	ASSERT_EQ_INT(1, unpark_requests);
+	ASSERT_EQ_INT(0, refused_park_requests);
+	ASSERT_TRUE(!atpark);
+}
+
 #define RATE_MOUNT_NAME "Rate mount"
 #define RATE_SCALE (15.0 / 0.9972695663)
 
@@ -352,6 +455,18 @@ static bool alpaca_error_is(const char *result, indigo_alpaca_error error) {
 static double alpaca_double_value(const char *result) {
 	const char *value = strstr(result, "\"Value\":");
 	return value == NULL ? NAN : atof(value + 8);
+}
+
+// A double value is written with as many digits as it takes to read back the same double, and without trailing zeros.
+static void alpaca_double_values_round_trip(void) {
+	const double values[] = { 0.0033333333333333335, -2.6666666666666665, 0.1, 15.041068640261251, -89.999999999999986, 1e-12, 0 };
+	char result[256];
+	for (int i = 0; i < (int)(sizeof(values) / sizeof(values[0])); i++) {
+		indigo_alpaca_append_value_double(result, sizeof(result), values[i], indigo_alpaca_error_OK);
+		ASSERT_TRUE(alpaca_double_value(result) == values[i]);
+	}
+	indigo_alpaca_append_value_double(result, sizeof(result), 0.1, indigo_alpaca_error_OK);
+	ASSERT_STREQ("\"Value\": 0.1, \"ErrorNumber\": 0, \"ErrorMessage\": \"\"", result);
 }
 
 static bool alpaca_bool_value(const char *result) {
@@ -425,6 +540,10 @@ static void mount_track_rate_offset_maps_alpaca_rates(void) {
 	char put_dec_item[INDIGO_NAME_SIZE];
 	INDIGO_COPY_NAME(put_dec_item, rate_item);
 	double put_dec_value = rate_value;
+	// ConformU writes the low test rate with 17 significant digits and reads it back for exact equality
+	char put_exact[256], get_exact[256];
+	indigo_alpaca_mount_set_command(mount, 1, "rightascensionrate", put_exact, sizeof(put_exact), "RightAscensionRate=0.0033333333333333335", NULL);
+	indigo_alpaca_mount_get_command(mount, 1, "rightascensionrate", get_exact, sizeof(get_exact));
 	int valid_requests = rate_requests;
 	indigo_alpaca_mount_set_command(mount, 1, "rightascensionrate", range, sizeof(range), "RightAscensionRate=1000", NULL);
 	indigo_alpaca_mount_set_command(mount, 1, "declinationrate", nan_value, sizeof(nan_value), "DeclinationRate=nan", NULL);
@@ -480,7 +599,9 @@ static void mount_track_rate_offset_maps_alpaca_rates(void) {
 	ASSERT_TRUE(alpaca_error_is(put_dec, indigo_alpaca_error_OK));
 	ASSERT_STREQ(MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, put_dec_item);
 	ASSERT_NEAR(-1.5, put_dec_value, 1e-12);
-	ASSERT_EQ_INT(2, valid_requests);
+	ASSERT_TRUE(alpaca_error_is(put_exact, indigo_alpaca_error_OK));
+	ASSERT_TRUE(alpaca_double_value(get_exact) == 0.0033333333333333335);
+	ASSERT_EQ_INT(3, valid_requests);
 	ASSERT_TRUE(alpaca_error_is(range, indigo_alpaca_error_InvalidValue));
 	ASSERT_TRUE(alpaca_error_is(nan_value, indigo_alpaca_error_InvalidValue));
 	ASSERT_EQ_INT(valid_requests, invalid_requests);
@@ -619,7 +740,9 @@ int main(void) {
 		{ "camera_bayer_capacity_and_rediscovery", camera_bayer_capacity_and_rediscovery },
 		{ "paired_guider_follows_alpaca_client_only", paired_guider_follows_alpaca_client_only },
 		{ "mount_sync_while_slewing_is_refused", mount_sync_while_slewing_is_refused },
+		{ "mount_unpark_right_after_park_unparks", mount_unpark_right_after_park_unparks },
 		{ "mount_track_rate_offset_maps_alpaca_rates", mount_track_rate_offset_maps_alpaca_rates },
+		{ "alpaca_double_values_round_trip", alpaca_double_values_round_trip },
 		{ "config_save_enables_load", config_save_enables_load },
 		{ "restore_does_not_save", restore_does_not_save },
 		{ "config_busy_kept_during_load", config_busy_kept_during_load }

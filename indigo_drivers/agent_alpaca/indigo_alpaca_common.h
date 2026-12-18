@@ -161,6 +161,7 @@ typedef struct indigo_alpaca_device_struct {
 			bool cansettracking;
 			bool athome;
 			bool atpark;
+			bool parkbusy;										// MOUNT_PARK is BUSY: a park or an unpark is in progress
 			double siderealtime;
 			int equatorialsystem;
 			double epoch;										// MOUNT_EPOCH: the equinox of the telescope, 0 for the equinox of date
