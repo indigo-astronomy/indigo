@@ -1,0 +1,714 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a7b3d28d-94b7-4438-9b7f-768ad876e482",
+  "revision": 37,
+  "title": "indigo_agent_scheduler: @motion header key for comets and asteroids, the track rate offset is cleared before and after every run",
+  "description": "Custom track rates for moving targets (comets, asteroids) in Scheduler Agent tasks, building on the Sequencer steps of ticket 31c47122 (set_track_rate, set_track_rate_offset, reset_track_rate_offset, set_object_motion). Base branch: custom_tracking.\n\nOwner decisions (2026-12-18):\n1. New header key `// @motion <ra_rate> <dec_rate> <unit>`: ra_rate is dRA*cos(dec) and dec_rate is dDEC, as JPL Horizons and the MPC publish them; unit is arcsec/s, arcsec/min or arcsec/h. Example: `// @motion -12.4 3.1 arcsec/min`. Validate it in the header parser (number format, known unit), and decide and document whether it requires @target. Expose it to the task body in the scheduler_task object (e.g. ra_rate, dec_rate in arcsec/s or with the unit; define precisely), so a task body applies it with set_track_rate(\"SIDEREAL\") and set_object_motion(...) after the goto/centering; document the recommended body. Consider whether the scheduler applies the motion itself after the task's goto or leaves it to the body, and document the choice.\n2. The Scheduler Agent clears the track rate offset (MOUNT_TRACK_RATE_OFFSET RA and DEC to 0 through the Mount Agent, only where the mount exposes the property) between tasks, so a leftover offset never carries into the next task, including after a task that was aborted, failed or preempted by an urgent task. Define exactly when (e.g. before every task start and after every task end) and that a mount without the property is not an error.\n3. Planning stays with the fixed J2000 @target: the night plan and the altitude, airmass, moon and hour angle constraints do not move the target by @motion. Document that users must keep the @window of a fast-moving target short so that @target stays valid.\n4. Documentation: indigo_drivers/agent_scheduler/doc/SCHEDULER.md (header keys, scheduler_task object, task lifecycle and the offset clearing), the user guide indigo_docs/INDIGO_SCHEDULER_GUIDE.md and the cheat sheet indigo_docs/SCHEDULER_TASK_RULES_CHEATSHEET.md (plus any other task cheat sheet tracked in the repository), with a comet example. Do not edit README.md without approval. Tests: header parser unit tests for @motion (valid, invalid unit, bad numbers), scheduler_task exposure, and an integration test showing the offset cleared between tasks and after an aborted/preempted task (Mount Simulator supports RA and DEC offsets).\n\nOut of scope: the Sequencer library itself (done in 31c47122), indigo_agent_planner.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-18T08:45:10.500026Z",
+  "status": "closed",
+  "branch": "ticket/a7b3d28d-94b7-4438-9b7f-768ad876e482",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0f617b50-500b-400d-af1d-bf31bc9280f0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T09:37:13.286700Z",
+          "last_activity_at": "2026-12-18T10:13:01.360587Z",
+          "ended_at": "2026-12-18T10:13:01.360587Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2148073.887,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T09:37:13.286700Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/a7b3d28d-94b7-4438-9b7f-768ad876e482"
+        },
+        {
+          "at": "2026-12-18T10:13:01.360587Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 2148073.887,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "87475a72-d339-4814-92ee-838a6fe0c230",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T10:13:01.360620Z",
+          "last_activity_at": "2026-12-18T10:16:33.944683Z",
+          "ended_at": "2026-12-18T10:16:33.944683Z",
+          "outcome": {
+            "summary": "Read the full diff custom_tracking...HEAD: @motion parser (3 tokens, units arcsec/s|min|h case-insensitive, plain decimals, |rate|<=3600 arcsec/s in every unit, repeated key, requires @target), header/script struct fields, wrapper ra_rate/dec_rate in arcsec/s (%.12g, on-sky rate kept, matches Sequencer.js set_object_motion(..., \"s\") which divides by cos(mount DEC)), clear_track_rate_offset() and its call sites (start_task before the wrapper; finish_task, finish_hook, finish_stopped_run, which covers success, failure, failed/timed-out start, preemption, @conditions abort, ABORT, ABORT_TASK, delete and unsafe hold), observed flags read under observed.mutex and sent outside the lock like restore_context(), RA-only count 1, nothing sent without the property (hidden in indigo_mount_driver.c so the Mount Agent has no copy), reset in scheduler_observe_delete and apply_agent_changes, DRIVER_VERSION 0x58->0x59, docs in SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_TASK_RULES_CHEATSHEET.md (comet example in each, short @window advice, anchors and relative links verified, consistent with code and Sequencer.md), no change to indigo_agent_planner, task text never modified. Ran SCHEDULER_TEST_FILTER=motion_offset test_agent_scheduler in the worktree: 3/3 passed; relied on the recorded whitespace and unit checks for the unit tests. Not run: run_scheduler_simulators.py comet case (read only). Accepted as consistent with the existing design: in the stop paths where the running sequence may be another client's (result without own sequence, STOP_TIMEOUT without result), finish_stopped_run clears the offset just as restore_context() resets the Imager Agent there; the scheduler owns the sequencer from START and those windows are narrow races. Minor wording note, not a defect: SCHEDULER.md line 1333 says a refused start leaves the other sequence its offset; start_task() already sent the pre-run clear before the refusal, which only matters if that sequence set its offset within th",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 212584.063,
+          "tokens": null
+        },
+        {
+          "attempt_id": "7592d103-d02a-46fa-acff-538cdd176d93",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T10:54:57.603450Z",
+          "last_activity_at": "2026-12-18T10:54:57.944063Z",
+          "ended_at": "2026-12-18T10:54:57.944063Z",
+          "outcome": {
+            "summary": "Confirmed git diff 5fe905f09..HEAD (the reviewed commit) is only the one SCHEDULER.md sentence near line 1333, worktree clean. Verified in indigo_agent_scheduler_exec.c: start_task() sends clear_track_rate_offset() before the wrapper script, and the refusal paths (refuse_start, finish_refused_stop) do not clear, so the new sentence (no clear after a refused start, but the pre-run clear was already sent and resets an offset set in the narrow window before the refusal) is accurate. INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_TASK_RULES_CHEATSHEET.md make no contrary claim about a refused start and offsets. Docs-only change, no tests run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 340.613,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T10:13:01.360620Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T10:16:33.944683Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff custom_tracking...HEAD: @motion parser (3 tokens, units arcsec/s|min|h case-insensitive, plain decimals, |rate|<=3600 arcsec/s in every unit, repeated key, requires @target), header/script struct fields, wrapper ra_rate/dec_rate in arcsec/s (%.12g, on-sky rate kept, matches Sequencer.js set_object_motion(..., \"s\") which divides by cos(mount DEC)), clear_track_rate_offset() and its call sites (start_task before the wrapper; finish_task, finish_hook, finish_stopped_run, which covers success, failure, failed/timed-out start, preemption, @conditions abort, ABORT, ABORT_TASK, delete and unsafe hold), observed flags read under observed.mutex and sent outside the lock like restore_context(), RA-only count 1, nothing sent without the property (hidden in indigo_mount_driver.c so the Mount Agent has no copy), reset in scheduler_observe_delete and apply_agent_changes, DRIVER_VERSION 0x58->0x59, docs in SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_TASK_RULES_CHEATSHEET.md (comet example in each, short @window advice, anchors and relative links verified, consistent with code and Sequencer.md), no change to indigo_agent_planner, task text never modified. Ran SCHEDULER_TEST_FILTER=motion_offset test_agent_scheduler in the worktree: 3/3 passed; relied on the recorded whitespace and unit checks for the unit tests. Not run: run_scheduler_simulators.py comet case (read only). Accepted as consistent with the existing design: in the stop paths where the running sequence may be another client's (result without own sequence, STOP_TIMEOUT without result), finish_stopped_run clears the offset just as restore_context() resets the Imager Agent there; the scheduler owns the sequencer from START and those windows are narrow races. Minor wording note, not a defect: SCHEDULER.md line 1333 says a refused start leaves the other sequence its offset; start_task() already sent the pre-run clear before the refusal, which only matters if that sequence set its offset within th"
+        },
+        {
+          "at": "2026-12-18T10:54:57.603450Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T10:54:57.944063Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Confirmed git diff 5fe905f09..HEAD (the reviewed commit) is only the one SCHEDULER.md sentence near line 1333, worktree clean. Verified in indigo_agent_scheduler_exec.c: start_task() sends clear_track_rate_offset() before the wrapper script, and the refusal paths (refuse_start, finish_refused_stop) do not clear, so the new sentence (no clear after a refused start, but the pre-run clear was already sent and resets an offset set in the narrow window before the refusal) is accurate. INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_TASK_RULES_CHEATSHEET.md make no contrary claim about a refused start and offsets. Docs-only change, no tests run."
+        }
+      ],
+      "result": {
+        "summary": "Confirmed git diff 5fe905f09..HEAD (the reviewed commit) is only the one SCHEDULER.md sentence near line 1333, worktree clean. Verified in indigo_agent_scheduler_exec.c: start_task() sends clear_track_rate_offset() before the wrapper script, and the refusal paths (refuse_start, finish_refused_stop) do not clear, so the new sentence (no clear after a refused start, but the pre-run clear was already sent and resets an offset set in the narrow window before the refusal) is accurate. INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_TASK_RULES_CHEATSHEET.md make no contrary claim about a refused start and offsets. Docs-only change, no tests run.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 212924.676,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "84d13378-e1b3-492e-9ac4-02e438ecc1eb",
+      "event": "ticket/created",
+      "at": "2026-12-18T08:45:10.500629Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "45173b3f-c363-4e37-931a-e60c2f93ff81",
+      "event": "ticket/confirmed",
+      "at": "2026-12-18T08:45:13.016356Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "c5362b50-c399-4bda-b80f-c135fbba435a",
+      "event": "ticket/description_changed",
+      "at": "2026-12-18T09:34:22.468883Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Follow-up of ticket 31c47122 (Sequencer set_track_rate, set_track_rate_offset, reset_track_rate_offset, set_object_motion). To be designed: how a Scheduler Agent task specifies the track rate and the object motion (ephemeris dRA*cos(dec) and dDEC with a unit, or a source to compute them), how the generated sequence applies them after the slew and centering, and how the offset is cleared between tasks, since the sequencer itself never resets it. Update SCHEDULER.md and the task rules accordingly, with tests. Start only after 31c47122 is closed.",
+      "description": "Custom track rates for moving targets (comets, asteroids) in Scheduler Agent tasks, building on the Sequencer steps of ticket 31c47122 (set_track_rate, set_track_rate_offset, reset_track_rate_offset, set_object_motion). Base branch: custom_tracking.\n\nOwner decisions (2026-12-18):\n1. New header key `// @motion <ra_rate> <dec_rate> <unit>`: ra_rate is dRA*cos(dec) and dec_rate is dDEC, as JPL Horizons and the MPC publish them; unit is arcsec/s, arcsec/min or arcsec/h. Example: `// @motion -12.4 3.1 arcsec/min`. Validate it in the header parser (number format, known unit), and decide and document whether it requires @target. Expose it to the task body in the scheduler_task object (e.g. ra_rate, dec_rate in arcsec/s or with the unit; define precisely), so a task body applies it with set_track_rate(\"SIDEREAL\") and set_object_motion(...) after the goto/centering; document the recommended body. Consider whether the scheduler applies the motion itself after the task's goto or leaves it to the body, and document the choice.\n2. The Scheduler Agent clears the track rate offset (MOUNT_TRACK_RATE_OFFSET RA and DEC to 0 through the Mount Agent, only where the mount exposes the property) between tasks, so a leftover offset never carries into the next task, including after a task that was aborted, failed or preempted by an urgent task. Define exactly when (e.g. before every task start and after every task end) and that a mount without the property is not an error.\n3. Planning stays with the fixed J2000 @target: the night plan and the altitude, airmass, moon and hour angle constraints do not move the target by @motion. Document that users must keep the @window of a fast-moving target short so that @target stays valid.\n4. Documentation: indigo_drivers/agent_scheduler/doc/SCHEDULER.md (header keys, scheduler_task object, task lifecycle and the offset clearing), the user guide indigo_docs/INDIGO_SCHEDULER_GUIDE.md and the cheat sheet indigo_docs/SCHEDULER_TASK_RULES_CHEATSHEET.md (plus any other task cheat sheet tracked in the repository), with a comet example. Do not edit README.md without approval. Tests: header parser unit tests for @motion (valid, invalid unit, bad numbers), scheduler_task exposure, and an integration test showing the offset cleared between tasks and after an aborted/preempted task (Mount Simulator supports RA and DEC offsets).\n\nOut of scope: the Sequencer library itself (done in 31c47122), indigo_agent_planner."
+    },
+    {
+      "event_id": "f2d4a1ae-bda7-474d-aa9a-85f291a957b5",
+      "event": "task/progress",
+      "at": "2026-12-18T09:37:13.286795Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Implementation started on branch ticket/a7b3d28d-94b7-4438-9b7f-768ad876e482"
+    },
+    {
+      "event_id": "fbf24dc9-bde5-466a-92d8-370ac90d00e9",
+      "event": "ticket/started",
+      "at": "2026-12-18T09:37:13.287353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/a7b3d28d-94b7-4438-9b7f-768ad876e482",
+      "base": "custom_tracking"
+    },
+    {
+      "event_id": "c11f7d15-13ed-41ad-ae0d-b7bde2d6a296",
+      "event": "task/progress",
+      "at": "2026-12-18T09:37:29.534455Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Implementer launched",
+      "attempt_id": "0f617b50-500b-400d-af1d-bf31bc9280f0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4610dcbe-1279-4c6c-9b25-7487bd777848",
+      "event": "task/progress",
+      "at": "2026-12-18T09:39:43.226790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Implementing @motion header key, scheduler_task rates and offset clearing"
+    },
+    {
+      "event_id": "a6ac65a6-e2f2-45dc-b706-a98fb16e92a8",
+      "event": "task/progress",
+      "at": "2026-12-18T09:45:25.108175Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Running test_agent_scheduler motion cases"
+    },
+    {
+      "event_id": "592c7c1f-760c-40ad-8e87-e70b7143d8ce",
+      "event": "task/progress",
+      "at": "2026-12-18T09:45:25.216730Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Running test_agent_scheduler motion cases"
+    },
+    {
+      "event_id": "6b9ae42b-046b-4943-bd9d-ed79e9d0cbf5",
+      "event": "task/progress",
+      "at": "2026-12-18T09:48:25.204404Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Running run_scheduler_simulators.py comet case with simulators"
+    },
+    {
+      "event_id": "f7bd3a69-5e9f-41b6-b003-18d7b446af3e",
+      "event": "task/progress",
+      "at": "2026-12-18T09:49:54.048660Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e0f5a180-db1b-4df7-a7ad-83bd6ae36efa",
+      "event": "task/progress",
+      "at": "2026-12-18T09:49:54.168643Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "29199562-1d07-4d7b-a315-e8411786d703",
+      "event": "task/progress",
+      "at": "2026-12-18T09:49:54.174053Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4d3d711f-8642-4138-869d-4d0a64000319",
+      "event": "task/progress",
+      "at": "2026-12-18T09:56:15.224050Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "bdcf8b20-e44f-4e0b-a190-f89c51dbf1e7",
+      "event": "check/passed",
+      "at": "2026-12-18T09:56:15.229703Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1437628134e324019537297a4ef3a4fc0c2bc23d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a52b1057-90da-447d-9a5f-aecf40696a24",
+      "event": "task/progress",
+      "at": "2026-12-18T09:56:20.031869Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Running full test_agent_scheduler and planner_exclusion integration suites"
+    },
+    {
+      "event_id": "be2c5a5d-5284-4540-af12-b04fb3e846cb",
+      "event": "task/progress",
+      "at": "2026-12-18T10:06:32.380604Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Running full run_scheduler_simulators.py suite"
+    },
+    {
+      "event_id": "65675596-668e-4db1-b637-c857d998b2f7",
+      "event": "task/progress",
+      "at": "2026-12-18T10:06:35.419043Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8c482950-55fe-4814-b832-789bed8f3071",
+      "event": "task/progress",
+      "at": "2026-12-18T10:06:35.539161Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "88fc1dea-77bb-4615-ac67-4eef2aad9775",
+      "event": "task/progress",
+      "at": "2026-12-18T10:06:35.544273Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f5e06305-3f36-414b-b224-f116688ae296",
+      "event": "task/progress",
+      "at": "2026-12-18T10:12:21.415816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "eee069c9-0fb5-49b6-a593-164592c4694d",
+      "event": "check/passed",
+      "at": "2026-12-18T10:12:21.421420Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5fe905f090bf4eda47abf1dc133a706aed81730a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "97473aca-c553-4a1a-a71e-2351b3d938a1",
+      "event": "task/progress",
+      "at": "2026-12-18T10:12:32.235984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "64209569-1471-45ea-b4c9-6969f33749b3",
+      "text": "Implementation done: flow check passed, scheduler unit/integration/simulator suites clean"
+    },
+    {
+      "event_id": "e7b81400-0a14-47ec-a6b9-9bc50fcf7b73",
+      "event": "task/progress",
+      "at": "2026-12-18T10:13:01.360683Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b3fc7dd9-9fca-4f7f-bdf7-655e64ae0a9e",
+      "event": "review/started",
+      "at": "2026-12-18T10:13:01.361269Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "4068bb36-9508-46db-a5a6-5e113aacfb66",
+      "event": "task/progress",
+      "at": "2026-12-18T10:13:15.025196Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "text": "Reviewer launched",
+      "attempt_id": "87475a72-d339-4814-92ee-838a6fe0c230",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7d6ba829-c838-42fc-86a0-91ee62721334",
+      "event": "task/progress",
+      "at": "2026-12-18T10:15:27.677199Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "text": "Running test_agent_scheduler motion_offset cases in the worktree"
+    },
+    {
+      "event_id": "9ed235cd-dfd4-4ff3-819b-c5b433dff952",
+      "event": "task/progress",
+      "at": "2026-12-18T10:16:33.944757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "616b2fe2-bff3-46bf-9b4b-cb231815b4e0",
+      "event": "review/passed",
+      "at": "2026-12-18T10:16:33.945400Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "5fe905f090bf4eda47abf1dc133a706aed81730a",
+      "returned": 0
+    },
+    {
+      "event_id": "c413291c-25c5-485e-9400-37caa3d18600",
+      "event": "task/progress",
+      "at": "2026-12-18T10:47:28.374073Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "72c46aec-3211-4406-bf09-57559c7390bb",
+      "event": "task/progress",
+      "at": "2026-12-18T10:47:28.494922Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "97c389fe-8db5-4ead-9da5-893886fc9f6c",
+      "event": "task/progress",
+      "at": "2026-12-18T10:47:28.502850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9a96f6c3-5c4e-4c9f-bff3-a3575fb4934b",
+      "event": "task/progress",
+      "at": "2026-12-18T10:54:24.174812Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "36d35997-64e5-4ea0-ae02-8f9982ccef0c",
+      "event": "check/passed",
+      "at": "2026-12-18T10:54:24.182181Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ba2e0d294ae7dce3443cee6ea942002b328a4aa0",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0d07f147-1f0a-4025-a0ba-1f7bb029b41f",
+      "event": "task/progress",
+      "at": "2026-12-18T10:54:57.603526Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ac616efe-08b3-4e26-a8ee-97b62bf5ae0b",
+      "event": "review/started",
+      "at": "2026-12-18T10:54:57.604199Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b0f5713d-f474-4ea2-8ec8-f979b7ecdc4a",
+      "event": "task/progress",
+      "at": "2026-12-18T10:54:57.766513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "text": "Re-review of SCHEDULER.md sentence",
+      "attempt_id": "7592d103-d02a-46fa-acff-538cdd176d93",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "c15547fc-e893-43ce-8cf5-e4b617bdd0f2",
+      "event": "task/progress",
+      "at": "2026-12-18T10:54:57.944138Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8618fffa-da78-4fe2-a492-4bec941efc1b",
+      "event": "review/passed",
+      "at": "2026-12-18T10:54:57.944834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6abb16e7-977a-4095-8759-d109550917cd",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ba2e0d294ae7dce3443cee6ea942002b328a4aa0",
+      "returned": 0
+    },
+    {
+      "event_id": "f7feab60-5795-4533-a338-6b6d8a8f4182",
+      "event": "ticket/title_changed",
+      "at": "2026-12-18T10:55:06.955872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: custom track rates for moving targets (comets, asteroids) through the Sequencer track rate steps",
+      "title": "indigo_agent_scheduler: @motion header key for comets and asteroids, the track rate offset is cleared before and after every run"
+    },
+    {
+      "event_id": "7a3bf8f7-ec0c-46ea-93c5-9cea47cb8068",
+      "event": "ticket/closed",
+      "at": "2026-12-18T10:55:07.253667Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-18T10:55:07.253641Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8d33686393da6c4708e8a91885bb115cadebfeb5"
+  },
+  "priority": "low",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "custom_tracking",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1437628134e324019537297a4ef3a4fc0c2bc23d",
+        "tree": "7a67b28100da99b74c560389cf01ef91adcf5ea8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T09:49:54.167936Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/a7b3d28d-94b7-4438-9b7f-768ad876e482/7a67b28100da-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "1437628134e324019537297a4ef3a4fc0c2bc23d",
+        "tree": "7a67b28100da99b74c560389cf01ef91adcf5ea8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T09:56:15.223359Z",
+        "duration_s": 381.1,
+        "log": "/tmp/factory-flow/a7b3d28d-94b7-4438-9b7f-768ad876e482/7a67b28100da-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5fe905f090bf4eda47abf1dc133a706aed81730a",
+        "tree": "edaf9a07f74934b8d3df9133e62a00a3d4390b58",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T10:06:35.538386Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/a7b3d28d-94b7-4438-9b7f-768ad876e482/edaf9a07f749-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "5fe905f090bf4eda47abf1dc133a706aed81730a",
+        "tree": "edaf9a07f74934b8d3df9133e62a00a3d4390b58",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T10:12:21.415007Z",
+        "duration_s": 345.9,
+        "log": "/tmp/factory-flow/a7b3d28d-94b7-4438-9b7f-768ad876e482/edaf9a07f749-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ba2e0d294ae7dce3443cee6ea942002b328a4aa0",
+        "tree": "ba09696bda7af2724d8b3ed9d259bd7cc277a5e6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T10:47:28.493955Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/a7b3d28d-94b7-4438-9b7f-768ad876e482/ba09696bda7a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ba2e0d294ae7dce3443cee6ea942002b328a4aa0",
+        "tree": "ba09696bda7af2724d8b3ed9d259bd7cc277a5e6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T10:54:24.173387Z",
+        "duration_s": 415.7,
+        "log": "/tmp/factory-flow/a7b3d28d-94b7-4438-9b7f-768ad876e482/ba09696bda7a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff custom_tracking...HEAD: @motion parser (3 tokens, units arcsec/s|min|h case-insensitive, plain decimals, |rate|<=3600 arcsec/s in every unit, repeated key, requires @target), header/script struct fields, wrapper ra_rate/dec_rate in arcsec/s (%.12g, on-sky rate kept, matches Sequencer.js set_object_motion(..., \"s\") which divides by cos(mount DEC)), clear_track_rate_offset() and its call sites (start_task before the wrapper; finish_task, finish_hook, finish_stopped_run, which covers success, failure, failed/timed-out start, preemption, @conditions abort, ABORT, ABORT_TASK, delete and unsafe hold), observed flags read under observed.mutex and sent outside the lock like restore_context(), RA-only count 1, nothing sent without the property (hidden in indigo_mount_driver.c so the Mount Agent has no copy), reset in scheduler_observe_delete and apply_agent_changes, DRIVER_VERSION 0x58->0x59, docs in SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_TASK_RULES_CHEATSHEET.md (comet example in each, short @window advice, anchors and relative links verified, consistent with code and Sequencer.md), no change to indigo_agent_planner, task text never modified. Ran SCHEDULER_TEST_FILTER=motion_offset test_agent_scheduler in the worktree: 3/3 passed; relied on the recorded whitespace and unit checks for the unit tests. Not run: run_scheduler_simulators.py comet case (read only). Accepted as consistent with the existing design: in the stop paths where the running sequence may be another client's (result without own sequence, STOP_TIMEOUT without result), finish_stopped_run clears the offset just as restore_context() resets the Imager Agent there; the scheduler owns the sequencer from START and those windows are narrow races. Minor wording note, not a defect: SCHEDULER.md line 1333 says a refused start leaves the other sequence its offset; start_task() already sent the pre-run clear before the refusal, which only matters if that sequence set its offset within the start race window.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "5fe905f090bf4eda47abf1dc133a706aed81730a",
+        "tree": "edaf9a07f74934b8d3df9133e62a00a3d4390b58",
+        "at": "2026-12-18T10:16:33.944658Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Confirmed git diff 5fe905f09..HEAD (the reviewed commit) is only the one SCHEDULER.md sentence near line 1333, worktree clean. Verified in indigo_agent_scheduler_exec.c: start_task() sends clear_track_rate_offset() before the wrapper script, and the refusal paths (refuse_start, finish_refused_stop) do not clear, so the new sentence (no clear after a refused start, but the pre-run clear was already sent and resets an offset set in the narrow window before the refusal) is accurate. INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_TASK_RULES_CHEATSHEET.md make no contrary claim about a refused start and offsets. Docs-only change, no tests run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ba2e0d294ae7dce3443cee6ea942002b328a4aa0",
+        "tree": "ba09696bda7af2724d8b3ed9d259bd7cc277a5e6",
+        "at": "2026-12-18T10:54:57.944039Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8d33686393da6c4708e8a91885bb115cadebfeb5",
+      "tree": "ba09696bda7af2724d8b3ed9d259bd7cc277a5e6",
+      "base": "custom_tracking",
+      "at": "2026-12-18T10:55:07.150385Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-18T08:45:10.500026Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-18T08:45:13.016328Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2360998.563,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 47,
+    "sha256": "98b37b3d61092dec5295ba3cfd0b4dbc95fb86d50a6c7377efee8df2c4587df2"
+  }
+}
