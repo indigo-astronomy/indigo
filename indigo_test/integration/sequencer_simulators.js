@@ -332,6 +332,12 @@ seqtest.switchCase("unpark", [], "Mount Agent", "MOUNT_PARK", "UNPARKED");
 seqtest.add("home mount simulator", "home", function(s) { s.home(); });
 seqtest.switchCase("enable_tracking", [], "Mount Agent", "MOUNT_TRACKING", "ON");
 seqtest.add("slew mount with coordinate readback", "slew", function(s) { s.slew(5, 20); }, function() { seqtest.check(Math.abs(seqtest.value("Mount Agent", "MOUNT_EQUATORIAL_COORDINATES", "RA") - 5) < 0.01 && Math.abs(seqtest.value("Mount Agent", "MOUNT_EQUATORIAL_COORDINATES", "DEC") - 20) < 0.05, "mount arrival"); }, "Ok", 60);
+seqtest.switchCase("set_track_rate", ["Lunar rate"], "Mount Agent", "MOUNT_TRACK_RATE", "LUNAR");
+seqtest.switchCase("set_track_rate", ["SIDEREAL"], "Mount Agent", "MOUNT_TRACK_RATE", "SIDEREAL");
+seqtest.add("track rate offset readback", "set_track_rate_offset", function(s) { s.set_track_rate_offset(1.5, -2); }, function() { seqtest.check(seqtest.value("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", "RA") === 1.5 && seqtest.value("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", "DEC") === -2, "offset readback"); });
+// the RA coordinate rate is the on-sky rate divided by cos(dec) at the mount's DEC when the step runs, about 20 after the slew
+seqtest.add("object motion at the mount DEC", "set_object_motion", function(s) { s.set_object_motion(36, -18, "h"); }, function() { var dec = seqtest.value("Mount Agent", "MOUNT_EQUATORIAL_COORDINATES", "DEC"); seqtest.check(Math.abs(seqtest.value("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", "RA") - 0.01 / Math.cos(dec * Math.PI / 180)) < 1e-4 && seqtest.value("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", "DEC") === -0.005, "object motion offset"); });
+seqtest.add("track rate offset reset", "reset_track_rate_offset", function(s) { s.reset_track_rate_offset(); }, function() { seqtest.check(seqtest.value("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", "RA") === 0 && seqtest.value("Mount Agent", "MOUNT_TRACK_RATE_OFFSET", "DEC") === 0, "offset not reset"); });
 seqtest.add("GPS ready", "wait_for_gps", function(s) { s.wait_for_gps(); }, function() { seqtest.check(seqtest.property("Mount Agent", "GPS_GEOGRAPHIC_COORDINATES").state !== "Busy", "GPS busy"); });
 seqtest.add("dome unpark", "dome_unpark", function(s) { s.dome_unpark(); });
 seqtest.switchCase("dome_open", [], "Mount Agent", "DOME_SHUTTER", "OPENED");

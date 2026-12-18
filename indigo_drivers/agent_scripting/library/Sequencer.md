@@ -289,9 +289,48 @@ Frames captured by `capture_batch` / `capture_stream` contribute to the `EXPOSUR
 | `park()` / `unpark()` | Park / unpark the mount. |
 | `home()` | Send the mount to its home position. |
 | `enable_tracking()` / `disable_tracking()` | Turn sidereal tracking on/off. |
+| `set_track_rate(rate)` | Select the mount track rate `MOUNT_TRACK_RATE`: `"SIDEREAL"`, `"SOLAR"`, `"LUNAR"` or `"KING"`, or the item label (e.g. `"Lunar rate"`). A rate that is already selected passes silently. Which rates a mount offers depends on its driver. |
+| `set_track_rate_offset(ra, dec)` | Set the track rate offset `MOUNT_TRACK_RATE_OFFSET` in **arcsec per second**, added to the selected track rate. `ra` is the rate of the RA **coordinate** (not multiplied by cos(dec)), `dec` the rate of the declination; `dec` may be omitted and defaults to 0. |
+| `reset_track_rate_offset()` | Set the track rate offset back to 0, 0. Passes on a mount without the offset. |
+| `set_object_motion(ra_rate, dec_rate, unit)` | Track a moving object (comet, asteroid) from its **ephemeris rates**: `ra_rate` is the on-sky rate dRA·cos(dec), `dec_rate` the declination rate, both in arcsec per `unit`, `"s"`, `"min"` or `"h"`. Sets the track rate offset converted to the coordinate rate at the mount's current declination, see [Tracking moving objects](#tracking-moving-objects). |
 | `enable_ha_limit()` / `disable_ha_limit()` | Enable/disable the Mount Agent hour-angle limit. |
 | `enable_time_limit()` / `disable_time_limit()` | Enable/disable the Mount Agent process time limit. |
 | `enable_joystick_control()` / `disable_joystick_control()` | Enable/disable Mount Agent joystick control. |
+
+#### Tracking moving objects
+
+The track rate steps use the Mount Agent copies of the mount's `MOUNT_TRACK_RATE` and `MOUNT_TRACK_RATE_OFFSET` properties. Each step completes when the property returns to **Ok**; when the driver rejects the change with **Alert** (e.g. a mount that accepts an offset only on top of the sidereal rate), the step fails with `MOUNT_TRACK_RATE_OFFSET reports alert` and the failure policy applies.
+
+**Coordinate rate and on-sky rate.** `MOUNT_TRACK_RATE_OFFSET.RA` is the rate at which the RA coordinate changes, in arcsec of RA per second (15 arcsec of RA is one second of time). Ephemeris services such as JPL Horizons and the Minor Planet Center publish the RA rate as an on-sky rate instead, the angle the object moves along the sky in the RA direction, dRA·cos(dec) (Horizons labels it `dRA*cosD`). Near the equator both are the same; at a declination of 60° an object moving 30 arcsec/h on the sky changes its RA coordinate by 60 arcsec/h. So:
+
+- use `set_track_rate_offset(ra, dec)` when you have the coordinate rate in arcsec per second, e.g. computed from two RA values of an ephemeris;
+- use `set_object_motion(ra_rate, dec_rate, unit)` with the rates exactly as the ephemeris lists them, in arcsec per second, minute or hour.
+
+`set_object_motion()` converts when the step runs, not when the sequence is built: it reads the mount's current declination from the Mount Agent copy of `MOUNT_EQUATORIAL_COORDINATES` and sets `RA = ra_rate / cos(dec) / unit seconds` and `DEC = dec_rate / unit seconds`. Put it after the slew to the object, so that the mount's declination is the object's one. The step fails with `The mount coordinates are not available` when no mount is selected, and when the mount is closer than 1° to a pole (|dec| > 89°), where 1/cos(dec) grows without limit and a coordinate rate is meaningless. Further range checks are left to the driver.
+
+**Order.** Select the track rate first, then set the offset: some drivers (e.g. iOptron) reset the offset to 0 when a non-sidereal track rate is selected, so `set_track_rate()` after `set_object_motion()` could undo it, and some accept a non-zero offset only with `"SIDEREAL"`, which is the rate to select for comets and asteroids.
+
+**Lifetime.** The offset is not saved in the mount configuration and the drivers start a new connection without it (a mount that still runs a custom rate may report it back). Within a session it stays set until it is changed: the sequencer never resets it by itself, neither at the end of a sequence nor on abort, failure or park. End a sequence that set it with `reset_track_rate_offset()`, otherwise the next target is tracked with the motion of the previous one.
+
+**Support.** Not every mount supports a track rate offset, and some support it in RA only. On a mount without the offset (the property is hidden, so the Mount Agent has no copy) `set_track_rate_offset()` and `set_object_motion()` with a non-zero rate fail with `The mount does not support a track rate offset`, while a zero request, such as `reset_track_rate_offset()`, passes. On a mount whose offset has no DEC item a non-zero DEC rate fails with `The mount does not support a DEC rate offset` instead of being ignored; the RA rate alone is set when the DEC rate is 0.
+
+A comet, with the rates as JPL Horizons lists them for the time of the observation (`dRA*cosD` = 45.2 arcsec/h, `d(DEC)/dt` = -12.8 arcsec/h):
+
+```js
+var sequence = new Sequence("C/2025 A1");
+sequence.select_mount("Mount Simulator");
+sequence.unpark();
+sequence.slew(10.4321, 35.123);
+sequence.set_track_rate("SIDEREAL");
+sequence.set_object_motion(45.2, -12.8, "h");
+sequence.precise_goto(5, 10.4321, 35.123);
+sequence.capture_batch("C2025A1", 20, 60);
+sequence.reset_track_rate_offset();
+sequence.park();
+sequence.start();
+```
+
+With the slew first the mount is already at the comet's declination when `set_object_motion()` runs, and the offset is active during the precise goto and the batch.
 
 ### Dome
 
@@ -450,6 +489,11 @@ Each failure sends its reason as a message, whatever the failure policy, see [Fa
 | `Failed to set '<property>', '<device>' is busy` | The property to change is busy and the step does not allow that. |
 | `Failed to set non-existent option '<item>' for '<device> -> <property>'` | A switch step names an item which is neither an item name nor an item label of the property. |
 | `There is no AGENT_START_PROCESS on <agent>` | `stop_preview()` or `stop_guiding()` finds no `AGENT_START_PROCESS` on the agent. |
+| `The mount does not support a track rate offset` | `set_track_rate_offset()` or `set_object_motion()` requests a non-zero rate and the Mount Agent has no `MOUNT_TRACK_RATE_OFFSET`. |
+| `The mount does not support a DEC rate offset` | `set_track_rate_offset()` or `set_object_motion()` requests a non-zero DEC rate and `MOUNT_TRACK_RATE_OFFSET` has no `DEC` item. |
+| `The mount coordinates are not available` | `set_object_motion()` finds no `MOUNT_EQUATORIAL_COORDINATES` on the Mount Agent. |
+| `The object motion can't be converted at DEC <dec>, closer than 1 degree to the pole` | `set_object_motion()` runs with the mount at \|dec\| > 89°. |
+| `Unknown object motion unit '<unit>', use 's', 'min' or 'h'` | `set_object_motion()` names another unit. |
 | `Can't wait for GPS` | `wait_for_gps()` finds no `GPS_GEOGRAPHIC_COORDINATES` on the Mount Agent. |
 | `Can't save batch` | The Imager Agent has no `AGENT_IMAGER_BATCH` to save. |
 | `Can't schedule timer in <delay>s` / `Can't schedule timer at <time> UTC` | The timer of a `wait()` / `wait_until()` step can't be scheduled. |

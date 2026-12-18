@@ -30,7 +30,7 @@ Remove `MOUNT_TRACK_RATE_CUSTOM_ITEM_NAME`, `MOUNT_CUSTOM_TRACKING_RATE_PROPERTY
   - `MOUNT_TRACK_RATE_OFFSET_PROPERTY` (`MOUNT_CONTEXT->mount_track_rate_offset_property`)
   - `MOUNT_TRACK_RATE_OFFSET_RA_ITEM` (`items+0`)
   - `MOUNT_TRACK_RATE_OFFSET_DEC_ITEM` (`items+1`)
-  
+
   The doc comment reads: optional, hidden by default, arcsec per SI second, offset on top of MOUNT_TRACK_RATE, RA is the rate of change of the RA coordinate (not scaled by cos DEC) with positive meaning RA increases, DEC positive means north.
 - Context struct: rename `mount_custom_tracking_rate_property` **in place** to `mount_track_rate_offset_property`. The slot stays where it is, so the layout of `indigo_mount_context` does not change.
 
@@ -109,7 +109,7 @@ The mount turns the RA axis at multiplier × sidereal. The RA coordinate then ch
      - `RAW DEC += DEC_offset * dt / 3600`, clamped to ±90.
      - Set the targets equal to the values.
   3. Set `PRIVATE_DATA->offset_time = now` on **every** `position_handler` call, in the slewing branch too, so the elapsed time never spans a slew, a park or a tracking-off period.
-  
+
   The existing raw → translated update, the coordinate updates and `publish_simulated_mount_state()` at the end of the handler then publish the drift (the CCD simulator sees it too). `PRIVATE_DATA->ha` needs no change, because the MOUNT_TRACKING handler recomputes it when tracking stops.
 - Regenerate as for ioptron.
 

@@ -556,7 +556,7 @@ static void cleanup(void) {
 
 static void library_inventory(void) {
 	ASSERT_TRUE(check_js("typeof Sequence==='function'"));
-	ASSERT_TRUE(check_js("(function(){var names=Object.getOwnPropertyNames(Sequence.prototype); if(names.length!==111) throw new Error('prototype count '+names.length); return true})()"));
+	ASSERT_TRUE(check_js("(function(){var names=Object.getOwnPropertyNames(Sequence.prototype); if(names.length!==115) throw new Error('prototype count '+names.length); return true})()"));
 	ASSERT_TRUE(check_js("indigo_event_handlers.indigo_sequencer===indigo_sequencer"));
 	const char *properties[] = { "SEQUENCE_NAME", "SEQUENCE_STATE", "SEQUENCE_FAILURE", "SEQUENCE_STEP_STATE", "AGENT_ABORT_PROCESS", "AGENT_PAUSE_PROCESS", "SEQUENCE_RESET", "FLIPPER_STATE", "MERIDIAN_FLIP", "SEQUENCER_OWNER", "SEQUENCER_RELEASE" };
 	for (unsigned i = 0; i < ARRAY_SIZE(properties); i++) {
@@ -638,9 +638,9 @@ static void focus_batch_snapshot(void) {
 }
 
 static void all_public_constructors(void) {
-	ASSERT_TRUE(run_js("publicMethods=Object.getOwnPropertyNames(Sequence.prototype).filter(function(n){return n!=='constructor'}); publicCalls={}; publicMethods.forEach(function(n){var original=Sequence.prototype[n]; Sequence.prototype[n]=function(){publicCalls[n]=(publicCalls[n]||0)+1; return original.apply(this,arguments)}}); var s=new Sequence('all'); s.enable_reset_loop_content_state(); s.disable_reset_loop_content_state(); s.repeat(1,function(){s.send_message('loop')}); s.enable_verbose(); s.disable_verbose(); s.recovery_point(); s.wait(0); s.wait_until(1704112495); s.continue_on_failure(); s.recover_on_failure(); s.abort_on_failure(); s.break_at(1704112495); s.break_at_ha('01:00:00'); s.wait_until_solar_altitude_below(91); s.wait_until_target_altitude_above(-91,1,2); s.break_if_solar_altitude_above(91); s.break_if_target_altitude_below(-91,1,2); s.resume_point(); s.evaluate('testValue=1'); s.send_message('message'); s.load_config('Config'); s.load_driver('Driver'); s.unload_driver('Driver'); s.select_imager_agent('Imager Agent'); s.select_mount_agent('Mount Agent'); s.select_guider_agent('Guider Agent'); s.select_solver_agent('Astrometry Agent'); s.select_imager_camera('CCD Imager Simulator'); s.select_filter_wheel('CCD Imager Simulator (wheel)'); s.select_focuser('CCD Imager Simulator (focuser)'); s.select_rotator('Field Rotator Simulator'); s.select_mount('Mount Simulator'); s.select_dome('Dome Simulator'); s.select_gps('GPS Simulator'); s.select_guider_camera('CCD Guider Simulator'); s.select_guider('CCD Guider Simulator (guider)'); s.select_frame_type('Light'); s.select_image_format('RAW'); s.set_frame(0,0,100,100); s.reset_frame(); s.select_camera_mode('BIN_1x1'); s.set_gain(10); s.set_offset(5); s.set_gamma(1); s.select_program('M'); s.select_aperture('f/4'); s.select_shutter('1/10'); s.select_iso('800'); s.enable_cooler(-10); s.disable_cooler(); s.enable_dithering(2,3,4); s.disable_dithering(); s.enable_meridian_flip(true,0); s.disable_meridian_flip(); s.enable_filter_offsets(); s.disable_filter_offsets(); s.set_fits_header('OBJECT','M42'); s.remove_fits_header('OBJECT'); s.select_filter('L'); s.set_directory('/tmp'); s.set_subdirectory('t/%o'); s.set_file_template('frame'); s.set_object_name('M42'); s.start_preview(0.1); s.stop_preview(); s.capture_batch(2,0.1); s.capture_batch('batch',2,0.1); s.capture_stream(2,0.1); s.capture_stream('stream',2,0.1); s.set_manual_focuser_mode(); s.set_automatic_focuser_mode(); s.focus(0.1); s.focus_ignore_failure(0.1); s.clear_focuser_selection(); s.set_focuser_position(100); s.slew(1,2); s.park(); s.unpark(); s.home(); s.enable_tracking(); s.disable_tracking(); s.dome_slew(90); s.dome_park(); s.dome_unpark(); s.dome_open(); s.dome_close(); s.enable_ha_limit(); s.disable_ha_limit(); s.enable_time_limit(); s.disable_time_limit(); s.enable_dome_slaving(); s.disable_dome_slaving(); s.make_dome_slaving_persistent(); s.make_dome_slaving_not_persistent(); s.enable_field_derotation(); s.disable_field_derotation(); s.make_field_derotation_persistent(); s.make_field_derotation_not_persistent(); s.enable_joystick_control(); s.disable_joystick_control(); s.wait_for_gps(); s.calibrate_guiding(); s.calibrate_guiding(0.1); s.calibrate_guiding(0.1,0.4); s.start_guiding(); s.start_guiding(0.1); s.start_guiding_exposure(0.1); s.stop_guiding(); s.clear_guider_selection(); s.set_solver_filter('L'); s.sync_center(0.1); s.precise_goto(0.1,1,2); s.set_rotator_angle(45); s.estimate(); new Sequence('start').start();"));
+	ASSERT_TRUE(run_js("publicMethods=Object.getOwnPropertyNames(Sequence.prototype).filter(function(n){return n!=='constructor'}); publicCalls={}; publicMethods.forEach(function(n){var original=Sequence.prototype[n]; Sequence.prototype[n]=function(){publicCalls[n]=(publicCalls[n]||0)+1; return original.apply(this,arguments)}}); var s=new Sequence('all'); s.enable_reset_loop_content_state(); s.disable_reset_loop_content_state(); s.repeat(1,function(){s.send_message('loop')}); s.enable_verbose(); s.disable_verbose(); s.recovery_point(); s.wait(0); s.wait_until(1704112495); s.continue_on_failure(); s.recover_on_failure(); s.abort_on_failure(); s.break_at(1704112495); s.break_at_ha('01:00:00'); s.wait_until_solar_altitude_below(91); s.wait_until_target_altitude_above(-91,1,2); s.break_if_solar_altitude_above(91); s.break_if_target_altitude_below(-91,1,2); s.resume_point(); s.evaluate('testValue=1'); s.send_message('message'); s.load_config('Config'); s.load_driver('Driver'); s.unload_driver('Driver'); s.select_imager_agent('Imager Agent'); s.select_mount_agent('Mount Agent'); s.select_guider_agent('Guider Agent'); s.select_solver_agent('Astrometry Agent'); s.select_imager_camera('CCD Imager Simulator'); s.select_filter_wheel('CCD Imager Simulator (wheel)'); s.select_focuser('CCD Imager Simulator (focuser)'); s.select_rotator('Field Rotator Simulator'); s.select_mount('Mount Simulator'); s.select_dome('Dome Simulator'); s.select_gps('GPS Simulator'); s.select_guider_camera('CCD Guider Simulator'); s.select_guider('CCD Guider Simulator (guider)'); s.select_frame_type('Light'); s.select_image_format('RAW'); s.set_frame(0,0,100,100); s.reset_frame(); s.select_camera_mode('BIN_1x1'); s.set_gain(10); s.set_offset(5); s.set_gamma(1); s.select_program('M'); s.select_aperture('f/4'); s.select_shutter('1/10'); s.select_iso('800'); s.enable_cooler(-10); s.disable_cooler(); s.enable_dithering(2,3,4); s.disable_dithering(); s.enable_meridian_flip(true,0); s.disable_meridian_flip(); s.enable_filter_offsets(); s.disable_filter_offsets(); s.set_fits_header('OBJECT','M42'); s.remove_fits_header('OBJECT'); s.select_filter('L'); s.set_directory('/tmp'); s.set_subdirectory('t/%o'); s.set_file_template('frame'); s.set_object_name('M42'); s.start_preview(0.1); s.stop_preview(); s.capture_batch(2,0.1); s.capture_batch('batch',2,0.1); s.capture_stream(2,0.1); s.capture_stream('stream',2,0.1); s.set_manual_focuser_mode(); s.set_automatic_focuser_mode(); s.focus(0.1); s.focus_ignore_failure(0.1); s.clear_focuser_selection(); s.set_focuser_position(100); s.slew(1,2); s.park(); s.unpark(); s.home(); s.enable_tracking(); s.disable_tracking(); s.set_track_rate('SIDEREAL'); s.set_track_rate_offset(1,2); s.reset_track_rate_offset(); s.set_object_motion(1,2,'h'); s.dome_slew(90); s.dome_park(); s.dome_unpark(); s.dome_open(); s.dome_close(); s.enable_ha_limit(); s.disable_ha_limit(); s.enable_time_limit(); s.disable_time_limit(); s.enable_dome_slaving(); s.disable_dome_slaving(); s.make_dome_slaving_persistent(); s.make_dome_slaving_not_persistent(); s.enable_field_derotation(); s.disable_field_derotation(); s.make_field_derotation_persistent(); s.make_field_derotation_not_persistent(); s.enable_joystick_control(); s.disable_joystick_control(); s.wait_for_gps(); s.calibrate_guiding(); s.calibrate_guiding(0.1); s.calibrate_guiding(0.1,0.4); s.start_guiding(); s.start_guiding(0.1); s.start_guiding_exposure(0.1); s.stop_guiding(); s.clear_guider_selection(); s.set_solver_filter('L'); s.sync_center(0.1); s.precise_goto(0.1,1,2); s.set_rotator_angle(45); s.estimate(); new Sequence('start').start();"));
 	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 5));
-	ASSERT_TRUE(check_js("publicMethods.length===110 && publicMethods.every(function(n){return publicCalls[n]>0}) && s.step>100 && s.progress>100 && s.exposure===0.8 && s.reset_loop_content_state===false"));
+	ASSERT_TRUE(check_js("publicMethods.length===114 && publicMethods.every(function(n){return publicCalls[n]>0}) && s.step>100 && s.progress>100 && s.exposure===0.8 && s.reset_loop_content_state===false"));
 	ASSERT_TRUE(check_js("s.sequence.every(function(entry){var name=entry.execute.substring(0,entry.execute.indexOf('(')); return typeof indigo_sequencer[name]==='function' && Function('return function(){indigo_sequencer.'+entry.execute+'}')})"));
 }
 
@@ -902,6 +902,97 @@ static void simulator_altitude_and_hour_angle(void) {
 	ASSERT_TRUE(run_js("altitudeTrace=''; var ha=indigo_devices['Mount Agent'].AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY.items.HA; var s=new Sequence('altitude'); s.select_mount('Mount Simulator'); s.select_gps('GPS Simulator'); s.wait_until_solar_altitude_below(91); s.wait_until_target_altitude_above(-91,5,20); s.break_if_solar_altitude_above(-91); s.evaluate(\"altitudeTrace+='S'\"); s.resume_point(); s.break_if_target_altitude_below(91,5,20); s.evaluate(\"altitudeTrace+='T'\"); s.resume_point(); s.break_at_ha(ha-1); s.evaluate(\"altitudeTrace+='H'\"); s.resume_point(); s.start();"));
 	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 15));
 	ASSERT_TRUE(check_js("altitudeTrace===''"));
+}
+
+// the value of a number or switch item as last published, NAN when the property or the item is missing
+static double item_value(const char *device, const char *name, const char *item_name) {
+	indigo_property *property = snapshot(device, name);
+	indigo_item *item = property ? indigo_get_item(property, item_name) : NULL;
+	double result = NAN;
+	if (item != NULL) {
+		result = property->type == INDIGO_SWITCH_VECTOR ? item->sw.value : item->number.value;
+	}
+	indigo_release_property(property);
+	return result;
+}
+
+// the steps reach the Mount Simulator through the Mount Agent proxies; an already selected rate passes silently
+static void simulator_track_rate_and_offset(void) {
+	ASSERT_TRUE(run_js("var s=new Sequence('track rate'); s.select_mount('Mount Simulator'); s.set_track_rate('LUNAR'); s.set_track_rate('Lunar rate'); s.set_track_rate('SIDEREAL'); s.set_track_rate_offset(1.5, -2); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 20));
+	ASSERT_FALSE(has_message("already selected"));
+	ASSERT_NEAR(1, item_value("Mount Simulator", "MOUNT_TRACK_RATE", "SIDEREAL"), 0);
+	ASSERT_NEAR(0, item_value("Mount Simulator", "MOUNT_TRACK_RATE", "LUNAR"), 0);
+	ASSERT_NEAR(1.5, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "RA"), 1e-9);
+	ASSERT_NEAR(-2, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "DEC"), 1e-9);
+	// dec defaults to 0
+	ASSERT_TRUE(run_js("var s=new Sequence('track rate offset'); s.set_track_rate_offset(3); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_NEAR(3, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "RA"), 1e-9);
+	ASSERT_NEAR(0, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "DEC"), 1e-9);
+	ASSERT_TRUE(run_js("var s=new Sequence('reset offset'); s.set_track_rate_offset(1.5, -2); s.reset_track_rate_offset(); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_NEAR(0, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "RA"), 1e-9);
+	ASSERT_NEAR(0, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "DEC"), 1e-9);
+	ASSERT_TRUE(run_js("var s=new Sequence('unknown rate'); s.set_track_rate('WARP'); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failure_is("Failed to set non-existent option 'WARP' for 'Mount Agent -> Track rate'"));
+}
+
+// the on-sky ephemeris rate in arcsec per minute becomes the RA coordinate rate at the mount's DEC, in arcsec per second
+static void simulator_object_motion(void) {
+	ASSERT_TRUE(run_js("var s=new Sequence('object motion'); s.select_mount('Mount Simulator'); s.unpark(); s.slew(5, 60); s.set_track_rate('SIDEREAL'); s.set_object_motion(30, 12, 'min'); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 90));
+	double dec = item_value("Mount Simulator", "MOUNT_EQUATORIAL_COORDINATES", "DEC");
+	ASSERT_NEAR(60, dec, 0.5);
+	ASSERT_NEAR(0.5 / cos(dec * M_PI / 180), item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "RA"), 1e-3);
+	ASSERT_NEAR(0.2, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "DEC"), 1e-9);
+	ASSERT_TRUE(run_js("var s=new Sequence('object motion per hour'); s.set_object_motion(-360, 36, 'h'); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	dec = item_value("Mount Simulator", "MOUNT_EQUATORIAL_COORDINATES", "DEC");
+	ASSERT_NEAR(-0.1 / cos(dec * M_PI / 180), item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "RA"), 1e-3);
+	ASSERT_NEAR(0.01, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "DEC"), 1e-9);
+	ASSERT_TRUE(run_js("var s=new Sequence('object motion unit'); s.set_object_motion(1, 1, 'deg'); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failure_is("Unknown object motion unit 'deg', use 's', 'min' or 'h'"));
+}
+
+// without a selected mount the Mount Agent has neither MOUNT_TRACK_RATE_OFFSET nor MOUNT_EQUATORIAL_COORDINATES
+static void track_rate_offset_without_mount(void) {
+	ASSERT_TRUE(check_js("indigo_devices['Mount Agent'] != null && indigo_devices['Mount Agent'].MOUNT_TRACK_RATE_OFFSET == null && indigo_devices['Mount Agent'].MOUNT_EQUATORIAL_COORDINATES == null"));
+	ASSERT_TRUE(run_js("var s=new Sequence('reset without mount'); s.reset_track_rate_offset(); s.set_track_rate_offset(0); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	int alerts_before = alerts();
+	ASSERT_TRUE(run_js("var s=new Sequence('offset without mount'); s.set_track_rate_offset(1, 0); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failed_with(alerts_before, "The mount does not support a track rate offset"));
+	ASSERT_TRUE(run_js("var s=new Sequence('motion without mount'); s.set_object_motion(1, 0, 's'); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failed_with(alerts_before + 1, "The mount coordinates are not available"));
+}
+
+// a mount whose MOUNT_TRACK_RATE_OFFSET has the RA item only, as iOptron publishes it; no simulator has one, so a mount agent stand-in
+// is defined in the script context and answers the changes the sequencer sends to it with fakeOffsetState
+static void track_rate_offset_ra_only_mount(void) {
+	ASSERT_TRUE(run_js("var fake='RA Only Mount Agent'; fakeOffsetState='Ok'; fakeSent=[]; indigo_on_define_property(fake,'MOUNT_TRACK_RATE_OFFSET','Track rate offset',{RA:0},{RA:{label:'RA offset'}},'Ok','RW'); indigo_on_define_property(fake,'MOUNT_EQUATORIAL_COORDINATES','Coordinates',{RA:1,DEC:45},{RA:{label:'RA'},DEC:{label:'DEC'}},'Ok','RW'); var original=indigo_change_number_property; indigo_change_number_property=function(d,n,items){if(d!==fake){return original(d,n,items)} fakeSent.push(JSON.stringify(items)); indigo_set_timer(function(){indigo_on_update_property(d,n,items,fakeOffsetState,'')},0)};"));
+	ASSERT_TRUE(run_js("var s=new Sequence('ra only'); s.set_track_rate_offset(2); s.set_object_motion(36, 0, 'h'); s.reset_track_rate_offset(); s.start('Imager Agent','RA Only Mount Agent');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("fakeSent.length===3 && fakeSent[0]==='{\"RA\":2}' && Math.abs(JSON.parse(fakeSent[1]).RA-0.01/Math.cos(Math.PI/4))<1e-12 && JSON.parse(fakeSent[1]).DEC===undefined && fakeSent[2]==='{\"RA\":0}'"));
+	int alerts_before = alerts();
+	ASSERT_TRUE(run_js("var s=new Sequence('dec on ra only'); s.set_track_rate_offset(2, 1); s.start('Imager Agent','RA Only Mount Agent');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failed_with(alerts_before, "The mount does not support a DEC rate offset"));
+	ASSERT_TRUE(run_js("var s=new Sequence('dec motion on ra only'); s.set_object_motion(36, 1, 'h'); s.start('Imager Agent','RA Only Mount Agent');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failed_with(alerts_before + 1, "The mount does not support a DEC rate offset"));
+	// a driver rejecting the offset, e.g. iOptron without the sidereal rate, fails the step
+	ASSERT_TRUE(run_js("fakeOffsetState='Alert'; var s=new Sequence('rejected offset'); s.set_track_rate_offset(2); s.start('Imager Agent','RA Only Mount Agent');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failed_with(alerts_before + 2, "MOUNT_TRACK_RATE_OFFSET reports alert"));
+	ASSERT_TRUE(run_js("fakeOffsetState='Ok'; indigo_on_update_property('RA Only Mount Agent','MOUNT_EQUATORIAL_COORDINATES',{DEC:-89.5},'Ok',''); var s=new Sequence('near the pole'); s.set_object_motion(36, 0, 'h'); s.start('Imager Agent','RA Only Mount Agent');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failed_with(alerts_before + 3, "The object motion can't be converted at DEC -89.50, closer than 1 degree to the pole"));
+	ASSERT_TRUE(check_js("fakeSent.length===4"));
 }
 
 // At the physical guide rate the guider's 0.2 s default step is doubled twice before the calibration can complete,
@@ -2179,6 +2270,10 @@ static const indigo_test_case tests[] = {
 	{ "simulator mount dome GPS rotator", simulator_mount_dome_gps_rotator },
 	{ "simulator agent features", simulator_agent_features },
 	{ "simulator altitude and hour angle", simulator_altitude_and_hour_angle },
+	{ "simulator track rate and offset", simulator_track_rate_and_offset },
+	{ "simulator object motion", simulator_object_motion },
+	{ "track rate offset without mount", track_rate_offset_without_mount },
+	{ "track rate offset RA only mount", track_rate_offset_ra_only_mount },
 	{ "simulator guiding", simulator_guiding },
 	{ "simulator guiding calibration step", simulator_guiding_calibration_step },
 	{ "custom agent arguments", custom_agent_arguments },

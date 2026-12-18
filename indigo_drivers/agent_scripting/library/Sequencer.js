@@ -494,6 +494,24 @@ Sequence.prototype.disable_tracking = function() {
 	this.sequence.push({ execute: 'start_mount_process("TRACK_OFF")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
+Sequence.prototype.set_track_rate = function(rate) {
+	this.sequence.push({ execute: 'set_track_rate(' + sequencer_string(rate) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
+};
+
+// ra and dec in arcsec per second, ra is the rate of the RA coordinate as MOUNT_TRACK_RATE_OFFSET defines it
+Sequence.prototype.set_track_rate_offset = function(ra, dec) {
+	this.sequence.push({ execute: 'set_track_rate_offset(' + ra + ', ' + (dec == undefined ? 0 : dec) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
+};
+
+Sequence.prototype.reset_track_rate_offset = function() {
+	this.sequence.push({ execute: 'set_track_rate_offset(0, 0)', step: this.step++, progress: this.progress++, exposure: this.exposure });
+};
+
+// ephemeris rates as JPL Horizons and the MPC publish them, ra_rate is dRA * cos(dec), in arcsec per unit ("s", "min" or "h"); converted with the mount's DEC when the step runs
+Sequence.prototype.set_object_motion = function(ra_rate, dec_rate, unit) {
+	this.sequence.push({ execute: 'set_object_motion(' + ra_rate + ', ' + dec_rate + ', ' + sequencer_string(unit) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
+};
+
 Sequence.prototype.dome_slew = function(az) {
 	this.slow.DOME_SLEW++;
 	this.sequence.push({ execute: 'set_dome_goto()', step: this.step, progress: this.progress++, exposure: this.exposure });
@@ -2058,6 +2076,55 @@ var indigo_sequencer = {
 
 	start_mount_process: function(name) {
 		this.select_switch(this.devices[MOUNT_AGENT], "AGENT_START_PROCESS", name);
+	},
+
+	set_track_rate: function(rate) {
+		this.allow_same_value = true;
+		this.select_switch(this.devices[MOUNT_AGENT], "MOUNT_TRACK_RATE", rate);
+	},
+
+	// a mount without the offset (the proxy is missing) accepts only a zero request, a mount without the DEC item only a zero DEC request
+	set_track_rate_offset: function(ra, dec) {
+		var agent = this.devices[MOUNT_AGENT];
+		var peer = indigo_devices[agent];
+		var property = peer == null ? null : peer.MOUNT_TRACK_RATE_OFFSET;
+		if (property == null) {
+			if (ra == 0 && dec == 0) {
+				indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
+			} else {
+				this.failure("The mount does not support a track rate offset");
+			}
+			return;
+		}
+		var items = { RA: ra };
+		if (property.items.DEC != undefined) {
+			items.DEC = dec;
+		} else if (dec != 0) {
+			this.failure("The mount does not support a DEC rate offset");
+			return;
+		}
+		this.change_numbers(agent, "MOUNT_TRACK_RATE_OFFSET", items);
+	},
+
+	// the DEC is the mount's current MOUNT_EQUATORIAL_COORDINATES.DEC, published by the mount itself and missing when no mount is selected
+	set_object_motion: function(ra_rate, dec_rate, unit) {
+		var seconds = { s: 1, min: 60, h: 3600 }[unit];
+		if (seconds == undefined) {
+			this.failure("Unknown object motion unit '" + unit + "', use 's', 'min' or 'h'");
+			return;
+		}
+		var peer = indigo_devices[this.devices[MOUNT_AGENT]];
+		var coordinates = peer == null ? null : peer.MOUNT_EQUATORIAL_COORDINATES;
+		var dec = coordinates == null ? undefined : coordinates.items.DEC;
+		if (dec == undefined) {
+			this.failure("The mount coordinates are not available");
+			return;
+		}
+		if (Math.abs(dec) > 89) {
+			this.failure("The object motion can't be converted at DEC " + dec.toFixed(2) + ", closer than 1 degree to the pole");
+			return;
+		}
+		this.set_track_rate_offset(ra_rate / Math.cos(dec * Math.PI / 180) / seconds, dec_rate / seconds);
 	},
 
 	set_dome_goto: function() {
