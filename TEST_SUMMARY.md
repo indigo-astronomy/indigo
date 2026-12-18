@@ -361,8 +361,8 @@
 |  | 2026-09-23 15:02 | 3.0.0.53 | mac arm64 | MountSim 2.3 (iOptron ZEQ25) | 8 / 8 | ✅ OK |
 |  | 2026-09-23 15:04 | 3.0.0.53 | mac arm64 | MountSim 2.3 (iOptron CEM70) | 8 / 8 | ✅ OK |
 |  | 2026-09-23 18:32 | 3.0.0.53 | mac arm64 | MountSim 2.3 (iOptron CEM120) | 8 / 8 | ✅ OK |
-|  | 2026-11-23 15:03 | 3.0.0.72 | mac arm64 | simulator | 144 / 144 | ✅ OK |
 |  | 2026-12-18 02:48 | 3.0.0.73 | linux x64 | simulator | 152 / 152 | ✅ OK |
+|  | 2026-12-18 19:48 | 3.0.0.73 | mac arm64 | simulator | 152 / 152 | ✅ OK |
 | mount_lx200 | 2026-09-23 00:11 | 3.0.0.58 | mac arm64 | OnStepX | 33 / 33 | ✅ OK |
 |  | 2026-09-23 10:06 | 3.0.0.59 | mac arm64 | aGotino | 35 / 35 | ✅ OK |
 |  | 2026-09-23 11:17 | 3.0.0.60 | mac arm64 | OpenAstroTracker | 35 / 35 | ✅ OK |
