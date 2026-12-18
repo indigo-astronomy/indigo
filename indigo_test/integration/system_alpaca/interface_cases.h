@@ -697,19 +697,19 @@ static void interface_operation_helpers(void) {
 	revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	SA_CHECK(interface_run(sa_device, interface_move_handler) && interface_results[0] == ALPACA_OK);
 	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Move failed: timeout"));
+	SA_CHECK(sa_message_arrives("Move failed: timeout"));
 	SA_CHECK(sa_advance(0, 5));
 	// a start that the device refuses ends the request at once, with the message of the device
 	interface_timeout = 60;
 	SA_CHECK(sa_fault(0, "PUT", "/api/v1/focuser/0/move", "ascom-error", "Value=1025&Message=Too%20far"));
 	revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	SA_CHECK(interface_run(sa_device, interface_move_handler) && interface_results[0] == ALPACA_INVALID_VALUE);
-	SA_CHECK(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision) && sa_message_seen("Move failed: invalid value (Too far (0x401))"));
+	SA_CHECK(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision) && sa_message_arrives("Move failed: invalid value (Too far (0x401))"));
 	// a start that is lost on the way is not repeated, and one lost request does not disconnect the device
 	int moves = sa_request_count(0, "PUT", "/api/v1/focuser/0/move");
 	SA_CHECK(sa_fault(0, "PUT", "/api/v1/focuser/0/move", "drop", NULL));
 	SA_CHECK(interface_run(sa_device, interface_move_handler) && interface_results[0] == ALPACA_CONNECTION_LOST);
-	SA_CHECK(sa_request_count(0, "PUT", "/api/v1/focuser/0/move") == moves + 1 && sa_message_seen("Move failed: connection lost"));
+	SA_CHECK(sa_request_count(0, "PUT", "/api/v1/focuser/0/move") == moves + 1 && sa_message_arrives("Move failed: connection lost"));
 	polls = interface_polls;
 	SA_CHECK(SA_WAIT(interface_polls >= polls + 2, SA_TIMEOUT) && sa_is_connected(sa_device));
 	// a disconnect in the middle of an operation cancels its finalizer
@@ -731,7 +731,7 @@ static void interface_operation_helpers(void) {
 	SA_CHECK(sa_fault(0, NULL, "/api/v1/focuser/0/*", "reset", "Count=-1"));
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
-	SA_CHECK(sa_message_seen_since(step_mark, "Move failed: connection lost") && interface_disconnects == disconnects + 1 && !interface_operation.active);
+	SA_CHECK(sa_message_arrives_since(step_mark, "Move failed: connection lost") && interface_disconnects == disconnects + 1 && !interface_operation.active);
 	SA_CHECK(!sa_defined(sa_device, FOCUSER_POSITION_PROPERTY_NAME));
 	finalizers = interface_finalizers;
 	polls = interface_polls;

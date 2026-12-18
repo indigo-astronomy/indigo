@@ -497,6 +497,13 @@ static bool sa_message_seen(const char *text) {
 	return result;
 }
 
+// A message the step expects: INDIGO delivers an update with a message as two calls of the client, update_property() without the
+// message and then send_message(), so a step that has just seen the state of the update can look before the message is cached.
+// The message follows at once; it is waited for, up to SA_TIMEOUT when it never comes.
+static bool sa_message_arrives(const char *text) {
+	return SA_WAIT(sa_message_seen(text), SA_TIMEOUT);
+}
+
 // Mark for sa_message_seen_since(): the number of messages published so far.
 static int sa_message_mark(void) {
 	pthread_mutex_lock(&sa_cache_mutex);
@@ -515,6 +522,11 @@ static bool sa_message_seen_since(int mark, const char *text) {
 	}
 	pthread_mutex_unlock(&sa_cache_mutex);
 	return result;
+}
+
+// sa_message_arrives() for a message published after the mark.
+static bool sa_message_arrives_since(int mark, const char *text) {
+	return SA_WAIT(sa_message_seen_since(mark, text), SA_TIMEOUT);
 }
 
 static int sa_stray_updates(void) {

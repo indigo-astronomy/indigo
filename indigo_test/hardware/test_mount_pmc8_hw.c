@@ -432,7 +432,7 @@ static void pmc8_publishes_the_mount_property_contract(void) {
 	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_GUIDE_RATE_PROPERTY_NAME));
 	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_HOME_PROPERTY_NAME));
 	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_PARK_SET_PROPERTY_NAME));
-	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME));
+	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME));
 }
 
 static void pmc8_publishes_the_guider_property_contract(void) {

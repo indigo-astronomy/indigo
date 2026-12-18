@@ -305,19 +305,19 @@ static void dome_capability_variants(void) {
 	SA_CHECK(sa_begin(dome_default) && sa_attach("Dome Simulator") && sa_connect(sa_device));
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "findhome", "ascom-error", "Value=1024&Message=No%20home%20sensor&Count=-1"));
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_HOME_PROPERTY_NAME), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Find home failed: not implemented by the device (No home sensor (0x400))") && dome_count("PUT", "findhome") == 1);
+	SA_CHECK(sa_message_arrives("Find home failed: not implemented by the device (No home sensor (0x400))") && dome_count("PUT", "findhome") == 1);
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "slewtoaltitude", "ascom-error", "Value=1024&Count=-1"));
 	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_ALT_ITEM_NAME, 60) == INDIGO_OK && SA_WAIT(sa_item_count(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == 1, SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Slew failed: not implemented by the device") && dome_count("PUT", "slewtoaltitude") == 1 && dome_azimuth() == 123.5);
+	SA_CHECK(sa_message_arrives("Slew failed: not implemented by the device") && dome_count("PUT", "slewtoaltitude") == 1 && dome_azimuth() == 123.5);
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "synctoazimuth", "ascom-error", "Value=1024&Count=-1"));
 	SA_CHECK(dome_set_switch(DOME_ON_COORDINATES_SET_PROPERTY_NAME, DOME_ON_COORDINATES_SET_SYNC_ITEM_NAME, true) == INDIGO_OK_STATE);
 	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 99.5) == INDIGO_OK && SA_WAIT(sa_item_count(sa_device, DOME_ON_COORDINATES_SET_PROPERTY_NAME) == 1, SA_TIMEOUT));
 	SA_CHECK(SA_WAIT(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT) && sa_switch(sa_device, DOME_ON_COORDINATES_SET_PROPERTY_NAME, DOME_ON_COORDINATES_SET_GOTO_ITEM_NAME) && dome_count("PUT", "synctoazimuth") == 1 && dome_simulated("Azimuth") == 123.5);
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "setpark", "ascom-error", "Value=1024&Count=-1") && sa_fault(0, "PUT", DOME_API "slaved", "ascom-error", "Value=1024&Count=-1") && sa_fault(0, "PUT", DOME_API "park", "http-status", "Value=400&Message=Unknown%20member&Count=-1") && sa_fault(0, "PUT", DOME_API "openshutter", "ascom-error", "Value=1024&Count=-1"));
-	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_PARK_SET, "CURRENT", true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_PARK_SET), SA_TIMEOUT) && sa_message_seen("Set park position failed: not implemented by the device"));
-	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_SLAVED, "ENABLED", true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_SLAVED), SA_TIMEOUT) && sa_message_seen("Slaving failed: not implemented by the device"));
-	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_PARK_PROPERTY_NAME, DOME_PARK_PARKED_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_PARK_PROPERTY_NAME), SA_TIMEOUT) && sa_message_seen("Park failed: request rejected by the server"));
-	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_SHUTTER_PROPERTY_NAME), SA_TIMEOUT) && sa_message_seen("Open shutter failed: not implemented by the device"));
+	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_PARK_SET, "CURRENT", true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_PARK_SET), SA_TIMEOUT) && sa_message_arrives("Set park position failed: not implemented by the device"));
+	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_SLAVED, "ENABLED", true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_SLAVED), SA_TIMEOUT) && sa_message_arrives("Slaving failed: not implemented by the device"));
+	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_PARK_PROPERTY_NAME, DOME_PARK_PARKED_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_PARK_PROPERTY_NAME), SA_TIMEOUT) && sa_message_arrives("Park failed: request rejected by the server"));
+	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, DOME_SHUTTER_PROPERTY_NAME), SA_TIMEOUT) && sa_message_arrives("Open shutter failed: not implemented by the device"));
 	// the device stays connected and what is left works: a slew, and the poll does not bring the removed properties back
 	revision = sa_revision(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME);
 	SA_CHECK(dome_set_switch(DOME_ON_COORDINATES_SET_PROPERTY_NAME, DOME_ON_COORDINATES_SET_GOTO_ITEM_NAME, true) == INDIGO_OK_STATE && dome_start_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 99.5, "slewtoazimuth"));
@@ -380,7 +380,7 @@ static void dome_slew_azimuth(void) {
 	SA_CHECK(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_number_target(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME) == 301.75 && dome_azimuth() == 123.5);
 	SA_CHECK(sa_advance(0, 7.5) && SA_WAIT(dome_near(dome_azimuth(), 198.5), SA_TIMEOUT) && sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE && dome_altitude() == 37.25);
 	// a relative move is refused while the dome moves, another target is not accepted
-	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && sa_message_seen("Dome is moving: request can not be completed"));
+	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && sa_message_arrives("Dome is moving: request can not be completed"));
 	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 10) == INDIGO_OK);
 	SA_CHECK(dome_set_switch(DOME_PARK_SET, "CURRENT", true) == INDIGO_OK_STATE && dome_count("PUT", "slewtoazimuth") == 1 && sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE);
 	// the end of the slew is the end of Slewing
@@ -434,7 +434,7 @@ static void dome_slew_altitude(void) {
 	SA_CHECK(sa_advance(0, 2.6) && SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && dome_altitude() == 5.5 && dome_azimuth() == 150.75);
 	// an altitude the device refuses: ALERT with its message, nothing moves
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "slewtoaltitude", "ascom-error", "Value=1025&Message=Altitude%2088%20is%20above%20the%20shutter"));
-	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_ALT_ITEM_NAME, 88) == INDIGO_ALERT_STATE && sa_message_seen("Slew failed: invalid value (Altitude 88 is above the shutter (0x401))"));
+	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_ALT_ITEM_NAME, 88) == INDIGO_ALERT_STATE && sa_message_arrives("Slew failed: invalid value (Altitude 88 is above the shutter (0x401))"));
 	SA_CHECK(dome_simulated("Altitude") == 5.5 && dome_altitude() == 5.5 && dome_simulated_is("Slewing", "false") && SA_WAIT(dome_lights(INDIGO_ALERT_STATE, INDIGO_IDLE_STATE, INDIGO_IDLE_STATE), SA_TIMEOUT));
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
@@ -466,10 +466,10 @@ static void dome_relative_move(void) {
 	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 0) == INDIGO_OK_STATE && dome_count("PUT", "slewtoazimuth") == 3);
 	// the azimuth can not be read: the move does not start
 	SA_CHECK(sa_fault(0, "GET", DOME_API "azimuth", "ascom-error", "Value=1279&Message=Encoder%20fault"));
-	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: device error (Encoder fault (0x4FF))") && dome_count("PUT", "slewtoazimuth") == 3);
+	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: device error (Encoder fault (0x4FF))") && dome_count("PUT", "slewtoazimuth") == 3);
 	// the device refuses the slew
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "slewtoazimuth", "ascom-error", "Value=1035&Message=Motor%20power%20is%20off"));
-	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: invalid operation (Motor power is off (0x40B))") && dome_simulated("Azimuth") == 24.25);
+	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: invalid operation (Motor power is off (0x40B))") && dome_simulated("Azimuth") == 24.25);
 	SA_CHECK(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE && sa_defined(sa_device, DOME_STEPS_PROPERTY_NAME));
 	// and the next one works
 	revision = sa_revision(sa_device, DOME_STEPS_PROPERTY_NAME);
@@ -491,7 +491,7 @@ static void dome_sync(void) {
 	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 360) == INDIGO_OK_STATE && dome_last("PUT", "synctoazimuth", "Azimuth=0&ClientID=") && dome_azimuth() == 0);
 	// the device refuses: ALERT with its message, the azimuth of the device stays
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "synctoazimuth", "ascom-error", "Value=1035&Message=Not%20calibrated"));
-	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 45.5) == INDIGO_ALERT_STATE && sa_message_seen("Sync failed: invalid operation (Not calibrated (0x40B))"));
+	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 45.5) == INDIGO_ALERT_STATE && sa_message_arrives("Sync failed: invalid operation (Not calibrated (0x40B))"));
 	SA_CHECK(dome_simulated("Azimuth") == 0 && dome_azimuth() == 0 && sa_defined(sa_device, DOME_ON_COORDINATES_SET_PROPERTY_NAME) && sa_item_count(sa_device, DOME_ON_COORDINATES_SET_PROPERTY_NAME) == 2);
 	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 45.5) == INDIGO_OK_STATE && dome_azimuth() == 45.5 && dome_simulated("Azimuth") == 45.5);
 	// back to GOTO: the same request is a slew again
@@ -540,13 +540,13 @@ static void dome_shutter(void) {
 	// the shutter ends in Error: ALERT with a message, neither open nor closed
 	revision = sa_revision(sa_device, DOME_SHUTTER_PROPERTY_NAME);
 	SA_CHECK(dome_start_switch(DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME, "openshutter") && sa_advance(0, 2) && sa_device_state(0, "dome", 0, "ShutterStatus=4"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_SHUTTER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Open shutter failed: the shutter reports an error"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_SHUTTER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Open shutter failed: the shutter reports an error"));
 	SA_CHECK(!sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME) && !sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_CLOSED_ITEM_NAME) && SA_WAIT(dome_lights(INDIGO_IDLE_STATE, INDIGO_IDLE_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT));
 	// and stays so while the device says Error
 	ticks = dome_count("GET", "devicestate");
 	SA_CHECK(SA_WAIT(dome_count("GET", "devicestate") >= ticks + 3, SA_TIMEOUT) && sa_state(sa_device, DOME_SHUTTER_PROPERTY_NAME) == INDIGO_ALERT_STATE && !sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME));
 	// the device refuses to open a shutter in Error (InvalidOperation): ALERT with its message
-	SA_CHECK(dome_set_switch(DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Open shutter failed: invalid operation (Shutter failed to open (0x40B))"));
+	SA_CHECK(dome_set_switch(DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Open shutter failed: invalid operation (Shutter failed to open (0x40B))"));
 	SA_CHECK(!sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME) && !sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_CLOSED_ITEM_NAME) && sa_defined(sa_device, DOME_SHUTTER_PROPERTY_NAME));
 	// closing recovers it
 	revision = sa_revision(sa_device, DOME_SHUTTER_PROPERTY_NAME);
@@ -572,7 +572,7 @@ static void dome_park_home(void) {
 	SA_CHECK(sa_advance(0, 3.775) && SA_WAIT(sa_state_after(sa_device, DOME_PARK_PROPERTY_NAME, INDIGO_OK_STATE, revision) && sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, coordinates), SA_TIMEOUT));
 	SA_CHECK(dome_park_is(true, INDIGO_OK_STATE) && dome_azimuth() == 201.25 && dome_simulated_is("AtPark", "true") && SA_WAIT(dome_lights(INDIGO_IDLE_STATE, INDIGO_OK_STATE, INDIGO_IDLE_STATE), SA_TIMEOUT));
 	// a parked dome is not moved: nothing is sent
-	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 250.5) == INDIGO_ALERT_STATE && sa_message_seen("Dome is parked") && dome_count("PUT", "slewtoazimuth") == 0);
+	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 250.5) == INDIGO_ALERT_STATE && sa_message_arrives("Dome is parked") && dome_count("PUT", "slewtoazimuth") == 0);
 	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && dome_count("PUT", "slewtoazimuth") == 0 && dome_set_switch(DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME, true) == INDIGO_ALERT_STATE && dome_count("PUT", "findhome") == 0);
 	SA_CHECK(!sa_switch(sa_device, DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME) && dome_park_is(true, INDIGO_OK_STATE));
 	// parking a parked dome: the device has nothing to do
@@ -606,11 +606,11 @@ static void dome_park_home(void) {
 	// the dome stops on the way (somebody else aborts it): Slewing ends without AtHome / AtPark, which is a failure
 	revision = sa_revision(sa_device, DOME_HOME_PROPERTY_NAME);
 	SA_CHECK(dome_start_switch(DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME, "findhome") && sa_advance(0, 3) && sa_put(0, DOME_API "abortslew", "ClientID=9&ClientTransactionID=1"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_HOME_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Find home failed: the dome stopped outside the home position") && !sa_switch(sa_device, DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_HOME_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Find home failed: the dome stopped outside the home position") && !sa_switch(sa_device, DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME));
 	SA_CHECK(dome_near(dome_azimuth(), 280.5) && sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE);
 	revision = sa_revision(sa_device, DOME_PARK_PROPERTY_NAME);
 	SA_CHECK(dome_start_switch(DOME_PARK_PROPERTY_NAME, DOME_PARK_PARKED_ITEM_NAME, "park") && sa_advance(0, 1) && sa_put(0, DOME_API "abortslew", "ClientID=9&ClientTransactionID=2"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_PARK_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Park failed: the dome stopped outside the park position") && dome_park_is(false, INDIGO_ALERT_STATE));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_PARK_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Park failed: the dome stopped outside the park position") && dome_park_is(false, INDIGO_ALERT_STATE));
 	SA_CHECK(dome_near(dome_azimuth(), 270.5) && SA_WAIT(dome_lights(INDIGO_IDLE_STATE, INDIGO_ALERT_STATE, INDIGO_IDLE_STATE), SA_TIMEOUT));
 	// the failed park does not refuse motion, and the next park works
 	revision = sa_revision(sa_device, DOME_PARK_PROPERTY_NAME);
@@ -647,7 +647,7 @@ static void dome_abort(void) {
 	SA_CHECK(SA_WAIT(dome_near(dome_azimuth(), 168.5) && dome_lights(INDIGO_BUSY_STATE, INDIGO_IDLE_STATE, INDIGO_BUSY_STATE), SA_TIMEOUT));
 	SA_CHECK(dome_set_switch(DOME_ABORT_MOTION_PROPERTY_NAME, DOME_ABORT_MOTION_ITEM_NAME, true) == INDIGO_OK_STATE);
 	SA_CHECK(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_ALERT_STATE && sa_state_after(sa_device, DOME_SHUTTER_PROPERTY_NAME, INDIGO_ALERT_STATE, shutter) && sa_state(sa_device, DOME_SHUTTER_PROPERTY_NAME) == INDIGO_ALERT_STATE);
-	SA_CHECK(dome_simulated("ShutterStatus") == 4 && sa_message_seen("Open shutter failed: the shutter reports an error") && !sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME) && !sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_CLOSED_ITEM_NAME));
+	SA_CHECK(dome_simulated("ShutterStatus") == 4 && sa_message_arrives("Open shutter failed: the shutter reports an error") && !sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME) && !sa_switch(sa_device, DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_CLOSED_ITEM_NAME));
 	SA_CHECK(SA_WAIT(dome_lights(INDIGO_ALERT_STATE, INDIGO_IDLE_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && dome_near(dome_simulated("Azimuth"), 168.5));
 	looks = dome_count("GET", "slewing") + dome_count("GET", "shutterstatus");
 	ticks = dome_count("GET", "devicestate");
@@ -668,7 +668,7 @@ static void dome_abort(void) {
 	// the device can not stop: the abort fails with its message and the slew goes on to its end
 	revision = sa_revision(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME);
 	SA_CHECK(dome_start_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 140.5, "slewtoazimuth") && sa_fault(0, "PUT", DOME_API "abortslew", "ascom-error", "Value=1279&Message=Brake%20fault"));
-	SA_CHECK(dome_set_switch(DOME_ABORT_MOTION_PROPERTY_NAME, DOME_ABORT_MOTION_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Abort failed: device error (Brake fault (0x4FF))") && !sa_switch(sa_device, DOME_ABORT_MOTION_PROPERTY_NAME, DOME_ABORT_MOTION_ITEM_NAME));
+	SA_CHECK(dome_set_switch(DOME_ABORT_MOTION_PROPERTY_NAME, DOME_ABORT_MOTION_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Abort failed: device error (Brake fault (0x4FF))") && !sa_switch(sa_device, DOME_ABORT_MOTION_PROPERTY_NAME, DOME_ABORT_MOTION_ITEM_NAME));
 	SA_CHECK(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_defined(sa_device, DOME_ABORT_MOTION_PROPERTY_NAME));
 	SA_CHECK(sa_advance(0, 4) && SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && dome_azimuth() == 140.5);
 	SA_CHECK(dome_set_switch(DOME_ABORT_MOTION_PROPERTY_NAME, DOME_ABORT_MOTION_ITEM_NAME, true) == INDIGO_OK_STATE && sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE);
@@ -692,11 +692,11 @@ static void dome_slaved(void) {
 	SA_CHECK(sa_advance(0, 0.725) && SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, coordinates) && dome_azimuth() == 140.75 && dome_lights(INDIGO_IDLE_STATE, INDIGO_IDLE_STATE, INDIGO_IDLE_STATE), SA_TIMEOUT));
 	SA_CHECK(dome_count("PUT", "slewtoazimuth") == 0 && dome_count("GET", "slewing") == 1);
 	// a request to move a slaved dome is sent once and refused by the device (InvalidWhileSlaved): ALERT with its message
-	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_seen("Slew failed: invalid while slaved (SlewToAzimuth is not allowed while the dome is slaved (0x409))"));
+	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_arrives("Slew failed: invalid while slaved (SlewToAzimuth is not allowed while the dome is slaved (0x409))"));
 	SA_CHECK(dome_count("PUT", "slewtoazimuth") == 1 && dome_simulated("Azimuth") == 140.75 && dome_azimuth() == 140.75);
-	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: invalid while slaved") && sa_defined(sa_device, DOME_STEPS_PROPERTY_NAME));
-	SA_CHECK(dome_set_switch(DOME_PARK_PROPERTY_NAME, DOME_PARK_PARKED_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Park failed: invalid while slaved") && dome_park_is(false, INDIGO_ALERT_STATE));
-	SA_CHECK(dome_set_switch(DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Find home failed: invalid while slaved") && !sa_switch(sa_device, DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME));
+	SA_CHECK(dome_set_number(DOME_STEPS_PROPERTY_NAME, DOME_STEPS_ITEM_NAME, 10) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: invalid while slaved") && sa_defined(sa_device, DOME_STEPS_PROPERTY_NAME));
+	SA_CHECK(dome_set_switch(DOME_PARK_PROPERTY_NAME, DOME_PARK_PARKED_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Park failed: invalid while slaved") && dome_park_is(false, INDIGO_ALERT_STATE));
+	SA_CHECK(dome_set_switch(DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Find home failed: invalid while slaved") && !sa_switch(sa_device, DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME));
 	SA_CHECK(sa_defined(sa_device, DOME_PARK_PROPERTY_NAME) && sa_defined(sa_device, DOME_HOME_PROPERTY_NAME) && sa_is_connected(sa_device));
 	// the telescope moves on, the dome follows: BUSY again, then OK at the new azimuth
 	coordinates = sa_revision(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME);
@@ -716,7 +716,7 @@ static void dome_slaved(void) {
 	SA_CHECK(sa_put(0, DOME_API "slaved", "Slaved=True&ClientID=9&ClientTransactionID=1") && SA_WAIT(sa_switch(sa_device, DOME_SLAVED, "ENABLED") && sa_state(sa_device, DOME_SLAVED) == INDIGO_OK_STATE, SA_TIMEOUT));
 	// the device refuses: ALERT with its message, the property shows the state of the device
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "slaved", "ascom-error", "Value=1279&Message=Telescope%20link%20is%20down"));
-	SA_CHECK(dome_set_switch(DOME_SLAVED, "DISABLED", true) == INDIGO_ALERT_STATE && sa_message_seen("Slaving failed: device error (Telescope link is down (0x4FF))") && sa_switch(sa_device, DOME_SLAVED, "ENABLED") && dome_simulated_is("Slaved", "true"));
+	SA_CHECK(dome_set_switch(DOME_SLAVED, "DISABLED", true) == INDIGO_ALERT_STATE && sa_message_arrives("Slaving failed: device error (Telescope link is down (0x4FF))") && sa_switch(sa_device, DOME_SLAVED, "ENABLED") && dome_simulated_is("Slaved", "true"));
 	SA_CHECK(dome_set_switch(DOME_SLAVED, "DISABLED", true) == INDIGO_OK_STATE && sa_switch(sa_device, DOME_SLAVED, "DISABLED") && dome_simulated_is("Slaved", "false"));
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
@@ -759,7 +759,7 @@ static void dome_polling(void) {
 	SA_CHECK(sa_fault(0, "GET", DOME_API "slaved", "ascom-error", "Value=1279&Message=Controller%20busy&Count=3") && sa_device_state(0, "dome", 0, "Azimuth=44.5"));
 	SA_CHECK(SA_WAIT(dome_azimuth() == 44.5, SA_TIMEOUT) && sa_is_connected(sa_device) && sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE && SA_WAIT(dome_shutter_is(false, INDIGO_OK_STATE), SA_TIMEOUT));
 	SA_CHECK(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision) && sa_state_after(sa_device, DOME_SHUTTER_PROPERTY_NAME, INDIGO_ALERT_STATE, shutter));
-	SA_CHECK(sa_message_seen("Reading the state of the dome failed: device error (Controller busy") && dome_lights(INDIGO_IDLE_STATE, INDIGO_IDLE_STATE, INDIGO_IDLE_STATE));
+	SA_CHECK(sa_message_arrives("Reading the state of the dome failed: device error (Controller busy") && dome_lights(INDIGO_IDLE_STATE, INDIGO_IDLE_STATE, INDIGO_IDLE_STATE));
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
 	sa_end();
@@ -869,7 +869,7 @@ static void dome_shutter_failure_during_pending_request(void) {
 	int looks = dome_count("GET", "shutterstatus");
 	dome_gate_open();
 	SA_CHECK(SA_WAIT(dome_count("PUT", "closeshutter") == 1, SA_TIMEOUT) && sa_count_before(0, "GET", DOME_API "shutterstatus", sa_sequence(0, "PUT", DOME_API "closeshutter")) > looks);
-	SA_CHECK(sa_faulted_count(0, "GET", DOME_API "shutterstatus", "ascom-error") == 1 && sa_message_seen_since(mark, "Open shutter failed: device error (Shutter sensor fault (0x4FF))"));
+	SA_CHECK(sa_faulted_count(0, "GET", DOME_API "shutterstatus", "ascom-error") == 1 && sa_message_arrives_since(mark, "Open shutter failed: device error (Shutter sensor fault (0x4FF))"));
 	SA_CHECK(!sa_state_after(sa_device, DOME_SHUTTER_PROPERTY_NAME, INDIGO_ALERT_STATE, shutter) && dome_shutter_is(false, INDIGO_BUSY_STATE));
 	SA_CHECK(sa_advance(0, 5) && SA_WAIT(sa_state_after(sa_device, DOME_SHUTTER_PROPERTY_NAME, INDIGO_OK_STATE, shutter), SA_TIMEOUT) && dome_shutter_is(false, INDIGO_OK_STATE) && dome_simulated("ShutterStatus") == 1);
 	SA_CHECK(sa_disconnect(sa_device));
@@ -882,11 +882,11 @@ static void dome_request_failures(void) {
 	SA_CHECK(sa_begin(dome_default) && sa_set_number("X_ALPACA_TIMEOUTS", "LONG", 1) == INDIGO_OK_STATE && sa_attach("Dome Simulator") && sa_connect(sa_device));
 	// the device refuses the slew: ALERT with its message, the dome does not move and the device is not asked whether it does
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "slewtoazimuth", "ascom-error", "Value=1025&Message=Azimuth%20is%20behind%20the%20cable%20stop"));
-	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_seen("Slew failed: invalid value (Azimuth is behind the cable stop (0x401))"));
+	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_arrives("Slew failed: invalid value (Azimuth is behind the cable stop (0x401))"));
 	SA_CHECK(dome_simulated("Azimuth") == 123.5 && dome_azimuth() == 123.5 && dome_count("GET", "slewing") == 1 && sa_defined(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) && SA_WAIT(dome_lights(INDIGO_ALERT_STATE, INDIGO_IDLE_STATE, INDIGO_IDLE_STATE), SA_TIMEOUT));
 	// HTTP 500: the request may have reached the dome, so it is asked whether it moves; it does not
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "slewtoazimuth", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_seen("Slew failed: server error (HTTP 500: Kaboom)") && dome_count("GET", "slewing") == 2 && dome_count("PUT", "slewtoazimuth") == 2);
+	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_arrives("Slew failed: server error (HTTP 500: Kaboom)") && dome_count("GET", "slewing") == 2 && dome_count("PUT", "slewtoazimuth") == 2);
 	// a reply that can not be read: the dome took the request and moves, so the slew is watched to its end; the request is not sent again
 	unsigned revision = sa_revision(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "slewtoazimuth", "malformed-json", NULL));
@@ -900,16 +900,16 @@ static void dome_request_failures(void) {
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && dome_azimuth() == 143.5 && dome_count("PUT", "slewtoazimuth") == 4 && sa_is_connected(sa_device));
 	// park and find home refused
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "park", "ascom-error", "Value=1279&Message=Brake%20engaged"));
-	SA_CHECK(dome_set_switch(DOME_PARK_PROPERTY_NAME, DOME_PARK_PARKED_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Park failed: device error (Brake engaged (0x4FF))") && dome_park_is(false, INDIGO_ALERT_STATE));
+	SA_CHECK(dome_set_switch(DOME_PARK_PROPERTY_NAME, DOME_PARK_PARKED_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Park failed: device error (Brake engaged (0x4FF))") && dome_park_is(false, INDIGO_ALERT_STATE));
 	SA_CHECK(SA_WAIT(dome_lights(INDIGO_IDLE_STATE, INDIGO_ALERT_STATE, INDIGO_IDLE_STATE), SA_TIMEOUT) && sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE && sa_defined(sa_device, DOME_PARK_PROPERTY_NAME));
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "findhome", "http-status", "Value=503&Message=Busy"));
-	SA_CHECK(dome_set_switch(DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Find home failed: server error (HTTP 503: Busy)") && !sa_switch(sa_device, DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME) && sa_defined(sa_device, DOME_HOME_PROPERTY_NAME));
+	SA_CHECK(dome_set_switch(DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Find home failed: server error (HTTP 503: Busy)") && !sa_switch(sa_device, DOME_HOME_PROPERTY_NAME, DOME_HOME_ITEM_NAME) && sa_defined(sa_device, DOME_HOME_PROPERTY_NAME));
 	// an error of the completion member means that the slew failed after it started
 	revision = sa_revision(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME);
 	looks = dome_count("GET", "slewing");
 	SA_CHECK(dome_start_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 233.5, "slewtoazimuth") && SA_WAIT(dome_count("GET", "slewing") >= looks + 2, SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "GET", DOME_API "slewing", "ascom-error", "Value=1280&Message=Motor%20stalled"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Slew failed: device error (Motor stalled (0x500))") && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Slew failed: device error (Motor stalled (0x500))") && sa_is_connected(sa_device));
 	// the dome still moves, whatever went wrong with the question: the poll shows that, and its end
 	revision = sa_revision(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME);
 	SA_CHECK(SA_WAIT(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 9) && SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision) && dome_azimuth() == 233.5, SA_TIMEOUT));
@@ -918,13 +918,13 @@ static void dome_request_failures(void) {
 	looks = dome_count("GET", "slewing");
 	SA_CHECK(dome_start_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 243.5, "slewtoazimuth") && SA_WAIT(dome_count("GET", "slewing") >= looks + 2, SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "GET", DOME_API "slewing", "malformed-json", NULL));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Slew failed: invalid reply"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Slew failed: invalid reply"));
 	SA_CHECK(SA_WAIT(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE && dome_azimuth() == 243.5, SA_TIMEOUT));
 	// the same for the shutter: ShutterStatus can not be read while it opens
 	revision = sa_revision(sa_device, DOME_SHUTTER_PROPERTY_NAME);
 	SA_CHECK(dome_start_switch(DOME_SHUTTER_PROPERTY_NAME, DOME_SHUTTER_OPENED_ITEM_NAME, "openshutter") && SA_WAIT(dome_count("GET", "shutterstatus") >= 3, SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "GET", DOME_API "shutterstatus", "ascom-error", "Value=1279&Message=Limit%20switch%20fault"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_SHUTTER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Open shutter failed: device error (Limit switch fault (0x4FF))"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_SHUTTER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Open shutter failed: device error (Limit switch fault (0x4FF))"));
 	SA_CHECK(SA_WAIT(dome_shutter_is(true, INDIGO_BUSY_STATE), SA_TIMEOUT) && sa_advance(0, 5) && SA_WAIT(dome_shutter_is(true, INDIGO_OK_STATE), SA_TIMEOUT));
 	// OpenShutter / CloseShutter whose reply is lost: the shutter does what it was asked for, so the move is watched
 	revision = sa_revision(sa_device, DOME_SHUTTER_PROPERTY_NAME);
@@ -935,7 +935,7 @@ static void dome_request_failures(void) {
 	SA_CHECK(sa_fault(0, "PUT", DOME_API "slewtoazimuth", "stall-before", "Delay=1500&Dispatch=false"));
 	int puts = dome_count("PUT", "slewtoazimuth");
 	double started = indigo_monotonic_time();
-	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 10.5) == INDIGO_ALERT_STATE && sa_message_seen("Slew failed: timeout"));
+	SA_CHECK(dome_set_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 10.5) == INDIGO_ALERT_STATE && sa_message_arrives("Slew failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 0.8 && indigo_monotonic_time() - started < 6 && dome_count("PUT", "slewtoazimuth") == puts + 1 && dome_simulated("Azimuth") == 243.5 && sa_is_connected(sa_device));
 	// the dome does not answer the question for Slewing within the standard timeout (2 s) in the middle of a slew: the slew fails,
 	// nothing hangs, the device stays connected and the next slew works
@@ -945,7 +945,7 @@ static void dome_request_failures(void) {
 	int step_mark = sa_message_mark();
 	SA_CHECK(sa_fault(0, "GET", DOME_API "slewing", "stall-before", "Delay=2600"));
 	started = indigo_monotonic_time();
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen_since(step_mark, "Slew failed: timeout") && indigo_monotonic_time() - started > 1.5 && indigo_monotonic_time() - started < 8);
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives_since(step_mark, "Slew failed: timeout") && indigo_monotonic_time() - started > 1.5 && indigo_monotonic_time() - started < 8);
 	SA_CHECK(SA_WAIT(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE && dome_azimuth() == 253.5, SA_TIMEOUT) && sa_is_connected(sa_device));
 	revision = sa_revision(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME);
 	SA_CHECK(dome_start_number(DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, DOME_HORIZONTAL_COORDINATES_AZ_ITEM_NAME, 263.5, "slewtoazimuth") && sa_advance(0, 1) && SA_WAIT(sa_state_after(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && dome_azimuth() == 263.5);
@@ -965,7 +965,7 @@ static void dome_connect_failures(void) {
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && !sa_defined(sa_device, DOME_SLAVED) && !sa_defined(sa_device, DOME_PARK_PROPERTY_NAME) && sa_clear_faults(0));
 	// the state can not be read
 	SA_CHECK(sa_fault(0, "GET", DOME_API "azimuth", "ascom-error", "Value=1279&Message=Encoder%20fault"));
-	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_seen("Encoder fault"));
+	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_arrives("Encoder fault"));
 	SA_CHECK(!sa_defined(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, DOME_SLAVED) && !sa_defined(sa_device, DOME_PARK_SET) && dome_simulated_is("Connected", "false") && sa_stray_updates() == 0);
 	// a capability the device does not even have (NotImplemented or HTTP 400) is one it can not do, and a state the device does
 	// not have is left out: asked once per connection
@@ -989,7 +989,7 @@ static void dome_transport_loss(void) {
 	SA_CHECK(sa_fault(0, NULL, DOME_API "*", "reset", "Count=-1"));
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
-	SA_CHECK(sa_message_seen("failed: connection lost") && sa_message_seen("connection to the Alpaca server lost"));
+	SA_CHECK(sa_message_arrives("failed: connection lost") && sa_message_arrives("connection to the Alpaca server lost"));
 	SA_CHECK(!sa_defined(sa_device, DOME_HORIZONTAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, DOME_SHUTTER_PROPERTY_NAME) && !sa_defined(sa_device, DOME_SLAVED) && !sa_defined(sa_device, DOME_STATE_PROPERTY_NAME) && sa_stray_updates() == 0);
 	SA_CHECK(dome_silent() && dome_count("PUT", "abortslew") == 0);
 	// the server is back; the dome finished what it was doing: the next connection shows it, nothing is BUSY or in ALERT

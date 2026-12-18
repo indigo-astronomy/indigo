@@ -283,7 +283,7 @@ static void lightbox_capability_variants(void) {
 	SA_CHECK(lightbox_begin(no_halt));
 	SA_CHECK(sa_defined(sa_device, LIGHTBOX_ABORT) && lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, "opencover") && sa_advance(0, 1));
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, LIGHTBOX_ABORT, LIGHTBOX_ABORT_ITEM, true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, LIGHTBOX_ABORT), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Halt cover failed: not implemented by the device") && lightbox_count("PUT", "haltcover") == 1 && lightbox_cover_is(1, INDIGO_BUSY_STATE) && lightbox_simulated("CoverState") == 2);
+	SA_CHECK(sa_message_arrives("Halt cover failed: not implemented by the device") && lightbox_count("PUT", "haltcover") == 1 && lightbox_cover_is(1, INDIGO_BUSY_STATE) && lightbox_simulated("CoverState") == 2);
 	// the other direction in the middle of the move goes to the device without a halt
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_CLOSE_ITEM_NAME, "closecover") && lightbox_count("PUT", "haltcover") == 1 && SA_WAIT(lightbox_cover_is(0, INDIGO_BUSY_STATE), SA_TIMEOUT));
@@ -309,9 +309,9 @@ static void lightbox_capability_variants(void) {
 	// a part the device announces and methods it does not implement: the first request fails and takes the properties of the part away
 	SA_CHECK(sa_clear_faults(0) && sa_fault(0, "PUT", LIGHTBOX_API "opencover", "ascom-error", "Value=1024&Message=No%20motor&Count=-1") && sa_fault(0, "PUT", LIGHTBOX_API "calibratoroff", "http-status", "Value=400&Message=Unknown%20member&Count=-1"));
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, AUX_COVER_PROPERTY_NAME) && !sa_defined(sa_device, LIGHTBOX_ABORT), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Open cover failed: not implemented by the device (No motor (0x400))") && lightbox_count("PUT", "opencover") == 2);
+	SA_CHECK(sa_message_arrives("Open cover failed: not implemented by the device (No motor (0x400))") && lightbox_count("PUT", "opencover") == 2);
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_OFF_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME) && !sa_defined(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Calibrator off failed: request rejected by the server") && lightbox_ticks("devicestate", 4) && sa_is_connected(sa_device) && sa_stray_updates() == 0);
+	SA_CHECK(sa_message_arrives("Calibrator off failed: request rejected by the server") && lightbox_ticks("devicestate", 4) && sa_is_connected(sa_device) && sa_stray_updates() == 0);
 	// the next connection asks the device again
 	SA_CHECK(sa_disconnect(sa_device) && sa_clear_faults(0) && sa_connect(sa_device) && sa_defined(sa_device, AUX_COVER_PROPERTY_NAME) && sa_defined(sa_device, LIGHTBOX_ABORT) && sa_defined(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME) && sa_defined(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME));
 	SA_CHECK(sa_disconnect(sa_device));
@@ -348,7 +348,7 @@ static void lightbox_cover(void) {
 	// the cover ends in Error: ALERT with a message, neither open nor closed, and it stays so while the device says Error
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, "opencover") && sa_advance(0, 2) && sa_device_state(0, "covercalibrator", 0, "CoverState=5"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Open cover failed: the cover reports an error") && lightbox_cover_is(-1, INDIGO_ALERT_STATE));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Open cover failed: the cover reports an error") && lightbox_cover_is(-1, INDIGO_ALERT_STATE));
 	SA_CHECK(lightbox_ticks("devicestate", 3) && lightbox_cover_is(-1, INDIGO_ALERT_STATE));
 	// closing recovers it
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
@@ -357,7 +357,7 @@ static void lightbox_cover(void) {
 	// the cover stops somewhere without an error (Unknown): the move did not get where it was sent
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, "opencover") && sa_advance(0, 2) && sa_put(0, LIGHTBOX_API "haltcover", "ClientID=9&ClientTransactionID=1"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Open cover failed: the cover stopped") && lightbox_cover_is(-1, INDIGO_ALERT_STATE));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Open cover failed: the cover stopped") && lightbox_cover_is(-1, INDIGO_ALERT_STATE));
 	// a request for the state the cover is in is sent all the same: the device decides what there is to do
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, "opencover") && sa_advance(0, 4) && SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && lightbox_cover_is(1, INDIGO_OK_STATE));
@@ -388,7 +388,7 @@ static void lightbox_cover_halt(void) {
 	// the halt fails: ALERT with the message of the device, and the move goes on to its end
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, "opencover") && sa_fault(0, "PUT", LIGHTBOX_API "haltcover", "ascom-error", "Value=1279&Message=Clutch%20fault"));
-	SA_CHECK(lightbox_set_switch(LIGHTBOX_ABORT, LIGHTBOX_ABORT_ITEM, true) == INDIGO_ALERT_STATE && sa_message_seen("Halt cover failed: device error (Clutch fault (0x4FF))") && !sa_switch(sa_device, LIGHTBOX_ABORT, LIGHTBOX_ABORT_ITEM) && sa_defined(sa_device, LIGHTBOX_ABORT));
+	SA_CHECK(lightbox_set_switch(LIGHTBOX_ABORT, LIGHTBOX_ABORT_ITEM, true) == INDIGO_ALERT_STATE && sa_message_arrives("Halt cover failed: device error (Clutch fault (0x4FF))") && !sa_switch(sa_device, LIGHTBOX_ABORT, LIGHTBOX_ABORT_ITEM) && sa_defined(sa_device, LIGHTBOX_ABORT));
 	SA_CHECK(lightbox_cover_is(1, INDIGO_BUSY_STATE) && sa_advance(0, 4) && SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && lightbox_cover_is(1, INDIGO_OK_STATE));
 	SA_CHECK(lightbox_set_switch(LIGHTBOX_ABORT, LIGHTBOX_ABORT_ITEM, true) == INDIGO_OK_STATE && lightbox_cover_is(1, INDIGO_OK_STATE));
 	// the light is not touched by any of it
@@ -485,7 +485,7 @@ static void lightbox_unknown_and_error(void) {
 	// the calibrator ends in Error instead of Ready: ALERT with a message
 	revision = sa_revision(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME);
 	SA_CHECK(lightbox_set_number(AUX_LIGHT_INTENSITY_PROPERTY_NAME, AUX_LIGHT_INTENSITY_ITEM_NAME, 437) == INDIGO_OK_STATE && lightbox_start_switch(AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_ON_ITEM_NAME, "calibratoron") && sa_advance(0, 1) && sa_device_state(0, "covercalibrator", 0, "CalibratorState=5"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Calibrator on failed: the calibrator reports an error") && sa_state(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME) != INDIGO_BUSY_STATE);
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Calibrator on failed: the calibrator reports an error") && sa_state(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME) != INDIGO_BUSY_STATE);
 	SA_CHECK(lightbox_ticks("devicestate", 3) && sa_state(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME) == INDIGO_ALERT_STATE);
 	// switching it off recovers it
 	revision = sa_revision(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME);
@@ -493,7 +493,7 @@ static void lightbox_unknown_and_error(void) {
 	// the calibrator ends in a state that is not the one it was sent to (somebody else switched it off in the meantime)
 	revision = sa_revision(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_ON_ITEM_NAME, "calibratoron") && sa_advance(0, 1) && sa_device_state(0, "covercalibrator", 0, "CalibratorState=1&Brightness=0"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Calibrator on failed: the calibrator is in another state") && lightbox_light_is(false, INDIGO_ALERT_STATE));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Calibrator on failed: the calibrator is in another state") && lightbox_light_is(false, INDIGO_ALERT_STATE));
 	revision = sa_revision(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_ON_ITEM_NAME, "calibratoron") && sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && lightbox_light_is(true, INDIGO_OK_STATE) && lightbox_intensity_is(437, INDIGO_OK_STATE));
 	SA_CHECK(sa_disconnect(sa_device));
@@ -533,7 +533,7 @@ static void lightbox_polling(void) {
 	SA_CHECK(sa_fault(0, "GET", LIGHTBOX_API "calibratorstate", "ascom-error", "Value=1279&Message=Controller%20busy&Count=3") && sa_device_state(0, "covercalibrator", 0, "CoverState=1"));
 	SA_CHECK(SA_WAIT(lightbox_cover_is(0, INDIGO_OK_STATE), SA_TIMEOUT) && sa_is_connected(sa_device) && SA_WAIT(lightbox_light_is(true, INDIGO_OK_STATE), SA_TIMEOUT) && lightbox_intensity_is(640, INDIGO_OK_STATE));
 	SA_CHECK(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, cover) && sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_ALERT_STATE, light));
-	SA_CHECK(sa_message_seen("Reading the state of the cover failed: device error (Controller busy") && sa_message_seen("Reading the state of the calibrator failed: device error (Controller busy"));
+	SA_CHECK(sa_message_arrives("Reading the state of the cover failed: device error (Controller busy") && sa_message_arrives("Reading the state of the calibrator failed: device error (Controller busy"));
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
 	sa_end();
@@ -595,7 +595,7 @@ static void lightbox_failure_during_pending_request(void) {
 	SA_CHECK(SA_WAIT(sa_number_target(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME, AUX_LIGHT_INTENSITY_ITEM_NAME) == 600, SA_TIMEOUT));
 	revision = sa_revision(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME);
 	lightbox_gate_open();
-	SA_CHECK(SA_WAIT(lightbox_count("PUT", "calibratoron") == 3, SA_TIMEOUT) && lightbox_last("PUT", "calibratoron", "Brightness=600&ClientID=") && sa_message_seen("Calibrator on failed: device error (LED driver fault (0x4FF))"));
+	SA_CHECK(SA_WAIT(lightbox_count("PUT", "calibratoron") == 3, SA_TIMEOUT) && lightbox_last("PUT", "calibratoron", "Brightness=600&ClientID=") && sa_message_arrives("Calibrator on failed: device error (LED driver fault (0x4FF))"));
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME, INDIGO_OK_STATE, revision) && lightbox_intensity_is(600, INDIGO_OK_STATE), SA_TIMEOUT) && lightbox_simulated("Brightness") == 600 && sa_number_target(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME, AUX_LIGHT_INTENSITY_ITEM_NAME) == 600);
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
@@ -619,7 +619,7 @@ static void lightbox_completion_failure_during_pending_request(void) {
 	SA_CHECK(lightbox_gate_close() && indigo_change_switch_property_1(&sa_client, sa_device, AUX_COVER_PROPERTY_NAME, AUX_COVER_CLOSE_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(lightbox_cover_is(0, INDIGO_BUSY_STATE), SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "GET", LIGHTBOX_API "covermoving", "ascom-error", "Value=1279&Message=Cover%20sensor%20fault") && SA_WAIT(sa_queue_due(device, INDIGO_TASK_PRIORITY_TIME) >= 2, SA_TIMEOUT));
 	lightbox_gate_open();
-	SA_CHECK(SA_WAIT(lightbox_count("PUT", "closecover") == 1, SA_TIMEOUT) && sa_faulted_count(0, "GET", LIGHTBOX_API "covermoving", "ascom-error") == 1 && sa_message_seen_since(mark, "Open cover failed: device error (Cover sensor fault (0x4FF))"));
+	SA_CHECK(SA_WAIT(lightbox_count("PUT", "closecover") == 1, SA_TIMEOUT) && sa_faulted_count(0, "GET", LIGHTBOX_API "covermoving", "ascom-error") == 1 && sa_message_arrives_since(mark, "Open cover failed: device error (Cover sensor fault (0x4FF))"));
 	SA_CHECK(!sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, cover) && lightbox_cover_is(0, INDIGO_BUSY_STATE));
 	SA_CHECK(sa_advance(0, 4) && SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_OK_STATE, cover), SA_TIMEOUT) && lightbox_cover_is(0, INDIGO_OK_STATE) && lightbox_simulated("CoverState") == 1);
 	// the calibrator
@@ -629,7 +629,7 @@ static void lightbox_completion_failure_during_pending_request(void) {
 	SA_CHECK(lightbox_gate_close() && indigo_change_switch_property_1(&sa_client, sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_OFF_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(lightbox_light_is(false, INDIGO_BUSY_STATE), SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "GET", LIGHTBOX_API "calibratorchanging", "ascom-error", "Value=1279&Message=LED%20sensor%20fault") && SA_WAIT(sa_queue_due(device, INDIGO_TASK_PRIORITY_TIME) >= 2, SA_TIMEOUT));
 	lightbox_gate_open();
-	SA_CHECK(SA_WAIT(lightbox_count("PUT", "calibratoroff") == 1, SA_TIMEOUT) && sa_faulted_count(0, "GET", LIGHTBOX_API "calibratorchanging", "ascom-error") == 1 && sa_message_seen_since(mark, "Calibrator on failed: device error (LED sensor fault (0x4FF))"));
+	SA_CHECK(SA_WAIT(lightbox_count("PUT", "calibratoroff") == 1, SA_TIMEOUT) && sa_faulted_count(0, "GET", LIGHTBOX_API "calibratorchanging", "ascom-error") == 1 && sa_message_arrives_since(mark, "Calibrator on failed: device error (LED sensor fault (0x4FF))"));
 	SA_CHECK(!sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_ALERT_STATE, light) && lightbox_light_is(false, INDIGO_BUSY_STATE));
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_OK_STATE, light), SA_TIMEOUT) && lightbox_light_is(false, INDIGO_OK_STATE) && lightbox_simulated("CalibratorState") == 1);
 	SA_CHECK(sa_disconnect(sa_device));
@@ -670,7 +670,7 @@ static void lightbox_request_failures(void) {
 	SA_CHECK(sa_begin(lightbox_default) && sa_set_number("X_ALPACA_TIMEOUTS", "LONG", 1) == INDIGO_OK_STATE && sa_attach(LIGHTBOX_LABEL) && sa_connect(sa_device));
 	// the device refuses to open the cover: ALERT with its message, the cover is where it was and is not watched
 	SA_CHECK(sa_fault(0, "PUT", LIGHTBOX_API "opencover", "ascom-error", "Value=1035&Message=Cover%20is%20locked"));
-	SA_CHECK(lightbox_set_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Open cover failed: invalid operation (Cover is locked (0x40B))") && lightbox_cover_is(0, INDIGO_ALERT_STATE));
+	SA_CHECK(lightbox_set_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Open cover failed: invalid operation (Cover is locked (0x40B))") && lightbox_cover_is(0, INDIGO_ALERT_STATE));
 	SA_CHECK(lightbox_simulated("CoverState") == 1 && lightbox_count("GET", "covermoving") == 0 && sa_defined(sa_device, LIGHTBOX_ABORT) && lightbox_ticks("devicestate", 3) && lightbox_cover_is(0, INDIGO_ALERT_STATE));
 	// the next request works and clears the ALERT
 	unsigned revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
@@ -678,7 +678,7 @@ static void lightbox_request_failures(void) {
 	// HTTP 500: the request may have reached the cover, so it is asked what it does; it does not move. The message is the one of the request
 	int reads = lightbox_count("GET", "coverstate");
 	SA_CHECK(sa_fault(0, "PUT", LIGHTBOX_API "closecover", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(lightbox_set_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_CLOSE_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Close cover failed: server error (HTTP 500: Kaboom)") && lightbox_cover_is(1, INDIGO_ALERT_STATE) && lightbox_count("GET", "coverstate") == reads + 1);
+	SA_CHECK(lightbox_set_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_CLOSE_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Close cover failed: server error (HTTP 500: Kaboom)") && lightbox_cover_is(1, INDIGO_ALERT_STATE) && lightbox_count("GET", "coverstate") == reads + 1);
 	// a reply that can not be read: the cover took the request and moves, so the move is watched to its end; the request is not sent again
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "PUT", LIGHTBOX_API "closecover", "malformed-json", NULL));
@@ -687,30 +687,30 @@ static void lightbox_request_failures(void) {
 	// an error of the completion member means that the move failed after it started
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, "opencover") && lightbox_ticks("covermoving", 2) && sa_fault(0, "GET", LIGHTBOX_API "covermoving", "ascom-error", "Value=1280&Message=Motor%20stalled"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Open cover failed: device error (Motor stalled (0x500))") && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Open cover failed: device error (Motor stalled (0x500))") && sa_is_connected(sa_device));
 	// the cover still moves, whatever went wrong with the question: the poll shows that, and its end
 	SA_CHECK(SA_WAIT(sa_state(sa_device, AUX_COVER_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 4) && SA_WAIT(lightbox_cover_is(1, INDIGO_OK_STATE), SA_TIMEOUT));
 	// a reply of the completion member that is no reply fails the move, too
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_CLOSE_ITEM_NAME, "closecover") && lightbox_ticks("covermoving", 2) && sa_fault(0, "GET", LIGHTBOX_API "covermoving", "malformed-json", NULL));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Close cover failed: invalid reply"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Close cover failed: invalid reply"));
 	SA_CHECK(SA_WAIT(sa_state(sa_device, AUX_COVER_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 4) && SA_WAIT(lightbox_cover_is(0, INDIGO_OK_STATE), SA_TIMEOUT));
 	// a brightness the device refuses: ALERT with its message, the light stays off
 	SA_CHECK(sa_device_state(0, "covercalibrator", 0, "MaxBrightness=500") && lightbox_set_number(AUX_LIGHT_INTENSITY_PROPERTY_NAME, AUX_LIGHT_INTENSITY_ITEM_NAME, 800) == INDIGO_OK_STATE);
-	SA_CHECK(lightbox_set_switch(AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_ON_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Calibrator on failed: invalid value (Brightness 800 is out of range 0..500 (0x401))"));
+	SA_CHECK(lightbox_set_switch(AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_ON_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Calibrator on failed: invalid value (Brightness 800 is out of range 0..500 (0x401))"));
 	SA_CHECK(lightbox_light_is(false, INDIGO_ALERT_STATE) && lightbox_simulated("CalibratorState") == 1 && lightbox_count("GET", "calibratorchanging") == 0 && sa_defined(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME));
 	revision = sa_revision(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME);
 	SA_CHECK(lightbox_set_number(AUX_LIGHT_INTENSITY_PROPERTY_NAME, AUX_LIGHT_INTENSITY_ITEM_NAME, 400) == INDIGO_OK_STATE && lightbox_start_switch(AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_ON_ITEM_NAME, "calibratoron") && sa_advance(0, 2));
 	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && lightbox_light_is(true, INDIGO_OK_STATE) && lightbox_intensity_is(400, INDIGO_OK_STATE));
 	// a new intensity of the light that is on, refused: ALERT on the intensity, which goes back to what the light has; the light stays on
 	SA_CHECK(sa_fault(0, "PUT", LIGHTBOX_API "calibratoron", "ascom-error", "Value=1279&Message=LED%20driver%20fault"));
-	SA_CHECK(lightbox_set_number(AUX_LIGHT_INTENSITY_PROPERTY_NAME, AUX_LIGHT_INTENSITY_ITEM_NAME, 450) == INDIGO_ALERT_STATE && sa_message_seen("Calibrator on failed: device error (LED driver fault (0x4FF))"));
+	SA_CHECK(lightbox_set_number(AUX_LIGHT_INTENSITY_PROPERTY_NAME, AUX_LIGHT_INTENSITY_ITEM_NAME, 450) == INDIGO_ALERT_STATE && sa_message_arrives("Calibrator on failed: device error (LED driver fault (0x4FF))"));
 	SA_CHECK(lightbox_intensity_is(400, INDIGO_ALERT_STATE) && lightbox_light_is(true, INDIGO_OK_STATE) && lightbox_simulated("Brightness") == 400);
 	revision = sa_revision(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_number(AUX_LIGHT_INTENSITY_PROPERTY_NAME, AUX_LIGHT_INTENSITY_ITEM_NAME, 450, "calibratoron") && sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && lightbox_intensity_is(450, INDIGO_OK_STATE));
 	// CalibratorOff that fails with HTTP 500: ALERT, the light is shown as it is
 	SA_CHECK(sa_fault(0, "PUT", LIGHTBOX_API "calibratoroff", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(lightbox_set_switch(AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_OFF_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Calibrator off failed: server error (HTTP 500: Kaboom)") && lightbox_light_is(true, INDIGO_ALERT_STATE) && sa_defined(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME));
+	SA_CHECK(lightbox_set_switch(AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_OFF_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Calibrator off failed: server error (HTTP 500: Kaboom)") && lightbox_light_is(true, INDIGO_ALERT_STATE) && sa_defined(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME));
 	// CalibratorOn and CalibratorOff set a state, so a request whose connection broke before the reply is sent again
 	revision = sa_revision(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME);
 	int offs = lightbox_count("PUT", "calibratoroff");
@@ -718,13 +718,13 @@ static void lightbox_request_failures(void) {
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, AUX_LIGHT_SWITCH_OFF_ITEM_NAME, true) == INDIGO_OK && SA_WAIT(lightbox_count("PUT", "calibratoroff") == offs + 2 && lightbox_light_is(false, INDIGO_BUSY_STATE), SA_TIMEOUT));
 	// an error of the completion member of the calibrator
 	SA_CHECK(lightbox_ticks("calibratorchanging", 2) && sa_fault(0, "GET", LIGHTBOX_API "calibratorchanging", "ascom-error", "Value=1279&Message=Sensor%20fault"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Calibrator off failed: device error (Sensor fault (0x4FF))") && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Calibrator off failed: device error (Sensor fault (0x4FF))") && sa_is_connected(sa_device));
 	SA_CHECK(SA_WAIT(sa_state(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 2) && SA_WAIT(lightbox_light_is(false, INDIGO_OK_STATE), SA_TIMEOUT));
 	// the cover does not answer the start of a move within the long timeout (1 s here): ALERT, one request, the device stays connected
 	SA_CHECK(sa_fault(0, "PUT", LIGHTBOX_API "opencover", "stall-before", "Delay=1500&Dispatch=false"));
 	int puts = lightbox_count("PUT", "opencover");
 	double started = indigo_monotonic_time();
-	SA_CHECK(lightbox_set_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Open cover failed: timeout"));
+	SA_CHECK(lightbox_set_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Open cover failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 0.8 && indigo_monotonic_time() - started < 6 && lightbox_count("PUT", "opencover") == puts + 1 && lightbox_simulated("CoverState") == 1 && lightbox_cover_is(0, INDIGO_ALERT_STATE) && sa_is_connected(sa_device));
 	// the device does not answer the question for CoverMoving within the standard timeout (2 s) in the middle of a move: the move
 	// fails, nothing hangs, the device stays connected and the next move works
@@ -732,7 +732,7 @@ static void lightbox_request_failures(void) {
 	int step_mark = sa_message_mark();
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_OPEN_ITEM_NAME, "opencover") && lightbox_ticks("covermoving", 2) && sa_fault(0, "GET", LIGHTBOX_API "covermoving", "stall-before", "Delay=2600"));
 	started = indigo_monotonic_time();
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen_since(step_mark, "Open cover failed: timeout") && indigo_monotonic_time() - started > 1.5 && indigo_monotonic_time() - started < 8);
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives_since(step_mark, "Open cover failed: timeout") && indigo_monotonic_time() - started > 1.5 && indigo_monotonic_time() - started < 8);
 	SA_CHECK(sa_advance(0, 4) && SA_WAIT(lightbox_cover_is(1, INDIGO_OK_STATE), SA_TIMEOUT) && sa_is_connected(sa_device));
 	revision = sa_revision(sa_device, AUX_COVER_PROPERTY_NAME);
 	SA_CHECK(lightbox_start_switch(AUX_COVER_PROPERTY_NAME, AUX_COVER_CLOSE_ITEM_NAME, "closecover") && sa_advance(0, 4) && SA_WAIT(sa_state_after(sa_device, AUX_COVER_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && lightbox_cover_is(0, INDIGO_OK_STATE));
@@ -752,7 +752,7 @@ static void lightbox_connect_failures(void) {
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && !sa_defined(sa_device, AUX_COVER_PROPERTY_NAME) && !sa_defined(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME) && sa_clear_faults(0));
 	// the brightness can not be read when the properties are set up
 	SA_CHECK(sa_fault(0, "GET", LIGHTBOX_API "brightness", "ascom-error", "Value=1279&Message=ADC%20fault"));
-	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_seen("ADC fault"));
+	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_arrives("ADC fault"));
 	SA_CHECK(!sa_defined(sa_device, AUX_COVER_PROPERTY_NAME) && !sa_defined(sa_device, LIGHTBOX_ABORT) && !sa_defined(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME) && !strcmp(sa_status(0, LIGHTBOX_SIMULATOR, "Connected"), "false") && sa_stray_updates() == 0);
 	// a calibrator without Brightness and MaxBrightness: it is a light that is on or off, switched on with Brightness 1
 	SA_CHECK(sa_put(0, "/simulator/v1/covercalibrator/0/error", "Member=brightness&ErrorNumber=1024") && sa_put(0, "/simulator/v1/covercalibrator/0/error", "Member=maxbrightness&ErrorNumber=1024"));
@@ -777,7 +777,7 @@ static void lightbox_transport_loss(void) {
 	SA_CHECK(sa_fault(0, NULL, LIGHTBOX_API "*", "reset", "Count=-1"));
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
-	SA_CHECK(sa_message_seen("failed: connection lost") && sa_message_seen("connection to the Alpaca server lost"));
+	SA_CHECK(sa_message_arrives("failed: connection lost") && sa_message_arrives("connection to the Alpaca server lost"));
 	SA_CHECK(!sa_defined(sa_device, AUX_COVER_PROPERTY_NAME) && !sa_defined(sa_device, LIGHTBOX_ABORT) && !sa_defined(sa_device, AUX_LIGHT_SWITCH_PROPERTY_NAME) && !sa_defined(sa_device, AUX_LIGHT_INTENSITY_PROPERTY_NAME) && sa_stray_updates() == 0);
 	SA_CHECK(lightbox_silent() && lightbox_count("PUT", "haltcover") == 0 && lightbox_count("PUT", "calibratoroff") == 0);
 	// the server is back; the device finished what it was doing: the next connection shows it, nothing is BUSY or in ALERT

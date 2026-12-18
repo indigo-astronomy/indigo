@@ -5256,6 +5256,7 @@
 		842F7CE01D284EB1AA9EBECA /* rpio_sysfs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = rpio_sysfs.c; sourceTree = "<group>"; };
 		853F00000000000000000001 /* test_build_revision.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = test_build_revision.py; sourceTree = "<group>"; };
 		88D0F4F26BC61310EC0BADD6 /* test_mount_alignment_load.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_mount_alignment_load.c; sourceTree = "<group>"; };
+		64DFE882D35A34A19861BB57 /* test_mount_track_rate_offset.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_mount_track_rate_offset.c; sourceTree = "<group>"; };
 		8C15A69404991352D3CBD6D1 /* test_agent_scheduler.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler.c; sourceTree = "<group>"; };
 		8C1DF2B8D2A94785B77A2A01 /* doc/BAHTINOV.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = doc/BAHTINOV.md; sourceTree = "<group>"; };
 		8C1FC871C19C3024C359D9DF /* test_aux_skyalert_transport.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_aux_skyalert_transport.c; sourceTree = "<group>"; };
@@ -14579,6 +14580,7 @@
 				995C4D3D00710545DE98A418 /* test_ccd_local_subdir.c */,
 				B194FB4E5EF9440AA42E7868 /* test_ccd_dslr_suffix.c */,
 				88D0F4F26BC61310EC0BADD6 /* test_mount_alignment_load.c */,
+				64DFE882D35A34A19861BB57 /* test_mount_track_rate_offset.c */,
 				A057AA8EDAB3B5A82CF2F1B6 /* test_profile_selection.c */,
 				C0DE20261101204146000002 /* test_agent_platesolver_core.c */,
 				EC9358DFE66F20704DB4EAE9 /* test_agent_scheduler_sky.c */,

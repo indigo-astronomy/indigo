@@ -556,7 +556,7 @@ static void core_capacity_default_on(void) {
 	snprintf(first, sizeof(first), "%s", sa_item_name(SA_BRIDGE, "X_ALPACA_DEVICES", 0));
 	snprintf(last, sizeof(last), "%s", sa_item_name(SA_BRIDGE, "X_ALPACA_DEVICES", 32));
 	SA_CHECK(sa_device_status_is(last, "FAILED") && strstr(sa_device_status(last), "the limit of 32 proxy devices is reached") != NULL && sa_switch(SA_BRIDGE, "X_ALPACA_DEVICES", last));
-	SA_CHECK(sa_message_seen_since(mark, "1 Alpaca device(s) have no proxy device, the limit of 32 proxy devices is reached; switch devices off in X_ALPACA_DEVICES to make room"));
+	SA_CHECK(sa_message_arrives_since(mark, "1 Alpaca device(s) have no proxy device, the limit of 32 proxy devices is reached; switch devices off in X_ALPACA_DEVICES to make room"));
 	SA_CHECK(sa_request_count(0, "GET", "/api/*/interfaceversion") == 32 && sa_device_count("ALPACA ") == 32);
 	// the next cycle neither repeats the message nor asks the device that waits
 	mark = sa_message_mark();
@@ -717,7 +717,7 @@ static void core_server_goes_silent(void) {
 	// the server dies: the connected device notices the loss by its polling, without any discovery
 	sa_simulator_stop(0);
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("connection to the Alpaca server lost"));
+	SA_CHECK(sa_message_arrives("connection to the Alpaca server lost"));
 	SA_CHECK(sa_device_status_is(key, "ATTACHED"));
 	// one silent cycle does not remove anything
 	SA_CHECK(sa_discover());
@@ -1048,7 +1048,7 @@ static void core_connect_disconnect_platform7(void) {
 	SA_CHECK(sa_request_count(0, "GET", "/api/v1/focuser/0/devicestate") == 0);
 	SA_CHECK(sa_advance(0, 2));
 	SA_CHECK(SA_WAIT(sa_is_connected(sa_device), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Connected to ALPACA Focuser Simulator"));
+	SA_CHECK(sa_message_arrives("Connected to ALPACA Focuser Simulator"));
 	SA_CHECK(sa_request_count(0, "GET", "/api/v1/focuser/0/connected") == 1);
 	SA_CHECK(!strcmp(sa_status(0, "/simulator/v1/focuser/0/state", "Connected"), "true"));
 	// the state is polled with one devicestate request per tick
@@ -1072,7 +1072,7 @@ static void core_connect_disconnect_platform7(void) {
 	connecting = sa_request_count(0, "GET", "/api/v1/focuser/0/connecting");
 	SA_CHECK(SA_WAIT(sa_request_count(0, "GET", "/api/v1/focuser/0/connecting") >= connecting + 2, SA_TIMEOUT) && sa_request_count(0, "PUT", "/api/v1/focuser/0/connect") == 1 && sa_state(sa_device, CONNECTION_PROPERTY_NAME) == INDIGO_BUSY_STATE);
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state(sa_device, CONNECTION_PROPERTY_NAME) == INDIGO_OK_STATE, SA_TIMEOUT) && sa_is_disconnected(sa_device));
-	SA_CHECK(sa_message_seen_since(mark, "Disconnected from ALPACA Focuser Simulator") && !strcmp(sa_status(0, "/simulator/v1/focuser/0/state", "Connected"), "false"));
+	SA_CHECK(sa_message_arrives_since(mark, "Disconnected from ALPACA Focuser Simulator") && !strcmp(sa_status(0, "/simulator/v1/focuser/0/state", "Connected"), "false"));
 	int requests = sa_request_count(0, NULL, "/api/*");
 	indigo_usleep(300000);
 	SA_CHECK(sa_request_count(0, NULL, "/api/*") == requests);
@@ -1085,7 +1085,7 @@ static void core_connect_disconnect_platform7(void) {
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(sa_request_count(0, "PUT", "/api/v1/focuser/0/connect") == 2, SA_TIMEOUT) && sa_advance(0, 2) && SA_WAIT(sa_is_connected(sa_device), SA_TIMEOUT));
 	double started = indigo_monotonic_time();
 	SA_CHECK(sa_request_connection(sa_device, false) && SA_WAIT(sa_state(sa_device, CONNECTION_PROPERTY_NAME) == INDIGO_ALERT_STATE, 2 * SA_TIMEOUT) && sa_switch(sa_device, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME));
-	SA_CHECK(indigo_monotonic_time() - started > 1.9 && sa_message_seen("the device did not finish disconnecting in time") && sa_request_count(0, "PUT", "/api/v1/focuser/0/disconnect") == 2);
+	SA_CHECK(indigo_monotonic_time() - started > 1.9 && sa_message_arrives("the device did not finish disconnecting in time") && sa_request_count(0, "PUT", "/api/v1/focuser/0/disconnect") == 2);
 	SA_CHECK(!sa_defined(sa_device, FOCUSER_POSITION_PROPERTY_NAME) && !strcmp(sa_status(0, "/simulator/v1/focuser/0/state", "Connecting"), "true"));
 	// the device can be connected again: the device has not finished its disconnect, so it is still connected and the connect is at once
 	SA_CHECK(sa_connect(sa_device) && sa_request_count(0, "PUT", "/api/v1/focuser/0/connect") == 3);
@@ -1129,7 +1129,7 @@ static void core_connect_failure(void) {
 	// the device refuses to connect: CONNECTION ends in ALERT with the device disconnected, the message tells why
 	SA_CHECK(sa_fault(0, "PUT", "/api/v1/focuser/0/connect", "ascom-error", "Value=1279&Message=Motor%20unplugged"));
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Failed to connect to ALPACA Focuser Simulator: Motor unplugged"));
+	SA_CHECK(sa_message_arrives("Failed to connect to ALPACA Focuser Simulator: Motor unplugged"));
 	SA_CHECK(sa_device_defined(sa_device) && sa_status_count("ATTACHED") == 1);
 	SA_CHECK(sa_request_count(0, "GET", "/api/v1/focuser/0/devicestate") == 0);
 	// the next attempt starts from scratch and succeeds
@@ -1142,7 +1142,7 @@ static void core_connect_failure(void) {
 	int disconnects = sa_request_count(0, "PUT", "/api/v1/focuser/0/disconnect");
 	SA_CHECK(sa_fault(0, "GET", "/api/v1/focuser/0/connected", "ascom-error", "Value=1279&Message=Not%20ready"));
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Not ready"));
+	SA_CHECK(sa_message_arrives("Not ready"));
 	SA_CHECK(sa_request_count(0, "PUT", "/api/v1/focuser/0/disconnect") == disconnects + 1);
 	SA_CHECK(!strcmp(sa_status(0, "/simulator/v1/focuser/0/state", "Connected"), "false"));
 	// replies that are no Alpaca replies fail the connection as well
@@ -1167,7 +1167,7 @@ static void core_connect_timeout(void) {
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
 	double elapsed = indigo_monotonic_time() - started;
 	SA_CHECK(elapsed > 0.9 && elapsed < 5);
-	SA_CHECK(sa_message_seen("the device did not finish connecting in time"));
+	SA_CHECK(sa_message_arrives("the device did not finish connecting in time"));
 	SA_CHECK(sa_request_count(0, "PUT", "/api/v1/focuser/0/connect") == 1 && sa_request_count(0, "PUT", "/api/v1/focuser/0/disconnect") == 1);
 	SA_CHECK(sa_request_count(0, "GET", "/api/v1/focuser/0/connecting") >= 3);
 	// the server accepts the request and does not answer: the request itself is bounded by the same timeout
@@ -1458,7 +1458,7 @@ static void core_not_connected_reported_by_device(void) {
 	// another client disconnects the device on the server (Connected belongs to the device, not to a client)
 	SA_CHECK(sa_device_state(0, "focuser", 0, "Connected=false") && sa_device_state(0, "focuser", 1, "Connected=false"));
 	SA_CHECK(SA_WAIT(core_alerted(modern) && core_alerted(sa_device), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("the device was disconnected on the Alpaca server"));
+	SA_CHECK(sa_message_arrives("the device was disconnected on the Alpaca server"));
 	// nothing is sent to a device that is not connected, and nothing is polled any more
 	SA_CHECK(sa_request_count(0, "PUT", "/api/v1/focuser/0/disconnect") == 0 && sa_request_count(0, "PUT", "/api/v1/focuser/1/connected") == 1);
 	int requests = sa_request_count(0, NULL, "/api/*");
@@ -1482,7 +1482,7 @@ static void core_transport_loss_idle_and_reconnect(void) {
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
 	SA_CHECK(indigo_monotonic_time() - started < 5);
-	SA_CHECK(sa_message_seen("connection to the Alpaca server lost"));
+	SA_CHECK(sa_message_arrives("connection to the Alpaca server lost"));
 	SA_CHECK(sa_device_defined(sa_device) && sa_status_count("ATTACHED") == 1);
 	// no disconnect is sent into a dead connection and the polling is over
 	int requests = sa_request_count(0, NULL, "/api/*");
@@ -1515,7 +1515,7 @@ static void core_transport_loss_during_connect(void) {
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
 	SA_CHECK(indigo_monotonic_time() - started < 1.5);
-	SA_CHECK(sa_message_seen("Failed to connect to ALPACA Focuser Simulator"));
+	SA_CHECK(sa_message_arrives("Failed to connect to ALPACA Focuser Simulator"));
 	// one failed request does not prove that the server is gone, so the device is still told to disconnect (decision D5)
 	SA_CHECK(sa_request_count(0, "PUT", "/api/v1/focuser/0/disconnect") >= 1);
 	// and a new connect works when the server is back
@@ -1624,7 +1624,7 @@ static void core_transaction_id_policy(void) {
 			unsigned revision = sa_revision(sa_device, CONNECTION_PROPERTY_NAME);
 			SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(sa_state_after(sa_device, CONNECTION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision) && core_alerted(sa_device), SA_TIMEOUT));
 		}
-		SA_CHECK(sa_message_seen("does not match"));
+		SA_CHECK(sa_message_arrives("does not match"));
 		SA_CHECK(sa_connect(sa_device) && sa_disconnect(sa_device));
 	}
 	// a server that keeps answering with wrong values does not implement the echo: the third wrong answer in a row is accepted
@@ -1891,7 +1891,7 @@ static void core_strict_server_replies(void) {
 	// an error with a Value of 0: the position is not read as 0, its property is in ALERT while it can not be read and back with the value
 	unsigned revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	SA_CHECK(sa_put(0, "/simulator/v1/focuser/0/error", "Member=position&ErrorNumber=1279&ErrorMessage=Encoder%20fault&Count=3"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Encoder fault"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Encoder fault"));
 	const char *line = sa_last_request(0, "GET", "/api/v1/focuser/0/position");
 	SA_CHECK(line != NULL && atoi(sa_field(line, "ErrorNumber")) == 1279 && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 12345);
 	SA_CHECK(SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_OK_STATE, SA_TIMEOUT) && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 12345);

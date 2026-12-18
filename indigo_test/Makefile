@@ -39,6 +39,7 @@ UNIT_TESTS = \
 	$(UNIT_BUILD)/test_dslr_raw_init \
 	$(UNIT_BUILD)/test_test_runner \
 	$(UNIT_BUILD)/test_mount_alignment_load \
+	$(UNIT_BUILD)/test_mount_track_rate_offset \
 	$(UNIT_BUILD)/test_profile_selection \
 	$(UNIT_BUILD)/test_rgb48 \
 	$(UNIT_BUILD)/test_ccd_fits_header \
@@ -4183,6 +4184,9 @@ $(UNIT_BUILD)/test_ccd_dslr_raw: unit/test_ccd_dslr_raw.c test_runner.h $(BUILD_
 	$(CC) $(TEST_CFLAGS) $< -o $@ $(TEST_LDFLAGS)
 
 $(UNIT_BUILD)/test_mount_alignment_load: unit/test_mount_alignment_load.c test_runner.h ../indigo_libs/indigo_mount_driver.c | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) $< -o $@ $(FRAMEWORK_TEST_LDFLAGS)
+
+$(UNIT_BUILD)/test_mount_track_rate_offset: unit/test_mount_track_rate_offset.c test_runner.h ../indigo_libs/indigo_mount_driver.c | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) $< -o $@ $(FRAMEWORK_TEST_LDFLAGS)
 
 $(UNIT_BUILD)/test_profile_selection: unit/test_profile_selection.c test_runner.h ../indigo_libs/indigo_driver.c | $(UNIT_BUILD)

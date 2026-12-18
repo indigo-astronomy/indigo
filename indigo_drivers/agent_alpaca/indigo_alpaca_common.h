@@ -180,6 +180,13 @@ typedef struct indigo_alpaca_device_struct {
 			int trackingrate;
 			bool trackingrates[4];
 			int sideofpier;
+			bool cansetrightascensionrate;						// MOUNT_TRACK_RATE_OFFSET is defined writable
+			bool cansetdeclinationrate;							// ... and has the DEC item
+			double rightascensionrate;							// MOUNT_TRACK_RATE_OFFSET.RA ["/s] as published
+			double declinationrate;								// MOUNT_TRACK_RATE_OFFSET.DEC ["/s] as published
+			double rightascensionrate_min, rightascensionrate_max;
+			double declinationrate_min, declinationrate_max;
+			bool trackrateoffset_busy, trackrateoffset_failed;
 		} mount;
 		struct {
 			bool cansetaltitude;

@@ -302,6 +302,199 @@ static void mount_sync_while_slewing_is_refused(void) {
 	ASSERT_EQ_INT(2, idle_requests);
 }
 
+#define RATE_MOUNT_NAME "Rate mount"
+#define RATE_SCALE (15.0 / 0.9972695663)
+
+static int rate_requests;
+static bool rate_fail;
+static char rate_item[INDIGO_NAME_SIZE];
+static double rate_value;
+static double rate_offsets[2];
+static int rate_count;
+
+static void publish_rate_offset(const char *name, indigo_property_state state, indigo_property_perm perm, int count, double ra, double dec) {
+	indigo_property *offset = indigo_init_number_property(NULL, name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "Test", "Track rate offset", state, perm, 2);
+	indigo_init_number_item(offset->items, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, "RA", -3600, 3600, 0, ra);
+	indigo_init_number_item(offset->items + 1, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, "DEC", -3600, 3600, 0, dec);
+	offset->count = count;
+	indigo_alpaca_update_property(get_alpaca_device(name, false), offset);
+	indigo_release_property(offset);
+}
+
+static void publish_track_rate(const char *name, bool sidereal) {
+	indigo_property *rate = indigo_init_switch_property(NULL, name, MOUNT_TRACK_RATE_PROPERTY_NAME, "Test", "Track rate", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
+	indigo_init_switch_item(rate->items, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, "Sidereal", sidereal);
+	indigo_init_switch_item(rate->items + 1, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, "Lunar", !sidereal);
+	indigo_alpaca_update_property(get_alpaca_device(name, false), rate);
+	indigo_release_property(rate);
+}
+
+// Stands for a mount driver with both offsets: a request is applied at once and published OK, or refused with ALERT and the previous values.
+static indigo_result rate_mount_change_property(indigo_device *device, indigo_client *client, indigo_property *property) {
+	if (!strcmp(property->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && property->count == 1) {
+		rate_requests++;
+		INDIGO_COPY_NAME(rate_item, property->items[0].name);
+		rate_value = property->items[0].number.value;
+		if (!rate_fail) {
+			rate_offsets[strcmp(rate_item, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) ? 1 : 0] = rate_value;
+		}
+		publish_rate_offset(device->name, rate_fail ? INDIGO_ALERT_STATE : INDIGO_OK_STATE, INDIGO_RW_PERM, rate_count, rate_offsets[0], rate_offsets[1]);
+	}
+	return INDIGO_OK;
+}
+
+static bool alpaca_error_is(const char *result, indigo_alpaca_error error) {
+	char expected[64];
+	snprintf(expected, sizeof(expected), "\"ErrorNumber\": %d,", error);
+	return strstr(result, expected) != NULL;
+}
+
+static double alpaca_double_value(const char *result) {
+	const char *value = strstr(result, "\"Value\":");
+	return value == NULL ? NAN : atof(value + 8);
+}
+
+static bool alpaca_bool_value(const char *result) {
+	return strstr(result, "\"Value\": true") != NULL;
+}
+
+// RightAscensionRate and DeclinationRate (ITelescopeV3/V4) map to MOUNT_TRACK_RATE_OFFSET: RA in "/s is RightAscensionRate
+// (seconds of RA per sidereal second) × 15.0410686, DEC is DeclinationRate. The Can* flags follow the writable items, the rates
+// read 0 and a non-zero value is refused with InvalidOperation while the tracking rate is not sidereal, a value outside the
+// item range is InvalidValue and a refusal of the driver (ALERT) is ValueNotSet.
+static void mount_track_rate_offset_maps_alpaca_rates(void) {
+	indigo_device agent = { 0 };
+	indigo_device mount_device = { 0 };
+	indigo_client client = { 0 };
+	alpaca_agent_private_data data = { 0 };
+	INDIGO_COPY_NAME(agent.name, "Alpaca rate test");
+	INDIGO_COPY_NAME(mount_device.name, RATE_MOUNT_NAME);
+	INDIGO_COPY_NAME(client.name, "Alpaca rate client");
+	mount_device.change_property = rate_mount_change_property;
+	private_data = &data;
+	indigo_agent_alpaca_device = &agent;
+	indigo_agent_alpaca_client = &client;
+	rate_requests = 0;
+	rate_fail = false;
+	rate_offsets[0] = rate_offsets[1] = 0;
+	rate_count = 2;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_attach(&agent, DRIVER_NAME, DRIVER_VERSION, INDIGO_INTERFACE_AGENT));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_attach_client(&client));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_attach_device(&mount_device));
+	indigo_alpaca_device *mount = get_alpaca_device(RATE_MOUNT_NAME, true);
+	mount->indigo_interface = INDIGO_INTERFACE_MOUNT;
+	char disconnected[256], missing_can_ra[256], missing_can_dec[256], missing_ra[256], missing_put[256];
+	char ro_can_ra[256], ro_can_dec[256], single_can_ra[256], single_can_dec[256], single_ra[256], single_put_dec[256];
+	char can_ra[256], can_dec[256], get_ra[256], get_dec[256], put_ra[256], after_ra[256], put_dec[256], range[256], nan_value[256], refused[256];
+	char lunar_ra[256], lunar_dec[256], lunar_put[256], lunar_zero[256];
+	indigo_alpaca_mount_get_command(mount, 1, "rightascensionrate", disconnected, sizeof(disconnected));
+	publish_connection(RATE_MOUNT_NAME, INDIGO_OK_STATE, true);
+	// without MOUNT_TRACK_RATE_OFFSET
+	indigo_alpaca_mount_get_command(mount, 1, "cansetrightascensionrate", missing_can_ra, sizeof(missing_can_ra));
+	indigo_alpaca_mount_get_command(mount, 1, "cansetdeclinationrate", missing_can_dec, sizeof(missing_can_dec));
+	indigo_alpaca_mount_get_command(mount, 1, "rightascensionrate", missing_ra, sizeof(missing_ra));
+	indigo_alpaca_mount_set_command(mount, 1, "rightascensionrate", missing_put, sizeof(missing_put), "RightAscensionRate=0.1", NULL);
+	int missing_requests = rate_requests;
+	// read-only property
+	publish_rate_offset(RATE_MOUNT_NAME, INDIGO_OK_STATE, INDIGO_RO_PERM, 2, 0, 0);
+	indigo_alpaca_mount_get_command(mount, 1, "cansetrightascensionrate", ro_can_ra, sizeof(ro_can_ra));
+	indigo_alpaca_mount_get_command(mount, 1, "cansetdeclinationrate", ro_can_dec, sizeof(ro_can_dec));
+	// RA only
+	publish_rate_offset(RATE_MOUNT_NAME, INDIGO_OK_STATE, INDIGO_RW_PERM, 1, 0.5 * RATE_SCALE, 0);
+	indigo_alpaca_mount_get_command(mount, 1, "cansetrightascensionrate", single_can_ra, sizeof(single_can_ra));
+	indigo_alpaca_mount_get_command(mount, 1, "cansetdeclinationrate", single_can_dec, sizeof(single_can_dec));
+	indigo_alpaca_mount_get_command(mount, 1, "rightascensionrate", single_ra, sizeof(single_ra));
+	indigo_alpaca_mount_set_command(mount, 1, "declinationrate", single_put_dec, sizeof(single_put_dec), "DeclinationRate=1", NULL);
+	int single_requests = rate_requests;
+	// both items
+	rate_offsets[0] = 0.5 * RATE_SCALE;
+	rate_offsets[1] = 2;
+	publish_rate_offset(RATE_MOUNT_NAME, INDIGO_OK_STATE, INDIGO_RW_PERM, 2, rate_offsets[0], rate_offsets[1]);
+	publish_track_rate(RATE_MOUNT_NAME, true);
+	indigo_alpaca_mount_get_command(mount, 1, "cansetrightascensionrate", can_ra, sizeof(can_ra));
+	indigo_alpaca_mount_get_command(mount, 1, "cansetdeclinationrate", can_dec, sizeof(can_dec));
+	indigo_alpaca_mount_get_command(mount, 1, "rightascensionrate", get_ra, sizeof(get_ra));
+	indigo_alpaca_mount_get_command(mount, 1, "declinationrate", get_dec, sizeof(get_dec));
+	indigo_alpaca_mount_set_command(mount, 1, "rightascensionrate", put_ra, sizeof(put_ra), "RightAscensionRate=0.25", NULL);
+	char put_ra_item[INDIGO_NAME_SIZE];
+	INDIGO_COPY_NAME(put_ra_item, rate_item);
+	double put_ra_value = rate_value;
+	indigo_alpaca_mount_get_command(mount, 1, "rightascensionrate", after_ra, sizeof(after_ra));
+	indigo_alpaca_mount_set_command(mount, 1, "declinationrate", put_dec, sizeof(put_dec), "DeclinationRate=-1.5", NULL);
+	char put_dec_item[INDIGO_NAME_SIZE];
+	INDIGO_COPY_NAME(put_dec_item, rate_item);
+	double put_dec_value = rate_value;
+	int valid_requests = rate_requests;
+	indigo_alpaca_mount_set_command(mount, 1, "rightascensionrate", range, sizeof(range), "RightAscensionRate=1000", NULL);
+	indigo_alpaca_mount_set_command(mount, 1, "declinationrate", nan_value, sizeof(nan_value), "DeclinationRate=nan", NULL);
+	int invalid_requests = rate_requests;
+	rate_fail = true;
+	indigo_alpaca_mount_set_command(mount, 1, "declinationrate", refused, sizeof(refused), "DeclinationRate=1", NULL);
+	rate_fail = false;
+	int refused_requests = rate_requests;
+	// another tracking rate
+	publish_track_rate(RATE_MOUNT_NAME, false);
+	indigo_alpaca_mount_get_command(mount, 1, "rightascensionrate", lunar_ra, sizeof(lunar_ra));
+	indigo_alpaca_mount_get_command(mount, 1, "declinationrate", lunar_dec, sizeof(lunar_dec));
+	indigo_alpaca_mount_set_command(mount, 1, "rightascensionrate", lunar_put, sizeof(lunar_put), "RightAscensionRate=0.1", NULL);
+	int lunar_requests = rate_requests;
+	indigo_alpaca_mount_set_command(mount, 1, "rightascensionrate", lunar_zero, sizeof(lunar_zero), "RightAscensionRate=0", NULL);
+	int zero_requests = rate_requests;
+	double zero_value = rate_value;
+	while (alpaca_devices) {
+		indigo_alpaca_device *next = alpaca_devices->next;
+		pthread_mutex_destroy(&alpaca_devices->mutex);
+		indigo_safe_free(alpaca_devices);
+		alpaca_devices = next;
+	}
+	ASSERT_EQ_INT(INDIGO_OK, indigo_detach_device(&mount_device));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_detach_client(&client));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_detach(&agent));
+	indigo_agent_alpaca_client = NULL;
+	indigo_agent_alpaca_device = NULL;
+	private_data = NULL;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+	ASSERT_TRUE(alpaca_error_is(disconnected, indigo_alpaca_error_NotConnected));
+	ASSERT_TRUE(alpaca_error_is(missing_can_ra, indigo_alpaca_error_OK) && !alpaca_bool_value(missing_can_ra));
+	ASSERT_TRUE(alpaca_error_is(missing_can_dec, indigo_alpaca_error_OK) && !alpaca_bool_value(missing_can_dec));
+	ASSERT_TRUE(alpaca_error_is(missing_ra, indigo_alpaca_error_OK));
+	ASSERT_NEAR(0, alpaca_double_value(missing_ra), 0);
+	ASSERT_TRUE(alpaca_error_is(missing_put, indigo_alpaca_error_NotImplemented));
+	ASSERT_EQ_INT(0, missing_requests);
+	ASSERT_TRUE(!alpaca_bool_value(ro_can_ra));
+	ASSERT_TRUE(!alpaca_bool_value(ro_can_dec));
+	ASSERT_TRUE(alpaca_bool_value(single_can_ra));
+	ASSERT_TRUE(!alpaca_bool_value(single_can_dec));
+	ASSERT_NEAR(0.5, alpaca_double_value(single_ra), 1e-9);
+	ASSERT_TRUE(alpaca_error_is(single_put_dec, indigo_alpaca_error_NotImplemented));
+	ASSERT_EQ_INT(0, single_requests);
+	ASSERT_TRUE(alpaca_bool_value(can_ra));
+	ASSERT_TRUE(alpaca_bool_value(can_dec));
+	ASSERT_NEAR(0.5, alpaca_double_value(get_ra), 1e-9);
+	ASSERT_NEAR(2, alpaca_double_value(get_dec), 1e-9);
+	ASSERT_TRUE(alpaca_error_is(put_ra, indigo_alpaca_error_OK));
+	ASSERT_STREQ(MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, put_ra_item);
+	ASSERT_NEAR(0.25 * RATE_SCALE, put_ra_value, 1e-9);
+	ASSERT_NEAR(0.25, alpaca_double_value(after_ra), 1e-9);
+	ASSERT_TRUE(alpaca_error_is(put_dec, indigo_alpaca_error_OK));
+	ASSERT_STREQ(MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, put_dec_item);
+	ASSERT_NEAR(-1.5, put_dec_value, 1e-12);
+	ASSERT_EQ_INT(2, valid_requests);
+	ASSERT_TRUE(alpaca_error_is(range, indigo_alpaca_error_InvalidValue));
+	ASSERT_TRUE(alpaca_error_is(nan_value, indigo_alpaca_error_InvalidValue));
+	ASSERT_EQ_INT(valid_requests, invalid_requests);
+	ASSERT_TRUE(alpaca_error_is(refused, indigo_alpaca_error_ValueNotSet));
+	ASSERT_EQ_INT(invalid_requests + 1, refused_requests);
+	ASSERT_NEAR(0, alpaca_double_value(lunar_ra), 0);
+	ASSERT_NEAR(0, alpaca_double_value(lunar_dec), 0);
+	ASSERT_TRUE(alpaca_error_is(lunar_put, indigo_alpaca_error_InvalidOperation));
+	ASSERT_EQ_INT(refused_requests, lunar_requests);
+	ASSERT_TRUE(alpaca_error_is(lunar_zero, indigo_alpaca_error_OK));
+	ASSERT_EQ_INT(lunar_requests + 1, zero_requests);
+	ASSERT_NEAR(0, zero_value, 0);
+}
+
 // The first save of the agent's own settings must enable LOAD, otherwise a CONFIG.LOAD of the same session ignores the file.
 static void config_save_enables_load(void) {
 	indigo_device agent = { 0 };
@@ -426,6 +619,7 @@ int main(void) {
 		{ "camera_bayer_capacity_and_rediscovery", camera_bayer_capacity_and_rediscovery },
 		{ "paired_guider_follows_alpaca_client_only", paired_guider_follows_alpaca_client_only },
 		{ "mount_sync_while_slewing_is_refused", mount_sync_while_slewing_is_refused },
+		{ "mount_track_rate_offset_maps_alpaca_rates", mount_track_rate_offset_maps_alpaca_rates },
 		{ "config_save_enables_load", config_save_enables_load },
 		{ "restore_does_not_save", restore_does_not_save },
 		{ "config_busy_kept_during_load", config_busy_kept_during_load }

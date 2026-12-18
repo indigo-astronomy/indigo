@@ -34,7 +34,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000048
+#define DRIVER_VERSION       0x03000049
 #define DRIVER_NAME          "indigo_mount_ioptron"
 #define DRIVER_LABEL         "iOptron Mount"
 #define MOUNT_DEVICE_NAME    "iOptron Mount"
@@ -50,6 +50,10 @@
 // Consecutive polls with a failed position readback, failures during the slew included, up to which a slew the
 // controller reports as ended stays BUSY and the next poll retries; one more failure ends it ALERT.
 #define POSITION_READ_RETRIES 2
+// the sidereal rate ["/s], MOUNT_TRACK_RATE_OFFSET is converted to the :RR custom rate in its units
+#define SIDEREAL_RATE        15.0410686
+// PRIVATE_DATA->last_custom_code before the first :RR of a session, outside the range of every protocol
+#define CUSTOM_CODE_UNKNOWN  -1000000
 
 typedef enum {
 	UNKNOWN = 0,
@@ -238,7 +242,8 @@ typedef struct {
 	//+ data
 	int last_tracking_rate, last_slew_rate;
 	char last_motion_ra, last_motion_dec;
-	double last_custom_tracking_rate;
+	long last_custom_code;
+	double track_rate_offset;
 	char lastUTC[INDIGO_VALUE_SIZE];
 	unsigned product;
 	protocol_type protocol;
@@ -937,7 +942,28 @@ static bool ioptron_get_coordinates(indigo_device *device, double *ra, double *d
 	return false;
 }
 
-static bool ioptron_set_tracking_rate(indigo_device *device, char tracking_rate, double custom_tracking_rate) {
+// Encodes a MOUNT_TRACK_RATE_OFFSET RA offset ["/s] as the :RR value of the protocol: 1.4/1.0/2.0 take the difference
+// from the sidereal rate in [-0.0100, +0.0100], 2.5 a multiplier in [0.5000, 1.5000] and 3.0 in [0.1000, 1.9000], both
+// in units of 1e-4. The mount turns the RA axis at multiplier x sidereal, the RA coordinate then changes at
+// (1 - multiplier) x sidereal, so a positive offset is a multiplier below 1.
+static bool ioptron_encode_offset(indigo_device *device, double offset, long *code, double *quantized) {
+	double multiplier = 1 - offset / SIDEREAL_RATE;
+	if (PRIVATE_DATA->protocol <= V2_0) {
+		*code = lround((multiplier - 1) * 1e4);
+		*quantized = -*code / 1e4 * SIDEREAL_RATE;
+		return labs(*code) <= 100;
+	}
+	*code = lround(multiplier * 1e4);
+	*quantized = (1 - *code / 1e4) * SIDEREAL_RATE;
+	if (PRIVATE_DATA->protocol == V2_5) {
+		return *code >= 5000 && *code <= 15000;
+	}
+	return *code >= 1000 && *code <= 19000;
+}
+
+// Selects the tracking rate (0 sidereal, 1 lunar, 2 solar, 3 King). A non-zero offset with the sidereal rate selects the
+// custom rate 4 and sends it with :RR. Tracking is started only when start is true.
+static bool ioptron_set_tracking_rate(indigo_device *device, char tracking_rate, double offset, bool start) {
 	bool result;
 	if (PRIVATE_DATA->protocol == HC_8406) {
 		result = ioptron_simple_reply_command(device, ":STR%d#", tracking_rate) && *PRIVATE_DATA->response == '1';
@@ -945,24 +971,32 @@ static bool ioptron_set_tracking_rate(indigo_device *device, char tracking_rate,
 			PRIVATE_DATA->last_tracking_rate = tracking_rate;
 		}
 	} else {
-		result = ioptron_simple_reply_command(device, ":RT%d#", tracking_rate) && *PRIVATE_DATA->response == '1';
+		bool custom = tracking_rate == 0 && offset != 0;
+		long code = 0;
+		double quantized = 0;
+		if (custom && !ioptron_encode_offset(device, offset, &code, &quantized)) {
+			return false;
+		}
+		result = ioptron_simple_reply_command(device, ":RT%d#", custom ? 4 : tracking_rate) && *PRIVATE_DATA->response == '1';
 		if (result) {
-			PRIVATE_DATA->last_tracking_rate = tracking_rate;
-			if (tracking_rate == 4 && custom_tracking_rate > 0 && PRIVATE_DATA->last_custom_tracking_rate != custom_tracking_rate) {
-				// 1.4/1.0/2.0 take an offset from sidereal in [-0.0100, +0.0100], 2.5/3.0 a multiplier
+			PRIVATE_DATA->last_tracking_rate = custom ? 4 : tracking_rate;
+			if (custom && PRIVATE_DATA->last_custom_code != code) {
 				if (PRIVATE_DATA->protocol == HC_8407 || PRIVATE_DATA->protocol == V1_0) {
-					result = fabs(custom_tracking_rate - 1) <= 0.01 && ioptron_simple_reply_command(device, ":RR %+08.4f#", custom_tracking_rate - 1) && *PRIVATE_DATA->response == '1';
+					result = ioptron_simple_reply_command(device, ":RR %+08.4f#", code / 1e4) && *PRIVATE_DATA->response == '1';
 				} else if (PRIVATE_DATA->protocol == V2_0) {
-					result = fabs(custom_tracking_rate - 1) <= 0.01 && ioptron_simple_reply_command(device, ":RR%+08.4f#", custom_tracking_rate - 1) && *PRIVATE_DATA->response == '1';
-				} else if (PRIVATE_DATA->protocol >= V2_5) {
-					result = ioptron_simple_reply_command(device, ":RR%05ld#", lround(custom_tracking_rate * 1e4)) && *PRIVATE_DATA->response == '1';
+					result = ioptron_simple_reply_command(device, ":RR%+08.4f#", code / 1e4) && *PRIVATE_DATA->response == '1';
+				} else {
+					result = ioptron_simple_reply_command(device, ":RR%05ld#", code) && *PRIVATE_DATA->response == '1';
 				}
 				if (result) {
-					PRIVATE_DATA->last_custom_tracking_rate = custom_tracking_rate;
+					PRIVATE_DATA->last_custom_code = code;
 				}
 			}
 		}
-		result = result && ioptron_simple_reply_command(device, ":ST1#") && *PRIVATE_DATA->response == '1';
+		if (result) {
+			PRIVATE_DATA->track_rate_offset = quantized;
+		}
+		result = result && (!start || (ioptron_simple_reply_command(device, ":ST1#") && *PRIVATE_DATA->response == '1'));
 	}
 	return result;
 }
@@ -1245,7 +1279,11 @@ static bool ioptron_get_state(indigo_device *device) {
 	return result;
 }
 
+// The custom rate 4 is shown as SIDEREAL, its offset is read separately; the code read stays in last_tracking_rate.
 static bool ioptron_apply_track_rate(indigo_device *device, char code) {
+	if (code >= '0' && code <= '4') {
+		PRIVATE_DATA->last_tracking_rate = code - '0';
+	}
 	switch (code) {
 		case '0':
 			indigo_set_switch(MOUNT_TRACK_RATE_PROPERTY, MOUNT_TRACK_RATE_SIDEREAL_ITEM, true);
@@ -1260,7 +1298,7 @@ static bool ioptron_apply_track_rate(indigo_device *device, char code) {
 			indigo_set_switch(MOUNT_TRACK_RATE_PROPERTY, MOUNT_TRACK_RATE_KING_ITEM, true);
 			return true;
 		case '4':
-			indigo_set_switch(MOUNT_TRACK_RATE_PROPERTY, MOUNT_TRACK_RATE_CUSTOM_ITEM, true);
+			indigo_set_switch(MOUNT_TRACK_RATE_PROPERTY, MOUNT_TRACK_RATE_SIDEREAL_ITEM, true);
 			return true;
 	}
 	return false;
@@ -1340,11 +1378,34 @@ static indigo_property_state ioptron_slew_light(indigo_device *device) {
 	return INDIGO_IDLE_STATE;
 }
 
+// Shows MOUNT_TRACK_RATE_OFFSET with the range of the protocol after the track rate was read. A mount found in the custom
+// rate shows its offset when the protocol can read it back (:GTR, 3.0 only), otherwise it is returned to the sidereal rate.
+static void ioptron_init_track_rate_offset(indigo_device *device, double max) {
+	MOUNT_TRACK_RATE_OFFSET_PROPERTY->hidden = false;
+	MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.min = -max;
+	MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.max = max;
+	if (PRIVATE_DATA->last_tracking_rate != 4) {
+		return;
+	}
+	if (PRIVATE_DATA->protocol == V3_0) {
+		if (ioptron_command(device, ":GTR#") && strlen(PRIVATE_DATA->response) == 5 && ioptron_digits(PRIVATE_DATA->response, 5)) {
+			PRIVATE_DATA->last_custom_code = atol(PRIVATE_DATA->response);
+			PRIVATE_DATA->track_rate_offset = (1 - PRIVATE_DATA->last_custom_code / 1e4) * SIDEREAL_RATE;
+			MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = PRIVATE_DATA->track_rate_offset;
+		} else {
+			MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_ALERT_STATE;
+		}
+	} else if (!ioptron_set_tracking_rate(device, 0, 0, false)) {
+		MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_ALERT_STATE;
+	}
+}
+
 static bool ioptron_init_mount(indigo_device *device) {
 	int guide_ra = 0, guide_dec = 0;
 	PRIVATE_DATA->last_slew_rate = -1;
 	PRIVATE_DATA->last_tracking_rate = -1;
-	PRIVATE_DATA->last_custom_tracking_rate = -1;
+	PRIVATE_DATA->last_custom_code = CUSTOM_CODE_UNKNOWN;
+	PRIVATE_DATA->track_rate_offset = 0;
 	PRIVATE_DATA->goto_issued = false;
 	PRIVATE_DATA->park_issued = PRIVATE_DATA->home_issued = false;
 	PRIVATE_DATA->coordinates_failed = false;
@@ -1375,8 +1436,11 @@ static bool ioptron_init_mount(indigo_device *device) {
 	MOUNT_GUIDE_RATE_PROPERTY->state = INDIGO_OK_STATE;
 	MOUNT_SLEW_RATE_PROPERTY->hidden = true;
 	MOUNT_SLEW_RATE_PROPERTY->state = INDIGO_OK_STATE;
-	MOUNT_CUSTOM_TRACKING_RATE_PROPERTY->hidden = true;
-	MOUNT_CUSTOM_TRACKING_RATE_PROPERTY->state = INDIGO_OK_STATE;
+	// the track rate offset is not saved, a session starts without it unless the mount reports one
+	MOUNT_TRACK_RATE_OFFSET_PROPERTY->hidden = true;
+	MOUNT_TRACK_RATE_OFFSET_PROPERTY->count = 1;
+	MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_OK_STATE;
+	MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = 0;
 	MOUNT_SIDE_OF_PIER_PROPERTY->hidden = true;
 	MOUNT_SIDE_OF_PIER_EAST_ITEM->sw.value = MOUNT_SIDE_OF_PIER_WEST_ITEM->sw.value = false;
 	MOUNT_SIDE_OF_PIER_PROPERTY->state = INDIGO_OK_STATE;
@@ -1412,10 +1476,11 @@ static bool ioptron_init_mount(indigo_device *device) {
 			}
 			MOUNT_TRACKING_PROPERTY->hidden = false;
 			MOUNT_TRACK_RATE_PROPERTY->hidden = false;
-			MOUNT_TRACK_RATE_PROPERTY->count = 5;
+			MOUNT_TRACK_RATE_PROPERTY->count = 4;
 			if (!ioptron_read_track_rate(device)) {
 				MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_ALERT_STATE;
 			}
+			ioptron_init_track_rate_offset(device, SIDEREAL_RATE * 0.01);
 			if (ioptron_get_guide_rate(device, &guide_ra, &guide_dec)) {
 				MOUNT_GUIDE_RATE_RA_ITEM->number.value = guide_ra;
 			} else {
@@ -1429,10 +1494,11 @@ static bool ioptron_init_mount(indigo_device *device) {
 			MOUNT_PARK_PROPERTY->hidden = !PRIVATE_DATA->can_park;
 			MOUNT_TRACKING_PROPERTY->hidden = false;
 			MOUNT_TRACK_RATE_PROPERTY->hidden = false;
-			MOUNT_TRACK_RATE_PROPERTY->count = 5;
+			MOUNT_TRACK_RATE_PROPERTY->count = 4;
 			if (!ioptron_read_track_rate(device)) {
 				MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_ALERT_STATE;
 			}
+			ioptron_init_track_rate_offset(device, SIDEREAL_RATE * 0.01);
 			MOUNT_GUIDE_RATE_PROPERTY->hidden = false;
 			if (ioptron_get_guide_rate(device, &guide_ra, &guide_dec)) {
 				MOUNT_GUIDE_RATE_RA_ITEM->number.value = guide_ra;
@@ -1449,10 +1515,11 @@ static bool ioptron_init_mount(indigo_device *device) {
 			MOUNT_HOME_PROPERTY->count = PRIVATE_DATA->can_search_home ? 3 : 2;
 			MOUNT_TRACKING_PROPERTY->hidden = false;
 			MOUNT_TRACK_RATE_PROPERTY->hidden = false;
-			MOUNT_TRACK_RATE_PROPERTY->count = 5;
+			MOUNT_TRACK_RATE_PROPERTY->count = 4;
 			if (!ioptron_read_track_rate(device)) {
 				MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_ALERT_STATE;
 			}
+			ioptron_init_track_rate_offset(device, SIDEREAL_RATE * 0.01);
 			MOUNT_GUIDE_RATE_PROPERTY->hidden = false;
 			if (ioptron_get_guide_rate(device, &guide_ra, &guide_dec)) {
 				MOUNT_GUIDE_RATE_RA_ITEM->number.value = guide_ra;
@@ -1473,10 +1540,11 @@ static bool ioptron_init_mount(indigo_device *device) {
 			MOUNT_PARK_SET_PROPERTY->hidden = !PRIVATE_DATA->can_park;
 			MOUNT_TRACKING_PROPERTY->hidden = false;
 			MOUNT_TRACK_RATE_PROPERTY->hidden = false;
-			MOUNT_TRACK_RATE_PROPERTY->count = 5;
+			MOUNT_TRACK_RATE_PROPERTY->count = 4;
 			if (!ioptron_read_track_rate(device)) {
 				MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_ALERT_STATE;
 			}
+			ioptron_init_track_rate_offset(device, SIDEREAL_RATE * 0.5);
 			MOUNT_GUIDE_RATE_PROPERTY->hidden = false;
 			MOUNT_GUIDE_RATE_PROPERTY->count = 2;
 			if (ioptron_get_guide_rate(device, &guide_ra, &guide_dec)) {
@@ -1498,7 +1566,7 @@ static bool ioptron_init_mount(indigo_device *device) {
 			MOUNT_HOME_PROPERTY->hidden = false;
 			MOUNT_HOME_PROPERTY->count = PRIVATE_DATA->can_search_home ? 3 : 2;
 			MOUNT_TRACK_RATE_PROPERTY->hidden = false;
-			MOUNT_TRACK_RATE_PROPERTY->count = 5;
+			MOUNT_TRACK_RATE_PROPERTY->count = 4;
 			// Alt-azimuth mounts have no side of pier, guide rate or meridian treatment, PEC exists only on worm-driven mounts without encoders.
 			MOUNT_SIDE_OF_PIER_PROPERTY->hidden = PRIVATE_DATA->altaz;
 			MOUNT_PEC_PROPERTY->hidden = PRIVATE_DATA->has_encoders || !PRIVATE_DATA->has_pec;
@@ -1517,14 +1585,7 @@ static bool ioptron_init_mount(indigo_device *device) {
 				}
 			}
 			MOUNT_TRACKING_PROPERTY->hidden = false;
-			MOUNT_CUSTOM_TRACKING_RATE_PROPERTY->hidden = false;
-			MOUNT_CUSTOM_TRACKING_RATE_ITEM->number.min = 0.1;
-			MOUNT_CUSTOM_TRACKING_RATE_ITEM->number.max = 1.9;
-			if (ioptron_command(device, ":GTR#") && strlen(PRIVATE_DATA->response) == 5 && ioptron_digits(PRIVATE_DATA->response, 5)) {
-				MOUNT_CUSTOM_TRACKING_RATE_ITEM->number.value = atoi(PRIVATE_DATA->response) / 10000.0;
-			} else {
-				MOUNT_CUSTOM_TRACKING_RATE_PROPERTY->state = INDIGO_ALERT_STATE;
-			}
+			ioptron_init_track_rate_offset(device, SIDEREAL_RATE * 0.9);
 			MOUNT_SLEW_RATE_PROPERTY->hidden = false;
 			MOUNT_MERIDIAN_HANDLING_PROPERTY->hidden = PRIVATE_DATA->altaz;
 			MOUNT_MERIDIAN_LIMIT_PROPERTY->hidden = PRIVATE_DATA->altaz;
@@ -1955,6 +2016,7 @@ static void mount_connection_handler(indigo_device *device) {
 			MOUNT_MERIDIAN_LIMIT_PROPERTY,
 			MOUNT_STATE_PROPERTY,
 			MOUNT_TRACK_RATE_PROPERTY,
+			MOUNT_TRACK_RATE_OFFSET_PROPERTY,
 		};
 		for (unsigned i = 0; i < sizeof(cancelled_properties) / sizeof(cancelled_properties[0]); i++) {
 			if (cancelled_properties[i] != NULL && cancelled_properties[i]->state == INDIGO_BUSY_STATE) {
@@ -2096,15 +2158,13 @@ static void mount_equatorial_coordinates_handler(indigo_device *device) {
 		   WHY IS THAT ?!?!*/
 		bool rate_set = true;
 		if (MOUNT_TRACK_RATE_SIDEREAL_ITEM->sw.value) {
-			rate_set = ioptron_set_tracking_rate(device, 0, 0);
+			rate_set = ioptron_set_tracking_rate(device, 0, PRIVATE_DATA->track_rate_offset, true);
 		} else if (MOUNT_TRACK_RATE_LUNAR_ITEM->sw.value) {
-			rate_set = ioptron_set_tracking_rate(device, 1, 0);
+			rate_set = ioptron_set_tracking_rate(device, 1, 0, true);
 		} else if (MOUNT_TRACK_RATE_SOLAR_ITEM->sw.value) {
-			rate_set = ioptron_set_tracking_rate(device, 2, 0);
+			rate_set = ioptron_set_tracking_rate(device, 2, 0, true);
 		} else if (MOUNT_TRACK_RATE_KING_ITEM->sw.value) {
-			rate_set = ioptron_set_tracking_rate(device, 3, 0);
-		} else if (MOUNT_TRACK_RATE_CUSTOM_ITEM->sw.value) {
-			rate_set = ioptron_set_tracking_rate(device, 4, MOUNT_CUSTOM_TRACKING_RATE_ITEM->number.value);
+			rate_set = ioptron_set_tracking_rate(device, 3, 0, true);
 		}
 		if (!rate_set) {
 			indigo_send_message(device, BUSY_PROPERTY, "Failed to set tracking rate before slew, continuing with slew anyway");
@@ -2413,24 +2473,58 @@ static void mount_track_rate_handler(indigo_device *device) {
 	MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_OK_STATE;
 	//+ mount.MOUNT_TRACK_RATE.on_change
 	bool rate_set = true;
+	// a change that leaves no rate selected, e.g. a configuration saved with the removed CUSTOM item, selects the sidereal rate
+	if (!MOUNT_TRACK_RATE_SIDEREAL_ITEM->sw.value && !MOUNT_TRACK_RATE_LUNAR_ITEM->sw.value && !MOUNT_TRACK_RATE_SOLAR_ITEM->sw.value && !MOUNT_TRACK_RATE_KING_ITEM->sw.value) {
+		indigo_set_switch(MOUNT_TRACK_RATE_PROPERTY, MOUNT_TRACK_RATE_SIDEREAL_ITEM, true);
+	}
+	bool offset_reset = !MOUNT_TRACK_RATE_SIDEREAL_ITEM->sw.value && PRIVATE_DATA->track_rate_offset != 0;
 	if (MOUNT_TRACK_RATE_SIDEREAL_ITEM->sw.value) {
-		rate_set = ioptron_set_tracking_rate(device, 0, 0);
+		rate_set = ioptron_set_tracking_rate(device, 0, PRIVATE_DATA->track_rate_offset, true);
 	} else if (MOUNT_TRACK_RATE_LUNAR_ITEM->sw.value) {
-		rate_set = ioptron_set_tracking_rate(device, 1, 0);
+		rate_set = ioptron_set_tracking_rate(device, 1, 0, true);
 	} else if (MOUNT_TRACK_RATE_SOLAR_ITEM->sw.value) {
-		rate_set = ioptron_set_tracking_rate(device, 2, 0);
+		rate_set = ioptron_set_tracking_rate(device, 2, 0, true);
 	} else if (MOUNT_TRACK_RATE_KING_ITEM->sw.value) {
-		rate_set = ioptron_set_tracking_rate(device, 3, 0);
-	} else if (MOUNT_TRACK_RATE_CUSTOM_ITEM->sw.value) {
-		rate_set = ioptron_set_tracking_rate(device, 4, MOUNT_CUSTOM_TRACKING_RATE_ITEM->number.value);
+		rate_set = ioptron_set_tracking_rate(device, 3, 0, true);
 	}
 	if (!rate_set) {
 		// a refused rate shows the rate the mount still uses
 		ioptron_read_track_rate(device);
 		MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_ALERT_STATE;
+	} else if (offset_reset) {
+		// the lunar, solar and King rates leave the custom rate, the offset applies to the sidereal rate only
+		PRIVATE_DATA->track_rate_offset = 0;
+		PRIVATE_DATA->last_custom_code = CUSTOM_CODE_UNKNOWN;
+		MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = 0;
+		MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, "Track rate offset reset to 0, it applies to the sidereal rate only");
 	}
 	//- mount.MOUNT_TRACK_RATE.on_change
 	indigo_update_property(device, MOUNT_TRACK_RATE_PROPERTY, NULL);
+}
+
+static void mount_track_rate_offset_handler(indigo_device *device) {
+	MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_OK_STATE;
+	//+ mount.MOUNT_TRACK_RATE_OFFSET.on_change
+	double offset = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value;
+	if (!MOUNT_TRACK_RATE_SIDEREAL_ITEM->sw.value) {
+		// selecting another rate has reset the offset, a request for 0 leaves the mount at that rate
+		MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = PRIVATE_DATA->track_rate_offset;
+		if (offset != 0) {
+			MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_ALERT_STATE;
+			indigo_send_message(device, ALERT_PROPERTY, "Track rate offset needs the sidereal rate");
+		}
+	} else if (ioptron_set_tracking_rate(device, 0, offset, false)) {
+		MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = PRIVATE_DATA->track_rate_offset;
+	} else {
+		// best effort to return to the offset the mount used before
+		double previous = PRIVATE_DATA->track_rate_offset;
+		ioptron_set_tracking_rate(device, 0, previous, false);
+		MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = previous;
+		MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_ALERT_STATE;
+	}
+	//- mount.MOUNT_TRACK_RATE_OFFSET.on_change
+	indigo_update_property(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, NULL);
 }
 
 static void mount_protocol_handler(indigo_device *device) {
@@ -2453,7 +2547,7 @@ static indigo_result mount_attach(indigo_device *device) {
 		PRIVATE_DATA->mount_device = device;
 		INFO_PROPERTY->count = 6;
 		MOUNT_ON_COORDINATES_SET_PROPERTY->count = 2;
-		MOUNT_TRACK_RATE_PROPERTY->count = 5;
+		MOUNT_TRACK_RATE_PROPERTY->count = 4;
 		MOUNT_HOME_PROPERTY->count = 2;
 		*DEVICE_BAUDRATE_ITEM->text.value = 0;
 		//- mount.on_attach
@@ -2486,6 +2580,7 @@ static indigo_result mount_attach(indigo_device *device) {
 		MOUNT_MERIDIAN_LIMIT_PROPERTY->hidden = true;
 		MOUNT_STATE_PROPERTY->hidden = false;
 		MOUNT_TRACK_RATE_PROPERTY->hidden = false;
+		MOUNT_TRACK_RATE_OFFSET_PROPERTY->hidden = true;
 		MOUNT_PROTOCOL_PROPERTY = indigo_init_switch_property(NULL, device->name, MOUNT_PROTOCOL_PROPERTY_NAME, MAIN_GROUP, "Mount protocol version", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 7);
 		if (MOUNT_PROTOCOL_PROPERTY == NULL) {
 			return INDIGO_FAILED;
@@ -2577,6 +2672,9 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client 
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(MOUNT_TRACK_RATE_PROPERTY, property)) {
 		INDIGO_COPY_VALUES_PROCESS_CHANGE(MOUNT_TRACK_RATE_PROPERTY, mount_track_rate_handler);
+		return INDIGO_OK;
+	} else if (indigo_property_match_changeable(MOUNT_TRACK_RATE_OFFSET_PROPERTY, property)) {
+		INDIGO_COPY_VALUES_PROCESS_CHANGE(MOUNT_TRACK_RATE_OFFSET_PROPERTY, mount_track_rate_offset_handler);
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(MOUNT_PROTOCOL_PROPERTY, property)) {
 		INDIGO_COPY_VALUES_PROCESS_CHANGE(MOUNT_PROTOCOL_PROPERTY, mount_protocol_handler);

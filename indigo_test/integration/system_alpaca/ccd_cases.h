@@ -345,7 +345,7 @@ static bool ccd_take_failing(double duration, const char *text) {
 		fprintf(stderr, "    exposure of %g s ended with CCD_EXPOSURE in state %d\n", duration, sa_state(sa_device, CCD_EXPOSURE_PROPERTY_NAME));
 		return false;
 	}
-	if (!sa_message_seen(text)) {
+	if (!sa_message_arrives(text)) {
 		fprintf(stderr, "    no message with '%s'\n", text);
 		ccd_print_messages();
 		return false;
@@ -703,7 +703,7 @@ static void ccd_geometry(void) {
 	pattern.start_y = 8;
 	SA_CHECK(ccd_take(1) && !strcmp(ccd_puts(since), "starty startexposure") && ccd_last("PUT", "starty", "StartY=8&ClientID=") && ccd_image_is(41, 19, 1, 2, &pattern, NULL));
 	// a frame that does not fit the sensor is cut to it and reported
-	SA_CHECK(ccd_set_frame(100, 60, 80, 60) == INDIGO_ALERT_STATE && ccd_frame_is(100, 60, 20, 30) && sa_message_seen("The frame does not fit the sensor"));
+	SA_CHECK(ccd_set_frame(100, 60, 80, 60) == INDIGO_ALERT_STATE && ccd_frame_is(100, 60, 20, 30) && sa_message_arrives("The frame does not fit the sensor"));
 	// another binning: the frame stays where it is on the sensor, and the camera gets binning and frame again
 	SA_CHECK(ccd_set_bin(1, 1) == INDIGO_OK_STATE && ccd_bin_is(1, 1) && ccd_frame_is(100, 60, 20, 30) && sa_state(sa_device, CCD_FRAME_PROPERTY_NAME) == INDIGO_OK_STATE);
 	since = ccd_sequence();
@@ -711,7 +711,7 @@ static void ccd_geometry(void) {
 	SA_CHECK(ccd_take(1) && !strcmp(ccd_puts(since), "binx biny startx starty numx numy startexposure") && ccd_simulated_frame_is(1, 1, 100, 60, 20, 30) && ccd_image_is(20, 30, 1, 2, &pattern, NULL));
 	// frame and binning can not be changed during an exposure
 	unsigned revision = sa_revision(sa_device, CCD_EXPOSURE_PROPERTY_NAME);
-	SA_CHECK(ccd_start(4) && ccd_set_frame(0, 0, 120, 90) == INDIGO_ALERT_STATE && ccd_frame_is(100, 60, 20, 30) && ccd_set_bin(2, 2) == INDIGO_ALERT_STATE && ccd_bin_is(1, 1) && sa_message_seen("Exposure in progress"));
+	SA_CHECK(ccd_start(4) && ccd_set_frame(0, 0, 120, 90) == INDIGO_ALERT_STATE && ccd_frame_is(100, 60, 20, 30) && ccd_set_bin(2, 2) == INDIGO_ALERT_STATE && ccd_bin_is(1, 1) && sa_message_arrives("Exposure in progress"));
 	pattern.start_x = 100;
 	SA_CHECK(ccd_finish(4, INDIGO_OK_STATE, revision) && ccd_image_is(20, 30, 1, 2, &pattern, NULL) && ccd_simulated_frame_is(1, 1, 100, 60, 20, 30));
 	SA_CHECK(sa_disconnect(sa_device));
@@ -846,7 +846,7 @@ static bool ccd_connection_failed(const char *guider) {
 	if (!sa_request_connection(sa_device, true) || !SA_WAIT(core_alerted(sa_device), 2 * SA_TIMEOUT)) {
 		return false;
 	}
-	return !sa_defined(sa_device, CCD_INFO_PROPERTY_NAME) && !sa_defined(sa_device, CCD_EXPOSURE_PROPERTY_NAME) && !sa_defined(sa_device, CCD_SENSOR) && !sa_defined(sa_device, CCD_GAIN_LIST) && !sa_device_defined(guider) && ccd_simulated_is("Connected", "false") && sa_message_seen("Failed to connect to");
+	return !sa_defined(sa_device, CCD_INFO_PROPERTY_NAME) && !sa_defined(sa_device, CCD_EXPOSURE_PROPERTY_NAME) && !sa_defined(sa_device, CCD_SENSOR) && !sa_defined(sa_device, CCD_GAIN_LIST) && !sa_device_defined(guider) && ccd_simulated_is("Connected", "false") && sa_message_arrives("Failed to connect to");
 }
 
 static void ccd_connect_failures(void) {
@@ -1189,14 +1189,14 @@ static void ccd_controls(void) {
 	SA_CHECK(sa_number(sa_device, CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME) == 250 && ccd_set_number(CCD_OFFSET_PROPERTY_NAME, CCD_OFFSET_ITEM_NAME, 33) == INDIGO_OK_STATE && ccd_last("PUT", "offset", "Offset=33&ClientID=") && ccd_simulated_is("Offset", "33"));
 	// a value the camera refuses: ALERT with the message of the camera, the property is back at the value the camera has
 	SA_CHECK(sa_put(0, CCD_ERROR, "Member=gain&ErrorNumber=1025&ErrorMessage=Gain%20is%20locked&Count=1") && ccd_set_number(CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME, 120) == INDIGO_ALERT_STATE);
-	SA_CHECK(sa_message_seen("Gain failed: invalid value (Gain is locked (0x401))") && sa_number(sa_device, CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME) == 250 && sa_number_target(sa_device, CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME) == 250 && ccd_simulated_is("Gain", "250"));
-	SA_CHECK(sa_fault(0, "PUT", "*/camera/0/offset", "http-status", "Value=500") && ccd_set_number(CCD_OFFSET_PROPERTY_NAME, CCD_OFFSET_ITEM_NAME, 44) == INDIGO_ALERT_STATE && sa_message_seen("Offset failed: server error") && sa_number(sa_device, CCD_OFFSET_PROPERTY_NAME, CCD_OFFSET_ITEM_NAME) == 33);
+	SA_CHECK(sa_message_arrives("Gain failed: invalid value (Gain is locked (0x401))") && sa_number(sa_device, CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME) == 250 && sa_number_target(sa_device, CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME) == 250 && ccd_simulated_is("Gain", "250"));
+	SA_CHECK(sa_fault(0, "PUT", "*/camera/0/offset", "http-status", "Value=500") && ccd_set_number(CCD_OFFSET_PROPERTY_NAME, CCD_OFFSET_ITEM_NAME, 44) == INDIGO_ALERT_STATE && sa_message_arrives("Offset failed: server error") && sa_number(sa_device, CCD_OFFSET_PROPERTY_NAME, CCD_OFFSET_ITEM_NAME) == 33);
 	// and the next request is fine again
 	SA_CHECK(ccd_set_number(CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME, 120) == INDIGO_OK_STATE && ccd_simulated_is("Gain", "120") && ccd_set_number(CCD_OFFSET_PROPERTY_NAME, CCD_OFFSET_ITEM_NAME, 44) == INDIGO_OK_STATE && ccd_simulated_is("Offset", "44"));
 	// the readout mode is the index of the selected item of CCD_MODE
 	SA_CHECK(ccd_set_switch(CCD_MODE_PROPERTY_NAME, "MODE_1", true) == INDIGO_OK_STATE && ccd_count("PUT", "readoutmode") == 1 && ccd_last("PUT", "readoutmode", "ReadoutMode=1&ClientID=") && ccd_simulated_is("ReadoutMode", "1"));
 	SA_CHECK(sa_switch(sa_device, CCD_MODE_PROPERTY_NAME, "MODE_1") && !sa_switch(sa_device, CCD_MODE_PROPERTY_NAME, "MODE_0") && ccd_bin_is(1, 1) && ccd_frame_is(0, 0, 64, 48));
-	SA_CHECK(sa_put(0, CCD_ERROR, "Member=readoutmode&ErrorNumber=1035&ErrorMessage=Busy&Count=1") && ccd_set_switch(CCD_MODE_PROPERTY_NAME, "MODE_0", true) == INDIGO_ALERT_STATE && sa_message_seen("Readout mode failed: invalid operation (Busy (0x40B))"));
+	SA_CHECK(sa_put(0, CCD_ERROR, "Member=readoutmode&ErrorNumber=1035&ErrorMessage=Busy&Count=1") && ccd_set_switch(CCD_MODE_PROPERTY_NAME, "MODE_0", true) == INDIGO_ALERT_STATE && sa_message_arrives("Readout mode failed: invalid operation (Busy (0x40B))"));
 	SA_CHECK(sa_switch(sa_device, CCD_MODE_PROPERTY_NAME, "MODE_1") && !sa_switch(sa_device, CCD_MODE_PROPERTY_NAME, "MODE_0") && ccd_simulated_is("ReadoutMode", "1"));
 	// nothing of it can be changed during an exposure, and nothing is sent
 	unsigned revision = sa_revision(sa_device, CCD_EXPOSURE_PROPERTY_NAME);
@@ -1206,7 +1206,7 @@ static void ccd_controls(void) {
 	SA_CHECK(ccd_finish(5, INDIGO_OK_STATE, revision) && ccd_count("PUT", "gain") + ccd_count("PUT", "offset") + ccd_count("PUT", "readoutmode") == puts);
 	// a setter the camera does not implement after all: the property stays, read only, and is not sent again
 	SA_CHECK(sa_put(0, CCD_ERROR, "Member=gain&ErrorNumber=1024&Count=1") && indigo_change_number_property_1(&sa_client, sa_device, CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME, 99) == INDIGO_OK);
-	SA_CHECK(SA_WAIT(sa_perm(sa_device, CCD_GAIN_PROPERTY_NAME) == INDIGO_RO_PERM, SA_TIMEOUT) && sa_state(sa_device, CCD_GAIN_PROPERTY_NAME) == INDIGO_OK_STATE && sa_number(sa_device, CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME) == 120 && sa_message_seen("Gain can not be changed on this camera"));
+	SA_CHECK(SA_WAIT(sa_perm(sa_device, CCD_GAIN_PROPERTY_NAME) == INDIGO_RO_PERM, SA_TIMEOUT) && sa_state(sa_device, CCD_GAIN_PROPERTY_NAME) == INDIGO_OK_STATE && sa_number(sa_device, CCD_GAIN_PROPERTY_NAME, CCD_GAIN_ITEM_NAME) == 120 && sa_message_arrives("Gain can not be changed on this camera"));
 	SA_CHECK(sa_disconnect(sa_device));
 	// the next connection finds out again
 	SA_CHECK(ccd_connect() && sa_perm(sa_device, CCD_GAIN_PROPERTY_NAME) == INDIGO_RW_PERM && sa_switch(sa_device, CCD_MODE_PROPERTY_NAME, "MODE_1") && sa_number(sa_device, CCD_OFFSET_PROPERTY_NAME, CCD_OFFSET_ITEM_NAME) == 44 && sa_disconnect(sa_device));
@@ -1215,12 +1215,12 @@ static void ccd_controls(void) {
 	SA_CHECK(ccd_begin(lists));
 	SA_CHECK(ccd_set_switch(CCD_GAIN_LIST, "GAIN_3", true) == INDIGO_OK_STATE && ccd_count("PUT", "gain") == 1 && ccd_last("PUT", "gain", "Gain=3&ClientID=") && ccd_simulated_is("Gain", "3") && sa_switch(sa_device, CCD_GAIN_LIST, "GAIN_3") && !sa_switch(sa_device, CCD_GAIN_LIST, "GAIN_2"));
 	SA_CHECK(ccd_set_switch(CCD_OFFSET_LIST, "OFFSET_0", true) == INDIGO_OK_STATE && ccd_last("PUT", "offset", "Offset=0&ClientID=") && ccd_simulated_is("Offset", "0") && sa_switch(sa_device, CCD_OFFSET_LIST, "OFFSET_0"));
-	SA_CHECK(sa_put(0, CCD_ERROR, "Member=gain&ErrorNumber=1279&ErrorMessage=Sensor%20fault&Count=1") && ccd_set_switch(CCD_GAIN_LIST, "GAIN_0", true) == INDIGO_ALERT_STATE && sa_message_seen("Gain failed: device error (Sensor fault (0x4FF))"));
+	SA_CHECK(sa_put(0, CCD_ERROR, "Member=gain&ErrorNumber=1279&ErrorMessage=Sensor%20fault&Count=1") && ccd_set_switch(CCD_GAIN_LIST, "GAIN_0", true) == INDIGO_ALERT_STATE && sa_message_arrives("Gain failed: device error (Sensor fault (0x4FF))"));
 	SA_CHECK(sa_switch(sa_device, CCD_GAIN_LIST, "GAIN_3") && !sa_switch(sa_device, CCD_GAIN_LIST, "GAIN_0") && ccd_simulated_is("Gain", "3"));
 	// FastReadout
 	SA_CHECK(sa_switch(sa_device, CCD_READ_MODE_PROPERTY_NAME, CCD_READ_MODE_LOW_NOISE_ITEM_NAME) && ccd_set_switch(CCD_READ_MODE_PROPERTY_NAME, CCD_READ_MODE_HIGH_SPEED_ITEM_NAME, true) == INDIGO_OK_STATE);
 	SA_CHECK(ccd_count("PUT", "fastreadout") == 1 && ccd_last("PUT", "fastreadout", "FastReadout=True&ClientID=") && ccd_simulated_is("FastReadout", "true") && sa_switch(sa_device, CCD_READ_MODE_PROPERTY_NAME, CCD_READ_MODE_HIGH_SPEED_ITEM_NAME));
-	SA_CHECK(sa_fault(0, "PUT", "*/camera/0/fastreadout", "malformed-json", NULL) && ccd_set_switch(CCD_READ_MODE_PROPERTY_NAME, CCD_READ_MODE_LOW_NOISE_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Fast readout failed: invalid reply"));
+	SA_CHECK(sa_fault(0, "PUT", "*/camera/0/fastreadout", "malformed-json", NULL) && ccd_set_switch(CCD_READ_MODE_PROPERTY_NAME, CCD_READ_MODE_LOW_NOISE_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Fast readout failed: invalid reply"));
 	SA_CHECK(ccd_set_switch(CCD_READ_MODE_PROPERTY_NAME, CCD_READ_MODE_LOW_NOISE_ITEM_NAME, true) == INDIGO_OK_STATE && ccd_last("PUT", "fastreadout", "FastReadout=False&ClientID=") && ccd_simulated_is("FastReadout", "false"));
 	// the selection is saved with the configuration of the device and sent to the camera when the configuration is loaded
 	SA_CHECK(ccd_set_switch(CONFIG_PROPERTY_NAME, CONFIG_SAVE_ITEM_NAME, true) == INDIGO_OK_STATE && sa_disconnect(sa_device) && sa_device_state(0, "camera", 0, "Gain=1&Offset=2"));
@@ -1279,7 +1279,7 @@ static void ccd_cooling(void) {
 	SA_CHECK(sa_put(0, CCD_ERROR, "Member=ccdtemperature&ErrorNumber=1279&ErrorMessage=Sensor%20fault&Count=2") && SA_WAIT(sa_state_after(sa_device, CCD_TEMPERATURE_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT));
 	SA_CHECK(SA_WAIT(sa_state(sa_device, CCD_TEMPERATURE_PROPERTY_NAME) == INDIGO_OK_STATE, SA_TIMEOUT) && sa_number(sa_device, CCD_TEMPERATURE_PROPERTY_NAME, CCD_TEMPERATURE_ITEM_NAME) == 12.25 && sa_is_connected(sa_device));
 	// the cooler can not be switched: ALERT, the switch shows what the camera does
-	SA_CHECK(sa_fault(0, "PUT", "*/camera/0/cooleron", "http-status", "Value=500") && ccd_set_switch(CCD_COOLER_PROPERTY_NAME, CCD_COOLER_ON_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen("Cooler failed: server error"));
+	SA_CHECK(sa_fault(0, "PUT", "*/camera/0/cooleron", "http-status", "Value=500") && ccd_set_switch(CCD_COOLER_PROPERTY_NAME, CCD_COOLER_ON_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives("Cooler failed: server error"));
 	SA_CHECK(sa_switch(sa_device, CCD_COOLER_PROPERTY_NAME, CCD_COOLER_OFF_ITEM_NAME) && ccd_simulated_is("CoolerOn", "false"));
 	SA_CHECK(ccd_set_switch(CCD_COOLER_PROPERTY_NAME, CCD_COOLER_ON_ITEM_NAME, true) == INDIGO_OK_STATE && ccd_simulated_is("CoolerOn", "true") && ccd_last("PUT", "cooleron", "CoolerOn=True&ClientID="));
 	SA_CHECK(ccd_set_switch(CCD_COOLER_PROPERTY_NAME, CCD_COOLER_OFF_ITEM_NAME, true) == INDIGO_OK_STATE && ccd_simulated_is("CoolerOn", "false") && ccd_last("PUT", "cooleron", "CoolerOn=False&ClientID="));
@@ -1303,7 +1303,7 @@ static bool ccd_start_failing(double duration, const char *text) {
 		fprintf(stderr, "    exposure of %g s ended with CCD_EXPOSURE in state %d\n", duration, sa_state(sa_device, CCD_EXPOSURE_PROPERTY_NAME));
 		return false;
 	}
-	if (!sa_message_seen(text)) {
+	if (!sa_message_arrives(text)) {
 		fprintf(stderr, "    no message with '%s'\n", text);
 		ccd_print_messages();
 		return false;
@@ -1354,13 +1354,13 @@ static void ccd_exposure_progress_failures(void) {
 	// the exposure failed, the camera is told to end it and the next exposure works
 	unsigned revision = sa_revision(sa_device, CCD_EXPOSURE_PROPERTY_NAME);
 	SA_CHECK(ccd_start(5) && sa_put(0, CCD_ERROR, "Member=camerastate&ErrorNumber=1279&ErrorMessage=Sensor%20fault"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, CCD_EXPOSURE_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Exposure failed: device error (Sensor fault (0x4FF))") && sa_state(sa_device, CCD_IMAGE_PROPERTY_NAME) == INDIGO_ALERT_STATE);
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, CCD_EXPOSURE_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Exposure failed: device error (Sensor fault (0x4FF))") && sa_state(sa_device, CCD_IMAGE_PROPERTY_NAME) == INDIGO_ALERT_STATE);
 	SA_CHECK(sa_put(0, CCD_ERROR, "Member=camerastate&ErrorNumber=0") && ccd_count("PUT", "abortexposure") == 1 && ccd_simulated_is("CameraState", "0") && sa_is_connected(sa_device) && ccd_images() == 0 && ccd_count("GET", "imagearray") == 0);
 	SA_CHECK(ccd_take(1) && ccd_image_is(64, 48, 1, 2, &pattern, NULL));
 	// the camera reports an error state
 	revision = sa_revision(sa_device, CCD_EXPOSURE_PROPERTY_NAME);
 	SA_CHECK(ccd_start(5) && sa_device_state(0, "camera", 0, "CameraState=5") && SA_WAIT(sa_state_after(sa_device, CCD_EXPOSURE_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Exposure failed: device error (the camera reports an error)") && ccd_count("PUT", "abortexposure") == 2 && ccd_simulated_is("CameraState", "0") && ccd_images() == 1 && sa_number(sa_device, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME) == 0);
+	SA_CHECK(sa_message_arrives("Exposure failed: device error (the camera reports an error)") && ccd_count("PUT", "abortexposure") == 2 && ccd_simulated_is("CameraState", "0") && ccd_images() == 1 && sa_number(sa_device, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME) == 0);
 	SA_CHECK(ccd_take(1) && ccd_image_is(64, 48, 1, 2, &pattern, NULL));
 	// a single request without an answer is not the end of the exposure
 	revision = sa_revision(sa_device, CCD_EXPOSURE_PROPERTY_NAME);
@@ -1371,7 +1371,7 @@ static void ccd_exposure_progress_failures(void) {
 	revision = sa_revision(sa_device, CCD_EXPOSURE_PROPERTY_NAME);
 	double started = indigo_monotonic_time();
 	SA_CHECK(ccd_start(1) && SA_WAIT(sa_state_after(sa_device, CCD_EXPOSURE_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 3 * SA_TIMEOUT) && indigo_monotonic_time() - started >= 5.9);
-	SA_CHECK(sa_message_seen("Exposure failed: timeout (the image is not ready)") && ccd_count("PUT", "abortexposure") == 3 && ccd_simulated_is("CameraState", "0") && ccd_images() == 3);
+	SA_CHECK(sa_message_arrives("Exposure failed: timeout (the image is not ready)") && ccd_count("PUT", "abortexposure") == 3 && ccd_simulated_is("CameraState", "0") && ccd_images() == 3);
 	SA_CHECK(ccd_take(1) && ccd_image_is(64, 48, 1, 2, &pattern, NULL));
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:

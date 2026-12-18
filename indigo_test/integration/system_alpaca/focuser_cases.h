@@ -217,7 +217,7 @@ static void focuser_capability_variants(void) {
 	SA_CHECK(focuser_begin(no_halt));
 	SA_CHECK(sa_defined(sa_device, FOCUSER_ABORT_MOTION_PROPERTY_NAME) && focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 52000));
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, FOCUSER_ABORT_MOTION_PROPERTY_NAME, FOCUSER_ABORT_MOTION_ITEM_NAME, true) == INDIGO_OK);
-	SA_CHECK(SA_WAIT(!sa_defined(sa_device, FOCUSER_ABORT_MOTION_PROPERTY_NAME), SA_TIMEOUT) && sa_message_seen("Abort failed: not implemented by the device") && focuser_count("PUT", "halt") == 1);
+	SA_CHECK(SA_WAIT(!sa_defined(sa_device, FOCUSER_ABORT_MOTION_PROPERTY_NAME), SA_TIMEOUT) && sa_message_arrives("Abort failed: not implemented by the device") && focuser_count("PUT", "halt") == 1);
 	// the move it could not stop goes on and ends as usual
 	unsigned revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	SA_CHECK(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT));
@@ -383,7 +383,7 @@ static void focuser_abort(void) {
 	SA_CHECK(focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 55000));
 	SA_CHECK(sa_fault(0, "PUT", FOCUSER_API "halt", "ascom-error", "Value=1279&Message=Motor%20fault"));
 	position_revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
-	SA_CHECK(focuser_set_switch(FOCUSER_ABORT_MOTION_PROPERTY_NAME, FOCUSER_ABORT_MOTION_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_seen("Abort failed: device error (Motor fault (0x4FF))"));
+	SA_CHECK(focuser_set_switch(FOCUSER_ABORT_MOTION_PROPERTY_NAME, FOCUSER_ABORT_MOTION_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_arrives("Abort failed: device error (Motor fault (0x4FF))"));
 	SA_CHECK(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_defined(sa_device, FOCUSER_ABORT_MOTION_PROPERTY_NAME));
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_OK_STATE, position_revision), SA_TIMEOUT) && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 55000);
 	// a Halt whose reply is lost is sent again: stopping twice is stopping once
@@ -529,13 +529,13 @@ static void focuser_temperature_compensation(void) {
 	SA_CHECK(focuser_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 50500, 1) == INDIGO_OK_STATE && focuser_simulated("Position") == 50500);
 	// the mode is not changed during a move of the driver
 	SA_CHECK(focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 52000));
-	SA_CHECK(focuser_set_switch(FOCUSER_MODE_PROPERTY_NAME, FOCUSER_MODE_AUTOMATIC_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_seen("Focuser is moving: request can not be completed"));
+	SA_CHECK(focuser_set_switch(FOCUSER_MODE_PROPERTY_NAME, FOCUSER_MODE_AUTOMATIC_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_arrives("Focuser is moving: request can not be completed"));
 	SA_CHECK(sa_switch(sa_device, FOCUSER_MODE_PROPERTY_NAME, FOCUSER_MODE_MANUAL_ITEM_NAME) && focuser_count("PUT", "tempcomp") == 2 && sa_defined(sa_device, FOCUSER_STEPS_PROPERTY_NAME) && sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE);
 	unsigned revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT));
 	// a change the device refuses: ALERT with the message of the device, the mode and the properties stay
 	SA_CHECK(sa_fault(0, "PUT", FOCUSER_API "tempcomp", "ascom-error", "Value=1279&Message=No%20probe"));
-	SA_CHECK(focuser_set_switch(FOCUSER_MODE_PROPERTY_NAME, FOCUSER_MODE_AUTOMATIC_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_seen("Temperature compensation change failed: device error (No probe (0x4FF))"));
+	SA_CHECK(focuser_set_switch(FOCUSER_MODE_PROPERTY_NAME, FOCUSER_MODE_AUTOMATIC_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_arrives("Temperature compensation change failed: device error (No probe (0x4FF))"));
 	SA_CHECK(sa_switch(sa_device, FOCUSER_MODE_PROPERTY_NAME, FOCUSER_MODE_MANUAL_ITEM_NAME) && sa_defined(sa_device, FOCUSER_STEPS_PROPERTY_NAME) && sa_perm(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_RW_PERM && focuser_simulated_is("TempComp", "false"));
 	// the compensation is switched on at the device (its own application, another client): the mode follows
 	SA_CHECK(sa_device_state(0, "focuser", 0, "TempComp=true"));
@@ -591,7 +591,7 @@ static void focuser_polling(void) {
 	// a move of the device itself whose Halt fails: the abort fails with the reason, the position stays BUSY and follows the device
 	SA_CHECK(sa_put(0, FOCUSER_API "move", "Position=47234&ClientID=77&ClientTransactionID=3") && SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "PUT", FOCUSER_API "halt", "ascom-error", "Value=1279&Message=Motor%20fault"));
-	SA_CHECK(focuser_set_switch(FOCUSER_ABORT_MOTION_PROPERTY_NAME, FOCUSER_ABORT_MOTION_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_seen("Abort failed: device error (Motor fault (0x4FF))") && sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE);
+	SA_CHECK(focuser_set_switch(FOCUSER_ABORT_MOTION_PROPERTY_NAME, FOCUSER_ABORT_MOTION_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_arrives("Abort failed: device error (Motor fault (0x4FF))") && sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE);
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_OK_STATE && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 47234, SA_TIMEOUT) && sa_number_target(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 47234);
 	// a temperature that can not be read: ALERT with the last value, and OK again with the next good one
 	temperature_revision = sa_revision(sa_device, FOCUSER_TEMPERATURE_PROPERTY_NAME);
@@ -645,19 +645,19 @@ static void focuser_request_failures(void) {
 	SA_CHECK(sa_begin(focuser_default) && sa_set_number("X_ALPACA_TIMEOUTS", "LONG", 1) == INDIGO_OK_STATE && sa_attach("Focuser Simulator") && sa_connect(sa_device));
 	// the device refuses the move: it did not start, both motion properties are in ALERT at the position and the target keeps the request
 	SA_CHECK(sa_fault(0, "PUT", FOCUSER_API "move", "ascom-error", "Value=1025&Message=Too%20far"));
-	SA_CHECK(focuser_set_number(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 60000) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: invalid value (Too far (0x401))"));
+	SA_CHECK(focuser_set_number(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 60000) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: invalid value (Too far (0x401))"));
 	SA_CHECK(sa_number_target(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 60000 && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 50000 && sa_state(sa_device, FOCUSER_STEPS_PROPERTY_NAME) == INDIGO_ALERT_STATE);
 	SA_CHECK(focuser_count("PUT", "move") == 1 && focuser_count("GET", "ismoving") == 1 && focuser_simulated("Position") == 50000 && sa_is_connected(sa_device));
 	SA_CHECK(sa_fault(0, "PUT", FOCUSER_API "move", "ascom-error", "Value=1035&Message=Locked"));
 	SA_CHECK(focuser_set_number(FOCUSER_STEPS_PROPERTY_NAME, FOCUSER_STEPS_ITEM_NAME, 100) == INDIGO_ALERT_STATE && SA_WAIT(sa_message_seen("Move failed: invalid operation (Locked (0x40B))") && sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "PUT", FOCUSER_API "move", "ascom-error", "Value=1279&Message=Motor%20fault"));
-	SA_CHECK(focuser_set_number(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 60000) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: device error (Motor fault (0x4FF))"));
+	SA_CHECK(focuser_set_number(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 60000) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: device error (Motor fault (0x4FF))"));
 	// the next good request is OK again, for both properties
 	SA_CHECK(focuser_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 50500, 1) == INDIGO_OK_STATE && sa_state(sa_device, FOCUSER_STEPS_PROPERTY_NAME) == INDIGO_OK_STATE && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 50500);
 	// HTTP 500: the request may have reached the device, so IsMoving is asked; it did not, and the move is not sent again
 	int moves = focuser_count("PUT", "move"), polls = focuser_count("GET", "ismoving");
 	SA_CHECK(sa_fault(0, "PUT", FOCUSER_API "move", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(focuser_set_number(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 60000) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: server error (HTTP 500: Kaboom)"));
+	SA_CHECK(focuser_set_number(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 60000) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: server error (HTTP 500: Kaboom)"));
 	SA_CHECK(focuser_count("PUT", "move") == moves + 1 && focuser_count("GET", "ismoving") == polls + 1 && focuser_simulated("Position") == 50500);
 	// a reply that can not be read after the device started to move: the move is watched as usual and not sent again
 	moves = focuser_count("PUT", "move");
@@ -677,14 +677,14 @@ static void focuser_request_failures(void) {
 	moves = focuser_count("PUT", "move");
 	SA_CHECK(sa_fault(0, "PUT", FOCUSER_API "move", "stall-before", "Delay=1500&Dispatch=false"));
 	double started = indigo_monotonic_time();
-	SA_CHECK(focuser_set_number(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 54000) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: timeout"));
+	SA_CHECK(focuser_set_number(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 54000) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 0.8 && indigo_monotonic_time() - started < 4 && focuser_count("PUT", "move") == moves + 1 && focuser_simulated("Position") == 53000);
 	SA_CHECK(focuser_wait_polls("devicestate", 2) && sa_number_target(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 54000 && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 53000 && sa_is_connected(sa_device));
 	// an error of IsMoving during the move: the move failed after it started
 	SA_CHECK(focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 58000) && focuser_wait_polls("ismoving", 2));
 	revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "GET", FOCUSER_API "ismoving", "ascom-error", "Value=1280&Message=Encoder%20lost"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Move failed: device error (Encoder lost (0x500))") && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Move failed: device error (Encoder lost (0x500))") && sa_is_connected(sa_device));
 	// the device still moves, which the poll shows; the properties settle when it stops. That is the end of the move of the driver, so
 	// the target keeps the request.
 	SA_CHECK(SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_number_target(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 58000);
@@ -693,21 +693,21 @@ static void focuser_request_failures(void) {
 	SA_CHECK(focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 58500) && focuser_wait_polls("ismoving", 2));
 	revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "GET", FOCUSER_API "ismoving", "malformed-json", NULL));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Move failed: invalid reply"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Move failed: invalid reply"));
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) != INDIGO_BUSY_STATE && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 58500, SA_TIMEOUT));
 	// a Position that can not be read during the move
 	SA_CHECK(focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 59000) && focuser_wait_polls("ismoving", 2));
 	revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	int step_mark = sa_message_mark();
 	SA_CHECK(sa_fault(0, "GET", FOCUSER_API "position", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen_since(step_mark, "Move failed: server error (HTTP 500: Kaboom)"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives_since(step_mark, "Move failed: server error (HTTP 500: Kaboom)"));
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) != INDIGO_BUSY_STATE && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 59000, SA_TIMEOUT));
 	// IsMoving that is not answered within the standard timeout (2 s here) fails the move as well; one lost reply does not disconnect the device
 	SA_CHECK(focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 59500) && focuser_wait_polls("ismoving", 2));
 	revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 	step_mark = sa_message_mark();
 	SA_CHECK(sa_fault(0, "GET", FOCUSER_API "ismoving", "stall-before", "Delay=2500"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen_since(step_mark, "Move failed: timeout") && sa_number_target(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 59500);
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives_since(step_mark, "Move failed: timeout") && sa_number_target(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 59500);
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) != INDIGO_BUSY_STATE && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 59500, SA_TIMEOUT) && sa_is_connected(sa_device));
 	// a relative move whose fresh Position can not be read does not start
 	moves = focuser_count("PUT", "move");
@@ -718,7 +718,7 @@ static void focuser_request_failures(void) {
 	step_mark = sa_message_mark();
 	SA_CHECK(focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 90000));
 	started = indigo_monotonic_time();
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 2 * SA_TIMEOUT) && sa_message_seen_since(step_mark, "Move failed: timeout"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, FOCUSER_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 2 * SA_TIMEOUT) && sa_message_arrives_since(step_mark, "Move failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 5 && indigo_monotonic_time() - started < 9 && sa_is_connected(sa_device));
 	SA_CHECK(SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 40) && SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_OK_STATE && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == 90000, SA_TIMEOUT));
 	SA_CHECK(sa_disconnect(sa_device));
@@ -742,7 +742,7 @@ static void focuser_transport_loss(void) {
 	SA_CHECK(sa_fault(0, NULL, FOCUSER_API "*", "reset", "Count=-1"));
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
-	SA_CHECK(sa_message_seen("Move failed: connection lost") && !sa_defined(sa_device, FOCUSER_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, FOCUSER_STEPS_PROPERTY_NAME));
+	SA_CHECK(sa_message_arrives("Move failed: connection lost") && !sa_defined(sa_device, FOCUSER_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, FOCUSER_STEPS_PROPERTY_NAME));
 	requests = sa_request_count(0, NULL, "/api/*");
 	indigo_usleep(300000);
 	SA_CHECK(sa_request_count(0, NULL, "/api/*") == requests);
@@ -754,7 +754,7 @@ static void focuser_transport_loss(void) {
 	// the device is disconnected on the server by someone else during a move
 	SA_CHECK(focuser_start_move(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 60000) && focuser_wait_polls("ismoving", 2));
 	SA_CHECK(sa_device_state(0, "focuser", 0, "Connected=false") && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("the device was disconnected on the Alpaca server") && !sa_defined(sa_device, FOCUSER_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, FOCUSER_STEPS_PROPERTY_NAME));
+	SA_CHECK(sa_message_arrives("the device was disconnected on the Alpaca server") && !sa_defined(sa_device, FOCUSER_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, FOCUSER_STEPS_PROPERTY_NAME));
 	SA_CHECK(sa_advance(0, 20) && sa_connect(sa_device) && sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_OK_STATE);
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
@@ -770,7 +770,7 @@ static void focuser_connect_failures(void) {
 	// an absolute focuser whose position can not be read
 	SA_CHECK(sa_fault(0, "GET", FOCUSER_API "position", "ascom-error", "Value=1279&Message=Encoder%20fault"));
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Encoder fault") && !sa_defined(sa_device, FOCUSER_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, FOCUSER_STEPS_PROPERTY_NAME) && focuser_simulated_is("Connected", "false"));
+	SA_CHECK(sa_message_arrives("Encoder fault") && !sa_defined(sa_device, FOCUSER_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, FOCUSER_STEPS_PROPERTY_NAME) && focuser_simulated_is("Connected", "false"));
 	// the transport breaks while the capabilities are read
 	SA_CHECK(sa_fault(0, "GET", FOCUSER_API "temperature", "reset", "Count=-1"));
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
@@ -866,7 +866,7 @@ static void focuser_unreadable_position(void) {
 		}
 		double shown = sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME);
 		SA_CHECK(sa_put(0, FOCUSER_ERROR, "Member=position&ErrorNumber=1279&ErrorMessage=Encoder%20offline"));
-		SA_CHECK(SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT) && sa_message_seen("Reading the position failed: device error (Encoder offline"));
+		SA_CHECK(SA_WAIT(sa_state(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT) && sa_message_arrives("Reading the position failed: device error (Encoder offline"));
 		unsigned revision = sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME);
 		SA_CHECK(focuser_wait_polls("position", 5) && sa_revision(sa_device, FOCUSER_POSITION_PROPERTY_NAME) == revision && sa_number(sa_device, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME) == shown && sa_is_connected(sa_device));
 		// a move is still requested and answered by the device

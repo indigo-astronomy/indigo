@@ -555,7 +555,7 @@ static void nexstaraux_publishes_the_mount_property_contract(void) {
 	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_PARK_POSITION_PROPERTY_NAME));
 	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_HOME_PROPERTY_NAME));
 	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_SIDE_OF_PIER_PROPERTY_NAME));
-	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME));
+	ASSERT_TRUE(hw_property_hidden(mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME));
 	// The connection is a network address, so the serial port list stays hidden while the URL
 	// itself is offered, and the driver accepts further instances of itself.
 	ASSERT_TRUE(hw_property_defined(mount, DEVICE_PORT_PROPERTY_NAME));

@@ -257,7 +257,7 @@ static void switch_set_values(void) {
 	// a value the device refuses: ALERT with the message of the device, and the property is back at the value of the device
 	SA_CHECK(sa_device_state(0, "switch", 0, "Switch4.Max=50"));
 	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 80) == INDIGO_ALERT_STATE && switch_last("PUT", "setswitchvalue", "Id=4&Value=80&ClientID="));
-	SA_CHECK(sa_message_seen("Change of 'Dew heater A' failed: invalid value (Value 80 is out of range 0..50 (0x401))"));
+	SA_CHECK(sa_message_arrives("Change of 'Dew heater A' failed: invalid value (Value 80 is out of range 0..50 (0x401))"));
 	SA_CHECK(sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 33 && sa_number_target(sa_device, SWITCH_VALUES, "VALUE_1") == 33 && switch_simulated("Switch4.Value") == 33 && sa_is_connected(sa_device));
 	// and the next good request is OK again
 	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 10) == INDIGO_OK_STATE && sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 10 && switch_simulated("Switch4.Value") == 10);
@@ -345,7 +345,7 @@ static void switch_async_abort(void) {
 	unsigned revision = sa_revision(sa_device, SWITCH_VALUES);
 	SA_CHECK(switch_set_switch(SWITCH_ABORT, "ABORT", true) == INDIGO_OK_STATE && !sa_switch(sa_device, SWITCH_ABORT, "ABORT"));
 	SA_CHECK(switch_count("PUT", "cancelasync") == 1 && switch_last("PUT", "cancelasync", "Id=4&ClientID="));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Change of 'Dew heater A' failed: operation cancelled"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Change of 'Dew heater A' failed: operation cancelled"));
 	SA_CHECK(sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 0 && sa_number_target(sa_device, SWITCH_VALUES, "VALUE_1") == 0 && switch_simulated("Switch4.Value") == 0);
 	// the cancelled change does not happen later, and nothing is polled for it
 	int polls = switch_count("GET", "statechangecomplete");
@@ -366,13 +366,13 @@ static void switch_async_failures(void) {
 	SA_CHECK(sa_begin(switch_default) && sa_set_number("X_ALPACA_TIMEOUTS", "LONG", 1) == INDIGO_OK_STATE && sa_attach("Switch Simulator") && sa_connect(sa_device));
 	// the start is refused: the change did not start
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setasyncvalue", "ascom-error", "Value=1035&Message=Heater%20fault"));
-	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 40) == INDIGO_ALERT_STATE && sa_message_seen("Change of 'Dew heater A' failed: invalid operation (Heater fault (0x40B))"));
+	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 40) == INDIGO_ALERT_STATE && sa_message_arrives("Change of 'Dew heater A' failed: invalid operation (Heater fault (0x40B))"));
 	SA_CHECK(switch_count("GET", "statechangecomplete") == 0 && sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 0 && sa_number_target(sa_device, SWITCH_VALUES, "VALUE_1") == 0);
 	// an error of the completion member means that the change failed after it started
 	SA_CHECK(switch_start_number(SWITCH_VALUES, "VALUE_1", 40) && SA_WAIT(switch_count("GET", "statechangecomplete") >= 2, SA_TIMEOUT));
 	unsigned revision = sa_revision(sa_device, SWITCH_VALUES);
 	SA_CHECK(sa_fault(0, "GET", SWITCH_API "statechangecomplete", "ascom-error", "Value=1280&Message=Heater%20burnt"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Change of 'Dew heater A' failed: device error (Heater burnt (0x500))"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Change of 'Dew heater A' failed: device error (Heater burnt (0x500))"));
 	SA_CHECK(sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 0 && sa_is_connected(sa_device));
 	int polls = switch_count("GET", "statechangecomplete");
 	indigo_usleep(300000);
@@ -382,13 +382,13 @@ static void switch_async_failures(void) {
 	SA_CHECK(switch_start_number(SWITCH_VALUES, "VALUE_1", 50) && SA_WAIT(switch_count("GET", "statechangecomplete") >= polls + 2, SA_TIMEOUT));
 	revision = sa_revision(sa_device, SWITCH_VALUES);
 	SA_CHECK(sa_fault(0, "GET", SWITCH_API "statechangecomplete", "malformed-json", NULL));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Change of 'Dew heater A' failed: invalid reply"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Change of 'Dew heater A' failed: invalid reply"));
 	SA_CHECK(sa_advance(0, 5) && SA_WAIT(sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 50, SA_TIMEOUT));
 	// a change that does not end within the long timeout (1 s here) is given up
 	SA_CHECK(switch_start_number(SWITCH_VALUES, "VALUE_2", 75));
 	revision = sa_revision(sa_device, SWITCH_VALUES);
 	double started = indigo_monotonic_time();
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Change of 'Dew heater B' failed: timeout"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Change of 'Dew heater B' failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 0.7 && indigo_monotonic_time() - started < 3 && sa_number(sa_device, SWITCH_VALUES, "VALUE_2") == 25);
 	SA_CHECK(sa_advance(0, 5) && SA_WAIT(sa_number(sa_device, SWITCH_VALUES, "VALUE_2") == 75, SA_TIMEOUT));
 	// the transport is lost in the middle of a change: the change ends in ALERT, the device is disconnected, nothing hangs
@@ -396,7 +396,7 @@ static void switch_async_failures(void) {
 	SA_CHECK(sa_fault(0, NULL, SWITCH_API "*", "reset", "Count=-1"));
 	started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
-	SA_CHECK(sa_message_seen("Change of 'Dew heater A' failed: connection lost") && !sa_defined(sa_device, SWITCH_VALUES) && !sa_defined(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME));
+	SA_CHECK(sa_message_arrives("Change of 'Dew heater A' failed: connection lost") && !sa_defined(sa_device, SWITCH_VALUES) && !sa_defined(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME));
 	int requests = sa_request_count(0, NULL, "/api/*");
 	indigo_usleep(300000);
 	SA_CHECK(sa_request_count(0, NULL, "/api/*") == requests);
@@ -429,14 +429,14 @@ static void switch_async_abort_all(void) {
 	const char *requests = sa_requests(0, "PUT", SWITCH_API "cancelasync");
 	SA_CHECK(requests != NULL && !strncmp(sa_field(requests, "Body"), "Id=0&", 5) && strstr(requests, "Body=Id%3D4%26") != NULL);
 	SA_CHECK(SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_ALERT_STATE, values_revision) && sa_state_after(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, INDIGO_ALERT_STATE, outlets_revision), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Change of 'Dew heater A' failed: operation cancelled") && sa_message_seen("Change of 'Power 1' failed: operation cancelled"));
+	SA_CHECK(sa_message_arrives("Change of 'Dew heater A' failed: operation cancelled") && sa_message_arrives("Change of 'Power 1' failed: operation cancelled"));
 	SA_CHECK(sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 0 && sa_number(sa_device, SWITCH_VALUES, "VALUE_2") == 25 && !sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1"));
 	SA_CHECK(sa_advance(0, 5) && switch_simulated("Switch0.Value") == 0 && switch_simulated("Switch4.Value") == 0 && switch_simulated("Switch5.Value") == 25);
 	// a cancel the device refuses: X_ALPACA_SWITCH_ABORT in ALERT with the message of the device, the change goes on and ends by itself
 	SA_CHECK(switch_start_number(SWITCH_VALUES, "VALUE_1", 10) && SA_WAIT(switch_last("GET", "statechangecomplete", "Id=4&"), SA_TIMEOUT));
 	values_revision = sa_revision(sa_device, SWITCH_VALUES);
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "cancelasync", "ascom-error", "Value=1279&Message=Can%20not%20stop"));
-	SA_CHECK(switch_set_switch(SWITCH_ABORT, "ABORT", true) == INDIGO_ALERT_STATE && sa_message_seen("Cancel of the change of 'Dew heater A' failed: device error (Can not stop (0x4FF))") && !sa_switch(sa_device, SWITCH_ABORT, "ABORT"));
+	SA_CHECK(switch_set_switch(SWITCH_ABORT, "ABORT", true) == INDIGO_ALERT_STATE && sa_message_arrives("Cancel of the change of 'Dew heater A' failed: device error (Can not stop (0x4FF))") && !sa_switch(sa_device, SWITCH_ABORT, "ABORT"));
 	SA_CHECK(switch_count("PUT", "cancelasync") == 4 && sa_state(sa_device, SWITCH_VALUES) == INDIGO_BUSY_STATE);
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, SWITCH_VALUES, INDIGO_OK_STATE, values_revision), SA_TIMEOUT) && sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 10);
 	// and the next cancel is OK again
@@ -450,17 +450,17 @@ static void switch_async_start_failures(void) {
 	SA_CHECK(sa_begin(switch_default) && sa_set_number("X_ALPACA_TIMEOUTS", "STANDARD", 0.5) == INDIGO_OK_STATE && sa_attach("Switch Simulator") && sa_connect(sa_device));
 	// the server fails the start: nothing is running afterwards, the property shows the value of the device
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setasyncvalue", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 40) == INDIGO_ALERT_STATE && sa_message_seen("Change of 'Dew heater A' failed: server error (HTTP 500: Kaboom)"));
+	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 40) == INDIGO_ALERT_STATE && sa_message_arrives("Change of 'Dew heater A' failed: server error (HTTP 500: Kaboom)"));
 	SA_CHECK(switch_count("GET", "statechangecomplete") == 0 && sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 0 && sa_number_target(sa_device, SWITCH_VALUES, "VALUE_1") == 0 && switch_simulated("Switch4.Value") == 0);
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setasyncvalue", "malformed-json", NULL));
-	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 40) == INDIGO_ALERT_STATE && sa_message_seen("Change of 'Dew heater A' failed: invalid reply") && switch_count("GET", "statechangecomplete") == 0);
+	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 40) == INDIGO_ALERT_STATE && sa_message_arrives("Change of 'Dew heater A' failed: invalid reply") && switch_count("GET", "statechangecomplete") == 0);
 	// that device did start the change; it is not watched, and the value arrives with the polling when the device is done
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 40 && sa_state(sa_device, SWITCH_VALUES) == INDIGO_ALERT_STATE, SA_TIMEOUT));
 	// a start the device does not answer within the standard timeout (0.5 s here): ALERT, one request, the device stays connected
 	int starts = switch_count("PUT", "setasyncvalue");
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setasyncvalue", "stall-before", "Delay=1200"));
 	double started = indigo_monotonic_time();
-	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_2", 70) == INDIGO_ALERT_STATE && sa_message_seen("Change of 'Dew heater B' failed: timeout"));
+	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_2", 70) == INDIGO_ALERT_STATE && sa_message_arrives("Change of 'Dew heater B' failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 0.4 && indigo_monotonic_time() - started < 4 && switch_count("PUT", "setasyncvalue") == starts + 1 && switch_count("GET", "statechangecomplete") == 0);
 	SA_CHECK(sa_number(sa_device, SWITCH_VALUES, "VALUE_2") == 25 && sa_number_target(sa_device, SWITCH_VALUES, "VALUE_2") == 25);
 	SA_CHECK(SA_WAIT(!strcmp(sa_status(0, SWITCH_STATE, "Switch5.Pending"), "true"), SA_TIMEOUT) && sa_advance(0, 2) && SA_WAIT(sa_number(sa_device, SWITCH_VALUES, "VALUE_2") == 70, SA_TIMEOUT) && sa_is_connected(sa_device));
@@ -492,14 +492,14 @@ static void switch_names(void) {
 	SA_CHECK(switch_set_text(AUX_SENSOR_NAMES_PROPERTY_NAME, "GPIO_SENSOR_NAME_2", "Roof closed") == INDIGO_OK_STATE && switch_last("PUT", "setswitchname", "Id=7&Name=Roof%20closed&ClientID="));
 	SA_CHECK(!strcmp(sa_status(0, SWITCH_STATE, "Switch7.Name"), "Roof closed") && SA_WAIT(switch_label_is(AUX_GPIO_SENSORS_PROPERTY_NAME, "SENSOR_2", "Roof closed"), SA_TIMEOUT) && sa_number(sa_device, AUX_GPIO_SENSORS_PROPERTY_NAME, "SENSOR_2") == 1);
 	// a switch whose name the device does not let the client set: ALERT, the name of the device stays, and it is not asked again
-	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_2", "Mount") == INDIGO_ALERT_STATE && sa_message_seen("The device does not allow to rename 'Power 2'"));
+	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_2", "Mount") == INDIGO_ALERT_STATE && sa_message_arrives("The device does not allow to rename 'Power 2'"));
 	SA_CHECK(switch_count("PUT", "setswitchname") == 4 && !strcmp(sa_text(sa_device, AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_2"), "Power 2") && switch_label_is(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_2", "Power 2"));
 	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_2", "Mount") == INDIGO_ALERT_STATE && switch_count("PUT", "setswitchname") == 4 && !strcmp(sa_text(sa_device, AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_2"), "Power 2"));
 	// the other switches of the same device can still be renamed
 	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_3", "Focuser") == INDIGO_OK_STATE && !strcmp(sa_status(0, SWITCH_STATE, "Switch2.Name"), "Focuser"));
 	// a failure that is no "not implemented" does not fix the name
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setswitchname", "http-status", "Value=500&Message=Flash%20write%20failed"));
-	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_4", "Hub") == INDIGO_ALERT_STATE && sa_message_seen("Renaming 'USB hub' failed: server error (HTTP 500: Flash write failed)"));
+	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_4", "Hub") == INDIGO_ALERT_STATE && sa_message_arrives("Renaming 'USB hub' failed: server error (HTTP 500: Flash write failed)"));
 	SA_CHECK(!strcmp(sa_text(sa_device, AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_4"), "USB hub") && switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_4", "Hub") == INDIGO_OK_STATE && !strcmp(sa_status(0, SWITCH_STATE, "Switch3.Name"), "Hub"));
 	// the names live in the device: the next connection shows them, and asks the device again whether a name can be set
 	SA_CHECK(sa_disconnect(sa_device) && sa_device_state(0, "switch", 0, "Switch1.Name=Renamed%20elsewhere") && sa_connect(sa_device));
@@ -553,7 +553,7 @@ static void switch_polling(void) {
 	revision = sa_revision(sa_device, AUX_GPIO_SENSORS_PROPERTY_NAME);
 	SA_CHECK(sa_put(0, "/simulator/v1/switch/0/error", "Member=getswitchvalue&ErrorNumber=1035&ErrorMessage=ADC%20busy"));
 	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_GPIO_SENSORS_PROPERTY_NAME, INDIGO_ALERT_STATE, revision) && sa_state(sa_device, SWITCH_VALUES) == INDIGO_ALERT_STATE, SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("failed: invalid operation (ADC busy (0x40B))") && sa_number(sa_device, AUX_GPIO_SENSORS_PROPERTY_NAME, "SENSOR_1") == 11.9 && sa_state(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME) == INDIGO_OK_STATE);
+	SA_CHECK(sa_message_arrives("failed: invalid operation (ADC busy (0x40B))") && sa_number(sa_device, AUX_GPIO_SENSORS_PROPERTY_NAME, "SENSOR_1") == 11.9 && sa_state(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME) == INDIGO_OK_STATE);
 	SA_CHECK(sa_device_state(0, "switch", 0, "Switch0.Value=1") && SA_WAIT(sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1"), SA_TIMEOUT) && sa_is_connected(sa_device));
 	// and back to OK with the current value when the device answers again
 	SA_CHECK(sa_device_state(0, "switch", 0, "Switch6.Value=12.6") && sa_put(0, "/simulator/v1/switch/0/error", "Member=getswitchvalue&ErrorNumber=0"));
@@ -633,7 +633,7 @@ static void switch_limit(void) {
 	static const char *arguments[] = { "--device", "switch:MaxSwitch=130", NULL };
 	SA_CHECK(sa_begin(arguments) && sa_attach("Switch Simulator") && sa_connect(sa_device));
 	// a device with more switches than the proxy represents: the first 128 are used, the user is told, the others are never asked for
-	SA_CHECK(sa_message_seen("has 130 switches, only the first 128 are used") && sa_item_count(sa_device, SWITCH_INFO) == 128);
+	SA_CHECK(sa_message_arrives("has 130 switches, only the first 128 are used") && sa_item_count(sa_device, SWITCH_INFO) == 128);
 	SA_CHECK(sa_item_count(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME) == 124 && sa_item_count(sa_device, SWITCH_VALUES) == 2 && sa_item_count(sa_device, AUX_GPIO_SENSORS_PROPERTY_NAME) == 2 && sa_item_count(sa_device, AUX_OUTLET_NAMES_PROPERTY_NAME) == 126);
 	SA_CHECK(switch_count("GET", "getswitchname") == 128 && switch_last("GET", "getswitchname", "Id=127&ClientID=") && switch_label_is(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_124", "Switch 127"));
 	SA_CHECK(!strcmp(sa_text(sa_device, SWITCH_INFO, "SWITCH_127"), "AUX_GPIO_OUTLETS.OUTLET_124: Spare switch") && !sa_has_item(sa_device, SWITCH_INFO, "SWITCH_128"));
@@ -655,7 +655,7 @@ static void switch_request_failures(void) {
 	SA_CHECK(switch_begin(arguments));
 	// an error of the device: ALERT, its message, and the property shows the state of the device
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setswitch", "ascom-error", "Value=1279&Message=Relay%20fault"));
-	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1", true) == INDIGO_ALERT_STATE && sa_message_seen("Change of 'Power 1' failed: device error (Relay fault (0x4FF))"));
+	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1", true) == INDIGO_ALERT_STATE && sa_message_arrives("Change of 'Power 1' failed: device error (Relay fault (0x4FF))"));
 	SA_CHECK(!sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1") && switch_simulated("Switch0.Value") == 0 && switch_count("PUT", "setswitch") == 1 && sa_is_connected(sa_device));
 	// the first failure ends a request for several outlets: the rest is not sent
 	static const char *items[] = { "OUTLET_1", "OUTLET_2" };
@@ -663,18 +663,18 @@ static void switch_request_failures(void) {
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setswitch", "http-status", "Value=500&Message=Kaboom"));
 	unsigned revision = sa_revision(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME);
 	SA_CHECK(indigo_change_switch_property(&sa_client, sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, 2, items, values) == INDIGO_OK && switch_answer(AUX_GPIO_OUTLETS_PROPERTY_NAME, revision) == INDIGO_ALERT_STATE);
-	SA_CHECK(sa_message_seen("Change of 'Power 1' failed: server error (HTTP 500: Kaboom)") && switch_count("PUT", "setswitch") == 2);
+	SA_CHECK(sa_message_arrives("Change of 'Power 1' failed: server error (HTTP 500: Kaboom)") && switch_count("PUT", "setswitch") == 2);
 	SA_CHECK(!sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1") && !sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_2"));
 	// a reply that can not be read: the device executed the request, and the read back shows it
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setswitch", "malformed-json", NULL));
-	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1", true) == INDIGO_ALERT_STATE && sa_message_seen("Change of 'Power 1' failed: invalid reply"));
+	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1", true) == INDIGO_ALERT_STATE && sa_message_arrives("Change of 'Power 1' failed: invalid reply"));
 	SA_CHECK(sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1") && switch_simulated("Switch0.Value") == 1 && switch_count("PUT", "setswitch") == 3);
 	// the read back fails
 	SA_CHECK(sa_fault(0, "GET", SWITCH_API "getswitch", "missing-value", NULL));
-	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_2", true) == INDIGO_ALERT_STATE && sa_message_seen("Reading 'Power 2' failed: invalid reply (Value is missing)"));
+	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_2", true) == INDIGO_ALERT_STATE && sa_message_arrives("Reading 'Power 2' failed: invalid reply (Value is missing)"));
 	SA_CHECK(SA_WAIT(sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_2"), SA_TIMEOUT) && switch_simulated("Switch1.Value") == 1);
 	// a switch that takes the request and does not change
-	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_4", false) == INDIGO_ALERT_STATE && sa_message_seen("Change of 'USB hub' failed: the device did not change it"));
+	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_4", false) == INDIGO_ALERT_STATE && sa_message_arrives("Change of 'USB hub' failed: the device did not change it"));
 	SA_CHECK(sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_4") && switch_simulated("Switch3.Value") == 1);
 	// a connection that breaks before the reply: setting a state twice has the effect of setting it once, so it is sent again
 	int sets = switch_count("PUT", "setswitch");
@@ -685,13 +685,13 @@ static void switch_request_failures(void) {
 	sets = switch_count("PUT", "setswitchvalue");
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setswitchvalue", "stall-before", "Delay=1500"));
 	double started = indigo_monotonic_time();
-	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 45) == INDIGO_ALERT_STATE && sa_message_seen("Change of 'Dew heater A' failed: timeout"));
+	SA_CHECK(switch_set_number(SWITCH_VALUES, "VALUE_1", 45) == INDIGO_ALERT_STATE && sa_message_arrives("Change of 'Dew heater A' failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 0.8 && indigo_monotonic_time() - started < 4 && switch_count("PUT", "setswitchvalue") == sets + 1);
 	SA_CHECK(SA_WAIT(sa_number(sa_device, SWITCH_VALUES, "VALUE_1") == 45, SA_TIMEOUT) && sa_is_connected(sa_device));
 	// the device was disconnected on the server by someone else: the proxy is disconnected with CONNECTION in ALERT
 	SA_CHECK(sa_device_state(0, "switch", 0, "Connected=false"));
 	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1", false) != INDIGO_OK_STATE && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("device is not connected") && !sa_defined(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME));
+	SA_CHECK(sa_message_arrives("device is not connected") && !sa_defined(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME));
 	// and it works again after a new connect
 	SA_CHECK(sa_connect(sa_device) && sa_state(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME) == INDIGO_OK_STATE && sa_switch(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1"));
 	SA_CHECK(switch_set_switch(AUX_GPIO_OUTLETS_PROPERTY_NAME, "OUTLET_1", false) == INDIGO_OK_STATE && switch_simulated("Switch0.Value") == 0);
@@ -715,7 +715,7 @@ static void switch_transport_loss(void) {
 	// the server goes away while the device is idle: CONNECTION in ALERT, every property of the class is deleted, nothing is sent any more
 	SA_CHECK(sa_fault(0, NULL, SWITCH_API "*", "reset", "Count=-1"));
 	double started = indigo_monotonic_time();
-	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5 && sa_message_seen("connection to the Alpaca server lost"));
+	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5 && sa_message_arrives("connection to the Alpaca server lost"));
 	SA_CHECK(!sa_defined(sa_device, AUX_GPIO_OUTLETS_PROPERTY_NAME) && !sa_defined(sa_device, SWITCH_VALUES) && !sa_defined(sa_device, AUX_GPIO_SENSORS_PROPERTY_NAME) && !sa_defined(sa_device, AUX_OUTLET_NAMES_PROPERTY_NAME));
 	SA_CHECK(!sa_defined(sa_device, AUX_SENSOR_NAMES_PROPERTY_NAME) && !sa_defined(sa_device, SWITCH_INFO) && !sa_defined(sa_device, SWITCH_ABORT));
 	int requests = sa_request_count(0, NULL, "/api/*");
@@ -837,7 +837,7 @@ cleanup:
 static void switch_rejected_name(void) {
 	SA_CHECK(switch_begin(switch_default));
 	SA_CHECK(sa_fault(0, "PUT", SWITCH_API "setswitchname", "http-status", "Value=400&Message=Name%20too%20long"));
-	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_1", "A name the server does not like") == INDIGO_ALERT_STATE && sa_message_seen("failed: request rejected by the server") && !sa_message_seen("The device does not allow to rename"));
+	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_1", "A name the server does not like") == INDIGO_ALERT_STATE && sa_message_arrives("failed: request rejected by the server") && !sa_message_seen("The device does not allow to rename"));
 	SA_CHECK(switch_count("PUT", "setswitchname") == 1 && strcmp(sa_text(sa_device, AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_1"), "A name the server does not like") != 0);
 	SA_CHECK(switch_set_text(AUX_OUTLET_NAMES_PROPERTY_NAME, "GPIO_OUTLET_NAME_1", "Camera") == INDIGO_OK_STATE && switch_count("PUT", "setswitchname") == 2 && !strcmp(sa_status(0, SWITCH_STATE, "Switch0.Name"), "Camera"));
 	SA_CHECK(sa_disconnect(sa_device));

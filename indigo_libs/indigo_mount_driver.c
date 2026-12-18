@@ -284,7 +284,7 @@ indigo_result indigo_mount_attach(indigo_device *device, const char* driver_name
 			indigo_init_switch_item(MOUNT_MOTION_WEST_ITEM, MOUNT_MOTION_WEST_ITEM_NAME, "West", false);
 			indigo_init_switch_item(MOUNT_MOTION_EAST_ITEM, MOUNT_MOTION_EAST_ITEM_NAME, "East", false);
 			// -------------------------------------------------------------------------------- MOUNT_TRACK_RATE
-			MOUNT_TRACK_RATE_PROPERTY = indigo_init_switch_property(NULL, device->name, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_MAIN_GROUP, "Track rate", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 5);
+			MOUNT_TRACK_RATE_PROPERTY = indigo_init_switch_property(NULL, device->name, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_MAIN_GROUP, "Track rate", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 4);
 			if (MOUNT_TRACK_RATE_PROPERTY == NULL) {
 				return INDIGO_FAILED;
 			}
@@ -292,15 +292,15 @@ indigo_result indigo_mount_attach(indigo_device *device, const char* driver_name
 			indigo_init_switch_item(MOUNT_TRACK_RATE_SOLAR_ITEM, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME, "Solar rate", false);
 			indigo_init_switch_item(MOUNT_TRACK_RATE_LUNAR_ITEM, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, "Lunar rate", false);
 			indigo_init_switch_item(MOUNT_TRACK_RATE_KING_ITEM, MOUNT_TRACK_RATE_KING_ITEM_NAME, "King rate", false);
-			indigo_init_switch_item(MOUNT_TRACK_RATE_CUSTOM_ITEM, MOUNT_TRACK_RATE_CUSTOM_ITEM_NAME, "Custom rate", false);
 			MOUNT_TRACK_RATE_PROPERTY->count = 3;
-			// -------------------------------------------------------------------------------- MOUNT_CUSTOM_TRACKING_RATE
-			MOUNT_CUSTOM_TRACKING_RATE_PROPERTY = indigo_init_number_property(NULL, device->name, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_MAIN_GROUP, "Custom tracking rate", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
-			if (MOUNT_CUSTOM_TRACKING_RATE_PROPERTY == NULL) {
+			// -------------------------------------------------------------------------------- MOUNT_TRACK_RATE_OFFSET
+			MOUNT_TRACK_RATE_OFFSET_PROPERTY = indigo_init_number_property(NULL, device->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_MAIN_GROUP, "Track rate offset", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+			if (MOUNT_TRACK_RATE_OFFSET_PROPERTY == NULL) {
 				return INDIGO_FAILED;
 			}
-			MOUNT_CUSTOM_TRACKING_RATE_PROPERTY->hidden = true;
-			indigo_init_number_item(MOUNT_CUSTOM_TRACKING_RATE_ITEM, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME, "Custom tracking rate", 0, 0, 0, 0);
+			MOUNT_TRACK_RATE_OFFSET_PROPERTY->hidden = true;
+			indigo_init_number_item(MOUNT_TRACK_RATE_OFFSET_RA_ITEM, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, "RA offset (\"/s)", -3600, 3600, 0, 0);
+			indigo_init_number_item(MOUNT_TRACK_RATE_OFFSET_DEC_ITEM, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, "DEC offset (\"/s)", -3600, 3600, 0, 0);
 			// -------------------------------------------------------------------------------- MOUNT_TRACKING
 			MOUNT_TRACKING_PROPERTY = indigo_init_switch_property(NULL, device->name, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_MAIN_GROUP, "Tracking", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
 			if (MOUNT_TRACKING_PROPERTY == NULL) {
@@ -554,7 +554,7 @@ indigo_result indigo_mount_enumerate_properties(indigo_device *device, indigo_cl
 		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_MOTION_DEC_PROPERTY);
 		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_MOTION_RA_PROPERTY);
 		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_TRACK_RATE_PROPERTY);
-		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY);
+		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_TRACK_RATE_OFFSET_PROPERTY);
 		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_TRACKING_PROPERTY);
 		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_GUIDE_RATE_PROPERTY);
 		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_ON_COORDINATES_SET_PROPERTY);
@@ -572,6 +572,16 @@ indigo_result indigo_mount_enumerate_properties(indigo_device *device, indigo_cl
 		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_PEC_TRAINING_PROPERTY);
 	}
 	return indigo_device_enumerate_properties(device, client, property);
+}
+
+// A change that leaves no track rate selected, e.g. a configuration saved with the removed CUSTOM item, falls back to the sidereal rate.
+static void mount_select_default_track_rate(indigo_device *device) {
+	for (int i = 0; i < MOUNT_TRACK_RATE_PROPERTY->count; i++) {
+		if (MOUNT_TRACK_RATE_PROPERTY->items[i].sw.value) {
+			return;
+		}
+	}
+	indigo_set_switch(MOUNT_TRACK_RATE_PROPERTY, MOUNT_TRACK_RATE_SIDEREAL_ITEM, true);
 }
 
 indigo_result indigo_mount_change_property(indigo_device *device, indigo_client *client, indigo_property *property) {
@@ -603,7 +613,7 @@ indigo_result indigo_mount_change_property(indigo_device *device, indigo_client 
 			indigo_define_property(device, MOUNT_MOTION_DEC_PROPERTY, NULL);
 			indigo_define_property(device, MOUNT_MOTION_RA_PROPERTY, NULL);
 			indigo_define_property(device, MOUNT_TRACK_RATE_PROPERTY, NULL);
-			indigo_define_property(device, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY, NULL);
+			indigo_define_property(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, NULL);
 			indigo_define_property(device, MOUNT_TRACKING_PROPERTY, NULL);
 			indigo_define_property(device, MOUNT_GUIDE_RATE_PROPERTY, NULL);
 			indigo_define_property(device, MOUNT_ON_COORDINATES_SET_PROPERTY, NULL);
@@ -647,7 +657,7 @@ indigo_result indigo_mount_change_property(indigo_device *device, indigo_client 
 			indigo_delete_property(device, MOUNT_MOTION_DEC_PROPERTY, NULL);
 			indigo_delete_property(device, MOUNT_MOTION_RA_PROPERTY, NULL);
 			indigo_delete_property(device, MOUNT_TRACK_RATE_PROPERTY, NULL);
-			indigo_delete_property(device, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY, NULL);
+			indigo_delete_property(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, NULL);
 			indigo_delete_property(device, MOUNT_TRACKING_PROPERTY, NULL);
 			indigo_delete_property(device, MOUNT_GUIDE_RATE_PROPERTY, NULL);
 			indigo_delete_property(device, MOUNT_ON_COORDINATES_SET_PROPERTY, NULL);
@@ -703,6 +713,7 @@ indigo_result indigo_mount_change_property(indigo_device *device, indigo_client 
 	} else if (indigo_property_match_changeable(MOUNT_TRACK_RATE_PROPERTY, property)) {
 		// -------------------------------------------------------------------------------- MOUNT_TRACK_RATE
 		indigo_property_copy_values(MOUNT_TRACK_RATE_PROPERTY, property, false);
+		mount_select_default_track_rate(device);
 		MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, MOUNT_TRACK_RATE_PROPERTY, NULL);
 		return INDIGO_OK;
@@ -786,7 +797,6 @@ indigo_result indigo_mount_change_property(indigo_device *device, indigo_client 
 			indigo_save_property(device, NULL, MOUNT_GEOGRAPHIC_COORDINATES_PROPERTY);
 			indigo_save_property(device, NULL, MOUNT_SLEW_RATE_PROPERTY);
 			indigo_save_property(device, NULL, MOUNT_TRACK_RATE_PROPERTY);
-			indigo_save_property(device, NULL, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY);
 			indigo_save_property(device, NULL, MOUNT_GUIDE_RATE_PROPERTY);
 			indigo_save_property(device, NULL, MOUNT_ALIGNMENT_MODE_PROPERTY);
 			indigo_save_property(device, NULL, MOUNT_PARK_POSITION_PROPERTY);
@@ -937,11 +947,11 @@ indigo_result indigo_mount_change_property(indigo_device *device, indigo_client 
 		MOUNT_SIDE_OF_PIER_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, MOUNT_SIDE_OF_PIER_PROPERTY, NULL);
 		return INDIGO_OK;
-	} else if (indigo_property_match_changeable(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY, property)) {
-		// -------------------------------------------------------------------------------- MOUNT_CUSTOM_TRACKING_RATE
-		indigo_property_copy_values(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY, property, false);
-		MOUNT_CUSTOM_TRACKING_RATE_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY, NULL);
+	} else if (indigo_property_match_changeable(MOUNT_TRACK_RATE_OFFSET_PROPERTY, property)) {
+		// -------------------------------------------------------------------------------- MOUNT_TRACK_RATE_OFFSET
+		indigo_property_copy_values(MOUNT_TRACK_RATE_OFFSET_PROPERTY, property, false);
+		MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, NULL);
 		return INDIGO_OK;
 		// --------------------------------------------------------------------------------
 	}
@@ -966,7 +976,7 @@ indigo_result indigo_mount_detach(indigo_device *device) {
 	indigo_release_property(MOUNT_MOTION_DEC_PROPERTY);
 	indigo_release_property(MOUNT_MOTION_RA_PROPERTY);
 	indigo_release_property(MOUNT_TRACK_RATE_PROPERTY);
-	indigo_release_property(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY);
+	indigo_release_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY);
 	indigo_release_property(MOUNT_TRACKING_PROPERTY);
 	indigo_release_property(MOUNT_GUIDE_RATE_PROPERTY);
 	indigo_release_property(MOUNT_ON_COORDINATES_SET_PROPERTY);

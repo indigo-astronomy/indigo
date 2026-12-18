@@ -39,8 +39,9 @@
 #define MOUNT_SIMULATED "/simulator/v1/telescope/0/state"
 #define MOUNT_ERROR "/simulator/v1/telescope/0/error"
 #define MOUNT_LABEL "Telescope Simulator"
-#define MOUNT_OFFSET_RATE "X_ALPACA_OFFSET_RATE"
 #define MOUNT_SIDEREAL (15.0410686 / 3600)
+// MOUNT_TRACK_RATE_OFFSET.RA ["/s] per RightAscensionRate (seconds of RA per sidereal second)
+#define MOUNT_RA_RATE_SCALE (15.0 / 0.9972695663)
 
 static const char *mount_default[] = { "--device", "telescope", NULL };
 static const char *mount_legacy[] = { "--device", "telescope:interface=legacy", NULL };
@@ -154,9 +155,10 @@ static int mount_sequence(const char *method, const char *member) {
 	return line != NULL ? atoi(sa_field(line, "Sequence")) : 0;
 }
 
-// One of the last messages contains the text; the messages are printed if none does.
+// One of the last messages contains the text, or does once the update that carries it is delivered (see sa_message_arrives()); the
+// messages are printed if none does.
 static bool mount_message(const char *text) {
-	if (sa_message_seen(text)) {
+	if (sa_message_arrives(text)) {
 		return true;
 	}
 	pthread_mutex_lock(&sa_cache_mutex);
@@ -302,14 +304,14 @@ static bool mount_owner_moves(const char *property, const char *item) {
 // ---------------------------------------------------------------------------- properties
 
 static void mount_properties(void) {
-	static const char *visible[] = { MOUNT_INFO_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, MOUNT_LST_TIME_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_SET_PROPERTY_NAME, MOUNT_HOME_PROPERTY_NAME, MOUNT_SLEW_RATE_PROPERTY_NAME, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_STATE_PROPERTY_NAME, MOUNT_OFFSET_RATE };
-	static const char *hidden[] = { MOUNT_PARK_POSITION_PROPERTY_NAME, MOUNT_HOME_SET_PROPERTY_NAME, MOUNT_HOME_POSITION_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_ALIGNMENT_MODE_PROPERTY_NAME, MOUNT_RAW_COORDINATES_PROPERTY_NAME, MOUNT_ALIGNMENT_SELECT_POINTS_PROPERTY_NAME, MOUNT_ALIGNMENT_DELETE_POINTS_PROPERTY_NAME, MOUNT_ALIGNMENT_RESET_PROPERTY_NAME, MOUNT_PEC_PROPERTY_NAME, MOUNT_PEC_TRAINING_PROPERTY_NAME };
+	static const char *visible[] = { MOUNT_INFO_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, MOUNT_LST_TIME_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_SET_PROPERTY_NAME, MOUNT_HOME_PROPERTY_NAME, MOUNT_SLEW_RATE_PROPERTY_NAME, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_STATE_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME };
+	static const char *hidden[] = { MOUNT_PARK_POSITION_PROPERTY_NAME, MOUNT_HOME_SET_PROPERTY_NAME, MOUNT_HOME_POSITION_PROPERTY_NAME, MOUNT_ALIGNMENT_MODE_PROPERTY_NAME, MOUNT_RAW_COORDINATES_PROPERTY_NAME, MOUNT_ALIGNMENT_SELECT_POINTS_PROPERTY_NAME, MOUNT_ALIGNMENT_DELETE_POINTS_PROPERTY_NAME, MOUNT_ALIGNMENT_RESET_PROPERTY_NAME, MOUNT_PEC_PROPERTY_NAME, MOUNT_PEC_TRAINING_PROPERTY_NAME };
 	static const char *once[] = { "canpulseguide", "canslewasync", "cansync", "canpark", "canunpark", "cansetpark", "canfindhome", "cansettracking", "cansetpierside", "cansetguiderates", "cansetrightascensionrate", "cansetdeclinationrate", "trackingrates", "equatorialsystem", "name", "rightascension", "declination", "altitude", "azimuth", "siderealtime", "slewing", "atpark", "athome", "tracking", "sideofpier", "utcdate" };
 	double ra = 6.8512354871491, dec = 30;
 	SA_CHECK(sa_begin(mount_default) && sa_attach(MOUNT_LABEL));
 	SA_CHECK((core_interface(sa_device) & INDIGO_INTERFACE_MOUNT) == INDIGO_INTERFACE_MOUNT);
 	// nothing of the class is defined and nothing but the interface version was asked before the device is connected
-	SA_CHECK(!sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_OFFSET_RATE));
+	SA_CHECK(!sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME));
 	SA_CHECK(mount_count("GET", "can*") == 0 && mount_count("PUT", "*") == 0);
 	SA_CHECK(sa_connect(sa_device));
 	for (int i = 0; i < (int)ARRAY_SIZE(visible); i++) {
@@ -351,7 +353,7 @@ static void mount_properties(void) {
 	SA_CHECK(sa_switch(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME) && !sa_switch(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME) && !sa_switch(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME) && !sa_switch(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_KING_ITEM_NAME));
 	// guide rates in percent of the sidereal rate: 0.00208903 degrees per second is half of it
 	SA_CHECK(mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME), 50, 1e-3) && mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_DEC_ITEM_NAME), 50, 1e-3) && sa_perm(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME) == INDIGO_RW_PERM);
-	SA_CHECK(sa_number(sa_device, MOUNT_OFFSET_RATE, "RA") == 0 && sa_number(sa_device, MOUNT_OFFSET_RATE, "DEC") == 0 && sa_perm(sa_device, MOUNT_OFFSET_RATE) == INDIGO_RW_PERM && sa_item_count(sa_device, MOUNT_OFFSET_RATE) == 2);
+	SA_CHECK(sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA") == 0 && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC") == 0 && sa_perm(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) == INDIGO_RW_PERM && sa_item_count(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) == 2);
 	// manual motion
 	SA_CHECK(sa_item_count(sa_device, MOUNT_SLEW_RATE_PROPERTY_NAME) == 4 && sa_switch(sa_device, MOUNT_SLEW_RATE_PROPERTY_NAME, MOUNT_SLEW_RATE_GUIDE_ITEM_NAME));
 	SA_CHECK(!sa_switch(sa_device, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_NORTH_ITEM_NAME) && !sa_switch(sa_device, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_SOUTH_ITEM_NAME) && !sa_switch(sa_device, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_WEST_ITEM_NAME) && !sa_switch(sa_device, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_EAST_ITEM_NAME));
@@ -372,8 +374,8 @@ static void mount_properties(void) {
 	SA_CHECK(mount_count("GET", "sitelatitude") >= 2 && mount_count("GET", "trackingrate") >= 2 && mount_count("GET", "guideratedeclination") >= 2 && mount_count("GET", "declinationrate") >= 2 && mount_count("GET", "sitelatitude") <= 5);
 	// a disconnect removes the properties, the next connection builds them again
 	SA_CHECK(sa_disconnect(sa_device));
-	SA_CHECK(!sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_OFFSET_RATE) && !sa_defined(sa_device, MOUNT_STATE_PROPERTY_NAME));
-	SA_CHECK(sa_connect(sa_device) && sa_defined(sa_device, MOUNT_OFFSET_RATE) && sa_item_count(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == 4 && mount_count("GET", "canpark") == 2);
+	SA_CHECK(!sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_STATE_PROPERTY_NAME));
+	SA_CHECK(sa_connect(sa_device) && sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && sa_item_count(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == 4 && mount_count("GET", "canpark") == 2);
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
 	sa_end();
@@ -393,7 +395,7 @@ static void mount_legacy_properties(void) {
 	SA_CHECK(sa_switch(sa_device, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_WEST_ITEM_NAME) && !sa_switch(sa_device, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_EAST_ITEM_NAME));
 	SA_CHECK(SA_WAIT(mount_near(sa_number(sa_device, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, MOUNT_HORIZONTAL_COORDINATES_ALT_ITEM_NAME), mount_simulated("Altitude"), 1e-9) && mount_near(sa_number(sa_device, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, MOUNT_HORIZONTAL_COORDINATES_AZ_ITEM_NAME), mount_simulated("Azimuth"), 1e-9), SA_TIMEOUT));
 	SA_CHECK(sa_switch(sa_device, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME) && sa_light(sa_device, MOUNT_STATE_PROPERTY_NAME, MOUNT_STATE_TRACKING_ITEM_NAME) == INDIGO_OK_STATE);
-	SA_CHECK(sa_item_count(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == 4 && sa_defined(sa_device, MOUNT_OFFSET_RATE) && sa_defined(sa_device, MOUNT_SIDE_OF_PIER_PROPERTY_NAME) && sa_defined(sa_device, UTC_TIME_PROPERTY_NAME));
+	SA_CHECK(sa_item_count(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == 4 && sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && sa_defined(sa_device, MOUNT_SIDE_OF_PIER_PROPERTY_NAME) && sa_defined(sa_device, UTC_TIME_PROPERTY_NAME));
 	// a slew works the same way, completed by Slewing read with a request of its own
 	SA_CHECK(mount_request_coordinates(3.5, -52.25) && SA_WAIT(mount_count("PUT", "slewtocoordinatesasync") == 1, SA_TIMEOUT) && sa_state(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE);
 	unsigned revision = sa_revision(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME);
@@ -408,6 +410,7 @@ static void mount_capability_variants(void) {
 	static const char *no_sync[] = { "--device", "telescope:EquatorialSystem=2,Tracking=true,CanSync=false,TrackingRates=", NULL };
 	static const char *read_only[] = { "--device", "telescope:EquatorialSystem=2,CanSync=false,CanSlewAsync=false", NULL };
 	static const char *partial[] = { "--device", "telescope:EquatorialSystem=2,CanPark=false,CanSetRightAscensionRate=false,CanSetTracking=false", NULL };
+	static const char *ra_only[] = { "--device", "telescope:EquatorialSystem=2,Tracking=true,CanSetDeclinationRate=false", NULL };
 	static const char *refused[] = { "park", "unpark", "setpark", "findhome", "tracking", "moveaxis", "sideofpier", "guideraterightascension", "guideratedeclination", "rightascensionrate", "declinationrate", "slewtocoordinatesasync", "slewtocoordinates", "pulseguide" };
 	static const char *missing[] = { "sitelatitude", "utcdate", "sideofpier", "guideraterightascension", "altitude", "siderealtime", "trackingrate", "equatorialsystem" };
 	char guider[INDIGO_NAME_SIZE + 16];
@@ -415,7 +418,7 @@ static void mount_capability_variants(void) {
 	SA_CHECK(mount_begin(minimal));
 	snprintf(guider, sizeof(guider), "%s (guider)", sa_device);
 	SA_CHECK(sa_item_count(sa_device, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME) == 1 && sa_switch(sa_device, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_SYNC_ITEM_NAME) && sa_perm(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) == INDIGO_RW_PERM);
-	SA_CHECK(!sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_PARK_SET_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_HOME_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_OFFSET_RATE));
+	SA_CHECK(!sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_PARK_SET_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_HOME_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME));
 	SA_CHECK(!sa_defined(sa_device, MOUNT_MOTION_RA_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_MOTION_DEC_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_SLEW_RATE_PROPERTY_NAME) && !sa_device_defined(guider));
 	SA_CHECK(sa_perm(sa_device, MOUNT_TRACKING_PROPERTY_NAME) == INDIGO_RO_PERM && sa_perm(sa_device, MOUNT_SIDE_OF_PIER_PROPERTY_NAME) == INDIGO_RO_PERM && sa_perm(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME) == INDIGO_RO_PERM);
 	SA_CHECK(sa_switch(sa_device, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME) && mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_DEC_ITEM_NAME), 50, 1e-3));
@@ -426,7 +429,7 @@ static void mount_capability_variants(void) {
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true) == INDIGO_OK);
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_WEST_ITEM_NAME, true) == INDIGO_OK);
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_EAST_ITEM_NAME, true) == INDIGO_OK && indigo_change_number_property_1(&sa_client, sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME, 75) == INDIGO_OK);
-	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, MOUNT_OFFSET_RATE, "RA", 1) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_PARK_SET_PROPERTY_NAME, MOUNT_PARK_SET_CURRENT_ITEM_NAME, true) == INDIGO_OK);
+	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA", 1) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_PARK_SET_PROPERTY_NAME, MOUNT_PARK_SET_CURRENT_ITEM_NAME, true) == INDIGO_OK);
 	// the tracking rate and the synchronisation work
 	SA_CHECK(mount_select(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME) && mount_last("PUT", "trackingrate", "TrackingRate=2&ClientID=") && mount_simulated("TrackingRate") == 2);
 	SA_CHECK(mount_select(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME) && mount_count("PUT", "trackingrate") == 2);
@@ -456,13 +459,23 @@ static void mount_capability_variants(void) {
 	sa_end();
 	// half of a pair of capabilities
 	SA_CHECK(mount_begin(partial));
-	SA_CHECK(sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && sa_defined(sa_device, MOUNT_OFFSET_RATE) && sa_item_count(sa_device, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME) == 2 && !sa_has_item(sa_device, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_SLEW_ITEM_NAME));
+	SA_CHECK(sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && sa_item_count(sa_device, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME) == 2 && !sa_has_item(sa_device, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_SLEW_ITEM_NAME));
 	SA_CHECK(mount_set_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true) == INDIGO_ALERT_STATE && mount_message("The telescope can not be parked") && mount_count("PUT", "park") == 0);
 	SA_CHECK(sa_switch(sa_device, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME) && !sa_switch(sa_device, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME));
-	SA_CHECK(mount_set_numbers(MOUNT_OFFSET_RATE, "RA", 0.25, "DEC", -1.5) == INDIGO_OK_STATE && mount_count("PUT", "rightascensionrate") == 0 && mount_last("PUT", "declinationrate", "DeclinationRate=-1.5&ClientID="));
-	SA_CHECK(sa_number(sa_device, MOUNT_OFFSET_RATE, "RA") == 0 && sa_number(sa_device, MOUNT_OFFSET_RATE, "DEC") == -1.5 && mount_simulated("DeclinationRate") == -1.5);
+	// without CanSetRightAscensionRate both items are shown, the DEC offset is set and a RA offset is refused and reset to 0
+	SA_CHECK(sa_item_count(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) == 2 && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA") == 0);
+	SA_CHECK(mount_set_numbers(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA", 0.25, "DEC", -1.5) == INDIGO_ALERT_STATE && mount_message("The mount does not support a RA rate offset") && mount_count("PUT", "rightascensionrate") == 0 && mount_last("PUT", "declinationrate", "DeclinationRate=-1.5&ClientID="));
+	SA_CHECK(sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA") == 0 && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC") == -1.5 && mount_simulated("DeclinationRate") == -1.5);
+	SA_CHECK(mount_set_numbers(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA", 0, "DEC", 2.5) == INDIGO_OK_STATE && mount_simulated("DeclinationRate") == 2.5 && mount_count("PUT", "rightascensionrate") == 0);
 	// a telescope that does not track and can not be told to refuses the slew itself
 	SA_CHECK(mount_set_coordinates(3.5, -52.25) == INDIGO_ALERT_STATE && mount_message("Slew failed: invalid operation (SlewToCoordinatesAsync needs Tracking to be true (0x40B))") && mount_count("PUT", "tracking") == 0 && mount_count("PUT", "slewtocoordinatesasync") == 1);
+	SA_CHECK(sa_disconnect(sa_device));
+	sa_end();
+	// a telescope that can set RightAscensionRate only shows the RA item and never sets DeclinationRate
+	SA_CHECK(mount_begin(ra_only));
+	SA_CHECK(sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && sa_item_count(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) == 1);
+	SA_CHECK(mount_set_number(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA", 3) == INDIGO_OK_STATE && mount_near(mount_simulated("RightAscensionRate"), 3 / MOUNT_RA_RATE_SCALE, 1e-9) && mount_count("PUT", "declinationrate") == 0);
+	SA_CHECK(mount_near(sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA"), 3, 1e-9));
 	SA_CHECK(sa_disconnect(sa_device));
 	sa_end();
 	// members a telescope does not implement, with and without DeviceState: the property is hidden or kept as a setting of INDIGO, and the member is not asked for again
@@ -1043,13 +1056,13 @@ static void mount_tracking_and_rates(void) {
 	SA_CHECK(sa_device_state(0, "telescope", 0, "LinkedGuideRates=true") && mount_set_numbers(MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME, 80, MOUNT_GUIDE_RATE_DEC_ITEM_NAME, 30) == INDIGO_OK_STATE);
 	SA_CHECK(mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME), 30, 1e-9) && mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_DEC_ITEM_NAME), 30, 1e-9) && mount_near(mount_simulated("GuideRateRightAscension"), 0.3 * MOUNT_SIDEREAL, 1e-12));
 	SA_CHECK(sa_device_state(0, "telescope", 0, "LinkedGuideRates=false"));
-	// offsets of the tracking rate: seconds of RA per sidereal second and arc seconds per second, passed on as they are
-	SA_CHECK(mount_set_numbers(MOUNT_OFFSET_RATE, "RA", 0.5, "DEC", -1.25) == INDIGO_OK_STATE && mount_last("PUT", "rightascensionrate", "RightAscensionRate=0.5&ClientID=") && mount_last("PUT", "declinationrate", "DeclinationRate=-1.25&ClientID="));
-	SA_CHECK(mount_simulated("RightAscensionRate") == 0.5 && mount_simulated("DeclinationRate") == -1.25 && sa_number(sa_device, MOUNT_OFFSET_RATE, "RA") == 0.5 && sa_number(sa_device, MOUNT_OFFSET_RATE, "DEC") == -1.25);
+	// offsets of the tracking rate in "/s: RightAscensionRate is in seconds of RA per sidereal second (x 15.0410686), DeclinationRate is passed on as it is
+	SA_CHECK(mount_set_numbers(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA", 7.5205343, "DEC", -1.25) == INDIGO_OK_STATE && mount_count("PUT", "rightascensionrate") == 1 && mount_last("PUT", "declinationrate", "DeclinationRate=-1.25&ClientID="));
+	SA_CHECK(mount_near(mount_simulated("RightAscensionRate"), 0.5, 1e-7) && mount_simulated("DeclinationRate") == -1.25 && mount_near(sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA"), 7.5205343, 1e-6) && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC") == -1.25);
 	// with another tracking rate the telescope reports no offsets and refuses to set them
-	SA_CHECK(mount_select(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME) && SA_WAIT(sa_number(sa_device, MOUNT_OFFSET_RATE, "RA") == 0 && sa_number(sa_device, MOUNT_OFFSET_RATE, "DEC") == 0, SA_TIMEOUT));
-	SA_CHECK(mount_set_numbers(MOUNT_OFFSET_RATE, "RA", 0.25, "DEC", 2) == INDIGO_ALERT_STATE && mount_message("Offset rate failed: invalid operation (RightAscensionRate needs TrackingRate to be driveSidereal (0x40B))") && sa_number(sa_device, MOUNT_OFFSET_RATE, "RA") == 0 && sa_number(sa_device, MOUNT_OFFSET_RATE, "DEC") == 0);
-	SA_CHECK(mount_select(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME) && SA_WAIT(sa_number(sa_device, MOUNT_OFFSET_RATE, "RA") == 0.5 && sa_number(sa_device, MOUNT_OFFSET_RATE, "DEC") == -1.25, SA_TIMEOUT));
+	SA_CHECK(mount_select(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME) && SA_WAIT(sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA") == 0 && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC") == 0, SA_TIMEOUT));
+	SA_CHECK(mount_set_numbers(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA", 3.75, "DEC", 2) == INDIGO_ALERT_STATE && mount_message("Offset rate failed: invalid operation (RightAscensionRate needs TrackingRate to be driveSidereal (0x40B))") && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA") == 0 && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC") == 0);
+	SA_CHECK(mount_select(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME) && SA_WAIT(mount_near(sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA"), 7.5205343, 1e-6) && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC") == -1.25, SA_TIMEOUT));
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
 	sa_end();
@@ -1161,7 +1174,7 @@ static void mount_polling(void) {
 		SA_CHECK(SA_WAIT(mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME), 75, 1e-6) && mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_DEC_ITEM_NAME), 25, 1e-6), SA_TIMEOUT));
 		SA_CHECK(SA_WAIT(sa_number(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME) == 19.8207 && mount_near(sa_number(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME), 204.5319, 1e-9) && sa_number(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_ELEVATION_ITEM_NAME) == 4205, SA_TIMEOUT));
 		SA_CHECK(sa_state(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == INDIGO_OK_STATE && sa_state(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME) == INDIGO_OK_STATE && sa_state(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE);
-		SA_CHECK(sa_device_state(0, "telescope", 0, "TrackingRate=0&RightAscensionRate=0.125&DeclinationRate=-3.5") && SA_WAIT(sa_number(sa_device, MOUNT_OFFSET_RATE, "RA") == 0.125 && sa_number(sa_device, MOUNT_OFFSET_RATE, "DEC") == -3.5 && sa_switch(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME), SA_TIMEOUT));
+		SA_CHECK(sa_device_state(0, "telescope", 0, "TrackingRate=0&RightAscensionRate=0.125&DeclinationRate=-3.5") && SA_WAIT(mount_near(sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA"), 0.125 * MOUNT_RA_RATE_SCALE, 1e-9) && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC") == -3.5 && sa_switch(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME), SA_TIMEOUT));
 		// a member of the state the telescope stops answering: the coordinates are in ALERT with the last values, and recover with the first good answer
 		SA_CHECK(sa_put(0, MOUNT_ERROR, "Member=declination&ErrorNumber=1279&ErrorMessage=Encoder%20offline") && SA_WAIT(sa_state(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT) && mount_at(3.5, -52.25, 1e-9) && sa_is_connected(sa_device));
 		SA_CHECK(sa_put(0, MOUNT_ERROR, "Member=declination&ErrorNumber=0") && SA_WAIT(sa_state(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE, SA_TIMEOUT) && mount_at(3.5, -52.25, 1e-9));
@@ -1175,7 +1188,7 @@ cleanup:
 
 // A telescope that does nothing publishes nothing: the polling goes on (two rounds of the settings included) and no property is updated.
 static void mount_steady_state_is_silent(void) {
-	static const char *properties[] = { MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, MOUNT_LST_TIME_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_PARK_PROPERTY_NAME, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_STATE_PROPERTY_NAME, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, MOUNT_OFFSET_RATE, MOUNT_HOME_PROPERTY_NAME, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, CONNECTION_PROPERTY_NAME };
+	static const char *properties[] = { MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, MOUNT_LST_TIME_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_PARK_PROPERTY_NAME, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_STATE_PROPERTY_NAME, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_HOME_PROPERTY_NAME, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, CONNECTION_PROPERTY_NAME };
 	unsigned revisions[ARRAY_SIZE(properties)];
 	for (int legacy = 0; legacy < 2; legacy++) {
 		const char *poll = legacy ? "connected" : "devicestate";
@@ -1229,20 +1242,20 @@ static void mount_poll_keeps_pending_change(void) {
 	SA_CHECK(held && sa_device_state(0, "telescope", 0, "GuideRateRightAscension=0.001&GuideRateDeclination=0.002&TrackingRate=3&SiteLatitude=10&SiteLongitude=20&SiteElevation=30&RightAscensionRate=1&DeclinationRate=2"));
 	indigo_usleep(600000);
 	int settings = mount_count("GET", "guideraterightascension");
-	unsigned guide = sa_revision(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME), rate = sa_revision(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME), site = sa_revision(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME), offset = sa_revision(sa_device, MOUNT_OFFSET_RATE);
+	unsigned guide = sa_revision(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME), rate = sa_revision(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME), site = sa_revision(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME), offset = sa_revision(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME);
 	const char *guide_items[] = { MOUNT_GUIDE_RATE_RA_ITEM_NAME, MOUNT_GUIDE_RATE_DEC_ITEM_NAME }, *site_items[] = { GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME, GEOGRAPHIC_COORDINATES_ELEVATION_ITEM_NAME }, *offset_items[] = { "RA", "DEC" };
-	const double guide_values[] = { 75, 25 }, site_values[] = { -33.8568, 151.2153, 58 }, offset_values[] = { 0.5, -1.25 };
+	const double guide_values[] = { 75, 25 }, site_values[] = { -33.8568, 151.2153, 58 }, offset_values[] = { 7.5205343, -1.25 };
 	SA_CHECK(indigo_change_number_property(&sa_client, sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, 2, guide_items, guide_values) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, true) == INDIGO_OK);
-	SA_CHECK(indigo_change_number_property(&sa_client, sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, 3, site_items, site_values) == INDIGO_OK && indigo_change_number_property(&sa_client, sa_device, MOUNT_OFFSET_RATE, 2, offset_items, offset_values) == INDIGO_OK);
-	SA_CHECK(SA_WAIT(sa_state(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_state(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_state(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_state(sa_device, MOUNT_OFFSET_RATE) == INDIGO_BUSY_STATE, SA_TIMEOUT));
+	SA_CHECK(indigo_change_number_property(&sa_client, sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, 3, site_items, site_values) == INDIGO_OK && indigo_change_number_property(&sa_client, sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, 2, offset_items, offset_values) == INDIGO_OK);
+	SA_CHECK(SA_WAIT(sa_state(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_state(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_state(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_state(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT));
 	atomic_store(&mount_gate_open, true);
-	SA_CHECK(mount_answer(MOUNT_GUIDE_RATE_PROPERTY_NAME, guide) == INDIGO_OK_STATE && mount_answer(MOUNT_TRACK_RATE_PROPERTY_NAME, rate) == INDIGO_OK_STATE && mount_answer(GEOGRAPHIC_COORDINATES_PROPERTY_NAME, site) == INDIGO_OK_STATE && mount_answer(MOUNT_OFFSET_RATE, offset) == INDIGO_OK_STATE);
+	SA_CHECK(mount_answer(MOUNT_GUIDE_RATE_PROPERTY_NAME, guide) == INDIGO_OK_STATE && mount_answer(MOUNT_TRACK_RATE_PROPERTY_NAME, rate) == INDIGO_OK_STATE && mount_answer(GEOGRAPHIC_COORDINATES_PROPERTY_NAME, site) == INDIGO_OK_STATE && mount_answer(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, offset) == INDIGO_OK_STATE);
 	// the tick did read the settings before the requests were sent, and the requests carried what the client asked for
 	SA_CHECK(mount_count_before("GET", "guideraterightascension", mount_sequence("PUT", "guideraterightascension")) == settings + 1 && mount_near(mount_parameter("PUT", "guideraterightascension", "GuideRateRightAscension"), 0.75 * MOUNT_SIDEREAL, 1e-15) && mount_near(mount_parameter("PUT", "guideratedeclination", "GuideRateDeclination"), 0.25 * MOUNT_SIDEREAL, 1e-15));
-	SA_CHECK(mount_last("PUT", "trackingrate", "TrackingRate=0&ClientID=") && mount_last("PUT", "sitelatitude", "SiteLatitude=-33.8568&ClientID=") && mount_last("PUT", "sitelongitude", "SiteLongitude=151.2153&ClientID=") && mount_last("PUT", "siteelevation", "SiteElevation=58&ClientID=") && mount_last("PUT", "rightascensionrate", "RightAscensionRate=0.5&ClientID=") && mount_last("PUT", "declinationrate", "DeclinationRate=-1.25&ClientID="));
+	SA_CHECK(mount_last("PUT", "trackingrate", "TrackingRate=0&ClientID=") && mount_last("PUT", "sitelatitude", "SiteLatitude=-33.8568&ClientID=") && mount_last("PUT", "sitelongitude", "SiteLongitude=151.2153&ClientID=") && mount_last("PUT", "siteelevation", "SiteElevation=58&ClientID=") && mount_near(mount_parameter("PUT", "rightascensionrate", "RightAscensionRate"), 7.5205343 / MOUNT_RA_RATE_SCALE, 1e-12) && mount_last("PUT", "declinationrate", "DeclinationRate=-1.25&ClientID="));
 	SA_CHECK(mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME), 75, 1e-9) && mount_near(sa_number(sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_DEC_ITEM_NAME), 25, 1e-9) && sa_switch(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME) && !sa_switch(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_KING_ITEM_NAME));
-	SA_CHECK(sa_number(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME) == -33.8568 && sa_number(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME) == 151.2153 && sa_number(sa_device, MOUNT_OFFSET_RATE, "RA") == 0.5 && sa_number(sa_device, MOUNT_OFFSET_RATE, "DEC") == -1.25);
-	SA_CHECK(mount_simulated("SiteLatitude") == -33.8568 && mount_simulated("TrackingRate") == 0 && mount_simulated("RightAscensionRate") == 0.5 && sa_disconnect(sa_device));
+	SA_CHECK(sa_number(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME) == -33.8568 && sa_number(sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME) == 151.2153 && mount_near(sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "RA"), 7.5205343, 1e-9) && sa_number(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC") == -1.25);
+	SA_CHECK(mount_simulated("SiteLatitude") == -33.8568 && mount_simulated("TrackingRate") == 0 && mount_near(mount_simulated("RightAscensionRate"), 7.5205343 / MOUNT_RA_RATE_SCALE, 1e-12) && sa_disconnect(sa_device));
 cleanup:
 	atomic_store(&mount_gate_open, true);
 	sa_end();
@@ -1347,7 +1360,7 @@ static void mount_transport_loss(void) {
 	SA_CHECK(sa_fault(0, NULL, MOUNT_API "*", "reset", "Count=-1"));
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device) && !sa_device_defined(guider), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
-	SA_CHECK(!sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_OFFSET_RATE) && !sa_defined(sa_device, MOUNT_STATE_PROPERTY_NAME));
+	SA_CHECK(!sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_PARK_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_STATE_PROPERTY_NAME));
 	int requests = sa_request_count(0, NULL, "/api/*");
 	indigo_usleep(300000);
 	SA_CHECK(sa_request_count(0, NULL, "/api/*") == requests);
@@ -1385,7 +1398,7 @@ static void mount_connect_failures(void) {
 	// a capability that can not be read fails the connection: nothing stays defined and the Alpaca device is disconnected again
 	SA_CHECK(sa_fault(0, "GET", MOUNT_API "canpark", "malformed-json", NULL));
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT));
-	SA_CHECK(!sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_OFFSET_RATE) && !sa_defined(sa_device, MOUNT_STATE_PROPERTY_NAME) && mount_simulated_is("Connected", "false") && sa_device_count("(guider)") == 0);
+	SA_CHECK(!sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_STATE_PROPERTY_NAME) && mount_simulated_is("Connected", "false") && sa_device_count("(guider)") == 0);
 	// so does an error of the server while a static value is read, and a transport that breaks while the axes are probed
 	SA_CHECK(sa_fault(0, "GET", MOUNT_API "equatorialsystem", "http-status", "Value=500"));
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device) && mount_count("GET", "equatorialsystem") == 1, SA_TIMEOUT) && !sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && mount_simulated_is("Connected", "false"));
@@ -1424,8 +1437,8 @@ static void mount_lifecycle(void) {
 	snprintf(guider, sizeof(guider), "%s (guider)", sa_device);
 	// connect and disconnect repeatedly: the same properties every time, one connect and one disconnect each
 	for (int i = 0; i < 3; i++) {
-		SA_CHECK(sa_connect(sa_device) && sa_item_count(sa_device, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME) == 3 && sa_item_count(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == 4 && sa_defined(sa_device, MOUNT_OFFSET_RATE) && sa_state(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE);
-		SA_CHECK(SA_WAIT(sa_defined(guider, CONNECTION_PROPERTY_NAME), SA_TIMEOUT) && sa_disconnect(sa_device) && !sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_OFFSET_RATE) && SA_WAIT(!sa_device_defined(guider), SA_TIMEOUT));
+		SA_CHECK(sa_connect(sa_device) && sa_item_count(sa_device, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME) == 3 && sa_item_count(sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME) == 4 && sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && sa_state(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE);
+		SA_CHECK(SA_WAIT(sa_defined(guider, CONNECTION_PROPERTY_NAME), SA_TIMEOUT) && sa_disconnect(sa_device) && !sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && !sa_defined(sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) && SA_WAIT(!sa_device_defined(guider), SA_TIMEOUT));
 		SA_CHECK(mount_count("PUT", "connect") == i + 1 && mount_count("PUT", "disconnect") == i + 1 && mount_simulated_is("Connected", "false"));
 	}
 	// a disconnect in the middle of a park: the telescope is left to finish it, nothing is aborted, the finalizer is gone
@@ -1451,9 +1464,9 @@ static void mount_lifecycle(void) {
 	SA_CHECK(mount_answer(MOUNT_TRACK_RATE_PROPERTY_NAME, rate) == INDIGO_OK_STATE && mount_answer(MOUNT_GUIDE_RATE_PROPERTY_NAME, guide) == INDIGO_OK_STATE && mount_answer(MOUNT_TRACKING_PROPERTY_NAME, tracking) == INDIGO_OK_STATE && mount_simulated("TrackingRate") == 1 && mount_near(mount_simulated("GuideRateDeclination"), 0.8 * MOUNT_SIDEREAL, 1e-12));
 	SA_CHECK(SA_WAIT(mount_simulated_is("Slewing", "true"), SA_TIMEOUT) && sa_advance(0, 60) && SA_WAIT(sa_state_after(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, coordinates), SA_TIMEOUT) && mount_count("PUT", "slewtocoordinatesasync") == 1);
 	// a disconnect right behind requests for most of the properties: whatever was accepted, started or still waiting, nothing is BUSY after the next connection
-	static const char *settled[] = { MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_SET_PROPERTY_NAME, MOUNT_HOME_PROPERTY_NAME, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_OFFSET_RATE };
+	static const char *settled[] = { MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_SET_PROPERTY_NAME, MOUNT_HOME_PROPERTY_NAME, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME };
 	SA_CHECK(mount_request_coordinates(23.25, 12.5) && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME, true) == INDIGO_OK && indigo_change_number_property_1(&sa_client, sa_device, MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME, 70) == INDIGO_OK);
-	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_ELEVATION_ITEM_NAME, 100) == INDIGO_OK && indigo_change_number_property_1(&sa_client, sa_device, MOUNT_OFFSET_RATE, "DEC", 1) == INDIGO_OK && indigo_change_text_property_1_raw(&sa_client, sa_device, UTC_TIME_PROPERTY_NAME, UTC_TIME_ITEM_NAME, "2026-06-01T01:02:03") == INDIGO_OK);
+	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_ELEVATION_ITEM_NAME, 100) == INDIGO_OK && indigo_change_number_property_1(&sa_client, sa_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "DEC", 1) == INDIGO_OK && indigo_change_text_property_1_raw(&sa_client, sa_device, UTC_TIME_PROPERTY_NAME, UTC_TIME_ITEM_NAME, "2026-06-01T01:02:03") == INDIGO_OK);
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_PARK_SET_PROPERTY_NAME, MOUNT_PARK_SET_CURRENT_ITEM_NAME, true) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_NORTH_ITEM_NAME, true) == INDIGO_OK);
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_EAST_ITEM_NAME, true) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_ITEM_NAME, true) == INDIGO_OK && indigo_change_switch_property_1(&sa_client, sa_device, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true) == INDIGO_OK);
 	SA_CHECK(sa_disconnect(sa_device) && !sa_defined(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) && mount_simulated("AxisRate1") == 0);
@@ -1544,14 +1557,14 @@ static void mount_abort_partial_failures(void) {
 	aborts = mount_count("PUT", "abortslew");
 	int mark = sa_message_mark();
 	SA_CHECK(sa_put(0, MOUNT_ERROR, "Member=moveaxis&ErrorNumber=1279&ErrorMessage=Axis%20driver%20fault&Count=1"));
-	SA_CHECK(mount_set_switch(MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true) == INDIGO_OK_STATE && sa_message_seen_since(mark, "MoveAxis(0) failed: device error (Axis driver fault (0x4FF))"));
+	SA_CHECK(mount_set_switch(MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true) == INDIGO_OK_STATE && sa_message_arrives_since(mark, "MoveAxis(0) failed: device error (Axis driver fault (0x4FF))"));
 	SA_CHECK(mount_count("PUT", "moveaxis") == moves + 2 && mount_last("PUT", "moveaxis", "Axis=1&Rate=0&ClientID=") && mount_count("PUT", "abortslew") == aborts + 1 && mount_sequence("PUT", "moveaxis") < mount_sequence("PUT", "abortslew"));
 	SA_CHECK(mount_simulated("AxisRate0") == 0 && mount_simulated("AxisRate1") == 0 && !sa_switch(sa_device, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_WEST_ITEM_NAME) && !sa_switch(sa_device, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_SOUTH_ITEM_NAME));
 	// AbortSlew not implemented and MoveAxis(0) fails: the axis moves on and is shown moving, the abort is ALERT with the reason
 	SA_CHECK(sa_put(0, MOUNT_ERROR, "Member=abortslew&ErrorNumber=1024&ErrorMessage=Not%20implemented") && mount_set_switch(MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_EAST_ITEM_NAME, true) == INDIGO_OK_STATE);
 	mark = sa_message_mark();
 	SA_CHECK(sa_put(0, MOUNT_ERROR, "Member=moveaxis&ErrorNumber=1279&ErrorMessage=Axis%20driver%20fault&Count=1"));
-	SA_CHECK(mount_set_switch(MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_seen_since(mark, "Abort failed: device error (Axis driver fault (0x4FF))"));
+	SA_CHECK(mount_set_switch(MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true) == INDIGO_ALERT_STATE && sa_message_arrives_since(mark, "Abort failed: device error (Axis driver fault (0x4FF))"));
 	SA_CHECK(mount_simulated("AxisRate0") != 0 && sa_switch(sa_device, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_EAST_ITEM_NAME));
 	SA_CHECK(mount_set_switch(MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true) == INDIGO_OK_STATE && mount_simulated("AxisRate0") == 0 && !sa_switch(sa_device, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_EAST_ITEM_NAME));
 	SA_CHECK(sa_disconnect(sa_device));
@@ -1636,7 +1649,7 @@ static void mount_goto_refusals(void) {
 		coordinates = sa_revision(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME);
 		SA_CHECK(mount_start_switch(properties[i], items[i]) && mount_drain());
 		mark = sa_message_mark();
-		SA_CHECK(mount_set_coordinates(1.5, 2.5) == INDIGO_ALERT_STATE && sa_message_seen_since(mark, reasons[i]) && sa_state(sa_device, properties[i]) == INDIGO_BUSY_STATE && mount_count("PUT", "slewtocoordinatesasync") == 1);
+		SA_CHECK(mount_set_coordinates(1.5, 2.5) == INDIGO_ALERT_STATE && sa_message_arrives_since(mark, reasons[i]) && sa_state(sa_device, properties[i]) == INDIGO_BUSY_STATE && mount_count("PUT", "slewtocoordinatesasync") == 1);
 		SA_CHECK(sa_advance(0, 200) && SA_WAIT(sa_state_after(sa_device, properties[i], INDIGO_OK_STATE, revision), SA_TIMEOUT) && !sa_state_after(sa_device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_BUSY_STATE, coordinates));
 		if (i == 0) {
 			SA_CHECK(mount_set_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME, true) == INDIGO_OK_STATE && mount_coordinates_not_busy(coordinates));
@@ -1681,9 +1694,9 @@ static void mount_park_delayed_start(void) {
 	double started = indigo_monotonic_time();
 	SA_CHECK(mount_start_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME) && SA_WAIT(mount_count("PUT", "park") == 2, SA_TIMEOUT));
 	SA_CHECK(SA_WAIT(sa_state_after(sa_device, MOUNT_PARK_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 3 * SA_TIMEOUT) && indigo_monotonic_time() - started >= 9.5);
-	SA_CHECK(sa_message_seen_since(mark, "Park failed: the telescope stopped and does not report AtPark") && sa_switch(sa_device, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME));
+	SA_CHECK(sa_message_arrives_since(mark, "Park failed: the telescope stopped and does not report AtPark") && sa_switch(sa_device, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME));
 	SA_CHECK(sa_advance(0, 1000) && sa_advance(0, 120) && SA_WAIT(sa_state(sa_device, MOUNT_PARK_PROPERTY_NAME) == INDIGO_OK_STATE && sa_switch(sa_device, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen_since(mark, "The telescope reached the park position") && sa_light(sa_device, MOUNT_STATE_PROPERTY_NAME, MOUNT_STATE_PARK_ITEM_NAME) == INDIGO_OK_STATE);
+	SA_CHECK(sa_message_arrives_since(mark, "The telescope reached the park position") && sa_light(sa_device, MOUNT_STATE_PROPERTY_NAME, MOUNT_STATE_PARK_ITEM_NAME) == INDIGO_OK_STATE);
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
 	sa_end();

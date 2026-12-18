@@ -264,7 +264,7 @@ static void wheel_move_ends_elsewhere(void) {
 	SA_CHECK(sa_advance(0, 4) && wheel_wait_polls("position", 3) && sa_state(sa_device, WHEEL_SLOT_PROPERTY_NAME) == INDIGO_BUSY_STATE);
 	double started = indigo_monotonic_time();
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state_after(sa_device, WHEEL_SLOT_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && indigo_monotonic_time() - started < 3);
-	SA_CHECK(sa_message_seen("Move failed: the wheel stopped at slot 3 instead of slot 6") && wheel_slot() == 3 && wheel_target() == 3 && wheel_simulated() == 2);
+	SA_CHECK(sa_message_arrives("Move failed: the wheel stopped at slot 3 instead of slot 6") && wheel_slot() == 3 && wheel_target() == 3 && wheel_simulated() == 2);
 	// nothing is watched any more, and the next request works
 	int positions = wheel_count("GET", "position");
 	SA_CHECK(wheel_wait_polls("devicestate", 3) && wheel_count("GET", "position") == positions);
@@ -275,7 +275,7 @@ static void wheel_move_ends_elsewhere(void) {
 	static const char *arguments[] = { "--device", "filterwheel:PreemptMoves=false,Position=5", NULL };
 	SA_CHECK(sa_begin(arguments) && sa_set_number("X_ALPACA_POLLING", "IDLE", 5) == INDIGO_OK_STATE && sa_attach("FilterWheel Simulator") && sa_connect(sa_device) && wheel_slot() == 6);
 	SA_CHECK(sa_put(0, WHEEL_API "position", "Position=3&ClientID=77&ClientTransactionID=2") && wheel_request(8) == INDIGO_ALERT_STATE);
-	SA_CHECK(sa_message_seen("Move failed: invalid operation (The filter wheel is already moving (0x40B))") && wheel_target() == 6 && wheel_slot() == 6 && wheel_count("PUT", "position") == 2);
+	SA_CHECK(sa_message_arrives("Move failed: invalid operation (The filter wheel is already moving (0x40B))") && wheel_target() == 6 && wheel_slot() == 6 && wheel_count("PUT", "position") == 2);
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
 	sa_end();
@@ -340,17 +340,17 @@ static void wheel_request_failures(void) {
 	SA_CHECK(sa_begin(wheel_default) && sa_set_number("X_ALPACA_TIMEOUTS", "LONG", 1) == INDIGO_OK_STATE && sa_attach("FilterWheel Simulator") && sa_connect(sa_device));
 	// the device refuses the request: ALERT with its message, the wheel and the property stay in the slot
 	SA_CHECK(sa_fault(0, "PUT", WHEEL_API "position", "ascom-error", "Value=1025&Message=No%20such%20slot"));
-	SA_CHECK(wheel_request(4) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: invalid value (No such slot (0x401))") && wheel_slot() == 1 && wheel_target() == 1 && wheel_simulated() == 0);
+	SA_CHECK(wheel_request(4) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: invalid value (No such slot (0x401))") && wheel_slot() == 1 && wheel_target() == 1 && wheel_simulated() == 0);
 	SA_CHECK(sa_fault(0, "PUT", WHEEL_API "position", "ascom-error", "Value=1035&Message=Cover%20open"));
-	SA_CHECK(wheel_request(4) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: invalid operation (Cover open (0x40B))"));
+	SA_CHECK(wheel_request(4) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: invalid operation (Cover open (0x40B))"));
 	SA_CHECK(sa_fault(0, "PUT", WHEEL_API "position", "ascom-error", "Value=1279&Message=Motor%20fault"));
-	SA_CHECK(wheel_request(4) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: device error (Motor fault (0x4FF))") && wheel_count("PUT", "position") == 3 && sa_is_connected(sa_device));
+	SA_CHECK(wheel_request(4) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: device error (Motor fault (0x4FF))") && wheel_count("PUT", "position") == 3 && sa_is_connected(sa_device));
 	// and the next good request is OK
 	SA_CHECK(wheel_move(2, 1) == INDIGO_OK_STATE && wheel_slot() == 2);
 	// HTTP 500: the request may have reached the device, so Position is asked; it did not, and the failure keeps its reason
 	int moves = wheel_count("PUT", "position"), positions = wheel_count("GET", "position");
 	SA_CHECK(sa_fault(0, "PUT", WHEEL_API "position", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(wheel_request(4) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: server error (HTTP 500: Kaboom)") && wheel_count("PUT", "position") == moves + 1 && wheel_count("GET", "position") == positions + 1);
+	SA_CHECK(wheel_request(4) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: server error (HTTP 500: Kaboom)") && wheel_count("PUT", "position") == moves + 1 && wheel_count("GET", "position") == positions + 1);
 	SA_CHECK(wheel_slot() == 2 && wheel_target() == 2 && wheel_simulated() == 1);
 	// a reply that can not be read after the wheel started to turn: the move is watched as usual
 	SA_CHECK(sa_fault(0, "PUT", WHEEL_API "position", "malformed-json", NULL));
@@ -372,27 +372,27 @@ static void wheel_request_failures(void) {
 	// a device that does not take the request and does not answer in time: timeout, the device stays connected
 	SA_CHECK(sa_fault(0, "PUT", WHEEL_API "position", "stall-before", "Delay=1500&Dispatch=false"));
 	double started = indigo_monotonic_time();
-	SA_CHECK(wheel_request(7) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: timeout") && indigo_monotonic_time() - started > 0.8 && indigo_monotonic_time() - started < 4);
+	SA_CHECK(wheel_request(7) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: timeout") && indigo_monotonic_time() - started > 0.8 && indigo_monotonic_time() - started < 4);
 	SA_CHECK(wheel_slot() == 6 && wheel_target() == 6 && wheel_simulated() == 5 && wheel_wait_polls("devicestate", 2) && sa_is_connected(sa_device));
 	// an error of Position during the move: the move failed after it started
 	SA_CHECK(wheel_start(8) && wheel_wait_polls("position", 2));
 	revision = sa_revision(sa_device, WHEEL_SLOT_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "GET", WHEEL_API "position", "ascom-error", "Value=1280&Message=Sensor%20lost"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, WHEEL_SLOT_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Move failed: device error (Sensor lost (0x500))") && wheel_target() == 6 && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, WHEEL_SLOT_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Move failed: device error (Sensor lost (0x500))") && wheel_target() == 6 && sa_is_connected(sa_device));
 	// the wheel still turns, which the poll shows; the property settles in the slot it stops at
 	SA_CHECK(SA_WAIT(sa_state(sa_device, WHEEL_SLOT_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 2) && SA_WAIT(sa_state(sa_device, WHEEL_SLOT_PROPERTY_NAME) == INDIGO_OK_STATE && wheel_slot() == 8, SA_TIMEOUT));
 	// a reply of Position that is no reply
 	SA_CHECK(wheel_start(1) && wheel_wait_polls("position", 2));
 	revision = sa_revision(sa_device, WHEEL_SLOT_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "GET", WHEEL_API "position", "malformed-json", NULL));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, WHEEL_SLOT_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Move failed: invalid reply"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, WHEEL_SLOT_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Move failed: invalid reply"));
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, WHEEL_SLOT_PROPERTY_NAME) != INDIGO_BUSY_STATE && wheel_slot() == 1, SA_TIMEOUT));
 	// a wheel that does not arrive within the long timeout is given up; it goes on by itself
 	revision = sa_revision(sa_device, WHEEL_SLOT_PROPERTY_NAME);
 	int step_mark = sa_message_mark();
 	SA_CHECK(wheel_start(8));
 	started = indigo_monotonic_time();
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, WHEEL_SLOT_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen_since(step_mark, "Move failed: timeout") && indigo_monotonic_time() - started > 0.7 && indigo_monotonic_time() - started < 4);
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, WHEEL_SLOT_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives_since(step_mark, "Move failed: timeout") && indigo_monotonic_time() - started > 0.7 && indigo_monotonic_time() - started < 4);
 	SA_CHECK(wheel_slot() == 1 && wheel_target() == 1 && sa_is_connected(sa_device));
 	SA_CHECK(SA_WAIT(sa_state(sa_device, WHEEL_SLOT_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && sa_advance(0, 7) && SA_WAIT(sa_state(sa_device, WHEEL_SLOT_PROPERTY_NAME) == INDIGO_OK_STATE && wheel_slot() == 8, SA_TIMEOUT));
 	SA_CHECK(sa_disconnect(sa_device));
@@ -414,7 +414,7 @@ static void wheel_transport_loss(void) {
 	SA_CHECK(wheel_start(7) && wheel_wait_polls("position", 2) && sa_fault(0, NULL, WHEEL_API "*", "reset", "Count=-1"));
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
-	SA_CHECK(sa_message_seen("Move failed: connection lost") && !sa_defined(sa_device, WHEEL_SLOT_PROPERTY_NAME));
+	SA_CHECK(sa_message_arrives("Move failed: connection lost") && !sa_defined(sa_device, WHEEL_SLOT_PROPERTY_NAME));
 	requests = sa_request_count(0, NULL, "/api/*");
 	indigo_usleep(300000);
 	SA_CHECK(sa_request_count(0, NULL, "/api/*") == requests);
@@ -425,7 +425,7 @@ static void wheel_transport_loss(void) {
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, WHEEL_SLOT_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && wheel_slot() == 7 && wheel_target() == 7);
 	SA_CHECK(wheel_move(8, 1) == INDIGO_OK_STATE && wheel_simulated() == 7);
 	// the device is disconnected on the server by someone else
-	SA_CHECK(sa_device_state(0, "filterwheel", 0, "Connected=false") && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_seen("the device was disconnected on the Alpaca server"));
+	SA_CHECK(sa_device_state(0, "filterwheel", 0, "Connected=false") && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_arrives("the device was disconnected on the Alpaca server"));
 	SA_CHECK(sa_connect(sa_device) && wheel_slot() == 8 && sa_disconnect(sa_device));
 cleanup:
 	sa_end();
@@ -442,7 +442,7 @@ static void wheel_connect_failures(void) {
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && !sa_defined(sa_device, WHEEL_SLOT_PROPERTY_NAME) && wheel_count("GET", "position") == 0 && sa_clear_faults(0));
 	// a wheel that does not tell its position
 	SA_CHECK(sa_fault(0, "GET", WHEEL_API "position", "ascom-error", "Value=1279&Message=Sensor%20fault"));
-	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_seen("Sensor fault") && !sa_defined(sa_device, WHEEL_SLOT_PROPERTY_NAME) && wheel_simulated_is("Connected", "false"));
+	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_arrives("Sensor fault") && !sa_defined(sa_device, WHEEL_SLOT_PROPERTY_NAME) && wheel_simulated_is("Connected", "false"));
 	// a wheel without names and without focus offsets has no slots
 	SA_CHECK(sa_put(0, WHEEL_ERROR, "Member=names&ErrorNumber=1024") && sa_put(0, WHEEL_ERROR, "Member=focusoffsets&ErrorNumber=1024"));
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && !sa_defined(sa_device, WHEEL_SLOT_PROPERTY_NAME));
@@ -522,7 +522,7 @@ static void wheel_unreadable_position(void) {
 		}
 		double shown = wheel_slot();
 		SA_CHECK(sa_put(0, WHEEL_ERROR, "Member=position&ErrorNumber=1279&ErrorMessage=Sensor%20offline"));
-		SA_CHECK(SA_WAIT(sa_state(sa_device, WHEEL_SLOT_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT) && sa_message_seen("Reading the slot failed: device error (Sensor offline"));
+		SA_CHECK(SA_WAIT(sa_state(sa_device, WHEEL_SLOT_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT) && sa_message_arrives("Reading the slot failed: device error (Sensor offline"));
 		unsigned revision = sa_revision(sa_device, WHEEL_SLOT_PROPERTY_NAME);
 		SA_CHECK(wheel_wait_polls("position", 5) && sa_revision(sa_device, WHEEL_SLOT_PROPERTY_NAME) == revision && wheel_slot() == shown && sa_is_connected(sa_device));
 		SA_CHECK(sa_device_state(0, "filterwheel", 0, "Position=3") && sa_put(0, WHEEL_ERROR, "Member=position&ErrorNumber=0"));

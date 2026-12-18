@@ -56,7 +56,7 @@ static const char *mount_connected_properties[] = {
 	MOUNT_MOTION_DEC_PROPERTY_NAME,
 	MOUNT_MOTION_RA_PROPERTY_NAME,
 	MOUNT_TRACK_RATE_PROPERTY_NAME,
-	MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME,
+	MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME,
 	MOUNT_TRACKING_PROPERTY_NAME,
 	MOUNT_GUIDE_RATE_PROPERTY_NAME,
 	MOUNT_ON_COORDINATES_SET_PROPERTY_NAME,
@@ -293,8 +293,7 @@ static void mount_passes_mount_compliance_checks(void) {
 		MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME,
 		MOUNT_TRACK_RATE_SOLAR_ITEM_NAME,
 		MOUNT_TRACK_RATE_LUNAR_ITEM_NAME,
-		MOUNT_TRACK_RATE_KING_ITEM_NAME,
-		MOUNT_TRACK_RATE_CUSTOM_ITEM_NAME
+		MOUNT_TRACK_RATE_KING_ITEM_NAME
 	};
 	static const char *tracking_items[] = {
 		MOUNT_TRACKING_ON_ITEM_NAME,
@@ -347,7 +346,12 @@ static void mount_passes_mount_compliance_checks(void) {
 	assert_property_has_items(MOUNT_TRACK_RATE_PROPERTY_NAME, track_rate_items, ARRAY_SIZE(track_rate_items));
 	assert_property_has_items(MOUNT_TRACKING_PROPERTY_NAME, tracking_items, ARRAY_SIZE(tracking_items));
 	assert_property_has_items(MOUNT_GUIDE_RATE_PROPERTY_NAME, guide_rate_items, ARRAY_SIZE(guide_rate_items));
-	assert_property_has_item(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME);
+	static const char *track_rate_offset_items[] = {
+		MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME,
+		MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME
+	};
+	assert_property_has_items(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, track_rate_offset_items, ARRAY_SIZE(track_rate_offset_items));
+	ASSERT_EQ_INT(ARRAY_SIZE(track_rate_offset_items), find_cached_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)->count);
 	assert_property_has_items(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, equatorial_items, ARRAY_SIZE(equatorial_items));
 	assert_property_has_items(MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME, horizontal_items, ARRAY_SIZE(horizontal_items));
 	assert_property_has_item(MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME);
@@ -356,7 +360,7 @@ static void mount_passes_mount_compliance_checks(void) {
 	assert_property_has_items(MOUNT_SIDE_OF_PIER_PROPERTY_NAME, side_of_pier_items, ARRAY_SIZE(side_of_pier_items));
 	assert_property_has_items(MOUNT_STATE_PROPERTY_NAME, state_items, ARRAY_SIZE(state_items));
 	// Negative capability contract: the simulator works in one fixed epoch, reports its state read-only, has no SLEW
-	// coordinate action and exactly the five track rates it lists
+	// coordinate action and exactly the four track rates it lists
 	ASSERT_EQ_INT(INDIGO_RO_PERM, find_cached_property(MOUNT_EPOCH_PROPERTY_NAME)->perm);
 	ASSERT_EQ_INT(INDIGO_RO_PERM, find_cached_property(MOUNT_STATE_PROPERTY_NAME)->perm);
 	ASSERT_EQ_INT(ARRAY_SIZE(on_coordinates_set_items), find_cached_property(MOUNT_ON_COORDINATES_SET_PROPERTY_NAME)->count);
@@ -383,11 +387,13 @@ static void mount_passes_mount_compliance_checks(void) {
 	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, mount_simulator.device_name, MOUNT_SLEW_RATE_PROPERTY_NAME, MOUNT_SLEW_RATE_CENTERING_ITEM_NAME, true));
 	ASSERT_TRUE(wait_for_property_state(MOUNT_SLEW_RATE_PROPERTY_NAME, INDIGO_OK_STATE));
 
-	double custom_rate = bounded_mount_number_value(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME, 0.25);
-	ASSERT_FALSE(isnan(custom_rate));
-	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&simulator_test_client, mount_simulator.device_name, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME, custom_rate));
-	ASSERT_TRUE(wait_for_property_state(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, INDIGO_OK_STATE));
-	ASSERT_TRUE(wait_for_number_item_value(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME, custom_rate, 0.001));
+	double offset_rate = bounded_mount_number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0.25);
+	ASSERT_FALSE(isnan(offset_rate));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&simulator_test_client, mount_simulator.device_name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, offset_rate));
+	ASSERT_TRUE(wait_for_property_state(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_for_number_item_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, offset_rate, 0.001));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&simulator_test_client, mount_simulator.device_name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0));
+	ASSERT_TRUE(wait_for_number_item_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0, 0.001));
 
 	double guide_rate = bounded_mount_number_value(MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME, 0.5);
 	ASSERT_FALSE(isnan(guide_rate));
@@ -818,8 +824,7 @@ static void mount_supports_all_rate_modes(void) {
 		MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME,
 		MOUNT_TRACK_RATE_SOLAR_ITEM_NAME,
 		MOUNT_TRACK_RATE_LUNAR_ITEM_NAME,
-		MOUNT_TRACK_RATE_KING_ITEM_NAME,
-		MOUNT_TRACK_RATE_CUSTOM_ITEM_NAME
+		MOUNT_TRACK_RATE_KING_ITEM_NAME
 	};
 	SERIAL_CHECK_TRUE(bring_up_serial_driver(&mount_simulator));
 	SERIAL_CHECK_TRUE(connect_serial_device(&mount_simulator, NULL));
@@ -2219,6 +2224,86 @@ cleanup:
 	simulator_test_client.update_property = simulator_client_update_property;
 }
 
+// The equatorial coordinates of the next publication and the monotonic time it was seen
+static bool next_coordinates(double *ra, double *dec, double *time) {
+	unsigned int publications = atomic_load(&coordinate_publications);
+	if (!MOUNT_WAIT_UNTIL(atomic_load(&coordinate_publications) > publications, 5)) {
+		fprintf(stderr, "    no fresh coordinate publication\n");
+		return false;
+	}
+	*time = indigo_monotonic_time();
+	// the counter is raised before the cache takes the published values
+	indigo_usleep(50000);
+	*ra = cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME);
+	*dec = cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME);
+	return true;
+}
+
+static bool set_track_rate_offset(double ra, double dec) {
+	const char *items[] = { MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME };
+	double values[] = { ra, dec };
+	unsigned int revision = property_revision(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME);
+	if (indigo_change_number_property(&simulator_test_client, mount_simulator.device_name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, ARRAY_SIZE(items), items, values) != INDIGO_OK) {
+		return false;
+	}
+	return wait_for_property_state_after(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, INDIGO_OK_STATE, revision) && wait_for_number_item_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, ra, 1e-9) && wait_for_number_item_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, dec, 1e-9);
+}
+
+// MOUNT_TRACK_RATE_OFFSET moves the coordinates while the mount tracks: RA in "/s of the RA coordinate (15 "/s is one
+// second of RA per second), DEC in "/s north. Nothing drifts with tracking off, an offset of 0 stops the drift, a GOTO
+// ends exactly at its target and a new connection starts without an offset, because the property is not saved.
+static void mount_track_rate_offset_drifts_while_tracking(void) {
+	double ra0, dec0, t0, ra1, dec1, t1;
+	start_observing();
+	SERIAL_CHECK_TRUE(bring_up_serial_driver(&mount_simulator));
+	SERIAL_CHECK_TRUE(connect_serial_device(&mount_simulator, NULL));
+	SERIAL_CHECK_EQ_INT(2, find_cached_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)->count);
+	SERIAL_CHECK_TRUE(cached_number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) == 0 && cached_number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME) == 0);
+	SERIAL_CHECK_TRUE(unpark_mount());
+	SERIAL_CHECK_TRUE(set_track_rate_offset(54, 36));
+	// the slew is not affected by the offset, the GOTO ends at its target
+	SERIAL_CHECK_TRUE(goto_hour_angle(1, 40));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_TRUE(next_coordinates(&ra0, &dec0, &t0));
+	for (int i = 0; i < 4; i++) {
+		SERIAL_CHECK_TRUE(next_coordinates(&ra1, &dec1, &t1));
+	}
+	double dt = t1 - t0;
+	double ra_drift = remainder(ra1 - ra0, 24) * 54000 / dt;
+	double dec_drift = (dec1 - dec0) * 3600 / dt;
+	printf("    drift %.2f \"/s in RA and %.2f \"/s in DEC over %.2f s, offset 54 \"/s and 36 \"/s\n", ra_drift, dec_drift, dt);
+	SERIAL_CHECK_TRUE(fabs(ra_drift - 54) < 54 * 0.3);
+	SERIAL_CHECK_TRUE(fabs(dec_drift - 36) < 36 * 0.3);
+	// with tracking off the RA follows the sky and the DEC stays
+	SERIAL_CHECK_TRUE(set_mount_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+	SERIAL_CHECK_TRUE(next_coordinates(&ra0, &dec0, &t0));
+	SERIAL_CHECK_TRUE(next_coordinates(&ra1, &dec1, &t1));
+	SERIAL_CHECK_TRUE(next_coordinates(&ra1, &dec1, &t1));
+	SERIAL_CHECK_TRUE(dec1 == dec0);
+	// an offset of 0 stops the drift while tracking
+	SERIAL_CHECK_TRUE(set_mount_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_TRUE(set_track_rate_offset(0, 0));
+	// unchanged coordinates are not published again, the cache keeps them
+	indigo_usleep(1500000);
+	ra0 = cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME);
+	dec0 = cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME);
+	indigo_usleep(2500000);
+	SERIAL_CHECK_TRUE(cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME) == ra0 && cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME) == dec0);
+	// a negative offset drifts the other way
+	SERIAL_CHECK_TRUE(set_track_rate_offset(-54, -36));
+	SERIAL_CHECK_TRUE(next_coordinates(&ra0, &dec0, &t0));
+	SERIAL_CHECK_TRUE(next_coordinates(&ra1, &dec1, &t1));
+	SERIAL_CHECK_TRUE(next_coordinates(&ra1, &dec1, &t1));
+	SERIAL_CHECK_TRUE(remainder(ra1 - ra0, 24) < 0 && dec1 < dec0);
+	// the offset is not kept across a connection
+	disconnect_serial_device(&mount_simulator);
+	SERIAL_CHECK_TRUE(connect_serial_device(&mount_simulator, NULL));
+	SERIAL_CHECK_TRUE(cached_number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) == 0 && cached_number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME) == 0);
+cleanup:
+	stop_serial_driver(&mount_simulator);
+	simulator_test_client.update_property = simulator_client_update_property;
+}
+
 // Park and home slew to the positions their properties hold; park ends parked with tracking off, unpark moves nothing,
 // homing leaves the park state alone, and an aborted park or homing leaves the mount neither parked nor at home
 static void mount_park_and_home_positions_and_abort(void) {
@@ -2496,6 +2581,7 @@ int main(void) {
 		{ "mount_park_home_and_parked_guards", mount_park_home_and_parked_guards },
 		{ "mount_manual_axes_reverse_and_abort", mount_manual_axes_reverse_and_abort },
 		{ "mount_supports_all_rate_modes", mount_supports_all_rate_modes },
+		{ "mount_track_rate_offset_drifts_while_tracking", mount_track_rate_offset_drifts_while_tracking },
 		{ "mount_shutdown_is_rejected_while_connected", mount_shutdown_is_rejected_while_connected },
 		{ "guider_shutdown_is_rejected_while_connected", guider_shutdown_is_rejected_while_connected },
 		{ "logical_devices_survive_both_connection_orders", logical_devices_survive_both_connection_orders },

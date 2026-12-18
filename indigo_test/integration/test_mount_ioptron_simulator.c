@@ -651,7 +651,7 @@ typedef struct {
 	bool side_of_pier;
 	bool meridian;
 	bool pec;
-	bool custom_rate;
+	double offset_max;	// MOUNT_TRACK_RATE_OFFSET.RA range ["/s], 0 when hidden
 	// SYNC to RA 6.5 h / DEC -12.25 deg and GOTO to RA 8.5 h / DEC +20 deg (J2000 = JNow)
 	const char *sync_ra, *sync_dec, *sync_command;
 	const char *goto_rate, *goto_ra, *goto_dec, *goto_command;
@@ -670,32 +670,32 @@ typedef struct {
 enum { I8406, I8407, I0100, I0200, I0205, I0300 };
 
 static const ioptron_dialect dialects[] = {
-	{ "8406", "HC8406", NULL, false, 0, 0, 0, 0, 1, 0, 0, true, false, false, false,
+	{ "8406", "HC8406", NULL, false, 0, 0, 0, 0, 1, 0, 0, true, false, false, 0,
 		"Sr 06:30:00.0", "Sd -12*15:00", "CMR", "STR0", "Sr 08:30:00.0", "Sd +20*00:00", "MS",
 		"Mn", "Me", "Mw", "Qn", "Qe", "RG", "RC0", "RC1", "RC3", NULL,
 		"SL 01:30:45", "SC 09/16/26", "SG +02", false, "St -33*30:00", "Sg +151*15:00", "Sg -017*15:00",
 		NULL, "Mn", "Ms", "Me", "Mw", "PK", NULL },
-	{ "8407", "iEQ45/iEQ30", "200115", true, 5, 1, 10, 100, 2, 0, 0, true, false, false, false,
+	{ "8407", "iEQ45/iEQ30", "200115", true, 4, 1, 10, 100, 2, 0, 0, true, false, false, 0.150410686,
 		"Sr 06:30:00", "Sd -12*15:00", "CM", "RT0", "Sr 08:30:00", "Sd +20*00:00", "MS",
 		"mn", "me", "mw", "q", "q", "SR1", "SR3", "SR5", "SR9", "q",
 		"SL 01:30:45", "SC 09/16/26", "SG +02:00", true, "St -33*30:00", "Sg +151*15:00", "Sg -017*15:00",
 		"RG040", "Mn00150", "Ms00150", "Me00150", "Mw00150", "MP1", "MP0" },
-	{ "0100", "CEM60", "120807", true, 5, 1, 10, 80, 2, 0, 0, false, false, false, false,
+	{ "0100", "CEM60", "120807", true, 4, 1, 10, 80, 2, 0, 0, false, false, false, 0.150410686,
 		"Sr 06:30:00", "Sd -12*15:00", "CM", "RT0", "Sr 08:30:00", "Sd +20*00:00", "MS",
 		"mn", "me", "mw", "qD", "qR", "SR1", "SR3", "SR5", "SR9", "q",
 		"SL 01:30:45", "SC 09/16/26", "SG +02:00", true, "St -33*30:00", "Sg +151*15:00", "Sg -017*15:00",
 		"RG040", "Mn00150", "Ms00150", "Me00150", "Mw00150", "MP1", "MP0" },
-	{ "0200", "CEM60", "140807", true, 5, 1, 10, 90, 2, 0, 3, false, false, false, false,
+	{ "0200", "CEM60", "140807", true, 4, 1, 10, 90, 2, 0, 3, false, false, false, 0.150410686,
 		"Sr23400000", "Sd-04410000", "CM", "RT0", "Sr30600000", "Sd+07200000", "MS",
 		"mn", "me", "mw", "qD", "qR", "SR1", "SR3", "SR5", "SR9", "q",
 		"SL013045", "SC260916", "SG+120", true, "St-120600", "Sg+544500", "Sg-062100",
 		"RG040", "Mn00150", "Ms00150", "Me00150", "Mw00150", "MP1", "MP0" },
-	{ "0205", "CEM40", "181018", true, 5, 2, 1, 90, 2, 2, 3, false, false, false, false,
+	{ "0205", "CEM40", "181018", true, 4, 2, 1, 90, 2, 2, 3, false, false, false, 7.5205343,
 		"Sr23400000", "Sd-04410000", "CM", "RT0", "Sr30600000", "Sd+07200000", "MS",
 		"mn", "me", "mw", "qD", "qR", "SR1", "SR3", "SR5", "SR9", "q",
 		"SL013045", "SC260916", "SG+120", true, "St-120600", "Sg+544500", "Sg-062100",
 		"RG4060", "Mn00150", "Ms00150", "Me00150", "Mw00150", "MP1", "MP0" },
-	{ "0300", "CEM120", "210605", true, 5, 2, 1, 90, 2, 2, 3, true, true, true, true,
+	{ "0300", "CEM120", "210605", true, 4, 2, 1, 90, 2, 2, 3, true, true, true, 13.5369617,
 		"SRA035100000", "Sd-04410000", "CM", "RT0", "SRA045900000", "Sd+07200000", "MS1",
 		"mn", "me", "mw", "qD", "qR", "SR1", "SR3", "SR5", "SR9", NULL,
 		NULL, NULL, "SG+120", true, "SLA-12060000", "SLO+54450000", "SLO-06210000",
@@ -725,7 +725,13 @@ static void check_profile(int index) {
 	SERIAL_CHECK_EQ_INT(d->meridian, has_defined_property(MERIDIAN_LIMIT_PROPERTY));
 	assert_no_unprefixed_properties();
 	SERIAL_CHECK_EQ_INT(d->pec, has_defined_property(MOUNT_PEC_PROPERTY_NAME));
-	SERIAL_CHECK_EQ_INT(d->custom_rate, has_defined_property(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME));
+	SERIAL_CHECK_EQ_INT(d->offset_max > 0, has_defined_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME));
+	if (d->offset_max > 0) {
+		// RA only, the range of the custom rate of the protocol, no offset at connect
+		SERIAL_CHECK_EQ_INT(1, property_count(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME));
+		assert_number_item_range(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, -d->offset_max, d->offset_max, 0);
+		SERIAL_CHECK_TRUE(number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) == 0);
+	}
 	SERIAL_CHECK_TRUE(has_defined_property(MOUNT_SLEW_RATE_PROPERTY_NAME));
 	static const char *common[] = { MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_MOTION_RA_PROPERTY_NAME, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_EPOCH_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, MOUNT_LST_TIME_PROPERTY_NAME, MOUNT_STATE_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_PROPERTY_NAME, PROTOCOL_PROPERTY };
 	assert_defined_properties(common, ARRAY_SIZE(common));
@@ -1014,7 +1020,7 @@ cleanup:
 }
 
 static void ioptron_connect_handshake_order_0300(void) {
-	static const char *expected[] = { "V", "MountInfo", "MountInfo", "FW1", "GLS", "AG", "GTR", "GMT", "GLS" };
+	static const char *expected[] = { "V", "MountInfo", "MountInfo", "FW1", "GLS", "AG", "GMT", "GLS" };
 	check_connect_handshake("0300", expected, ARRAY_SIZE(expected), "GEP");
 }
 
@@ -1087,8 +1093,8 @@ static void check_initial_state(int index) {
 	if (d->guide_rate_count == 2) {
 		SERIAL_CHECK_TRUE(fabs(number_value(MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_DEC_ITEM_NAME) - 70) < 0.01);
 	}
-	if (d->custom_rate) {
-		SERIAL_CHECK_TRUE(fabs(number_value(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME) - 1.0) < 0.0001);
+	if (d->offset_max > 0) {
+		SERIAL_CHECK_TRUE(number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) == 0);
 	}
 	io_close(&fixture);
 	const char *tracking[] = { "--tracking", "--track-mode", "1", NULL };
@@ -1113,7 +1119,9 @@ static void ioptron_initial_state_0300(void) { check_initial_state(I0300); }
 
 static void ioptron_initial_readback_failures_alert(void) {
 	io_fixture fixture = { 0 };
-	SERIAL_CHECK_TRUE(start_sim(&fixture.simulator, "0300", NULL));
+	// the offset is read back with :GTR only from a mount in the custom rate
+	const char *custom[] = { "--track-mode", "4", NULL };
+	SERIAL_CHECK_TRUE(start_sim(&fixture.simulator, "0300", custom));
 	SERIAL_CHECK_TRUE(inject(&fixture.simulator, "AG", "5x#", 1));
 	SERIAL_CHECK_TRUE(inject(&fixture.simulator, "GTR", "abcde#", 1));
 	SERIAL_CHECK_TRUE(bring_up_serial_driver(&ioptron_mount));
@@ -1123,7 +1131,8 @@ static void ioptron_initial_readback_failures_alert(void) {
 	fixture.mount = connect_serial_device(&ioptron_mount, NULL);
 	SERIAL_CHECK_TRUE(fixture.mount);
 	SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, find_cached_property(MOUNT_GUIDE_RATE_PROPERTY_NAME)->state);
-	SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, find_cached_property(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME)->state);
+	SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, find_cached_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)->state);
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME));
 	SERIAL_CHECK_TRUE(number_value(MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME) >= 1);
 	io_close(&fixture);
 	SERIAL_CHECK_TRUE(start_sim(&fixture.simulator, "8407", NULL));
@@ -1744,21 +1753,16 @@ static void check_tracking_rates(int index) {
 	io_fixture fixture = { 0 };
 	external_serial_simulator *simulator = &fixture.simulator;
 	SERIAL_CHECK_TRUE(io_open_mount(&fixture, d->protocol, NULL, NULL));
-	SERIAL_CHECK_EQ_INT(5, property_count(MOUNT_TRACK_RATE_PROPERTY_NAME));
-	if (d->custom_rate) {
-		SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME, 1.5, INDIGO_OK_STATE));
-	}
-	static const char *items[] = { MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, MOUNT_TRACK_RATE_KING_ITEM_NAME, MOUNT_TRACK_RATE_CUSTOM_ITEM_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME };
-	static const char *commands[] = { "RT1", "RT3", "RT4", "RT0", "RT2" };
-	for (int i = 0; i < 5; i++) {
+	SERIAL_CHECK_EQ_INT(4, property_count(MOUNT_TRACK_RATE_PROPERTY_NAME));
+	static const char *items[] = { MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, MOUNT_TRACK_RATE_KING_ITEM_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME };
+	static const char *commands[] = { "RT1", "RT3", "RT0", "RT2" };
+	for (int i = 0; i < ARRAY_SIZE(items); i++) {
 		int enables = event_count(simulator, "ST1");
 		SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, items[i], true, INDIGO_OK_STATE));
 		SERIAL_CHECK_TRUE(wait_event(simulator, commands[i], 0));
 		SERIAL_CHECK_TRUE(wait_event(simulator, "ST1", enables));
-		if (i == 2 && d->custom_rate) {
-			SERIAL_CHECK_TRUE(wait_event(simulator, "RR15000", 0));
-		}
 	}
+	SERIAL_CHECK_EQ_INT(0, event_count(simulator, "RT4"));
 	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_OK_STATE));
 	SERIAL_CHECK_TRUE(wait_event(simulator, "ST0", 0));
 	SERIAL_CHECK_TRUE(wait_light(MOUNT_STATE_TRACKING_ITEM_NAME, INDIGO_IDLE_STATE));
@@ -1787,6 +1791,130 @@ static void ioptron_tracking_rates_0100(void) { check_tracking_rates(I0100); }
 static void ioptron_tracking_rates_0200(void) { check_tracking_rates(I0200); }
 static void ioptron_tracking_rates_0205(void) { check_tracking_rates(I0205); }
 static void ioptron_tracking_rates_0300(void) { check_tracking_rates(I0300); }
+
+// The :RR commands of MOUNT_TRACK_RATE_OFFSET.RA: +0.0752 "/s and both ends of the range of each protocol
+static const struct {
+	const char *small, *positive_end, *negative_end;
+} offset_commands[] = {
+	{ NULL, NULL, NULL },
+	{ "RR -00.0050", "RR -00.0100", "RR +00.0100" },
+	{ "RR -00.0050", "RR -00.0100", "RR +00.0100" },
+	{ "RR-00.0050", "RR-00.0100", "RR+00.0100" },
+	{ "RR09950", "RR05000", "RR15000" },
+	{ "RR09950", "RR01000", "RR19000" }
+};
+
+// A non-zero offset with the sidereal rate selects the custom rate 4 and sends it with :RR; the item shows the
+// quantized value, an unchanged code is not sent again and the offset handler never starts tracking. An offset of 0
+// returns to :RT0. The lunar, solar and King rates reset a non-zero offset, and an offset is refused while they are selected.
+static void check_track_rate_offset(int index) {
+	const ioptron_dialect *d = dialects + index;
+	io_fixture fixture = { 0 };
+	external_serial_simulator *simulator = &fixture.simulator;
+	SERIAL_CHECK_TRUE(io_open_mount(&fixture, d->protocol, NULL, NULL));
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, true, INDIGO_OK_STATE));
+	int enables = event_count(simulator, "ST1");
+	int custom = event_count(simulator, "RT4");
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0.0752, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "RT4", custom));
+	SERIAL_CHECK_TRUE(wait_event(simulator, offset_commands[index].small, 0));
+	// 1e-4 x sidereal steps: the mount uses 0.0050 x 15.0410686 "/s
+	SERIAL_CHECK_TRUE(fabs(number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) - 0.0752053) < 1e-6);
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME));
+	int sent = event_count(simulator, offset_commands[index].small);
+	custom = event_count(simulator, "RT4");
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0.0752, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "RT4", custom));
+	SERIAL_CHECK_EQ_INT(sent, event_count(simulator, offset_commands[index].small));
+	// the ends of the range
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, d->offset_max, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, offset_commands[index].positive_end, 0));
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, -d->offset_max, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, offset_commands[index].negative_end, 0));
+	SERIAL_CHECK_TRUE(fabs(number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) + d->offset_max) < 1e-6);
+	// changing the offset does not start tracking
+	SERIAL_CHECK_EQ_INT(enables, event_count(simulator, "ST1"));
+	// 0 returns to the sidereal rate
+	int sidereal = event_count(simulator, "RT0");
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "RT0", sidereal));
+	// the lunar rate resets a non-zero offset
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0.0752, INDIGO_OK_STATE));
+	int lunar = event_count(simulator, "RT1");
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "RT1", lunar));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0, 1e-9));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)->state);
+	// with the lunar rate a non-zero offset is refused and nothing is sent
+	custom = event_count(simulator, "RT4");
+	int rates = prefix_count(simulator, "RR");
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0.0752, INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) == 0);
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(custom, event_count(simulator, "RT4"));
+	SERIAL_CHECK_EQ_INT(rates, prefix_count(simulator, "RR"));
+	// with the lunar rate an offset of 0 is accepted and sends nothing, the mount stays at the lunar rate
+	sidereal = event_count(simulator, "RT0");
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 0, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) == 0);
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(sidereal, event_count(simulator, "RT0"));
+	SERIAL_CHECK_EQ_INT(custom, event_count(simulator, "RT4"));
+	SERIAL_CHECK_EQ_INT(rates, prefix_count(simulator, "RR"));
+	SERIAL_CHECK_EQ_INT(0, protocol_violations(simulator));
+cleanup:
+	io_close(&fixture);
+}
+
+static void ioptron_track_rate_offset_8407(void) { check_track_rate_offset(I8407); }
+static void ioptron_track_rate_offset_0100(void) { check_track_rate_offset(I0100); }
+static void ioptron_track_rate_offset_0200(void) { check_track_rate_offset(I0200); }
+static void ioptron_track_rate_offset_0205(void) { check_track_rate_offset(I0205); }
+static void ioptron_track_rate_offset_0300(void) { check_track_rate_offset(I0300); }
+
+// A mount found in the custom rate at connect: 3.0 shows its offset from :GTR, an older protocol, which cannot read it,
+// is returned to the sidereal rate with :RT0 and shows no offset.
+static void check_custom_rate_at_connect(int index) {
+	const ioptron_dialect *d = dialects + index;
+	io_fixture fixture = { 0 };
+	external_serial_simulator *simulator = &fixture.simulator;
+	const char *custom[] = { "--track-mode", "4", NULL };
+	SERIAL_CHECK_TRUE(io_open_mount(&fixture, d->protocol, NULL, custom));
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME));
+	SERIAL_CHECK_TRUE(number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) == 0);
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)->state);
+	if (index == I0300) {
+		SERIAL_CHECK_TRUE(wait_event(simulator, "GTR", 0));
+		SERIAL_CHECK_EQ_INT(0, event_count(simulator, "RT0"));
+	} else {
+		SERIAL_CHECK_TRUE(wait_event(simulator, "RT0", 0));
+		SERIAL_CHECK_EQ_INT(0, event_count(simulator, "ST1"));
+	}
+	SERIAL_CHECK_EQ_INT(0, protocol_violations(simulator));
+cleanup:
+	io_close(&fixture);
+}
+
+static void ioptron_custom_rate_at_connect_0205(void) { check_custom_rate_at_connect(I0205); }
+static void ioptron_custom_rate_at_connect_0300(void) { check_custom_rate_at_connect(I0300); }
+
+// A MOUNT_TRACK_RATE change that leaves no rate selected, e.g. a saved configuration with the removed CUSTOM item, selects
+// the sidereal rate and sends it to the mount.
+static void ioptron_track_rate_without_selection_uses_sidereal(void) {
+	io_fixture fixture = { 0 };
+	external_serial_simulator *simulator = &fixture.simulator;
+	SERIAL_CHECK_TRUE(io_open_mount(&fixture, "0300", NULL, NULL));
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME));
+	int sidereal = event_count(simulator, "RT0");
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, false, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "RT0", sidereal));
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME));
+	SERIAL_CHECK_TRUE(!switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(0, protocol_violations(simulator));
+cleanup:
+	io_close(&fixture);
+}
 
 static void ioptron_option_command_failures_recover(void) {
 	io_fixture fixture = { 0 };
@@ -2258,16 +2386,16 @@ static void ioptron_scaled_range_ends_0300(void) {
 	SERIAL_CHECK_TRUE(io_reconnect_mount(&fixture));
 	SERIAL_CHECK_TRUE(fabs(number_value(MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_RA_ITEM_NAME) - 90) < 0.01);
 	SERIAL_CHECK_TRUE(fabs(number_value(MOUNT_GUIDE_RATE_PROPERTY_NAME, MOUNT_GUIDE_RATE_DEC_ITEM_NAME) - 99) < 0.01);
-	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME, 0.1, INDIGO_OK_STATE));
-	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_CUSTOM_ITEM_NAME, true, INDIGO_OK_STATE));
-	SERIAL_CHECK_TRUE(wait_event(simulator, "RR01000", 0));
+	// a track rate offset of +13.537 "/s is 0.1 x sidereal, -13.537 "/s 1.9 x sidereal, which :GTR reads back after a reconnect
 	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, true, INDIGO_OK_STATE));
-	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME, 1.9, INDIGO_OK_STATE));
-	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_CUSTOM_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, 13.5369617, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "RR01000", 0));
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, -13.5369617, INDIGO_OK_STATE));
 	SERIAL_CHECK_TRUE(wait_event(simulator, "RR19000", 0));
 	SERIAL_CHECK_TRUE(io_reconnect_mount(&fixture));
-	SERIAL_CHECK_TRUE(fabs(number_value(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_ITEM_NAME) - 1.9) < 0.0001);
-	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_CUSTOM_ITEM_NAME));
+	SERIAL_CHECK_TRUE(fabs(number_value(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME) + 13.5369617) < 1e-6);
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)->state);
 	SERIAL_CHECK_EQ_INT(0, protocol_violations(simulator));
 cleanup:
 	io_close(&fixture);
@@ -3182,6 +3310,14 @@ int main(int argc, char **argv) {
 		{ "ioptron_tracking_rates_0200", ioptron_tracking_rates_0200 },
 		{ "ioptron_tracking_rates_0205", ioptron_tracking_rates_0205 },
 		{ "ioptron_tracking_rates_0300", ioptron_tracking_rates_0300 },
+		{ "ioptron_track_rate_offset_8407", ioptron_track_rate_offset_8407 },
+		{ "ioptron_track_rate_offset_0100", ioptron_track_rate_offset_0100 },
+		{ "ioptron_track_rate_offset_0200", ioptron_track_rate_offset_0200 },
+		{ "ioptron_track_rate_offset_0205", ioptron_track_rate_offset_0205 },
+		{ "ioptron_track_rate_offset_0300", ioptron_track_rate_offset_0300 },
+		{ "ioptron_custom_rate_at_connect_0205", ioptron_custom_rate_at_connect_0205 },
+		{ "ioptron_custom_rate_at_connect_0300", ioptron_custom_rate_at_connect_0300 },
+		{ "ioptron_track_rate_without_selection_uses_sidereal", ioptron_track_rate_without_selection_uses_sidereal },
 		{ "ioptron_option_command_failures_recover", ioptron_option_command_failures_recover },
 		{ "ioptron_pec_training_workflow", ioptron_pec_training_workflow },
 		{ "ioptron_tracking_state_follows_mount_status", ioptron_tracking_state_follows_mount_status },

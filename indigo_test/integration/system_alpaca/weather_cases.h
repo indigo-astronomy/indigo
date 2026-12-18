@@ -211,7 +211,7 @@ static void weather_optional_sensors(void) {
 	unsigned revision = sa_revision(sa_device, AUX_WEATHER_PROPERTY_NAME);
 	int reads = weather_count("GET", "rainrate");
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, WEATHER_REFRESH, "REFRESH", true) == INDIGO_OK && SA_WAIT(!sa_defined(sa_device, WEATHER_REFRESH), SA_TIMEOUT));
-	SA_CHECK(sa_message_seen("Refresh is not implemented by the device") && weather_count("PUT", "refresh") == 1 && sa_is_connected(sa_device) && sa_revision(sa_device, AUX_WEATHER_PROPERTY_NAME) == revision && weather_count("GET", "rainrate") <= reads + 1);
+	SA_CHECK(sa_message_arrives("Refresh is not implemented by the device") && weather_count("PUT", "refresh") == 1 && sa_is_connected(sa_device) && sa_revision(sa_device, AUX_WEATHER_PROPERTY_NAME) == revision && weather_count("GET", "rainrate") <= reads + 1);
 	// the next connection asks again
 	SA_CHECK(sa_disconnect(sa_device) && sa_device_state(0, "observingconditions", 0, "CanRefresh=true") && sa_connect(sa_device) && sa_defined(sa_device, WEATHER_REFRESH) && sa_state(sa_device, WEATHER_REFRESH) == INDIGO_OK_STATE);
 	SA_CHECK(weather_refresh() == INDIGO_OK_STATE && sa_defined(sa_device, WEATHER_REFRESH) && sa_disconnect(sa_device));
@@ -276,19 +276,19 @@ static void weather_average_period(void) {
 	SA_CHECK(SA_WAIT(weather_count("GET", "averageperiod") >= rounds + 2, 2 * SA_TIMEOUT) && sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 0.75 && sa_state(sa_device, WEATHER_PERIOD) == INDIGO_OK_STATE);
 	// a period the device does not average over: ALERT with the message of the device, the property is back at the period of the device
 	SA_CHECK(weather_set_period(36) == INDIGO_ALERT_STATE && weather_last("PUT", "averageperiod", "AveragePeriod=36&ClientID="));
-	SA_CHECK(sa_message_seen("Setting the averaging period failed: invalid value (AveragePeriod=36 is out of range 0..24 (0x401))"));
+	SA_CHECK(sa_message_arrives("Setting the averaging period failed: invalid value (AveragePeriod=36 is out of range 0..24 (0x401))"));
 	SA_CHECK(sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 0.75 && sa_number_target(sa_device, WEATHER_PERIOD, "PERIOD") == 0.75 && !strcmp(sa_status(0, WEATHER_STATE, "AveragePeriod"), "0.75") && sa_is_connected(sa_device));
 	// and the next good request is OK again
 	SA_CHECK(weather_set_period(12) == INDIGO_OK_STATE && sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 12);
 	// failures of the server
 	SA_CHECK(sa_fault(0, "PUT", WEATHER_API "averageperiod", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(weather_set_period(3) == INDIGO_ALERT_STATE && sa_message_seen("Setting the averaging period failed: server error (HTTP 500: Kaboom)") && sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 12 && !strcmp(sa_status(0, WEATHER_STATE, "AveragePeriod"), "12"));
+	SA_CHECK(weather_set_period(3) == INDIGO_ALERT_STATE && sa_message_arrives("Setting the averaging period failed: server error (HTTP 500: Kaboom)") && sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 12 && !strcmp(sa_status(0, WEATHER_STATE, "AveragePeriod"), "12"));
 	// a reply that can not be read: the device took the period, and the read back shows it
 	SA_CHECK(sa_fault(0, "PUT", WEATHER_API "averageperiod", "malformed-json", NULL));
-	SA_CHECK(weather_set_period(4) == INDIGO_ALERT_STATE && sa_message_seen("Setting the averaging period failed: invalid reply") && sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 4 && !strcmp(sa_status(0, WEATHER_STATE, "AveragePeriod"), "4"));
+	SA_CHECK(weather_set_period(4) == INDIGO_ALERT_STATE && sa_message_arrives("Setting the averaging period failed: invalid reply") && sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 4 && !strcmp(sa_status(0, WEATHER_STATE, "AveragePeriod"), "4"));
 	// the read back fails
 	SA_CHECK(sa_fault(0, "GET", WEATHER_API "averageperiod", "missing-value", NULL));
-	SA_CHECK(weather_set_period(5) == INDIGO_ALERT_STATE && sa_message_seen("Reading the averaging period failed: invalid reply (Value is missing)") && SA_WAIT(sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 5 && sa_state(sa_device, WEATHER_PERIOD) == INDIGO_OK_STATE, SA_TIMEOUT));
+	SA_CHECK(weather_set_period(5) == INDIGO_ALERT_STATE && sa_message_arrives("Reading the averaging period failed: invalid reply (Value is missing)") && SA_WAIT(sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 5 && sa_state(sa_device, WEATHER_PERIOD) == INDIGO_OK_STATE, SA_TIMEOUT));
 	// a connection that breaks before the reply: setting a period twice has the effect of setting it once, so it is sent again
 	int sets = weather_count("PUT", "averageperiod");
 	SA_CHECK(sa_fault(0, "PUT", WEATHER_API "averageperiod", "drop", NULL));
@@ -298,7 +298,7 @@ static void weather_average_period(void) {
 	sets = weather_count("PUT", "averageperiod");
 	SA_CHECK(sa_fault(0, "PUT", WEATHER_API "averageperiod", "stall-before", "Delay=1200"));
 	double started = indigo_monotonic_time();
-	SA_CHECK(weather_set_period(7) == INDIGO_ALERT_STATE && sa_message_seen("Setting the averaging period failed: timeout") && indigo_monotonic_time() - started > 0.4 && indigo_monotonic_time() - started < 4);
+	SA_CHECK(weather_set_period(7) == INDIGO_ALERT_STATE && sa_message_arrives("Setting the averaging period failed: timeout") && indigo_monotonic_time() - started > 0.4 && indigo_monotonic_time() - started < 4);
 	SA_CHECK(weather_count("PUT", "averageperiod") == sets + 1 && SA_WAIT(sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 7 && sa_state(sa_device, WEATHER_PERIOD) == INDIGO_OK_STATE, SA_TIMEOUT) && sa_is_connected(sa_device));
 	SA_CHECK(sa_disconnect(sa_device));
 	sa_end();
@@ -324,10 +324,10 @@ static void weather_refresh_values(void) {
 	// the device refuses: ALERT with its message, nothing is read
 	reads = weather_reads();
 	SA_CHECK(sa_fault(0, "PUT", WEATHER_API "refresh", "ascom-error", "Value=1279&Message=Sensor%20bus%20busy"));
-	SA_CHECK(weather_refresh() == INDIGO_ALERT_STATE && sa_message_seen("Refresh failed: device error (Sensor bus busy (0x4FF))") && !sa_switch(sa_device, WEATHER_REFRESH, "REFRESH") && sa_defined(sa_device, WEATHER_REFRESH));
+	SA_CHECK(weather_refresh() == INDIGO_ALERT_STATE && sa_message_arrives("Refresh failed: device error (Sensor bus busy (0x4FF))") && !sa_switch(sa_device, WEATHER_REFRESH, "REFRESH") && sa_defined(sa_device, WEATHER_REFRESH));
 	SA_CHECK(weather_reads() <= reads + 13 && sa_is_connected(sa_device));
 	SA_CHECK(sa_fault(0, "PUT", WEATHER_API "refresh", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(weather_refresh() == INDIGO_ALERT_STATE && sa_message_seen("Refresh failed: server error (HTTP 500: Kaboom)") && sa_defined(sa_device, WEATHER_REFRESH));
+	SA_CHECK(weather_refresh() == INDIGO_ALERT_STATE && sa_message_arrives("Refresh failed: server error (HTTP 500: Kaboom)") && sa_defined(sa_device, WEATHER_REFRESH));
 	// and the next one works
 	SA_CHECK(weather_refresh() == INDIGO_OK_STATE && weather_count("PUT", "refresh") == 4);
 	// a request that does not ask for a refresh sends nothing
@@ -348,7 +348,7 @@ static void weather_sensor_failures(void) {
 	// the other sensors go on, and the device stays connected.
 	unsigned revision = sa_revision(sa_device, AUX_WEATHER_PROPERTY_NAME);
 	SA_CHECK(sa_put(0, WEATHER_ERROR, "Member=temperature&ErrorNumber=1026&ErrorMessage=No%20reading%20yet"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 2 * SA_TIMEOUT) && sa_message_seen("Reading Temperature failed: value not set (No reading yet (0x402))"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 2 * SA_TIMEOUT) && sa_message_arrives("Reading Temperature failed: value not set (No reading yet (0x402))"));
 	SA_CHECK(weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME) == 14.7 && sa_is_connected(sa_device) && weather_count("GET", "temperature") >= 2 && weather_count("GET", "humidity") == 1);
 	SA_CHECK(sa_device_state(0, "observingconditions", 0, "Humidity=66.5") && SA_WAIT(weather_value(AUX_WEATHER_HUMIDITY_ITEM_NAME) == 66.5, SA_TIMEOUT) && sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_ALERT_STATE);
 	// the failure is told once, not on every round
@@ -360,7 +360,7 @@ static void weather_sensor_failures(void) {
 	SA_CHECK(SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_OK_STATE && weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME) == 9.25, SA_TIMEOUT));
 	// two sensors fail, one comes back: ALERT until the last one is back
 	SA_CHECK(sa_put(0, WEATHER_ERROR, "Member=windgust&ErrorNumber=1279&ErrorMessage=Anemometer%20fault") && sa_put(0, WEATHER_ERROR, "Member=pressure&ErrorNumber=1035&ErrorMessage=Warming%20up"));
-	SA_CHECK(SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_ALERT_STATE, 2 * SA_TIMEOUT) && sa_message_seen("Reading Pressure failed: invalid operation (Warming up (0x40B))"));
+	SA_CHECK(SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_ALERT_STATE, 2 * SA_TIMEOUT) && sa_message_arrives("Reading Pressure failed: invalid operation (Warming up (0x40B))"));
 	reads = weather_count("GET", "pressure");
 	SA_CHECK(sa_put(0, WEATHER_ERROR, "Member=pressure&ErrorNumber=0") && SA_WAIT(weather_count("GET", "windgust") >= 4, 3 * SA_TIMEOUT) && sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_ALERT_STATE);
 	SA_CHECK(sa_put(0, WEATHER_ERROR, "Member=windgust&ErrorNumber=0") && SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_OK_STATE, SA_TIMEOUT));
@@ -374,16 +374,16 @@ static void weather_sensor_failures(void) {
 	SA_CHECK(weather_begin(weather_legacy));
 	revision = sa_revision(sa_device, AUX_WEATHER_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "GET", WEATHER_API "skyquality", "http-status", "Value=500&Message=Kaboom&Count=-1"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 2 * SA_TIMEOUT) && sa_message_seen("Reading SkyQuality failed: server error (HTTP 500: Kaboom)"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 2 * SA_TIMEOUT) && sa_message_arrives("Reading SkyQuality failed: server error (HTTP 500: Kaboom)"));
 	SA_CHECK(weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME) == 20.6 && weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME) == 4.5 && sa_is_connected(sa_device));
 	SA_CHECK(sa_clear_faults(0) && sa_device_state(0, "observingconditions", 0, "SkyQuality=21.9") && SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_OK_STATE && weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME) == 1, 2 * SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "GET", WEATHER_API "humidity", "malformed-json", "Count=-1"));
-	SA_CHECK(SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_ALERT_STATE, 2 * SA_TIMEOUT) && sa_message_seen("Reading Humidity failed: invalid reply") && weather_value(AUX_WEATHER_HUMIDITY_ITEM_NAME) == 58);
+	SA_CHECK(SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_ALERT_STATE, 2 * SA_TIMEOUT) && sa_message_arrives("Reading Humidity failed: invalid reply") && weather_value(AUX_WEATHER_HUMIDITY_ITEM_NAME) == 58);
 	SA_CHECK(sa_clear_faults(0) && SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_OK_STATE, 2 * SA_TIMEOUT));
 	// a refresh shows a failing sensor at once
 	SA_CHECK(sa_fault(0, "GET", WEATHER_API "dewpoint", "ascom-error", "Value=1026&Message=No%20data&Count=-1"));
 	revision = sa_revision(sa_device, AUX_WEATHER_PROPERTY_NAME);
-	SA_CHECK(weather_refresh() == INDIGO_OK_STATE && sa_state_after(sa_device, AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision) && sa_message_seen("Reading DewPoint failed: value not set (No data (0x402))"));
+	SA_CHECK(weather_refresh() == INDIGO_OK_STATE && sa_state_after(sa_device, AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision) && sa_message_arrives("Reading DewPoint failed: value not set (No data (0x402))"));
 	SA_CHECK(sa_clear_faults(0) && weather_refresh() == INDIGO_OK_STATE && sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_OK_STATE);
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
@@ -436,10 +436,10 @@ static void weather_transport_loss(void) {
 	SA_CHECK(sa_fault(0, NULL, WEATHER_API "*", "reset", "Count=-1&Dispatch=false"));
 	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, WEATHER_PERIOD, "PERIOD", 9) == INDIGO_OK);
 	started = indigo_monotonic_time();
-	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5 && weather_nothing_defined() && sa_message_seen("Setting the averaging period failed: connection lost"));
+	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5 && weather_nothing_defined() && sa_message_arrives("Setting the averaging period failed: connection lost"));
 	SA_CHECK(sa_clear_faults(0) && sa_connect(sa_device) && sa_number(sa_device, WEATHER_PERIOD, "PERIOD") == 0 && sa_state(sa_device, WEATHER_PERIOD) == INDIGO_OK_STATE);
 	// the device is disconnected on the server by someone else
-	SA_CHECK(sa_device_state(0, "observingconditions", 0, "Connected=false") && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && weather_nothing_defined() && sa_message_seen("the device was disconnected on the Alpaca server"));
+	SA_CHECK(sa_device_state(0, "observingconditions", 0, "Connected=false") && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && weather_nothing_defined() && sa_message_arrives("the device was disconnected on the Alpaca server"));
 	SA_CHECK(sa_connect(sa_device) && sa_item_count(sa_device, AUX_WEATHER_PROPERTY_NAME) == 14 && sa_disconnect(sa_device));
 cleanup:
 	sa_end();

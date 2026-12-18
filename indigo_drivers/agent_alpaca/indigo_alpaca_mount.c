@@ -31,6 +31,9 @@
 
 #include "indigo_alpaca_common.h"
 
+// MOUNT_TRACK_RATE_OFFSET.RA ["/s] per RightAscensionRate (seconds of RA per sidereal second)
+#define ALPACA_RA_RATE_SCALE	(15.0 / 0.9972695663)
+
 // MOUNT_EQUATORIAL_COORDINATES is J2000 on the INDIGO bus, and MOUNT_EPOCH tells the equinox of the telescope, which is what
 // EquatorialSystem reports; RightAscension, Declination and the targets are in that system on the Alpaca side.
 static void to_indigo(indigo_alpaca_device *device, double *ra, double *dec) {
@@ -83,6 +86,51 @@ static indigo_alpaca_error alpaca_get_guideraterightascension(indigo_alpaca_devi
 		return indigo_alpaca_error_NotImplemented;
 	}
 	*value = device->mount.guideraterightascension * ALPACA_SIDEREAL_RATE / 100;
+	pthread_mutex_unlock(&device->mutex);
+	return indigo_alpaca_error_OK;
+}
+
+static indigo_alpaca_error alpaca_get_cansetrightascensionrate(indigo_alpaca_device *device, int version, bool *value) {
+	pthread_mutex_lock(&device->mutex);
+	if (!device->connected) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_NotConnected;
+	}
+	*value = device->mount.cansetrightascensionrate;
+	pthread_mutex_unlock(&device->mutex);
+	return indigo_alpaca_error_OK;
+}
+
+static indigo_alpaca_error alpaca_get_cansetdeclinationrate(indigo_alpaca_device *device, int version, bool *value) {
+	pthread_mutex_lock(&device->mutex);
+	if (!device->connected) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_NotConnected;
+	}
+	*value = device->mount.cansetdeclinationrate;
+	pthread_mutex_unlock(&device->mutex);
+	return indigo_alpaca_error_OK;
+}
+
+// The offsets apply to the sidereal rate only (ITelescopeV4), they read 0 while another rate is selected or without MOUNT_TRACK_RATE_OFFSET.
+static indigo_alpaca_error alpaca_get_rightascensionrate(indigo_alpaca_device *device, int version, double *value) {
+	pthread_mutex_lock(&device->mutex);
+	if (!device->connected) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_NotConnected;
+	}
+	*value = device->mount.trackingrate == 0 ? device->mount.rightascensionrate / ALPACA_RA_RATE_SCALE : 0;
+	pthread_mutex_unlock(&device->mutex);
+	return indigo_alpaca_error_OK;
+}
+
+static indigo_alpaca_error alpaca_get_declinationrate(indigo_alpaca_device *device, int version, double *value) {
+	pthread_mutex_lock(&device->mutex);
+	if (!device->connected) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_NotConnected;
+	}
+	*value = device->mount.trackingrate == 0 ? device->mount.declinationrate : 0;
 	pthread_mutex_unlock(&device->mutex);
 	return indigo_alpaca_error_OK;
 }
@@ -440,6 +488,55 @@ static indigo_alpaca_error alpaca_set_guideraterightascension(indigo_alpaca_devi
 	return indigo_alpaca_wait_for_double(&device->mount.guideraterightascension, percent, 30);
 }
 
+// an offset change is complete only when the driver has processed it; drivers quantize the value, so the state is watched, not the value
+static indigo_alpaca_error wait_for_track_rate_offset(indigo_alpaca_device *device) {
+	for (int i = 0; i < 100; i++) {
+		if (!device->mount.trackrateoffset_busy) {
+			return device->mount.trackrateoffset_failed ? indigo_alpaca_error_ValueNotSet : indigo_alpaca_error_OK;
+		}
+		indigo_usleep(100000);
+	}
+	return indigo_alpaca_error_ValueNotSet;
+}
+
+// Called with device->mutex locked, which it unlocks; value is in "/s.
+static indigo_alpaca_error alpaca_set_track_rate_offset(indigo_alpaca_device *device, bool can_set, const char *item_name, double value, double min, double max) {
+	if (!can_set) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_NotImplemented;
+	}
+	if (!isfinite(value) || value < min || value > max) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_InvalidValue;
+	}
+	if (value != 0 && device->mount.trackingrate != 0) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_InvalidOperation;
+	}
+	device->mount.trackrateoffset_busy = true;
+	indigo_change_number_property_1(indigo_agent_alpaca_client, device->indigo_device, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, item_name, value);
+	pthread_mutex_unlock(&device->mutex);
+	return wait_for_track_rate_offset(device);
+}
+
+static indigo_alpaca_error alpaca_set_rightascensionrate(indigo_alpaca_device *device, int version, double value) {
+	pthread_mutex_lock(&device->mutex);
+	if (!device->connected) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_NotConnected;
+	}
+	return alpaca_set_track_rate_offset(device, device->mount.cansetrightascensionrate, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, value * ALPACA_RA_RATE_SCALE, device->mount.rightascensionrate_min, device->mount.rightascensionrate_max);
+}
+
+static indigo_alpaca_error alpaca_set_declinationrate(indigo_alpaca_device *device, int version, double value) {
+	pthread_mutex_lock(&device->mutex);
+	if (!device->connected) {
+		pthread_mutex_unlock(&device->mutex);
+		return indigo_alpaca_error_NotConnected;
+	}
+	return alpaca_set_track_rate_offset(device, device->mount.cansetdeclinationrate, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, value, device->mount.declinationrate_min, device->mount.declinationrate_max);
+}
+
 static indigo_alpaca_error alpaca_set_targetdeclination(indigo_alpaca_device *device, int version, double value) {
 	pthread_mutex_lock(&device->mutex);
 	if (!device->connected) {
@@ -762,7 +859,29 @@ static indigo_alpaca_error alpaca_abortslew(indigo_alpaca_device *device, int ve
 }
 
 void indigo_alpaca_mount_update_property(indigo_alpaca_device *alpaca_device, indigo_property *property) {
-	if (!strcmp(property->name, MOUNT_GUIDE_RATE_PROPERTY_NAME)) {
+	if (!strcmp(property->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)) {
+		// also the definition: a hidden property is never defined, so both flags stay false
+		alpaca_device->mount.trackrateoffset_busy = property->state == INDIGO_BUSY_STATE;
+		alpaca_device->mount.trackrateoffset_failed = property->state == INDIGO_ALERT_STATE;
+		for (int i = 0; i < property->count; i++) {
+			indigo_item *item = property->items + i;
+			if (!strcmp(item->name, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME)) {
+				alpaca_device->mount.cansetrightascensionrate = property->perm == INDIGO_RW_PERM;
+				if (property->state != INDIGO_BUSY_STATE) {
+					alpaca_device->mount.rightascensionrate = item->number.value;
+					alpaca_device->mount.rightascensionrate_min = item->number.min;
+					alpaca_device->mount.rightascensionrate_max = item->number.max;
+				}
+			} else if (!strcmp(item->name, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME)) {
+				alpaca_device->mount.cansetdeclinationrate = property->perm == INDIGO_RW_PERM;
+				if (property->state != INDIGO_BUSY_STATE) {
+					alpaca_device->mount.declinationrate = item->number.value;
+					alpaca_device->mount.declinationrate_min = item->number.min;
+					alpaca_device->mount.declinationrate_max = item->number.max;
+				}
+			}
+		}
+	} else if (!strcmp(property->name, MOUNT_GUIDE_RATE_PROPERTY_NAME)) {
 		alpaca_device->mount.cansetguiderates = true;
 		if (property->state == INDIGO_OK_STATE) {
 			for (int i = 0; i < property->count; i++) {
@@ -1043,18 +1162,32 @@ long indigo_alpaca_mount_get_command(indigo_alpaca_device *alpaca_device, int ve
 		indigo_alpaca_error result = alpaca_get_alignmentmode(alpaca_device, version, &value);
 	return indigo_alpaca_append_value_int(buffer, buffer_length, value, result);
 	}
+	if (!strcmp(command, "cansetrightascensionrate")) {
+		bool value = false;
+		indigo_alpaca_error result = alpaca_get_cansetrightascensionrate(alpaca_device, version, &value);
+		return indigo_alpaca_append_value_bool(buffer, buffer_length, value, result);
+	}
+	if (!strcmp(command, "cansetdeclinationrate")) {
+		bool value = false;
+		indigo_alpaca_error result = alpaca_get_cansetdeclinationrate(alpaca_device, version, &value);
+		return indigo_alpaca_append_value_bool(buffer, buffer_length, value, result);
+	}
+	if (!strcmp(command, "rightascensionrate")) {
+		double value = 0;
+		indigo_alpaca_error result = alpaca_get_rightascensionrate(alpaca_device, version, &value);
+		return indigo_alpaca_append_value_double(buffer, buffer_length, value, result);
+	}
+	if (!strcmp(command, "declinationrate")) {
+		double value = 0;
+		indigo_alpaca_error result = alpaca_get_declinationrate(alpaca_device, version, &value);
+		return indigo_alpaca_append_value_double(buffer, buffer_length, value, result);
+	}
 //--------------- unfinished
 	if (!strncmp(command, "can", 3)) {
 		return snprintf(buffer, buffer_length, "\"Value\": false, \"ErrorNumber\": 0, \"ErrorMessage\": \"\"");
 	}
 	if (!strcmp(command, "axisrates")) {
 		return snprintf(buffer, buffer_length, "\"Value\": [ ], \"ErrorNumber\": 0, \"ErrorMessage\": \"\"");
-	}
-	if (!strcmp(command, "declinationrate")) {
-		return snprintf(buffer, buffer_length, "\"Value\": 0, \"ErrorNumber\": 0, \"ErrorMessage\": \"\"");
-	}
-	if (!strcmp(command, "rightascensionrate")) {
-		return snprintf(buffer, buffer_length, "\"Value\": 0, \"ErrorNumber\": 0, \"ErrorMessage\": \"\"");
 	}
 	return snprintf(buffer, buffer_length, "\"ErrorNumber\": %d, \"ErrorMessage\": \"%s\"", indigo_alpaca_error_NotImplemented, indigo_alpaca_error_string(indigo_alpaca_error_NotImplemented));
 }
@@ -1086,6 +1219,26 @@ long indigo_alpaca_mount_set_command(indigo_alpaca_device *alpaca_device, int ve
 		indigo_alpaca_error result;
 		if (sscanf(param_1, "GuideRateRightAscension=%lf", &value) == 1) {
 			result = alpaca_set_guideraterightascension(alpaca_device, version, value);
+		} else {
+			result = indigo_alpaca_error_InvalidValue;
+		}
+		return indigo_alpaca_append_error(buffer, buffer_length, result);
+	}
+	if (!strcmp(command, "rightascensionrate")) {
+		double value = 0;
+		indigo_alpaca_error result;
+		if (sscanf(param_1, "RightAscensionRate=%lf", &value) == 1) {
+			result = alpaca_set_rightascensionrate(alpaca_device, version, value);
+		} else {
+			result = indigo_alpaca_error_InvalidValue;
+		}
+		return indigo_alpaca_append_error(buffer, buffer_length, result);
+	}
+	if (!strcmp(command, "declinationrate")) {
+		double value = 0;
+		indigo_alpaca_error result;
+		if (sscanf(param_1, "DeclinationRate=%lf", &value) == 1) {
+			result = alpaca_set_declinationrate(alpaca_device, version, value);
 		} else {
 			result = indigo_alpaca_error_InvalidValue;
 		}

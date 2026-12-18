@@ -133,7 +133,7 @@ static void safety_properties(void) {
 	SA_CHECK(SA_WAIT(safety_count("GET", "devicestate") >= 20, SA_TIMEOUT) && safety_count("GET", "issafe") == 1 && sa_revision(sa_device, SAFETY) == revision && safety_is_safe());
 	// the device turns unsafe: the light is in ALERT, the property stays OK because the value is known
 	SA_CHECK(sa_device_state(0, "safetymonitor", 0, "IsSafe=false"));
-	SA_CHECK(SA_WAIT(safety_is(INDIGO_OK_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_seen("reports unsafe conditions") && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(safety_is(INDIGO_OK_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_arrives("reports unsafe conditions") && sa_is_connected(sa_device));
 	revision = sa_revision(sa_device, SAFETY);
 	safe = safety_safe_count();
 	int ticks = safety_count("GET", "devicestate");
@@ -183,7 +183,7 @@ static void safety_read_failures(void) {
 	unsigned revision = sa_revision(sa_device, SAFETY);
 	int safe = safety_safe_count();
 	SA_CHECK(sa_put(0, "/simulator/v1/safetymonitor/0/error", "Member=issafe&ErrorNumber=1279&ErrorMessage=Sensor%20fault"));
-	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_seen("Safety state is unknown, reading IsSafe failed: device error (Sensor fault (0x4FF))"));
+	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_arrives("Safety state is unknown, reading IsSafe failed: device error (Sensor fault (0x4FF))"));
 	SA_CHECK(sa_is_connected(sa_device) && safety_count("GET", "issafe") >= 2);
 	// it stays like that while the device goes on failing, without a new publication for every failed read
 	revision = sa_revision(sa_device, SAFETY);
@@ -196,7 +196,7 @@ static void safety_read_failures(void) {
 	revision = sa_revision(sa_device, SAFETY);
 	safe = safety_safe_count();
 	SA_CHECK(sa_put(0, "/simulator/v1/safetymonitor/0/error", "Member=issafe&ErrorNumber=1026&ErrorMessage=No%20data%20yet"));
-	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_seen("reading IsSafe failed: value not set (No data yet (0x402))"));
+	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_arrives("reading IsSafe failed: value not set (No data yet (0x402))"));
 	// it comes back as unsafe: the property is OK again, the light is not
 	SA_CHECK(sa_device_state(0, "safetymonitor", 0, "IsSafe=false") && sa_put(0, "/simulator/v1/safetymonitor/0/error", "Member=issafe&ErrorNumber=0"));
 	SA_CHECK(SA_WAIT(safety_is(INDIGO_OK_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && safety_safe_count() == safe);
@@ -214,17 +214,17 @@ static void safety_read_failures(void) {
 	revision = sa_revision(sa_device, SAFETY);
 	safe = safety_safe_count();
 	SA_CHECK(sa_fault(0, "GET", SAFETY_API "issafe", "malformed-json", "Count=-1"));
-	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_seen("reading IsSafe failed: invalid reply") && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_arrives("reading IsSafe failed: invalid reply") && sa_is_connected(sa_device));
 	SA_CHECK(sa_clear_faults(0) && SA_WAIT(safety_is_safe(), SA_TIMEOUT));
 	SA_CHECK(sa_disconnect(sa_device));
 	safety_end();
 	// an older device: every kind of reply that has no value takes the light away from OK
 	SA_CHECK(safety_begin(safety_legacy) && safety_is_safe());
 	SA_CHECK(sa_fault(0, "GET", SAFETY_API "issafe", "http-status", "Value=500&Message=Kaboom&Count=-1"));
-	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_seen("reading IsSafe failed: server error (HTTP 500: Kaboom)") && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_arrives("reading IsSafe failed: server error (HTTP 500: Kaboom)") && sa_is_connected(sa_device));
 	SA_CHECK(sa_clear_faults(0) && SA_WAIT(safety_is_safe(), SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "GET", SAFETY_API "issafe", "missing-value", "Count=-1"));
-	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_seen("reading IsSafe failed: invalid reply (Value is missing)"));
+	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT) && sa_message_arrives("reading IsSafe failed: invalid reply (Value is missing)"));
 	SA_CHECK(sa_clear_faults(0) && SA_WAIT(safety_is_safe(), SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "GET", SAFETY_API "issafe", "null-value", "Count=-1"));
 	SA_CHECK(SA_WAIT(safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE), SA_TIMEOUT));
@@ -239,7 +239,7 @@ static void safety_connect_failures(void) {
 	// IsSafe can not be read while the device is connected, with an answer of the device: the device connects and says "not known"
 	int safe = safety_safe_count();
 	SA_CHECK(sa_put(0, "/simulator/v1/safetymonitor/0/error", "Member=issafe&ErrorNumber=1035&ErrorMessage=Warming%20up"));
-	SA_CHECK(sa_connect(sa_device) && safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE) && sa_message_seen("reading IsSafe failed: invalid operation (Warming up (0x40B))") && safety_safe_count() == safe);
+	SA_CHECK(sa_connect(sa_device) && safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE) && sa_message_arrives("reading IsSafe failed: invalid operation (Warming up (0x40B))") && safety_safe_count() == safe);
 	SA_CHECK(sa_put(0, "/simulator/v1/safetymonitor/0/error", "Member=issafe&ErrorNumber=0") && SA_WAIT(safety_is_safe(), SA_TIMEOUT));
 	SA_CHECK(sa_disconnect(sa_device) && safety_is(INDIGO_IDLE_STATE, INDIGO_IDLE_STATE));
 	// the transport breaks while IsSafe is read: the connection fails, nothing is known and nothing is polled
@@ -274,7 +274,7 @@ static void safety_stale_value(void) {
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(sa_light(sa_device, SAFETY, "SAFE") != INDIGO_OK_STATE, SA_TIMEOUT));
 	double elapsed = indigo_monotonic_time() - started;
-	SA_CHECK(elapsed > 0.9 && elapsed < 4 && safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE) && sa_message_seen("Safety state is unknown, IsSafe was not read for"));
+	SA_CHECK(elapsed > 0.9 && elapsed < 4 && safety_is(INDIGO_ALERT_STATE, INDIGO_ALERT_STATE) && sa_message_arrives("Safety state is unknown, IsSafe was not read for"));
 	SA_CHECK(sa_is_connected(sa_device) && safety_safe_count() == safe);
 	// one request without an answer is not the end of the connection: the server answers the next one and the device is safe again
 	// (the request that timed out is the devicestate of a poll tick, which the core leaves to the transport-loss detection)
@@ -318,7 +318,7 @@ static void safety_transport_loss(void) {
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
 	SA_CHECK(safety_is(INDIGO_ALERT_STATE, INDIGO_IDLE_STATE) && safety_safe_count() == safe && sa_defined(sa_device, SAFETY));
-	SA_CHECK(sa_message_seen("Safety state is unknown, the connection to ALPACA SafetyMonitor Simulator was lost"));
+	SA_CHECK(sa_message_arrives("Safety state is unknown, the connection to ALPACA SafetyMonitor Simulator was lost"));
 	// nothing is sent any more, and the staleness timer is gone: the property is not touched
 	revision = sa_revision(sa_device, SAFETY);
 	safe = safety_safe_count();
@@ -337,7 +337,7 @@ static void safety_transport_loss(void) {
 	revision = sa_revision(sa_device, SAFETY);
 	safe = safety_safe_count();
 	SA_CHECK(sa_device_state(0, "safetymonitor", 0, "NotConnectedError=false") && sa_device_state(0, "safetymonitor", 0, "Connected=false"));
-	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && safety_is(INDIGO_ALERT_STATE, INDIGO_IDLE_STATE) && sa_message_seen("the device was disconnected on the Alpaca server"));
+	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && safety_is(INDIGO_ALERT_STATE, INDIGO_IDLE_STATE) && sa_message_arrives("the device was disconnected on the Alpaca server"));
 	SA_CHECK(sa_connect(sa_device) && safety_is_safe());
 	SA_CHECK(sa_disconnect(sa_device));
 	safety_end();

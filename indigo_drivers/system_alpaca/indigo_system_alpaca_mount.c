@@ -37,7 +37,7 @@
  MOUNT_HOME                     FindHome, AtHome
  MOUNT_TRACKING                 Tracking
  MOUNT_TRACK_RATE               TrackingRates, TrackingRate
- X_ALPACA_OFFSET_RATE           RightAscensionRate, DeclinationRate
+ MOUNT_TRACK_RATE_OFFSET        RightAscensionRate (x 15.0410686), DeclinationRate
  X_ALPACA_MOUNT_AXES            sense of MoveAxis (driver setting)
  X_ALPACA_SETTLE_TIME           pause after a motion (driver setting)
  MOUNT_GUIDE_RATE               GuideRateRightAscension, GuideRateDeclination
@@ -181,22 +181,16 @@
 
 #define MOUNT_MAX_RATE_RANGES							16
 
+// MOUNT_TRACK_RATE_OFFSET.RA ["/s] per RightAscensionRate (seconds of RA per sidereal second)
+#define MOUNT_RA_RATE_SCALE								(15.0 / 0.9972695663)
+
 #pragma mark - Property definitions
-
-#define X_ALPACA_OFFSET_RATE_PROPERTY			(MOUNT_DATA->x_alpaca_offset_rate_property)
-#define X_ALPACA_OFFSET_RATE_RA_ITEM			(X_ALPACA_OFFSET_RATE_PROPERTY->items + 0)
-#define X_ALPACA_OFFSET_RATE_DEC_ITEM			(X_ALPACA_OFFSET_RATE_PROPERTY->items + 1)
-
-#define X_ALPACA_OFFSET_RATE_PROPERTY_NAME	"X_ALPACA_OFFSET_RATE"
-#define X_ALPACA_OFFSET_RATE_RA_ITEM_NAME		"RA"
-#define X_ALPACA_OFFSET_RATE_DEC_ITEM_NAME	"DEC"
 
 #pragma mark - Private data definition
 
 #define MOUNT_DATA												((mount_data *)CLASS_DATA)
 
 typedef struct {
-	indigo_property *x_alpaca_offset_rate_property;
 	indigo_property *x_alpaca_mount_axes_property;
 	indigo_property *x_alpaca_settle_time_property;
 	// running motion
@@ -508,6 +502,7 @@ static bool mount_read_offset_rates(indigo_device *device) {
 	return mount_usable(system_alpaca_state_double(device, "DeclinationRate", &MOUNT_DATA->offset_rate_dec)) && usable;
 }
 
+// MOUNT_TRACK_RATE_OFFSET is shown when the telescope can set one of the rates, with both items when it can set DeclinationRate.
 static bool mount_has_offset_rates(indigo_device *device) {
 	return system_alpaca_can(device, "cansetrightascensionrate") || system_alpaca_can(device, "cansetdeclinationrate");
 }
@@ -598,9 +593,10 @@ static void mount_set_site(indigo_device *device) {
 	}
 }
 
+// A telescope that cannot set RightAscensionRate shows an RA offset of 0.
 static void mount_set_offset_rates(indigo_device *device) {
-	X_ALPACA_OFFSET_RATE_RA_ITEM->number.value = MOUNT_DATA->offset_rate_ra;
-	X_ALPACA_OFFSET_RATE_DEC_ITEM->number.value = MOUNT_DATA->offset_rate_dec;
+	MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = system_alpaca_can(device, "cansetrightascensionrate") ? MOUNT_DATA->offset_rate_ra * MOUNT_RA_RATE_SCALE : 0;
+	MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value = MOUNT_DATA->offset_rate_dec;
 }
 
 // Copy the last state to the properties. A property that is BUSY belongs to its handler or finalizer: its items and its state are left alone,
@@ -703,7 +699,7 @@ static void mount_apply_settings(indigo_device *device) {
 	if (MOUNT_GEOGRAPHIC_COORDINATES_PROPERTY->state != INDIGO_BUSY_STATE && mount_has_site(device)) {
 		mount_set_site(device);
 	}
-	if (X_ALPACA_OFFSET_RATE_PROPERTY->state != INDIGO_BUSY_STATE) {
+	if (MOUNT_TRACK_RATE_OFFSET_PROPERTY->state != INDIGO_BUSY_STATE) {
 		mount_set_offset_rates(device);
 	}
 	system_alpaca_unlock(device);
@@ -713,7 +709,7 @@ static void mount_update_settings(indigo_device *device) {
 	indigo_update_property(device, MOUNT_TRACK_RATE_PROPERTY, NULL);
 	indigo_update_property(device, MOUNT_GUIDE_RATE_PROPERTY, NULL);
 	indigo_update_property(device, MOUNT_GEOGRAPHIC_COORDINATES_PROPERTY, NULL);
-	indigo_update_property(device, X_ALPACA_OFFSET_RATE_PROPERTY, NULL);
+	indigo_update_property(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, NULL);
 }
 
 // The telescope answered InvalidWhileParked although the driver did not know that it is parked: another client parked it.
@@ -1319,13 +1315,13 @@ static void mount_track_rate_handler(indigo_device *device) {
 		// the offset rates read zero unless the telescope tracks at the sidereal rate
 		mount_read_offset_rates(device);
 		system_alpaca_lock(device);
-		bool idle = X_ALPACA_OFFSET_RATE_PROPERTY->state != INDIGO_BUSY_STATE;
+		bool idle = MOUNT_TRACK_RATE_OFFSET_PROPERTY->state != INDIGO_BUSY_STATE;
 		if (idle) {
 			mount_set_offset_rates(device);
 		}
 		system_alpaca_unlock(device);
 		if (idle) {
-			indigo_update_property(device, X_ALPACA_OFFSET_RATE_PROPERTY, NULL);
+			indigo_update_property(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, NULL);
 		}
 	}
 }
@@ -1358,25 +1354,34 @@ static void mount_offset_rate_handler(indigo_device *device) {
 	if (!system_alpaca_is_active(device)) {
 		return;
 	}
-	alpaca_param ra[] = { ALPACA_DOUBLE_PARAM("RightAscensionRate", X_ALPACA_OFFSET_RATE_RA_ITEM->number.target) };
-	alpaca_param dec[] = { ALPACA_DOUBLE_PARAM("DeclinationRate", X_ALPACA_OFFSET_RATE_DEC_ITEM->number.target) };
-	if (system_alpaca_can(device, "cansetrightascensionrate")) {
+	bool can_ra = system_alpaca_can(device, "cansetrightascensionrate");
+	// a telescope without RightAscensionRate gets the DEC offset only, a non-zero RA offset is refused
+	bool ra_refused = !can_ra && MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target != 0;
+	double ra_rate = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target / MOUNT_RA_RATE_SCALE;
+	alpaca_param ra[] = { ALPACA_DOUBLE_PARAM("RightAscensionRate", ra_rate) };
+	alpaca_param dec[] = { ALPACA_DOUBLE_PARAM("DeclinationRate", MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.target) };
+	if (can_ra) {
 		result = system_alpaca_put(device, "rightascensionrate", ra, 1, ALPACA_REPLAYABLE);
 		if (result == ALPACA_OK) {
-			MOUNT_DATA->offset_rate_ra = X_ALPACA_OFFSET_RATE_RA_ITEM->number.target;
+			MOUNT_DATA->offset_rate_ra = ra_rate;
 		}
 	}
-	if (result == ALPACA_OK && system_alpaca_can(device, "cansetdeclinationrate")) {
+	if (result == ALPACA_OK && MOUNT_TRACK_RATE_OFFSET_PROPERTY->count == 2) {
 		result = system_alpaca_put(device, "declinationrate", dec, 1, ALPACA_REPLAYABLE);
 		if (result == ALPACA_OK) {
-			MOUNT_DATA->offset_rate_dec = X_ALPACA_OFFSET_RATE_DEC_ITEM->number.target;
+			MOUNT_DATA->offset_rate_dec = MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.target;
 		}
 	}
 	if (result == ALPACA_OK) {
 		mount_read_offset_rates(device);
 	}
 	mount_set_offset_rates(device);
-	system_alpaca_finish(device, X_ALPACA_OFFSET_RATE_PROPERTY, result, "Offset rate");
+	if (result == ALPACA_OK && ra_refused) {
+		MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = 0;
+		system_alpaca_update(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, INDIGO_ALERT_STATE, "The mount does not support a RA rate offset");
+		return;
+	}
+	system_alpaca_finish(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, result, "Offset rate");
 }
 
 static void mount_geographic_coordinates_handler(indigo_device *device) {
@@ -1536,7 +1541,8 @@ static bool mount_on_connect(indigo_device *device) {
 	MOUNT_UTC_TIME_PROPERTY->hidden = MOUNT_SET_HOST_TIME_PROPERTY->hidden = !system_alpaca_supported(device, "UTCDate");
 	MOUNT_UTC_TIME_PROPERTY->count = 1;
 	MOUNT_STATE_PROPERTY->hidden = false;
-	X_ALPACA_OFFSET_RATE_PROPERTY->hidden = !mount_has_offset_rates(device);
+	MOUNT_TRACK_RATE_OFFSET_PROPERTY->hidden = !mount_has_offset_rates(device);
+	MOUNT_TRACK_RATE_OFFSET_PROPERTY->count = system_alpaca_can(device, "cansetdeclinationrate") ? 2 : 1;
 	mount_apply_settings(device);
 	mount_apply_state(device);
 	system_alpaca_lock(device);
@@ -1544,8 +1550,8 @@ static bool mount_on_connect(indigo_device *device) {
 	MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.target = MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.value;
 	MOUNT_GUIDE_RATE_RA_ITEM->number.target = MOUNT_GUIDE_RATE_RA_ITEM->number.value;
 	MOUNT_GUIDE_RATE_DEC_ITEM->number.target = MOUNT_GUIDE_RATE_DEC_ITEM->number.value;
-	X_ALPACA_OFFSET_RATE_RA_ITEM->number.target = X_ALPACA_OFFSET_RATE_RA_ITEM->number.value;
-	X_ALPACA_OFFSET_RATE_DEC_ITEM->number.target = X_ALPACA_OFFSET_RATE_DEC_ITEM->number.value;
+	MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value;
+	MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.target = MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value;
 	if (mount_has_site(device)) {
 		MOUNT_GEOGRAPHIC_COORDINATES_LATITUDE_ITEM->number.target = MOUNT_GEOGRAPHIC_COORDINATES_LATITUDE_ITEM->number.value;
 		MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.target = MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value;
@@ -1556,7 +1562,6 @@ static bool mount_on_connect(indigo_device *device) {
 	if (system_alpaca_can(device, "canpulseguide")) {
 		system_alpaca_attach_secondary(device, &system_alpaca_guider_class);
 	}
-	indigo_define_property(device, X_ALPACA_OFFSET_RATE_PROPERTY, NULL);
 	indigo_define_property(device, X_ALPACA_MOUNT_AXES_PROPERTY, NULL);
 	indigo_define_property(device, X_ALPACA_SETTLE_TIME_PROPERTY, NULL);
 	return true;
@@ -1581,9 +1586,8 @@ static void mount_on_disconnect(indigo_device *device) {
 	MOUNT_MOTION_NORTH_ITEM->sw.value = MOUNT_MOTION_SOUTH_ITEM->sw.value = MOUNT_MOTION_WEST_ITEM->sw.value = MOUNT_MOTION_EAST_ITEM->sw.value = false;
 	MOUNT_ABORT_MOTION_ITEM->sw.value = MOUNT_HOME_ITEM->sw.value = MOUNT_PARK_SET_CURRENT_ITEM->sw.value = MOUNT_SET_HOST_TIME_ITEM->sw.value = false;
 	MOUNT_ABORT_MOTION_PROPERTY->state = MOUNT_PARK_SET_PROPERTY->state = MOUNT_TRACKING_PROPERTY->state = MOUNT_TRACK_RATE_PROPERTY->state = MOUNT_GUIDE_RATE_PROPERTY->state = INDIGO_OK_STATE;
-	MOUNT_GEOGRAPHIC_COORDINATES_PROPERTY->state = MOUNT_UTC_TIME_PROPERTY->state = MOUNT_SET_HOST_TIME_PROPERTY->state = MOUNT_SIDE_OF_PIER_PROPERTY->state = X_ALPACA_OFFSET_RATE_PROPERTY->state = INDIGO_OK_STATE;
+	MOUNT_GEOGRAPHIC_COORDINATES_PROPERTY->state = MOUNT_UTC_TIME_PROPERTY->state = MOUNT_SET_HOST_TIME_PROPERTY->state = MOUNT_SIDE_OF_PIER_PROPERTY->state = MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_OK_STATE;
 	system_alpaca_unlock(device);
-	indigo_delete_property(device, X_ALPACA_OFFSET_RATE_PROPERTY, NULL);
 	indigo_delete_property(device, X_ALPACA_MOUNT_AXES_PROPERTY, NULL);
 	indigo_delete_property(device, X_ALPACA_SETTLE_TIME_PROPERTY, NULL);
 }
@@ -1619,12 +1623,6 @@ static indigo_result mount_enumerate_properties(indigo_device *device, indigo_cl
 static indigo_result mount_attach(indigo_device *device) {
 	assert(device != NULL);
 	if (indigo_mount_attach(device, DRIVER_NAME, DRIVER_VERSION) == INDIGO_OK) {
-		X_ALPACA_OFFSET_RATE_PROPERTY = indigo_init_number_property(NULL, device->name, X_ALPACA_OFFSET_RATE_PROPERTY_NAME, MOUNT_MAIN_GROUP, "Tracking offset rate", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
-		if (X_ALPACA_OFFSET_RATE_PROPERTY == NULL) {
-			return INDIGO_FAILED;
-		}
-		indigo_init_number_item(X_ALPACA_OFFSET_RATE_RA_ITEM, X_ALPACA_OFFSET_RATE_RA_ITEM_NAME, "RA offset (s of RA / sidereal s)", -100, 100, 0, 0);
-		indigo_init_number_item(X_ALPACA_OFFSET_RATE_DEC_ITEM, X_ALPACA_OFFSET_RATE_DEC_ITEM_NAME, "Dec offset (\" / s)", -1000, 1000, 0, 0);
 		X_ALPACA_MOUNT_AXES_PROPERTY = indigo_init_switch_property(NULL, device->name, X_ALPACA_MOUNT_AXES_PROPERTY_NAME, MOUNT_MAIN_GROUP, "Manual motion axes", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
 		X_ALPACA_SETTLE_TIME_PROPERTY = indigo_init_number_property(NULL, device->name, X_ALPACA_SETTLE_TIME_PROPERTY_NAME, MOUNT_MAIN_GROUP, "Pause after a motion", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
 		if (X_ALPACA_MOUNT_AXES_PROPERTY == NULL || X_ALPACA_SETTLE_TIME_PROPERTY == NULL) {
@@ -1640,7 +1638,6 @@ static indigo_result mount_attach(indigo_device *device) {
 
 static indigo_result mount_enumerate_properties(indigo_device *device, indigo_client *client, indigo_property *property) {
 	if (system_alpaca_is_active(device)) {
-		INDIGO_DEFINE_MATCHING_PROPERTY(X_ALPACA_OFFSET_RATE_PROPERTY);
 		INDIGO_DEFINE_MATCHING_PROPERTY(X_ALPACA_MOUNT_AXES_PROPERTY);
 		INDIGO_DEFINE_MATCHING_PROPERTY(X_ALPACA_SETTLE_TIME_PROPERTY);
 	}
@@ -1710,8 +1707,8 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client 
 	} else if (indigo_property_match_changeable(MOUNT_GUIDE_RATE_PROPERTY, property)) {
 		system_alpaca_accept(device, MOUNT_GUIDE_RATE_PROPERTY, property, ALPACA_ACCEPT_VALUES, NULL, mount_guide_rate_handler);
 		return INDIGO_OK;
-	} else if (indigo_property_match_changeable(X_ALPACA_OFFSET_RATE_PROPERTY, property)) {
-		system_alpaca_accept(device, X_ALPACA_OFFSET_RATE_PROPERTY, property, ALPACA_ACCEPT_VALUES, NULL, mount_offset_rate_handler);
+	} else if (indigo_property_match_changeable(MOUNT_TRACK_RATE_OFFSET_PROPERTY, property)) {
+		system_alpaca_accept(device, MOUNT_TRACK_RATE_OFFSET_PROPERTY, property, ALPACA_ACCEPT_VALUES, NULL, mount_offset_rate_handler);
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(MOUNT_SIDE_OF_PIER_PROPERTY, property)) {
 		system_alpaca_accept(device, MOUNT_SIDE_OF_PIER_PROPERTY, property, ALPACA_ACCEPT_VALUES, mount_parked_refusal, mount_side_of_pier_handler);
@@ -1739,7 +1736,6 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client 
 static indigo_result mount_detach(indigo_device *device) {
 	assert(device != NULL);
 	system_alpaca_detach(device);
-	indigo_release_property(X_ALPACA_OFFSET_RATE_PROPERTY);
 	indigo_release_property(X_ALPACA_MOUNT_AXES_PROPERTY);
 	indigo_release_property(X_ALPACA_SETTLE_TIME_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);

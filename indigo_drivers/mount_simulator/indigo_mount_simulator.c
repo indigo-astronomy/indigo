@@ -34,7 +34,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300001E
+#define DRIVER_VERSION       0x0300001F
 #define DRIVER_NAME          "indigo_mount_simulator"
 #define DRIVER_LABEL         "Mount Simulator"
 #define MOUNT_DEVICE_NAME    DRIVER_LABEL
@@ -52,6 +52,7 @@ typedef struct {
 	double guide_ra_rate, guide_ra_start, guide_ra_duration;
 	double guide_dec_rate, guide_dec_start, guide_dec_duration;
 	double sync_ra_offset, sync_dec_offset; // physical pointing minus the controller's (raw) coordinates, set by a controller sync
+	double offset_time; // monotonic time of the last position update, the MOUNT_TRACK_RATE_OFFSET drift is applied for the time since then
 	//- data
 } simulator_private_data;
 
@@ -128,6 +129,10 @@ static void position_handler(indigo_device *device) {
 		diffRA = (24 - diffRA);
 	}
 	double diffDec = MOUNT_RAW_COORDINATES_DEC_ITEM->number.target - MOUNT_RAW_COORDINATES_DEC_ITEM->number.value;
+	// the track rate offset drift covers the time since the previous call only, so it never spans a slew, a park or a period without tracking
+	double now = indigo_monotonic_time();
+	double offset_dt = now - PRIVATE_DATA->offset_time;
+	PRIVATE_DATA->offset_time = now;
 	// the lights of a finished slew are published after the coordinates and the follow-up work
 	bool slew_ended = false;
 	if (PRIVATE_DATA->slew_in_progress) {
@@ -196,6 +201,10 @@ static void position_handler(indigo_device *device) {
 			MOUNT_RAW_COORDINATES_DEC_ITEM->number.value = MOUNT_PARK_POSITION_DEC_ITEM->number.value;
 		} else if (MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state == INDIGO_OK_STATE && MOUNT_TRACKING_OFF_ITEM->sw.value) {
 			MOUNT_RAW_COORDINATES_RA_ITEM->number.value = fmod(indigo_lst(NULL, MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value) - PRIVATE_DATA->ha + 24, 24);
+		} else if (MOUNT_TRACKING_ON_ITEM->sw.value && MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state != INDIGO_BUSY_STATE && (MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value != 0 || MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value != 0)) {
+			// MOUNT_TRACK_RATE_OFFSET in "/s: 15 "/s of RA is one second of time per second, DEC is clamped at the poles
+			MOUNT_RAW_COORDINATES_RA_ITEM->number.value = MOUNT_RAW_COORDINATES_RA_ITEM->number.target = fmod(MOUNT_RAW_COORDINATES_RA_ITEM->number.value + MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value * offset_dt / 54000 + 24, 24);
+			MOUNT_RAW_COORDINATES_DEC_ITEM->number.value = MOUNT_RAW_COORDINATES_DEC_ITEM->number.target = fmax(-90, fmin(90, MOUNT_RAW_COORDINATES_DEC_ITEM->number.value + MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value * offset_dt / 3600));
 		}
 		indigo_execute_handler_in(device, 1.0, position_handler);
 	}
@@ -318,6 +327,11 @@ static void mount_connection_handler(indigo_device *device) {
 		}
 		indigo_raw_to_translated(device, MOUNT_RAW_COORDINATES_RA_ITEM->number.value, MOUNT_RAW_COORDINATES_DEC_ITEM->number.value, &MOUNT_EQUATORIAL_COORDINATES_RA_ITEM->number.value, &MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.value);
 		indigo_raw_to_translated(device, MOUNT_RAW_COORDINATES_RA_ITEM->number.target, MOUNT_RAW_COORDINATES_DEC_ITEM->number.target, &MOUNT_EQUATORIAL_COORDINATES_RA_ITEM->number.target, &MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.target);
+		// the track rate offset is not saved, every session starts without it
+		MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = 0;
+		MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.target = 0;
+		MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_OK_STATE;
+		PRIVATE_DATA->offset_time = indigo_monotonic_time();
 		indigo_execute_handler_in(device, 1, position_handler);
 		//- mount.on_connect
 		CONNECTION_PROPERTY->state = INDIGO_OK_STATE;
@@ -611,13 +625,13 @@ static indigo_result mount_attach(indigo_device *device) {
 		MOUNT_SIDE_OF_PIER_PROPERTY->hidden = false;
 		MOUNT_EPOCH_PROPERTY->perm = INDIGO_RO_PERM;
 		MOUNT_ON_COORDINATES_SET_PROPERTY->count = 2;
-		MOUNT_CUSTOM_TRACKING_RATE_PROPERTY->hidden = false;
+		MOUNT_TRACK_RATE_OFFSET_PROPERTY->hidden = false;
 		MOUNT_RAW_COORDINATES_RA_ITEM->number.value = MOUNT_RAW_COORDINATES_RA_ITEM->number.target = 0;
 		MOUNT_RAW_COORDINATES_DEC_ITEM->number.value = MOUNT_RAW_COORDINATES_DEC_ITEM->number.target = 90;
 		MOUNT_EQUATORIAL_COORDINATES_RA_ITEM->number.value = MOUNT_EQUATORIAL_COORDINATES_RA_ITEM->number.target = MOUNT_RAW_COORDINATES_RA_ITEM->number.value;
 		MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.value = MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.target = MOUNT_RAW_COORDINATES_DEC_ITEM->number.value;
 		MOUNT_ALIGNMENT_MODE_PROPERTY->hidden = false;
-		MOUNT_TRACK_RATE_PROPERTY->count = 5;
+		MOUNT_TRACK_RATE_PROPERTY->count = 4;
 		indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_OFF_ITEM, true);
 		AUTHENTICATION_PROPERTY->hidden = false;
 		AUTHENTICATION_PROPERTY->count = 1;

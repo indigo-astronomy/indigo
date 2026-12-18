@@ -1094,7 +1094,7 @@ static void omni_safety_round_trip(int interface_version) {
 	SA_CHECK(SA_WAIT(sa_state(sa_device, "X_ALPACA_SAFETY") == INDIGO_OK_STATE && sa_light(sa_device, "X_ALPACA_SAFETY", "SAFE") == INDIGO_OK_STATE, SA_TIMEOUT));
 	SA_CHECK(omni_setting("safetymonitor", "issafesetting", "IsSafeSetting=false"));
 	SA_CHECK(SA_WAIT(sa_light(sa_device, "X_ALPACA_SAFETY", "SAFE") == INDIGO_ALERT_STATE, SA_TIMEOUT) && sa_state(sa_device, "X_ALPACA_SAFETY") == INDIGO_OK_STATE);
-	SA_CHECK(sa_message_seen("reports unsafe conditions"));
+	SA_CHECK(sa_message_arrives("reports unsafe conditions"));
 	// neither is taken back by the staleness timer while the device answers
 	SA_WAIT(false, 3);
 	SA_CHECK(sa_light(sa_device, "X_ALPACA_SAFETY", "SAFE") == INDIGO_ALERT_STATE && sa_state(sa_device, "X_ALPACA_SAFETY") == INDIGO_OK_STATE);

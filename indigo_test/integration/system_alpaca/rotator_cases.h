@@ -241,18 +241,18 @@ static void rotator_capability_variants(void) {
 	SA_CHECK(rotator_start_move(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 150.5, "moveabsolute") && rotator_near(rotator_target(), 150.5) && rotator_count("GET", "targetposition") == 1);
 	// no Halt: the first abort finds out, the property goes away, the move goes on
 	SA_CHECK(indigo_change_switch_property_1(&sa_client, sa_device, ROTATOR_ABORT_MOTION_PROPERTY_NAME, ROTATOR_ABORT_MOTION_ITEM_NAME, true) == INDIGO_OK);
-	SA_CHECK(SA_WAIT(!sa_defined(sa_device, ROTATOR_ABORT_MOTION_PROPERTY_NAME), SA_TIMEOUT) && sa_message_seen("Abort failed: not implemented by the device") && rotator_count("PUT", "halt") == 1);
+	SA_CHECK(SA_WAIT(!sa_defined(sa_device, ROTATOR_ABORT_MOTION_PROPERTY_NAME), SA_TIMEOUT) && sa_message_arrives("Abort failed: not implemented by the device") && rotator_count("PUT", "halt") == 1);
 	unsigned revision = sa_revision(sa_device, ROTATOR_POSITION_PROPERTY_NAME);
 	SA_CHECK(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE && sa_advance(0, 1) && SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && rotator_near(rotator_position(), 150.5));
 	// no Sync: the request fails, ROTATOR_ON_POSITION_SET goes away and the next change of the position is a move; the target keeps the request
 	SA_CHECK(rotator_set_switch(ROTATOR_ON_POSITION_SET_PROPERTY_NAME, ROTATOR_ON_POSITION_SET_SYNC_ITEM_NAME) == INDIGO_OK_STATE);
-	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 10.25) == INDIGO_ALERT_STATE && sa_message_seen("Sync failed: not implemented by the device") && rotator_count("PUT", "sync") == 1);
+	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 10.25) == INDIGO_ALERT_STATE && sa_message_arrives("Sync failed: not implemented by the device") && rotator_count("PUT", "sync") == 1);
 	SA_CHECK(SA_WAIT(!sa_defined(sa_device, ROTATOR_ON_POSITION_SET_PROPERTY_NAME), SA_TIMEOUT) && rotator_near(rotator_position(), 150.5) && rotator_near(rotator_target(), 10.25));
 	SA_CHECK(rotator_goto(160.5, 1) == INDIGO_OK_STATE && rotator_count("PUT", "sync") == 1 && rotator_near(rotator_position(), 160.5));
 	// no MoveMechanical: the request fails and the property goes away, the mechanical position can still be read; the target of the
 	// position keeps the one computed for the request (mechanical 90.5 plus the sync offset 20)
 	SA_CHECK(indigo_change_number_property_1(&sa_client, sa_device, ROTATOR_MECHANICAL, ROTATOR_MECHANICAL_ITEM, 90.5) == INDIGO_OK);
-	SA_CHECK(SA_WAIT(!sa_defined(sa_device, ROTATOR_MECHANICAL), SA_TIMEOUT) && sa_message_seen("Move failed: not implemented by the device") && rotator_count("PUT", "movemechanical") == 1);
+	SA_CHECK(SA_WAIT(!sa_defined(sa_device, ROTATOR_MECHANICAL), SA_TIMEOUT) && sa_message_arrives("Move failed: not implemented by the device") && rotator_count("PUT", "movemechanical") == 1);
 	SA_CHECK(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_ALERT_STATE && rotator_near(rotator_position(), 160.5) && rotator_near(rotator_target(), 110.5) && sa_defined(sa_device, ROTATOR_RAW_POSITION_PROPERTY_NAME) && rotator_near(rotator_raw(), 140.5));
 	SA_CHECK(rotator_goto(170.5, 1) == INDIGO_OK_STATE && rotator_near(rotator_raw(), 150.5));
 	// the next connection asks again
@@ -411,7 +411,7 @@ static void rotator_sync(void) {
 	// a sync the device refuses: ALERT with its message, the position and the offset stay, the target keeps the request, also over idle polls
 	SA_CHECK(rotator_set_switch(ROTATOR_ON_POSITION_SET_PROPERTY_NAME, ROTATOR_ON_POSITION_SET_SYNC_ITEM_NAME) == INDIGO_OK_STATE);
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "sync", "ascom-error", "Value=1279&Message=Not%20homed"));
-	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 90.5) == INDIGO_ALERT_STATE && sa_message_seen("Sync failed: device error (Not homed (0x4FF))"));
+	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 90.5) == INDIGO_ALERT_STATE && sa_message_arrives("Sync failed: device error (Not homed (0x4FF))"));
 	SA_CHECK(rotator_near(rotator_position(), 40.5) && rotator_near(rotator_target(), 90.5) && rotator_near(rotator_simulated("SyncOffset"), -123.4) && sa_defined(sa_device, ROTATOR_ON_POSITION_SET_PROPERTY_NAME));
 	SA_CHECK(rotator_wait_polls("devicestate", 3) && rotator_near(rotator_position(), 40.5) && rotator_near(rotator_target(), 90.5) && sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_ALERT_STATE);
 	// a sync whose reply is lost is sent again: syncing twice to an angle is syncing once
@@ -442,7 +442,7 @@ static void rotator_reverse(void) {
 	SA_CHECK(sa_advance(0, 6) && SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT));
 	// a change the device refuses: ALERT with its message, and the switch shows the direction of the device
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "reverse", "ascom-error", "Value=1279&Message=Locked"));
-	SA_CHECK(rotator_set_switch(ROTATOR_DIRECTION_PROPERTY_NAME, ROTATOR_DIRECTION_NORMAL_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_seen("Change of direction failed: device error (Locked (0x4FF))"));
+	SA_CHECK(rotator_set_switch(ROTATOR_DIRECTION_PROPERTY_NAME, ROTATOR_DIRECTION_NORMAL_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_arrives("Change of direction failed: device error (Locked (0x4FF))"));
 	SA_CHECK(sa_switch(sa_device, ROTATOR_DIRECTION_PROPERTY_NAME, ROTATOR_DIRECTION_REVERSED_ITEM_NAME) && rotator_simulated_is("Reverse", "true"));
 	// a reply that is lost: setting the direction twice is setting it once, so it is sent again
 	int reverses = rotator_count("PUT", "reverse");
@@ -491,7 +491,7 @@ static void rotator_abort(void) {
 	SA_CHECK(rotator_start_move(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 180.5, "moveabsolute"));
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "halt", "ascom-error", "Value=1279&Message=Motor%20fault"));
 	revision = sa_revision(sa_device, ROTATOR_POSITION_PROPERTY_NAME);
-	SA_CHECK(rotator_set_switch(ROTATOR_ABORT_MOTION_PROPERTY_NAME, ROTATOR_ABORT_MOTION_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_seen("Abort failed: device error (Motor fault (0x4FF))"));
+	SA_CHECK(rotator_set_switch(ROTATOR_ABORT_MOTION_PROPERTY_NAME, ROTATOR_ABORT_MOTION_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_arrives("Abort failed: device error (Motor fault (0x4FF))"));
 	SA_CHECK(rotator_states_are(INDIGO_BUSY_STATE) && sa_defined(sa_device, ROTATOR_ABORT_MOTION_PROPERTY_NAME));
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_OK_STATE, revision), SA_TIMEOUT) && rotator_near(rotator_position(), 180.5));
 	// an abort that overtakes a request still waiting for its handler (a poll tick is held up in the device): Halt is sent, the request
@@ -547,7 +547,7 @@ static void rotator_polling(void) {
 	// a move of the device itself whose Halt fails: the abort fails with the reason, the position stays BUSY and follows the device
 	SA_CHECK(sa_put(0, ROTATOR_API "moveabsolute", "Position=240.5&ClientID=77&ClientTransactionID=3") && SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT));
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "halt", "ascom-error", "Value=1279&Message=Motor%20fault"));
-	SA_CHECK(rotator_set_switch(ROTATOR_ABORT_MOTION_PROPERTY_NAME, ROTATOR_ABORT_MOTION_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_seen("Abort failed: device error (Motor fault (0x4FF))") && sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE);
+	SA_CHECK(rotator_set_switch(ROTATOR_ABORT_MOTION_PROPERTY_NAME, ROTATOR_ABORT_MOTION_ITEM_NAME) == INDIGO_ALERT_STATE && sa_message_arrives("Abort failed: device error (Motor fault (0x4FF))") && sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE);
 	SA_CHECK(sa_advance(0, 2) && SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_OK_STATE && rotator_near(rotator_position(), 240.5), SA_TIMEOUT));
 	SA_CHECK(sa_disconnect(sa_device));
 cleanup:
@@ -601,7 +601,7 @@ static void rotator_request_failures(void) {
 	SA_CHECK(sa_begin(rotator_default) && sa_set_number("X_ALPACA_TIMEOUTS", "LONG", 1) == INDIGO_OK_STATE && sa_attach("Rotator Simulator") && sa_connect(sa_device));
 	// the device refuses the move: it did not start, all motion properties are in ALERT at the positions and the targets keep the requests
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "moveabsolute", "ascom-error", "Value=1025&Message=Out%20of%20range"));
-	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: invalid value (Out of range (0x401))"));
+	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: invalid value (Out of range (0x401))"));
 	SA_CHECK(rotator_states_are(INDIGO_ALERT_STATE) && rotator_near(rotator_target(), 200.5) && rotator_near(rotator_position(), 143.4) && rotator_count("GET", "ismoving") == 1 && rotator_near(rotator_simulated("MechanicalPosition"), 123.4) && sa_is_connected(sa_device));
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "move", "ascom-error", "Value=1035&Message=Locked"));
 	SA_CHECK(rotator_set_number(ROTATOR_RELATIVE_MOVE_PROPERTY_NAME, ROTATOR_RELATIVE_MOVE_ITEM_NAME, 10) == INDIGO_ALERT_STATE && SA_WAIT(sa_message_seen("Move failed: invalid operation (Locked (0x40B))") && rotator_states_are(INDIGO_ALERT_STATE), SA_TIMEOUT));
@@ -616,7 +616,7 @@ static void rotator_request_failures(void) {
 	// HTTP 500: the request may have reached the device, so IsMoving is asked; it did not, the move is not sent again and the failure keeps its reason
 	int moves = rotator_count("PUT", "moveabsolute"), polls = rotator_count("GET", "ismoving");
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "moveabsolute", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: server error (HTTP 500: Kaboom)"));
+	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 200.5) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: server error (HTTP 500: Kaboom)"));
 	SA_CHECK(rotator_count("PUT", "moveabsolute") == moves + 1 && rotator_count("GET", "ismoving") == polls + 1 && rotator_near(rotator_simulated("MechanicalPosition"), 130.5));
 	// a reply that can not be read after the device started to move: the move is watched as usual and not sent again
 	moves = rotator_count("PUT", "moveabsolute");
@@ -636,14 +636,14 @@ static void rotator_request_failures(void) {
 	moves = rotator_count("PUT", "moveabsolute");
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "moveabsolute", "stall-before", "Delay=1500&Dispatch=false"));
 	double started = indigo_monotonic_time();
-	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 300.5) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: timeout"));
+	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 300.5) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 0.8 && indigo_monotonic_time() - started < 4 && rotator_count("PUT", "moveabsolute") == moves + 1 && rotator_wait_polls("devicestate", 2) && sa_is_connected(sa_device));
 	SA_CHECK(rotator_near(rotator_target(), 300.5) && rotator_near(rotator_position(), 171) && sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_ALERT_STATE);
 	// an error of IsMoving during the move: the move failed after it started
 	SA_CHECK(rotator_start_move(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 220.5, "moveabsolute") && rotator_wait_polls("ismoving", 2));
 	revision = sa_revision(sa_device, ROTATOR_POSITION_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "GET", ROTATOR_API "ismoving", "ascom-error", "Value=1280&Message=Encoder%20lost"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Move failed: device error (Encoder lost (0x500))") && sa_is_connected(sa_device));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Move failed: device error (Encoder lost (0x500))") && sa_is_connected(sa_device));
 	// the device still moves, which the poll shows; the properties settle when it stops. That is the end of the move of the driver, so
 	// the target keeps the request.
 	SA_CHECK(SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && rotator_near(rotator_target(), 220.5));
@@ -652,21 +652,21 @@ static void rotator_request_failures(void) {
 	SA_CHECK(rotator_start_move(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 225.5, "moveabsolute") && rotator_wait_polls("ismoving", 2));
 	revision = sa_revision(sa_device, ROTATOR_POSITION_PROPERTY_NAME);
 	SA_CHECK(sa_fault(0, "GET", ROTATOR_API "ismoving", "malformed-json", NULL));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen("Move failed: invalid reply"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives("Move failed: invalid reply"));
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) != INDIGO_BUSY_STATE && rotator_near(rotator_position(), 225.5), SA_TIMEOUT));
 	// a position that can not be read during the move
 	SA_CHECK(rotator_start_move(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 230.5, "moveabsolute") && rotator_wait_polls("ismoving", 2));
 	revision = sa_revision(sa_device, ROTATOR_POSITION_PROPERTY_NAME);
 	int step_mark = sa_message_mark();
 	SA_CHECK(sa_fault(0, "GET", ROTATOR_API "mechanicalposition", "http-status", "Value=500&Message=Kaboom"));
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_seen_since(step_mark, "Move failed: server error (HTTP 500: Kaboom)"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), SA_TIMEOUT) && sa_message_arrives_since(step_mark, "Move failed: server error (HTTP 500: Kaboom)"));
 	SA_CHECK(sa_advance(0, 1) && SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) != INDIGO_BUSY_STATE && rotator_near(rotator_position(), 230.5), SA_TIMEOUT));
 	// a move that does not end within six times the long timeout is given up; the device goes on by itself
 	revision = sa_revision(sa_device, ROTATOR_POSITION_PROPERTY_NAME);
 	step_mark = sa_message_mark();
 	SA_CHECK(rotator_start_move(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 50.5, "moveabsolute"));
 	started = indigo_monotonic_time();
-	SA_CHECK(SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 2 * SA_TIMEOUT) && sa_message_seen_since(step_mark, "Move failed: timeout"));
+	SA_CHECK(SA_WAIT(sa_state_after(sa_device, ROTATOR_POSITION_PROPERTY_NAME, INDIGO_ALERT_STATE, revision), 2 * SA_TIMEOUT) && sa_message_arrives_since(step_mark, "Move failed: timeout"));
 	SA_CHECK(indigo_monotonic_time() - started > 5 && indigo_monotonic_time() - started < 9 && sa_is_connected(sa_device) && rotator_near(rotator_target(), 50.5) && rotator_near(rotator_position(), 230.5));
 	SA_CHECK(SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_BUSY_STATE, SA_TIMEOUT) && rotator_near(rotator_target(), 50.5));
 	SA_CHECK(sa_advance(0, 20) && SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_OK_STATE && rotator_near(rotator_position(), 50.5), SA_TIMEOUT) && rotator_near(rotator_target(), 50.5));
@@ -690,7 +690,7 @@ static void rotator_transport_loss(void) {
 	SA_CHECK(sa_fault(0, NULL, ROTATOR_API "*", "reset", "Count=-1"));
 	double started = indigo_monotonic_time();
 	SA_CHECK(SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && indigo_monotonic_time() - started < 5);
-	SA_CHECK(sa_message_seen("Move failed: connection lost") && !sa_defined(sa_device, ROTATOR_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, ROTATOR_MECHANICAL));
+	SA_CHECK(sa_message_arrives("Move failed: connection lost") && !sa_defined(sa_device, ROTATOR_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, ROTATOR_MECHANICAL));
 	requests = sa_request_count(0, NULL, "/api/*");
 	indigo_usleep(300000);
 	SA_CHECK(sa_request_count(0, NULL, "/api/*") == requests);
@@ -700,7 +700,7 @@ static void rotator_transport_loss(void) {
 	SA_CHECK(sa_advance(0, 10) && SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_OK_STATE && rotator_near(rotator_position(), 250.5), SA_TIMEOUT));
 	SA_CHECK(rotator_goto(240.5, 1) == INDIGO_OK_STATE && rotator_near(rotator_raw(), 220.5));
 	// the device is disconnected on the server by someone else
-	SA_CHECK(sa_device_state(0, "rotator", 0, "Connected=false") && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_seen("the device was disconnected on the Alpaca server"));
+	SA_CHECK(sa_device_state(0, "rotator", 0, "Connected=false") && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_arrives("the device was disconnected on the Alpaca server"));
 	SA_CHECK(sa_connect(sa_device) && rotator_near(rotator_position(), 240.5) && sa_disconnect(sa_device));
 cleanup:
 	sa_end();
@@ -714,7 +714,7 @@ static void rotator_connect_failures(void) {
 	SA_CHECK(!sa_defined(sa_device, ROTATOR_POSITION_PROPERTY_NAME) && !sa_defined(sa_device, ROTATOR_MECHANICAL) && rotator_simulated_is("Connected", "false"));
 	// a rotator whose position can not be read
 	SA_CHECK(sa_fault(0, "GET", ROTATOR_API "position", "ascom-error", "Value=1279&Message=Encoder%20fault"));
-	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_seen("Encoder fault") && !sa_defined(sa_device, ROTATOR_POSITION_PROPERTY_NAME) && rotator_simulated_is("Connected", "false"));
+	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && sa_message_arrives("Encoder fault") && !sa_defined(sa_device, ROTATOR_POSITION_PROPERTY_NAME) && rotator_simulated_is("Connected", "false"));
 	// the transport breaks while the capabilities are read
 	SA_CHECK(sa_fault(0, "GET", ROTATOR_API "ismoving", "reset", "Count=-1"));
 	SA_CHECK(sa_request_connection(sa_device, true) && SA_WAIT(core_alerted(sa_device), SA_TIMEOUT) && !sa_defined(sa_device, ROTATOR_POSITION_PROPERTY_NAME) && rotator_count("GET", "stepsize") == 0 && sa_clear_faults(0));
@@ -802,7 +802,7 @@ static void rotator_unreadable_position(void) {
 		}
 		double shown = rotator_position();
 		SA_CHECK(sa_put(0, ROTATOR_ERROR, "Member=position&ErrorNumber=1279&ErrorMessage=Encoder%20offline"));
-		SA_CHECK(SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT) && sa_message_seen("Reading the position failed: device error (Encoder offline"));
+		SA_CHECK(SA_WAIT(sa_state(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == INDIGO_ALERT_STATE, SA_TIMEOUT) && sa_message_arrives("Reading the position failed: device error (Encoder offline"));
 		unsigned revision = sa_revision(sa_device, ROTATOR_POSITION_PROPERTY_NAME);
 		SA_CHECK(rotator_wait_polls("position", 5) && sa_revision(sa_device, ROTATOR_POSITION_PROPERTY_NAME) == revision && rotator_position() == shown && sa_is_connected(sa_device));
 		SA_CHECK(sa_device_state(0, "rotator", 0, "MechanicalPosition=310.25") && sa_put(0, ROTATOR_ERROR, "Member=position&ErrorNumber=0"));
@@ -821,11 +821,11 @@ static void rotator_rejected_parameter(void) {
 	SA_CHECK(sa_begin(rotator_default) && sa_attach("Rotator Simulator") && sa_connect(sa_device));
 	SA_CHECK(rotator_set_switch(ROTATOR_ON_POSITION_SET_PROPERTY_NAME, ROTATOR_ON_POSITION_SET_SYNC_ITEM_NAME) == INDIGO_OK_STATE);
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "sync", "http-status", "Value=400&Message=Position%20out%20of%20range"));
-	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 77.5) == INDIGO_ALERT_STATE && sa_message_seen("Sync failed: request rejected by the server") && rotator_count("PUT", "sync") == 1);
+	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 77.5) == INDIGO_ALERT_STATE && sa_message_arrives("Sync failed: request rejected by the server") && rotator_count("PUT", "sync") == 1);
 	SA_CHECK(rotator_wait_polls("devicestate", 2) && sa_defined(sa_device, ROTATOR_ON_POSITION_SET_PROPERTY_NAME) && sa_switch(sa_device, ROTATOR_ON_POSITION_SET_PROPERTY_NAME, ROTATOR_ON_POSITION_SET_SYNC_ITEM_NAME));
 	SA_CHECK(rotator_set_number(ROTATOR_POSITION_PROPERTY_NAME, ROTATOR_POSITION_ITEM_NAME, 77.5) == INDIGO_OK_STATE && rotator_count("PUT", "sync") == 2 && rotator_near(rotator_position(), 77.5));
 	SA_CHECK(sa_fault(0, "PUT", ROTATOR_API "movemechanical", "http-status", "Value=400&Message=Position%20out%20of%20range"));
-	SA_CHECK(rotator_set_number(ROTATOR_MECHANICAL, ROTATOR_MECHANICAL_ITEM, 90.5) == INDIGO_ALERT_STATE && sa_message_seen("Move failed: request rejected by the server") && rotator_count("PUT", "movemechanical") == 1);
+	SA_CHECK(rotator_set_number(ROTATOR_MECHANICAL, ROTATOR_MECHANICAL_ITEM, 90.5) == INDIGO_ALERT_STATE && sa_message_arrives("Move failed: request rejected by the server") && rotator_count("PUT", "movemechanical") == 1);
 	SA_CHECK(rotator_wait_polls("devicestate", 2) && sa_defined(sa_device, ROTATOR_MECHANICAL));
 	SA_CHECK(rotator_start_move(ROTATOR_MECHANICAL, ROTATOR_MECHANICAL_ITEM, 90.5, "movemechanical") && rotator_count("PUT", "movemechanical") == 2);
 	SA_CHECK(sa_advance(0, 60) && SA_WAIT(rotator_states_are(INDIGO_OK_STATE), SA_TIMEOUT) && rotator_near(rotator_mechanical(), 90.5));

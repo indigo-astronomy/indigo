@@ -277,7 +277,7 @@ static void assert_mount_property_contract(void) {
 	assert_not_defined_property("TEMMA_ZENITH");
 	// The negative contract: Temma has neither home, nor clock, nor PEC commands, LL and LK are its only
 	// tracking rates, the SLEW item of the coordinate action is not offered and the park switch is momentary.
-	static const char *absent[] = { MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SET_PROPERTY_NAME, MOUNT_HOME_POSITION_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME, MOUNT_PEC_PROPERTY_NAME, MOUNT_PEC_TRAINING_PROPERTY_NAME, MOUNT_STATE_PROPERTY_NAME };
+	static const char *absent[] = { MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SET_PROPERTY_NAME, MOUNT_HOME_POSITION_PROPERTY_NAME, UTC_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, MOUNT_PEC_PROPERTY_NAME, MOUNT_PEC_TRAINING_PROPERTY_NAME, MOUNT_STATE_PROPERTY_NAME };
 	assert_not_defined_properties(absent, ARRAY_SIZE(absent));
 	indigo_property *track_rate = find_cached_property(MOUNT_TRACK_RATE_PROPERTY_NAME);
 	ASSERT_TRUE(track_rate != NULL && track_rate->count == 2);

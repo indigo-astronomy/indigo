@@ -309,7 +309,7 @@ static void synscan_mount_passes_serial_compliance_checks(void) {
 	assert_property_has_items(MOUNT_USE_ENCODERS_PROPERTY_NAME, encoder_items, ARRAY_SIZE(encoder_items));
 	assert_property_has_items(MOUNT_AUTOHOME_PROPERTY_NAME, autohome_items, ARRAY_SIZE(autohome_items));
 	assert_property_has_items(MOUNT_AUTOHOME_SETTINGS_PROPERTY_NAME, autohome_settings_items, ARRAY_SIZE(autohome_settings_items));
-	assert_not_defined_property(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME);
+	assert_not_defined_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME);
 	// the driver-specific properties carry the X_ prefix, the old names are gone
 	assert_not_defined_property("POLARSCOPE");
 	assert_not_defined_property("MOUNT_USE_ENCODERS");
@@ -2589,7 +2589,7 @@ static void synscan_mount_reports_identity_and_handshake(void) {
 	SERIAL_CHECK_EQ_INT(INDIGO_RO_PERM, find_cached_property(MOUNT_STATE_PROPERTY_NAME)->perm);
 	// Without the AZ/EQ feature bit there is no operating mode, the controller has no custom tracking rate
 	assert_not_defined_property(MOUNT_OPERATING_MODE_PROPERTY_NAME);
-	assert_not_defined_property(MOUNT_CUSTOM_TRACKING_RATE_PROPERTY_NAME);
+	assert_not_defined_property(MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME);
 	assert_not_defined_property(UTC_TIME_PROPERTY_NAME);
 	// The connection options stay defined while disconnected, the mount properties are deleted
 	disconnect_serial_device(&synscan_mount);
