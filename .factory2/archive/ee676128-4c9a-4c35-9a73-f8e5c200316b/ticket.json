@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ee676128-4c9a-4c35-9a73-f8e5c200316b",
+  "revision": 24,
+  "title": "indigo_server: scheduler.html: Motion RA / Dec field for @motion in the task editor",
+  "description": "Follow-up of ticket a7b3d28d (2026-12-18), which added the Scheduler Agent header key '// @motion <ra_rate> <dec_rate> arcsec/s|arcsec/min|arcsec/h' (dRA*cos(dec) and dDEC as JPL Horizons and the MPC publish them; requires @target; each rate at most 3600 arcsec/s). indigo_server/resource/scheduler.html has no form field for it: the key is kept in the task text and shown under the other keys but cannot be edited in the form. Add form fields for the two rates and the unit to the task editor, read them from and write them into the @motion header line like the other keys (the scheduler never changes the uploaded task text; the page edits the text it uploads), validate as the header parser does, and offer it only together with @target. Consider pre-filling the recommended comet body (set_track_rate('SIDEREAL'), set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, 's'), reset_track_rate_offset()) when @motion is set, if the editor has body templates. Update the user guide indigo_docs/INDIGO_SCHEDULER_GUIDE.md where it describes the form, and add tests where the page has them.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-18T10:54:37.656769Z",
+  "status": "closed",
+  "branch": "ticket/ee676128-4c9a-4c35-9a73-f8e5c200316b",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fee7d234-2543-4bb5-ae8c-f0debafca02a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T11:02:23.063816Z",
+          "last_activity_at": "2026-12-18T11:19:14.229565Z",
+          "ended_at": "2026-12-18T11:19:14.229565Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1011165.749,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T11:02:23.063816Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/ee676128-4c9a-4c35-9a73-f8e5c200316b"
+        },
+        {
+          "at": "2026-12-18T11:19:14.229565Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 1011165.749,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "43860cee-3329-4178-ac9f-4a0e671b4b26",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9c0411dd-a9ff-4331-a3ae-3a27b4d2fb2d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T11:19:14.229598Z",
+          "last_activity_at": "2026-12-18T11:20:35.814168Z",
+          "ended_at": "2026-12-18T11:20:35.814168Z",
+          "outcome": {
+            "summary": "Read the full diff (scheduler.html, test_scheduler_page.js, INDIGO_SCHEDULER_GUIDE.md) against indigo_agent_scheduler_header.c (@motion parsing 528-545: tokenize to exactly 3 tokens, strcasecmp unit, is_decimal+strtod, limit 3600*seconds[unit]; @target requirement 672; HOOK_REJECTED_KEYS 64 does not include motion, so the unchanged hook warning list is correct). JS format matches: schedulerIsNumber is a subset of what is_decimal+strtod accept for every plain decimal, limit check identical, all three parts required, all empty removes the line; parse lowercases the unit so mixed-case text round-trips and only the @motion line is rewritten. requires is read only by schedulerFieldUnmet/Disabled/UnmetKeys and is set only on motion; other fields see disabled=false and unchanged invalid state. CSS part-2 rules place the unit prefix/select on a second row under the Dec input; no other field has three parts. Guide passage matches behaviour (minor: the field is also enabled while it holds an invalid partial value). Ran node --test unit/test_scheduler_page.js in the worktree with node v18 from /snap/kf6-core24 via bwrap: 20/20 pass. Not checked: visual rendering in a browser; agent round-trip of a form-written task (covered by existing agent header tests for the syntax).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 81584.57,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T11:19:14.229598Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T11:20:35.814168Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff (scheduler.html, test_scheduler_page.js, INDIGO_SCHEDULER_GUIDE.md) against indigo_agent_scheduler_header.c (@motion parsing 528-545: tokenize to exactly 3 tokens, strcasecmp unit, is_decimal+strtod, limit 3600*seconds[unit]; @target requirement 672; HOOK_REJECTED_KEYS 64 does not include motion, so the unchanged hook warning list is correct). JS format matches: schedulerIsNumber is a subset of what is_decimal+strtod accept for every plain decimal, limit check identical, all three parts required, all empty removes the line; parse lowercases the unit so mixed-case text round-trips and only the @motion line is rewritten. requires is read only by schedulerFieldUnmet/Disabled/UnmetKeys and is set only on motion; other fields see disabled=false and unchanged invalid state. CSS part-2 rules place the unit prefix/select on a second row under the Dec input; no other field has three parts. Guide passage matches behaviour (minor: the field is also enabled while it holds an invalid partial value). Ran node --test unit/test_scheduler_page.js in the worktree with node v18 from /snap/kf6-core24 via bwrap: 20/20 pass. Not checked: visual rendering in a browser; agent round-trip of a form-written task (covered by existing agent header tests for the syntax)."
+        }
+      ],
+      "result": {
+        "summary": "Read the full diff (scheduler.html, test_scheduler_page.js, INDIGO_SCHEDULER_GUIDE.md) against indigo_agent_scheduler_header.c (@motion parsing 528-545: tokenize to exactly 3 tokens, strcasecmp unit, is_decimal+strtod, limit 3600*seconds[unit]; @target requirement 672; HOOK_REJECTED_KEYS 64 does not include motion, so the unchanged hook warning list is correct). JS format matches: schedulerIsNumber is a subset of what is_decimal+strtod accept for every plain decimal, limit check identical, all three parts required, all empty removes the line; parse lowercases the unit so mixed-case text round-trips and only the @motion line is rewritten. requires is read only by schedulerFieldUnmet/Disabled/UnmetKeys and is set only on motion; other fields see disabled=false and unchanged invalid state. CSS part-2 rules place the unit prefix/select on a second row under the Dec input; no other field has three parts. Guide passage matches behaviour (minor: the field is also enabled while it holds an invalid partial value). Ran node --test unit/test_scheduler_page.js in the worktree with node v18 from /snap/kf6-core24 via bwrap: 20/20 pass. Not checked: visual rendering in a browser; agent round-trip of a form-written task (covered by existing agent header tests for the syntax).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 81584.57,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b9f2d581-d80d-4360-a73d-ede1fcc9db74",
+      "event": "ticket/created",
+      "at": "2026-12-18T10:54:37.657430Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "0b9d78c7-9e5f-45b8-ac76-15053c73bf05",
+      "event": "ticket/confirmed",
+      "at": "2026-12-18T11:02:13.318931Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "3b4eb163-b411-4faf-82ef-ebc252c39a5a",
+      "event": "task/progress",
+      "at": "2026-12-18T11:02:23.063908Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Implementation started on branch ticket/ee676128-4c9a-4c35-9a73-f8e5c200316b"
+    },
+    {
+      "event_id": "9aa09c1b-614a-4d3b-a5a9-78461febb7df",
+      "event": "ticket/started",
+      "at": "2026-12-18T11:02:23.064454Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/ee676128-4c9a-4c35-9a73-f8e5c200316b",
+      "base": "custom_tracking"
+    },
+    {
+      "event_id": "2b237c0c-5338-4f06-ba09-a882db4275ba",
+      "event": "task/progress",
+      "at": "2026-12-18T11:02:37.003403Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Implementer launched",
+      "attempt_id": "fee7d234-2543-4bb5-ae8c-f0debafca02a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9b6a4398-58b1-4126-b752-5b00fe8533a6",
+      "event": "task/progress",
+      "at": "2026-12-18T11:03:54.256535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Adding the @motion field to the task editor form of scheduler.html"
+    },
+    {
+      "event_id": "5f6215a7-9d4c-4794-b7de-b48ec63b6f9a",
+      "event": "task/progress",
+      "at": "2026-12-18T11:04:33.272600Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Running page tests: node --test unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "4d00a1d7-2635-4148-8ca5-41cba243fbc5",
+      "event": "task/progress",
+      "at": "2026-12-18T11:05:27.635606Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7ce0fedb-29c8-435b-b4f0-c3ad4d5cce9a",
+      "event": "task/progress",
+      "at": "2026-12-18T11:05:27.755407Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c22b0f11-6a2e-4368-84c8-ad78ddbcaf29",
+      "event": "task/progress",
+      "at": "2026-12-18T11:05:27.760156Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "dec1e435-8610-4dc2-b2f3-35fac40860b3",
+      "event": "task/progress",
+      "at": "2026-12-18T11:12:55.048558Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e07cfa05-92df-4576-acf9-81ea870e3cd8",
+      "event": "check/passed",
+      "at": "2026-12-18T11:12:55.053848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6f72272805a9bee56eac0a1b283102c782dede3f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "77dafeae-878e-418c-a01a-e95022467285",
+      "event": "task/progress",
+      "at": "2026-12-18T11:13:05.903055Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d517c54c-826a-4881-8597-cbbc2b7ceeb7",
+      "event": "task/progress",
+      "at": "2026-12-18T11:13:06.023105Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e8dcc99f-5adb-403f-9daa-bf500b8473c8",
+      "event": "task/progress",
+      "at": "2026-12-18T11:13:06.028636Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d63139e1-a281-4b6a-933e-c707e5ab05d3",
+      "event": "task/progress",
+      "at": "2026-12-18T11:18:53.453120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19209e9d-9608-4236-9341-aabda0953008",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "cbe769fc-e604-4a38-a852-3aa5a3f2c6c0",
+      "event": "check/passed",
+      "at": "2026-12-18T11:18:53.458455Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "11a6228ba24e0bad40072d5a22cf96a6856b5e4d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3337f696-9991-42d7-a1e9-6f32dcd49322",
+      "event": "ticket/note",
+      "at": "2026-12-18T11:18:59.090698Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer: node is not on PATH, so the configured 'unit' check (make test-unit) does not run the JS page tests. They were run separately with node v18.19.1 from the kf6-core24 snap (bwrap binding its /usr/share/nodejs): node --test unit/test_scheduler_page.js 20/20 pass on tree 269df88b. Design: @motion field (RA rate, Dec rate, unit select) in the Target group; disabled without @target unless it holds a value; @motion without @target is kept, marked invalid and warned about (submit not blocked, like the hook-key warning; the agent rejects it). No body pre-fill: the form writes only header key lines; the tip names the recommended calls.",
+      "tokens": null
+    },
+    {
+      "event_id": "ba045219-e4ac-4303-8cad-dcf4cc7e7eee",
+      "event": "task/progress",
+      "at": "2026-12-18T11:19:14.229665Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "43860cee-3329-4178-ac9f-4a0e671b4b26",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ec31cf74-100f-4db4-9184-35bb73088c0f",
+      "event": "review/started",
+      "at": "2026-12-18T11:19:14.230232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "42fb8778-f0a5-4ebc-a031-24837b41e7e0",
+      "event": "task/progress",
+      "at": "2026-12-18T11:19:25.663774Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "43860cee-3329-4178-ac9f-4a0e671b4b26",
+      "text": "Reviewer launched",
+      "attempt_id": "9c0411dd-a9ff-4331-a3ae-3a27b4d2fb2d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0962485c-15a0-4b8d-9c8d-ec7dfd35552c",
+      "event": "task/progress",
+      "at": "2026-12-18T11:20:15.112162Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "43860cee-3329-4178-ac9f-4a0e671b4b26",
+      "text": "Running page tests: node --test unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "a1846675-ee8b-48db-a750-5e9fc25c30a1",
+      "event": "task/progress",
+      "at": "2026-12-18T11:20:35.814242Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "43860cee-3329-4178-ac9f-4a0e671b4b26",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0e5ddb88-215c-4941-b540-48f5327319f8",
+      "event": "review/passed",
+      "at": "2026-12-18T11:20:35.814853Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "43860cee-3329-4178-ac9f-4a0e671b4b26",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "11a6228ba24e0bad40072d5a22cf96a6856b5e4d",
+      "returned": 0
+    },
+    {
+      "event_id": "4e22970c-46ea-40cc-9629-faff136bf3cf",
+      "event": "ticket/title_changed",
+      "at": "2026-12-18T13:44:17.033905Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_server: scheduler.html: @motion field in the task editor form",
+      "title": "indigo_server: scheduler.html: Motion RA / Dec field for @motion in the task editor"
+    },
+    {
+      "event_id": "c2e9ed84-f673-4b61-b1de-65e9b8ce1a17",
+      "event": "ticket/closed",
+      "at": "2026-12-18T13:44:17.435749Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-18T13:44:17.435723Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "84a1137f6fca1fd49efa814cb4d807ec0ad36e51"
+  },
+  "priority": "low",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "custom_tracking",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6f72272805a9bee56eac0a1b283102c782dede3f",
+        "tree": "6e45d70a48d11e7072404b0f9051f0400de90f04",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T11:05:27.754721Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/ee676128-4c9a-4c35-9a73-f8e5c200316b/6e45d70a48d1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6f72272805a9bee56eac0a1b283102c782dede3f",
+        "tree": "6e45d70a48d11e7072404b0f9051f0400de90f04",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T11:12:55.047859Z",
+        "duration_s": 447.3,
+        "log": "/tmp/factory-flow/ee676128-4c9a-4c35-9a73-f8e5c200316b/6e45d70a48d1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "11a6228ba24e0bad40072d5a22cf96a6856b5e4d",
+        "tree": "269df88b196f23a1ac7e231584477dd69845c385",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T11:13:06.022391Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/ee676128-4c9a-4c35-9a73-f8e5c200316b/269df88b196f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "11a6228ba24e0bad40072d5a22cf96a6856b5e4d",
+        "tree": "269df88b196f23a1ac7e231584477dd69845c385",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T11:18:53.452402Z",
+        "duration_s": 347.4,
+        "log": "/tmp/factory-flow/ee676128-4c9a-4c35-9a73-f8e5c200316b/269df88b196f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff (scheduler.html, test_scheduler_page.js, INDIGO_SCHEDULER_GUIDE.md) against indigo_agent_scheduler_header.c (@motion parsing 528-545: tokenize to exactly 3 tokens, strcasecmp unit, is_decimal+strtod, limit 3600*seconds[unit]; @target requirement 672; HOOK_REJECTED_KEYS 64 does not include motion, so the unchanged hook warning list is correct). JS format matches: schedulerIsNumber is a subset of what is_decimal+strtod accept for every plain decimal, limit check identical, all three parts required, all empty removes the line; parse lowercases the unit so mixed-case text round-trips and only the @motion line is rewritten. requires is read only by schedulerFieldUnmet/Disabled/UnmetKeys and is set only on motion; other fields see disabled=false and unchanged invalid state. CSS part-2 rules place the unit prefix/select on a second row under the Dec input; no other field has three parts. Guide passage matches behaviour (minor: the field is also enabled while it holds an invalid partial value). Ran node --test unit/test_scheduler_page.js in the worktree with node v18 from /snap/kf6-core24 via bwrap: 20/20 pass. Not checked: visual rendering in a browser; agent round-trip of a form-written task (covered by existing agent header tests for the syntax).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "11a6228ba24e0bad40072d5a22cf96a6856b5e4d",
+        "tree": "269df88b196f23a1ac7e231584477dd69845c385",
+        "at": "2026-12-18T11:20:35.814143Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-18T11:18:59.090149Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer: node is not on PATH, so the configured 'unit' check (make test-unit) does not run the JS page tests. They were run separately with node v18.19.1 from the kf6-core24 snap (bwrap binding its /usr/share/nodejs): node --test unit/test_scheduler_page.js 20/20 pass on tree 269df88b. Design: @motion field (RA rate, Dec rate, unit select) in the Target group; disabled without @target unless it holds a value; @motion without @target is kept, marked invalid and warned about (submit not blocked, like the hook-key warning; the agent rejects it). No body pre-fill: the form writes only header key lines; the tip names the recommended calls.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "84a1137f6fca1fd49efa814cb4d807ec0ad36e51",
+      "tree": "269df88b196f23a1ac7e231584477dd69845c385",
+      "base": "custom_tracking",
+      "at": "2026-12-18T13:44:17.345575Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-18T10:54:37.656769Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-18T11:02:13.318902Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1092750.319,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 30,
+    "sha256": "5ea7a6196486487d18a6f005f936328fd7595c34835acfc30fbccae25dc65f1c"
+  }
+}
