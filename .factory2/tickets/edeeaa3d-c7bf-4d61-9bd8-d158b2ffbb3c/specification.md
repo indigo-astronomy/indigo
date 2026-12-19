@@ -1,0 +1,15 @@
+# Atik SDK integration specification
+
+Update only the bundled ccd_atik vendor SDK to the supplied 2026_10_07_Master_2139 package, retaining the existing macOS Intel slice. Driver .53 is the baseline; .54 will identify the new integration. No generator, property, lifecycle or SDK-call-order change is planned.
+
+## Current-state audit
+
+The generated SDK-hotplug driver shares a physical handle among CCD/guider/wheel logical devices and serializes discovery/connections on its driver queue. Linux/macOS USB identity uses the exported ArtemisDeviceGetLibUSBDevice API; Windows and unmapped devices retain serial fallback, with bounded delayed fallback on Linux/macOS. Existing fake-SDK coverage has 54 cases for discovery, mixed identity and delayed enumeration, optional capabilities, exposure/abort, settings failures, hotplug/removal ordering, shared ownership and guider timing. Existing registered .53 hardware evidence covers Titan, 11000, One, VS and firmware-loaded Horizon on mac arm64. VS capability queries can open the SDK; this integration does not assume changed behavior.
+
+Packaging uses four Linux/ARM library directories, Win32/x64 SDK DLL/import libraries and a universal macOS dylib. Current headers retain portable C prototypes, non-Windows BOOL=bool and a non-Windows USB-getter declaration; supplied AtikDefs.h is byte-identical and AtikCameras.h differs only in these local compatibility adaptations plus whitespace. Retain the local headers. Existing Windows vendor dependencies remain. The incoming macOS arm64 library's Homebrew libusb path differs from retained Intel; normalize only the incoming arm64 load command to the existing common path before lipo, allowing the unchanged driver-local Makefile.inc to relocate both to INDIGO libusb. Preserve extracted Intel bytes exactly.
+
+## Verification and hardware decision
+
+Establish unchanged .53 native universal build and 54-case fake-SDK baseline before modifying production. Check actual library architectures, exports, static version implementations, dependencies, Windows import targets and ABI-facing declarations. Build the new universal driver and compare its SDK/libusb dependencies. Run the existing full registered fake-SDK runner, regenerate outputs and verify only expected version changes. No real SDK execution or hardware discovery is authorized in this first phase; a camera may remain connected. Hardware tests are planned subsequently for owner-authorized named Titan, 11000, One, VS and Horizon, one at a time through the registered full non-interactive suite. Remain open until the agreed hardware sequence and explicit owner closure instruction. Infinity, physical fallback/mixed/identical units and controlled hotplug remain outside current available coverage and in existing reservations.
+
+No new properties, header APIs, test behavior, generator semantics, external dependency installation or unrelated SDK edits are required. Linux/Windows runtime and macOS Intel runtime depend on available host capability; static evidence and universal linking are not equivalent to those runtime tests.

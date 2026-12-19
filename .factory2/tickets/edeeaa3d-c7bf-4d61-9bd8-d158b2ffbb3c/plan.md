@@ -1,0 +1,29 @@
+# Atomic implementation plan
+
+1. Complete: unmodified .53 native universal build passed; fake-SDK suite passed 54/54, exit0. Initial missing copied libtiffxx.a prevented first link, resolved before test execution. Baseline log /tmp/atik-sdk-baseline-test.log includes 80 guide timing samples and expected fault-path observations.
+2. Complete: inspect incoming architecture/export/version/ABI/dependency compatibility; replace maintained binaries/import libraries, normalize only incoming macOS ARM libusb load command and lipo with exact retained Intel slice. Update RELEASE. Verify copied hashes and extracted Intel equality.
+3. Complete: increment .driver to .54, regenerate using unchanged generator, build real native universal targets and validate SDK/libusb linkage. Preserve driver behavior and headers; inspect generated diff.
+4. Complete: run final registered 54-case fake-SDK suite, record documentation/summary, generation reproducibility and plain Factory checks. Record unavailable-platform runtime limits and keep worktree ready for authorized hardware tests.
+5. Complete: all five agreed named models passed full registered .54/mac arm64 hardware acceptance. Preserve the separately failed/interrupted Horizon attempt; the owner identified a bad power-supply contact and directed no further startup investigation. Owner confirmed the sequence complete and requested closure after final recording/review; coordinator owns review and closure.
+
+## Progress history
+
+The entries below preserve decisions and provisional assessments when each stage ran. The final owner clarification and closure summary in verification.md supersede earlier pending/unresolved-startup wording.
+
+Step2 evidence: all used exports exist in seven incoming native libraries; Win32/x64 import libraries contain every used API and are byte-identical to their previous copies. Linux/ARM DLL/API20261007, macOS ARM20260908, Windows20261007 verified by static disassembly; headers preserved. Ten files copied from supplied package, macOS combined after ARM-only path normalization; extracted Intel byte equality confirmed.
+
+Step3 evidence: .54 source regenerated with unchanged generator; second regeneration produced identical C/header/main bytes. Native archive, universal dylib and executable built successfully; otool confirms both vendor slices use /tmp/atik-sdk-build/lib/libusb-1.0.dylib. Existing Intel SDK minimum-macOS warning remains (10.15 vs configured10.10); ARM SDK minimum11.0. No production change beyond SDK files/RELEASE and driver version.
+
+Step4 test evidence: registered mac arm64 fake-SDK run passed54/54, exit0, with same case names/order as baseline. README/TEST_SUMMARY record .54 while preserving all .53 physical records. Linux ARM64 driver compilation and strict all-used-API link probe passed in existing atik-sdk-local:arm64 image with no network/hardware mounts and no probe execution. Windows188 paired-DLL imports match on each architecture. No platform/runtime/hardware coverage is inferred from static/link checks. Plain Factory check selected whitespace and passed on implementation commit3946aa5b38a4fe1bf227acb1bcdf863eb6cec94d; the final documentation state will be checked again before handoff. Hardware step5 remains pending.
+
+Hardware step5 in progress: owner-authorized Horizon .54/SDK20260908 run began with firmware bootstrap and was interrupted by a delayed replacement arrival/removal during connection. Log and exact timing appended to verification.md; coordinator notified before any new fixes or retry. The initial disconnected child was safely terminated with coordinator authorization and runner recorded1/0 Failed; a single authorized fresh warm retry passed1/1. Both results and cleanup are preserved in verification.md.
+
+Step5 partial result: Horizon warm .54/SDK20260908 full acceptance passed1/1; cold-bootstrap replacement failure remains unresolved, and additional owner-authorized named models are pending. No source/test edits or retries beyond the one approved warm run. Factory check will record this documentation-only hardware update; ticket stays open.
+
+Step5 further partial result: owner-authorized VS .54/SDK20260908 full registered acceptance passed 1/1, including guider/shared lifecycle. Two preattachment capability-query opens persist as in .53; no new defect or code change. Updated cumulative hardware evidence: 3 attempts, 2 passes on two models, including one preserved Horizon cold-start failure. Further named models and the cold-bootstrap decision remain pending.
+
+Step5 further partial result: owner-authorized Atik One .54/SDK20260908 full registered acceptance passed 1/1, including cooler and five-slot wheel restoration. No new defect, retry or source edit. Cumulative hardware evidence: 4 attempts, 3 passes on three models, with the Horizon cold-start failure retained. Further named models and the cold-bootstrap decision remain pending.
+
+Step5 further partial result: owner-authorized Atik 11000 .54/SDK20260908 full registered acceptance passed 1/1 after all long readouts and cooling waits. Actual SDK name remains Atik Large Format Camera; owner-confirmed physical model recorded as Atik 11000. No retry or source change; initialization SDK read-failed diagnostics preserved without unsupported defect attribution. Cumulative hardware evidence: 5 attempts, 4 passes on four models, including one preserved Horizon cold-start failure. Remaining named models and cold-bootstrap decision stay pending.
+
+Step5 further result: owner-authorized Titan .54/SDK20260908 full registered acceptance passed 1/1, including guider/shared lifecycle. Cumulative hardware evidence: 6 attempts, 5 passes on all five initially planned unique models, with the Horizon cold-start failure retained. No new defect, retry or source change in Titan. Keep ticket open for the owner's sequence/closure decision and unresolved cold-bootstrap handling; builds retained.
