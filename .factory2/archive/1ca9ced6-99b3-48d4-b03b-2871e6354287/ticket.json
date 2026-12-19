@@ -1,0 +1,835 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1ca9ced6-99b3-48d4-b03b-2871e6354287",
+  "revision": 36,
+  "title": "indigo_agent_scheduler: GRACEFUL_STOP moves from AGENT_START_PROCESS to AGENT_ABORT_PROCESS",
+  "description": "Move the graceful stop of the Scheduler Agent from AGENT_START_PROCESS.GRACEFUL_STOP to AGENT_ABORT_PROCESS.GRACEFUL_STOP (owner request 2026-12-20; the item keeps its name GRACEFUL_STOP). This is a move only: the behaviour of the stop, of ABORT, of ABORT_TASK and of START stays exactly as it is today.\n\n- AGENT_START_PROCESS keeps only START: Busy with START on while the scheduler runs, also while a graceful stop is on its way; both off with Ok, or Alert after an abort or a failure, once stopped (as today without the GRACEFUL_STOP item).\n- AGENT_ABORT_PROCESS gets the items ABORT, GRACEFUL_STOP, ABORT_TASK (at most one on). GRACEFUL_STOP stops the scheduler after the running task and the SHUTDOWN hook, exactly as GRACEFUL_STOP does now. Its indication moves with it: while the graceful stop is on its way AGENT_ABORT_PROCESS is Busy with GRACEFUL_STOP on (as GRACEFUL_STOP is on in AGENT_START_PROCESS today); when the scheduler has stopped GRACEFUL_STOP goes off and the property is Ok. Everything GRACEFUL_STOP does today is kept: ignored when the scheduler is stopped, does not replace a pending abort or the stop after a failed hook, an ABORT takes it over (GRACEFUL_STOP goes off, ABORT behaves as today), START during it cancels it (GRACEFUL_STOP goes off, property Ok), ABORT_TASK during it is allowed as today, the message 'The scheduler stops after the running task'.\n- indigo_names.h: AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME \"GRACEFUL_STOP\" stays unchanged. Do not change the planner agent.\n- Update every user: indigo_drivers/agent_scheduler (indigo_agent_scheduler.c, _commands.c, _internal.h, _phase.c, _publish.c), indigo_server/resource/scheduler.html, tools/scheduler_sandbox.py, indigo_test/unit/test_scheduler_page.js, indigo_test/integration/test_agent_scheduler.c, run_scheduler_simulators.py, run_scheduler_two_servers.py, indigo_docs/PROPERTIES.md (AGENT_START_PROCESS, AGENT_ABORT_PROCESS and other rows naming GRACEFUL_STOP), indigo_docs/INDIGO_SCHEDULER_GUIDE.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, SCHEDULER_DATA_MODEL.md, SCHEDULER_COMPARISON.md. Increment the agent's DRIVER_VERSION. No README.md changes.\n- Tests: the existing graceful stop tests pass with the item in its new property, plus checks of the new indication (AGENT_ABORT_PROCESS Busy with GRACEFUL_STOP on during the stop, Ok with it off after), ABORT taking over GRACEFUL_STOP, START cancelling GRACEFUL_STOP, and AGENT_START_PROCESS having one item.\n\nThis is a protocol change for clients that use GRACEFUL_STOP in AGENT_START_PROCESS; say so in the final report for the changelog.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-19T22:06:29.601964Z",
+  "status": "closed",
+  "branch": "ticket/1ca9ced6-99b3-48d4-b03b-2871e6354287",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d76dc17a-8374-4089-b139-e753ab7ab207",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T22:09:15.018091Z",
+          "last_activity_at": "2026-12-19T22:43:40.489518Z",
+          "ended_at": "2026-12-19T22:43:40.489518Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2065471.427,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3180bd0c-41c7-4690-96be-e0903e407934",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-19T22:46:42.813885Z",
+          "last_activity_at": "2026-12-19T22:54:08.220928Z",
+          "ended_at": "2026-12-19T22:54:08.220928Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 445407.043,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1a653cf8-dc08-4d32-88ba-050ca2a18a7a",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-19T22:54:08.221061Z",
+          "last_activity_at": "2026-12-19T23:00:58.660889Z",
+          "ended_at": "2026-12-19T23:00:58.660889Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 410439.828,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T22:09:15.018091Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/1ca9ced6-99b3-48d4-b03b-2871e6354287"
+        },
+        {
+          "at": "2026-12-19T22:43:40.489518Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-19T22:46:42.813885Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-19T22:54:08.220928Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-19T22:54:08.221061Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-19T23:00:58.660889Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2921318.298,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "159d8f75-483c-469e-996a-575d3c2aab21",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-19T22:43:40.489552Z",
+          "last_activity_at": "2026-12-19T22:46:42.813800Z",
+          "ended_at": "2026-12-19T22:46:42.813800Z",
+          "outcome": {
+            "summary": "1) indigo_server/resource/scheduler.html:1052-1053 and 2656-2658: schedulerView.abortingTask is cleared only by an AGENT_ABORT_PROCESS update that is not Busy. Before this change an ABORT_TASK during a graceful stop ended with AGENT_ABORT_PROCESS Ok (end_abort_task), which cleared the flag. Now end_abort_task (indigo_agent_scheduler_exec.c:725) keeps the property Busy with GRACEFUL_STOP on and sends no update, so after an ABORT_TASK from the page during a graceful stop the flag stays true until the scheduler stops. If an ABORT then arrives from another client (AGENT_ABORT_PROCESS Busy with GRACEFUL_STOP off), schedulerAborting() is false: the page shows 'Aborting the task' instead of 'Aborting' and enables Stop and Pause (schedulerCanStop/schedulerCanPause use !schedulerAborting()). Fix: also clear abortingTask in onUpdateProperty when the AGENT_ABORT_PROCESS update has GRACEFUL_STOP on (schedulerAbortBusy() already ignores the Busy state then), and add a step to test_scheduler_page.js that checks the state after an ABORT from another client. 2) scheduler.html:1040-1041 says 'an ABORT_TASK during it keeps the item on', and test_scheduler_page.js:367 says 'leaves GRACEFUL_STOP on', but the agent first publishes Busy with ABORT_TASK on and GRACEFUL_STOP off (AT_MOST_ONE copy in abort_process, then indigo_update_property at commands.c:843-844), and only the second update turns GRACEFUL_STOP back on; the test itself models it that way at line 371. Correct both comments.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 182324.248,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a5a0e45d-22c9-4028-9fdd-dabf96c64f7d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-19T22:54:08.220941Z",
+          "last_activity_at": "2026-12-19T22:54:08.220967Z",
+          "ended_at": "2026-12-19T22:54:08.220967Z",
+          "outcome": {
+            "summary": "Recheck of a085277b0: finding 2 (comments) is fixed. Finding 1 is fixed, but the fix causes a regression compared with master, which the implementer reported themselves. indigo_server/resource/scheduler.html:2657-2660 clears abortingTask as soon as an AGENT_ABORT_PROCESS update has GRACEFUL_STOP on, that is at the agent's second update after an ABORT_TASK (commands.c:851). If START then cancels the graceful stop while that ABORT_TASK is still stopping its task, set_scheduler_state publishes Busy with all items off (abort_task_pending keeps it Busy, commands.c:782), and the page shows 'Aborting' with Stop, Pause and Abort disabled until the stop of the task ends. On master the flag was still set there and the page showed 'Aborting the task'. Suggested fix: clear the flag on an AGENT_ABORT_PROCESS update that is not Busy or that has ABORT on, instead of GRACEFUL_STOP on. abort_process always publishes Busy with ABORT on first (commands.c:886-888), and the deduplication in indigo_update_property sends that update because ABORT changes. This ends the flag for an ABORT from any client and keeps it through a START that cancels the graceful stop. A flag left set during a graceful stop is harmless, because schedulerAbortBusy() ignores Busy while GRACEFUL_STOP is on, and START then ends it with Ok. Adjust test_scheduler_page.js:375-387 to match, and add the case START during graceful stop plus ABORT_TASK (expect 'Aborting the task', then Ok).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b8f81da3-edc5-45ac-a72e-e3d62fb5caee",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-19T23:00:58.660900Z",
+          "last_activity_at": "2026-12-19T23:00:58.660923Z",
+          "ended_at": "2026-12-19T23:00:58.660923Z",
+          "outcome": {
+            "summary": "Recheck of f746efe4c, diff a085277b0..HEAD: only scheduler.html (onUpdateProperty clears abortingTask on a non-Busy update or one with ABORT on, comment updated) and test_scheduler_page.js changed. Both earlier findings are resolved: an ABORT from any client ends the flag through its Busy+ABORT update, and START cancelling a graceful stop during an ABORT_TASK shows 'Aborting the task' as on master. Node.js is unavailable, so the page test was reviewed by reading and not run. Agent C code unchanged since round 1; the integration suite result (337/337) is the implementer's report.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T22:43:40.489552Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T22:46:42.813800Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) indigo_server/resource/scheduler.html:1052-1053 and 2656-2658: schedulerView.abortingTask is cleared only by an AGENT_ABORT_PROCESS update that is not Busy. Before this change an ABORT_TASK during a graceful stop ended with AGENT_ABORT_PROCESS Ok (end_abort_task), which cleared the flag. Now end_abort_task (indigo_agent_scheduler_exec.c:725) keeps the property Busy with GRACEFUL_STOP on and sends no update, so after an ABORT_TASK from the page during a graceful stop the flag stays true until the scheduler stops. If an ABORT then arrives from another client (AGENT_ABORT_PROCESS Busy with GRACEFUL_STOP off), schedulerAborting() is false: the page shows 'Aborting the task' instead of 'Aborting' and enables Stop and Pause (schedulerCanStop/schedulerCanPause use !schedulerAborting()). Fix: also clear abortingTask in onUpdateProperty when the AGENT_ABORT_PROCESS update has GRACEFUL_STOP on (schedulerAbortBusy() already ignores the Busy state then), and add a step to test_scheduler_page.js that checks the state after an ABORT from another client. 2) scheduler.html:1040-1041 says 'an ABORT_TASK during it keeps the item on', and test_scheduler_page.js:367 says 'leaves GRACEFUL_STOP on', but the agent first publishes Busy with ABORT_TASK on and GRACEFUL_STOP off (AT_MOST_ONE copy in abort_process, then indigo_update_property at commands.c:843-844), and only the second update turns GRACEFUL_STOP back on; the test itself models it that way at line 371. Correct both comments."
+        },
+        {
+          "at": "2026-12-19T22:54:08.220941Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T22:54:08.220967Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of a085277b0: finding 2 (comments) is fixed. Finding 1 is fixed, but the fix causes a regression compared with master, which the implementer reported themselves. indigo_server/resource/scheduler.html:2657-2660 clears abortingTask as soon as an AGENT_ABORT_PROCESS update has GRACEFUL_STOP on, that is at the agent's second update after an ABORT_TASK (commands.c:851). If START then cancels the graceful stop while that ABORT_TASK is still stopping its task, set_scheduler_state publishes Busy with all items off (abort_task_pending keeps it Busy, commands.c:782), and the page shows 'Aborting' with Stop, Pause and Abort disabled until the stop of the task ends. On master the flag was still set there and the page showed 'Aborting the task'. Suggested fix: clear the flag on an AGENT_ABORT_PROCESS update that is not Busy or that has ABORT on, instead of GRACEFUL_STOP on. abort_process always publishes Busy with ABORT on first (commands.c:886-888), and the deduplication in indigo_update_property sends that update because ABORT changes. This ends the flag for an ABORT from any client and keeps it through a START that cancels the graceful stop. A flag left set during a graceful stop is harmless, because schedulerAbortBusy() ignores Busy while GRACEFUL_STOP is on, and START then ends it with Ok. Adjust test_scheduler_page.js:375-387 to match, and add the case START during graceful stop plus ABORT_TASK (expect 'Aborting the task', then Ok)."
+        },
+        {
+          "at": "2026-12-19T23:00:58.660900Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T23:00:58.660923Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of f746efe4c, diff a085277b0..HEAD: only scheduler.html (onUpdateProperty clears abortingTask on a non-Busy update or one with ABORT on, comment updated) and test_scheduler_page.js changed. Both earlier findings are resolved: an ABORT from any client ends the flag through its Busy+ABORT update, and START cancelling a graceful stop during an ABORT_TASK shows 'Aborting the task' as on master. Node.js is unavailable, so the page test was reviewed by reading and not run. Agent C code unchanged since round 1; the integration suite result (337/337) is the implementer's report."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of f746efe4c, diff a085277b0..HEAD: only scheduler.html (onUpdateProperty clears abortingTask on a non-Busy update or one with ABORT on, comment updated) and test_scheduler_page.js changed. Both earlier findings are resolved: an ABORT from any client ends the flag through its Busy+ABORT update, and START cancelling a graceful stop during an ABORT_TASK shows 'Aborting the task' as on master. Node.js is unavailable, so the page test was reviewed by reading and not run. Agent C code unchanged since round 1; the integration suite result (337/337) is the implementer's report.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 182324.297,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "9b3a31a8-7c10-450a-b65d-9ce1db148326",
+      "event": "ticket/created",
+      "at": "2026-12-19T22:06:29.602900Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bc4320ab-c256-4326-a9e2-79d67d4b42fe",
+      "event": "ticket/title_changed",
+      "at": "2026-12-19T22:08:29.979046Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: graceful stop moves from AGENT_START_PROCESS.GRACEFUL_STOP to AGENT_ABORT_PROCESS.STOP",
+      "title": "indigo_agent_scheduler: GRACEFUL_STOP moves from AGENT_START_PROCESS to AGENT_ABORT_PROCESS"
+    },
+    {
+      "event_id": "d33dbfc6-d6af-4c22-ba49-97f6ab324508",
+      "event": "ticket/description_changed",
+      "at": "2026-12-19T22:08:29.979068Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Move the graceful stop of the Scheduler Agent from AGENT_START_PROCESS.GRACEFUL_STOP to a new item AGENT_ABORT_PROCESS.STOP (owner request 2026-12-20). This is a move only: the behaviour of the stop, of ABORT, of ABORT_TASK and of START stays exactly as it is today.\n\n- AGENT_START_PROCESS keeps only START: Busy with START on while the scheduler runs, also while a graceful stop is on its way; both off with Ok, or Alert after an abort or a failure, once stopped (as today without the GRACEFUL_STOP item).\n- AGENT_ABORT_PROCESS gets the items ABORT, STOP, ABORT_TASK (at most one on), using the same item name STOP as the planner agent's AGENT_ABORT_PROCESS. STOP stops the scheduler after the running task and the SHUTDOWN hook, exactly as GRACEFUL_STOP does now. Its indication moves with it: while the graceful stop is on its way AGENT_ABORT_PROCESS is Busy with STOP on (as GRACEFUL_STOP is on today); when the scheduler has stopped STOP goes off and the property is Ok. Everything GRACEFUL_STOP does today is kept: ignored when the scheduler is stopped, does not replace a pending abort or the stop after a failed hook, an ABORT takes it over (STOP goes off, ABORT behaves as today), START during it cancels it (STOP goes off, property Ok), ABORT_TASK during it is allowed as today, the message 'The scheduler stops after the running task'.\n- indigo_names.h: replace AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME \"GRACEFUL_STOP\" by AGENT_SCHEDULER_STOP_ITEM_NAME \"STOP\". Do not change the planner agent.\n- Update every user: indigo_drivers/agent_scheduler (indigo_agent_scheduler.c, _commands.c, _internal.h, _phase.c, _publish.c), indigo_server/resource/scheduler.html, tools/scheduler_sandbox.py, indigo_test/unit/test_scheduler_page.js, indigo_test/integration/test_agent_scheduler.c, run_scheduler_simulators.py, run_scheduler_two_servers.py, indigo_docs/PROPERTIES.md (AGENT_START_PROCESS, AGENT_ABORT_PROCESS and other rows naming GRACEFUL_STOP), indigo_docs/INDIGO_SCHEDULER_GUIDE.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, SCHEDULER_DATA_MODEL.md, SCHEDULER_COMPARISON.md. Increment the agent's DRIVER_VERSION. No README.md changes.\n- Tests: the existing graceful stop tests pass with the new item, plus checks of the new indication (AGENT_ABORT_PROCESS Busy with STOP on during the stop, Ok with it off after), ABORT taking over STOP, START cancelling STOP, and AGENT_START_PROCESS having one item.\n\nThis is a protocol change for clients that use GRACEFUL_STOP; say so in the final report for the changelog.",
+      "description": "Move the graceful stop of the Scheduler Agent from AGENT_START_PROCESS.GRACEFUL_STOP to AGENT_ABORT_PROCESS.GRACEFUL_STOP (owner request 2026-12-20; the item keeps its name GRACEFUL_STOP). This is a move only: the behaviour of the stop, of ABORT, of ABORT_TASK and of START stays exactly as it is today.\n\n- AGENT_START_PROCESS keeps only START: Busy with START on while the scheduler runs, also while a graceful stop is on its way; both off with Ok, or Alert after an abort or a failure, once stopped (as today without the GRACEFUL_STOP item).\n- AGENT_ABORT_PROCESS gets the items ABORT, GRACEFUL_STOP, ABORT_TASK (at most one on). GRACEFUL_STOP stops the scheduler after the running task and the SHUTDOWN hook, exactly as GRACEFUL_STOP does now. Its indication moves with it: while the graceful stop is on its way AGENT_ABORT_PROCESS is Busy with GRACEFUL_STOP on (as GRACEFUL_STOP is on in AGENT_START_PROCESS today); when the scheduler has stopped GRACEFUL_STOP goes off and the property is Ok. Everything GRACEFUL_STOP does today is kept: ignored when the scheduler is stopped, does not replace a pending abort or the stop after a failed hook, an ABORT takes it over (GRACEFUL_STOP goes off, ABORT behaves as today), START during it cancels it (GRACEFUL_STOP goes off, property Ok), ABORT_TASK during it is allowed as today, the message 'The scheduler stops after the running task'.\n- indigo_names.h: AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME \"GRACEFUL_STOP\" stays unchanged. Do not change the planner agent.\n- Update every user: indigo_drivers/agent_scheduler (indigo_agent_scheduler.c, _commands.c, _internal.h, _phase.c, _publish.c), indigo_server/resource/scheduler.html, tools/scheduler_sandbox.py, indigo_test/unit/test_scheduler_page.js, indigo_test/integration/test_agent_scheduler.c, run_scheduler_simulators.py, run_scheduler_two_servers.py, indigo_docs/PROPERTIES.md (AGENT_START_PROCESS, AGENT_ABORT_PROCESS and other rows naming GRACEFUL_STOP), indigo_docs/INDIGO_SCHEDULER_GUIDE.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, SCHEDULER_DATA_MODEL.md, SCHEDULER_COMPARISON.md. Increment the agent's DRIVER_VERSION. No README.md changes.\n- Tests: the existing graceful stop tests pass with the item in its new property, plus checks of the new indication (AGENT_ABORT_PROCESS Busy with GRACEFUL_STOP on during the stop, Ok with it off after), ABORT taking over GRACEFUL_STOP, START cancelling GRACEFUL_STOP, and AGENT_START_PROCESS having one item.\n\nThis is a protocol change for clients that use GRACEFUL_STOP in AGENT_START_PROCESS; say so in the final report for the changelog."
+    },
+    {
+      "event_id": "db319384-6e5c-4fb2-910e-7b83c52f5fcb",
+      "event": "ticket/confirmed",
+      "at": "2026-12-19T22:09:04.217971Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "9d303e95-2f7b-43b4-b136-f8ce645aee79",
+      "event": "task/progress",
+      "at": "2026-12-19T22:09:15.018192Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Implementation started on branch ticket/1ca9ced6-99b3-48d4-b03b-2871e6354287"
+    },
+    {
+      "event_id": "8dc01bf8-ac2d-4a05-87e3-5e17fe46fa0a",
+      "event": "ticket/started",
+      "at": "2026-12-19T22:09:15.018768Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/1ca9ced6-99b3-48d4-b03b-2871e6354287",
+      "base": "master"
+    },
+    {
+      "event_id": "48741ffc-ac40-4b58-b6f7-652f2959945f",
+      "event": "task/progress",
+      "at": "2026-12-19T22:09:18.924322Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Implementer launched",
+      "attempt_id": "d76dc17a-8374-4089-b139-e753ab7ab207",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3dc0192e-6aa2-4c1f-b931-1f463f3adab0",
+      "event": "task/progress",
+      "at": "2026-12-19T22:09:38.519379Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Implementer launched; reading scheduler start/abort code",
+      "attempt_id": "d76dc17a-8374-4089-b139-e753ab7ab207",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7cdf2bac-1b88-4b3a-a971-6c1c4a08c652",
+      "event": "task/progress",
+      "at": "2026-12-19T22:14:12.047254Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Running page unit test: test_scheduler_page.js"
+    },
+    {
+      "event_id": "4cd2ee87-eddc-4e95-871b-bb3b0d126835",
+      "event": "task/progress",
+      "at": "2026-12-19T22:16:03.312013Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Running scheduler integration test: make test-agent-scheduler"
+    },
+    {
+      "event_id": "b5dbe2f3-217f-42b8-9bb1-de3922ed0a8d",
+      "event": "task/progress",
+      "at": "2026-12-19T22:36:28.416104Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bddc422d-fa93-43c3-88ea-c49cc1f91495",
+      "event": "task/progress",
+      "at": "2026-12-19T22:36:28.454067Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0f57d4ce-d81d-4892-a870-0d4f135214d5",
+      "event": "task/progress",
+      "at": "2026-12-19T22:36:28.459277Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bb5a0cfc-4e39-48ff-ae58-0e8814dafddc",
+      "event": "task/progress",
+      "at": "2026-12-19T22:43:01.072290Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "664e16e0-ef3d-4e2b-bc1e-edb2247340a7",
+      "event": "check/passed",
+      "at": "2026-12-19T22:43:01.077834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "122e86a6ca610df1245a9317cdbcd3dcbb3eb6dd",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "696e9e5e-718a-4af8-870a-00a747d6b3aa",
+      "event": "task/progress",
+      "at": "2026-12-19T22:43:07.172699Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Done: flow check passed, scheduler integration 337/337; page test not run (no node)"
+    },
+    {
+      "event_id": "ff515e0a-36cd-42e1-997d-dd48bf1d4828",
+      "event": "task/progress",
+      "at": "2026-12-19T22:43:40.489617Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "text": "Review started"
+    },
+    {
+      "event_id": "9470add8-75e8-4dc1-9a0b-09623739344b",
+      "event": "review/started",
+      "at": "2026-12-19T22:43:40.490184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "4ffad9db-1c28-4607-9c25-9c4f5f568909",
+      "event": "task/progress",
+      "at": "2026-12-19T22:43:40.695525Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "text": "Reviewer launched",
+      "attempt_id": "159d8f75-483c-469e-996a-575d3c2aab21",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7d8b4691-7079-4654-a864-f0f0498a973d",
+      "event": "task/progress",
+      "at": "2026-12-19T22:43:59.818931Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "text": "Reviewing the GRACEFUL_STOP move diff",
+      "attempt_id": "159d8f75-483c-469e-996a-575d3c2aab21",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d13bce05-b833-45b9-8674-324b4893544b",
+      "event": "task/progress",
+      "at": "2026-12-19T22:46:42.813876Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "1edd3182-1c53-4208-a16d-01dbf03269ec",
+      "event": "task/progress",
+      "at": "2026-12-19T22:46:42.813914Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "3bda5594-aa33-4869-8980-350b58b11028",
+      "event": "review/changes_requested",
+      "at": "2026-12-19T22:46:42.814558Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "122e86a6ca610df1245a9317cdbcd3dcbb3eb6dd",
+      "returned": 0
+    },
+    {
+      "event_id": "dd88da96-f671-46ad-b4da-e4b8d8893d25",
+      "event": "task/progress",
+      "at": "2026-12-19T22:47:05.836771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Fixing review findings: stale abortingTask flag and two comments in the page"
+    },
+    {
+      "event_id": "7c9dab21-4bfd-4a79-b3ee-074b03854eb3",
+      "event": "task/progress",
+      "at": "2026-12-19T22:47:41.365588Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "45bbc01d-375e-43f3-a8ea-17121560156d",
+      "event": "task/progress",
+      "at": "2026-12-19T22:47:41.404198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1a8421dc-09e7-46a3-afd5-a6286c123206",
+      "event": "task/progress",
+      "at": "2026-12-19T22:47:41.409944Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "88aaf944-e55b-4423-8e63-3a6e2dc6902d",
+      "event": "task/progress",
+      "at": "2026-12-19T22:53:28.810829Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "cd8f470d-8c6d-4567-b7c5-39db0b3450c4",
+      "event": "check/passed",
+      "at": "2026-12-19T22:53:28.817655Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a085277b075d7ab4ab4f4a4cc55822088589df9f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "24809020-0bcf-4e4e-ad93-a105243a9760",
+      "event": "task/progress",
+      "at": "2026-12-19T22:53:32.107008Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Review findings fixed; flow check passed; page test not run (no node)"
+    },
+    {
+      "event_id": "adc591ea-114b-4c6c-ab24-778ad1007e64",
+      "event": "task/progress",
+      "at": "2026-12-19T22:54:08.221051Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "60bb8463-1192-47af-944c-52fce616f40e",
+      "event": "task/progress",
+      "at": "2026-12-19T22:54:08.221087Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "42ab8060-6f66-482e-a906-5eef6ad8eec3",
+      "event": "review/changes_requested",
+      "at": "2026-12-19T22:54:08.221866Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "a085277b075d7ab4ab4f4a4cc55822088589df9f",
+      "returned": 0
+    },
+    {
+      "event_id": "12e79a56-c422-4056-82d9-3d91b2d9547c",
+      "event": "task/progress",
+      "at": "2026-12-19T22:54:40.282001Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Recheck fix: clear abortingTask on ABORT on instead of GRACEFUL_STOP on"
+    },
+    {
+      "event_id": "2e58b924-8d32-49e4-8e8e-40a98be1e33c",
+      "event": "task/progress",
+      "at": "2026-12-19T22:54:46.530970Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a017141e-6497-4dfc-b13c-4b727002dbf9",
+      "event": "task/progress",
+      "at": "2026-12-19T22:54:46.569744Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "78745795-f153-46aa-9c65-c0231ffa41b4",
+      "event": "task/progress",
+      "at": "2026-12-19T22:54:46.576128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "1d8077fa-2262-4e23-969a-bd0478eaed44",
+      "event": "task/progress",
+      "at": "2026-12-19T23:00:35.717527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2d20d4d0-8f27-43bf-ad8f-74cbf28bd12a",
+      "event": "check/passed",
+      "at": "2026-12-19T23:00:35.724267Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f746efe4cd40e72c83c1d31615dc90efaa7a8422",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "280a7806-a7b6-4368-9f53-1f3dd8860a86",
+      "event": "task/progress",
+      "at": "2026-12-19T23:00:38.914975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3cc585fc-b61b-4b45-b63f-9be9fa996973",
+      "text": "Recheck fix done; flow check passed; page test not run (no node)"
+    },
+    {
+      "event_id": "34e2f4e8-97fa-4910-b9d8-cc214cddf506",
+      "event": "task/progress",
+      "at": "2026-12-19T23:00:58.660985Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f9db304a-8d66-48c5-bbf8-8c27ffa80c4f",
+      "event": "review/passed",
+      "at": "2026-12-19T23:00:58.661742Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89fa9c7b-f158-4788-9ab9-a1a126590775",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f746efe4cd40e72c83c1d31615dc90efaa7a8422",
+      "returned": 0
+    },
+    {
+      "event_id": "f66eb956-9a4c-43a9-982f-6711fa84083d",
+      "event": "ticket/closed",
+      "at": "2026-12-19T23:05:03.319982Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-19T23:05:03.319956Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "0b9a3ef45654f2a8f340b5bbb718aaede122409c"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "122e86a6ca610df1245a9317cdbcd3dcbb3eb6dd",
+        "tree": "7769bb3d8c0fd7ff73dfede4743f32c4cb822446",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T22:36:28.453365Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/1ca9ced6-99b3-48d4-b03b-2871e6354287/7769bb3d8c0f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "122e86a6ca610df1245a9317cdbcd3dcbb3eb6dd",
+        "tree": "7769bb3d8c0fd7ff73dfede4743f32c4cb822446",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T22:43:01.071444Z",
+        "duration_s": 392.6,
+        "log": "/tmp/factory-flow/1ca9ced6-99b3-48d4-b03b-2871e6354287/7769bb3d8c0f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a085277b075d7ab4ab4f4a4cc55822088589df9f",
+        "tree": "0ad03b3a5dff166ec06b649ea9ab38b8f50e4663",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T22:47:41.403286Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/1ca9ced6-99b3-48d4-b03b-2871e6354287/0ad03b3a5dff-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a085277b075d7ab4ab4f4a4cc55822088589df9f",
+        "tree": "0ad03b3a5dff166ec06b649ea9ab38b8f50e4663",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T22:53:28.809781Z",
+        "duration_s": 347.4,
+        "log": "/tmp/factory-flow/1ca9ced6-99b3-48d4-b03b-2871e6354287/0ad03b3a5dff-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f746efe4cd40e72c83c1d31615dc90efaa7a8422",
+        "tree": "84b951b852d13d68a3065694339eda257a1ea551",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T22:54:46.568617Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/1ca9ced6-99b3-48d4-b03b-2871e6354287/84b951b852d1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f746efe4cd40e72c83c1d31615dc90efaa7a8422",
+        "tree": "84b951b852d13d68a3065694339eda257a1ea551",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T23:00:35.716493Z",
+        "duration_s": 349.1,
+        "log": "/tmp/factory-flow/1ca9ced6-99b3-48d4-b03b-2871e6354287/84b951b852d1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) indigo_server/resource/scheduler.html:1052-1053 and 2656-2658: schedulerView.abortingTask is cleared only by an AGENT_ABORT_PROCESS update that is not Busy. Before this change an ABORT_TASK during a graceful stop ended with AGENT_ABORT_PROCESS Ok (end_abort_task), which cleared the flag. Now end_abort_task (indigo_agent_scheduler_exec.c:725) keeps the property Busy with GRACEFUL_STOP on and sends no update, so after an ABORT_TASK from the page during a graceful stop the flag stays true until the scheduler stops. If an ABORT then arrives from another client (AGENT_ABORT_PROCESS Busy with GRACEFUL_STOP off), schedulerAborting() is false: the page shows 'Aborting the task' instead of 'Aborting' and enables Stop and Pause (schedulerCanStop/schedulerCanPause use !schedulerAborting()). Fix: also clear abortingTask in onUpdateProperty when the AGENT_ABORT_PROCESS update has GRACEFUL_STOP on (schedulerAbortBusy() already ignores the Busy state then), and add a step to test_scheduler_page.js that checks the state after an ABORT from another client. 2) scheduler.html:1040-1041 says 'an ABORT_TASK during it keeps the item on', and test_scheduler_page.js:367 says 'leaves GRACEFUL_STOP on', but the agent first publishes Busy with ABORT_TASK on and GRACEFUL_STOP off (AT_MOST_ONE copy in abort_process, then indigo_update_property at commands.c:843-844), and only the second update turns GRACEFUL_STOP back on; the test itself models it that way at line 371. Correct both comments.",
+        "coverage": "Read the full diff against master. Compared old and new start_process, abort_process, abort_task, refuse_abort_task, end_abort_task, set_scheduler_state and publish_start_process path by path, together with request_stop, stop_scheduler, idle_all_finished and idle_cancel_automatic_stop and the update deduplication in indigo_update_property. Agent logic: no defect found. Checked combinations: graceful stop with ABORT_TASK and its end, START during ABORT_TASK plus a graceful stop, ABORT taking over, failed hook stop (request_stop only when no stop is pending), automatic stop (automatic_stop excludes GRACEFUL_STOP), GRACEFUL_STOP of a stopped scheduler (deduplicated, no update). Grepped every GRACEFUL_STOP user outside .factory2 and indigo3-3.0-*; all updated, docs consistent, DRIVER_VERSION 0x59 to 0x5A, formatting OK. No tests run: Node.js is not installed, so test_scheduler_page.js was reviewed by reading; whitespace and unit checks recorded as passed; the integration suite result (337/337) is the implementer's report.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "122e86a6ca610df1245a9317cdbcd3dcbb3eb6dd",
+        "tree": "7769bb3d8c0fd7ff73dfede4743f32c4cb822446",
+        "at": "2026-12-19T22:46:42.813775Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Recheck of a085277b0: finding 2 (comments) is fixed. Finding 1 is fixed, but the fix causes a regression compared with master, which the implementer reported themselves. indigo_server/resource/scheduler.html:2657-2660 clears abortingTask as soon as an AGENT_ABORT_PROCESS update has GRACEFUL_STOP on, that is at the agent's second update after an ABORT_TASK (commands.c:851). If START then cancels the graceful stop while that ABORT_TASK is still stopping its task, set_scheduler_state publishes Busy with all items off (abort_task_pending keeps it Busy, commands.c:782), and the page shows 'Aborting' with Stop, Pause and Abort disabled until the stop of the task ends. On master the flag was still set there and the page showed 'Aborting the task'. Suggested fix: clear the flag on an AGENT_ABORT_PROCESS update that is not Busy or that has ABORT on, instead of GRACEFUL_STOP on. abort_process always publishes Busy with ABORT on first (commands.c:886-888), and the deduplication in indigo_update_property sends that update because ABORT changes. This ends the flag for an ABORT from any client and keeps it through a START that cancels the graceful stop. A flag left set during a graceful stop is harmless, because schedulerAbortBusy() ignores Busy while GRACEFUL_STOP is on, and START then ends it with Ok. Adjust test_scheduler_page.js:375-387 to match, and add the case START during graceful stop plus ABORT_TASK (expect 'Aborting the task', then Ok).",
+        "coverage": "Read the diff 122e86a6c..a085277b0 (scheduler.html, test_scheduler_page.js only). Node.js is unavailable, so the page test was reviewed by reading and not run. The agent C code is unchanged since the previous round, where no defects were found.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a085277b075d7ab4ab4f4a4cc55822088589df9f",
+        "tree": "0ad03b3a5dff166ec06b649ea9ab38b8f50e4663",
+        "at": "2026-12-19T22:54:08.220899Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of f746efe4c, diff a085277b0..HEAD: only scheduler.html (onUpdateProperty clears abortingTask on a non-Busy update or one with ABORT on, comment updated) and test_scheduler_page.js changed. Both earlier findings are resolved: an ABORT from any client ends the flag through its Busy+ABORT update, and START cancelling a graceful stop during an ABORT_TASK shows 'Aborting the task' as on master. Node.js is unavailable, so the page test was reviewed by reading and not run. Agent C code unchanged since round 1; the integration suite result (337/337) is the implementer's report.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f746efe4cd40e72c83c1d31615dc90efaa7a8422",
+        "tree": "84b951b852d13d68a3065694339eda257a1ea551",
+        "at": "2026-12-19T23:00:58.660868Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "0b9a3ef45654f2a8f340b5bbb718aaede122409c",
+      "tree": "84b951b852d13d68a3065694339eda257a1ea551",
+      "base": "master",
+      "at": "2026-12-19T23:05:03.222921Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-19T22:06:29.601964Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-19T22:09:04.217940Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3103642.595,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 52,
+    "sha256": "c2896a84257af47bd813a042d8ea2a4203f0466050eb21c7ff4a1bd6043c3b15"
+  }
+}
