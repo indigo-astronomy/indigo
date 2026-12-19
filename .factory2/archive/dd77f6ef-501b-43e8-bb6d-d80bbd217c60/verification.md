@@ -1,0 +1,15 @@
+# Atik Titan hardware verification
+
+Owner-authorized non-interactive, non-hotplug registered hardware run, selecting only Atik Titan. No source or test changes. Tested driver 3.0.0.53 (0x03000035), macOS arm64 process; universal arm64/x86_64 driver built in this ticket worktree. SDK/API 20250630. The SDK identified USB 20e7:df2e as Atik Titan.
+
+Command: env -u ATIK_HW_CASE MAKEFLAGS=BUILD_LIB=/tmp/atik-titan-build/lib ATIK_HW_DEBUG=1 python3 tools/run_driver_test.py ccd_atik --hw --device 'Atik Titan'. Full temporary log: /tmp/atik-titan-hardware.log. Root's existing framework/dependency binaries and headers were copied into ignored worktree build paths; the short BUILD_LIB alias avoids the vendor dylib load-command path limit. Driver and hardware-test binary built from this worktree. The only build warning was the known SDK 10.15 versus project 10.10 deployment-target mismatch.
+
+Result: 1 registered physical acceptance test executed, 1 passed, process exit 0. Runner recorded 2026-12-19 19:36 3.0.0.53 mac arm64 Atik Titan 1/1 OK in README and TEST_SUMMARY. No fake-SDK tests were rerun in this test-only ticket.
+
+Observed coverage: selected Titan CCD and Atik Titan (guider); normal exposures from 0.001 through 16.5 seconds, frame types, subframes/binning and available settings, BUSY conflict rejection and subsequent recovery, abort followed by exposure, all four 100 ms guide directions, guiding during acquisition, guider use while the CCD logical device is disconnected, reconnect, driver library unload/reload and fresh exposure. Initial full frames were 658 x 492, RAW16, 647484 bytes; suite verified no invalid images. Cooler and wheel were not exposed, so those optional paths were not hardware-validated. This run does not measure electrical relay timing, perform hotplug or cover multiple physical cameras.
+
+Discovery/connection evidence: SDK debug shows LibUSBDevice 0x20E7 0xDF2E and Atik Titan discovery; zero DeviceConnect or bulk-transfer trace entries occur before the suite's Selected Atik Titan / CONNECTION.CONNECTED request. The first DeviceConnect opened-device message follows that request, with BaseFindCamera NCameras and NConnectingCameras both 0. This supports discovery without a temporary SDK connection, consistent with the new USB identity path. The SDK callback does not log the ArtemisDeviceGetLibUSBDevice or ArtemisDeviceSerial wrapper calls, so API-level path selection is not directly traced; no additional hardware run or production instrumentation was used to obtain it.
+
+Cleanup: suite restored saved property values, disconnected CCD and guider, deregistered its hotplug callback, and logged both logical devices detached. Exit code 0 includes cleanup checks. Post-run process lookup found no test_ccd_atik_hw process. No user process was stopped, and no other device was selected.
+
+This successful single Titan run is partial evidence for reservations 311e8a2a-fcea-4f3b-8897-638a9620196a and daecd8a5-f5e7-4ab0-8272-c296c04d159f. Infinity, additional Atik models, hotplug/mixed-device hardware behavior and other platforms remain pending; these reservations are not closed by this ticket.

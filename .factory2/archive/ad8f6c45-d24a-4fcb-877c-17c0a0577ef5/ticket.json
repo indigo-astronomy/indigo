@@ -1,0 +1,505 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ad8f6c45-d24a-4fcb-877c-17c0a0577ef5",
+  "revision": 27,
+  "title": "agent_alpaca: ConformU retest with simulators",
+  "description": "Non-interactive simulator run of ASCOM ConformU against indigo_agent_alpaca: every INDIGO simulator device class covered in agent_alpaca README.md (camera, filter wheel, focuser, rotator, dome, telescope, switch, cover/calibrator, including Mount LX200 on its serial simulator) and the OmniSim chain via tools/alpaca_omnisim_conformu.py. Fix defects found in agent_alpaca or the drivers, rerun the full scope, update the conformu/ logs and the README.md Testing records.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-18T18:04:47.337225Z",
+  "status": "closed",
+  "branch": "ticket/ad8f6c45-d24a-4fcb-877c-17c0a0577ef5",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d1393c43-6e1a-4a7a-b858-f2f74294be72",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T18:15:56.644212Z",
+          "last_activity_at": "2026-12-18T21:39:36.337674Z",
+          "ended_at": "2026-12-18T21:39:36.337674Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 12219693.462,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T18:15:56.644212Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/ad8f6c45-d24a-4fcb-877c-17c0a0577ef5"
+        },
+        {
+          "at": "2026-12-18T21:39:36.337674Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 12219693.462,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "aec42e94-26c0-4538-ae69-4719c49fa333",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4c071ead-f149-4cd6-83ad-ba755a5af546",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T21:39:36.337830Z",
+          "last_activity_at": "2026-12-18T21:44:05.560449Z",
+          "ended_at": "2026-12-18T21:44:05.560449Z",
+          "outcome": {
+            "summary": "Reviewed git diff master...HEAD (agent_alpaca double formatting, parkbusy Park/Unpark, mount_simulator MOUNT_TRACK_RATE_OFFSET handler and 0.2 s drift poll, tests, README/TEST_SUMMARY/MIGRATION_STATUS). Regenerated indigo_mount_simulator.driver with the unchanged generator in a scratch dir: .c/.h/_main.c identical to the checked-in output. Recounted all 15 replaced ConformU logs (OK/INFO vs ISSUE/ERROR before the summary): every count matches its README/TEST_SUMMARY line; Mount Simulator rate deviations <= 0.68 %. FlipFlat 40/39 Failed is the correct record: ConformU 4.3.0 flags HaltCover NotImplemented as ISSUE, ASCOM allows NotImplemented when the cover cannot be halted, INDIGO AUX_COVER has no abort and the 4.5.0 log on master reports OK for the same answer. Tests were not rerun (implementer's run_driver_test.py runs agent_alpaca 12/12 and mount_simulator 36/36 on this tree are recorded); ConformU not rerun. Only macOS arm64 evidence; Linux/Windows not exercised. Not covered by the ticket: Park sent while an Unpark keeps MOUNT_PARK BUSY is still a no-op (atpark is updated only on OK), a pre-existing symmetric case not hit by ConformU.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 269222.619,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T21:39:36.337830Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T21:44:05.560449Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed git diff master...HEAD (agent_alpaca double formatting, parkbusy Park/Unpark, mount_simulator MOUNT_TRACK_RATE_OFFSET handler and 0.2 s drift poll, tests, README/TEST_SUMMARY/MIGRATION_STATUS). Regenerated indigo_mount_simulator.driver with the unchanged generator in a scratch dir: .c/.h/_main.c identical to the checked-in output. Recounted all 15 replaced ConformU logs (OK/INFO vs ISSUE/ERROR before the summary): every count matches its README/TEST_SUMMARY line; Mount Simulator rate deviations <= 0.68 %. FlipFlat 40/39 Failed is the correct record: ConformU 4.3.0 flags HaltCover NotImplemented as ISSUE, ASCOM allows NotImplemented when the cover cannot be halted, INDIGO AUX_COVER has no abort and the 4.5.0 log on master reports OK for the same answer. Tests were not rerun (implementer's run_driver_test.py runs agent_alpaca 12/12 and mount_simulator 36/36 on this tree are recorded); ConformU not rerun. Only macOS arm64 evidence; Linux/Windows not exercised. Not covered by the ticket: Park sent while an Unpark keeps MOUNT_PARK BUSY is still a no-op (atpark is updated only on OK), a pre-existing symmetric case not hit by ConformU."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed git diff master...HEAD (agent_alpaca double formatting, parkbusy Park/Unpark, mount_simulator MOUNT_TRACK_RATE_OFFSET handler and 0.2 s drift poll, tests, README/TEST_SUMMARY/MIGRATION_STATUS). Regenerated indigo_mount_simulator.driver with the unchanged generator in a scratch dir: .c/.h/_main.c identical to the checked-in output. Recounted all 15 replaced ConformU logs (OK/INFO vs ISSUE/ERROR before the summary): every count matches its README/TEST_SUMMARY line; Mount Simulator rate deviations <= 0.68 %. FlipFlat 40/39 Failed is the correct record: ConformU 4.3.0 flags HaltCover NotImplemented as ISSUE, ASCOM allows NotImplemented when the cover cannot be halted, INDIGO AUX_COVER has no abort and the 4.5.0 log on master reports OK for the same answer. Tests were not rerun (implementer's run_driver_test.py runs agent_alpaca 12/12 and mount_simulator 36/36 on this tree are recorded); ConformU not rerun. Only macOS arm64 evidence; Linux/Windows not exercised. Not covered by the ticket: Park sent while an Unpark keeps MOUNT_PARK BUSY is still a no-op (atpark is updated only on OK), a pre-existing symmetric case not hit by ConformU.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 269222.619,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "655e398b-678c-4f97-b495-fef0bd38a8a6",
+      "event": "ticket/created",
+      "at": "2026-12-18T18:04:47.338591Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d5aeaf33-437d-4d10-ace2-1031eb296971",
+      "event": "ticket/confirmed",
+      "at": "2026-12-18T18:15:50.630636Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2bf084b4-b2c3-456f-846b-c2c19739fc23",
+      "event": "task/progress",
+      "at": "2026-12-18T18:15:56.644585Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Implementation started on branch ticket/ad8f6c45-d24a-4fcb-877c-17c0a0577ef5"
+    },
+    {
+      "event_id": "503d25d3-e0e3-49c0-8d80-53dd5b91d9ce",
+      "event": "ticket/started",
+      "at": "2026-12-18T18:15:56.646252Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/ad8f6c45-d24a-4fcb-877c-17c0a0577ef5",
+      "base": "master"
+    },
+    {
+      "event_id": "9ff505cc-cdfe-4457-a5ca-4a9af9dc33f3",
+      "event": "task/progress",
+      "at": "2026-12-18T18:16:36.650926Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Implementer launched",
+      "attempt_id": "d1393c43-6e1a-4a7a-b858-f2f74294be72",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6a13d51e-0b4c-4427-be50-a90afed69bc5",
+      "event": "task/progress",
+      "at": "2026-12-18T18:17:31.970725Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Building libindigo, server and the drivers under test in the worktree"
+    },
+    {
+      "event_id": "7725c38a-0082-444c-a967-24f8df9b835c",
+      "event": "task/progress",
+      "at": "2026-12-18T18:20:30.497784Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Trial ConformU run of FlipFlat to validate the session-local harness"
+    },
+    {
+      "event_id": "3fc49b0d-5526-4b0f-ae01-9a448f3193e9",
+      "event": "task/progress",
+      "at": "2026-12-18T18:22:48.973116Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Run 1: ConformU 4.3.0 (installed; 4.5.0 absent) conformance+protocol on 15 simulator devices"
+    },
+    {
+      "event_id": "ae662c5a-95be-49c8-827c-73cbe76365fb",
+      "event": "task/progress",
+      "at": "2026-12-18T19:22:04.045358Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Running test_agent_alpaca_mapping for the double formatting regression"
+    },
+    {
+      "event_id": "d5357cf8-13d4-4c18-990b-e3e30078c296",
+      "event": "task/progress",
+      "at": "2026-12-18T19:28:49.484589Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Run 2: full ConformU scope on agent_alpaca 3.0.0.23 (RA rate precision fix)"
+    },
+    {
+      "event_id": "bbf5d136-d8f3-4093-b087-05dafb8ca7c8",
+      "event": "task/progress",
+      "at": "2026-12-18T19:51:45.345156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Reproducing mount_simulator 1 s poll with test_mount_simulator rate offset case, before and after"
+    },
+    {
+      "event_id": "6c5d60fb-e208-4c51-9912-52ad3fc985e1",
+      "event": "task/progress",
+      "at": "2026-12-18T19:57:39.330466Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Reproducing Unpark-after-Park no-op with test_agent_alpaca_mapping, before and after the fix"
+    },
+    {
+      "event_id": "a87a67a1-f9a1-4dc4-a1b6-c3fcc952e54a",
+      "event": "task/progress",
+      "at": "2026-12-18T20:00:30.693734Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Run 3: full ConformU scope on agent_alpaca 3.0.0.23 and mount_simulator 3.0.0.32"
+    },
+    {
+      "event_id": "bcb8dca6-1242-435c-a159-643fadbbbe4a",
+      "event": "task/progress",
+      "at": "2026-12-18T20:24:28.743267Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Reproducing mount_simulator rate offset start (DeclinationRate 5% ConformU issue) before and after the fix"
+    },
+    {
+      "event_id": "d0a76382-730e-41d5-a68d-ea101dbc0d11",
+      "event": "task/progress",
+      "at": "2026-12-18T20:26:18.701144Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Run 4: full ConformU scope after the mount_simulator rate offset start fix"
+    },
+    {
+      "event_id": "cff48d44-6a4a-4ab9-94dc-70a1301b37f6",
+      "event": "task/progress",
+      "at": "2026-12-18T21:33:03.303858Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Recorded runs: run_driver_test.py agent_alpaca and mount_simulator"
+    },
+    {
+      "event_id": "96332fba-926c-448a-b5e6-0bc98f290e82",
+      "event": "ticket/note",
+      "at": "2026-12-18T21:36:36.995125Z",
+      "actor": "human/Peter Polakovic",
+      "text": "ConformU retest with simulators (non-interactive simulator run), implementer notes.\n\nEnvironment: ConformU 4.3.0 (build 49708) is the only ConformU on this Mac; the earlier records used 4.5.0, so the new README lines carry type \"ConformU 4.3.0 <Class>, <Device>\" and the 4.5.0 lines stay. Harness (session-local, scratchpad, as in earlier runs): per device a fresh indigo_server with private HOME on a free 127.0.0.1 port, -b- -w- -c-, Alpaca discovery responder moved to a free UDP port; serial simulators aux_flipflat_simulator, aux_ppb_simulator, aux_upb3_simulator (--focuser-rate 500) and mount_lx200_simulator --model nyx; conformance run then a separate session for alpacaprotocol (checked for alerts, not counted). Counting: OK/INFO result lines = passed, ISSUE/ERROR = failed.\n\nScope: 15 simulator devices (5 cameras, wheel, 2 focusers, Mount Simulator, Mount LX200, Dome, Field Rotator, FlipFlat, Pocket Powerbox, UPB3 switch). Skipped: OmniSim chain (8 devices) - OmniSim not present in ../omnisim and INDIGO_TEST_OMNISIM unset, nothing downloaded. No hardware entries in scope.\n\nDefects found and fixed:\n1. agent_alpaca: double values were written with \"%f\" (6 decimals); RightAscensionRate read back 0.003333 instead of 0.0033333333333333335 (ConformU read-back ISSUE). indigo_alpaca_append_value_double now writes the shortest of %.15g/%.17g that round-trips. Tests: test_agent_alpaca_mapping mount_track_rate_offset_maps_alpaca_rates (exact read-back) and new alpaca_double_values_round_trip; both FAIL on the old code, PASS now.\n2. agent_alpaca: Park followed at once by Unpark left the mount parked: Unpark saw atpark false while MOUNT_PARK was still BUSY and returned OK as a no-op (alpacaprotocol on Mount LX200 ended with 97 InvalidWhileParked INFO alerts). The agent now tracks MOUNT_PARK BUSY (mount.parkbusy) and Unpark waits for the park to end, then unparks. Test: new mount_unpark_right_after_park_unparks; FAIL on old code, PASS now. LX200 protocol check: 0 alerts.\n3. moun",
+      "tokens": null
+    },
+    {
+      "event_id": "0e30a67f-e876-43df-a6b6-fce192b31033",
+      "event": "task/progress",
+      "at": "2026-12-18T21:38:55.352831Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "df405513-84c7-448a-b508-cfe3a666e3ff",
+      "event": "task/progress",
+      "at": "2026-12-18T21:38:55.376525Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "84b5b1f0-ceec-4140-b747-600a84ca7975",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "06598309-72f5-446a-b984-62905b431bc6",
+      "event": "check/passed",
+      "at": "2026-12-18T21:38:55.378160Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "9112385176a02c3f56f51c69a213d2519e14b473",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7785d227-4c0e-4de6-824b-e6ef837d2848",
+      "event": "task/progress",
+      "at": "2026-12-18T21:39:36.337899Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aec42e94-26c0-4538-ae69-4719c49fa333",
+      "text": "Review started"
+    },
+    {
+      "event_id": "fb377d88-ffcc-47ed-87ad-a8d373510dbd",
+      "event": "review/started",
+      "at": "2026-12-18T21:39:36.339118Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "5b84784c-f7b0-4899-b61b-f7ae038fe113",
+      "event": "task/progress",
+      "at": "2026-12-18T21:39:49.102915Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aec42e94-26c0-4538-ae69-4719c49fa333",
+      "text": "Reviewer launched",
+      "attempt_id": "4c071ead-f149-4cd6-83ad-ba755a5af546",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "026ddaac-8cfb-4ff1-82ef-125d98758d44",
+      "event": "task/progress",
+      "at": "2026-12-18T21:42:04.735148Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aec42e94-26c0-4538-ae69-4719c49fa333",
+      "text": "Regenerating mount_simulator in scratch dir to compare with checked-in output"
+    },
+    {
+      "event_id": "5fee1262-3593-4286-b0d4-c95139460690",
+      "event": "ticket/note",
+      "at": "2026-12-18T21:44:02.166624Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-12-18: agent_alpaca and mount_simulator changes land in one commit through flow close (exception to the one-driver-per-commit rule).",
+      "tokens": null
+    },
+    {
+      "event_id": "9e40ab0e-a481-4c88-bc68-f44caac6a346",
+      "event": "task/progress",
+      "at": "2026-12-18T21:44:05.560595Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aec42e94-26c0-4538-ae69-4719c49fa333",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0ca79d55-5d1c-458a-85f6-6e3d0adf6c4f",
+      "event": "review/passed",
+      "at": "2026-12-18T21:44:05.562126Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aec42e94-26c0-4538-ae69-4719c49fa333",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9112385176a02c3f56f51c69a213d2519e14b473",
+      "returned": 0
+    },
+    {
+      "event_id": "ce9955cb-4e1d-47c1-8567-90ec88a3dcb9",
+      "event": "ticket/note",
+      "at": "2026-12-18T21:45:01.545859Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Side finding (pre-existing, not fixed here, owner chose note only): in indigo_alpaca_mount.c a Park sent while an Unpark still keeps MOUNT_PARK BUSY is a no-op, because atpark is updated only on OK; mirror case of the Unpark-after-Park fix. ConformU did not hit it.",
+      "tokens": null
+    },
+    {
+      "event_id": "b001b9a3-6b2a-4fa8-b128-87fe84430223",
+      "event": "ticket/closed",
+      "at": "2026-12-18T21:45:01.909211Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-18T21:45:01.909190Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "a6ea2b00bca762428638110756128ca830af6da5"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9112385176a02c3f56f51c69a213d2519e14b473",
+        "tree": "843cb8eef846d62c596e113d2f9f2b7d93f8af38",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T21:38:55.375830Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ad8f6c45-d24a-4fcb-877c-17c0a0577ef5/843cb8eef846-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed git diff master...HEAD (agent_alpaca double formatting, parkbusy Park/Unpark, mount_simulator MOUNT_TRACK_RATE_OFFSET handler and 0.2 s drift poll, tests, README/TEST_SUMMARY/MIGRATION_STATUS). Regenerated indigo_mount_simulator.driver with the unchanged generator in a scratch dir: .c/.h/_main.c identical to the checked-in output. Recounted all 15 replaced ConformU logs (OK/INFO vs ISSUE/ERROR before the summary): every count matches its README/TEST_SUMMARY line; Mount Simulator rate deviations <= 0.68 %. FlipFlat 40/39 Failed is the correct record: ConformU 4.3.0 flags HaltCover NotImplemented as ISSUE, ASCOM allows NotImplemented when the cover cannot be halted, INDIGO AUX_COVER has no abort and the 4.5.0 log on master reports OK for the same answer. Tests were not rerun (implementer's run_driver_test.py runs agent_alpaca 12/12 and mount_simulator 36/36 on this tree are recorded); ConformU not rerun. Only macOS arm64 evidence; Linux/Windows not exercised. Not covered by the ticket: Park sent while an Unpark keeps MOUNT_PARK BUSY is still a no-op (atpark is updated only on OK), a pre-existing symmetric case not hit by ConformU.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "9112385176a02c3f56f51c69a213d2519e14b473",
+        "tree": "843cb8eef846d62c596e113d2f9f2b7d93f8af38",
+        "at": "2026-12-18T21:44:05.560225Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-18T21:36:36.993807Z",
+        "actor": "human/Peter Polakovic",
+        "text": "ConformU retest with simulators (non-interactive simulator run), implementer notes.\n\nEnvironment: ConformU 4.3.0 (build 49708) is the only ConformU on this Mac; the earlier records used 4.5.0, so the new README lines carry type \"ConformU 4.3.0 <Class>, <Device>\" and the 4.5.0 lines stay. Harness (session-local, scratchpad, as in earlier runs): per device a fresh indigo_server with private HOME on a free 127.0.0.1 port, -b- -w- -c-, Alpaca discovery responder moved to a free UDP port; serial simulators aux_flipflat_simulator, aux_ppb_simulator, aux_upb3_simulator (--focuser-rate 500) and mount_lx200_simulator --model nyx; conformance run then a separate session for alpacaprotocol (checked for alerts, not counted). Counting: OK/INFO result lines = passed, ISSUE/ERROR = failed.\n\nScope: 15 simulator devices (5 cameras, wheel, 2 focusers, Mount Simulator, Mount LX200, Dome, Field Rotator, FlipFlat, Pocket Powerbox, UPB3 switch). Skipped: OmniSim chain (8 devices) - OmniSim not present in ../omnisim and INDIGO_TEST_OMNISIM unset, nothing downloaded. No hardware entries in scope.\n\nDefects found and fixed:\n1. agent_alpaca: double values were written with \"%f\" (6 decimals); RightAscensionRate read back 0.003333 instead of 0.0033333333333333335 (ConformU read-back ISSUE). indigo_alpaca_append_value_double now writes the shortest of %.15g/%.17g that round-trips. Tests: test_agent_alpaca_mapping mount_track_rate_offset_maps_alpaca_rates (exact read-back) and new alpaca_double_values_round_trip; both FAIL on the old code, PASS now.\n2. agent_alpaca: Park followed at once by Unpark left the mount parked: Unpark saw atpark false while MOUNT_PARK was still BUSY and returned OK as a no-op (alpacaprotocol on Mount LX200 ended with 97 InvalidWhileParked INFO alerts). The agent now tracks MOUNT_PARK BUSY (mount.parkbusy) and Unpark waits for the park to end, then unparks. Test: new mount_unpark_right_after_park_unparks; FAIL on old code, PASS now. LX200 protocol check: 0 alerts.\n3. mount_simulator: drift measured by ConformU RightAscensionRate/DeclinationRate was up to 7.6 % off: (a) a drifting mount published its position only once a second; now every 0.2 s while MOUNT_TRACK_RATE_OFFSET drifts; (b) a new MOUNT_TRACK_RATE_OFFSET (copied synchronously by the base driver) was applied to the whole time since the last 1 s idle poll, i.e. also before it was set (DeclinationRate 40 \"/s measured 42 \"/s). The driver now handles MOUNT_TRACK_RATE_OFFSET itself: it applies the drift at the previous rate up to now and starts the new rate (kept in private data) from then. Tests: test_mount_simulator mount_track_rate_offset_drifts_while_tracking extended (publication interval, and 3x \"first step covers no time before the request\"); each part FAILS on the build without its fix and PASSES now. ConformU rate deviations now <= 0.7 %.\nVersions: agent_alpaca 3.0.0.22 -> 3.0.0.23, mount_simulator 3.0.0.31 -> 3.0.0.32. MIGRATION_STATUS agent_alpaca Sim test count 7 -> 12 (3 cache + 9 mapping cases).\n\nNot fixed: FlipFlat CoverCalibrator 40/39 - ConformU 4.3.0 reports HaltCover NotImplemented as ISSUE; ASCOM ICoverCalibratorV1 requires NotImplemented when cover movement cannot be interrupted (AUX_COVER has no abort) and ConformU 4.5.0 accepted the same agent behaviour (repo log of 2026-10-01). Checker-version false positive, recorded as Failed.\n\nFinal run (run 4, 2026-12-18 21:26-22:32, agent 3.0.0.23, mount_simulator 3.0.0.32): Imager 118/118, Guider 115/115, Bahtinov 107/107, File 107/107, DSLR 107/107, wheel 49/49, Imager focuser 35/35, UPB3 focuser 28/28, Mount Simulator 316/316, Mount LX200 234/234, Dome 69/69, Field Rotator 73/73, FlipFlat 39/40, Pocket Powerbox 241/241, UPB3 switch 772/772; all 15 protocol checks 0 alerts, server alive after every test.\n\nCommit units: agent_alpaca (agent sources, test_agent_alpaca_mapping.c, conformu/ logs, README record, TEST_SUMMARY.md, MIGRATION_STATUS row) and mount_simulator (.driver, regenerated .c, test_mount_simulator.c, README record, TEST_SUMMARY.md) are separate commit units. conformu/*.log are verbatim ConformU output with trailing spaces, as the earlier committed logs.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-18T21:44:02.165052Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-12-18: agent_alpaca and mount_simulator changes land in one commit through flow close (exception to the one-driver-per-commit rule).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-18T21:45:01.544405Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Side finding (pre-existing, not fixed here, owner chose note only): in indigo_alpaca_mount.c a Park sent while an Unpark still keeps MOUNT_PARK BUSY is a no-op, because atpark is updated only on OK; mirror case of the Unpark-after-Park fix. ConformU did not hit it.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "a6ea2b00bca762428638110756128ca830af6da5",
+      "tree": "843cb8eef846d62c596e113d2f9f2b7d93f8af38",
+      "base": "master",
+      "at": "2026-12-18T21:45:01.776584Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-18T18:04:47.337225Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-18T18:15:50.630489Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 12488916.081,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 33,
+    "sha256": "037c5a7d85deaad6b796972df0d90be5bc4134d9bd2312b1cd45dfff89ddcad0"
+  }
+}

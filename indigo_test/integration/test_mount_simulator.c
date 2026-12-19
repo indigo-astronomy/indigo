@@ -2250,8 +2250,9 @@ static bool set_track_rate_offset(double ra, double dec) {
 }
 
 // MOUNT_TRACK_RATE_OFFSET moves the coordinates while the mount tracks: RA in "/s of the RA coordinate (15 "/s is one
-// second of RA per second), DEC in "/s north. Nothing drifts with tracking off, an offset of 0 stops the drift, a GOTO
-// ends exactly at its target and a new connection starts without an offset, because the property is not saved.
+// second of RA per second), DEC in "/s north, published 5 times per second. Nothing drifts with tracking off, an offset of 0 stops the drift, a GOTO
+// ends exactly at its target, a new offset starts when it is set and a new connection starts without an offset, because the
+// property is not saved.
 static void mount_track_rate_offset_drifts_while_tracking(void) {
 	double ra0, dec0, t0, ra1, dec1, t1;
 	start_observing();
@@ -2274,6 +2275,9 @@ static void mount_track_rate_offset_drifts_while_tracking(void) {
 	printf("    drift %.2f \"/s in RA and %.2f \"/s in DEC over %.2f s, offset 54 \"/s and 36 \"/s\n", ra_drift, dec_drift, dt);
 	SERIAL_CHECK_TRUE(fabs(ra_drift - 54) < 54 * 0.3);
 	SERIAL_CHECK_TRUE(fabs(dec_drift - 36) < 36 * 0.3);
+	// a drifting mount publishes every 0.2 s instead of every second, so a rate measured from two reads a few seconds apart is
+	// not off by up to a whole poll (ConformU RightAscensionRate 0.05 "/s over 10 s was 7.6 % off with the 1 s poll)
+	SERIAL_CHECK_TRUE(dt < 4 * 0.4);
 	// with tracking off the RA follows the sky and the DEC stays
 	SERIAL_CHECK_TRUE(set_mount_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
 	SERIAL_CHECK_TRUE(next_coordinates(&ra0, &dec0, &t0));
@@ -2289,6 +2293,19 @@ static void mount_track_rate_offset_drifts_while_tracking(void) {
 	dec0 = cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME);
 	indigo_usleep(2500000);
 	SERIAL_CHECK_TRUE(cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME) == ra0 && cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME) == dec0);
+	// a new offset starts when it is set: the first step after it covers no time before the request (it covered up to the 1 s
+	// of the idle poll, ConformU DeclinationRate 40 "/s over 10 s measured 42 "/s); repeated, as the poll phase is random
+	for (int i = 0; i < 3; i++) {
+		dec0 = cached_number_value(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME);
+		double requested = indigo_monotonic_time();
+		SERIAL_CHECK_TRUE(set_track_rate_offset(0, 36));
+		SERIAL_CHECK_TRUE(next_coordinates(&ra1, &dec1, &t1));
+		double elapsed = indigo_monotonic_time() - requested;
+		printf("    %.2f \" in DEC within %.2f s of the request\n", (dec1 - dec0) * 3600, elapsed);
+		SERIAL_CHECK_TRUE((dec1 - dec0) * 3600 <= 36 * elapsed + 0.1);
+		SERIAL_CHECK_TRUE(set_track_rate_offset(0, 0));
+		indigo_usleep(1300000 + i * 300000);
+	}
 	// a negative offset drifts the other way
 	SERIAL_CHECK_TRUE(set_track_rate_offset(-54, -36));
 	SERIAL_CHECK_TRUE(next_coordinates(&ra0, &dec0, &t0));

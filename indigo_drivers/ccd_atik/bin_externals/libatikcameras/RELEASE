@@ -1,3 +1,18 @@
-2025.06.30.2074
-2024.11.26.2038 (macOS/Intel)
-(with hacked AtikCamera.h)
+Source package: AtikCamerasSDK_2026_10_07_Master_2139
+Linux x86/x64 and ARM arm/arm64: 2026.10.07.2139, DLL/API 20261007 (NoFlyCapture)
+Windows Win32/x64: 2026.10.07.2139, DLL/API 20261007
+macOS arm64: supplied in the same package, DLL/API 20260908
+macOS x86_64: retained 2024.11.26.2038 slice, DLL/API 30000518 (legacy numeric value)
+
+macOS universal library combines the new arm64 and unchanged retained x86_64 slices.
+The incoming arm64 libusb dependency is normalized from
+/opt/homebrew/opt/libusb/lib/libusb-1.0.0.dylib to the existing Intel path
+/usr/local/opt/libusb/lib/libusb-1.0.0.dylib before lipo. The driver Makefile.inc
+then relocates this common dependency to INDIGO's bundled libusb in both slices.
+
+Preserved local AtikCameras.h C compatibility changes: non-Windows BOOL=bool,
+C prototypes and Windows include handling, and the non-Windows declaration of
+ArtemisDeviceGetLibUSBDevice (exported by the vendor but absent from its header).
+AtikDefs.h is identical to the supplied header. Existing Windows FlyCapture2 and
+OpenMP runtime files are retained; the new AtikCameras.dll/Atik.Core.dll pair
+and matching import libraries are copied together for each architecture.

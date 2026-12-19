@@ -1,0 +1,994 @@
+{
+  "schema_version": 1,
+  "ticket_id": "edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c",
+  "revision": 59,
+  "title": "indigo_ccd_atik: update Atik SDK to 2026_10_07 build 2139 and verify driver compatibility",
+  "description": "Update the bundled Atik SDK used by indigo_ccd_atik from the owner-provided package /Users/polakovic/Downloads/AtikCamerasSDK_2026_10_07_Master_2139/. This ticket includes compatibility verification of the currently integrated driver 3.0.0.53 and registered physical hardware regression tests. Do not close this ticket until the agreed hardware verification is complete and the owner explicitly directs closure; keep it open after implementation, fake-SDK checks and each individual hardware run.\n\nPreliminary static verification: the attached package's ArtemisDLLVersion and ArtemisAPIVersion both return 20261007 on Linux x86/x64/arm/arm64 and Windows x86/x64; the macOS arm64 slice returns 20260908. Current INDIGO Linux and Apple Silicon binaries return 20250630; Windows returns 20241126. Current INDIGO RELEASE identifies the retained macOS Intel SDK as 2024.11.26.2038. INDI upstream Linux blobs match the current INDIGO Linux blobs; INDI added macOS arm64 SDK 2025.11.11_2111 (actual API 20251111) in commit 576c17db5fa3. The attached package is newer. Its macOS library is arm64 only.\n\nReplace the corresponding maintained Linux, ARM and Windows SDK binaries/import libraries with the supplied new package versions. For macOS, extract and preserve the existing Intel x86_64 slice from the currently bundled universal library, combine it with the new arm64 slice using lipo as before, and confirm the resulting universal library has exactly x86_64 and arm64 slices. Preserve the Intel SDK binary and runtime behavior; ensure the vendor library install IDs and libusb dependency paths work with the existing INDIGO portable packaging/build. In particular the attached arm64 library links /opt/homebrew/opt/libusb/lib/libusb-1.0.0.dylib while the current universal library has /usr/local/opt/libusb/lib/libusb-1.0.0.dylib in both slices and Makefile.inc discovers one dependency path: normalize or adjust the existing scoped packaging logic so both slices use INDIGO's bundled libusb in the built driver. Verify official vendor binaries, corresponding architecture mappings, Windows import libraries and dependencies, compatibility with existing supported platforms, and update RELEASE to accurately document per-platform SDK/build versions and the retained Intel slice. Preserve existing required vendor dependencies and local header modifications unless a verified ABI/source compatibility change requires an adjustment. The provided AtikCameras.h does not declare ArtemisDeviceGetLibUSBDevice and differs in non-Windows BOOL and C prototypes; the symbol remains exported by the new macOS arm64 and all four Linux/ARM libraries. Preserve INDIGO's portable C declarations and verify ABI against current driver calls, including the USB identity getter and Windows guard. Do not modify the generator. Bump the driver version for the SDK integration, regenerate checked-in outputs if the source version changes, and keep code changes limited to SDK compatibility. Verify old Intel support and existing USB identity/discovery, serial fallback, guide/wheel capabilities, connection/disconnection, exposure/abort, SDK pinning and reload behavior. Do not assume the new SDK eliminates the observed Infinity race or VS capability-query openings without evidence.\n\nEstablish the current fake-SDK baseline (54/54) and compare existing driver tests after the update. Verify exported symbols, architecture and dynamic dependencies for the actual new vendor libraries; build, link and check the applicable platform targets available in the environment. Confirm actual DLL/API version for each used architecture and document any unavailable platform runtime verification. Check compatibility of the retained Intel slice and appropriate Windows SDK/import dependencies. Perform registered real hardware regression tests via tools/run_driver_test.py ccd_atik --hw on the owner-authorized connected cameras, using the established sequential non-interactive workflow and SDK debug timing/log capture. Planned available models from the preceding .53 hardware runs: Atik Titan, Atik 11000, Atik One, ArtemisCCD VS, Atik Horizon; compare each applicable registered full acceptance suite with the prior recorded 1/1 baseline. Record the actual SDK/version, discovery path, logical-device association, exposures, cooling/controls, guider/wheel where exposed, reconnect/reload and clean disconnect. Preserve model-specific limitations and unexpected failures, follow the owner for device availability and additional tests. If the physical Infinity becomes available, verify the previously reported SDK issue using a fresh process; prior manual reservations cover the currently unavailable reporter Infinity and other physical-only scenarios. Do not perform unauthorized devices or hardware scenarios. Do not close after fake-SDK validation alone or leave this ticket as if the agreed hardware tests were complete; wait for the owner-directed hardware test sequence and closure decision.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-19T19:49:55.624095Z",
+  "status": "closed",
+  "branch": "ticket/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "87eaebc9-3686-43c8-9fb4-594bfc1b3135",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T19:51:03.721183Z",
+          "last_activity_at": "2026-12-19T19:59:46.059556Z",
+          "ended_at": "2026-12-19T19:59:46.059556Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 522338.373,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T19:51:03.721183Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c"
+        },
+        {
+          "at": "2026-12-19T19:59:46.059556Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 522338.373,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5b91af74-ffb7-4af1-9b87-25ea31e9c3e8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T19:59:46.059697Z",
+          "last_activity_at": "2026-12-19T20:00:50.340725Z",
+          "ended_at": "2026-12-19T20:00:50.340725Z",
+          "outcome": {
+            "summary": "Independent pre-hardware code/integration review of candidate da50b9c36e6f833164329688ec260b1b3b5b6e7f, tree 8e20dcd1584ad7e11b3013568228fad371a0be5d. Reviewed full diff, vendor source-to-destination architecture mapping and recorded hash manifest, retained Intel byte-equality evidence, incoming ARM-only libusb-path normalization and unchanged packaging relocation, per-platform exports/version/dependency evidence, Windows paired imports and preserved dependencies, vendor-versus-local header differences, retained BOOL/C prototypes/guarded USB getter ABI, and source/generated version-only change to .54. RELEASE accurately distinguishes Linux/Windows 20261007, macOS ARM 20260908 and retained Intel legacy 30000518/package 2024.11.26.2038. No unrelated production/header/generator/test changes or concrete in-scope defects found. Relied on recorded current whitespace pass, original .53 baseline 54/54, final registered .54 fake-SDK 54/54, reproducible generation, native universal macOS build and isolated Linux ARM64 compilation/all-used-API link; read corresponding evidence without rerunning passing checks, tests or builds. Fake SDK and link/static evidence do not establish updated vendor runtime or physical compatibility. No real SDK initialization or hardware action performed by reviewer. macOS Intel runtime, Linux/Windows runtime, unavailable platform builds and vendor sanitizer execution remain unverified. This pass covers only the present pre-hardware candidate: ticket must remain open for owner-authorized named hardware sequence and explicit owner-directed closure.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 64281.028,
+          "tokens": null
+        },
+        {
+          "attempt_id": "48e5f432-2207-465e-a190-2eba75315380",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T21:33:23.632805Z",
+          "last_activity_at": "2026-12-19T21:34:33.608310Z",
+          "ended_at": "2026-12-19T21:34:33.608310Z",
+          "outcome": {
+            "summary": "Final independent review of 8a35ea432ca51ed062e9791f05a39d0f787fa41c, tree c22434c0b89c1c9af89b6c531950e6e9e39992d6. Compared with prior independently approved SDK integration da50b9c: only plan/verification records, README Testing and generated TEST_SUMMARY changed; no further code, SDK binary, header, generator or test changes. Read the six hardware logs and reconciled successful records: Horizon firmware-loaded retry, ArtemisCCD VS, Atik One, Atik 11000 and Titan each passed the unchanged registered suite 1/1 on .54 macOS arm64 with runtime SDK/API 20260908. Successful logs show expected logical-device detach/teardown; ticket records settings restoration and absence of remaining test processes. Initial Horizon interrupted 1/0 is preserved with termination/cleanup limitations and owner-identified bad power contact; later 1/1 replaces only its registry configuration. No successful cold-start claim is made. VS capability opens, 11000 initialization diagnostics, inferred rather than directly traced USB discovery, guider electrical-timing limits, and platform limitations remain documented without unsupported fixes or claims. Current whitespace check passed on this candidate. Earlier 54/54 fake-SDK result, native universal build, Linux ARM64 compile/link and static platform audits remain applicable to unchanged production files. No tests, builds, checks or hardware operations were repeated during final review. No concrete in-scope defects found. Physical Infinity, serial fallback, simultaneous mixed/identical units and controlled hotplug remain outside executed coverage under existing reservations; Linux/Windows runtime and macOS Intel runtime remain unverified. Owner completion/closure instruction and Horizon no-investigation clarification are recorded; review does not itself close the ticket.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 69975.505,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T19:59:46.059697Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T20:00:50.340725Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent pre-hardware code/integration review of candidate da50b9c36e6f833164329688ec260b1b3b5b6e7f, tree 8e20dcd1584ad7e11b3013568228fad371a0be5d. Reviewed full diff, vendor source-to-destination architecture mapping and recorded hash manifest, retained Intel byte-equality evidence, incoming ARM-only libusb-path normalization and unchanged packaging relocation, per-platform exports/version/dependency evidence, Windows paired imports and preserved dependencies, vendor-versus-local header differences, retained BOOL/C prototypes/guarded USB getter ABI, and source/generated version-only change to .54. RELEASE accurately distinguishes Linux/Windows 20261007, macOS ARM 20260908 and retained Intel legacy 30000518/package 2024.11.26.2038. No unrelated production/header/generator/test changes or concrete in-scope defects found. Relied on recorded current whitespace pass, original .53 baseline 54/54, final registered .54 fake-SDK 54/54, reproducible generation, native universal macOS build and isolated Linux ARM64 compilation/all-used-API link; read corresponding evidence without rerunning passing checks, tests or builds. Fake SDK and link/static evidence do not establish updated vendor runtime or physical compatibility. No real SDK initialization or hardware action performed by reviewer. macOS Intel runtime, Linux/Windows runtime, unavailable platform builds and vendor sanitizer execution remain unverified. This pass covers only the present pre-hardware candidate: ticket must remain open for owner-authorized named hardware sequence and explicit owner-directed closure."
+        },
+        {
+          "at": "2026-12-19T21:33:23.632805Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T21:34:33.608310Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Final independent review of 8a35ea432ca51ed062e9791f05a39d0f787fa41c, tree c22434c0b89c1c9af89b6c531950e6e9e39992d6. Compared with prior independently approved SDK integration da50b9c: only plan/verification records, README Testing and generated TEST_SUMMARY changed; no further code, SDK binary, header, generator or test changes. Read the six hardware logs and reconciled successful records: Horizon firmware-loaded retry, ArtemisCCD VS, Atik One, Atik 11000 and Titan each passed the unchanged registered suite 1/1 on .54 macOS arm64 with runtime SDK/API 20260908. Successful logs show expected logical-device detach/teardown; ticket records settings restoration and absence of remaining test processes. Initial Horizon interrupted 1/0 is preserved with termination/cleanup limitations and owner-identified bad power contact; later 1/1 replaces only its registry configuration. No successful cold-start claim is made. VS capability opens, 11000 initialization diagnostics, inferred rather than directly traced USB discovery, guider electrical-timing limits, and platform limitations remain documented without unsupported fixes or claims. Current whitespace check passed on this candidate. Earlier 54/54 fake-SDK result, native universal build, Linux ARM64 compile/link and static platform audits remain applicable to unchanged production files. No tests, builds, checks or hardware operations were repeated during final review. No concrete in-scope defects found. Physical Infinity, serial fallback, simultaneous mixed/identical units and controlled hotplug remain outside executed coverage under existing reservations; Linux/Windows runtime and macOS Intel runtime remain unverified. Owner completion/closure instruction and Horizon no-investigation clarification are recorded; review does not itself close the ticket."
+        }
+      ],
+      "result": {
+        "summary": "Final independent review of 8a35ea432ca51ed062e9791f05a39d0f787fa41c, tree c22434c0b89c1c9af89b6c531950e6e9e39992d6. Compared with prior independently approved SDK integration da50b9c: only plan/verification records, README Testing and generated TEST_SUMMARY changed; no further code, SDK binary, header, generator or test changes. Read the six hardware logs and reconciled successful records: Horizon firmware-loaded retry, ArtemisCCD VS, Atik One, Atik 11000 and Titan each passed the unchanged registered suite 1/1 on .54 macOS arm64 with runtime SDK/API 20260908. Successful logs show expected logical-device detach/teardown; ticket records settings restoration and absence of remaining test processes. Initial Horizon interrupted 1/0 is preserved with termination/cleanup limitations and owner-identified bad power contact; later 1/1 replaces only its registry configuration. No successful cold-start claim is made. VS capability opens, 11000 initialization diagnostics, inferred rather than directly traced USB discovery, guider electrical-timing limits, and platform limitations remain documented without unsupported fixes or claims. Current whitespace check passed on this candidate. Earlier 54/54 fake-SDK result, native universal build, Linux ARM64 compile/link and static platform audits remain applicable to unchanged production files. No tests, builds, checks or hardware operations were repeated during final review. No concrete in-scope defects found. Physical Infinity, serial fallback, simultaneous mixed/identical units and controlled hotplug remain outside executed coverage under existing reservations; Linux/Windows runtime and macOS Intel runtime remain unverified. Owner completion/closure instruction and Horizon no-investigation clarification are recorded; review does not itself close the ticket.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 134256.533,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "760446c2-dd4a-4b4d-904b-a85b9a8dd417",
+      "event": "ticket/created",
+      "at": "2026-12-19T19:49:55.625501Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "599cc3bd-6586-4511-bfb7-06fbfc1f1424",
+      "event": "ticket/confirmed",
+      "at": "2026-12-19T19:50:49.969549Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a1978a02-a7e3-4588-9a74-ae0a66568c50",
+      "event": "task/progress",
+      "at": "2026-12-19T19:51:03.721583Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Implementation started on branch ticket/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c"
+    },
+    {
+      "event_id": "11e95dce-b12d-48b9-ab6e-a3eff7785364",
+      "event": "ticket/started",
+      "at": "2026-12-19T19:51:03.723582Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c",
+      "base": "master"
+    },
+    {
+      "event_id": "d95e8b04-52a1-4db2-97a2-b4bf8ee79b0c",
+      "event": "task/progress",
+      "at": "2026-12-19T19:51:32.129314Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Implementer launched; inspect SDK package and establish unchanged fake-SDK baseline",
+      "attempt_id": "87eaebc9-3686-43c8-9fb4-594bfc1b3135",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f8e24585-da2d-49d7-a592-aae01154c3ed",
+      "event": "task/progress",
+      "at": "2026-12-19T19:54:14.965288Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Baseline passed 54 cases; replacing SDK binaries and preserving exact Intel slice"
+    },
+    {
+      "event_id": "88d2198a-889c-45e8-93f2-b031a8665678",
+      "event": "task/progress",
+      "at": "2026-12-19T19:55:16.310017Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Universal .54 build passes; running final registered fake-SDK suite and linkage checks"
+    },
+    {
+      "event_id": "b1ce0a3d-af12-4764-9629-36e5373123cc",
+      "event": "task/progress",
+      "at": "2026-12-19T19:57:26.361424Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Checking Linux ARM64 driver compilation and vendor SDK linkage in existing isolated image"
+    },
+    {
+      "event_id": "ca811013-c385-4971-86c3-96725cbd97f8",
+      "event": "task/progress",
+      "at": "2026-12-19T19:58:56.338221Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9ff2948b-fbd3-41ef-9a40-8e4ad43bfe75",
+      "event": "task/progress",
+      "at": "2026-12-19T19:58:56.690131Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ae992575-67b4-4ef4-9078-7dd2b5342a52",
+      "event": "check/passed",
+      "at": "2026-12-19T19:58:56.692604Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "3946aa5b38a4fe1bf227acb1bcdf863eb6cec94d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "45faf0ef-d647-446a-a9db-6021f028be7e",
+      "event": "task/progress",
+      "at": "2026-12-19T19:59:21.043285Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "63e39999-3cde-4ef9-a979-f258e84d7e88",
+      "event": "task/progress",
+      "at": "2026-12-19T19:59:21.387561Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0850b6b7-aa2b-4980-92ba-4a4fdfe284de",
+      "event": "check/passed",
+      "at": "2026-12-19T19:59:21.390152Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "da50b9c36e6f833164329688ec260b1b3b5b6e7f",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "60a4c00d-c6a5-4ae1-a4ce-741faa3711ac",
+      "event": "task/progress",
+      "at": "2026-12-19T19:59:46.059773Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "bd16abbd-5313-4027-97a8-c629fe34418f",
+      "event": "review/started",
+      "at": "2026-12-19T19:59:46.061081Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "75fa621f-99a1-4cb5-8371-3c25c9ab67b7",
+      "event": "task/progress",
+      "at": "2026-12-19T20:00:08.491164Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "text": "Review SDK binary provenance, architecture mapping, ABI and recorded build evidence.",
+      "attempt_id": "5b91af74-ffb7-4af1-9b87-25ea31e9c3e8",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "afb96ad1-0fb8-4633-a563-dc388be83ea6",
+      "event": "task/progress",
+      "at": "2026-12-19T20:00:50.340906Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "97c70bf6-6f00-4186-8c3d-6c8d3afb7d8b",
+      "event": "review/passed",
+      "at": "2026-12-19T20:00:50.344854Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "da50b9c36e6f833164329688ec260b1b3b5b6e7f",
+      "returned": 0
+    },
+    {
+      "event_id": "06695b68-e379-4725-9171-1e7718a1a9a2",
+      "event": "ticket/note",
+      "at": "2026-12-19T20:04:27.677486Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized the first registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik Horizon. Use the existing .54 candidate in this ticket and retain it open for further hardware tests.",
+      "tokens": null
+    },
+    {
+      "event_id": "cf7ef339-150b-472f-b767-522061b1372a",
+      "event": "task/progress",
+      "at": "2026-12-19T20:04:47.962536Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Running owner-authorized Horizon hardware acceptance with driver .54 and new SDK",
+      "attempt_id": "87eaebc9-3686-43c8-9fb4-594bfc1b3135",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7dfe3f41-1961-4039-9c6e-8445af7a4ebe",
+      "event": "task/progress",
+      "at": "2026-12-19T20:06:17.656377Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Horizon firmware bootstrap replaced USB device during connect; preserving run and awaiting cleanup"
+    },
+    {
+      "event_id": "dfb2f121-0f21-47f5-913a-8517863927be",
+      "event": "task/progress",
+      "at": "2026-12-19T20:07:35.064361Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Cold Horizon run recorded failed after safe child termination; starting single warm retry"
+    },
+    {
+      "event_id": "c5f099e9-18e9-40b7-a8d8-a4ce5a0de05a",
+      "event": "task/progress",
+      "at": "2026-12-19T20:09:02.231455Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Horizon warm retry passed 1/1; recording full coverage and unresolved cold-bootstrap failure"
+    },
+    {
+      "event_id": "812ad0d1-4868-4cd5-9c79-d94dce260350",
+      "event": "task/progress",
+      "at": "2026-12-19T20:09:44.047642Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b95ea494-1568-4ded-ba76-f0cc6b587198",
+      "event": "task/progress",
+      "at": "2026-12-19T20:09:44.562771Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2ded21a0-5b79-449d-8ccc-93e7bf4bc306",
+      "event": "check/passed",
+      "at": "2026-12-19T20:09:44.565490Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c359f96481fa6838a5bb06e42cd5619cf9f2e740",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6facb4a7-a285-4ffc-86be-8496b2f800d6",
+      "event": "ticket/note",
+      "at": "2026-12-19T20:10:36.749548Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik VS (ArtemisCCD VS). Use this same .54 ticket; retain it open. Compare detection capability-query behavior and full acceptance with previous .53 VS run.",
+      "tokens": null
+    },
+    {
+      "event_id": "286c1bc3-71fc-4cea-8995-b3dafa7d5946",
+      "event": "task/progress",
+      "at": "2026-12-19T20:10:56.396606Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Running authorized VS hardware acceptance and comparing temporary capability-query opens",
+      "attempt_id": "87eaebc9-3686-43c8-9fb4-594bfc1b3135",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "16693f3a-6594-4c77-bcf2-e86b1f687810",
+      "event": "task/progress",
+      "at": "2026-12-19T20:12:55.157414Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "VS passed 1/1; recording unchanged capability opens and full hardware coverage"
+    },
+    {
+      "event_id": "5ded26c8-3deb-4387-b2a2-085ba3ddf6e1",
+      "event": "task/progress",
+      "at": "2026-12-19T20:13:32.671420Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c45ec8fa-956b-4471-bf69-a7976ef9d9bb",
+      "event": "task/progress",
+      "at": "2026-12-19T20:13:33.026332Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4a7f382b-9dec-4fbb-ba76-02e5ccfe3f88",
+      "event": "check/passed",
+      "at": "2026-12-19T20:13:33.028734Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "2ae2123942001fb4df416baa0cd94ff57bd9210c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "aff11d00-6cca-46c4-9aa6-be5375ae7981",
+      "event": "ticket/note",
+      "at": "2026-12-19T20:15:53.459915Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik One. Use this same .54 ticket; retain it open. Compare full acceptance and USB discovery with previous .53 Atik One run.",
+      "tokens": null
+    },
+    {
+      "event_id": "fb32c476-c633-41ff-8eba-b8febc8efb40",
+      "event": "task/progress",
+      "at": "2026-12-19T20:16:12.698422Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Running authorized Atik One hardware acceptance with new SDK, cooler and wheel coverage",
+      "attempt_id": "87eaebc9-3686-43c8-9fb4-594bfc1b3135",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a9af4458-451e-4680-a216-f99ba39e1454",
+      "event": "task/progress",
+      "at": "2026-12-19T20:21:50.446382Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Atik One passed 1/1; recording full cooler/wheel coverage, discovery and clean teardown"
+    },
+    {
+      "event_id": "87869ac8-e302-485e-a2ae-fbd97dbc73fa",
+      "event": "task/progress",
+      "at": "2026-12-19T20:21:57.236412Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cd69ac1a-6846-4d2a-b9de-00254b580e3c",
+      "event": "task/progress",
+      "at": "2026-12-19T20:21:57.537800Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ef102f37-9a2f-44c8-984f-d912354c033b",
+      "event": "check/passed",
+      "at": "2026-12-19T20:21:57.539862Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "0f4f43a204086f98e5e3bad107b70bc5854da136",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "08049e2e-d42d-4243-a148-23abbca5f876",
+      "event": "ticket/note",
+      "at": "2026-12-19T20:24:24.255168Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik 11000. Use the same .54 ticket; retain it open. Last .53 physical unit exposed the SDK name Atik Large Format Camera; record as Atik 11000 after confirming the unique device and geometry.",
+      "tokens": null
+    },
+    {
+      "event_id": "5a3c9221-e6a8-46f2-9fe1-dcf27a3ca657",
+      "event": "task/progress",
+      "at": "2026-12-19T20:24:54.721945Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Running authorized Atik 11000 full hardware acceptance with known generic SDK selector",
+      "attempt_id": "87eaebc9-3686-43c8-9fb4-594bfc1b3135",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d8097eed-6236-473d-a31c-15ae0d5cbb8a",
+      "event": "task/progress",
+      "at": "2026-12-19T20:35:40.115050Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Atik 11000 passed full 1/1 acceptance; recording long-readout/cooling evidence and cleanup"
+    },
+    {
+      "event_id": "783fff86-ab51-4148-9d3c-0a8c8076813d",
+      "event": "task/progress",
+      "at": "2026-12-19T20:35:44.122159Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d3acfe06-40a0-4dbf-8b41-8e66104de5df",
+      "event": "task/progress",
+      "at": "2026-12-19T20:35:44.427560Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3a77e45b-59de-4b01-afeb-b9512f8a31bb",
+      "event": "check/passed",
+      "at": "2026-12-19T20:35:44.429794Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "de9ad68e8e2331ebd908b76735571e5a54e89b69",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "ab21ca09-def6-4b86-921b-3f3ca41c1197",
+      "event": "ticket/note",
+      "at": "2026-12-19T21:26:49.003723Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik Titan. Use this same .54 ticket; retain it open. Compare full acceptance and USB discovery with previous .53 Titan run.",
+      "tokens": null
+    },
+    {
+      "event_id": "a98f9517-d5d5-4d26-9cd1-e5e29b8ab1a2",
+      "event": "task/progress",
+      "at": "2026-12-19T21:28:21.512408Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Running authorized Atik Titan hardware acceptance with new SDK and guider coverage",
+      "attempt_id": "87eaebc9-3686-43c8-9fb4-594bfc1b3135",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2114ff60-16b0-49b0-a60b-597aef18b960",
+      "event": "task/progress",
+      "at": "2026-12-19T21:29:55.430059Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Titan passed 1/1; recording full CCD/guider coverage and clean teardown"
+    },
+    {
+      "event_id": "e29be5dd-a120-4771-9091-725db92c6d79",
+      "event": "task/progress",
+      "at": "2026-12-19T21:29:58.650835Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a6b7f1e4-ccd8-4f7f-9d92-fd842c702675",
+      "event": "task/progress",
+      "at": "2026-12-19T21:29:58.948759Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f3bcf669-96e4-403b-9b05-ea012885d3a2",
+      "event": "check/passed",
+      "at": "2026-12-19T21:29:58.951141Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b2de27aa8404a87acec5c716ed1e69f557d1eda9",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "d23af829-618c-4950-8813-17ca62e7ff97",
+      "event": "ticket/note",
+      "at": "2026-12-19T21:31:01.969432Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner confirmed the planned hardware test sequence is complete and explicitly requested recording all results and closing the SDK update ticket. Five registered .54/macOS arm64 physical model passes: Horizon (firmware-loaded retry), ArtemisCCD VS, Atik One, Atik 11000 and Titan. The initial cold Horizon failure remains documented separately; latest registered Horizon result is the passing run.",
+      "tokens": null
+    },
+    {
+      "event_id": "ff8df554-a817-43c7-bc19-0e7cb83444ce",
+      "event": "task/progress",
+      "at": "2026-12-19T21:31:30.785572Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5bbb492f-33db-4bc4-8de7-d631face28d6",
+      "text": "Reconciling final SDK/hardware evidence and pre-existing Horizon cold-start issue for closure",
+      "attempt_id": "87eaebc9-3686-43c8-9fb4-594bfc1b3135",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c0072613-1933-4c67-b858-087e355b3ab2",
+      "event": "ticket/note",
+      "at": "2026-12-19T21:31:38.672485Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner clarified that the Horizon startup/re-enumeration interruption was caused by a bad contact in the power supply and explicitly requested not to investigate it further. Record the observed failed attempt and subsequent passing run as test history; do not identify a driver/SDK defect from that external interruption.",
+      "tokens": null
+    },
+    {
+      "event_id": "8a2605bc-eabc-4bb7-9494-d04e8095ce46",
+      "event": "task/progress",
+      "at": "2026-12-19T21:33:11.965011Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "32951d34-c13f-4ea2-919b-24f22a8d610c",
+      "event": "task/progress",
+      "at": "2026-12-19T21:33:12.320320Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e82ce898-fe70-4a6f-9cb3-dbd46248dc39",
+      "event": "check/passed",
+      "at": "2026-12-19T21:33:12.323959Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8a35ea432ca51ed062e9791f05a39d0f787fa41c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8ee2227b-702d-43d0-a41b-3436a6587436",
+      "event": "task/progress",
+      "at": "2026-12-19T21:33:23.633015Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2e4b2ec1-d8a8-4eff-b1fd-bb81e7f57968",
+      "event": "review/started",
+      "at": "2026-12-19T21:33:23.634524Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "0db2ce1d-1609-4482-ad66-5353a841de68",
+      "event": "task/progress",
+      "at": "2026-12-19T21:34:09.409740Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "text": "Final review of hardware evidence, recorded limitations and integration diff.",
+      "attempt_id": "48e5f432-2207-465e-a190-2eba75315380",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ffab2ae9-456d-4ce0-aadf-c2de1aee355a",
+      "event": "task/progress",
+      "at": "2026-12-19T21:34:33.608414Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b8c785f7-8d88-4cce-9fc3-178146ee4a79",
+      "event": "review/passed",
+      "at": "2026-12-19T21:34:33.609994Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6dc4f77d-1581-4c71-bb34-b5a4543eb28f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8a35ea432ca51ed062e9791f05a39d0f787fa41c",
+      "returned": 0
+    },
+    {
+      "event_id": "35e12fd5-8b83-4055-a662-fda11e6d239b",
+      "event": "ticket/closed",
+      "at": "2026-12-19T21:34:49.564567Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-19T21:34:49.564537Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "aeac670abf9fdb6670fa706d07c393c589e581eb"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3946aa5b38a4fe1bf227acb1bcdf863eb6cec94d",
+        "tree": "efc2ce29ff8a30824b81d11bb346a02140d5c0cf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T19:58:56.689285Z",
+        "duration_s": 0.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c/efc2ce29ff8a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "da50b9c36e6f833164329688ec260b1b3b5b6e7f",
+        "tree": "8e20dcd1584ad7e11b3013568228fad371a0be5d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T19:59:21.386607Z",
+        "duration_s": 0.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c/8e20dcd1584a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c359f96481fa6838a5bb06e42cd5619cf9f2e740",
+        "tree": "b6eb607000739907b98f3f4d3ebbf48281903b05",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T20:09:44.561604Z",
+        "duration_s": 0.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c/b6eb60700073-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2ae2123942001fb4df416baa0cd94ff57bd9210c",
+        "tree": "933bc758eccbd5432be46ef4c16c1bfdf4b22d35",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T20:13:33.025124Z",
+        "duration_s": 0.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c/933bc758eccb-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0f4f43a204086f98e5e3bad107b70bc5854da136",
+        "tree": "f33df77d8d7c3e0c82266c4d302a7f8c6a268c3a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T20:21:57.536752Z",
+        "duration_s": 0.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c/f33df77d8d7c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "de9ad68e8e2331ebd908b76735571e5a54e89b69",
+        "tree": "d401bd7141a80687e64c67123be48054828d1948",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T20:35:44.426491Z",
+        "duration_s": 0.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c/d401bd7141a8-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b2de27aa8404a87acec5c716ed1e69f557d1eda9",
+        "tree": "07907747ea4b49cd68ca088457a756cfceec32b7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T21:29:58.947729Z",
+        "duration_s": 0.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c/07907747ea4b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8a35ea432ca51ed062e9791f05a39d0f787fa41c",
+        "tree": "c22434c0b89c1c9af89b6c531950e6e9e39992d6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T21:33:12.318886Z",
+        "duration_s": 0.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c/c22434c0b89c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Independent pre-hardware code/integration review of candidate da50b9c36e6f833164329688ec260b1b3b5b6e7f, tree 8e20dcd1584ad7e11b3013568228fad371a0be5d. Reviewed full diff, vendor source-to-destination architecture mapping and recorded hash manifest, retained Intel byte-equality evidence, incoming ARM-only libusb-path normalization and unchanged packaging relocation, per-platform exports/version/dependency evidence, Windows paired imports and preserved dependencies, vendor-versus-local header differences, retained BOOL/C prototypes/guarded USB getter ABI, and source/generated version-only change to .54. RELEASE accurately distinguishes Linux/Windows 20261007, macOS ARM 20260908 and retained Intel legacy 30000518/package 2024.11.26.2038. No unrelated production/header/generator/test changes or concrete in-scope defects found. Relied on recorded current whitespace pass, original .53 baseline 54/54, final registered .54 fake-SDK 54/54, reproducible generation, native universal macOS build and isolated Linux ARM64 compilation/all-used-API link; read corresponding evidence without rerunning passing checks, tests or builds. Fake SDK and link/static evidence do not establish updated vendor runtime or physical compatibility. No real SDK initialization or hardware action performed by reviewer. macOS Intel runtime, Linux/Windows runtime, unavailable platform builds and vendor sanitizer execution remain unverified. This pass covers only the present pre-hardware candidate: ticket must remain open for owner-authorized named hardware sequence and explicit owner-directed closure.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "da50b9c36e6f833164329688ec260b1b3b5b6e7f",
+        "tree": "8e20dcd1584ad7e11b3013568228fad371a0be5d",
+        "at": "2026-12-19T20:00:50.339768Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Final independent review of 8a35ea432ca51ed062e9791f05a39d0f787fa41c, tree c22434c0b89c1c9af89b6c531950e6e9e39992d6. Compared with prior independently approved SDK integration da50b9c: only plan/verification records, README Testing and generated TEST_SUMMARY changed; no further code, SDK binary, header, generator or test changes. Read the six hardware logs and reconciled successful records: Horizon firmware-loaded retry, ArtemisCCD VS, Atik One, Atik 11000 and Titan each passed the unchanged registered suite 1/1 on .54 macOS arm64 with runtime SDK/API 20260908. Successful logs show expected logical-device detach/teardown; ticket records settings restoration and absence of remaining test processes. Initial Horizon interrupted 1/0 is preserved with termination/cleanup limitations and owner-identified bad power contact; later 1/1 replaces only its registry configuration. No successful cold-start claim is made. VS capability opens, 11000 initialization diagnostics, inferred rather than directly traced USB discovery, guider electrical-timing limits, and platform limitations remain documented without unsupported fixes or claims. Current whitespace check passed on this candidate. Earlier 54/54 fake-SDK result, native universal build, Linux ARM64 compile/link and static platform audits remain applicable to unchanged production files. No tests, builds, checks or hardware operations were repeated during final review. No concrete in-scope defects found. Physical Infinity, serial fallback, simultaneous mixed/identical units and controlled hotplug remain outside executed coverage under existing reservations; Linux/Windows runtime and macOS Intel runtime remain unverified. Owner completion/closure instruction and Horizon no-investigation clarification are recorded; review does not itself close the ticket.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "8a35ea432ca51ed062e9791f05a39d0f787fa41c",
+        "tree": "c22434c0b89c1c9af89b6c531950e6e9e39992d6",
+        "at": "2026-12-19T21:34:33.608181Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-19T20:04:27.674043Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized the first registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik Horizon. Use the existing .54 candidate in this ticket and retain it open for further hardware tests.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T20:10:36.746719Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik VS (ArtemisCCD VS). Use this same .54 ticket; retain it open. Compare detection capability-query behavior and full acceptance with previous .53 VS run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T20:15:53.457024Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik One. Use this same .54 ticket; retain it open. Compare full acceptance and USB discovery with previous .53 Atik One run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T20:24:24.253747Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik 11000. Use the same .54 ticket; retain it open. Last .53 physical unit exposed the SDK name Atik Large Format Camera; record as Atik 11000 after confirming the unique device and geometry.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T21:26:49.001865Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run with the new SDK on the connected Atik Titan. Use this same .54 ticket; retain it open. Compare full acceptance and USB discovery with previous .53 Titan run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T21:31:01.967149Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner confirmed the planned hardware test sequence is complete and explicitly requested recording all results and closing the SDK update ticket. Five registered .54/macOS arm64 physical model passes: Horizon (firmware-loaded retry), ArtemisCCD VS, Atik One, Atik 11000 and Titan. The initial cold Horizon failure remains documented separately; latest registered Horizon result is the passing run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T21:31:38.670757Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner clarified that the Horizon startup/re-enumeration interruption was caused by a bad contact in the power supply and explicitly requested not to investigate it further. Record the observed failed attempt and subsequent passing run as test history; do not identify a driver/SDK defect from that external interruption.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "aeac670abf9fdb6670fa706d07c393c589e581eb",
+      "tree": "c22434c0b89c1c9af89b6c531950e6e9e39992d6",
+      "base": "master",
+      "at": "2026-12-19T21:34:49.042016Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-19T19:49:55.624095Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-19T19:50:49.969249Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 656594.906,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 69,
+    "sha256": "5da3444d1c58133176814b4b06063335b6e60bca3ddacdac553bbd078a8de7bb"
+  }
+}

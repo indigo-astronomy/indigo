@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "ticket_id": "daecd8a5-f5e7-4ab0-8272-c296c04d159f",
+  "revision": 4,
+  "title": "indigo_ccd_atik: verify Infinity workaround and legacy Atik cameras on physical hardware",
+  "description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed. The same five models subsequently passed registered individual hardware acceptance with driver 3.0.0.54 and new SDK/API 20260908 on macOS arm64 (SDK update ticket edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c). Remaining physical-only scenarios are unchanged.",
+  "type": "reservation",
+  "discovered_at": null,
+  "created_at": "2026-12-19T17:57:17.746660Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "fefcd2ea-bfd2-497f-9e50-869b6fca9612",
+      "event": "ticket/created",
+      "at": "2026-12-19T17:57:17.746787Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "manual",
+      "origin_ticket_id": "29ec39cd-b6df-4310-960c-361f0147d212"
+    },
+    {
+      "event_id": "1ea1ae2e-fc22-46e3-b46e-93086abf49ef",
+      "event": "ticket/description_changed",
+      "at": "2026-12-19T17:57:49.418303Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "",
+      "description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin ticket is restricted to fake-SDK verification by the owner; physical evidence remains pending."
+    },
+    {
+      "event_id": "f953c6a3-117e-4947-8592-c567ac76ea2f",
+      "event": "ticket/description_changed",
+      "at": "2026-12-19T19:32:17.934033Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin ticket is restricted to fake-SDK verification by the owner; physical evidence remains pending.",
+      "description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed."
+    },
+    {
+      "event_id": "2de7a445-da6b-4363-a489-b14987d2ba0b",
+      "event": "ticket/description_changed",
+      "at": "2026-12-19T21:33:55.116636Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed.",
+      "description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed. The same five models subsequently passed registered individual hardware acceptance with driver 3.0.0.54 and new SDK/API 20260908 on macOS arm64 (SDK update ticket edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c). Remaining physical-only scenarios are unchanged."
+    }
+  ],
+  "closure": null,
+  "origin": {
+    "ticket_id": "29ec39cd-b6df-4310-960c-361f0147d212"
+  },
+  "reservation": {
+    "kind": "manual",
+    "step": "On the integrated fixed driver and a fresh process, retest the affected Atik Infinity (20e7:df3f, SDK/API 20250630) on the reporter machine: discovery, CCD and guider connection/disconnection independently and together, repeated reconnect, and completed exposure. Capture debug logs and check for the original USB overflow, timeout and write errors. On available other Atik models, use the authorized physical-driver test workflow (tools/run_driver_test.py ccd_atik --hw) with explicit mode and device/host selection; verify discovery, correct identity, CCD, guider and filter-wheel behavior where supported, reconnect and exposure. Record the source version, OS/architecture, SDK, model, scenarios, results and remaining untested profiles before resolving the reservation.",
+    "reason": "Owner requested fake-SDK verification only for the originating ticket; physical cameras and reporter retest are deferred."
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 4,
+    "sha256": "f16f0562d8fbbaabe8418ce717296bef4d213a5749de2132da13badab688b471"
+  }
+}

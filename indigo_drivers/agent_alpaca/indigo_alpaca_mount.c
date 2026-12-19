@@ -622,6 +622,8 @@ static indigo_alpaca_error alpaca_park(indigo_alpaca_device *device, int version
 		pthread_mutex_unlock(&device->mutex);
 		return indigo_alpaca_error_OK;
 	}
+	// set before the request, a driver may publish the end of the park from within it
+	device->mount.parkbusy = true;
 	indigo_change_switch_property_1(indigo_agent_alpaca_client, device->indigo_device, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true);
 	pthread_mutex_unlock(&device->mutex);
 	return indigo_alpaca_error_OK;
@@ -641,6 +643,17 @@ static indigo_alpaca_error alpaca_unpark(indigo_alpaca_device *device, int versi
 		device->mount.atpark = false;
 		pthread_mutex_unlock(&device->mutex);
 		return indigo_alpaca_error_OK;
+	}
+	// An Unpark right after a Park found the mount not parked yet and was a no-op, so the mount ended parked; the driver refuses
+	// a change of the busy MOUNT_PARK, so the park is let finish first and then undone.
+	if (device->mount.parkbusy) {
+		pthread_mutex_unlock(&device->mutex);
+		indigo_alpaca_wait_for_bool(&device->mount.parkbusy, false, 300);
+		pthread_mutex_lock(&device->mutex);
+		if (!device->connected) {
+			pthread_mutex_unlock(&device->mutex);
+			return indigo_alpaca_error_NotConnected;
+		}
 	}
 	if (!device->mount.atpark) {
 		pthread_mutex_unlock(&device->mutex);
@@ -898,6 +911,7 @@ void indigo_alpaca_mount_update_property(indigo_alpaca_device *alpaca_device, in
 		}
 	} else if (!strcmp(property->name, MOUNT_PARK_PROPERTY_NAME)) {
 		alpaca_device->mount.canpark = true;
+		alpaca_device->mount.parkbusy = property->state == INDIGO_BUSY_STATE;
 		if (property->state == INDIGO_OK_STATE) {
 			for (int i = 0; i < property->count; i++) {
 				indigo_item *item = property->items + i;

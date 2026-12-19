@@ -37,7 +37,9 @@
 #define PROPERTIES 80
 typedef struct {
 	atomic_bool visible, opened, exposing;
-	bool guider, wheel, cooler, heater, presets, shutter;
+	bool guider, wheel, cooler, heater, presets, shutter, infinity, usb_unavailable, same_model, no_topology;
+	int address;
+	atomic_int serial_probes;
 	atomic_int preview, dark, slot_count, moving, malformed, short_option, ready_stuck, flushing;
 	atomic_int sensor_width, sensor_height, bx, by, left, top, width, height, preset, gain, offset, heater_power, temperature, target, relay, slot, wheel_target;
 	atomic_int opens, closes, starts, stops, dark_calls, wheel_wrap_reads, abort_readout_ms, drain_checks, temperature_in_drain;
@@ -186,6 +188,9 @@ static mock_camera *camera(ArtemisHandle handle) {
 static int device_index(const char *name) {
 	int index = -1;
 	sscanf(name, "Atik test %d", &index);
+	if (!strncmp(name, "Atik shared", 11)) {
+		index = strstr(name, " #") || strstr(name, "(guider)") || strstr(name, "(wheel)") ? 1 : 2;
+	}
 	return index >= 0 && index < CAMERAS ? 3 * index + (strstr(name, "(guider)") ? 1 : strstr(name, "(wheel)") ? 2 : 0) : -1;
 }
 
@@ -410,6 +415,10 @@ int LIBUSB_CALL atik_test_usb_descriptor(libusb_device *device, struct libusb_de
 	memset(descriptor, 0, sizeof(*descriptor));
 	descriptor->idVendor = atomic_load(&wrong_vendor) ? 0xffff : ((int *)device - usb_devices) % 2 ? 0x04b4 : 0x20e7;
 	descriptor->idProduct = 0x1001;
+	if (cameras[(int *)device - usb_devices].infinity) {
+		descriptor->idVendor = 0x20e7;
+		descriptor->idProduct = 0xdf3f;
+	}
 	return atomic_load(&fail_descriptor) ? LIBUSB_ERROR_IO : LIBUSB_SUCCESS;
 }
 
@@ -453,11 +462,34 @@ static mock_camera *by_index(int index) {
 	return NULL;
 }
 
+uint8_t LIBUSB_CALL libusb_get_bus_number(libusb_device *device) {
+	return 1;
+}
+
+uint8_t LIBUSB_CALL libusb_get_device_address(libusb_device *device) {
+	return cameras[(int *)device - usb_devices].address;
+}
+
+int LIBUSB_CALL libusb_get_port_numbers(libusb_device *device, uint8_t *ports, int length) {
+	if (cameras[(int *)device - usb_devices].no_topology) {
+		return LIBUSB_ERROR_NOT_SUPPORTED;
+	}
+	ports[0] = (int *)device - usb_devices + 1;
+	return 1;
+}
+
+int ArtemisDeviceGetLibUSBDevice(int index, libusb_device **device) {
+	mock_camera *c = by_index(index);
+	*device = c && !c->usb_unavailable ? (libusb_device *)&usb_devices[c - cameras] : NULL;
+	return *device ? ARTEMIS_OK : ARTEMIS_INVALID_PARAMETER;
+}
+
 BOOL ArtemisDeviceSerial(int index, char *serial) {
 	mock_camera *c = by_index(index);
 	if (!c) {
 		return false;
 	}
+	c->serial_probes++;
 	if (bad_string) {
 		memset(serial, 'X', 100);
 		return true;
@@ -471,7 +503,11 @@ BOOL ArtemisDeviceName(int index, char *name) {
 	if (!c) {
 		return false;
 	}
-	sprintf(name, "Atik test %ld", c - cameras);
+	if (c->same_model) {
+		sprintf(name, "Atik shared");
+	} else {
+		sprintf(name, "Atik test %ld", c - cameras);
+	}
 	return true;
 }
 
@@ -1512,6 +1548,217 @@ static void discovery_identity(void) {
 	ASSERT_TRUE(number(3, "CCD_EXPOSURE", "EXPOSURE", .01, INDIGO_OK_STATE));
 }
 
+// Two Infinity cameras become visible before their out-of-order USB notifications.
+// A legacy discovery/removal scan must not temporarily open either for its serial.
+static void infinity_discovery_identity(void) {
+	cameras[1].infinity = cameras[2].infinity = true;
+	cameras[1].guider = cameras[2].guider = true;
+	cameras[1].visible = cameras[2].visible = true;
+	usb_event(2, true);
+	ASSERT_TRUE(wait_count(&attached, 5));
+	ASSERT_EQ_INT(0, cameras[1].serial_probes);
+	ASSERT_TRUE(logical[6] != NULL);
+	ASSERT_TRUE(logical[3] == NULL);
+	usb_event(1, true);
+	ASSERT_TRUE(wait_count(&attached, 7));
+	usb_event(2, true);
+	indigo_queue_drain(driver_queue);
+	ASSERT_EQ_INT(7, attached);
+	ASSERT_EQ_INT(0, cameras[1].serial_probes);
+	ASSERT_EQ_INT(0, cameras[2].serial_probes);
+	ASSERT_EQ_INT(0, cameras[1].opens);
+	ASSERT_EQ_INT(0, cameras[2].opens);
+	char name[INDIGO_NAME_SIZE];
+	snprintf(name, sizeof(name), "%s", observed[6].name);
+	ASSERT_TRUE(connect_device(6, true));
+	ASSERT_TRUE(connect_device(7, true));
+	ASSERT_EQ_INT(1, cameras[2].opens);
+	ASSERT_EQ_INT(0, cameras[1].opens);
+	ASSERT_TRUE(number(6, "CCD_EXPOSURE", "EXPOSURE", .01, INDIGO_OK_STATE));
+	ASSERT_TRUE(connect_device(6, false));
+	ASSERT_TRUE(cameras[2].opened);
+	ASSERT_TRUE(connect_device(7, false));
+	// Removing the first SDK entry changes both Infinity indices.
+	cameras[0].visible = false;
+	usb_event(0, false);
+	ASSERT_TRUE(wait_count(&attached, 4));
+	ASSERT_TRUE(connect_device(6, true));
+	ASSERT_EQ_INT(2, cameras[2].opens);
+	ASSERT_TRUE(!strcmp(name, observed[6].name));
+	cameras[1].visible = false;
+	usb_event(1, false);
+	ASSERT_TRUE(wait_count(&attached, 2));
+	ASSERT_TRUE(cameras[2].opened);
+	ASSERT_TRUE(connect_device(6, false));
+	ASSERT_TRUE(connect_device(6, true));
+	ASSERT_EQ_INT(3, cameras[2].opens);
+	// Legacy arrival and connect scan past the remaining Infinity.
+	cameras[3].visible = true;
+	usb_event(3, true);
+	ASSERT_TRUE(wait_count(&attached, 3));
+	ASSERT_TRUE(connect_device(9, true));
+	ASSERT_EQ_INT(1, cameras[3].opens);
+	ASSERT_EQ_INT(0, cameras[1].serial_probes);
+	ASSERT_EQ_INT(0, cameras[2].serial_probes);
+	cameras[2].visible = false;
+	usb_event(2, false);
+	ASSERT_TRUE(wait_count(&attached, 1));
+	ASSERT_TRUE(cameras[3].opened);
+}
+
+// The SDK getter cannot expose USB1/FTDI/remote transport entries.
+static void wait_for_immediate_driver_tasks(void) {
+	atomic_store(&queue_marks, 0);
+	indigo_queue_add(driver_queue, NULL, INDIGO_TASK_PRIORITY_NORMAL, 0, mark_queue, NULL);
+	ASSERT_TRUE(wait_count(&queue_marks, 1));
+}
+
+static void delayed_usb_and_pending_legacy(bool infinity) {
+	cameras[1].infinity = infinity;
+	cameras[2].usb_unavailable = true;
+	cameras[2].visible = true;
+	usb_event(1, true);
+	usb_event(1, true);
+	// Synchronize the initial events without draining their scheduled future retries.
+	wait_for_immediate_driver_tasks();
+	ASSERT_EQ_INT(3, attached);
+	ASSERT_EQ_INT(0, cameras[2].serial_probes);
+	cameras[1].visible = true;
+	usb_event(2, true);
+	ASSERT_TRUE(wait_count(&attached, 5));
+	ASSERT_TRUE(logical[3] != NULL && logical[6] != NULL);
+	ASSERT_EQ_INT(0, cameras[1].serial_probes);
+	ASSERT_TRUE(cameras[2].serial_probes > 0);
+	ASSERT_TRUE(connect_device(3, true));
+	ASSERT_TRUE(connect_device(6, true));
+	ASSERT_EQ_INT(1, cameras[1].opens);
+	ASSERT_EQ_INT(1, cameras[2].opens);
+	cameras[1].visible = false;
+	usb_event(1, false);
+	ASSERT_TRUE(wait_count(&attached, 4));
+	ASSERT_TRUE(cameras[2].opened);
+	ASSERT_TRUE(connect_device(6, false));
+	ASSERT_TRUE(connect_device(6, true));
+}
+
+static void delayed_infinity_with_pending_legacy(void) {
+	delayed_usb_and_pending_legacy(true);
+}
+
+static void delayed_non_infinity_with_pending_legacy(void) {
+	delayed_usb_and_pending_legacy(false);
+}
+
+static void legacy_discovery_retry_window(void) {
+	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_atik(INDIGO_DRIVER_SHUTDOWN, NULL));
+	cameras[0].usb_unavailable = true;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_atik(INDIGO_DRIVER_INIT, NULL));
+	wait_for_immediate_driver_tasks();
+	ASSERT_EQ_INT(0, attached);
+	ASSERT_EQ_INT(0, cameras[0].serial_probes);
+	usb_event(0, true);
+	ASSERT_TRUE(wait_count(&attached, 3));
+	ASSERT_TRUE(cameras[0].serial_probes > 0);
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(connect_device(1, true));
+	ASSERT_TRUE(connect_device(2, true));
+	ASSERT_EQ_INT(1, cameras[0].opens);
+}
+
+static void usb_models_identity_and_topology(void) {
+	ASSERT_EQ_INT(0, cameras[0].serial_probes);
+	cameras[1].same_model = cameras[2].same_model = true;
+	cameras[1].guider = cameras[1].wheel = true;
+	cameras[1].visible = cameras[2].visible = true;
+	// The serial-fallback camera precedes a later USB camera in SDK order.
+	cameras[3].usb_unavailable = true;
+	cameras[3].visible = cameras[4].visible = true;
+	usb_event(2, true);
+	ASSERT_TRUE(wait_count(&attached, 4));
+	ASSERT_TRUE(logical[6] != NULL && logical[3] == NULL);
+	usb_event(1, true);
+	ASSERT_TRUE(wait_count(&attached, 7));
+	usb_event(4, true);
+	ASSERT_TRUE(wait_count(&attached, 8));
+	ASSERT_TRUE(logical[12] != NULL && logical[9] == NULL);
+	usb_event(2, true);
+	indigo_queue_drain(driver_queue);
+	ASSERT_EQ_INT(8, attached);
+	usb_event(3, true);
+	ASSERT_TRUE(wait_count(&attached, 9));
+	char name[INDIGO_NAME_SIZE];
+	snprintf(name, sizeof(name), "%s", observed[3].name);
+	ASSERT_TRUE(strstr(name, " #USB-") != NULL);
+	ASSERT_TRUE(connect_device(3, true));
+	ASSERT_TRUE(connect_device(4, true));
+	ASSERT_TRUE(connect_device(5, true));
+	ASSERT_EQ_INT(1, cameras[1].opens);
+	ASSERT_EQ_INT(0, cameras[2].opens);
+	ASSERT_TRUE(number(3, "CCD_EXPOSURE", "EXPOSURE", .01, INDIGO_OK_STATE));
+	ASSERT_TRUE(number(5, "WHEEL_SLOT", "SLOT", 2, INDIGO_OK_STATE));
+	ASSERT_TRUE(connect_device(3, false));
+	ASSERT_TRUE(cameras[1].opened);
+	ASSERT_TRUE(connect_device(4, false));
+	ASSERT_TRUE(connect_device(5, false));
+	cameras[0].visible = false;
+	usb_event(0, false);
+	ASSERT_TRUE(wait_count(&attached, 6));
+	ASSERT_TRUE(connect_device(3, true));
+	ASSERT_EQ_INT(2, cameras[1].opens);
+	ASSERT_STREQ(name, observed[3].name);
+	ASSERT_TRUE(connect_device(9, true));
+	ASSERT_TRUE(cameras[3].serial_probes > 0);
+	cameras[1].visible = false;
+	usb_event(1, false);
+	ASSERT_TRUE(wait_count(&attached, 3));
+	ASSERT_TRUE(cameras[3].opened);
+	cameras[1].address = 41;
+	cameras[1].visible = true;
+	usb_event(1, true);
+	ASSERT_TRUE(wait_count(&attached, 6));
+	ASSERT_STREQ(name, observed[3].name);
+	ASSERT_TRUE(connect_device(3, true));
+	ASSERT_EQ_INT(3, cameras[1].opens);
+	for (int i = 0; i < 5; i++) {
+		if (i != 3) {
+			ASSERT_EQ_INT(0, cameras[i].serial_probes);
+		}
+	}
+	// A delayed SDK disappearance must not keep the physically removed camera attached.
+	usb_event(2, false);
+	ASSERT_TRUE(wait_count(&attached, 5));
+	ASSERT_TRUE(cameras[1].opened && cameras[3].opened);
+}
+
+static void usb_identity_without_topology(void) {
+	cameras[1].same_model = cameras[2].same_model = true;
+	cameras[1].no_topology = true;
+	cameras[1].visible = cameras[2].visible = true;
+	usb_event(2, true);
+	ASSERT_TRUE(wait_count(&attached, 4));
+	usb_event(1, true);
+	ASSERT_TRUE(wait_count(&attached, 5));
+	ASSERT_TRUE(strstr(observed[3].name, " #USB-1-2") != NULL);
+	ASSERT_TRUE(connect_device(3, true));
+	ASSERT_EQ_INT(1, cameras[1].opens);
+	ASSERT_EQ_INT(0, cameras[1].serial_probes);
+	ASSERT_EQ_INT(0, cameras[2].serial_probes);
+}
+
+static void legacy_without_usb_identity(void) {
+	cameras[1].usb_unavailable = true;
+	cameras[1].visible = true;
+	usb_event(1, true);
+	ASSERT_TRUE(wait_count(&attached, 4));
+	ASSERT_TRUE(cameras[1].serial_probes > 0);
+	ASSERT_TRUE(connect_device(3, true));
+	ASSERT_EQ_INT(1, cameras[1].opens);
+	ASSERT_TRUE(connect_device(3, false));
+	cameras[1].visible = false;
+	usb_event(1, false);
+	ASSERT_TRUE(wait_count(&attached, 3));
+}
+
 static void discovery_rollback(void) {
 	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_atik(INDIGO_DRIVER_SHUTDOWN, NULL));
 	fail_register = 1;
@@ -1547,6 +1794,7 @@ static void sdk_survives_a_driver_reload(void) {
 }
 
 static void discovery_filters_and_strings(void) {
+	cameras[0].usb_unavailable = true;
 	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_atik(INDIGO_DRIVER_SHUTDOWN, NULL));
 	wrong_vendor = 1;
 	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_atik(INDIGO_DRIVER_INIT, NULL));
@@ -1607,8 +1855,10 @@ static void capacity_and_survivors(void) {
 	usb_event(0, false);
 	indigo_queue_drain(driver_queue);
 	ASSERT_TRUE(number(3, "CCD_EXPOSURE", "EXPOSURE", .01, INDIGO_OK_STATE));
-	usb_event(10, true);
-	usb_event(11, true);
+	// Notify the previously unattached cameras, not duplicates of existing cameras.
+	usb_event(14, true);
+	usb_event(15, true);
+	usb_event(16, true);
 	indigo_queue_drain(driver_queue);
 	ASSERT_TRUE(attached == ATIK_MAX_DEVICES);
 }
@@ -1912,6 +2162,7 @@ static void begin_fixture(void) {
 	blobs = bad_blob = clock_shift = discovery_fail = bad_string = not_camera = 0;
 	fail_call = NULL;
 	for (int i = 0; i < CAMERAS; i++) {
+		cameras[i].address = i + 1;
 		cameras[i].sensor_width = 640;
 		cameras[i].sensor_height = 480;
 		cameras[i].bx = cameras[i].by = 1;
@@ -1983,6 +2234,13 @@ int main(int argc, char **argv) {
 		{ "readout_disconnect", readout_disconnect },
 		{ "active_removal", active_removal },
 		{ "discovery_identity", discovery_identity },
+		{ "infinity_discovery_identity", infinity_discovery_identity },
+		{ "legacy_without_usb_identity", legacy_without_usb_identity },
+		{ "usb_models_identity_and_topology", usb_models_identity_and_topology },
+		{ "usb_identity_without_topology", usb_identity_without_topology },
+		{ "delayed_infinity_with_pending_legacy", delayed_infinity_with_pending_legacy },
+		{ "delayed_non_infinity_with_pending_legacy", delayed_non_infinity_with_pending_legacy },
+		{ "legacy_discovery_retry_window", legacy_discovery_retry_window },
 		{ "discovery_rollback", discovery_rollback },
 	};
 	int result = 0, selected = 0;

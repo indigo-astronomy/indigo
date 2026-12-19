@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f894c26a-9407-4a93-b14b-e0b072ce859b",
+  "revision": 19,
+  "title": "mount_ioptron: driver test run",
+  "description": "Non-interactive simulator test run of indigo_mount_ioptron with tools/run_driver_test.py mount_ioptron (host-side serial simulator). Fix defects found, rerun the full scope, record the run in README.md and TEST_SUMMARY.md.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-18T18:04:47.522899Z",
+  "status": "closed",
+  "branch": "ticket/f894c26a-9407-4a93-b14b-e0b072ce859b",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "80f560d9-14a0-49c8-9244-5e5c4e0f360c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T18:16:02.197243Z",
+          "last_activity_at": "2026-12-18T19:04:15.008085Z",
+          "ended_at": "2026-12-18T19:04:15.008085Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2892810.842,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T18:16:02.197243Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/f894c26a-9407-4a93-b14b-e0b072ce859b"
+        },
+        {
+          "at": "2026-12-18T19:04:15.008085Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2892810.842,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "4795f4e0-bf19-4f6e-858a-cea05c97faa6",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ac4fc260-e0a8-42a5-9ca7-98d82cf4c5de",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-18T19:04:15.008232Z",
+          "last_activity_at": "2026-12-18T19:05:21.984933Z",
+          "ended_at": "2026-12-18T19:05:21.984933Z",
+          "outcome": {
+            "summary": "Reviewed the record only (diff c1b941505: README.md ## Testing line and TEST_SUMMARY.md). Verified: line format per indigo_test/AGENTS.md; the earlier mac arm64 simulator line (3.0.0.72, 144/144) was replaced, the linux x64 line kept, order by timestamp; version 3.0.0.73 matches .driver version = 73 and DRIVER_VERSION 0x03000049; 152 matches the default case table of test_mount_ioptron_simulator.c (the 3 --tcp cases are outside it), the only test run_driver_test.py selects for mount_ioptron; timestamp 19:48 CET matches the journal start of the final recorded run (18:48:56Z); make_test_summary.py -o - output is identical to the committed TEST_SUMMARY.md. Not rerun: the 152-case suite, the TCP and ASan/UBSan supplementary runs (implementer evidence relied on per review-test-reuse). No hardware validation is claimed or covered.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 66976.701,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T19:04:15.008232Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-18T19:05:21.984933Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed the record only (diff c1b941505: README.md ## Testing line and TEST_SUMMARY.md). Verified: line format per indigo_test/AGENTS.md; the earlier mac arm64 simulator line (3.0.0.72, 144/144) was replaced, the linux x64 line kept, order by timestamp; version 3.0.0.73 matches .driver version = 73 and DRIVER_VERSION 0x03000049; 152 matches the default case table of test_mount_ioptron_simulator.c (the 3 --tcp cases are outside it), the only test run_driver_test.py selects for mount_ioptron; timestamp 19:48 CET matches the journal start of the final recorded run (18:48:56Z); make_test_summary.py -o - output is identical to the committed TEST_SUMMARY.md. Not rerun: the 152-case suite, the TCP and ASan/UBSan supplementary runs (implementer evidence relied on per review-test-reuse). No hardware validation is claimed or covered."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed the record only (diff c1b941505: README.md ## Testing line and TEST_SUMMARY.md). Verified: line format per indigo_test/AGENTS.md; the earlier mac arm64 simulator line (3.0.0.72, 144/144) was replaced, the linux x64 line kept, order by timestamp; version 3.0.0.73 matches .driver version = 73 and DRIVER_VERSION 0x03000049; 152 matches the default case table of test_mount_ioptron_simulator.c (the 3 --tcp cases are outside it), the only test run_driver_test.py selects for mount_ioptron; timestamp 19:48 CET matches the journal start of the final recorded run (18:48:56Z); make_test_summary.py -o - output is identical to the committed TEST_SUMMARY.md. Not rerun: the 152-case suite, the TCP and ASan/UBSan supplementary runs (implementer evidence relied on per review-test-reuse). No hardware validation is claimed or covered.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 66976.701,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a16c837a-6bb0-4644-ae18-d3f0f731b8fa",
+      "event": "ticket/created",
+      "at": "2026-12-18T18:04:47.523589Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "fa77c9ad-36b4-4249-8530-ec1a3ba3893b",
+      "event": "ticket/description_changed",
+      "at": "2026-12-18T18:15:50.450834Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Test run of indigo_mount_ioptron with tools/run_driver_test.py mount_ioptron (mode to be confirmed by the owner: simulator or hardware). Fix defects found, rerun the full scope, record the run in README.md and TEST_SUMMARY.md.",
+      "description": "Non-interactive simulator test run of indigo_mount_ioptron with tools/run_driver_test.py mount_ioptron (host-side serial simulator). Fix defects found, rerun the full scope, record the run in README.md and TEST_SUMMARY.md."
+    },
+    {
+      "event_id": "68fd1c60-1699-4f2f-ab35-9ff929fdae98",
+      "event": "ticket/confirmed",
+      "at": "2026-12-18T18:15:50.713667Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b14c3787-4702-4a08-ac6f-e0dd2a559d53",
+      "event": "task/progress",
+      "at": "2026-12-18T18:16:02.197636Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Implementation started on branch ticket/f894c26a-9407-4a93-b14b-e0b072ce859b"
+    },
+    {
+      "event_id": "1087001c-93de-4437-9028-d80c160e099c",
+      "event": "ticket/started",
+      "at": "2026-12-18T18:16:02.199346Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/f894c26a-9407-4a93-b14b-e0b072ce859b",
+      "base": "master"
+    },
+    {
+      "event_id": "92330201-0367-4058-9764-9802b0ec4072",
+      "event": "task/progress",
+      "at": "2026-12-18T18:16:37.123177Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Implementer launched",
+      "attempt_id": "80f560d9-14a0-49c8-9244-5e5c4e0f360c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "462937d4-1cb4-4f9c-99f8-a931bc997589",
+      "event": "task/progress",
+      "at": "2026-12-18T18:16:56.812198Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Building INDIGO library in the worktree"
+    },
+    {
+      "event_id": "91b20a60-a3b0-4136-9911-ffcab53edeca",
+      "event": "task/progress",
+      "at": "2026-12-18T18:17:42.501494Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Baseline run: run_driver_test.py mount_ioptron --no-record"
+    },
+    {
+      "event_id": "7372e98a-e560-4073-8458-619064eb25a7",
+      "event": "task/progress",
+      "at": "2026-12-18T18:33:30.510640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Supplementary run: make -C indigo_test test-mount-ioptron-tcp (opt-in TCP set)"
+    },
+    {
+      "event_id": "137098a1-d99a-47fa-9ee7-0feaca41a36b",
+      "event": "task/progress",
+      "at": "2026-12-18T18:33:53.470120Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Supplementary run: full serial suite under ASan/UBSan (test_mount_ioptron_simulator_sanitize)"
+    },
+    {
+      "event_id": "9ad23612-22de-4581-9ec4-b293ac95546e",
+      "event": "task/progress",
+      "at": "2026-12-18T18:48:56.065653Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Final recorded run: python3 tools/run_driver_test.py mount_ioptron"
+    },
+    {
+      "event_id": "617c18f1-c3a3-4d66-bc4e-cdb3fad0cfb8",
+      "event": "ticket/note",
+      "at": "2026-12-18T18:49:07.618444Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Coverage mapping (non-interactive simulator run, macOS arm64, driver 3.0.0.73 unchanged). Scope: tools/run_driver_test.py mount_ioptron runs build/integration/test_mount_ioptron_simulator, 152 cases against the host-side serial simulator indigo_drivers/mount_ioptron/mount_ioptron_simulator for protocols 8406, 8407, 1.0, 2.0, 2.5 and 3.0. Mount standard mapping: identity/detection = ioptron_profile_*, ioptron_detect_* (18 model/firmware branches), ioptron_forced_protocol_selection, ioptron_configured_baudrate_requires_product_reply, ioptron_connect_handshake_order_*; initial state = ioptron_initial_state_*, ioptron_initial_readback_failures_alert, ioptron_custom_rate_at_connect_*; coordinates = ioptron_epoch_jnow_translation, ioptron_coordinate_boundaries_*, ioptron_malformed_readback_*, ioptron_side_of_pier_*; GOTO/SYNC = ioptron_goto_* (progress/abort/restart, busy request ignored, completion from slew status, rejections per command, altitude limit, refusal reason, readback failures), ioptron_sync_result_carries_the_reported_position, ioptron_slew_light_follows_coordinates_*; manual motion/abort = ioptron_manual_motion_*, ioptron_manual_abort_completes_both_axes_*, ioptron_idle_abort_keeps_position_and_tracking, ioptron_disconnect_during_motion_stops_mount, ioptron_dropped_stop_acknowledgement_alerts, ioptron_protocol_3_abort_queue_checks, ioptron_motion_released_when_client_detaches; tracking/rates = ioptron_tracking_rates_*, ioptron_track_rate_offset_*, ioptron_track_rate_refusal_shows_device_rate_*, ioptron_track_rate_without_selection_uses_sidereal, ioptron_slew_rate_resent_after_reconnect, ioptron_scaled_range_ends_0300, ioptron_tracking_state_follows_mount_status; park/home = ioptron_park_workflow_*, ioptron_park_and_home_*, ioptron_park_set_*, ioptron_home_workflow_*; time/site/options = ioptron_settings_translation_*, ioptron_site_signs_*, ioptron_meridian_treatment_read_at_connect, ioptron_option_command_failures_recover, ioptron_pec_training_workflow; pol",
+      "tokens": null
+    },
+    {
+      "event_id": "7f1bf2e6-c6c7-47ec-bcf9-4acaeaf8649a",
+      "event": "task/progress",
+      "at": "2026-12-18T19:03:47.675442Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "762cc740-c164-4d49-aaa6-22205341c143",
+      "event": "task/progress",
+      "at": "2026-12-18T19:03:47.697775Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "42c9bd02-9e75-41ba-90b0-3f8634b6c25e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "214058f4-6a40-485c-9544-ec7756b04a81",
+      "event": "check/passed",
+      "at": "2026-12-18T19:03:47.699586Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c1b9415056b03d448bd47cde5985a6b2d47a5c2a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f5e92c76-f088-441b-95c2-16e7e43cd03c",
+      "event": "task/progress",
+      "at": "2026-12-18T19:04:15.008295Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4795f4e0-bf19-4f6e-858a-cea05c97faa6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "81dc3de7-4fbd-4a9d-b817-9fffaa931d67",
+      "event": "review/started",
+      "at": "2026-12-18T19:04:15.009481Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "79705d89-de20-4a9d-bad2-fe8dd4599624",
+      "event": "task/progress",
+      "at": "2026-12-18T19:04:24.238661Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4795f4e0-bf19-4f6e-858a-cea05c97faa6",
+      "text": "Reviewer launched",
+      "attempt_id": "ac4fc260-e0a8-42a5-9ca7-98d82cf4c5de",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c0f187d3-d109-45ea-ab90-ee26817a9a06",
+      "event": "task/progress",
+      "at": "2026-12-18T19:05:21.985023Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4795f4e0-bf19-4f6e-858a-cea05c97faa6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8cee2e0f-21fa-4663-8bbf-ef52794e27aa",
+      "event": "review/passed",
+      "at": "2026-12-18T19:05:21.986291Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4795f4e0-bf19-4f6e-858a-cea05c97faa6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c1b9415056b03d448bd47cde5985a6b2d47a5c2a",
+      "returned": 0
+    },
+    {
+      "event_id": "51d783df-368d-4a82-9efa-e13bcba0d9aa",
+      "event": "ticket/closed",
+      "at": "2026-12-18T19:22:50.107875Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-18T19:22:50.107834Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ab1c943e457cc5ba37a797f4cbbc40aa8b2b1982"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c1b9415056b03d448bd47cde5985a6b2d47a5c2a",
+        "tree": "324eb734f781e2df87fe0cc7ce0d2c6fd335b3dc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-18T19:03:47.697047Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/f894c26a-9407-4a93-b14b-e0b072ce859b/324eb734f781-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed the record only (diff c1b941505: README.md ## Testing line and TEST_SUMMARY.md). Verified: line format per indigo_test/AGENTS.md; the earlier mac arm64 simulator line (3.0.0.72, 144/144) was replaced, the linux x64 line kept, order by timestamp; version 3.0.0.73 matches .driver version = 73 and DRIVER_VERSION 0x03000049; 152 matches the default case table of test_mount_ioptron_simulator.c (the 3 --tcp cases are outside it), the only test run_driver_test.py selects for mount_ioptron; timestamp 19:48 CET matches the journal start of the final recorded run (18:48:56Z); make_test_summary.py -o - output is identical to the committed TEST_SUMMARY.md. Not rerun: the 152-case suite, the TCP and ASan/UBSan supplementary runs (implementer evidence relied on per review-test-reuse). No hardware validation is claimed or covered.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c1b9415056b03d448bd47cde5985a6b2d47a5c2a",
+        "tree": "324eb734f781e2df87fe0cc7ce0d2c6fd335b3dc",
+        "at": "2026-12-18T19:05:21.984770Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-18T18:49:07.617159Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Coverage mapping (non-interactive simulator run, macOS arm64, driver 3.0.0.73 unchanged). Scope: tools/run_driver_test.py mount_ioptron runs build/integration/test_mount_ioptron_simulator, 152 cases against the host-side serial simulator indigo_drivers/mount_ioptron/mount_ioptron_simulator for protocols 8406, 8407, 1.0, 2.0, 2.5 and 3.0. Mount standard mapping: identity/detection = ioptron_profile_*, ioptron_detect_* (18 model/firmware branches), ioptron_forced_protocol_selection, ioptron_configured_baudrate_requires_product_reply, ioptron_connect_handshake_order_*; initial state = ioptron_initial_state_*, ioptron_initial_readback_failures_alert, ioptron_custom_rate_at_connect_*; coordinates = ioptron_epoch_jnow_translation, ioptron_coordinate_boundaries_*, ioptron_malformed_readback_*, ioptron_side_of_pier_*; GOTO/SYNC = ioptron_goto_* (progress/abort/restart, busy request ignored, completion from slew status, rejections per command, altitude limit, refusal reason, readback failures), ioptron_sync_result_carries_the_reported_position, ioptron_slew_light_follows_coordinates_*; manual motion/abort = ioptron_manual_motion_*, ioptron_manual_abort_completes_both_axes_*, ioptron_idle_abort_keeps_position_and_tracking, ioptron_disconnect_during_motion_stops_mount, ioptron_dropped_stop_acknowledgement_alerts, ioptron_protocol_3_abort_queue_checks, ioptron_motion_released_when_client_detaches; tracking/rates = ioptron_tracking_rates_*, ioptron_track_rate_offset_*, ioptron_track_rate_refusal_shows_device_rate_*, ioptron_track_rate_without_selection_uses_sidereal, ioptron_slew_rate_resent_after_reconnect, ioptron_scaled_range_ends_0300, ioptron_tracking_state_follows_mount_status; park/home = ioptron_park_workflow_*, ioptron_park_and_home_*, ioptron_park_set_*, ioptron_home_workflow_*; time/site/options = ioptron_settings_translation_*, ioptron_site_signs_*, ioptron_meridian_treatment_read_at_connect, ioptron_option_command_failures_recover, ioptron_pec_training_workflow; polling/external changes = ioptron_status_poll_failures_*, ioptron_external_changes_published_once; guider standard = ioptron_guider_* (commands per protocol, zero requests, overlap/timing, finalizer race, transport failure, M-pulse firmware, alt-az refusal, disconnect during pulse, HC8406 stop), ioptron_guide_rate_shared_by_mount_and_guider, ioptron_guider_only_detection_*, ioptron_guider_passes_serial_compliance_checks; lifecycle/transport = ioptron_initialization_rollback_and_reconnect, ioptron_shutdown_refused_while_connected, ioptron_shared_connection_orders_and_last_close, ioptron_transport_loss_and_fresh_session. Not in the recorded scope by design (opt-in network set per the mount standard): the 3 --tcp cases of make -C indigo_test test-mount-ioptron-tcp; run separately as supplementary evidence, 3/3 PASS normal build and 3/3 PASS ASan/UBSan build. Hardware: none; no hardware validation is claimed. Guider pulse timing is simulator software timing only.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ab1c943e457cc5ba37a797f4cbbc40aa8b2b1982",
+      "tree": "324eb734f781e2df87fe0cc7ce0d2c6fd335b3dc",
+      "base": "master",
+      "at": "2026-12-18T19:22:50.023344Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-18T18:04:47.522899Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-18T18:15:50.713542Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2959787.543,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "521f440dbc523eb06bd1be82115c41be2dade9d268791ee7ac97fddf29e396a7"
+  }
+}

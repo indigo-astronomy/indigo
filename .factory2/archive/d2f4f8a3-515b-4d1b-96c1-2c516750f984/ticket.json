@@ -1,0 +1,644 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d2f4f8a3-515b-4d1b-96c1-2c516750f984",
+  "revision": 28,
+  "title": "indigo_ccd_atik: generalize USB identity discovery and direct connection to supported Atik cameras",
+  "description": "Follow-up to closed ticket 29ec39cd-b6df-4310-960c-361f0147d212 (commit d24856a3d, driver 3.0.0.52). The current workaround uses USB identity only for Atik Infinity (20e7:df3f). Static inspection of the bundled macOS arm64 SDK shows ArtemisDLLDeviceManager::DeviceSerial calls DeviceConnect for valid device entries, so unnecessary SDK connection cycles are a general concern. ArtemisDeviceGetLibUSBDevice is a generic SDK entry-to-libusb mapping on supported Linux/macOS platforms. It returns an error/null for certain transport categories (confirmed USB1), and is absent from the bundled Windows SDK/API header branch.\n\nGeneralize the existing USB identity path to all Atik cameras for which ArtemisDeviceGetLibUSBDevice supplies a valid physical USB device. Use its identity to match the actual hotplug event, resolve the current SDK index on each actual connect, and match the removal to the correct camera. Avoid ArtemisDeviceSerial for USB-identified entries during discovery, connection, removal and mixed-device scans. Preserve the existing serial-number lookup fallback for platforms and SDK entries without usable USB identity, including Windows and legacy transports. Keep multiple physical cameras distinct and preserve stable logical names during connect/disconnect and existing naming behavior as far as the available identity permits. Evaluate stable USB topology/serial metadata for duplicate names where available, including physical reconnect; do not rename a live logical device to a late-read serial. Preserve logical CCD/guider/wheel attachment and shared SDK lifecycle, capabilities and other existing driver behavior. SDK capability queries have PID/type-based branches but can fall back to DeviceConnect for some models; this change removes the unnecessary serial-lookup connections and must not claim that every possible capability lookup is connection-free. Do not modify the vendor SDK or generator. Bump the driver version and regenerate checked-in outputs.\n\nVerification: establish the current 49-case fake-SDK baseline and add focused regression coverage for non-Infinity USB-identified cameras, multiple identical models, duplicate/out-of-order hotplug notifications, SDK index reorder, mixed USB and serial-fallback entries, independent unplug and reconnect, and preservation of CCD, guider and wheel behavior. Assert no ArtemisDeviceSerial calls for USB-identified entries even when scanning on behalf of other models; assert that fallback entries and platform guards preserve their prior path. Verify generation and available build/test platforms; record hardware/platform limits. Physical retest only with explicit authorization and availability; existing reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f tracks physical verification of the preceding Infinity fix.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-19T18:11:17.930419Z",
+  "status": "closed",
+  "branch": "ticket/d2f4f8a3-515b-4d1b-96c1-2c516750f984",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "adb8c10b-2963-4cda-be65-c33cd65970a4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T18:12:12.952351Z",
+          "last_activity_at": "2026-12-19T18:18:26.427609Z",
+          "ended_at": "2026-12-19T18:18:26.427609Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 373475.258,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a104cb4f-4399-409c-b559-c2f73d0d67b3",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T18:20:44.876169Z",
+          "last_activity_at": "2026-12-19T18:26:28.725391Z",
+          "ended_at": "2026-12-19T18:26:28.725391Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 343849.222,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T18:12:12.952351Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/d2f4f8a3-515b-4d1b-96c1-2c516750f984"
+        },
+        {
+          "at": "2026-12-19T18:18:26.427609Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-19T18:20:44.876169Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-19T18:26:28.725391Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 717324.48,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "20220061-0f99-4662-950c-54fe080fa09a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-19T18:18:26.427840Z",
+          "last_activity_at": "2026-12-19T18:20:44.876069Z",
+          "ended_at": "2026-12-19T18:20:44.876069Z",
+          "outcome": {
+            "summary": "P2: Preserve discovery retries when a mapped USB camera is not yet visible to the SDK. In indigo_ccd_atik.driver lines 357-389, usb_index remains -1 if the arrival precedes SDK enumeration; an unrelated unattached serial-fallback entry is then accepted for that USB event. Successful attachment sets dev_ref_transferred and stops the generated discovery retry. Once the USB camera becomes SDK-visible, the later legacy arrival cannot attach it because its bus/address differs, so the camera remains missing until another physical event. Removing the previous Infinity PID exclusion also regresses this previously protected case. Reproduced against the final candidate with a temporary fake-SDK case: camera 1 Infinity initially SDK-invisible, camera 2 legacy SDK-visible but unattached; send arrival 1 and drain, expose camera 1, send arrival 2, wait 2.5 seconds and drain; logical[3] remains NULL (expected attached). Probe /tmp/atik-review-race/probe.c, result /tmp/atik-review-race/result.log, exit 1. Fix event attribution/retry preservation for delayed USB enumeration with mixed fallback entries, add this regression, and retain the existing fallback behavior. No candidate files were edited.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 138448.229,
+          "tokens": null
+        },
+        {
+          "attempt_id": "62007e90-da0e-437e-be87-5089d7a8eb3c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T18:26:28.725471Z",
+          "last_activity_at": "2026-12-19T18:27:08.025388Z",
+          "ended_at": "2026-12-19T18:27:08.025388Z",
+          "outcome": {
+            "summary": "Independent re-review of e7defad9516699eb1f8438c6d48c42c25ecd3655, tree 52746ab7c33e635016cd245c6ec0d39e087f84a7. Previous P2 delayed mixed-discovery finding is resolved within the existing bounded SDK enumeration window: unmatched Linux/macOS arrivals preserve all six retries, USB mappings retain priority, and serial fallback runs on the final attempt; Windows retains immediate fallback. Checked active/queued/remaining transitions, duplicate-arrival behavior, removal and shutdown ownership, matching source/generated changes, and effective permanent Infinity/non-Infinity and legacy-only regressions. The immediate queue marker correctly synchronizes initial events without exhausting delayed retries. Reviewed pre-fix failures, focused 3/3 pass and final recorder 54/54 pass logs; relied on current recorded whitespace check, universal macOS build and reproducible generation. No checks, builds or passing tests rerun. Documented approximately three-second legacy discovery delay and post-window enumeration limitation are consistent with code. No new in-scope defects found. Physical verification remains deferred under reservation 311e8a2a-fcea-4f3b-8897-638a9620196a; Linux/Windows runtime and sanitizer validation remain unavailable or unperformed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 39299.917,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T18:18:26.427840Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T18:20:44.876069Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "P2: Preserve discovery retries when a mapped USB camera is not yet visible to the SDK. In indigo_ccd_atik.driver lines 357-389, usb_index remains -1 if the arrival precedes SDK enumeration; an unrelated unattached serial-fallback entry is then accepted for that USB event. Successful attachment sets dev_ref_transferred and stops the generated discovery retry. Once the USB camera becomes SDK-visible, the later legacy arrival cannot attach it because its bus/address differs, so the camera remains missing until another physical event. Removing the previous Infinity PID exclusion also regresses this previously protected case. Reproduced against the final candidate with a temporary fake-SDK case: camera 1 Infinity initially SDK-invisible, camera 2 legacy SDK-visible but unattached; send arrival 1 and drain, expose camera 1, send arrival 2, wait 2.5 seconds and drain; logical[3] remains NULL (expected attached). Probe /tmp/atik-review-race/probe.c, result /tmp/atik-review-race/result.log, exit 1. Fix event attribution/retry preservation for delayed USB enumeration with mixed fallback entries, add this regression, and retain the existing fallback behavior. No candidate files were edited."
+        },
+        {
+          "at": "2026-12-19T18:26:28.725471Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T18:27:08.025388Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent re-review of e7defad9516699eb1f8438c6d48c42c25ecd3655, tree 52746ab7c33e635016cd245c6ec0d39e087f84a7. Previous P2 delayed mixed-discovery finding is resolved within the existing bounded SDK enumeration window: unmatched Linux/macOS arrivals preserve all six retries, USB mappings retain priority, and serial fallback runs on the final attempt; Windows retains immediate fallback. Checked active/queued/remaining transitions, duplicate-arrival behavior, removal and shutdown ownership, matching source/generated changes, and effective permanent Infinity/non-Infinity and legacy-only regressions. The immediate queue marker correctly synchronizes initial events without exhausting delayed retries. Reviewed pre-fix failures, focused 3/3 pass and final recorder 54/54 pass logs; relied on current recorded whitespace check, universal macOS build and reproducible generation. No checks, builds or passing tests rerun. Documented approximately three-second legacy discovery delay and post-window enumeration limitation are consistent with code. No new in-scope defects found. Physical verification remains deferred under reservation 311e8a2a-fcea-4f3b-8897-638a9620196a; Linux/Windows runtime and sanitizer validation remain unavailable or unperformed."
+        }
+      ],
+      "result": {
+        "summary": "Independent re-review of e7defad9516699eb1f8438c6d48c42c25ecd3655, tree 52746ab7c33e635016cd245c6ec0d39e087f84a7. Previous P2 delayed mixed-discovery finding is resolved within the existing bounded SDK enumeration window: unmatched Linux/macOS arrivals preserve all six retries, USB mappings retain priority, and serial fallback runs on the final attempt; Windows retains immediate fallback. Checked active/queued/remaining transitions, duplicate-arrival behavior, removal and shutdown ownership, matching source/generated changes, and effective permanent Infinity/non-Infinity and legacy-only regressions. The immediate queue marker correctly synchronizes initial events without exhausting delayed retries. Reviewed pre-fix failures, focused 3/3 pass and final recorder 54/54 pass logs; relied on current recorded whitespace check, universal macOS build and reproducible generation. No checks, builds or passing tests rerun. Documented approximately three-second legacy discovery delay and post-window enumeration limitation are consistent with code. No new in-scope defects found. Physical verification remains deferred under reservation 311e8a2a-fcea-4f3b-8897-638a9620196a; Linux/Windows runtime and sanitizer validation remain unavailable or unperformed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 177748.146,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "aa794bf1-0f9f-43f5-ac87-1715a09fa8bf",
+      "event": "ticket/created",
+      "at": "2026-12-19T18:11:17.932141Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1cd444c4-ce4e-41b1-beb0-a65edba26edc",
+      "event": "ticket/confirmed",
+      "at": "2026-12-19T18:12:00.004228Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d0c23bb8-59b6-4b88-bef6-db6c64a2a613",
+      "event": "task/progress",
+      "at": "2026-12-19T18:12:12.952714Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Implementation started on branch ticket/d2f4f8a3-515b-4d1b-96c1-2c516750f984"
+    },
+    {
+      "event_id": "c5a846f2-b0e3-4760-b799-f742e763b83b",
+      "event": "ticket/started",
+      "at": "2026-12-19T18:12:12.954367Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/d2f4f8a3-515b-4d1b-96c1-2c516750f984",
+      "base": "master"
+    },
+    {
+      "event_id": "524d7ef8-52e4-4a29-aa09-a8e715619b3e",
+      "event": "ticket/note",
+      "at": "2026-12-19T18:12:36.592528Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Verification mode for this follow-up is non-interactive fake SDK, continuing the owner decision in the preceding Atik ticket. Physical verification requires explicit authorization and is currently deferred. The preceding physical retest reservation remains open.",
+      "tokens": null
+    },
+    {
+      "event_id": "445bcdf5-e532-4312-b1ac-b030e93b6a1e",
+      "event": "task/progress",
+      "at": "2026-12-19T18:12:43.161187Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Implementer launched; establishing the 49-case fake-SDK baseline",
+      "attempt_id": "adb8c10b-2963-4cda-be65-c33cd65970a4",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "476142bc-eb6e-4a82-a885-c96bfbeee22a",
+      "event": "task/progress",
+      "at": "2026-12-19T18:15:03.616693Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Generalizing USB identity after reproducing non-Infinity serial probes"
+    },
+    {
+      "event_id": "5ff94ae8-10e6-45d1-9870-7a85fdab115d",
+      "event": "task/progress",
+      "at": "2026-12-19T18:15:36.498900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Validating duplicate model names, topology reconnect and legacy fallback"
+    },
+    {
+      "event_id": "547346d0-c098-4239-aeb5-de8663c5ff24",
+      "event": "task/progress",
+      "at": "2026-12-19T18:16:10.029058Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Running the final 51-case fake-SDK suite through the driver test recorder"
+    },
+    {
+      "event_id": "c5abfb40-7573-4a8f-9376-763e975c344f",
+      "event": "ticket/note",
+      "at": "2026-12-19T18:17:55.322960Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Version 53 generalizes USB identity to usable SDK mappings, retains serial fallback, matches actual hotplug events before fallback selection, and uses topology for duplicate-name suffixes when available. Baseline 49/49 passed; new non-Infinity assertion reproduced a serial probe (expected 0, observed 1) before the fix. Final recorder passed 51/51 mac arm64 fake-SDK cases including identical models, mixed fallback, out-of-order/duplicate notifications, current-index reconnect, physical replug with changed address and absent topology. Universal macOS driver built; generation reproducible. Windows guards reviewed, Linux/Windows execution unavailable, no sanitizer or physical tests. Existing physical reservation remains. Detailed evidence in ticket worktree verification.md.",
+      "tokens": null
+    },
+    {
+      "event_id": "f8690f9c-13dd-44de-aa23-70b8d1797f93",
+      "event": "task/progress",
+      "at": "2026-12-19T18:17:59.896002Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "42424f0e-7a5d-4e93-8a1c-1b9f1881c6da",
+      "event": "task/progress",
+      "at": "2026-12-19T18:17:59.919381Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ad6f3a60-7465-4783-99bf-308788f9a6ab",
+      "event": "check/passed",
+      "at": "2026-12-19T18:17:59.921057Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "7f12d72fa7953d839c5a927c6450a70cbfdd172a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "518ddfd3-f2e4-4be7-ae2d-b5810af9476f",
+      "event": "task/progress",
+      "at": "2026-12-19T18:18:26.427957Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1b098f8d-db20-4210-a3e9-da4e9be43055",
+      "event": "review/started",
+      "at": "2026-12-19T18:18:26.431796Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "8b7fb95c-449f-42d2-a787-3c5ef058588f",
+      "event": "task/progress",
+      "at": "2026-12-19T18:18:53.584863Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "text": "Independent review started: inspect USB identity matching, fallbacks, topology and lifecycle against recorded validation.",
+      "attempt_id": "20220061-0f99-4662-950c-54fe080fa09a",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "99b0fd57-33aa-447d-9299-61cf3528da33",
+      "event": "reservation/added",
+      "at": "2026-12-19T18:19:10.317694Z",
+      "actor": "human/Peter Polakovic",
+      "reservation_id": "311e8a2a-fcea-4f3b-8897-638a9620196a",
+      "kind": "manual",
+      "title": "indigo_ccd_atik: verify generalized USB identity on multiple physical Atik cameras"
+    },
+    {
+      "event_id": "61b81f98-e308-4df0-8cdc-d06f98b1fc98",
+      "event": "task/progress",
+      "at": "2026-12-19T18:20:09.403868Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "text": "Probe delayed USB discovery with pending legacy entry; no passing checks rerun."
+    },
+    {
+      "event_id": "780a6443-34d2-406f-959a-acef45c5b8f7",
+      "event": "task/progress",
+      "at": "2026-12-19T18:20:44.876165Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "ce46c75d-73b2-4a8b-b9f1-460a33c414de",
+      "event": "task/progress",
+      "at": "2026-12-19T18:20:44.876189Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "2f64dc10-55f5-412f-b55c-4159ca48edc3",
+      "event": "review/changes_requested",
+      "at": "2026-12-19T18:20:44.877552Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "7f12d72fa7953d839c5a927c6450a70cbfdd172a",
+      "returned": 0
+    },
+    {
+      "event_id": "2e336983-be74-41e6-997f-747487a46a8b",
+      "event": "task/progress",
+      "at": "2026-12-19T18:21:21.096674Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Implementer resumed to fix delayed mixed SDK discovery attribution",
+      "attempt_id": "a104cb4f-4399-409c-b559-c2f73d0d67b3",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "02ef6f8e-3846-40e5-aa0c-ae4e7aec432e",
+      "event": "task/progress",
+      "at": "2026-12-19T18:23:54.883133Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Repeating final driver recorder after delayed discovery regressions pass"
+    },
+    {
+      "event_id": "7ff0fba8-9474-4843-b05f-0ba264dabe4b",
+      "event": "ticket/note",
+      "at": "2026-12-19T18:26:05.890514Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Addressed review P2 delayed mixed discovery. Both permanent Infinity/non-Infinity reproducers failed pre-fix (early unrelated fallback attachment, expected 3 devices got 4). sdk.plug now defers serial fallback until the existing six 0.5-second retries reach their final attempt while matching USB entries take immediate priority. Windows stays immediate; no generator edits, extra retries or reference ownership changes. Legacy-only duplicate arrivals and shared CCD/guider/wheel lifecycle covered. Focused 3/3 pass; final recorder 54/54 mac arm64 fake SDK pass, universal native build, reproducible generation. README documents approximately 3-second fallback delay and bounded enumeration window. Physical retest deferred under 311e8a2a-fcea-4f3b-8897-638a9620196a. Logs /tmp/atik53-review-repro.log, /tmp/atik53-review-focused.log and /tmp/atik53-review-final.log.",
+      "tokens": null
+    },
+    {
+      "event_id": "1e40222e-4c0d-4413-a7c9-5e5ec19b8e00",
+      "event": "task/progress",
+      "at": "2026-12-19T18:26:10.063162Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f690ada6-35d6-45ab-87a3-e27f5df9ac6c",
+      "event": "task/progress",
+      "at": "2026-12-19T18:26:10.090332Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b3278a70-1413-4b21-a745-621e3a6e29e2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "46c83120-59df-4b00-9617-adfb729cda91",
+      "event": "check/passed",
+      "at": "2026-12-19T18:26:10.092246Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e7defad9516699eb1f8438c6d48c42c25ecd3655",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "665a79d5-cbd5-4a7d-88db-d6678b107da4",
+      "event": "task/progress",
+      "at": "2026-12-19T18:26:28.725538Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5d4e15c3-bd34-42f1-9bf1-6a96208cd80e",
+      "event": "review/started",
+      "at": "2026-12-19T18:26:28.726688Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "5985d08e-ac63-40dd-9efe-5ae1c738a575",
+      "event": "task/progress",
+      "at": "2026-12-19T18:26:49.419401Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "text": "Re-review delayed mixed discovery correction and bounded legacy fallback.",
+      "attempt_id": "62007e90-da0e-437e-be87-5089d7a8eb3c",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "11148516-874f-46eb-b887-930e4ebe3094",
+      "event": "task/progress",
+      "at": "2026-12-19T18:27:08.025470Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3f8fb892-4e41-47d0-aad2-940d5a7ab500",
+      "event": "review/passed",
+      "at": "2026-12-19T18:27:08.026768Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "afaadf5c-3719-4d14-b868-34401bd5ca00",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e7defad9516699eb1f8438c6d48c42c25ecd3655",
+      "returned": 0
+    },
+    {
+      "event_id": "d57174e8-459b-4d7b-a9b4-4a68848b8b61",
+      "event": "ticket/closed",
+      "at": "2026-12-19T18:27:27.727559Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 1
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-19T18:27:27.727540Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cdfc3b41688edee176579acd5aa31a04445fa3df"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7f12d72fa7953d839c5a927c6450a70cbfdd172a",
+        "tree": "fc44ec18c1dcf0579aada19f36411c50315d3026",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T18:17:59.918707Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d2f4f8a3-515b-4d1b-96c1-2c516750f984/fc44ec18c1dc-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e7defad9516699eb1f8438c6d48c42c25ecd3655",
+        "tree": "52746ab7c33e635016cd245c6ec0d39e087f84a7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T18:26:10.089496Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d2f4f8a3-515b-4d1b-96c1-2c516750f984/52746ab7c33e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "P2: Preserve discovery retries when a mapped USB camera is not yet visible to the SDK. In indigo_ccd_atik.driver lines 357-389, usb_index remains -1 if the arrival precedes SDK enumeration; an unrelated unattached serial-fallback entry is then accepted for that USB event. Successful attachment sets dev_ref_transferred and stops the generated discovery retry. Once the USB camera becomes SDK-visible, the later legacy arrival cannot attach it because its bus/address differs, so the camera remains missing until another physical event. Removing the previous Infinity PID exclusion also regresses this previously protected case. Reproduced against the final candidate with a temporary fake-SDK case: camera 1 Infinity initially SDK-invisible, camera 2 legacy SDK-visible but unattached; send arrival 1 and drain, expose camera 1, send arrival 2, wait 2.5 seconds and drain; logical[3] remains NULL (expected attached). Probe /tmp/atik-review-race/probe.c, result /tmp/atik-review-race/result.log, exit 1. Fix event attribution/retry preservation for delayed USB enumeration with mixed fallback entries, add this regression, and retain the existing fallback behavior. No candidate files were edited.",
+        "coverage": "Reviewed source and generated diff, identity domains, current-index connection, event matching, serial fallback and Windows guards, topology naming, physical replug, capability-query preservation, shared CCD/guider/wheel lifecycle and new test assertions. Relied on recorded whitespace pass, original 49/49 baseline, reproducer and final 51/51 fake-SDK recorder, universal macOS build and reproducible generation; did not rerun passing checks. Ran one new focused temporary probe of delayed mixed-transport discovery, which failed. Physical testing remains deferred under existing reservation; no Linux/Windows runtime or sanitizer validation.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "7f12d72fa7953d839c5a927c6450a70cbfdd172a",
+        "tree": "fc44ec18c1dcf0579aada19f36411c50315d3026",
+        "at": "2026-12-19T18:20:44.875957Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Independent re-review of e7defad9516699eb1f8438c6d48c42c25ecd3655, tree 52746ab7c33e635016cd245c6ec0d39e087f84a7. Previous P2 delayed mixed-discovery finding is resolved within the existing bounded SDK enumeration window: unmatched Linux/macOS arrivals preserve all six retries, USB mappings retain priority, and serial fallback runs on the final attempt; Windows retains immediate fallback. Checked active/queued/remaining transitions, duplicate-arrival behavior, removal and shutdown ownership, matching source/generated changes, and effective permanent Infinity/non-Infinity and legacy-only regressions. The immediate queue marker correctly synchronizes initial events without exhausting delayed retries. Reviewed pre-fix failures, focused 3/3 pass and final recorder 54/54 pass logs; relied on current recorded whitespace check, universal macOS build and reproducible generation. No checks, builds or passing tests rerun. Documented approximately three-second legacy discovery delay and post-window enumeration limitation are consistent with code. No new in-scope defects found. Physical verification remains deferred under reservation 311e8a2a-fcea-4f3b-8897-638a9620196a; Linux/Windows runtime and sanitizer validation remain unavailable or unperformed.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e7defad9516699eb1f8438c6d48c42c25ecd3655",
+        "tree": "52746ab7c33e635016cd245c6ec0d39e087f84a7",
+        "at": "2026-12-19T18:27:08.025289Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-19T18:12:36.591307Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Verification mode for this follow-up is non-interactive fake SDK, continuing the owner decision in the preceding Atik ticket. Physical verification requires explicit authorization and is currently deferred. The preceding physical retest reservation remains open.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T18:17:55.321722Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Version 53 generalizes USB identity to usable SDK mappings, retains serial fallback, matches actual hotplug events before fallback selection, and uses topology for duplicate-name suffixes when available. Baseline 49/49 passed; new non-Infinity assertion reproduced a serial probe (expected 0, observed 1) before the fix. Final recorder passed 51/51 mac arm64 fake-SDK cases including identical models, mixed fallback, out-of-order/duplicate notifications, current-index reconnect, physical replug with changed address and absent topology. Universal macOS driver built; generation reproducible. Windows guards reviewed, Linux/Windows execution unavailable, no sanitizer or physical tests. Existing physical reservation remains. Detailed evidence in ticket worktree verification.md.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T18:26:05.889204Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Addressed review P2 delayed mixed discovery. Both permanent Infinity/non-Infinity reproducers failed pre-fix (early unrelated fallback attachment, expected 3 devices got 4). sdk.plug now defers serial fallback until the existing six 0.5-second retries reach their final attempt while matching USB entries take immediate priority. Windows stays immediate; no generator edits, extra retries or reference ownership changes. Legacy-only duplicate arrivals and shared CCD/guider/wheel lifecycle covered. Focused 3/3 pass; final recorder 54/54 mac arm64 fake SDK pass, universal native build, reproducible generation. README documents approximately 3-second fallback delay and bounded enumeration window. Physical retest deferred under 311e8a2a-fcea-4f3b-8897-638a9620196a. Logs /tmp/atik53-review-repro.log, /tmp/atik53-review-focused.log and /tmp/atik53-review-final.log.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cdfc3b41688edee176579acd5aa31a04445fa3df",
+      "tree": "52746ab7c33e635016cd245c6ec0d39e087f84a7",
+      "base": "master",
+      "at": "2026-12-19T18:27:27.608666Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-19T18:11:17.930419Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-19T18:12:00.004072Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 895072.626,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 41,
+    "sha256": "753939b69467ff2668c8d38f64b0bb746f33c6fc5b31360efa855ddb46a861d8"
+  }
+}

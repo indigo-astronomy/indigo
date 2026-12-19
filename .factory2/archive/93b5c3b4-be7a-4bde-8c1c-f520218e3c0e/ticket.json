@@ -1,0 +1,807 @@
+{
+  "schema_version": 1,
+  "ticket_id": "93b5c3b4-be7a-4bde-8c1c-f520218e3c0e",
+  "revision": 49,
+  "title": "indigo_ccd_atik: record hardware regression tests across available Atik cameras",
+  "description": "Owner requested a series of registered physical Atik hardware acceptance runs with integrated driver 3.0.0.53 (cdfc3b416), keeping this ticket open until the owner explicitly requests closure. Initial camera: Atik 11000, currently connected. Run the existing non-interactive, non-hotplug hardware suite through python3 tools/run_driver_test.py ccd_atik --hw --device 'Atik 11000', with SDK debug capture when useful. Select only the owner-specified model and allow the suite to restore settings, disconnect and clean up. Record actual model, version, OS/architecture, SDK, result, relevant capabilities and discovery path evidence in the ticket and update README Testing and TEST_SUMMARY.md via the registered runner. For each further model the owner explicitly requests, append it to this ticket and repeat the same registered test, preserving the records of all configurations. Track failures and investigate environment/test obstacles; report driver defects for separate scoped repair. The previously recorded Titan test (137e57e22) is already available as partial evidence. The two broader manual reservations 311e8a2a-fcea-4f3b-8897-638a9620196a and daecd8a5-f5e7-4ab0-8272-c296c04d159f remain open unless their full scope is verified. Do not run hotplug or additional hardware scenarios unless explicitly requested. Do not close this ticket after an individual run.",
+  "type": "check",
+  "discovered_at": null,
+  "created_at": "2026-12-19T18:44:05.961893Z",
+  "status": "closed",
+  "branch": "ticket/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e26ed1f7-4668-4b58-bf29-ce8b8879a527",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T18:45:17.059085Z",
+          "last_activity_at": "2026-12-19T19:33:00.710201Z",
+          "ended_at": "2026-12-19T19:33:00.710201Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2863651.116,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T18:45:17.059085Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e"
+        },
+        {
+          "at": "2026-12-19T19:33:00.710201Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2863651.116,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "4ef8b980-d0e5-4a3c-88ff-7c6adb279e28",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fd89691d-f5b1-40ae-8936-7d011ed332e2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T19:33:00.710406Z",
+          "last_activity_at": "2026-12-19T19:33:44.844160Z",
+          "ended_at": "2026-12-19T19:33:44.844160Z",
+          "outcome": {
+            "summary": "Reviewed record-only candidate cf250d9528b196c355cfe2c86bb73dfee9ca3544 / tree 2ad3803353e8d3d3a5e3ed50c207e04bc53d34f7. Actual logs corroborate four registered 1/1 physical acceptance passes on driver .53 SDK/API 20250630 mac arm64: Atik 11000, One, ArtemisCCD VS and firmware-loaded Horizon. README and TEST_SUMMARY agree, preserve Titan from the prior ticket and unrelated configurations; no source files changed. Checked recorded exposures, available bin modes, wheel slots, guider directions, presets, lifecycle/reload and final detach evidence. Initial 11000 selection failure and Horizon interrupted 1/0 failure are preserved with separate logs; Horizon retry starts after initial teardown and root cause remains explicitly unconfirmed. Discovery descriptions appropriately distinguish source/log correlation, VS capability-query temporary opens and Horizon firmware I/O from direct wrapper instrumentation. Both broader reservations remain open: no Infinity, physical serial fallback, simultaneous mixed/identical cameras, controlled hotplug, successful cold-firmware Horizon acceptance, other-platform hardware or electrical pulse timing claimed. Reused passing tests/build/check evidence without rerunning anything or editing candidate files.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 44133.754,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T19:33:00.710406Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T19:33:44.844160Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed record-only candidate cf250d9528b196c355cfe2c86bb73dfee9ca3544 / tree 2ad3803353e8d3d3a5e3ed50c207e04bc53d34f7. Actual logs corroborate four registered 1/1 physical acceptance passes on driver .53 SDK/API 20250630 mac arm64: Atik 11000, One, ArtemisCCD VS and firmware-loaded Horizon. README and TEST_SUMMARY agree, preserve Titan from the prior ticket and unrelated configurations; no source files changed. Checked recorded exposures, available bin modes, wheel slots, guider directions, presets, lifecycle/reload and final detach evidence. Initial 11000 selection failure and Horizon interrupted 1/0 failure are preserved with separate logs; Horizon retry starts after initial teardown and root cause remains explicitly unconfirmed. Discovery descriptions appropriately distinguish source/log correlation, VS capability-query temporary opens and Horizon firmware I/O from direct wrapper instrumentation. Both broader reservations remain open: no Infinity, physical serial fallback, simultaneous mixed/identical cameras, controlled hotplug, successful cold-firmware Horizon acceptance, other-platform hardware or electrical pulse timing claimed. Reused passing tests/build/check evidence without rerunning anything or editing candidate files."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed record-only candidate cf250d9528b196c355cfe2c86bb73dfee9ca3544 / tree 2ad3803353e8d3d3a5e3ed50c207e04bc53d34f7. Actual logs corroborate four registered 1/1 physical acceptance passes on driver .53 SDK/API 20250630 mac arm64: Atik 11000, One, ArtemisCCD VS and firmware-loaded Horizon. README and TEST_SUMMARY agree, preserve Titan from the prior ticket and unrelated configurations; no source files changed. Checked recorded exposures, available bin modes, wheel slots, guider directions, presets, lifecycle/reload and final detach evidence. Initial 11000 selection failure and Horizon interrupted 1/0 failure are preserved with separate logs; Horizon retry starts after initial teardown and root cause remains explicitly unconfirmed. Discovery descriptions appropriately distinguish source/log correlation, VS capability-query temporary opens and Horizon firmware I/O from direct wrapper instrumentation. Both broader reservations remain open: no Infinity, physical serial fallback, simultaneous mixed/identical cameras, controlled hotplug, successful cold-firmware Horizon acceptance, other-platform hardware or electrical pulse timing claimed. Reused passing tests/build/check evidence without rerunning anything or editing candidate files.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 44133.754,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "84f78699-ed78-4c36-9cbc-2b7ae3c95482",
+      "event": "ticket/created",
+      "at": "2026-12-19T18:44:05.963706Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b1ca8c09-9718-45af-b33c-ba142e95a8b6",
+      "event": "ticket/confirmed",
+      "at": "2026-12-19T18:45:03.612988Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "00410f77-b0ab-43b1-a12a-8d571d96c64d",
+      "event": "task/progress",
+      "at": "2026-12-19T18:45:17.059445Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Implementation started on branch ticket/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e"
+    },
+    {
+      "event_id": "f9411b01-aee3-4768-8782-8e08c1742598",
+      "event": "ticket/started",
+      "at": "2026-12-19T18:45:17.061113Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e",
+      "base": "master"
+    },
+    {
+      "event_id": "8d400cb7-0d50-421e-bc92-0774bfa5ce17",
+      "event": "task/progress",
+      "at": "2026-12-19T18:45:45.566413Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Implementer launched; preparing authorized non-hotplug Atik 11000 hardware test",
+      "attempt_id": "e26ed1f7-4668-4b58-bf29-ce8b8879a527",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4c725deb-847b-43fd-9f56-d292ad029549",
+      "event": "task/progress",
+      "at": "2026-12-19T18:45:58.477960Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Running the registered Atik 11000 hardware suite with full cooling checks and debug capture"
+    },
+    {
+      "event_id": "4d38144a-7527-4bd9-8dd9-e5b842f44cba",
+      "event": "task/progress",
+      "at": "2026-12-19T18:47:29.124242Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Retrying cleanly with SDK name Atik Large Format Camera for owner-identified Atik 11000"
+    },
+    {
+      "event_id": "b1660da7-7599-44f1-8340-9508b98d078f",
+      "event": "task/progress",
+      "at": "2026-12-19T18:51:51.007307Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Atik 11000 exposures passed; full-frame types and geometry checks are progressing"
+    },
+    {
+      "event_id": "da4c33dc-3d7a-4f4b-9952-b24a437a5e70",
+      "event": "task/progress",
+      "at": "2026-12-19T18:53:52.884228Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Atik 11000 geometry and read modes passed; waiting for full cooling target acceptance"
+    },
+    {
+      "event_id": "88f6e76a-21c9-4105-8ad4-9cc0e0f7c028",
+      "event": "task/progress",
+      "at": "2026-12-19T18:55:52.165167Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Atik 11000 cooling passed; abort recovery and reconnect checks continue"
+    },
+    {
+      "event_id": "58b84c24-d7cb-4192-ad2d-ac9ee658c0ef",
+      "event": "ticket/note",
+      "at": "2026-12-19T18:57:56.939521Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Atik 11000 physical acceptance passed 1/1, exit 0, with driver .53 SDK/API20250630 mac arm64. Initial --device Atik11000 selector failed before any connection because SDK publishes unique Atik Large Format Camera; clean retry used actual SDK name and owner-confirmed --type Atik11000. Full 9m33s suite preserved: exposures/frame types/subframe/binning/read modes/cooling/BUSY guards/abort/reconnect/reload passed. Cooler23.9C→target20.9C settled21.3C/3%; no guider/wheel exposed. USB04b4:df28 arrival19:47:38.718997→attach19:47:38.720389 (1.392ms); first DeviceConnect19:47:38.722074 followed explicit connect, no earlier bulk/open traces. Immediate attachment before .53 fallback gate plus trace supports USB identity route; wrapper API calls were not directly logged. Cleanup restored saved settings and detached19:57:09.190460; no test process remains. README/TEST_SUMMARY recorded only Atik11000 matching configuration; detailed evidence in verification.md and /tmp/atik-11000-hardware-selected.log, initial failure /tmp/atik-11000-hardware.log. Keep ticket and broader reservations open; builds retained for next owner-requested unit.",
+      "tokens": null
+    },
+    {
+      "event_id": "a70dd06d-247e-4125-8070-1ab33ba418db",
+      "event": "task/progress",
+      "at": "2026-12-19T18:58:01.144002Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "53edab0b-8f61-4fc4-93ae-960318dc5ba1",
+      "event": "task/progress",
+      "at": "2026-12-19T18:58:01.167840Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "21818ef3-baf7-493c-a2f1-9d62a3da47f7",
+      "event": "check/passed",
+      "at": "2026-12-19T18:58:01.169671Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ff1b3a0fed8f51bf7e92c4fb90d97bcb047e30f3",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e38acf23-22c3-4b52-93b7-f6501e664991",
+      "event": "ticket/note",
+      "at": "2026-12-19T18:59:18.873375Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run on the connected Atik One, in the same ticket. Keep the ticket open after recording the result.",
+      "tokens": null
+    },
+    {
+      "event_id": "c4b938d7-58e0-4de3-9238-326211270d1f",
+      "event": "task/progress",
+      "at": "2026-12-19T18:59:44.445678Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Implementer resumed for authorized non-hotplug Atik One hardware test",
+      "attempt_id": "e26ed1f7-4668-4b58-bf29-ce8b8879a527",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "356ef024-1b44-4cc2-a1dc-f85fb56fc57d",
+      "event": "task/progress",
+      "at": "2026-12-19T19:03:22.529112Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Atik One exposures and geometry passed; full cooling acceptance is underway"
+    },
+    {
+      "event_id": "141e2b95-29f3-433b-80ac-97e2f07b6031",
+      "event": "task/progress",
+      "at": "2026-12-19T19:04:24.926572Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Atik One cooling and five wheel slots passed; reconnect and reload checks remain"
+    },
+    {
+      "event_id": "559c9dd7-d684-490f-bed3-3520dd132177",
+      "event": "ticket/note",
+      "at": "2026-12-19T19:05:25.840346Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Atik One registered hardware acceptance passed 1/1, exit 0, with driver 3.0.0.53 / SDK 20250630 / mac arm64. Full 4m46s suite passed exposures, frame types, subframes, all 1x1–128x128 bin modes, read modes, cooler target 22.4 to 19.4 C (settled 19.4 C, 11% power), wheel slots 1–5 and restoration, guards, abort, reconnect and driver reload. No guider exposed. USB 20e7:df3c arrival 19:59:55.000736 to CCD attachment 19:59:55.006438 = 5.702 ms; wheel attached 19:59:55.007383. First SDK open 19:59:55.014279 follows explicit connect; no preselection open/bulk traces. Combined with fallback gate this supports USB identity discovery, though wrapper APIs are not directly logged. Cleanup restored settings and detached wheel/CCD by 20:04:38.266930; no test process remains. README/TEST_SUMMARY preserve 11000/Titan records. Full evidence appended to verification.md and /tmp/atik-one-hardware.log. Ticket stays open, build artifacts retained.",
+      "tokens": null
+    },
+    {
+      "event_id": "c63cc181-3411-4909-a935-f7ef350db9b1",
+      "event": "task/progress",
+      "at": "2026-12-19T19:05:30.216548Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dda89b78-753a-44fa-ac00-59037501dee9",
+      "event": "task/progress",
+      "at": "2026-12-19T19:05:30.240838Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5f48288c-4e44-4768-a98f-3c6b2450f93b",
+      "event": "check/passed",
+      "at": "2026-12-19T19:05:30.242807Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "7deb99e86028f4f854639c55e4ec5cc601b621ac",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7f1e3dd2-b08c-4c7b-abfd-e885b493cea6",
+      "event": "ticket/note",
+      "at": "2026-12-19T19:06:35.368918Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run on the connected Atik VS (SDK model may be ArtemisCCD VS), in this same ticket. Keep the ticket open after recording the result.",
+      "tokens": null
+    },
+    {
+      "event_id": "a4eda69f-a46a-4fc0-8685-40f8f01b3e6b",
+      "event": "task/progress",
+      "at": "2026-12-19T19:06:56.447713Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Implementer resumed for authorized non-hotplug Atik VS hardware test",
+      "attempt_id": "e26ed1f7-4668-4b58-bf29-ce8b8879a527",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "085d4165-e4fc-4f16-8cd8-5b7b800185b2",
+      "event": "ticket/note",
+      "at": "2026-12-19T19:09:18.098292Z",
+      "actor": "human/Peter Polakovic",
+      "text": "ArtemisCCD VS registered hardware acceptance passed 1/1, exit 0, driver 3.0.0.53 / SDK 20250630 / mac arm64. Exposure/geometry/binning/read modes/cooling/guards/abort/guider/shared lifecycle/reconnect/reload passed. Cooler 23 to 20 C settled 20 C at 16% power; no wheel exposed. USB 20e7:dfbb arrival 20:07:07.236736; temporary SDK opens 20:07:07.238850 and 20:07:10.148527 precede CCD attach 20:07:11.082051 (3.845315 s). Explicit connect opens 20:07:11.089235. Coordinator SDK disassembly shows dfbb outside PID-table shortcuts for guide-port and filter-wheel queries, both entering DeviceConnect fallback; this strongly correlates with the two temporary opens. Do not equate total delay with serial fallback or claim connection-free discovery; wrapper calls are not directly logged. Full evidence appended to verification.md and /tmp/atik-vs-hardware.log. Cleanup restored settings and detached CCD+guider by 20:08:35.850192; no test process remains. README/TEST_SUMMARY retain prior configurations. Keep ticket and broader reservations open; builds retained.",
+      "tokens": null
+    },
+    {
+      "event_id": "aa24baa9-faf8-487e-8021-41abf8d4e5ef",
+      "event": "task/progress",
+      "at": "2026-12-19T19:09:22.045246Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9da76de5-98ca-49f1-8145-ba658758d7c1",
+      "event": "task/progress",
+      "at": "2026-12-19T19:09:22.070157Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0c771fa4-f8d0-4cac-9c4f-9b788e3624ed",
+      "event": "check/passed",
+      "at": "2026-12-19T19:09:22.072431Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5f75738b745ac1f6c86d24adcb52745b3b8ac34",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f6d0c7c8-c4b4-4bef-b84c-2d7f23fc5112",
+      "event": "ticket/note",
+      "at": "2026-12-19T19:14:17.909275Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run on the connected Atik Horizon, in the same ticket. Keep the ticket open after recording the result.",
+      "tokens": null
+    },
+    {
+      "event_id": "4a65cc18-062c-4234-9c0f-035906b08658",
+      "event": "task/progress",
+      "at": "2026-12-19T19:14:42.645488Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Implementer resumed for authorized non-hotplug Atik Horizon hardware test",
+      "attempt_id": "e26ed1f7-4668-4b58-bf29-ce8b8879a527",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d28c4b77-d3d6-450f-a812-4ec4124c3b80",
+      "event": "task/progress",
+      "at": "2026-12-19T19:17:14.396210Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Investigating Horizon firmware bootstrap and unexpected USB re-enumeration; awaiting cleanup"
+    },
+    {
+      "event_id": "ab96ea93-cf1c-43ee-8f88-fbea1c57ce8c",
+      "event": "task/progress",
+      "at": "2026-12-19T19:23:41.015703Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Horizon exposure failed after re-enumeration; preserving bounded cleanup before stable retry"
+    },
+    {
+      "event_id": "f63c4286-0435-4866-af34-a9167e116c89",
+      "event": "ticket/note",
+      "at": "2026-12-19T19:24:10.604112Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner reported a possible temporary interruption of Atik Horizon power during the current run and directed us to conclude it without retry; a new run will be requested later. Treat the observed re-enumeration root cause as unconfirmed, preserve the current failure evidence and keep the ticket open.",
+      "tokens": null
+    },
+    {
+      "event_id": "6da48162-ed40-4b54-8825-9b90c6189b00",
+      "event": "ticket/note",
+      "at": "2026-12-19T19:24:33.413798Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner has reconnected Atik Horizon and explicitly authorized one new registered test run on it after the first run finishes cleanup. Preserve the initial failure associated with possible power interruption; keep the ticket open.",
+      "tokens": null
+    },
+    {
+      "event_id": "5e94b822-ff6a-444f-aca6-db4de6d54fd4",
+      "event": "task/progress",
+      "at": "2026-12-19T19:27:22.313040Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Initial Horizon run failed after possible power interruption; running owner-authorized retry"
+    },
+    {
+      "event_id": "ecb8759d-0b8b-4cf0-a9f0-f7a7bc154d81",
+      "event": "task/progress",
+      "at": "2026-12-19T19:28:54.414220Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Horizon retry passed; recording discovery timing, full coverage and initial interruption"
+    },
+    {
+      "event_id": "98f7b37c-809d-4bed-9243-7b26b3a917ca",
+      "event": "task/progress",
+      "at": "2026-12-19T19:29:23.059106Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e4ea3c6b-ed44-4ec3-be45-70ca00339bc9",
+      "event": "task/progress",
+      "at": "2026-12-19T19:29:23.083199Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "80479ef2-563c-47b2-8012-370cb7ce2190",
+      "event": "check/passed",
+      "at": "2026-12-19T19:29:23.085198Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "16dca7eb1ea59c7c7ca2818d60bbcbda85227ab2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f1a526a0-aee4-42af-bc69-326fb5140e1c",
+      "event": "task/progress",
+      "at": "2026-12-19T19:31:54.226881Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Reconciling final physical test records and remaining limits for owner-requested closure",
+      "attempt_id": "e26ed1f7-4668-4b58-bf29-ce8b8879a527",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bbff1941-fc00-4b34-a620-1120619d7dd6",
+      "event": "ticket/note",
+      "at": "2026-12-19T19:31:58.827359Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner confirmed that no additional cameras are available and explicitly requested recording all results and closing this hardware regression ticket. Registered successful models in this ticket: Atik 11000, Atik One, ArtemisCCD VS, Atik Horizon. Previous Titan test is recorded in dd77f6ef-501b-43e8-bb6d-d80bbd217c60 (137e57e22). Retain first failed Horizon attempt and initial 11000 selection mismatch. Broader reservations remain only partially covered.",
+      "tokens": null
+    },
+    {
+      "event_id": "cd4b7ebb-a356-4098-a168-b9276801b7db",
+      "event": "task/progress",
+      "at": "2026-12-19T19:32:48.753994Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c0fc99bc-5e30-48dc-8260-40cd04d852e3",
+      "event": "task/progress",
+      "at": "2026-12-19T19:32:48.777933Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ee4820b-46f1-4770-aea5-dbdb575c499a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9cd1187a-e783-41cc-a567-ecb3f443e69a",
+      "event": "check/passed",
+      "at": "2026-12-19T19:32:48.780162Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "cf250d9528b196c355cfe2c86bb73dfee9ca3544",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "428aa832-0cec-4d23-956c-a0f507d88f4d",
+      "event": "task/progress",
+      "at": "2026-12-19T19:33:00.710504Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4ef8b980-d0e5-4a3c-88ff-7c6adb279e28",
+      "text": "Review started"
+    },
+    {
+      "event_id": "14597c00-b0ab-4910-b6f9-8dc8eea0c5e5",
+      "event": "review/started",
+      "at": "2026-12-19T19:33:00.712337Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "148af898-8e9d-4ea5-b45d-e49efb94389e",
+      "event": "task/progress",
+      "at": "2026-12-19T19:33:23.872291Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4ef8b980-d0e5-4a3c-88ff-7c6adb279e28",
+      "text": "Reviewer launched; checking four hardware records and preserved failed attempts",
+      "attempt_id": "fd89691d-f5b1-40ae-8936-7d011ed332e2",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3f58b9dc-e7cc-4e71-9267-6f2252c55c5c",
+      "event": "task/progress",
+      "at": "2026-12-19T19:33:44.844241Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4ef8b980-d0e5-4a3c-88ff-7c6adb279e28",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c909e0ee-961a-4253-8a2c-507d4409e700",
+      "event": "review/passed",
+      "at": "2026-12-19T19:33:44.845589Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4ef8b980-d0e5-4a3c-88ff-7c6adb279e28",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cf250d9528b196c355cfe2c86bb73dfee9ca3544",
+      "returned": 0
+    },
+    {
+      "event_id": "7443cb1d-8016-4076-bc73-3df28a87af4f",
+      "event": "ticket/note",
+      "at": "2026-12-19T19:33:57.671832Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner confirmed unsuccessful Horizon attempt must not appear in registered results. Final driver README Testing and TEST_SUMMARY contain only the successful 1/1 Horizon record from the repeat run; the earlier interrupted attempt is retained solely in ticket verification evidence.",
+      "tokens": null
+    },
+    {
+      "event_id": "3b604461-a914-4fd7-86f1-2124f3d55fc1",
+      "event": "ticket/closed",
+      "at": "2026-12-19T19:34:05.356233Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-19T19:34:05.356187Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "11def0b662a860f59fb7e6a5624ae8e88a89fb96"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ff1b3a0fed8f51bf7e92c4fb90d97bcb047e30f3",
+        "tree": "fa1feb1535e2fe275b7b0cf3fd64b6083610719f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T18:58:01.167166Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e/fa1feb1535e2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7deb99e86028f4f854639c55e4ec5cc601b621ac",
+        "tree": "c40aa579a09db361c2f022facad756f3f06196ff",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T19:05:30.239954Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e/c40aa579a09d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f5f75738b745ac1f6c86d24adcb52745b3b8ac34",
+        "tree": "4a0aae273d8c135c031ed91e58556facad416c78",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T19:09:22.069176Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e/4a0aae273d8c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "16dca7eb1ea59c7c7ca2818d60bbcbda85227ab2",
+        "tree": "dfa0e0d1af4f24bbff5bb59bbb85c07373b5bf2f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T19:29:23.082329Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e/dfa0e0d1af4f-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cf250d9528b196c355cfe2c86bb73dfee9ca3544",
+        "tree": "2ad3803353e8d3d3a5e3ed50c207e04bc53d34f7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T19:32:48.776947Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/93b5c3b4-be7a-4bde-8c1c-f520218e3c0e/2ad3803353e8-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed record-only candidate cf250d9528b196c355cfe2c86bb73dfee9ca3544 / tree 2ad3803353e8d3d3a5e3ed50c207e04bc53d34f7. Actual logs corroborate four registered 1/1 physical acceptance passes on driver .53 SDK/API 20250630 mac arm64: Atik 11000, One, ArtemisCCD VS and firmware-loaded Horizon. README and TEST_SUMMARY agree, preserve Titan from the prior ticket and unrelated configurations; no source files changed. Checked recorded exposures, available bin modes, wheel slots, guider directions, presets, lifecycle/reload and final detach evidence. Initial 11000 selection failure and Horizon interrupted 1/0 failure are preserved with separate logs; Horizon retry starts after initial teardown and root cause remains explicitly unconfirmed. Discovery descriptions appropriately distinguish source/log correlation, VS capability-query temporary opens and Horizon firmware I/O from direct wrapper instrumentation. Both broader reservations remain open: no Infinity, physical serial fallback, simultaneous mixed/identical cameras, controlled hotplug, successful cold-firmware Horizon acceptance, other-platform hardware or electrical pulse timing claimed. Reused passing tests/build/check evidence without rerunning anything or editing candidate files.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "cf250d9528b196c355cfe2c86bb73dfee9ca3544",
+        "tree": "2ad3803353e8d3d3a5e3ed50c207e04bc53d34f7",
+        "at": "2026-12-19T19:33:44.844051Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-19T18:57:56.937905Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Atik 11000 physical acceptance passed 1/1, exit 0, with driver .53 SDK/API20250630 mac arm64. Initial --device Atik11000 selector failed before any connection because SDK publishes unique Atik Large Format Camera; clean retry used actual SDK name and owner-confirmed --type Atik11000. Full 9m33s suite preserved: exposures/frame types/subframe/binning/read modes/cooling/BUSY guards/abort/reconnect/reload passed. Cooler23.9C→target20.9C settled21.3C/3%; no guider/wheel exposed. USB04b4:df28 arrival19:47:38.718997→attach19:47:38.720389 (1.392ms); first DeviceConnect19:47:38.722074 followed explicit connect, no earlier bulk/open traces. Immediate attachment before .53 fallback gate plus trace supports USB identity route; wrapper API calls were not directly logged. Cleanup restored saved settings and detached19:57:09.190460; no test process remains. README/TEST_SUMMARY recorded only Atik11000 matching configuration; detailed evidence in verification.md and /tmp/atik-11000-hardware-selected.log, initial failure /tmp/atik-11000-hardware.log. Keep ticket and broader reservations open; builds retained for next owner-requested unit.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T18:59:18.871560Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run on the connected Atik One, in the same ticket. Keep the ticket open after recording the result.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T19:05:25.838989Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Atik One registered hardware acceptance passed 1/1, exit 0, with driver 3.0.0.53 / SDK 20250630 / mac arm64. Full 4m46s suite passed exposures, frame types, subframes, all 1x1–128x128 bin modes, read modes, cooler target 22.4 to 19.4 C (settled 19.4 C, 11% power), wheel slots 1–5 and restoration, guards, abort, reconnect and driver reload. No guider exposed. USB 20e7:df3c arrival 19:59:55.000736 to CCD attachment 19:59:55.006438 = 5.702 ms; wheel attached 19:59:55.007383. First SDK open 19:59:55.014279 follows explicit connect; no preselection open/bulk traces. Combined with fallback gate this supports USB identity discovery, though wrapper APIs are not directly logged. Cleanup restored settings and detached wheel/CCD by 20:04:38.266930; no test process remains. README/TEST_SUMMARY preserve 11000/Titan records. Full evidence appended to verification.md and /tmp/atik-one-hardware.log. Ticket stays open, build artifacts retained.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T19:06:35.365307Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run on the connected Atik VS (SDK model may be ArtemisCCD VS), in this same ticket. Keep the ticket open after recording the result.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T19:09:18.096967Z",
+        "actor": "human/Peter Polakovic",
+        "text": "ArtemisCCD VS registered hardware acceptance passed 1/1, exit 0, driver 3.0.0.53 / SDK 20250630 / mac arm64. Exposure/geometry/binning/read modes/cooling/guards/abort/guider/shared lifecycle/reconnect/reload passed. Cooler 23 to 20 C settled 20 C at 16% power; no wheel exposed. USB 20e7:dfbb arrival 20:07:07.236736; temporary SDK opens 20:07:07.238850 and 20:07:10.148527 precede CCD attach 20:07:11.082051 (3.845315 s). Explicit connect opens 20:07:11.089235. Coordinator SDK disassembly shows dfbb outside PID-table shortcuts for guide-port and filter-wheel queries, both entering DeviceConnect fallback; this strongly correlates with the two temporary opens. Do not equate total delay with serial fallback or claim connection-free discovery; wrapper calls are not directly logged. Full evidence appended to verification.md and /tmp/atik-vs-hardware.log. Cleanup restored settings and detached CCD+guider by 20:08:35.850192; no test process remains. README/TEST_SUMMARY retain prior configurations. Keep ticket and broader reservations open; builds retained.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T19:14:17.907474Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized the next registered non-interactive, non-hotplug hardware acceptance run on the connected Atik Horizon, in the same ticket. Keep the ticket open after recording the result.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T19:24:10.602636Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner reported a possible temporary interruption of Atik Horizon power during the current run and directed us to conclude it without retry; a new run will be requested later. Treat the observed re-enumeration root cause as unconfirmed, preserve the current failure evidence and keep the ticket open.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T19:24:33.412438Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner has reconnected Atik Horizon and explicitly authorized one new registered test run on it after the first run finishes cleanup. Preserve the initial failure associated with possible power interruption; keep the ticket open.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T19:31:58.825992Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner confirmed that no additional cameras are available and explicitly requested recording all results and closing this hardware regression ticket. Registered successful models in this ticket: Atik 11000, Atik One, ArtemisCCD VS, Atik Horizon. Previous Titan test is recorded in dd77f6ef-501b-43e8-bb6d-d80bbd217c60 (137e57e22). Retain first failed Horizon attempt and initial 11000 selection mismatch. Broader reservations remain only partially covered.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T19:33:57.670476Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner confirmed unsuccessful Horizon attempt must not appear in registered results. Final driver README Testing and TEST_SUMMARY contain only the successful 1/1 Horizon record from the repeat run; the earlier interrupted attempt is retained solely in ticket verification evidence.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "11def0b662a860f59fb7e6a5624ae8e88a89fb96",
+      "tree": "2ad3803353e8d3d3a5e3ed50c207e04bc53d34f7",
+      "base": "master",
+      "at": "2026-12-19T19:34:05.109306Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-19T18:44:05.961893Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-19T18:45:03.612625Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2907784.87,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 55,
+    "sha256": "30df639b2a717c30a1051240079b3439a13eb0b20f4a45f1123f0114faa3bccc"
+  }
+}

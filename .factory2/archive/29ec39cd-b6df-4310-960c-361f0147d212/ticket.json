@@ -1,0 +1,444 @@
+{
+  "schema_version": 1,
+  "ticket_id": "29ec39cd-b6df-4310-960c-361f0147d212",
+  "revision": 20,
+  "title": "indigo_ccd_atik: avoid temporary SDK connections for Atik Infinity discovery and connect",
+  "description": "Follow-up to closed ticket 7f1e2a98-34b4-4e35-949e-13d9cb3fae07 (commit 95cd8417a, driver 3.0.0.51). A reporter's new debug log (INDIGO 3.0-11 Linux x86_64, indigo_ccd_atik 3.0.0.50, Atik Infinity USB VID:PID 20e7:df3f, SDK/API 20250630) shows a USB overflow (-8, endpoint 0x86, length 5, timeout 2000) during discovery at 09:33:58.744166, followed by a 60-second timeout (-7, endpoint 0x86, length 4) and delayed CCD/guider attachment. The subsequent connection at 09:35:21 reports USB write failures (-1). The reporter confirms the same camera and machine work under INDI/KStars-Ekos with SDK/API V20250630. The x86-64 SDK binaries in the local INDIGO and INDI repositories are byte-identical (SHA-256 d752bd2186b4818185d185358d9eb52b98a9de159633568a4872c84877618079), though the reporter's installed copies have not been independently hashed. The earlier optional-capability fix does not address the first discovery failure.\n\nStatic disassembly of the bundled Linux x64 SDK with DWARF line information identified a concrete SDK race: AtikCameraSonySci.cpp:263 starts ExposureThreadStandard via SetExposureThread, then line 266 calls AssertColourData. The exposure thread immediately calls CleanUpAfterCancel/DoCleanUpAfterCancel (ExposureThreadStandard.cpp:265, AtikCameraControl.cpp:314/316), issuing two 1-byte SPI operations, each expecting 5 USB bytes with a 2000 ms timeout. AssertColourData reads five EEPROM bytes (AtikCamera.cpp:91), expecting a 4-byte acknowledgement and 9-byte result with a 60000 ms timeout. Both use endpoint 0x86. The SDK serializes individual USB transfers, but not the complete outbound command/reply pair. The log shows overlapping 5- and 9-byte reads, a 5-byte partial return, a remaining 4-byte read, overflow on the 5-byte request and a timeout on the 4-byte remainder, consistent with exchanged replies. A second SDK defect is that ExposureThreadStandard::Start/Resume do not reset the shutdown-complete flag set by ET_CheckShutdown; Suspend can return before the restarted thread has ended. These findings are static and log-correlated; the exact exchange and hardware fix are not yet experimentally verified.\n\nWorkaround: scope behavior to Atik Infinity (20e7:df3f) to protect all other Atik models. For platforms with the bundled ArtemisDeviceGetLibUSBDevice API (verified exported in Linux arm/arm64/x86/x64 and macOS x86_64/arm64; absent from the Windows SDK), match the SDK entry to the physical hotplug USB device by bus/address or the existing portable USB topology helpers as appropriate. Resolve the current SDK index on each actual connect, use ArtemisDeviceName and the PID-backed ArtemisDeviceHasGuidePort/ArtemisDeviceHasFilterWheel queries for Infinity (the x64 SDK's table returns true/false respectively without opening it), and connect directly with ArtemisConnect(index), matching INDI's sequence. Avoid ArtemisDeviceSerial for Infinity during discovery, connect, and removal, including scans initiated by other simultaneously attached Atik cameras. Read the actual serial via ArtemisCameraSerialEx only after a successful connection if needed; preserve a stable logical device identity and naming during connection and disconnection. Keep distinct physical cameras distinct, handle duplicate hotplug notifications and SDK index reordering, and ensure removal of one device cannot detach or open another. Preserve the existing supported behavior and fallbacks for other models, platforms without this SDK API, and mixed-device setups. Do not change the vendor SDK or the generator. Avoid changing the established logical connect/disconnect and shared CCD/guider/wheel lifecycle. Bump the driver version and regenerate the existing .driver outputs. The workaround minimizes temporary SDK connect/suspend/resume cycles; it cannot guarantee elimination of the initial internal SDK race.\n\nVerification: establish the existing ccd_atik fake-SDK baseline and add a focused regression reproducing the current unnecessary Infinity serial probes. Verify that Infinity detection/removal do not probe serial or open the camera, actual connection directly opens the correct current SDK index, and mixed Infinity/legacy and multiple Infinity cameras survive discovery, reconnect, index reorder and unplug independently. Verify preservation of existing non-Infinity CCD, guider and filter-wheel behavior and the existing fake-SDK suite. Build/regenerate and check supported-platform guards and available Linux/macOS builds; Windows behavior must remain supported. Record the limits of automated and platform verification. Seek a reporter retest on the physical Infinity with a fresh process, including detection, CCD/guider connect/disconnect, repeated connection and an exposure; arrange regression hardware runs on other available Atik models using the repository's authorized driver-test workflow. Treat the physical Infinity result as pending until such a test is recorded.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-19T17:52:12.982148Z",
+  "status": "closed",
+  "branch": "ticket/29ec39cd-b6df-4310-960c-361f0147d212",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7063f17f-da6d-491e-bfd6-5bfadb324366",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T17:55:02.889681Z",
+          "last_activity_at": "2026-12-19T18:03:57.890160Z",
+          "ended_at": "2026-12-19T18:03:57.890160Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 535000.479,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T17:55:02.889681Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/29ec39cd-b6df-4310-960c-361f0147d212"
+        },
+        {
+          "at": "2026-12-19T18:03:57.890160Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 535000.479,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "67ec7b36-a6c6-43ee-9f9e-135137998fb9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "44b02725-65a3-4808-bab6-3947be5a4022",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T18:03:57.890264Z",
+          "last_activity_at": "2026-12-19T18:05:13.454494Z",
+          "ended_at": "2026-12-19T18:05:13.454494Z",
+          "outcome": {
+            "summary": "Reviewed candidate b391c732fae5e5e1caab9f23552401ffafa88d9e: source and generated diff, SDK identity API semantics, Infinity event matching, duplicate notifications, SDK index reorder, mixed legacy transports, removal ownership, shared CCD/guider lifecycle, stable connect/disconnect names, version 52, Windows guards, regression assertions and documentation. Independently inspected bundled macOS arm64 getter and RawDevice disassembly: success 0, unsupported transport 1/null, borrowed pointer. Reused implementer evidence without rerunning tests: 47 baseline passes, pre-fix Infinity regression failure, focused post-fix pass, final recorder 49/49 passes, universal macOS build and reproducible generation, recorded whitespace pass. No physical hardware, Linux/Windows execution or sanitizer validation; no claim that the internal SDK race is eliminated. Physical Infinity and other Atik tests remain in manual reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f. No candidate files changed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 75564.23,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T18:03:57.890264Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T18:05:13.454494Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed candidate b391c732fae5e5e1caab9f23552401ffafa88d9e: source and generated diff, SDK identity API semantics, Infinity event matching, duplicate notifications, SDK index reorder, mixed legacy transports, removal ownership, shared CCD/guider lifecycle, stable connect/disconnect names, version 52, Windows guards, regression assertions and documentation. Independently inspected bundled macOS arm64 getter and RawDevice disassembly: success 0, unsupported transport 1/null, borrowed pointer. Reused implementer evidence without rerunning tests: 47 baseline passes, pre-fix Infinity regression failure, focused post-fix pass, final recorder 49/49 passes, universal macOS build and reproducible generation, recorded whitespace pass. No physical hardware, Linux/Windows execution or sanitizer validation; no claim that the internal SDK race is eliminated. Physical Infinity and other Atik tests remain in manual reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f. No candidate files changed."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed candidate b391c732fae5e5e1caab9f23552401ffafa88d9e: source and generated diff, SDK identity API semantics, Infinity event matching, duplicate notifications, SDK index reorder, mixed legacy transports, removal ownership, shared CCD/guider lifecycle, stable connect/disconnect names, version 52, Windows guards, regression assertions and documentation. Independently inspected bundled macOS arm64 getter and RawDevice disassembly: success 0, unsupported transport 1/null, borrowed pointer. Reused implementer evidence without rerunning tests: 47 baseline passes, pre-fix Infinity regression failure, focused post-fix pass, final recorder 49/49 passes, universal macOS build and reproducible generation, recorded whitespace pass. No physical hardware, Linux/Windows execution or sanitizer validation; no claim that the internal SDK race is eliminated. Physical Infinity and other Atik tests remain in manual reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f. No candidate files changed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 75564.23,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "539d8895-e590-46ec-a879-2a1f9bb4981e",
+      "event": "ticket/created",
+      "at": "2026-12-19T17:52:12.983927Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1e598036-86e3-432e-833b-efa551f8028b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-19T17:54:46.702975Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fd531a63-914c-4b95-9fdb-0faa4f8fb1e6",
+      "event": "task/progress",
+      "at": "2026-12-19T17:55:02.890049Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "text": "Implementation started on branch ticket/29ec39cd-b6df-4310-960c-361f0147d212"
+    },
+    {
+      "event_id": "8249d3a8-e033-40d9-91ca-37aae954901e",
+      "event": "ticket/started",
+      "at": "2026-12-19T17:55:02.891715Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/29ec39cd-b6df-4310-960c-361f0147d212",
+      "base": "master"
+    },
+    {
+      "event_id": "45b429b9-1cf7-448a-b1e8-ca3cf09c0379",
+      "event": "task/progress",
+      "at": "2026-12-19T17:55:24.521222Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "text": "Implementer launched",
+      "attempt_id": "7063f17f-da6d-491e-bfd6-5bfadb324366",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9ba5debe-a0c6-458e-bbfb-953440f16b57",
+      "event": "task/progress",
+      "at": "2026-12-19T17:55:50.854665Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "text": "Building the baseline and running the existing fake SDK contract"
+    },
+    {
+      "event_id": "07018e1d-c888-40fc-a4ce-876be57d950d",
+      "event": "ticket/note",
+      "at": "2026-12-19T17:57:08.969490Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner confirmed on 2026-12-19: run only non-interactive fake-SDK verification now; defer the physical Infinity reporter retest and other Atik hardware regressions to a manual verification reservation.",
+      "tokens": null
+    },
+    {
+      "event_id": "1395d2db-3c4b-499c-9d0b-f6b49881dc1e",
+      "event": "reservation/added",
+      "at": "2026-12-19T17:57:17.748894Z",
+      "actor": "human/Peter Polakovic",
+      "reservation_id": "daecd8a5-f5e7-4ab0-8272-c296c04d159f",
+      "kind": "manual",
+      "title": "indigo_ccd_atik: verify Infinity workaround and legacy Atik cameras on physical hardware"
+    },
+    {
+      "event_id": "a80140a8-7c7f-4967-921b-df2bbc9f7938",
+      "event": "task/progress",
+      "at": "2026-12-19T17:58:58.041230Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "text": "Baseline suite running; preparing Infinity identity regression and verification records"
+    },
+    {
+      "event_id": "bd5e7c99-6b34-4bba-8b47-60357b9a1528",
+      "event": "task/progress",
+      "at": "2026-12-19T18:00:47.586096Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "text": "Replacing Infinity serial discovery with USB identity and running its regression"
+    },
+    {
+      "event_id": "fd9bc93f-1609-4fb3-9c16-0453d422849e",
+      "event": "task/progress",
+      "at": "2026-12-19T18:01:43.160010Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "text": "Running the final non-interactive fake-SDK suite through the driver test recorder"
+    },
+    {
+      "event_id": "691b48b7-171a-4560-890e-ea403fa2e968",
+      "event": "ticket/note",
+      "at": "2026-12-19T18:03:34.911480Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Baseline: 47 existing fake-SDK cases passed on version 51. New Infinity regression failed: serial probe count expected 0 got 1, and out-of-order arrival attached the wrong physical camera. Version 52 uses USB bus/address identity for Infinity, preserves legacy serial fallback and generated shared lifecycle. Final recorder: 49/49 mac arm64 fake-SDK tests passed; universal macOS driver built; generation reproducible. Physical tests explicitly deferred by owner; Linux/Windows execution and sanitizer not run. Build needed existing libusb/libftd2xx dependency artifacts plus short BUILD_LIB alias due to SDK load-command path capacity. Detailed verification and plan are in ticket worktree documents.",
+      "tokens": null
+    },
+    {
+      "event_id": "d85546f0-4dd6-4a57-8a10-227a1fafa105",
+      "event": "task/progress",
+      "at": "2026-12-19T18:03:39.584529Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1f6b2691-180b-4865-bd1a-dc6221d4b32f",
+      "event": "task/progress",
+      "at": "2026-12-19T18:03:39.607394Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ae64730-0d15-4460-b57c-b7b1becc74e5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b481f85b-74de-46a2-b7b9-5f539184c0fc",
+      "event": "check/passed",
+      "at": "2026-12-19T18:03:39.609310Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b391c732fae5e5e1caab9f23552401ffafa88d9e",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "77691a94-4420-4e07-bbfb-86ed148533c4",
+      "event": "task/progress",
+      "at": "2026-12-19T18:03:57.890327Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "67ec7b36-a6c6-43ee-9f9e-135137998fb9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "59b698cf-817b-4dea-b89d-065261bbf3ab",
+      "event": "review/started",
+      "at": "2026-12-19T18:03:57.891600Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "3335a019-677b-4219-8232-a2e7da3b1062",
+      "event": "task/progress",
+      "at": "2026-12-19T18:04:23.191161Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "67ec7b36-a6c6-43ee-9f9e-135137998fb9",
+      "text": "Reviewer launched; inspecting USB identity, lifecycle and regression evidence",
+      "attempt_id": "44b02725-65a3-4808-bab6-3947be5a4022",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2c76d77e-383e-4d03-87ff-4f371449a336",
+      "event": "task/progress",
+      "at": "2026-12-19T18:05:05.237313Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "67ec7b36-a6c6-43ee-9f9e-135137998fb9",
+      "text": "Verified SDK getter semantics; reviewing recorded regressions and platform limits"
+    },
+    {
+      "event_id": "c5ee3cec-0458-4f1b-adbf-abfef0602810",
+      "event": "task/progress",
+      "at": "2026-12-19T18:05:13.454573Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "67ec7b36-a6c6-43ee-9f9e-135137998fb9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "7e95824b-1dd8-495c-b141-c46ef5cbd9ef",
+      "event": "review/passed",
+      "at": "2026-12-19T18:05:13.455824Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "67ec7b36-a6c6-43ee-9f9e-135137998fb9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b391c732fae5e5e1caab9f23552401ffafa88d9e",
+      "returned": 0
+    },
+    {
+      "event_id": "cec8a7be-1240-47c9-ba3a-74aedd25a373",
+      "event": "ticket/closed",
+      "at": "2026-12-19T18:05:35.210810Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 1
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-19T18:05:35.210778Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "d24856a3d01a8759a8557a05da69d20708d694a7"
+  },
+  "priority": "medium",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b391c732fae5e5e1caab9f23552401ffafa88d9e",
+        "tree": "5db242dfdc33de7dcb020070048ffe4e2137e4e5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T18:03:39.606727Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/29ec39cd-b6df-4310-960c-361f0147d212/5db242dfdc33-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed candidate b391c732fae5e5e1caab9f23552401ffafa88d9e: source and generated diff, SDK identity API semantics, Infinity event matching, duplicate notifications, SDK index reorder, mixed legacy transports, removal ownership, shared CCD/guider lifecycle, stable connect/disconnect names, version 52, Windows guards, regression assertions and documentation. Independently inspected bundled macOS arm64 getter and RawDevice disassembly: success 0, unsupported transport 1/null, borrowed pointer. Reused implementer evidence without rerunning tests: 47 baseline passes, pre-fix Infinity regression failure, focused post-fix pass, final recorder 49/49 passes, universal macOS build and reproducible generation, recorded whitespace pass. No physical hardware, Linux/Windows execution or sanitizer validation; no claim that the internal SDK race is eliminated. Physical Infinity and other Atik tests remain in manual reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f. No candidate files changed.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "b391c732fae5e5e1caab9f23552401ffafa88d9e",
+        "tree": "5db242dfdc33de7dcb020070048ffe4e2137e4e5",
+        "at": "2026-12-19T18:05:13.454393Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-19T17:57:08.967147Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner confirmed on 2026-12-19: run only non-interactive fake-SDK verification now; defer the physical Infinity reporter retest and other Atik hardware regressions to a manual verification reservation.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-19T18:03:34.909881Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Baseline: 47 existing fake-SDK cases passed on version 51. New Infinity regression failed: serial probe count expected 0 got 1, and out-of-order arrival attached the wrong physical camera. Version 52 uses USB bus/address identity for Infinity, preserves legacy serial fallback and generated shared lifecycle. Final recorder: 49/49 mac arm64 fake-SDK tests passed; universal macOS driver built; generation reproducible. Physical tests explicitly deferred by owner; Linux/Windows execution and sanitizer not run. Build needed existing libusb/libftd2xx dependency artifacts plus short BUILD_LIB alias due to SDK load-command path capacity. Detailed verification and plan are in ticket worktree documents.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "d24856a3d01a8759a8557a05da69d20708d694a7",
+      "tree": "5db242dfdc33de7dcb020070048ffe4e2137e4e5",
+      "base": "master",
+      "at": "2026-12-19T18:05:35.079650Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-19T17:52:12.982148Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-19T17:54:46.702822Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 610564.709,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "f4154fb511f914483103dcf6716a0400501b3565fd44894aa4db82c77571d8c2"
+  }
+}

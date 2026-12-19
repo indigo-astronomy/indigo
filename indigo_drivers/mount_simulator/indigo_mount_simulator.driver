@@ -26,7 +26,7 @@ driver simulator {
 	label = "Mount Simulator";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 31;
+	version = 32;
 	data {
 		bool parking, parked, going_home, at_home;
 		double ha;
@@ -35,6 +35,7 @@ driver simulator {
 		double guide_dec_rate, guide_dec_start, guide_dec_duration;
 		double sync_ra_offset, sync_dec_offset; // physical pointing minus the controller's (raw) coordinates, set by a controller sync
 		double offset_time; // monotonic time of the last position update, the MOUNT_TRACK_RATE_OFFSET drift is applied for the time since then
+		double ra_offset_rate, dec_offset_rate; // MOUNT_TRACK_RATE_OFFSET in effect since offset_time, the property takes a new value before its handler runs
 	}
 	code {
 		/* Device-specific queue handlers are emitted below. */
@@ -173,17 +174,21 @@ driver simulator {
 					}
 					indigo_execute_handler_in(device, 0.2, position_handler);
 				} else {
+					// a drifting mount publishes 5 times per second: a client measuring a small offset over a few seconds from two
+					// position reads (ConformU RightAscensionRate 0.05 "/s over 10 s) is otherwise up to one 1 s poll off
+					double poll = 1.0;
 					if (PRIVATE_DATA->parked) {
 						MOUNT_RAW_COORDINATES_RA_ITEM->number.value = fmod(indigo_lst(NULL, MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value) - PRIVATE_DATA->ha + 24, 24);
 						MOUNT_RAW_COORDINATES_DEC_ITEM->number.value = MOUNT_PARK_POSITION_DEC_ITEM->number.value;
 					} else if (MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state == INDIGO_OK_STATE && MOUNT_TRACKING_OFF_ITEM->sw.value) {
 						MOUNT_RAW_COORDINATES_RA_ITEM->number.value = fmod(indigo_lst(NULL, MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value) - PRIVATE_DATA->ha + 24, 24);
-					} else if (MOUNT_TRACKING_ON_ITEM->sw.value && MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state != INDIGO_BUSY_STATE && (MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value != 0 || MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value != 0)) {
+					} else if (MOUNT_TRACKING_ON_ITEM->sw.value && MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state != INDIGO_BUSY_STATE && (PRIVATE_DATA->ra_offset_rate != 0 || PRIVATE_DATA->dec_offset_rate != 0)) {
 						// MOUNT_TRACK_RATE_OFFSET in "/s: 15 "/s of RA is one second of time per second, DEC is clamped at the poles
-						MOUNT_RAW_COORDINATES_RA_ITEM->number.value = MOUNT_RAW_COORDINATES_RA_ITEM->number.target = fmod(MOUNT_RAW_COORDINATES_RA_ITEM->number.value + MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value * offset_dt / 54000 + 24, 24);
-						MOUNT_RAW_COORDINATES_DEC_ITEM->number.value = MOUNT_RAW_COORDINATES_DEC_ITEM->number.target = fmax(-90, fmin(90, MOUNT_RAW_COORDINATES_DEC_ITEM->number.value + MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value * offset_dt / 3600));
+						MOUNT_RAW_COORDINATES_RA_ITEM->number.value = MOUNT_RAW_COORDINATES_RA_ITEM->number.target = fmod(MOUNT_RAW_COORDINATES_RA_ITEM->number.value + PRIVATE_DATA->ra_offset_rate * offset_dt / 54000 + 24, 24);
+						MOUNT_RAW_COORDINATES_DEC_ITEM->number.value = MOUNT_RAW_COORDINATES_DEC_ITEM->number.target = fmax(-90, fmin(90, MOUNT_RAW_COORDINATES_DEC_ITEM->number.value + PRIVATE_DATA->dec_offset_rate * offset_dt / 3600));
+						poll = 0.2;
 					}
-					indigo_execute_handler_in(device, 1.0, position_handler);
+					indigo_execute_handler_in(device, poll, position_handler);
 				}
 				indigo_raw_to_translated(device, MOUNT_RAW_COORDINATES_RA_ITEM->number.value, MOUNT_RAW_COORDINATES_DEC_ITEM->number.value, &MOUNT_EQUATORIAL_COORDINATES_RA_ITEM->number.value, &MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.value);
 				indigo_update_coordinates(device, NULL);
@@ -255,6 +260,7 @@ driver simulator {
 			MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.target = 0;
 			MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value = MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.target = 0;
 			MOUNT_TRACK_RATE_OFFSET_PROPERTY->state = INDIGO_OK_STATE;
+			PRIVATE_DATA->ra_offset_rate = PRIVATE_DATA->dec_offset_rate = 0;
 			PRIVATE_DATA->offset_time = indigo_monotonic_time();
 			indigo_execute_handler_in(device, 1, position_handler);
 		}
@@ -496,6 +502,19 @@ driver simulator {
 				PRIVATE_DATA->ha = indigo_lst(&utc, MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value) - MOUNT_RAW_COORDINATES_RA_ITEM->number.value;
 				MOUNT_STATE_TRACKING_ITEM->light.value = on ? INDIGO_OK_STATE : INDIGO_IDLE_STATE;
 				indigo_update_property(device, MOUNT_STATE_PROPERTY, NULL);
+			}
+		}
+		inherited MOUNT_TRACK_RATE_OFFSET {
+			on_change {
+				// The drift until now follows the previous offset and the new one starts now: applied to the time since the previous
+				// position update, up to a second of the idle poll, a new offset also covered the time before it was set (ConformU
+				// DeclinationRate 40 "/s over 10 s measured 42 "/s).
+				indigo_cancel_pending_handler(device, position_handler);
+				position_handler(device);
+				PRIVATE_DATA->ra_offset_rate = MOUNT_TRACK_RATE_OFFSET_RA_ITEM->number.value;
+				PRIVATE_DATA->dec_offset_rate = MOUNT_TRACK_RATE_OFFSET_DEC_ITEM->number.value;
+				indigo_cancel_pending_handler(device, position_handler);
+				indigo_execute_handler_in(device, 0.2, position_handler);
 			}
 		}
 	}
