@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "ticket_id": "311e8a2a-fcea-4f3b-8897-638a9620196a",
-  "revision": 1,
+  "revision": 2,
   "title": "indigo_ccd_atik: verify generalized USB identity on multiple physical Atik cameras",
-  "description": "Hardware verification specific to ticket d2f4f8a3-515b-4d1b-96c1-2c516750f984, extending the previously reserved Infinity and legacy camera retest (daecd8a5-f5e7-4ab0-8272-c296c04d159f). Coordinate the physical runs so overlapping scenarios are executed once.",
+  "description": "Hardware verification specific to ticket d2f4f8a3-515b-4d1b-96c1-2c516750f984. Registered individual macOS arm64 physical acceptance runs with driver 3.0.0.53 / SDK 20250630 passed for Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), 11000, One, ArtemisCCD VS and Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The latter ticket documents discovery timing, the VS capability-query opens and the power-interrupted Horizon attempt followed by a passing retry. Individual USB-identified camera paths are covered; confirmed hardware serial fallback, simultaneous identical/mixed-camera association, and deliberate physical hotplug/replug scenarios remain unverified. The owner has no additional models available at present. Coordinate remaining scenarios with reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f and reuse evidence.",
   "type": "reservation",
   "discovered_at": null,
   "created_at": "2026-12-19T18:19:10.316012Z",
@@ -20,6 +20,14 @@
       "actor": "human/Peter Polakovic",
       "kind": "manual",
       "origin_ticket_id": "d2f4f8a3-515b-4d1b-96c1-2c516750f984"
+    },
+    {
+      "event_id": "e224b371-74f9-473b-841d-9a7fdb064a98",
+      "event": "ticket/description_changed",
+      "at": "2026-12-19T19:32:22.092145Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Hardware verification specific to ticket d2f4f8a3-515b-4d1b-96c1-2c516750f984, extending the previously reserved Infinity and legacy camera retest (daecd8a5-f5e7-4ab0-8272-c296c04d159f). Coordinate the physical runs so overlapping scenarios are executed once.",
+      "description": "Hardware verification specific to ticket d2f4f8a3-515b-4d1b-96c1-2c516750f984. Registered individual macOS arm64 physical acceptance runs with driver 3.0.0.53 / SDK 20250630 passed for Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), 11000, One, ArtemisCCD VS and Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The latter ticket documents discovery timing, the VS capability-query opens and the power-interrupted Horizon attempt followed by a passing retry. Individual USB-identified camera paths are covered; confirmed hardware serial fallback, simultaneous identical/mixed-camera association, and deliberate physical hotplug/replug scenarios remain unverified. The owner has no additional models available at present. Coordinate remaining scenarios with reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f and reuse evidence."
     }
   ],
   "closure": null,
@@ -49,7 +57,7 @@
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "ace716e853af19db161fd8d37efa23062f8b4df67742c933f0e081706a256774"
+    "entries": 2,
+    "sha256": "7c7fa884717bc69989622fe35fd1def60ec68d9f36528fd929c3596d5dc3dd43"
   }
 }
