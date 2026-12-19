@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c",
+  "revision": 1,
+  "title": "indigo_ccd_atik: update Atik SDK to 2026_10_07 build 2139 and verify driver compatibility",
+  "description": "Update the bundled Atik SDK used by indigo_ccd_atik from the owner-provided package /Users/polakovic/Downloads/AtikCamerasSDK_2026_10_07_Master_2139/. This ticket includes compatibility verification of the currently integrated driver 3.0.0.53 and registered physical hardware regression tests. Do not close this ticket until the agreed hardware verification is complete and the owner explicitly directs closure; keep it open after implementation, fake-SDK checks and each individual hardware run.\n\nPreliminary static verification: the attached package's ArtemisDLLVersion and ArtemisAPIVersion both return 20261007 on Linux x86/x64/arm/arm64 and Windows x86/x64; the macOS arm64 slice returns 20260908. Current INDIGO Linux and Apple Silicon binaries return 20250630; Windows returns 20241126. Current INDIGO RELEASE identifies the retained macOS Intel SDK as 2024.11.26.2038. INDI upstream Linux blobs match the current INDIGO Linux blobs; INDI added macOS arm64 SDK 2025.11.11_2111 (actual API 20251111) in commit 576c17db5fa3. The attached package is newer. Its macOS library is arm64 only.\n\nReplace the corresponding maintained Linux, ARM and Windows SDK binaries/import libraries with the supplied new package versions. For macOS, extract and preserve the existing Intel x86_64 slice from the currently bundled universal library, combine it with the new arm64 slice using lipo as before, and confirm the resulting universal library has exactly x86_64 and arm64 slices. Preserve the Intel SDK binary and runtime behavior; ensure the vendor library install IDs and libusb dependency paths work with the existing INDIGO portable packaging/build. In particular the attached arm64 library links /opt/homebrew/opt/libusb/lib/libusb-1.0.0.dylib while the current universal library has /usr/local/opt/libusb/lib/libusb-1.0.0.dylib in both slices and Makefile.inc discovers one dependency path: normalize or adjust the existing scoped packaging logic so both slices use INDIGO's bundled libusb in the built driver. Verify official vendor binaries, corresponding architecture mappings, Windows import libraries and dependencies, compatibility with existing supported platforms, and update RELEASE to accurately document per-platform SDK/build versions and the retained Intel slice. Preserve existing required vendor dependencies and local header modifications unless a verified ABI/source compatibility change requires an adjustment. The provided AtikCameras.h does not declare ArtemisDeviceGetLibUSBDevice and differs in non-Windows BOOL and C prototypes; the symbol remains exported by the new macOS arm64 and all four Linux/ARM libraries. Preserve INDIGO's portable C declarations and verify ABI against current driver calls, including the USB identity getter and Windows guard. Do not modify the generator. Bump the driver version for the SDK integration, regenerate checked-in outputs if the source version changes, and keep code changes limited to SDK compatibility. Verify old Intel support and existing USB identity/discovery, serial fallback, guide/wheel capabilities, connection/disconnection, exposure/abort, SDK pinning and reload behavior. Do not assume the new SDK eliminates the observed Infinity race or VS capability-query openings without evidence.\n\nEstablish the current fake-SDK baseline (54/54) and compare existing driver tests after the update. Verify exported symbols, architecture and dynamic dependencies for the actual new vendor libraries; build, link and check the applicable platform targets available in the environment. Confirm actual DLL/API version for each used architecture and document any unavailable platform runtime verification. Check compatibility of the retained Intel slice and appropriate Windows SDK/import dependencies. Perform registered real hardware regression tests via tools/run_driver_test.py ccd_atik --hw on the owner-authorized connected cameras, using the established sequential non-interactive workflow and SDK debug timing/log capture. Planned available models from the preceding .53 hardware runs: Atik Titan, Atik 11000, Atik One, ArtemisCCD VS, Atik Horizon; compare each applicable registered full acceptance suite with the prior recorded 1/1 baseline. Record the actual SDK/version, discovery path, logical-device association, exposures, cooling/controls, guider/wheel where exposed, reconnect/reload and clean disconnect. Preserve model-specific limitations and unexpected failures, follow the owner for device availability and additional tests. If the physical Infinity becomes available, verify the previously reported SDK issue using a fresh process; prior manual reservations cover the currently unavailable reporter Infinity and other physical-only scenarios. Do not perform unauthorized devices or hardware scenarios. Do not close after fake-SDK validation alone or leave this ticket as if the agreed hardware tests were complete; wait for the owner-directed hardware test sequence and closure decision.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-19T19:49:55.624095Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "760446c2-dd4a-4b4d-904b-a85b9a8dd417",
+      "event": "ticket/created",
+      "at": "2026-12-19T19:49:55.625501Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-19T19:49:55.624095Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "715201808c5d3207b03a0c21b753063119b0f6d390e70a006717532d0b201c7b"
+  }
+}
