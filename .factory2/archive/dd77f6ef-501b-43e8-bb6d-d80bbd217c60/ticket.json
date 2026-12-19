@@ -1,0 +1,389 @@
+{
+  "schema_version": 1,
+  "ticket_id": "dd77f6ef-501b-43e8-bb6d-d80bbd217c60",
+  "revision": 14,
+  "title": "indigo_ccd_atik: record hardware test of Atik Titan with driver 3.0.0.53",
+  "description": "Owner explicitly requested the registered hardware test on the connected Atik Titan. Use the existing non-interactive, non-hotplug hardware suite via python3 tools/run_driver_test.py ccd_atik --hw --device 'Atik Titan' against the integrated driver 3.0.0.53 (cdfc3b416), selecting only the named camera. Verify that the device and any available logical guider/wheel interfaces are exercised, allow the suite to clean up and disconnect, and record the actual result in the driver README Testing section and regenerated TEST_SUMMARY.md through the runner. Capture the platform/architecture, SDK and relevant discovery/connection evidence where available, including whether the USB identity or serial fallback path is used. Relates to manual physical verification reservations 311e8a2a-fcea-4f3b-8897-638a9620196a and daecd8a5-f5e7-4ab0-8272-c296c04d159f; this single Titan run is only partial evidence for their broader hardware scenarios. If the suite fails, preserve the result and investigate test environment issues within this ticket; report any driver defect for separate scoped repair. No hotplug case or other connected devices are requested.",
+  "type": "check",
+  "discovered_at": null,
+  "created_at": "2026-12-19T18:33:18.582863Z",
+  "status": "closed",
+  "branch": "ticket/dd77f6ef-501b-43e8-bb6d-d80bbd217c60",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "518f72a1-c9d5-4139-8d28-a3bec2507375",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d8b8c42b-d663-4427-a0b4-2ae82cae4cab",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T18:35:36.878971Z",
+          "last_activity_at": "2026-12-19T18:38:50.832342Z",
+          "ended_at": "2026-12-19T18:38:50.832342Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 193953.371,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T18:35:36.878971Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/dd77f6ef-501b-43e8-bb6d-d80bbd217c60"
+        },
+        {
+          "at": "2026-12-19T18:38:50.832342Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 193953.371,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "fd608116-8017-4b68-9844-ef919d1194f1",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c3af52a0-0851-421c-a34a-88c21c88a700",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-19T18:38:50.832453Z",
+          "last_activity_at": "2026-12-19T18:39:33.784762Z",
+          "ended_at": "2026-12-19T18:39:33.784762Z",
+          "outcome": {
+            "summary": "Reviewed candidate 98b079f9b27d816e0ecd9c29b178137e9c3e7015 and actual /tmp/atik-titan-hardware.log against the registered test source. README and generated TEST_SUMMARY consistently record 1/1 Atik Titan hardware pass on driver 3.0.0.53, mac arm64, SDK/API 20250630. Log supports named Titan CCD/guider selection, exposures/geometry/frame types, BUSY rejection and recovery, abort, four guide directions, concurrent guiding, guider-only operation, reconnect, driver reload, property restoration and final disconnect/detach. No source changes. Discovery observations are correctly qualified as SDK debug evidence, not direct getter/serial API instrumentation. No cooler/wheel, hotplug, mixed-camera, Infinity or other-platform hardware coverage; both broader manual reservations remain open. Reused passing hardware/build/whitespace evidence and performed no execution or candidate edits.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 42952.309,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T18:38:50.832453Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-19T18:39:33.784762Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed candidate 98b079f9b27d816e0ecd9c29b178137e9c3e7015 and actual /tmp/atik-titan-hardware.log against the registered test source. README and generated TEST_SUMMARY consistently record 1/1 Atik Titan hardware pass on driver 3.0.0.53, mac arm64, SDK/API 20250630. Log supports named Titan CCD/guider selection, exposures/geometry/frame types, BUSY rejection and recovery, abort, four guide directions, concurrent guiding, guider-only operation, reconnect, driver reload, property restoration and final disconnect/detach. No source changes. Discovery observations are correctly qualified as SDK debug evidence, not direct getter/serial API instrumentation. No cooler/wheel, hotplug, mixed-camera, Infinity or other-platform hardware coverage; both broader manual reservations remain open. Reused passing hardware/build/whitespace evidence and performed no execution or candidate edits."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed candidate 98b079f9b27d816e0ecd9c29b178137e9c3e7015 and actual /tmp/atik-titan-hardware.log against the registered test source. README and generated TEST_SUMMARY consistently record 1/1 Atik Titan hardware pass on driver 3.0.0.53, mac arm64, SDK/API 20250630. Log supports named Titan CCD/guider selection, exposures/geometry/frame types, BUSY rejection and recovery, abort, four guide directions, concurrent guiding, guider-only operation, reconnect, driver reload, property restoration and final disconnect/detach. No source changes. Discovery observations are correctly qualified as SDK debug evidence, not direct getter/serial API instrumentation. No cooler/wheel, hotplug, mixed-camera, Infinity or other-platform hardware coverage; both broader manual reservations remain open. Reused passing hardware/build/whitespace evidence and performed no execution or candidate edits.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 42952.309,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "2bd8a8d3-699c-48ca-af8f-58eee30b6fa1",
+      "event": "ticket/created",
+      "at": "2026-12-19T18:33:18.585257Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a2c3c397-4da8-4a98-b5ac-525ed04250bb",
+      "event": "ticket/confirmed",
+      "at": "2026-12-19T18:35:21.916303Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d947d148-abf6-44e6-86d1-f3a251a234fd",
+      "event": "task/progress",
+      "at": "2026-12-19T18:35:36.879369Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "518f72a1-c9d5-4139-8d28-a3bec2507375",
+      "text": "Implementation started on branch ticket/dd77f6ef-501b-43e8-bb6d-d80bbd217c60"
+    },
+    {
+      "event_id": "6d4f2871-90e3-4c5c-87c0-b7468426d275",
+      "event": "ticket/started",
+      "at": "2026-12-19T18:35:36.881058Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/dd77f6ef-501b-43e8-bb6d-d80bbd217c60",
+      "base": "master"
+    },
+    {
+      "event_id": "94f921d9-7cf8-45b0-a2c9-e5f6811687e1",
+      "event": "task/progress",
+      "at": "2026-12-19T18:36:02.185903Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "518f72a1-c9d5-4139-8d28-a3bec2507375",
+      "text": "Implementer launched; preparing authorized non-hotplug Atik Titan hardware test",
+      "attempt_id": "d8b8c42b-d663-4427-a0b4-2ae82cae4cab",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0a0e2132-1c56-4bc8-a725-2c5f7753a7f6",
+      "event": "task/progress",
+      "at": "2026-12-19T18:36:38.261107Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "518f72a1-c9d5-4139-8d28-a3bec2507375",
+      "text": "Running the registered Titan hardware suite with SDK debug capture, no hotplug"
+    },
+    {
+      "event_id": "a7c14642-b045-4cc6-b06e-ab8eb826f4fc",
+      "event": "ticket/note",
+      "at": "2026-12-19T18:38:18.573861Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Registered non-hotplug Atik Titan hardware suite passed 1/1, exit 0, on macOS arm64 with driver 3.0.0.53 and SDK/API 20250630; USB 20e7:df2e. CCD exposures/geometry/abort/recovery, all four guide directions, guiding during exposure, shared lifecycle, reconnect and driver reload passed. Cooler/wheel were not exposed. Cleanup restored properties and disconnected/detached CCD+guider; no test process remains. README/TEST_SUMMARY updated by runner. Debug log /tmp/atik-titan-hardware.log shows no DeviceConnect/bulk transfers during detection; first opened-device message follows explicit CONNECTION.CONNECTED, supporting USB identity discovery without temporary open, though getter/serial wrapper calls are not directly logged. Full evidence/limits in ticket verification.md. Both broader physical reservations remain open.",
+      "tokens": null
+    },
+    {
+      "event_id": "bd9c08d8-4f24-4e1b-ae29-a34c07f0b966",
+      "event": "task/progress",
+      "at": "2026-12-19T18:38:23.020275Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "518f72a1-c9d5-4139-8d28-a3bec2507375",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3dab43c3-53a4-4977-9cf3-d0deb0d62735",
+      "event": "task/progress",
+      "at": "2026-12-19T18:38:23.043682Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "518f72a1-c9d5-4139-8d28-a3bec2507375",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4482b943-ec4d-4b23-9565-cf5b08c91bb1",
+      "event": "check/passed",
+      "at": "2026-12-19T18:38:23.045660Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "98b079f9b27d816e0ecd9c29b178137e9c3e7015",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "4cccc8d7-349f-4797-8096-c8c4e1e2bf0f",
+      "event": "task/progress",
+      "at": "2026-12-19T18:38:50.832521Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd608116-8017-4b68-9844-ef919d1194f1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "189c597c-cf10-4acd-ab47-3f20e77450bf",
+      "event": "review/started",
+      "at": "2026-12-19T18:38:50.833643Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "e1cc55b7-ea3e-4b5e-94f5-57eecbe1cd6c",
+      "event": "task/progress",
+      "at": "2026-12-19T18:39:14.117125Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd608116-8017-4b68-9844-ef919d1194f1",
+      "text": "Reviewer launched; checking hardware evidence and recorded scope",
+      "attempt_id": "c3af52a0-0851-421c-a34a-88c21c88a700",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "47554396-5b5c-4e1f-b52a-4058eea285f6",
+      "event": "task/progress",
+      "at": "2026-12-19T18:39:33.784844Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd608116-8017-4b68-9844-ef919d1194f1",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f6e38e2e-aeba-4c69-8e5f-f1ab914b0926",
+      "event": "review/passed",
+      "at": "2026-12-19T18:39:33.786163Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd608116-8017-4b68-9844-ef919d1194f1",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "98b079f9b27d816e0ecd9c29b178137e9c3e7015",
+      "returned": 0
+    },
+    {
+      "event_id": "456ae035-2e37-4414-8f4d-cc4571cab3bb",
+      "event": "ticket/closed",
+      "at": "2026-12-19T18:39:53.137729Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-19T18:39:53.137706Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "137e57e22926f65ae045fc60b179b81d2c179031"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "98b079f9b27d816e0ecd9c29b178137e9c3e7015",
+        "tree": "44cb8fb5a963e93ea46c13ba8f1d6fc2a2f53fbb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-19T18:38:23.043032Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/dd77f6ef-501b-43e8-bb6d-d80bbd217c60/44cb8fb5a963-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed candidate 98b079f9b27d816e0ecd9c29b178137e9c3e7015 and actual /tmp/atik-titan-hardware.log against the registered test source. README and generated TEST_SUMMARY consistently record 1/1 Atik Titan hardware pass on driver 3.0.0.53, mac arm64, SDK/API 20250630. Log supports named Titan CCD/guider selection, exposures/geometry/frame types, BUSY rejection and recovery, abort, four guide directions, concurrent guiding, guider-only operation, reconnect, driver reload, property restoration and final disconnect/detach. No source changes. Discovery observations are correctly qualified as SDK debug evidence, not direct getter/serial API instrumentation. No cooler/wheel, hotplug, mixed-camera, Infinity or other-platform hardware coverage; both broader manual reservations remain open. Reused passing hardware/build/whitespace evidence and performed no execution or candidate edits.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "98b079f9b27d816e0ecd9c29b178137e9c3e7015",
+        "tree": "44cb8fb5a963e93ea46c13ba8f1d6fc2a2f53fbb",
+        "at": "2026-12-19T18:39:33.784655Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-19T18:38:18.572542Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Registered non-hotplug Atik Titan hardware suite passed 1/1, exit 0, on macOS arm64 with driver 3.0.0.53 and SDK/API 20250630; USB 20e7:df2e. CCD exposures/geometry/abort/recovery, all four guide directions, guiding during exposure, shared lifecycle, reconnect and driver reload passed. Cooler/wheel were not exposed. Cleanup restored properties and disconnected/detached CCD+guider; no test process remains. README/TEST_SUMMARY updated by runner. Debug log /tmp/atik-titan-hardware.log shows no DeviceConnect/bulk transfers during detection; first opened-device message follows explicit CONNECTION.CONNECTED, supporting USB identity discovery without temporary open, though getter/serial wrapper calls are not directly logged. Full evidence/limits in ticket verification.md. Both broader physical reservations remain open.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "137e57e22926f65ae045fc60b179b81d2c179031",
+      "tree": "44cb8fb5a963e93ea46c13ba8f1d6fc2a2f53fbb",
+      "base": "master",
+      "at": "2026-12-19T18:39:53.023227Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-19T18:33:18.582863Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-19T18:35:21.916108Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 236905.68,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "7ca3f77c4352c029a0d7b88d84638dd0a589cf09d9ffe0de7f4495c9557a5ac1"
+  }
+}
