@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "ticket_id": "daecd8a5-f5e7-4ab0-8272-c296c04d159f",
-  "revision": 3,
+  "revision": 4,
   "title": "indigo_ccd_atik: verify Infinity workaround and legacy Atik cameras on physical hardware",
-  "description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed.",
+  "description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed. The same five models subsequently passed registered individual hardware acceptance with driver 3.0.0.54 and new SDK/API 20260908 on macOS arm64 (SDK update ticket edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c). Remaining physical-only scenarios are unchanged.",
   "type": "reservation",
   "discovered_at": null,
   "created_at": "2026-12-19T17:57:17.746660Z",
@@ -36,6 +36,14 @@
       "actor": "human/Peter Polakovic",
       "previous_description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin ticket is restricted to fake-SDK verification by the owner; physical evidence remains pending.",
       "description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed."
+    },
+    {
+      "event_id": "2de7a445-da6b-4363-a489-b14987d2ba0b",
+      "event": "ticket/description_changed",
+      "at": "2026-12-19T21:33:55.116636Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed.",
+      "description": "Verify the scoped Atik Infinity discovery and direct-connect workaround on the affected physical camera and check supported legacy Atik camera paths on available hardware. The origin was verified with fake SDK. Subsequent registered macOS arm64 hardware acceptance runs with driver 3.0.0.53 and SDK/API 20250630 passed for Atik Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), Atik 11000, Atik One, ArtemisCCD VS and Atik Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The owner has no additional camera models available. The affected physical Infinity reporter retest remains outstanding; no physical Infinity result is claimed. The same five models subsequently passed registered individual hardware acceptance with driver 3.0.0.54 and new SDK/API 20260908 on macOS arm64 (SDK update ticket edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c). Remaining physical-only scenarios are unchanged."
     }
   ],
   "closure": null,
@@ -65,7 +73,7 @@
     }
   },
   "journal": {
-    "entries": 3,
-    "sha256": "944ce85f13120e75be2c11db4703d08b98d13d166bdd55ebbcad13b0f963a314"
+    "entries": 4,
+    "sha256": "f16f0562d8fbbaabe8418ce717296bef4d213a5749de2132da13badab688b471"
   }
 }
