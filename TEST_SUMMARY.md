@@ -174,7 +174,7 @@
 |  | 2026-10-06 22:27 | 3.0.0.50 | mac arm64 | Atik Titan | 1 / 1 | ✅ OK |
 |  | 2026-10-07 07:15 | 3.0.0.50 | linux arm64 | Atik Titan | 1 / 1 | ✅ OK |
 |  | 2026-11-23 21:07 | 3.0.0.51 | linux arm64 | ArtemisCCD VS | 1 / 1 | ✅ OK |
-|  | 2026-11-23 22:20 | 3.0.0.51 | mac arm64 | fake SDK | 47 / 47 | ✅ OK |
+|  | 2026-12-19 19:01 | 3.0.0.52 | mac arm64 | fake SDK | 49 / 49 | ✅ OK |
 | ccd_atik2 | 2026-09-22 09:45 | 3.0.0.14 | mac arm64 | Atik One | 1 / 1 | ✅ OK |
 |  | 2026-09-22 09:48 | 3.0.0.14 | mac arm64 | Atik VS | 1 / 1 | ✅ OK |
 |  | 2026-09-22 09:51 | 3.0.0.14 | mac arm64 | Atik Titan | 1 / 1 | ✅ OK |

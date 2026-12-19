@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000033
+#define DRIVER_VERSION       0x03000034
 #define DRIVER_NAME          "indigo_ccd_atik"
 #define DRIVER_LABEL         "Atik Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -97,6 +97,7 @@ typedef struct {
 	//+ data
 	ArtemisHandle handle;
 	char serial[100];
+	bool infinity;
 	char guider_name[INDIGO_NAME_SIZE], wheel_name[INDIGO_NAME_SIZE];
 	bool has_guider, has_wheel, has_cooler, has_shutter;
 	unsigned char *buffer;
@@ -119,8 +120,26 @@ static indigo_driver_action last_action = INDIGO_DRIVER_SHUTDOWN;
 
 static void ccd_exposure_handler(indigo_device *device);
 static void exposure_finalizer(indigo_device *device);
-static bool atik_serial(int index, char serial[100]) {
+static bool atik_identity(int index, char serial[100], bool *infinity) {
 	memset(serial, 0, 100);
+	*infinity = false;
+	#ifndef WIN32
+	libusb_device *usbdev = NULL;
+	struct libusb_device_descriptor descriptor;
+	if (ArtemisDeviceGetLibUSBDevice(index, &usbdev) == ARTEMIS_OK && usbdev) {
+		if (libusb_get_device_descriptor(usbdev, &descriptor) != LIBUSB_SUCCESS) {
+			return false;
+		}
+		if (descriptor.idVendor == 0x20e7 && descriptor.idProduct == 0xdf3f) {
+			// SDK serial discovery temporarily connects Infinity. Use the physical USB identity
+			// instead, including when another model's discovery/connect/removal scans this entry.
+			*infinity = true;
+			snprintf(serial, 100, "USB-%u-%u", libusb_get_bus_number(usbdev), libusb_get_device_address(usbdev));
+			return true;
+		}
+	}
+	#endif
+	// Older SDK transports do not expose a libusb device; retain their serial lookup.
 	return ArtemisDeviceSerial(index, serial) && memchr(serial, 0, 100) != NULL && serial[0] != 0;
 }
 
@@ -132,15 +151,16 @@ static bool atik_open(indigo_device *device) {
 	int count = ArtemisDeviceCount();
 	for (int index = 0; index < count; index++) {
 		char serial[100];
-		if (atik_serial(index, serial) && !strcmp(serial, PRIVATE_DATA->serial)) {
+		bool infinity;
+		if (atik_identity(index, serial, &infinity) && !strcmp(serial, PRIVATE_DATA->serial)) {
 			PRIVATE_DATA->handle = ArtemisConnect(index);
 			if (!PRIVATE_DATA->handle) {
-				INDIGO_DRIVER_ERROR(DRIVER_NAME, "ArtemisConnect(%d) failed for serial '%s'", index, PRIVATE_DATA->serial);
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "ArtemisConnect(%d) failed for identity '%s'", index, PRIVATE_DATA->serial);
 			}
 			return PRIVATE_DATA->handle != NULL;
 		}
 	}
-	INDIGO_DRIVER_ERROR(DRIVER_NAME, "No camera with serial '%s' among %d SDK devices", PRIVATE_DATA->serial, count);
+	INDIGO_DRIVER_ERROR(DRIVER_NAME, "No camera with identity '%s' among %d SDK devices", PRIVATE_DATA->serial, count);
 	return false;
 }
 
@@ -1233,9 +1253,21 @@ static void process_plug_event_handler(indigo_device *device, void *data) {
 			int count = ArtemisDeviceCount();
 			for (int index = 0; index < count; index++) {
 				char serial[100], model[100] = { 0 };
-				if (!ArtemisDeviceIsCamera(index) || !atik_serial(index, serial) || !ArtemisDeviceName(index, model) || !memchr(model, 0, sizeof(model)) || !model[0]) {
+				bool infinity;
+				if (!ArtemisDeviceIsCamera(index) || !atik_identity(index, serial, &infinity) || !ArtemisDeviceName(index, model) || !memchr(model, 0, sizeof(model)) || !model[0]) {
 					continue;
 				}
+				#ifndef WIN32
+				if (infinity) {
+					char usb_identity[100];
+					snprintf(usb_identity, sizeof(usb_identity), "USB-%u-%u", libusb_get_bus_number(dev), libusb_get_device_address(dev));
+					if (strcmp(serial, usb_identity)) {
+						continue;
+					}
+				} else if (descriptor.idVendor == 0x20e7 && descriptor.idProduct == 0xdf3f) {
+					continue;
+				}
+				#endif
 				bool found = false;
 				for (int i = 0; i < MAX_DEVICES; i++) {
 					if (devices[i] && !strcmp(((atik_private_data *)devices[i]->private_data)->serial, serial)) {
@@ -1252,6 +1284,7 @@ static void process_plug_event_handler(indigo_device *device, void *data) {
 					continue;
 				}
 				memcpy(private_data->serial, serial, sizeof(serial));
+				private_data->infinity = infinity;
 				snprintf(name, INDIGO_NAME_SIZE, "%s", model);
 				snprintf(private_data->guider_name, INDIGO_NAME_SIZE, "%.*s (guider)", INDIGO_NAME_SIZE - 10, model);
 				snprintf(private_data->wheel_name, INDIGO_NAME_SIZE, "%.*s (wheel)", INDIGO_NAME_SIZE - 9, model);
@@ -1350,13 +1383,16 @@ static void process_unplug_event_handler(indigo_device *device, void *data) {
 			bool unplug_result = private_data->usbdev == dev;
 			if (last_action != INDIGO_DRIVER_SHUTDOWN) {
 				//+ sdk.unplug_match
-				int count = ArtemisDeviceCount();
-				unplug_result = count >= 0;
-				for (int index = 0; index < count; index++) {
-					char serial[100];
-					if (!atik_serial(index, serial) || !strcmp(serial, private_data->serial)) {
-						unplug_result = false;
-						break;
+				if (!private_data->infinity) {
+					int count = ArtemisDeviceCount();
+					unplug_result = count >= 0;
+					for (int index = 0; index < count; index++) {
+						char serial[100];
+						bool infinity;
+						if (!atik_identity(index, serial, &infinity) || !strcmp(serial, private_data->serial)) {
+							unplug_result = false;
+							break;
+						}
 					}
 				}
 				//- sdk.unplug_match
