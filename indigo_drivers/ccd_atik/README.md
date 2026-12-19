@@ -35,13 +35,24 @@ Version 0x03000020 renames `ATIK_PRESETS` to `X_PRESETS` and
 `ATIK_WINDOW_HEATER` to `X_WINDOW_HEATER`; update client scripts accordingly.
 Standard property and custom item names are unchanged.
 
-On Linux and macOS, Atik Infinity (USB 20e7:df3f) uses USB bus/address identity
-for discovery and reconnects. Its logical device names remain unchanged across
-connect/disconnect; unplugging or moving the camera may change its USB identity.
-The driver avoids temporary serial-number connections during discovery and opens
-the current SDK index directly when connecting. This reduces exposure to an
-internal SDK startup race; physical Infinity validation is still pending.
-Other models and the Windows SDK retain serial-number identification.
+On Linux and macOS, cameras exposing a physical USB device through the SDK use
+USB identity for discovery and reconnects. The driver avoids serial-number
+lookup connections for these cameras and resolves the current SDK index when
+connecting. SDK capability queries remain unchanged and may still connect
+internally on some models. Windows and SDK entries without usable USB mapping
+retain serial-number identification. On Linux/macOS, an unmatched USB arrival
+waits through the existing discovery retry window (about three seconds) before
+serial fallback, allowing a delayed SDK USB entry to appear first. Windows keeps
+immediate fallback. Discovery after the retry window has expired requires another
+hot-plug event.
+
+Logical names remain unchanged while connected or disconnected. Identical models
+retain the existing first-camera name and duplicate suffix convention; USB
+cameras use the bus/port topology for duplicate suffixes when available, preserving
+the suffix across address changes on the same USB port. If topology is unavailable,
+the suffix uses bus/address and can change on replug. Moving ports or changing
+attachment order can change names. The driver does not rename a live device to
+a serial number read later. Physical verification of this change is pending.
 
 ## Testing
 
@@ -55,4 +66,4 @@ Other models and the Windows SDK retain serial-number identification.
 - 2026-10-06 22:27 3.0.0.50 mac arm64 Atik Titan 1/1 OK
 - 2026-10-07 07:15 3.0.0.50 linux arm64 Atik Titan 1/1 OK
 - 2026-11-23 21:07 3.0.0.51 linux arm64 ArtemisCCD VS 1/1 OK
-- 2026-12-19 19:01 3.0.0.52 mac arm64 fake SDK 49/49 OK
+- 2026-12-19 19:23 3.0.0.53 mac arm64 fake SDK 54/54 OK
