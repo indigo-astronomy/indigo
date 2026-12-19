@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "dd77f6ef-501b-43e8-bb6d-d80bbd217c60",
+  "revision": 1,
+  "title": "indigo_ccd_atik: record hardware test of Atik Titan with driver 3.0.0.53",
+  "description": "Owner explicitly requested the registered hardware test on the connected Atik Titan. Use the existing non-interactive, non-hotplug hardware suite via python3 tools/run_driver_test.py ccd_atik --hw --device 'Atik Titan' against the integrated driver 3.0.0.53 (cdfc3b416), selecting only the named camera. Verify that the device and any available logical guider/wheel interfaces are exercised, allow the suite to clean up and disconnect, and record the actual result in the driver README Testing section and regenerated TEST_SUMMARY.md through the runner. Capture the platform/architecture, SDK and relevant discovery/connection evidence where available, including whether the USB identity or serial fallback path is used. Relates to manual physical verification reservations 311e8a2a-fcea-4f3b-8897-638a9620196a and daecd8a5-f5e7-4ab0-8272-c296c04d159f; this single Titan run is only partial evidence for their broader hardware scenarios. If the suite fails, preserve the result and investigate test environment issues within this ticket; report any driver defect for separate scoped repair. No hotplug case or other connected devices are requested.",
+  "type": "check",
+  "discovered_at": null,
+  "created_at": "2026-12-19T18:33:18.582863Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "2bd8a8d3-699c-48ca-af8f-58eee30b6fa1",
+      "event": "ticket/created",
+      "at": "2026-12-19T18:33:18.585257Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-19T18:33:18.582863Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "57b642f9480a48a73c359577069e2cfba2788318c177020852d32fb1342c3455"
+  }
+}
