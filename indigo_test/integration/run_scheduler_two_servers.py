@@ -295,8 +295,8 @@ class Topology:
 	# ---------------------------------------------------------------------------- helpers
 
 	def control(self, item):
-		# START and GRACEFUL_STOP are items of AGENT_START_PROCESS, ABORT is AGENT_ABORT_PROCESS.ABORT
-		self.client.change_switch(AGENT, "AGENT_ABORT_PROCESS" if item == "ABORT" else "AGENT_START_PROCESS", {item: True})
+		# START is an item of AGENT_START_PROCESS, ABORT and GRACEFUL_STOP are items of AGENT_ABORT_PROCESS
+		self.client.change_switch(AGENT, "AGENT_START_PROCESS" if item == "START" else "AGENT_ABORT_PROCESS", {item: True})
 
 	def upload(self, text):
 		key = (AGENT, "AGENT_SCHEDULER_ADD_TASK")

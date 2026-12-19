@@ -165,21 +165,25 @@ void set_scheduler_state(indigo_device *device, indigo_property_state state, con
 	STATE_PROPERTY->state = state;
 	indigo_update_property(device, STATE_PROPERTY, message);
 	PRIVATE_DATA->publication.mask &= ~PUBLISH_STATE;
-	// AGENT_START_PROCESS follows the scheduler, an abort ends when the scheduler has stopped
+	// AGENT_START_PROCESS follows the scheduler; GRACEFUL_STOP of AGENT_ABORT_PROCESS shows a graceful stop on its way, an abort or a graceful stop ends when the scheduler has stopped
 	publish_start_process(device);
+	ABORT_PROCESS_GRACEFUL_STOP_ITEM->sw.value = graceful_stop_pending(device);
 	if (!PRIVATE_DATA->started && ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
 		ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 	}
+	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 }
 
-// like the other agents, AGENT_START_PROCESS is Busy with the item of the process on while the scheduler runs: START, or GRACEFUL_STOP while a graceful stop is on its way;
-// a stopped scheduler has both items off and Ok, or Alert after an abort or a failure; an update that changes nothing is not sent
+// a graceful stop is on its way: only GRACEFUL_STOP requests a stop with Ok that is not the automatic stop; an abort or a failed hook requests it with Alert.
+// AGENT_ABORT_PROCESS is Busy with GRACEFUL_STOP on while it is; the graceful stop ends with the stop of the scheduler, a START or an ABORT
+bool graceful_stop_pending(indigo_device *device) {
+	return PRIVATE_DATA->started && PRIVATE_DATA->stop_requested && !PRIVATE_DATA->automatic_stop && PRIVATE_DATA->stop_state == INDIGO_OK_STATE;
+}
+
+// like the other agents, AGENT_START_PROCESS is Busy with START on while the scheduler runs, also while a graceful stop is on its way;
+// a stopped scheduler has START off and Ok, or Alert after an abort or a failure; an update that changes nothing is not sent
 void publish_start_process(indigo_device *device) {
-	// only GRACEFUL_STOP requests a stop with Ok that is not the automatic stop; an abort or a failed hook requests it with Alert
-	bool graceful = PRIVATE_DATA->started && PRIVATE_DATA->stop_requested && !PRIVATE_DATA->automatic_stop && PRIVATE_DATA->stop_state == INDIGO_OK_STATE;
-	START_PROCESS_START_ITEM->sw.value = PRIVATE_DATA->started && !graceful;
-	START_PROCESS_GRACEFUL_STOP_ITEM->sw.value = graceful;
+	START_PROCESS_START_ITEM->sw.value = PRIVATE_DATA->started;
 	if (PRIVATE_DATA->started) {
 		START_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
 	} else {

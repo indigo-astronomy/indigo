@@ -716,13 +716,13 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	schedule_save(device);
 }
 
-// AGENT_ABORT_PROCESS of ABORT_TASK ends Ok when the stop of the task has ended, whatever ended it
+// AGENT_ABORT_PROCESS of ABORT_TASK ends Ok when the stop of the task has ended, whatever ended it; a graceful stop on its way keeps it Busy with GRACEFUL_STOP on
 static void end_abort_task(indigo_device *device) {
 	if (!PRIVATE_DATA->abort_task_pending) {
 		return;
 	}
 	PRIVATE_DATA->abort_task_pending = false;
-	if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+	if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE && !graceful_stop_pending(device)) {
 		ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 	}

@@ -926,7 +926,7 @@ static bool set_enabled(const char *reference, bool enabled) {
 }
 
 // the requests are seen handled by what the agent always publishes for them, without another request, which would add a pass of the agent:
-// START by the message of AGENT_SCHEDULER_STATE; GRACEFUL_STOP of a running scheduler by GRACEFUL_STOP on, or by the stop, a stopped scheduler ignores it;
+// START by the message of AGENT_SCHEDULER_STATE; GRACEFUL_STOP of a running scheduler by GRACEFUL_STOP on in AGENT_ABORT_PROCESS, or by the stop, a stopped scheduler ignores it;
 // ABORT by the update after the one with ABORT on
 static bool control(const char *item) {
 	if (!strcmp(item, AGENT_SCHEDULER_START_ITEM_NAME)) {
@@ -942,9 +942,9 @@ static bool control(const char *item) {
 		indigo_property *state = snapshot(AGENT_SCHEDULER_STATE_PROPERTY_NAME);
 		bool running = state && state->state == INDIGO_BUSY_STATE;
 		indigo_release_property(state);
-		indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, item, true);
+		indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, item, true);
 		for (int i = 0; running && i < 1000; i++) {
-			indigo_property *process = snapshot(AGENT_START_PROCESS_PROPERTY_NAME);
+			indigo_property *process = snapshot(AGENT_ABORT_PROCESS_PROPERTY_NAME);
 			state = snapshot(AGENT_SCHEDULER_STATE_PROPERTY_NAME);
 			indigo_item *graceful = process ? indigo_get_item(process, item) : NULL;
 			bool handled = (graceful && graceful->sw.value) || (state && state->state != INDIGO_BUSY_STATE);
@@ -2412,29 +2412,29 @@ static void stop_lets_the_task_finish(void) {
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
 }
 
-// START and GRACEFUL_STOP are the items of AGENT_START_PROCESS, which is Busy with the item of the process on while the scheduler runs, GRACEFUL_STOP during
-// a graceful stop, and Ok or Alert with both off when it has stopped; AGENT_ABORT_PROCESS is Busy until the aborted scheduler has stopped; AGENT_SCHEDULER_CONTROL is gone
+// START is the only item of AGENT_START_PROCESS, which is Busy with START on while the scheduler runs, also during a graceful stop, and Ok or Alert with START off when it has stopped;
+// AGENT_ABORT_PROCESS has ABORT, GRACEFUL_STOP and ABORT_TASK, it is Busy with GRACEFUL_STOP on during a graceful stop and Busy until the aborted scheduler has stopped; AGENT_SCHEDULER_CONTROL is gone
 static void process_properties_follow_the_scheduler(void) {
 	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_CONTROL") == NULL);
 	indigo_property *start = snapshot(AGENT_START_PROCESS_PROPERTY_NAME);
 	REQUIRE(start != NULL);
 	ASSERT_EQ_INT(INDIGO_SWITCH_VECTOR, start->type);
 	ASSERT_EQ_INT(INDIGO_AT_MOST_ONE_RULE, start->rule);
-	ASSERT_EQ_INT(2, start->count);
+	ASSERT_EQ_INT(1, start->count);
 	ASSERT_STREQ(AGENT_SCHEDULER_START_ITEM_NAME, start->items[0].name);
-	ASSERT_STREQ(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, start->items[1].name);
 	indigo_release_property(start);
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
 	indigo_property *abort = snapshot(AGENT_ABORT_PROCESS_PROPERTY_NAME);
 	REQUIRE(abort != NULL);
-	// the standard ABORT and the scheduler's own ABORT_TASK
-	ASSERT_EQ_INT(2, abort->count);
+	// the standard ABORT and the scheduler's own GRACEFUL_STOP and ABORT_TASK
+	ASSERT_EQ_INT(3, abort->count);
 	ASSERT_EQ_INT(INDIGO_AT_MOST_ONE_RULE, abort->rule);
 	ASSERT_STREQ(AGENT_ABORT_PROCESS_ITEM_NAME, abort->items[0].name);
-	ASSERT_STREQ(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, abort->items[1].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, abort->items[1].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, abort->items[2].name);
 	indigo_release_property(abort);
 	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
-	// a graceful stop lets the running task finish, AGENT_START_PROCESS stays Busy with GRACEFUL_STOP on until the scheduler has stopped
+	// a graceful stop lets the running task finish, AGENT_ABORT_PROCESS stays Busy with GRACEFUL_STOP on and AGENT_START_PROCESS Busy with START on until the scheduler has stopped
 	REQUIRE(upload("// @task Finish\n" BODY_WAIT(3)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
@@ -2443,9 +2443,11 @@ static void process_properties_follow_the_scheduler(void) {
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("The scheduler stops after the running task", 1, 5));
-	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	ASSERT_TRUE(wait_task_state("Finish", "DONE", 10));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_message("Scheduler stopped", 1, 5));
 	// an abort stops the running task and the scheduler, AGENT_ABORT_PROCESS is Busy until then and AGENT_START_PROCESS ends in Alert
@@ -2468,7 +2470,9 @@ static void process_properties_follow_the_scheduler(void) {
 	ASSERT_TRUE(wait_message("Scheduler aborted", 1, 5));
 	// a graceful stop of a stopped scheduler changes nothing, an abort of it ends at once
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	indigo_usleep(500000);
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
 	ASSERT_EQ_INT(1, count_messages("The scheduler stops after the running task"));
@@ -3079,7 +3083,7 @@ static void abort_runs_the_shutdown_hook(void) {
 	ASSERT_TRUE(message_position("Task 'Long' aborted") < message_position("Starting hook 'Close'"));
 }
 
-// GRACEFUL_STOP while an abort is pending changes nothing: AGENT_START_PROCESS stays Busy with START on and the scheduler ends in Alert with the reason of the abort
+// GRACEFUL_STOP while an abort is pending changes nothing: AGENT_START_PROCESS stays Busy with START on, AGENT_ABORT_PROCESS Busy with all items off, and the scheduler ends in Alert with the reason of the abort
 static void graceful_stop_keeps_a_pending_abort(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(5)));
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
@@ -3089,7 +3093,7 @@ static void graceful_stop_keeps_a_pending_abort(void) {
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
-	indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, true);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, true);
 	indigo_usleep(500000);
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_BUSY_STATE, 1));
@@ -3102,7 +3106,7 @@ static void graceful_stop_keeps_a_pending_abort(void) {
 	ASSERT_EQ_INT(0, count_messages("The scheduler stops after the running task"));
 }
 
-// an abort replaces a graceful stop on its way: AGENT_START_PROCESS turns from GRACEFUL_STOP to START, stays Busy and ends in Alert
+// an abort replaces a graceful stop on its way: AGENT_ABORT_PROCESS turns from GRACEFUL_STOP on to Busy with all items off and ends Ok, AGENT_START_PROCESS stays Busy with START on and ends in Alert
 static void abort_replaces_a_graceful_stop(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
@@ -3110,10 +3114,12 @@ static void abort_replaces_a_graceful_stop(void) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
-	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 5));
 	ASSERT_TRUE(wait_task_state("Long", "RETRY", 10));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_BUSY_STATE, 1));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 5));
@@ -3131,14 +3137,16 @@ static void start_during_shutdown_hook_continues(void) {
 	ASSERT_TRUE(wait_message("Task 'First' completed", 1, 15));
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
-	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	// an edit of the running hook waits until it ends
 	char message[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Close\n" BODY_WAIT(1), INDIGO_BUSY_STATE, message));
 	ASSERT_TRUE(strstr(message, "after the task ends") != NULL);
 	REQUIRE(upload("// @task Second\n" BODY_WAIT(1)));
-	// START during the graceful stop turns AGENT_START_PROCESS back to START
+	// START during the graceful stop cancels it: GRACEFUL_STOP goes off and AGENT_ABORT_PROCESS is Ok, AGENT_START_PROCESS stays Busy with START on
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 2, 15));
@@ -3146,6 +3154,7 @@ static void start_during_shutdown_hook_continues(void) {
 	// the automatic stop after the last task runs the shutdown hook again; it is no graceful stop, AGENT_START_PROCESS stays Busy with START on and ends Ok
 	ASSERT_TRUE(wait_message("Starting hook 'Close'", 2, 15));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 2, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
@@ -3444,7 +3453,7 @@ static void failed_night_start_runs_the_shutdown_hook(void) {
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
 }
 
-// GRACEFUL_STOP while the stop after a failed hook is pending changes nothing: AGENT_START_PROCESS stays Busy with START on and the scheduler ends in Alert with the failure
+// GRACEFUL_STOP while the stop after a failed hook is pending changes nothing: AGENT_START_PROCESS stays Busy with START on, AGENT_ABORT_PROCESS Ok with all items off, and the scheduler ends in Alert with the failure
 static void graceful_stop_keeps_a_failed_hook_stop(void) {
 	REQUIRE(upload("// @task Bad evening\nif (!scheduler_task.estimate) { throw new Error(\"no cooler\"); }\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(5)));
@@ -3457,9 +3466,10 @@ static void graceful_stop_keeps_a_failed_hook_stop(void) {
 	ASSERT_TRUE(wait_message("Hook 'Bad evening' failed: Error: no cooler", 1, 15));
 	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
-	indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, true);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, true);
 	indigo_usleep(500000);
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 5));
@@ -11344,26 +11354,34 @@ static void abort_wins_over_abort_task(void) {
 	ASSERT_TRUE(history_matches("Long #2", 0, "STATE=ABORTED"));
 }
 
-// ABORT_TASK during a graceful stop aborts the running task and the graceful stop goes on: the next task does not start and the scheduler stops Ok
+static void request_abort_task(void) {
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, true);
+}
+
+// ABORT_TASK during a graceful stop aborts the running task and the graceful stop goes on: AGENT_ABORT_PROCESS stays Busy with GRACEFUL_STOP on after the stop of the task,
+// while the shutdown hook runs, the next task does not start and the scheduler stops Ok
 static void abort_task_during_a_graceful_stop(void) {
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(3)));
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
 	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
-	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 5));
-	REQUIRE(control(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 5));
+	// the update with ABORT_TASK on is followed by Busy with GRACEFUL_STOP on again, so the request is seen handled by the abort of its task
+	request_abort_task();
 	ASSERT_TRUE(wait_message(ABORTED_TASK("Long"), 1, 10));
+	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Scheduler stopped", 1, 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_task_state("Long", "ABORTED", 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
-}
-
-static void request_abort_task(void) {
-	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, true);
 }
 
 // ABORT_TASK while the run is starting, which the wrapper then refuses: the task is ABORTED without a history row, the sequence of the other client is not aborted, and the scheduler goes on

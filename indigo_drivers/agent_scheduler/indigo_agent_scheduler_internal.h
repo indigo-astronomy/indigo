@@ -95,10 +95,10 @@
 #define TASK_COMMAND_DELETE_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 1)
 #define START_PROCESS_PROPERTY		(PRIVATE_DATA->start_process_property)
 #define START_PROCESS_START_ITEM	(START_PROCESS_PROPERTY->items + 0)
-#define START_PROCESS_GRACEFUL_STOP_ITEM	(START_PROCESS_PROPERTY->items + 1)
 #define ABORT_PROCESS_PROPERTY		(PRIVATE_DATA->abort_process_property)
 #define ABORT_PROCESS_ABORT_ITEM	(ABORT_PROCESS_PROPERTY->items + 0)
-#define ABORT_PROCESS_ABORT_TASK_ITEM	(ABORT_PROCESS_PROPERTY->items + 1)
+#define ABORT_PROCESS_GRACEFUL_STOP_ITEM	(ABORT_PROCESS_PROPERTY->items + 1)
+#define ABORT_PROCESS_ABORT_TASK_ITEM	(ABORT_PROCESS_PROPERTY->items + 2)
 #define PAUSE_PROCESS_PROPERTY		(PRIVATE_DATA->pause_process_property)
 #define PAUSE_PROCESS_WAIT_ITEM		(PAUSE_PROCESS_PROPERTY->items + 0)
 #define STATE_PROPERTY						(PRIVATE_DATA->state_property)
@@ -474,6 +474,7 @@ extern void publish_pending(indigo_device *device);
 extern const char *task_priority_text(indigo_device *device, scheduler_task *task, char *text, size_t size);
 extern void set_scheduler_state(indigo_device *device, indigo_property_state state, const char *message);
 extern void publish_start_process(indigo_device *device);
+extern bool graceful_stop_pending(indigo_device *device);
 extern void publish_views(indigo_device *device, time_t now);
 extern int compare_names(const void *a, const void *b);
 extern void update_selector(indigo_device *device, agent_role role);

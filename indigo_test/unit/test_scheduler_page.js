@@ -335,12 +335,12 @@ test('the process buttons follow the agent and abort only after a confirmation',
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_STATE', { DONE: 0, FAILED: 0, URGENT_DONE: 0, URGENT_FAILED: 0, TOTAL: 2 }, 'Idle');
 	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '', REASON: '', STATE: 'IDLE' });
-	f.agent('AGENT_START_PROCESS', { START: false, GRACEFUL_STOP: false });
-	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, ABORT_TASK: false });
+	f.agent('AGENT_START_PROCESS', { START: false });
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false });
 	f.agent('AGENT_PAUSE_PROCESS', { PAUSE_WAIT: false });
 	assert.equal(f.js.schedulerStateText(), 'Not started');
 	assert.deepEqual([ f.js.schedulerCanStart(), f.js.schedulerCanStop(), f.js.schedulerCanPause(), f.js.schedulerCanAbortTask(), f.js.schedulerCanAbort() ], [ true, false, false, false, true ]);
-	f.agent('AGENT_START_PROCESS', { START: true, GRACEFUL_STOP: false }, 'Busy', false);
+	f.agent('AGENT_START_PROCESS', { START: true }, 'Busy', false);
 	f.agent('AGENT_SCHEDULER_STATE', { DONE: 0, FAILED: 0, URGENT_DONE: 0, URGENT_FAILED: 0, TOTAL: 2 }, 'Busy', false);
 	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.2 M31 LRGB', REASON: '', STATE: 'RUNNING' }, 'Ok', false);
 	assert.equal(f.js.schedulerStateText(), 'Running');
@@ -351,18 +351,70 @@ test('the process buttons follow the agent and abort only after a confirmation',
 	assert.match(f.view.confirm.title, /M31 LRGB/);
 	f.js.schedulerConfirmed();
 	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_ABORT_PROCESS', values: { ABORT_TASK: true } });
-	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, ABORT_TASK: true }, 'Busy', false);
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: true }, 'Busy', false);
 	assert.equal(f.js.schedulerStateText(), 'Aborting the task');
-	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, ABORT_TASK: false }, 'Ok', false);
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Ok', false);
 	assert.equal(f.view.abortingTask, false);
 	f.js.schedulerTogglePause();
 	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_PAUSE_PROCESS', values: { PAUSE_WAIT: true } });
 	f.js.schedulerStop();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_START_PROCESS', values: { GRACEFUL_STOP: true } });
-	f.agent('AGENT_START_PROCESS', { START: false, GRACEFUL_STOP: true }, 'Busy', false);
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_ABORT_PROCESS', values: { GRACEFUL_STOP: true } });
+	// the graceful stop on its way is AGENT_ABORT_PROCESS Busy with GRACEFUL_STOP on, AGENT_START_PROCESS stays Busy with START on
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: true, ABORT_TASK: false }, 'Busy', false);
 	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.2 M31 LRGB', REASON: '', STATE: 'STOPPING' }, 'Ok', false);
 	assert.equal(f.js.schedulerStateText(), 'Stopping after the running task');
-	assert.deepEqual([ f.js.schedulerCanStart(), f.js.schedulerCanStop(), f.js.schedulerCanAbortTask() ], [ true, false, true ]);
+	assert.deepEqual([ f.js.schedulerCanStart(), f.js.schedulerCanStop(), f.js.schedulerCanAbortTask(), f.js.schedulerCanAbort() ], [ true, false, true, true ]);
+	// an ABORT_TASK during the graceful stop is published with ABORT_TASK on and GRACEFUL_STOP off, then with GRACEFUL_STOP on again; the graceful stop is shown after it
+	f.js.schedulerConfirmAbortTask();
+	f.js.schedulerConfirmed();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_ABORT_PROCESS', values: { ABORT_TASK: true } });
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: true }, 'Busy', false);
+	assert.equal(f.js.schedulerStateText(), 'Aborting the task');
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: true, ABORT_TASK: false }, 'Busy', false);
+	// the flag stays, the graceful stop is shown while GRACEFUL_STOP is on
+	assert.equal(f.view.abortingTask, true);
+	assert.equal(f.js.schedulerStateText(), 'Stopping after the running task');
+	assert.deepEqual([ f.js.schedulerCanStart(), f.js.schedulerCanStop(), f.js.schedulerCanAbort() ], [ true, false, true ]);
+	// the end of that ABORT_TASK is not published; an ABORT from another client is published with ABORT on first, which ends the flag, and shows as an abort
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: true, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Busy', false);
+	assert.equal(f.view.abortingTask, false);
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Busy', false);
+	assert.equal(f.js.schedulerStateText(), 'Aborting');
+	assert.deepEqual([ f.js.schedulerCanStop(), f.js.schedulerCanPause(), f.js.schedulerCanAbort() ], [ false, false, false ]);
+	// the aborted scheduler has stopped; it is started again and stopped gracefully
+	f.agent('AGENT_START_PROCESS', { START: false }, 'Alert', false);
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Ok', false);
+	f.agent('AGENT_START_PROCESS', { START: true }, 'Busy', false);
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: true, ABORT_TASK: false }, 'Busy', false);
+	assert.equal(f.js.schedulerStateText(), 'Stopping after the running task');
+	// START during a graceful stop while an ABORT_TASK still stops its task: Busy with all items off is the ABORT_TASK, Ok when its task has stopped
+	f.js.schedulerConfirmAbortTask();
+	f.js.schedulerConfirmed();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_ABORT_PROCESS', values: { ABORT_TASK: true } });
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: true }, 'Busy', false);
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: true, ABORT_TASK: false }, 'Busy', false);
+	f.js.schedulerStart();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_START_PROCESS', values: { START: true } });
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Busy', false);
+	assert.equal(f.js.schedulerStateText(), 'Aborting the task');
+	assert.deepEqual([ f.js.schedulerCanStart(), f.js.schedulerCanStop(), f.js.schedulerCanAbort() ], [ false, true, true ]);
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Ok', false);
+	assert.equal(f.view.abortingTask, false);
+	f.js.schedulerStop();
+	f.changes.pop();
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: true, ABORT_TASK: false }, 'Busy', false);
+	assert.equal(f.js.schedulerStateText(), 'Stopping after the running task');
+	// START cancels the graceful stop: GRACEFUL_STOP goes off and AGENT_ABORT_PROCESS is Ok
+	f.js.schedulerStart();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_START_PROCESS', values: { START: true } });
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: false, ABORT_TASK: false }, 'Ok', false);
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.2 M31 LRGB', REASON: '', STATE: 'RUNNING' }, 'Ok', false);
+	assert.equal(f.js.schedulerStateText(), 'Running');
+	assert.deepEqual([ f.js.schedulerCanStart(), f.js.schedulerCanStop() ], [ false, true ]);
+	f.js.schedulerStop();
+	f.changes.pop();
+	f.agent('AGENT_ABORT_PROCESS', { ABORT: false, GRACEFUL_STOP: true, ABORT_TASK: false }, 'Busy', false);
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.2 M31 LRGB', REASON: '', STATE: 'STOPPING' }, 'Ok', false);
 	// the agent accepts ABORT_TASK while a task starts or a stop waits for it, not for a hook
 	for (const [ state, enabled ] of [ [ 'STARTING', true ], [ 'PAUSED', true ], [ 'HOOK', false ], [ 'IDLE', false ] ]) {
 		f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.2 M31 LRGB', REASON: '', STATE: state }, 'Ok', false);

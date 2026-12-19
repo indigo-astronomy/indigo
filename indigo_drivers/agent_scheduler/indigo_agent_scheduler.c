@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000059
+#define DRIVER_VERSION 0x0300005A
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -187,18 +187,18 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		INDIGO_COPY_VALUE(TASK_COMMAND_RESET_ALL_ITEM->hints, "warn_on_set:\"Reset the progress of all tasks?\";");
 		INDIGO_COPY_VALUE(TASK_COMMAND_DELETE_ALL_ITEM->hints, "warn_on_set:\"Delete all tasks except the hooks?\";");
 		// -------------------------------------------------------------------------------- AGENT_START_PROCESS
-		START_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_START_PROCESS_PROPERTY_NAME, SCHEDULER_GROUP, "Start process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 2);
+		START_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_START_PROCESS_PROPERTY_NAME, SCHEDULER_GROUP, "Start process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 1);
 		if (START_PROCESS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(START_PROCESS_START_ITEM, AGENT_SCHEDULER_START_ITEM_NAME, "Start", false);
-		indigo_init_switch_item(START_PROCESS_GRACEFUL_STOP_ITEM, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, "Stop after the running task", false);
 		// -------------------------------------------------------------------------------- AGENT_ABORT_PROCESS
-		ABORT_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_ABORT_PROCESS_PROPERTY_NAME, SCHEDULER_GROUP, "Abort process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 2);
+		ABORT_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_ABORT_PROCESS_PROPERTY_NAME, SCHEDULER_GROUP, "Abort process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 3);
 		if (ABORT_PROCESS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(ABORT_PROCESS_ABORT_ITEM, AGENT_ABORT_PROCESS_ITEM_NAME, "Abort", false);
+		indigo_init_switch_item(ABORT_PROCESS_GRACEFUL_STOP_ITEM, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, "Stop after the running task", false);
 		indigo_init_switch_item(ABORT_PROCESS_ABORT_TASK_ITEM, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, "Abort task", false);
 		// -------------------------------------------------------------------------------- AGENT_PAUSE_PROCESS
 		PAUSE_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_PAUSE_PROCESS_PROPERTY_NAME, SCHEDULER_GROUP, "Pause process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 1);

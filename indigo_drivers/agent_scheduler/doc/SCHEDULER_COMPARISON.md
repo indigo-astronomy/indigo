@@ -147,7 +147,7 @@ ACP has startup and shutdown scripts. N.I.N.A. Target Scheduler has instructions
 
 ### 7. It is headless and controlled through the bus
 
-The scheduler is an INDIGO agent, and everything is an INDIGO property. It is started, stopped, aborted and paused through the standard agent properties `AGENT_START_PROCESS` (`START`, `GRACEFUL_STOP`), `AGENT_ABORT_PROCESS` and `AGENT_PAUSE_PROCESS` (`PAUSE_WAIT`), like the other agents. Any INDIGO client can control it:
+The scheduler is an INDIGO agent, and everything is an INDIGO property. It is started, stopped, aborted and paused through the standard agent properties `AGENT_START_PROCESS` (`START`), `AGENT_ABORT_PROCESS` (`ABORT`, `GRACEFUL_STOP`, `ABORT_TASK`) and `AGENT_PAUSE_PROCESS` (`PAUSE_WAIT`), like the other agents. Any INDIGO client can control it:
 
 - AIN;
 - the web control panel;

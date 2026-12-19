@@ -945,7 +945,7 @@ Details: [The history](#the-history).
 
 ### Starting, stopping and restarting
 
-The scheduler is run by the standard agent properties: `AGENT_START_PROCESS` has the switches `START` and `GRACEFUL_STOP`, and `AGENT_ABORT_PROCESS` has `ABORT` and `ABORT_TASK`:
+The scheduler is run by the standard agent properties: `AGENT_START_PROCESS` has the switch `START`, and `AGENT_ABORT_PROCESS` has `ABORT`, `GRACEFUL_STOP` and `ABORT_TASK`:
 
 - **`START`** runs the `STARTUP` hook, then starts scheduling. During a scheduler night with work, `NIGHT_START` runs right after `STARTUP`. While the conditions are unsafe, the start waits for safe conditions, see [Unsafe conditions](#unsafe-conditions).
 - **`GRACEFUL_STOP`** lets the running task finish. Then it runs the `SHUTDOWN` hook and stops.
@@ -954,12 +954,12 @@ The scheduler is run by the standard agent properties: `AGENT_START_PROCESS` has
 
 ```
 indigo_prop_tool set "Scheduler Agent.AGENT_START_PROCESS.START=ON"
-indigo_prop_tool set "Scheduler Agent.AGENT_START_PROCESS.GRACEFUL_STOP=ON"
+indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.GRACEFUL_STOP=ON"
 indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT=ON"
 indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT_TASK=ON"
 ```
 
-Like the other agents, `AGENT_START_PROCESS` is Busy while the scheduler runs, with `START` on, and with `GRACEFUL_STOP` on instead while a graceful stop waits for the running task and the `SHUTDOWN` hook. When the scheduler has stopped, both switches are off and the property is Ok, or Alert like `AGENT_SCHEDULER_STATE` after an abort or a failure. `GRACEFUL_STOP` while the scheduler is stopped changes nothing, and so does `GRACEFUL_STOP` while an `ABORT` or the stop after a failed hook is on its way: `START` stays on and the scheduler still stops with Alert and the message of that stop. The automatic stop also keeps `START` on until the scheduler has stopped. `AGENT_ABORT_PROCESS` is Busy, with `ABORT` off, from an `ABORT` until the scheduler has stopped, then Ok; an `ABORT` while the scheduler is stopped is Ok at once. After `ABORT_TASK` it is Busy until the task's sequence has stopped, then Ok. `ABORT_TASK` is refused with Alert and a message when no task runs: while the scheduler is stopped, while a hook or a sequence started by hand runs, during the unsafe hold, and while the task is already being stopped, for example by an urgent task. `ABORT` always wins: during an `ABORT_TASK` it aborts the scheduler as usual and the task becomes `RETRY`, and `ABORT_TASK` during an `ABORT` changes nothing. `ABORT_TASK` during a graceful stop aborts the task, and the graceful stop goes on with the `SHUTDOWN` hook.
+Like the other agents, `AGENT_START_PROCESS` is Busy with `START` on while the scheduler runs, also while a graceful stop waits for the running task and the `SHUTDOWN` hook. When the scheduler has stopped, `START` is off and the property is Ok, or Alert like `AGENT_SCHEDULER_STATE` after an abort or a failure. While a graceful stop is on its way, `AGENT_ABORT_PROCESS` is Busy with `GRACEFUL_STOP` on; when the scheduler has stopped, `GRACEFUL_STOP` goes off and the property is Ok. `START` during a graceful stop cancels it: `GRACEFUL_STOP` goes off and `AGENT_ABORT_PROCESS` is Ok. `GRACEFUL_STOP` while the scheduler is stopped changes nothing, and so does `GRACEFUL_STOP` while an `ABORT` or the stop after a failed hook is on its way: the scheduler still stops with Alert and the message of that stop. The automatic stop also keeps `START` on until the scheduler has stopped. `AGENT_ABORT_PROCESS` is Busy, with `ABORT` off, from an `ABORT` until the scheduler has stopped, then Ok; an `ABORT` while the scheduler is stopped is Ok at once. After `ABORT_TASK` it is Busy until the task's sequence has stopped, then Ok. `ABORT_TASK` is refused with Alert and a message when no task runs: while the scheduler is stopped, while a hook or a sequence started by hand runs, during the unsafe hold, and while the task is already being stopped, for example by an urgent task. `ABORT` always wins: during an `ABORT_TASK` it aborts the scheduler as usual and the task becomes `RETRY`, during a graceful stop it takes the stop over and `GRACEFUL_STOP` goes off, and `ABORT_TASK` during an `ABORT` changes nothing. `ABORT_TASK` during a graceful stop aborts the task, and the graceful stop goes on with the `SHUTDOWN` hook; `AGENT_ABORT_PROCESS` stays Busy with `GRACEFUL_STOP` on until the scheduler has stopped.
 
 **Pause.** `AGENT_PAUSE_PROCESS.PAUSE_WAIT` pauses the running scheduler, and turning it off resumes it. The property is Busy while the scheduler is paused. It works only while the scheduler is started; while it is stopped, the pause is refused with Alert. The pause is not saved, and every stop clears it.
 
@@ -1904,8 +1904,8 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task, by name or `#<id>`; a task named in `AGENT_SCHEDULER_HOOKS` is not deleted |
 | `AGENT_SCHEDULER_RESET_TASK` | text | `NAME` | Reset a task, by name or `#<id>` |
 | `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET_ALL`, `DELETE_ALL` | Commands for all tasks; both ask for a confirmation |
-| `AGENT_START_PROCESS` | switch | `START`, `GRACEFUL_STOP` | Start the scheduler, or stop it after the running task. Busy while the scheduler runs |
-| `AGENT_ABORT_PROCESS` | switch | `ABORT`, `ABORT_TASK` | `ABORT` aborts the running task and stops the scheduler, Busy until the scheduler has stopped. `ABORT_TASK` aborts only the running task, which becomes `ABORTED`, Busy until its sequence has stopped |
+| `AGENT_START_PROCESS` | switch | `START` | Start the scheduler. Busy while the scheduler runs |
+| `AGENT_ABORT_PROCESS` | switch | `ABORT`, `GRACEFUL_STOP`, `ABORT_TASK` | `ABORT` aborts the running task and stops the scheduler, Busy until the scheduler has stopped. `GRACEFUL_STOP` stops the scheduler after the running task, Busy with `GRACEFUL_STOP` on until the scheduler has stopped. `ABORT_TASK` aborts only the running task, which becomes `ABORTED`, Busy until its sequence has stopped |
 | `AGENT_SCHEDULER_STATE` | number | `DONE`, `FAILED`, `URGENT_DONE`, `URGENT_FAILED`, `TOTAL` | Scheduler state and task counters |
 | `AGENT_SCHEDULER_CURRENT` | text | `CURRENT`, `REASON`, `STATE` | What runs now, by run ID and name, why nothing runs, and the scheduler state as a fixed value, see [Scheduler state](#scheduler-state) |
 | `AGENT_SCHEDULER_TASK_PROGRESS` | number, read-only | `PROGRESS` | The progress of the running task or hook |

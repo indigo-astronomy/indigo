@@ -725,11 +725,11 @@ static void restore_state(indigo_device *device, indigo_property *request) {
 	}
 }
 
-// AGENT_START_PROCESS: START starts the scheduler, GRACEFUL_STOP stops it after the running task; the property shows the scheduler, see publish_start_process()
+// AGENT_START_PROCESS: START starts the scheduler, also during a graceful stop, which it cancels; the property shows the scheduler, see publish_start_process()
 static void start_process(indigo_device *device, indigo_property *request) {
 	scheduler_process_state from = process_state(device);
 	indigo_property_copy_values(START_PROCESS_PROPERTY, request, false);
-	bool start = START_PROCESS_START_ITEM->sw.value, stop = START_PROCESS_GRACEFUL_STOP_ITEM->sw.value;
+	bool start = START_PROCESS_START_ITEM->sw.value;
 	if (start && !PRIVATE_DATA->started) {
 		// a hook item that names no task would leave its equipment unattended when the hook is due, so the scheduler does not start; a START while started changes nothing about the hooks
 		char unmatched[INDIGO_VALUE_SIZE];
@@ -778,26 +778,18 @@ static void start_process(indigo_device *device, indigo_property *request) {
 		pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
 		PRIVATE_DATA->manual_release_baseline = PRIVATE_DATA->observed.manual_releases;
 		pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
-		set_scheduler_state(device, INDIGO_BUSY_STATE, postponed ? "Unsafe conditions, the start waits for safe conditions" : "Scheduler started");
-		// a START before the end of an abort keeps the scheduler running, so the abort ends here; ABORT_TASK ends with the stop of its task
+		// a START before the end of an abort or a graceful stop keeps the scheduler running, so they end here, GRACEFUL_STOP goes off with the update by set_scheduler_state(); ABORT_TASK ends with the stop of its task
 		if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE && !PRIVATE_DATA->abort_task_pending) {
 			ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
-			indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 		}
-	} else if (stop) {
-		// a graceful stop does not replace a pending abort or the stop after a failed hook
-		if (PRIVATE_DATA->started && request_stop(device, INDIGO_OK_STATE, "Scheduler stopped")) {
-			if (PRIVATE_DATA->phase != RUN_IDLE) {
-				indigo_send_message(device, NULL, "The scheduler stops after the running task");
-			}
-		}
+		set_scheduler_state(device, INDIGO_BUSY_STATE, postponed ? "Unsafe conditions, the start waits for safe conditions" : "Scheduler started");
 	}
 	publish_start_process(device);
 	check_process_transition(device, from);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
-// ABORT_TASK is refused with a message: the item goes off, an abort on its way keeps AGENT_ABORT_PROCESS Busy, otherwise it turns Alert
+// ABORT_TASK is refused with a message: the item goes off, an abort or a graceful stop on its way keeps AGENT_ABORT_PROCESS Busy, otherwise it turns Alert
 static void refuse_abort_task(indigo_device *device, const char *format, ...) {
 	char message[INDIGO_VALUE_SIZE];
 	va_list args;
@@ -805,6 +797,7 @@ static void refuse_abort_task(indigo_device *device, const char *format, ...) {
 	vsnprintf(message, sizeof(message), format, args);
 	va_end(args);
 	ABORT_PROCESS_ABORT_TASK_ITEM->sw.value = false;
+	ABORT_PROCESS_GRACEFUL_STOP_ITEM->sw.value = graceful_stop_pending(device);
 	if (ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE) {
 		ABORT_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
 	}
@@ -812,10 +805,11 @@ static void refuse_abort_task(indigo_device *device, const char *format, ...) {
 }
 
 // AGENT_ABORT_PROCESS.ABORT_TASK: aborts only the task running now through the stopping procedure, the task becomes ABORTED and the scheduler goes on, paused if it was;
-// the property is Busy until the stop of the task has ended, see end_abort_task(). Hooks, sequences started by hand and runs a stop already owns are not aborted
+// the property is Busy until the stop of the task has ended, see end_abort_task(), and stays Busy with GRACEFUL_STOP on while a graceful stop is on its way. Hooks, sequences started by hand and runs a stop already owns are not aborted
 static void abort_task(indigo_device *device) {
 	scheduler_task *task = PRIVATE_DATA->current >= 0 ? PRIVATE_DATA->tasks + PRIVATE_DATA->current : NULL;
-	if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE && !PRIVATE_DATA->abort_task_pending) {
+	// AGENT_ABORT_PROCESS is Busy for an abort, an ABORT_TASK or a graceful stop on its way, and an abort excludes a graceful stop
+	if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE && !PRIVATE_DATA->abort_task_pending && !graceful_stop_pending(device)) {
 		refuse_abort_task(device, "The scheduler is being aborted, ABORT_TASK changes nothing");
 		return;
 	}
@@ -849,6 +843,7 @@ static void abort_task(indigo_device *device) {
 	ABORT_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
 	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 	ABORT_PROCESS_ABORT_TASK_ITEM->sw.value = false;
+	ABORT_PROCESS_GRACEFUL_STOP_ITEM->sw.value = graceful_stop_pending(device);
 	PRIVATE_DATA->abort_task_pending = true;
 	INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "");
 	begin_stop(device, STOP_ABORT_TASK);
@@ -856,19 +851,39 @@ static void abort_task(indigo_device *device) {
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
-// AGENT_ABORT_PROCESS: ABORT aborts the running task and stops the scheduler, the property is Busy until the scheduler has stopped; ABORT_TASK aborts only the running task, see abort_task(); ABORT wins
+// AGENT_ABORT_PROCESS.GRACEFUL_STOP stops the scheduler after the running task and the shutdown hook; it is ignored while the scheduler is stopped and does not replace a pending abort or the stop after a failed hook.
+// The property is Busy with GRACEFUL_STOP on until the scheduler has stopped, see set_scheduler_state(), or a START or an ABORT ends the graceful stop
+static void graceful_stop(indigo_device *device) {
+	if (PRIVATE_DATA->started && request_stop(device, INDIGO_OK_STATE, "Scheduler stopped")) {
+		if (PRIVATE_DATA->phase != RUN_IDLE) {
+			indigo_send_message(device, NULL, "The scheduler stops after the running task");
+		}
+	}
+	ABORT_PROCESS_GRACEFUL_STOP_ITEM->sw.value = graceful_stop_pending(device);
+	if (ABORT_PROCESS_GRACEFUL_STOP_ITEM->sw.value) {
+		ABORT_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
+	}
+	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+}
+
+// AGENT_ABORT_PROCESS: ABORT aborts the running task and stops the scheduler, the property is Busy until the scheduler has stopped; GRACEFUL_STOP stops it after the running task, see graceful_stop();
+// ABORT_TASK aborts only the running task, see abort_task(); ABORT wins. GRACEFUL_STOP is on while a graceful stop is on its way, a request without it keeps it as it is
 static void abort_process(indigo_device *device, indigo_property *request) {
 	scheduler_process_state from = process_state(device);
 	indigo_property_copy_values(ABORT_PROCESS_PROPERTY, request, false);
 	if (!ABORT_PROCESS_ABORT_ITEM->sw.value) {
 		if (ABORT_PROCESS_ABORT_TASK_ITEM->sw.value) {
 			abort_task(device);
+		} else if (ABORT_PROCESS_GRACEFUL_STOP_ITEM->sw.value) {
+			graceful_stop(device);
 		} else {
+			ABORT_PROCESS_GRACEFUL_STOP_ITEM->sw.value = graceful_stop_pending(device);
 			indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 		}
 		return;
 	}
 	ABORT_PROCESS_ABORT_TASK_ITEM->sw.value = false;
+	ABORT_PROCESS_GRACEFUL_STOP_ITEM->sw.value = false;
 	ABORT_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
 	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 	ABORT_PROCESS_ABORT_ITEM->sw.value = false;
@@ -887,9 +902,9 @@ static void abort_process(indigo_device *device, indigo_property *request) {
 	} else {
 		stop_scheduler(device, INDIGO_ALERT_STATE, "Scheduler aborted");
 	}
+	// an abort replaces a graceful stop on its way, GRACEFUL_STOP is off
 	ABORT_PROCESS_PROPERTY->state = PRIVATE_DATA->started ? INDIGO_BUSY_STATE : INDIGO_OK_STATE;
 	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
-	// an abort replaces a graceful stop on its way
 	publish_start_process(device);
 	check_process_transition(device, from);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;

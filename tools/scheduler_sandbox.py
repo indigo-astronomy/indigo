@@ -438,11 +438,11 @@ class Sandbox:
 				self.client.change("Switch", AGENT, "AGENT_SCHEDULER_TASK_COMMAND", {verb.upper(): True})
 				time.sleep(0.3)
 			elif verb in ("start", "stop", "abort"):
-				# start and stop are AGENT_START_PROCESS.START and GRACEFUL_STOP, abort is AGENT_ABORT_PROCESS.ABORT
-				if verb == "abort":
-					self.client.change("Switch", AGENT, "AGENT_ABORT_PROCESS", {"ABORT": True})
+				# start is AGENT_START_PROCESS.START, stop and abort are AGENT_ABORT_PROCESS.GRACEFUL_STOP and ABORT
+				if verb == "start":
+					self.client.change("Switch", AGENT, "AGENT_START_PROCESS", {"START": True})
 				else:
-					self.client.change("Switch", AGENT, "AGENT_START_PROCESS", {"START" if verb == "start" else "GRACEFUL_STOP": True})
+					self.client.change("Switch", AGENT, "AGENT_ABORT_PROCESS", {"ABORT" if verb == "abort" else "GRACEFUL_STOP": True})
 				time.sleep(0.3)
 			elif verb == "hooks":
 				items = {}

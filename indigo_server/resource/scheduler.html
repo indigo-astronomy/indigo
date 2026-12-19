@@ -1037,14 +1037,17 @@
 			return state != null && state.state == "Busy";
 		}
 
+		/* AGENT_ABORT_PROCESS is Busy with GRACEFUL_STOP on while a graceful stop is on its way. An ABORT_TASK
+		   during it is published Busy with ABORT_TASK on and GRACEFUL_STOP off, then Busy with GRACEFUL_STOP on
+		   again; from then on the graceful stop is shown until it ends. */
 		function schedulerStopping() {
-			var item = schedulerItem("AGENT_START_PROCESS", "GRACEFUL_STOP");
+			var item = schedulerItem("AGENT_ABORT_PROCESS", "GRACEFUL_STOP");
 			return schedulerBusy() && item != null && item.value == true;
 		}
 
 		function schedulerAbortBusy() {
 			var abort = schedulerProperty("AGENT_ABORT_PROCESS");
-			return abort != null && abort.state == "Busy";
+			return abort != null && abort.state == "Busy" && !schedulerStopping();
 		}
 
 		function schedulerAborting() {
@@ -1065,7 +1068,7 @@
 		}
 
 		function schedulerCanStop() {
-			return schedulerWritable("AGENT_START_PROCESS") && schedulerBusy() && !schedulerStopping() && !schedulerAborting();
+			return schedulerWritable("AGENT_ABORT_PROCESS") && schedulerBusy() && !schedulerStopping() && !schedulerAborting();
 		}
 
 		function schedulerCanAbort() {
@@ -1236,7 +1239,7 @@
 		}
 
 		function schedulerStop() {
-			schedulerChange("AGENT_START_PROCESS", { "GRACEFUL_STOP": true });
+			schedulerChange("AGENT_ABORT_PROCESS", { "GRACEFUL_STOP": true });
 		}
 
 		function schedulerTogglePause() {
@@ -2651,7 +2654,10 @@
 				} else if (editor.open && editor.id != null && property.name == "AGENT_SCHEDULER_TASK_" + editor.id) {
 					schedulerStoredChanged(property);
 				}
-				if (property.name == "AGENT_ABORT_PROCESS" && property.state != "Busy") {
+				/* the end of an ABORT_TASK during a graceful stop is not published; an ABORT from any client is
+				   published with ABORT on first and ends the flag, a flag left during the graceful stop is not shown */
+				var abort = property.name == "AGENT_ABORT_PROCESS" ? property.item("ABORT") : null;
+				if (property.name == "AGENT_ABORT_PROCESS" && (property.state != "Busy" || (abort != null && abort.value == true))) {
 					schedulerView.abortingTask = false;
 				}
 			}
