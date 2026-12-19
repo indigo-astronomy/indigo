@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "93b5c3b4-be7a-4bde-8c1c-f520218e3c0e",
+  "revision": 1,
+  "title": "indigo_ccd_atik: record hardware regression tests across available Atik cameras",
+  "description": "Owner requested a series of registered physical Atik hardware acceptance runs with integrated driver 3.0.0.53 (cdfc3b416), keeping this ticket open until the owner explicitly requests closure. Initial camera: Atik 11000, currently connected. Run the existing non-interactive, non-hotplug hardware suite through python3 tools/run_driver_test.py ccd_atik --hw --device 'Atik 11000', with SDK debug capture when useful. Select only the owner-specified model and allow the suite to restore settings, disconnect and clean up. Record actual model, version, OS/architecture, SDK, result, relevant capabilities and discovery path evidence in the ticket and update README Testing and TEST_SUMMARY.md via the registered runner. For each further model the owner explicitly requests, append it to this ticket and repeat the same registered test, preserving the records of all configurations. Track failures and investigate environment/test obstacles; report driver defects for separate scoped repair. The previously recorded Titan test (137e57e22) is already available as partial evidence. The two broader manual reservations 311e8a2a-fcea-4f3b-8897-638a9620196a and daecd8a5-f5e7-4ab0-8272-c296c04d159f remain open unless their full scope is verified. Do not run hotplug or additional hardware scenarios unless explicitly requested. Do not close this ticket after an individual run.",
+  "type": "check",
+  "discovered_at": null,
+  "created_at": "2026-12-19T18:44:05.961893Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "84f78699-ed78-4c36-9cbc-2b7ae3c95482",
+      "event": "ticket/created",
+      "at": "2026-12-19T18:44:05.963706Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-19T18:44:05.961893Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "7a4dac9c6c81718ed7e6639bd676f778d9f8ce98231d9a4c0d3f0812af74abb6"
+  }
+}
