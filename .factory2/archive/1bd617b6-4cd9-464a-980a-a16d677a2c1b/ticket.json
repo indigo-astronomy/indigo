@@ -1,0 +1,520 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1bd617b6-4cd9-464a-980a-a16d677a2c1b",
+  "revision": 28,
+  "title": "indigo_agent_scripting: set_object_motion() rejects an unknown unit or a non-finite rate when the sequence is built",
+  "description": "Sequence.prototype.set_object_motion(ra_rate, dec_rate, unit) only queues the step; the unit is checked when the step executes (Sequencer.js set_object_motion in the sequencer object: 'Unknown object motion unit ..., use s, min or h'), so a missing or misspelt unit fails the run in the middle, after slews and exposures have already started.\n\nChange: check the unit in Sequence.prototype.set_object_motion() as well and reject it when the sequence is built, before start(), consistently with how other Sequence methods report invalid arguments (find the existing build-time error mechanism in Sequencer.js and use it; if there is none, propose one before implementing). Keep the run-time check. Consider also checking that ra_rate and dec_rate are finite numbers at build time.\n\nUpdate: indigo_drivers/agent_scripting/library/Sequencer.js, the Scheduler Agent's embedded copy of Sequencer.js if it is generated from it (see open ticket a3b3c361 about Sequencer.js.dat), indigo_test/integration/test_agent_scripting_sequencer.c (missing unit, unknown unit rejected at build time, valid units still work), Sequencer.md if it documents when errors are reported.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-20T00:17:11.356918Z",
+  "status": "closed",
+  "branch": "ticket/1bd617b6-4cd9-464a-980a-a16d677a2c1b",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "53f896ba-b062-42f5-8ac8-0bc10e0dc93e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-20T00:20:13.847244Z",
+          "last_activity_at": "2026-12-20T00:46:29.729081Z",
+          "ended_at": "2026-12-20T00:46:29.729081Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1575881.837,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T00:20:13.847244Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/1bd617b6-4cd9-464a-980a-a16d677a2c1b"
+        },
+        {
+          "at": "2026-12-20T00:46:29.729081Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1575881.837,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "285ed9c8-5081-471b-ba05-2836decd8177",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8069e6c7-228a-4702-bc4a-216f60fb12d1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-20T00:46:29.729123Z",
+          "last_activity_at": "2026-12-20T00:48:08.872577Z",
+          "ended_at": "2026-12-20T00:48:08.872577Z",
+          "outcome": {
+            "summary": "Read the full diff (Sequencer.js, Sequencer.md, indigo_agent_scripting.c, test_agent_scripting_sequencer.c). Regenerated Sequencer.js.dat with build/bin/indigo_hexdump in the scratchpad: byte-identical to the checked-in file, and the tool reproduces master's .dat from master's Sequencer.js. Grepped callers outside .factory2/archive and agent_planner (scheduler wrapper_script incl. estimate mode, scheduler.html, test_agent_scheduler.c BODY_MOTION/Broken, run_scheduler_simulators.py, sequencer_simulators.js, pending ticket 294c0207): all pass numeric rates and 's'/'min'/'h'; a body calling set_object_motion(scheduler_task.ra_rate, ...) without @motion now fails already in estimate mode, consistent with the owner decision. DRIVER_VERSION 0x1B -> 0x1C, master still 0x1B. Tests not rerun (review-test-reuse); relied on recorded checks whitespace and command-1 at bc2d4d71bc. indigo_docs/mcp/agents/sequencer.md row omits the build-time check but states no contrary fact (valid units listed), judged not misleading. INDIGO_TEST_CASE_FILTER being ignored by the binary is pre-existing and not serious; not recorded.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 99143.454,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T00:46:29.729123Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-20T00:48:08.872577Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff (Sequencer.js, Sequencer.md, indigo_agent_scripting.c, test_agent_scripting_sequencer.c). Regenerated Sequencer.js.dat with build/bin/indigo_hexdump in the scratchpad: byte-identical to the checked-in file, and the tool reproduces master's .dat from master's Sequencer.js. Grepped callers outside .factory2/archive and agent_planner (scheduler wrapper_script incl. estimate mode, scheduler.html, test_agent_scheduler.c BODY_MOTION/Broken, run_scheduler_simulators.py, sequencer_simulators.js, pending ticket 294c0207): all pass numeric rates and 's'/'min'/'h'; a body calling set_object_motion(scheduler_task.ra_rate, ...) without @motion now fails already in estimate mode, consistent with the owner decision. DRIVER_VERSION 0x1B -> 0x1C, master still 0x1B. Tests not rerun (review-test-reuse); relied on recorded checks whitespace and command-1 at bc2d4d71bc. indigo_docs/mcp/agents/sequencer.md row omits the build-time check but states no contrary fact (valid units listed), judged not misleading. INDIGO_TEST_CASE_FILTER being ignored by the binary is pre-existing and not serious; not recorded."
+        }
+      ],
+      "result": {
+        "summary": "Read the full diff (Sequencer.js, Sequencer.md, indigo_agent_scripting.c, test_agent_scripting_sequencer.c). Regenerated Sequencer.js.dat with build/bin/indigo_hexdump in the scratchpad: byte-identical to the checked-in file, and the tool reproduces master's .dat from master's Sequencer.js. Grepped callers outside .factory2/archive and agent_planner (scheduler wrapper_script incl. estimate mode, scheduler.html, test_agent_scheduler.c BODY_MOTION/Broken, run_scheduler_simulators.py, sequencer_simulators.js, pending ticket 294c0207): all pass numeric rates and 's'/'min'/'h'; a body calling set_object_motion(scheduler_task.ra_rate, ...) without @motion now fails already in estimate mode, consistent with the owner decision. DRIVER_VERSION 0x1B -> 0x1C, master still 0x1B. Tests not rerun (review-test-reuse); relied on recorded checks whitespace and command-1 at bc2d4d71bc. indigo_docs/mcp/agents/sequencer.md row omits the build-time check but states no contrary fact (valid units listed), judged not misleading. INDIGO_TEST_CASE_FILTER being ignored by the binary is pre-existing and not serious; not recorded.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 99143.454,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "76303dbe-e976-4691-93e2-bca82039f714",
+      "event": "ticket/created",
+      "at": "2026-12-20T00:17:11.357524Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "c5141cf3-7252-431a-b8dd-5d66b2d961f7",
+      "event": "ticket/confirmed",
+      "at": "2026-12-20T00:19:47.933104Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5a60cb65-cc3b-4f3d-9546-72c17e73b00d",
+      "event": "task/progress",
+      "at": "2026-12-20T00:20:13.847352Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Implementation started on branch ticket/1bd617b6-4cd9-464a-980a-a16d677a2c1b"
+    },
+    {
+      "event_id": "a7498e29-4446-4fa2-beec-a31336b980c5",
+      "event": "ticket/started",
+      "at": "2026-12-20T00:20:13.849836Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/1bd617b6-4cd9-464a-980a-a16d677a2c1b",
+      "base": "master"
+    },
+    {
+      "event_id": "f49922a8-6e88-444f-b34c-ca8a862bb1bf",
+      "event": "task/progress",
+      "at": "2026-12-20T00:21:01.972186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Implementer started",
+      "attempt_id": "53f896ba-b062-42f5-8ac8-0bc10e0dc93e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "462b9407-8f17-46c9-80ae-bd6ee7ca1701",
+      "event": "task/progress",
+      "at": "2026-12-20T00:22:04.817275Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Stopped: Sequence builders have no build-time rejection mechanism; proposal sent to coordinator"
+    },
+    {
+      "event_id": "df84da3f-474a-4d4e-965c-7093747a2cad",
+      "event": "question/asked",
+      "at": "2026-12-20T00:22:23.965122Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Sequencer.js has no build-time argument rejection. May Sequence.prototype.set_object_motion() throw a string for an unknown/missing unit (script fails with ALERT; scheduler reports 'error' already at estimation), instead of storing an error and refusing in start()? Also add the finite-number check for ra_rate/dec_rate?"
+    },
+    {
+      "event_id": "6cd7e473-ef5e-4afd-9558-2942306e331d",
+      "event": "question/answered",
+      "at": "2026-12-20T00:39:16.625561Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: yes to both. Sequence.prototype.set_object_motion() throws a string for an unknown or missing unit at build time, and also throws when ra_rate or dec_rate is not a finite number."
+    },
+    {
+      "event_id": "9b04b9bd-ce32-48e3-a94f-24cd42ef0c1f",
+      "event": "task/progress",
+      "at": "2026-12-20T00:39:24.604487Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Implementing build-time unit and rate checks in set_object_motion"
+    },
+    {
+      "event_id": "1f14646a-6575-4ea7-93f4-34dc0b54dcb7",
+      "event": "task/progress",
+      "at": "2026-12-20T00:40:45.194302Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Running plain flow check"
+    },
+    {
+      "event_id": "4b12e53e-e3ef-481c-8277-490373156214",
+      "event": "task/progress",
+      "at": "2026-12-20T00:40:45.453465Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f9f8b382-f104-43e7-85e2-26d3fc8bbb34",
+      "event": "task/progress",
+      "at": "2026-12-20T00:40:45.474681Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ec43402e-d90f-49e8-8e2d-cf3a3a75835e",
+      "event": "check/passed",
+      "at": "2026-12-20T00:40:45.479593Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bc2d4d71bcb7066e56bb0fcb3529810f8e776622",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "89b890d8-5da3-4d26-a690-4ea9a0900705",
+      "event": "task/progress",
+      "at": "2026-12-20T00:40:53.607121Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Running test_agent_scripting_sequencer, object motion cases, via flow check --command"
+    },
+    {
+      "event_id": "7dae8947-a2ac-4756-a42e-e1206276bb3b",
+      "event": "task/progress",
+      "at": "2026-12-20T00:40:53.784867Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && INDIGO_TEST_CASE_FILTER='object motion' make -C indigo_test test-agent-scripting-sequ"
+    },
+    {
+      "event_id": "cfe7c906-d322-4031-8ef2-5d52b8b3135f",
+      "event": "task/progress",
+      "at": "2026-12-20T00:44:59.534346Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "19202571-7e3f-48d3-9be0-dcb4fbfcb6a5",
+      "event": "check/failed",
+      "at": "2026-12-20T00:44:59.544259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bc2d4d71bcb7066e56bb0fcb3529810f8e776622",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "8d1cc16c-3f6a-4a2f-9433-452f062fb635",
+      "event": "task/progress",
+      "at": "2026-12-20T00:45:20.927378Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Rerunning sequencer test with argv case filter (binary ignores INDIGO_TEST_CASE_FILTER)"
+    },
+    {
+      "event_id": "ffe786e2-7525-48f8-ab7f-854f02975b78",
+      "event": "task/progress",
+      "at": "2026-12-20T00:45:25.624933Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Check command-1 started: make -C indigo_test build/integration/test_agent_scripting_sequencer && indigo_test/build/integration/test_agent_scripting_sequencer 'object motion' &"
+    },
+    {
+      "event_id": "8104eceb-7629-4f73-8e0f-2d7556f4c21f",
+      "event": "task/progress",
+      "at": "2026-12-20T00:45:36.078051Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c015e0af-11fe-464c-b0b2-52b446355efd",
+      "event": "check/passed",
+      "at": "2026-12-20T00:45:36.086548Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bc2d4d71bcb7066e56bb0fcb3529810f8e776622",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "09418a7a-9953-4e70-b4c9-957ef8d63997",
+      "event": "task/progress",
+      "at": "2026-12-20T00:45:43.054154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1c16ead6-adb8-4f0e-9537-d55cfafd5525",
+      "text": "Reproducing: new case against unchanged Sequencer.js"
+    },
+    {
+      "event_id": "32d579de-96a3-487a-a87e-36421862fd32",
+      "event": "ticket/note",
+      "at": "2026-12-20T00:46:06.742701Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: new case 'object motion arguments' run against the unchanged Sequencer.js fails at its first build-time assertion (set_object_motion(1, 1) without unit: the script ran OK instead of failing, test_agent_scripting_sequencer.c:972). After the fix: 'simulator object motion', 'object motion arguments' and 'all public constructors' pass (flow check --command). Note: test_agent_scripting_sequencer ignores INDIGO_TEST_CASE_FILTER in its parent loop (each forked case then exits 77 and is counted FAILED); the case filter is the first argv argument. Sequencer.js.dat regenerated with indigo_hexdump (the tool reproduces the previous checked-in .dat from the previous Sequencer.js byte for byte). indigo_docs/mcp/agents/sequencer.md row for set_object_motion() does not mention the build-time rejection; left unchanged (not in ticket scope).",
+      "tokens": null
+    },
+    {
+      "event_id": "a8fada2d-2f1a-4a71-8631-a4a2d71c54d4",
+      "event": "task/progress",
+      "at": "2026-12-20T00:46:29.729190Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "285ed9c8-5081-471b-ba05-2836decd8177",
+      "text": "Review started"
+    },
+    {
+      "event_id": "cfd59bb9-e350-415b-b9e8-3f85ac03b5a9",
+      "event": "review/started",
+      "at": "2026-12-20T00:46:29.729883Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "8012628b-e7e8-4a20-9f8a-e88cbdb1cde2",
+      "event": "task/progress",
+      "at": "2026-12-20T00:46:44.050745Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "285ed9c8-5081-471b-ba05-2836decd8177",
+      "text": "Reviewer started",
+      "attempt_id": "8069e6c7-228a-4702-bc4a-216f60fb12d1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2b8012e5-c649-4f0a-93f0-3db07af0bd25",
+      "event": "task/progress",
+      "at": "2026-12-20T00:48:08.872651Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "285ed9c8-5081-471b-ba05-2836decd8177",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "589c86f7-c686-404a-bece-463125c3d378",
+      "event": "review/passed",
+      "at": "2026-12-20T00:48:08.873298Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "285ed9c8-5081-471b-ba05-2836decd8177",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "bc2d4d71bcb7066e56bb0fcb3529810f8e776622",
+      "returned": 0
+    },
+    {
+      "event_id": "d8966110-7d90-484d-be11-b16b501fea98",
+      "event": "ticket/title_changed",
+      "at": "2026-12-20T00:49:12.403516Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "Sequencer.js: set_object_motion() rejects an unknown unit when the sequence is built",
+      "title": "indigo_agent_scripting: set_object_motion() rejects an unknown unit or a non-finite rate when the sequence is built"
+    },
+    {
+      "event_id": "5bb1e5d5-c4b5-410a-ac1e-216a9da243f8",
+      "event": "ticket/closed",
+      "at": "2026-12-20T00:49:21.756363Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-20T00:49:21.756310Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "31a93fa2d97318a301338bea3f68c2073b5f2541"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bc2d4d71bcb7066e56bb0fcb3529810f8e776622",
+        "tree": "5eecb20497a870b727eabad2d54a8e893fb06cbf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T00:40:45.473998Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/1bd617b6-4cd9-464a-980a-a16d677a2c1b/5eecb20497a8-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test build/integration/test_agent_scripting_sequencer && indigo_test/build/integration/test_agent_scripting_sequencer 'object motion' && indigo_test/build/integration/test_agent_scripting_sequencer 'all public constructors'",
+        "commit": "bc2d4d71bcb7066e56bb0fcb3529810f8e776622",
+        "tree": "5eecb20497a870b727eabad2d54a8e893fb06cbf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T00:45:36.076505Z",
+        "duration_s": 10.5,
+        "log": "/tmp/factory-flow/1bd617b6-4cd9-464a-980a-a16d677a2c1b/5eecb20497a8-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff (Sequencer.js, Sequencer.md, indigo_agent_scripting.c, test_agent_scripting_sequencer.c). Regenerated Sequencer.js.dat with build/bin/indigo_hexdump in the scratchpad: byte-identical to the checked-in file, and the tool reproduces master's .dat from master's Sequencer.js. Grepped callers outside .factory2/archive and agent_planner (scheduler wrapper_script incl. estimate mode, scheduler.html, test_agent_scheduler.c BODY_MOTION/Broken, run_scheduler_simulators.py, sequencer_simulators.js, pending ticket 294c0207): all pass numeric rates and 's'/'min'/'h'; a body calling set_object_motion(scheduler_task.ra_rate, ...) without @motion now fails already in estimate mode, consistent with the owner decision. DRIVER_VERSION 0x1B -> 0x1C, master still 0x1B. Tests not rerun (review-test-reuse); relied on recorded checks whitespace and command-1 at bc2d4d71bc. indigo_docs/mcp/agents/sequencer.md row omits the build-time check but states no contrary fact (valid units listed), judged not misleading. INDIGO_TEST_CASE_FILTER being ignored by the binary is pre-existing and not serious; not recorded.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "bc2d4d71bcb7066e56bb0fcb3529810f8e776622",
+        "tree": "5eecb20497a870b727eabad2d54a8e893fb06cbf",
+        "at": "2026-12-20T00:48:08.872552Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-20T00:46:06.742153Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: new case 'object motion arguments' run against the unchanged Sequencer.js fails at its first build-time assertion (set_object_motion(1, 1) without unit: the script ran OK instead of failing, test_agent_scripting_sequencer.c:972). After the fix: 'simulator object motion', 'object motion arguments' and 'all public constructors' pass (flow check --command). Note: test_agent_scripting_sequencer ignores INDIGO_TEST_CASE_FILTER in its parent loop (each forked case then exits 77 and is counted FAILED); the case filter is the first argv argument. Sequencer.js.dat regenerated with indigo_hexdump (the tool reproduces the previous checked-in .dat from the previous Sequencer.js byte for byte). indigo_docs/mcp/agents/sequencer.md row for set_object_motion() does not mention the build-time rejection; left unchanged (not in ticket scope).",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Sequencer.js has no build-time argument rejection. May Sequence.prototype.set_object_motion() throw a string for an unknown/missing unit (script fails with ALERT; scheduler reports 'error' already at estimation), instead of storing an error and refusing in start()? Also add the finite-number check for ra_rate/dec_rate?",
+        "at": "2026-12-20T00:22:23.964604Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner: yes to both. Sequence.prototype.set_object_motion() throws a string for an unknown or missing unit at build time, and also throws when ra_rate or dec_rate is not a finite number.",
+        "answered_at": "2026-12-20T00:39:16.624606Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "31a93fa2d97318a301338bea3f68c2073b5f2541",
+      "tree": "5eecb20497a870b727eabad2d54a8e893fb06cbf",
+      "base": "master",
+      "at": "2026-12-20T00:49:21.645059Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-20T00:17:11.356918Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-20T00:19:47.932984Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1675025.291,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 34,
+    "sha256": "a239c2ca69737654588d348d1370a29c722993e3e25164d10f37ef0210a22b88"
+  }
+}
