@@ -815,7 +815,7 @@ void begin_stop(indigo_device *device, stop_reason reason) {
 
 // the wrapper script of a task, the run number is that of its next run
 static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate) {
-	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate };
+	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate, task->header.rate_unit };
 	return wrapper_script(agent_name(device, ROLE_SCRIPTING), &script_task, token, estimate);
 }
 

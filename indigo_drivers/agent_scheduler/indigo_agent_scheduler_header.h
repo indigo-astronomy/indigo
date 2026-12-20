@@ -78,9 +78,10 @@ typedef struct {
 	int level;
 	bool has_target;
 	double ra, dec;
-	// @motion: the ephemeris rates of a moving target in arcsec/s, ra_rate the on-sky rate dRA*cos(dec) and dec_rate dDEC, converted from the unit of the header
+	// @motion: the ephemeris rates of a moving target as the header writes them, ra_rate the on-sky rate dRA*cos(dec) and dec_rate dDEC, in arcsec per rate_unit, the set_object_motion() unit "s", "min" or "h"
 	bool has_motion;
 	double ra_rate, dec_rate;
+	char rate_unit[4];
 	bool has_min_altitude;
 	double min_altitude;
 	bool has_max_airmass;

@@ -238,7 +238,7 @@ The header lines are comments, so the whole task is valid JavaScript. Only `@tas
 |---|---|
 | `scheduler_task.name` | The task name from `@task`. Name the sequence after it, as in `new Sequence(scheduler_task.name)` |
 | `scheduler_task.ra`, `scheduler_task.dec` | The `@target` coordinates, RA in hours and Dec in degrees, J2000. Defined only with `@target` |
-| `scheduler_task.ra_rate`, `scheduler_task.dec_rate` | The `@motion` rates in arcsec per second, the RA rate on the sky (dRA·cos(dec)) and the Dec rate. Defined only with `@motion`. Use them as `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, "s")` |
+| `scheduler_task.ra_rate`, `scheduler_task.dec_rate`, `scheduler_task.rate_unit` | The `@motion` rates as written, the RA rate on the sky (dRA·cos(dec)) and the Dec rate, and their unit as `set_object_motion()` names it: `"s"` for `arcsec/s`, `"min"` for `arcsec/min`, `"h"` for `arcsec/h`. Defined only with `@motion`. Use them as `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)` |
 | `scheduler_task.run` | The number of this run, starting at 1 |
 | `scheduler_task.estimate` | Defined only while the scheduler estimates the duration |
 | `scheduler_task.token` | An internal identifier of the run |
@@ -804,14 +804,14 @@ sequence.unpark();
 sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_track_rate("SIDEREAL");
-sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, "s");
+sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
 sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);
 sequence.capture_batch("C2025A1", 30, 60);
 sequence.reset_track_rate_offset();
 sequence.start();
 ```
 
-**The body applies the motion.** The scheduler gives the rates to the body as `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, converted to arcsec per second, and does nothing else with them. Slew to the target first, then select the sidereal rate, then call `set_object_motion()` with the unit `"s"`: it converts the rates for the declination the mount points at. A body that does not call it tracks at the sidereal rate. `@motion` needs `@target`.
+**The body applies the motion.** The scheduler gives the rates to the body as written, as `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, with their unit as `scheduler_task.rate_unit`, and does nothing else with them. Slew to the target first, then select the sidereal rate, then call `set_object_motion()` with these three: it converts the rates for the declination the mount points at. A body that does not call it tracks at the sidereal rate. `@motion` needs `@target`.
 
 **The plan uses `@target` as it is.** The night plan, the altitude, airmass, hour angle, Moon and seeing limits and the slew all use the fixed `@target`; the scheduler does not move it by `@motion`. A fast target leaves that position soon: at 1 arcmin per minute it moves 1° in an hour. Keep the `@window` of a fast target short, an hour or two around the time `@target` is for, and edit `@target`, `@motion` and `@window` from a new ephemeris for every night.
 

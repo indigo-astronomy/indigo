@@ -1540,7 +1540,7 @@
 				}
 				return schedulerTarget(parts[0] + " " + parts[1]) != null ? parts[0] + " " + parts[1] : null;
 			} },
-			motion: { label: "Motion RA / Dec", tip: "The motion of a comet or an asteroid from an ephemeris: the RA rate on the sky, dRA·cos(dec), and the Dec rate, each at most 3600 arcsec/s. Needs RA / Dec. The body applies it: set_track_rate(\"SIDEREAL\"), then set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\"), and reset_track_rate_offset() at its end", requires: "target", parts: [ { placeholder: "RA rate" }, { placeholder: "Dec rate" }, { prefix: "unit", options: schedulerMotionUnits, empty: "(required)" } ], parse: function(value) {
+			motion: { label: "Motion RA / Dec", tip: "The motion of a comet or an asteroid from an ephemeris: the RA rate on the sky, dRA·cos(dec), and the Dec rate, each at most 3600 arcsec/s. Needs RA / Dec. The body applies it: set_track_rate(\"SIDEREAL\"), then set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit), and reset_track_rate_offset() at its end", requires: "target", parts: [ { placeholder: "RA rate" }, { placeholder: "Dec rate" }, { prefix: "unit", options: schedulerMotionUnits, empty: "(required)" } ], parse: function(value) {
 				var words = value.trim().split(/\s+/);
 				return [ words[0] || "", words[1] || "", words.slice(2).join(" ").toLowerCase() ];
 			}, format: function(parts) {

@@ -406,7 +406,7 @@ static void test_sky_condition_keys(void) {
 	assert_rejected("// @task A\n// @conditions abort\n// @priority hook\n" BODY, "line 3: @conditions: not allowed with @priority hook");
 }
 
-// @motion: the ephemeris rates dRA*cos(dec) and dDEC converted to arcsec/s, see SCHEDULER.md "Moving targets"
+// @motion: the ephemeris rates dRA*cos(dec) and dDEC as the header writes them and their set_object_motion() unit, see SCHEDULER.md "Moving targets"
 static void test_motion_key(void) {
 	ASSERT_TRUE(parse("// @task A\n// @target 10 20\n" BODY));
 	ASSERT_FALSE(header.has_motion);
@@ -414,21 +414,25 @@ static void test_motion_key(void) {
 	ASSERT_NEAR(0, header.dec_rate, 1e-12);
 	ASSERT_TRUE(parse("// @task Comet\n// @target 10:24:55.6 +35:07:23\n// @motion -12.4 3.1 arcsec/min\n" BODY));
 	ASSERT_TRUE(header.has_motion);
-	ASSERT_NEAR(-12.4 / 60, header.ra_rate, 1e-12);
-	ASSERT_NEAR(3.1 / 60, header.dec_rate, 1e-12);
+	ASSERT_NEAR(-12.4, header.ra_rate, 1e-12);
+	ASSERT_NEAR(3.1, header.dec_rate, 1e-12);
+	ASSERT_STREQ("min", header.rate_unit);
 	ASSERT_TRUE(parse("// @task Comet\n// @target 10 20\n// @motion 45.2 -12.8 arcsec/h\n" BODY));
-	ASSERT_NEAR(45.2 / 3600, header.ra_rate, 1e-12);
-	ASSERT_NEAR(-12.8 / 3600, header.dec_rate, 1e-12);
+	ASSERT_NEAR(45.2, header.ra_rate, 1e-12);
+	ASSERT_NEAR(-12.8, header.dec_rate, 1e-12);
+	ASSERT_STREQ("h", header.rate_unit);
 	// the unit is compared without regard to case, a rate may be 0 and carry a sign
 	ASSERT_TRUE(parse("// @task NEO\n// @motion  +0.75\t-0 ARCSEC/S\n// @target 10 20\n" BODY));
 	ASSERT_TRUE(header.has_motion);
 	ASSERT_NEAR(0.75, header.ra_rate, 1e-12);
 	ASSERT_NEAR(0, header.dec_rate, 1e-12);
+	ASSERT_STREQ("s", header.rate_unit);
 	// at most 3600 arcsec/s, the range of MOUNT_TRACK_RATE_OFFSET, in every unit
 	ASSERT_TRUE(parse("// @task A\n// @target 10 20\n// @motion 3600 -3600 arcsec/s\n" BODY));
 	ASSERT_TRUE(parse("// @task A\n// @target 10 20\n// @motion -12960000 12960000 arcsec/h\n" BODY));
-	ASSERT_NEAR(-3600, header.ra_rate, 1e-9);
-	ASSERT_NEAR(3600, header.dec_rate, 1e-9);
+	ASSERT_NEAR(-12960000, header.ra_rate, 1e-9);
+	ASSERT_NEAR(12960000, header.dec_rate, 1e-9);
+	ASSERT_STREQ("h", header.rate_unit);
 	const char *expected = "line 3: @motion: expected 'ra_rate dec_rate unit' with the rates dRA*cos(dec) and dDEC of at most 3600 arcsec/s and the unit 'arcsec/s', 'arcsec/min' or 'arcsec/h'";
 	// an unknown or missing unit
 	assert_rejected("// @task A\n// @target 10 20\n// @motion 1 2 arcmin/h\n" BODY, expected);

@@ -528,6 +528,7 @@ static bool parse_value(int key, char *value, scheduler_header *header, const ch
 		case KEY_MOTION: {
 			static const char *units[] = { "arcsec/s", "arcsec/min", "arcsec/h" };
 			static const double seconds[] = { 1, 60, 3600 };
+			static const char *rate_units[] = { "s", "min", "h" };
 			int unit;
 			double ra_rate, dec_rate;
 			*expected = "'ra_rate dec_rate unit' with the rates dRA*cos(dec) and dDEC of at most 3600 arcsec/s and the unit 'arcsec/s', 'arcsec/min' or 'arcsec/h'";
@@ -538,8 +539,9 @@ static bool parse_value(int key, char *value, scheduler_header *header, const ch
 			if (!parse_number(tokens[0], -limit, limit, &ra_rate) || !parse_number(tokens[1], -limit, limit, &dec_rate)) {
 				return false;
 			}
-			header->ra_rate = ra_rate / seconds[unit];
-			header->dec_rate = dec_rate / seconds[unit];
+			header->ra_rate = ra_rate;
+			header->dec_rate = dec_rate;
+			strcpy(header->rate_unit, rate_units[unit]);
 			header->has_motion = true;
 			return true;
 		}

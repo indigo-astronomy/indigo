@@ -881,7 +881,7 @@ def main():
 				body += "sequence.enable_tracking();\n"
 				body += "sequence.slew(scheduler_task.ra, scheduler_task.dec);\n"
 				body += "sequence.set_track_rate(\"SIDEREAL\");\n"
-				body += "sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\n"
+				body += "sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\n"
 				body += "sequence.wait(120);\n"
 				body += "sequence.reset_track_rate_offset();\n"
 				body += "sequence.start();\n"
@@ -892,7 +892,7 @@ def main():
 					ra, dec = offset()
 					return ra is not None and ra != 0 and ra != 0.5
 				client.wait(applied, 120, "the motion applied (offset " + str(offset()) + ")")
-				# the RA coordinate rate is the on-sky rate divided by cos(dec) at the mount's declination, both in arcsec/s
+				# the body passes the rates in arcsec/h as written; the RA coordinate rate is the on-sky rate divided by cos(dec) at the mount's declination, the offset is in arcsec/s
 				mount_dec = client.value("Mount Agent", "MOUNT_EQUATORIAL_COORDINATES", "DEC")
 				ra, dec = offset()
 				expected = 45.2 / 3600 / math.cos(math.radians(mount_dec))

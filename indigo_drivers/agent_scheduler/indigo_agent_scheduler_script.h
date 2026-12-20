@@ -50,10 +50,11 @@ typedef struct {
 	double ra;
 	double dec;
 	int run;
-	// @motion in arcsec/s, ra_rate is dRA*cos(dec)
+	// @motion as the header writes it, ra_rate is dRA*cos(dec), both in arcsec per rate_unit, the set_object_motion() unit "s", "min" or "h"
 	bool has_motion;
 	double ra_rate;
 	double dec_rate;
+	const char *rate_unit;
 } scheduler_script_task;
 
 /** The items of SCHEDULER_ESTIMATE after TOKEN, in the order of estimate_result()'s values; the counts of the slow steps follow from ESTIMATE_SLOW_FIRST in the order of the items of AGENT_SCHEDULER_OPERATION_DURATIONS.

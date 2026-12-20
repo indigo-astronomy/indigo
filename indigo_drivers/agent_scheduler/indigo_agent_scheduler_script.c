@@ -105,10 +105,10 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 	if (task->has_target) {
 		snprintf(target, sizeof(target), " ra: %.8f, dec: %.8f,", task->ra, task->dec);
 	}
-	// the rates of @motion in arcsec/s, for set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, "s")
+	// the rates and the unit of @motion as the header writes them, for set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)
 	if (task->has_motion) {
 		size_t length = strlen(target);
-		snprintf(target + length, sizeof(target) - length, " ra_rate: %.12g, dec_rate: %.12g,", task->ra_rate, task->dec_rate);
+		snprintf(target + length, sizeof(target) - length, " ra_rate: %.12g, dec_rate: %.12g, rate_unit: \"%s\",", task->ra_rate, task->dec_rate, task->rate_unit);
 	}
 	char report[2048];
 	snprintf(report, sizeof(report), "var scheduler_report = function(result, message) { indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);

@@ -11683,7 +11683,7 @@ static void sky_conditions_keys_survive_a_restart(void) {
 // -------------------------------------------------------------------------------- Moving targets
 
 // the body that SCHEDULER.md "Moving targets" recommends after the slew, without the track rate the stand-in does not have, and a wait of seconds
-#define BODY_MOTION(seconds) "var sequence = new Sequence(scheduler_task.name);\nsequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\nsequence.wait(" #seconds ");\nsequence.start();\n"
+#define BODY_MOTION(seconds) "var sequence = new Sequence(scheduler_task.name);\nsequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\nsequence.wait(" #seconds ");\nsequence.start();\n"
 
 // defines MOUNT_EQUATORIAL_COORDINATES and MOUNT_TRACK_RATE_OFFSET with the offset given on the Mount Agent stand-in, as for a mount with a track rate offset
 static void publish_track_offset(double ra, double dec) {
@@ -11748,7 +11748,7 @@ static bool upload_moving(const char *name, const char *header, const char *body
 	return upload(text);
 }
 
-// a leftover offset is cleared before the first run, the body applies the motion of @motion given in scheduler_task in arcsec/s, and the offset is cleared after that run and around the next one
+// a leftover offset is cleared before the first run, the body applies the motion of @motion given in scheduler_task in the unit of the header, and the offset is cleared after that run and around the next one
 static void motion_offset_is_cleared_around_runs(void) {
 	publish_track_offset(1.5, -0.5);
 	REQUIRE(upload_moving("Comet", "// @motion -12 3 arcsec/min\n// @priority high\n", BODY_MOTION(1)));
@@ -11762,7 +11762,7 @@ static void motion_offset_is_cleared_around_runs(void) {
 	ASSERT_TRUE(task_matches("Comet", "STATE=DONE"));
 }
 
-// the offset of a run is cleared when an urgent task preempts it, when the scheduler aborts it and when it fails
+// the offset of a run is cleared when an urgent task preempts it, when the scheduler aborts it and when it fails; the rates in arcsec/h and arcsec/s reach the mount unchanged
 static void motion_offset_is_cleared_after_preemption_abort_and_failure(void) {
 	publish_track_offset(0, 0);
 	REQUIRE(upload_moving("Comet", "// @motion 30 -6 arcsec/h\n// @retry 1\n", BODY_MOTION(30)));
@@ -11783,12 +11783,13 @@ static void motion_offset_is_cleared_after_preemption_abort_and_failure(void) {
 	position = wait_mount_event("OFFSET RA=0 DEC=0", position, 5);
 	ASSERT_TRUE(position >= 0);
 	ASSERT_NEAR(0, track_offset_property->items[0].number.value, 0);
-	// a body that fails after it applied the motion
+	// a body that fails after it applied the motion, given in arcsec/s
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Comet", INDIGO_OK_STATE, NULL));
-	REQUIRE(upload_moving("Broken", "// @motion 30 -6 arcsec/h\n", "var sequence = new Sequence(scheduler_task.name);\nsequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\nsequence.set_gain(100);\nsequence.start();\n"));
+	REQUIRE(upload_moving("Broken", "// @motion 0.01 -0.002 arcsec/s\n", "var sequence = new Sequence(scheduler_task.name);\nsequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\nsequence.set_gain(100);\nsequence.start();\n"));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Broken' failed: There is no CCD_GAIN on Imager Agent", 1, 20));
-	position = wait_mount_event("OFFSET RA=0.0166667 DEC=-0.00166667", position, 5);
+	// 0.01 arcsec/s on the sky is 0.02 arcsec/s of the RA coordinate at DEC 60
+	position = wait_mount_event("OFFSET RA=0.02 DEC=-0.002", position, 5);
 	REQUIRE(position >= 0);
 	position = wait_mount_event("OFFSET RA=0 DEC=0", position, 5);
 	ASSERT_TRUE(position >= 0);
