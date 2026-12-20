@@ -1,0 +1,451 @@
+{
+  "schema_version": 1,
+  "ticket_id": "294c0207-b379-4a5a-b1c3-b85325b629a8",
+  "revision": 19,
+  "title": "indigo_agent_scheduler: scheduler_task.rate_unit, @motion rates passed to the body in the header's own unit",
+  "description": "The task body applies @motion with set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\"): the header gives the rates in arcsec/s, arcsec/min or arcsec/h, but scheduler_task carries them converted to arcsec/s, so a header '@motion 45.2 -12.8 arcsec/h' and a body with \"s\" look inconsistent (reported against the comet recipe of SCHEDULER_TASK_RULES_CHEATSHEET.md).\n\nChange: scheduler_task.ra_rate and scheduler_task.dec_rate carry the rates exactly as written in @motion, and a new scheduler_task.rate_unit carries the matching set_object_motion() unit: 's' for arcsec/s, 'min' for arcsec/min, 'h' for arcsec/h. The body becomes set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit). The header still validates the rates against the 3600 arcsec/s limit in every unit. @motion is not in a released version yet, so no compatibility path for the old arcsec/s meaning is needed.\n\nUpdate: indigo_agent_scheduler_header.c/.h (keep the unit, not only the converted rates), indigo_agent_scheduler_script.c/.h and exec.c (pass rate_unit), the integration tests in indigo_test/integration/test_agent_scheduler.c (BODY_MOTION and the @motion cases, checking the mount offset is unchanged for each unit), SCHEDULER.md (scheduler_task fields, Moving targets), indigo_docs/SCHEDULER_TASK_RULES_CHEATSHEET.md (body description, @motion row, the @motion section and the comet recipe). Bump the Scheduler Agent version.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-20T00:17:11.235121Z",
+  "status": "closed",
+  "branch": "ticket/294c0207-b379-4a5a-b1c3-b85325b629a8",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "74647a76-a6d4-422b-90f6-c5a5acd3d8fa",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-20T00:20:02.611936Z",
+          "last_activity_at": "2026-12-20T00:31:52.661601Z",
+          "ended_at": "2026-12-20T00:31:52.661601Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 710049.665,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T00:20:02.611936Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/294c0207-b379-4a5a-b1c3-b85325b629a8"
+        },
+        {
+          "at": "2026-12-20T00:31:52.661601Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 710049.665,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "ead608d6-eaf2-438d-a39e-7c6b6ce1cce5",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a75a3e58-a393-4abb-a5d0-672aeba5b7e7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-20T00:31:52.661645Z",
+          "last_activity_at": "2026-12-20T00:32:59.739652Z",
+          "ended_at": "2026-12-20T00:32:59.739652Z",
+          "outcome": {
+            "summary": "Read the full diff master...HEAD (14 files, tree 14c7742a6cce, worktree clean) and the surrounding code: header parse (limit SCHEDULER_MAX_MOTION_RATE * seconds[unit] unchanged per unit, rate_unit[4] holds 's'/'min'/'h', header memset before parse), exec.c initializer, wrapper_script (target[256] worst case about 115 chars with target, %.12g rates and rate_unit, fixed literals need no escaping). Swept the repo outside .factory2/archive and agent_planner with git grep for scheduler_task.ra_rate/dec_rate, set_object_motion and arcsec/s wording: no remaining arcsec/s meaning or literal \"s\" with the scheduler rates. Guide and scheduler.html tooltip edits are needed consistency fixes, since the old text would now apply the rates in the wrong unit. Driver version 0x0300005A -> 0x0300005B. Relied on recorded whitespace, unit and command-1 checks at 0f045e65c3 without rerunning them; judged the opt-in run_scheduler_simulators.py comet case (arcsec/h header, expected 45.2/3600/cos(dec)) by reading only; it was not run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 67078.007,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T00:31:52.661645Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-20T00:32:59.739652Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff master...HEAD (14 files, tree 14c7742a6cce, worktree clean) and the surrounding code: header parse (limit SCHEDULER_MAX_MOTION_RATE * seconds[unit] unchanged per unit, rate_unit[4] holds 's'/'min'/'h', header memset before parse), exec.c initializer, wrapper_script (target[256] worst case about 115 chars with target, %.12g rates and rate_unit, fixed literals need no escaping). Swept the repo outside .factory2/archive and agent_planner with git grep for scheduler_task.ra_rate/dec_rate, set_object_motion and arcsec/s wording: no remaining arcsec/s meaning or literal \"s\" with the scheduler rates. Guide and scheduler.html tooltip edits are needed consistency fixes, since the old text would now apply the rates in the wrong unit. Driver version 0x0300005A -> 0x0300005B. Relied on recorded whitespace, unit and command-1 checks at 0f045e65c3 without rerunning them; judged the opt-in run_scheduler_simulators.py comet case (arcsec/h header, expected 45.2/3600/cos(dec)) by reading only; it was not run."
+        }
+      ],
+      "result": {
+        "summary": "Read the full diff master...HEAD (14 files, tree 14c7742a6cce, worktree clean) and the surrounding code: header parse (limit SCHEDULER_MAX_MOTION_RATE * seconds[unit] unchanged per unit, rate_unit[4] holds 's'/'min'/'h', header memset before parse), exec.c initializer, wrapper_script (target[256] worst case about 115 chars with target, %.12g rates and rate_unit, fixed literals need no escaping). Swept the repo outside .factory2/archive and agent_planner with git grep for scheduler_task.ra_rate/dec_rate, set_object_motion and arcsec/s wording: no remaining arcsec/s meaning or literal \"s\" with the scheduler rates. Guide and scheduler.html tooltip edits are needed consistency fixes, since the old text would now apply the rates in the wrong unit. Driver version 0x0300005A -> 0x0300005B. Relied on recorded whitespace, unit and command-1 checks at 0f045e65c3 without rerunning them; judged the opt-in run_scheduler_simulators.py comet case (arcsec/h header, expected 45.2/3600/cos(dec)) by reading only; it was not run.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 67078.007,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5f28e4ba-e297-429b-93bc-1cf78422a3cf",
+      "event": "ticket/created",
+      "at": "2026-12-20T00:17:11.236088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "7e36a117-e125-41a5-8d07-21a17282128f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-20T00:19:47.812839Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "bdef8ca1-5123-4d45-8249-b9bcd6fd1834",
+      "event": "task/progress",
+      "at": "2026-12-20T00:20:02.612155Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Implementation started on branch ticket/294c0207-b379-4a5a-b1c3-b85325b629a8"
+    },
+    {
+      "event_id": "dbd7036f-7962-4a5f-9046-03562a4e22b5",
+      "event": "ticket/started",
+      "at": "2026-12-20T00:20:02.612785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/294c0207-b379-4a5a-b1c3-b85325b629a8",
+      "base": "master"
+    },
+    {
+      "event_id": "24df3d62-0dc8-49b4-85b1-7587a8ddb4b0",
+      "event": "task/progress",
+      "at": "2026-12-20T00:21:02.629432Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Implementer started",
+      "attempt_id": "74647a76-a6d4-422b-90f6-c5a5acd3d8fa",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "973886c0-e40d-4b85-b30d-5c68265f62ad",
+      "event": "task/progress",
+      "at": "2026-12-20T00:23:13.562362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Source, tests and docs updated; running flow check (whitespace, unit)"
+    },
+    {
+      "event_id": "1592a0ba-8a02-4ea6-bbe3-284e5a0fc3df",
+      "event": "task/progress",
+      "at": "2026-12-20T00:23:13.838927Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a5911902-0895-44a0-bbb3-1b75ba258dd3",
+      "event": "task/progress",
+      "at": "2026-12-20T00:23:13.876980Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8488993c-a4eb-4211-93f1-0c2c6468399d",
+      "event": "task/progress",
+      "at": "2026-12-20T00:23:13.882070Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "762a309e-a053-4742-ab99-9501d1349279",
+      "event": "task/progress",
+      "at": "2026-12-20T00:30:44.023087Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "9e68df8d-aaf3-4449-81a9-8d11aae86cfe",
+      "event": "check/passed",
+      "at": "2026-12-20T00:30:44.028817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0f045e65c352dfe5e07ba90cbfe69e30925bae5c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "17d388d8-9bae-4dd5-b505-9b57cbed3a07",
+      "event": "task/progress",
+      "at": "2026-12-20T00:30:57.540717Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Running test_agent_scheduler motion_offset cases (3) via flow check --command"
+    },
+    {
+      "event_id": "37fb4b01-f442-47c7-ab81-51c521cf9ab8",
+      "event": "task/progress",
+      "at": "2026-12-20T00:30:57.714367Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Check command-1 started: make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_scheduler && cd indigo_test &"
+    },
+    {
+      "event_id": "9b44fbb6-a08d-4ff0-80b5-cfa1419712a3",
+      "event": "task/progress",
+      "at": "2026-12-20T00:31:29.655048Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9306314-a329-4bef-90cc-18499c445372",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "7c258ea1-ae4e-4260-bb5f-129e5225a9f2",
+      "event": "check/passed",
+      "at": "2026-12-20T00:31:29.663920Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0f045e65c352dfe5e07ba90cbfe69e30925bae5c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "05eb8856-ae67-4dcd-a841-0b5bde3b161f",
+      "event": "task/progress",
+      "at": "2026-12-20T00:31:52.661719Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ead608d6-eaf2-438d-a39e-7c6b6ce1cce5",
+      "text": "Review started"
+    },
+    {
+      "event_id": "066bfa35-c2dc-436a-bd42-4803afc9b2aa",
+      "event": "review/started",
+      "at": "2026-12-20T00:31:52.662318Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "25330951-9f24-4688-b094-889bdd7cea95",
+      "event": "task/progress",
+      "at": "2026-12-20T00:32:06.165989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ead608d6-eaf2-438d-a39e-7c6b6ce1cce5",
+      "text": "Reviewer started",
+      "attempt_id": "a75a3e58-a393-4abb-a5d0-672aeba5b7e7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "eef8e80d-1366-4765-ab55-6de78285f1e6",
+      "event": "task/progress",
+      "at": "2026-12-20T00:32:59.739727Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ead608d6-eaf2-438d-a39e-7c6b6ce1cce5",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "39fb8168-b0ba-496a-9bac-44484a13467b",
+      "event": "review/passed",
+      "at": "2026-12-20T00:32:59.740347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ead608d6-eaf2-438d-a39e-7c6b6ce1cce5",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0f045e65c352dfe5e07ba90cbfe69e30925bae5c",
+      "returned": 0
+    },
+    {
+      "event_id": "2f4c8d2e-c69e-468e-b4c6-794cca1e0c8a",
+      "event": "ticket/closed",
+      "at": "2026-12-20T00:49:20.733543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-20T00:49:20.733518Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "c53f47f116dd26943f7f04cee2e5534a12dad2f8"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0f045e65c352dfe5e07ba90cbfe69e30925bae5c",
+        "tree": "14c7742a6cce904305c7ae533e54f3e996dbebb7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T00:23:13.876316Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/294c0207-b379-4a5a-b1c3-b85325b629a8/14c7742a6cce-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0f045e65c352dfe5e07ba90cbfe69e30925bae5c",
+        "tree": "14c7742a6cce904305c7ae533e54f3e996dbebb7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T00:30:44.022318Z",
+        "duration_s": 450.1,
+        "log": "/tmp/factory-flow/294c0207-b379-4a5a-b1c3-b85325b629a8/14c7742a6cce-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_scheduler && cd indigo_test && build/integration/test_agent_scheduler motion_offset",
+        "commit": "0f045e65c352dfe5e07ba90cbfe69e30925bae5c",
+        "tree": "14c7742a6cce904305c7ae533e54f3e996dbebb7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T00:31:29.653914Z",
+        "duration_s": 31.9,
+        "log": "/tmp/factory-flow/294c0207-b379-4a5a-b1c3-b85325b629a8/14c7742a6cce-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff master...HEAD (14 files, tree 14c7742a6cce, worktree clean) and the surrounding code: header parse (limit SCHEDULER_MAX_MOTION_RATE * seconds[unit] unchanged per unit, rate_unit[4] holds 's'/'min'/'h', header memset before parse), exec.c initializer, wrapper_script (target[256] worst case about 115 chars with target, %.12g rates and rate_unit, fixed literals need no escaping). Swept the repo outside .factory2/archive and agent_planner with git grep for scheduler_task.ra_rate/dec_rate, set_object_motion and arcsec/s wording: no remaining arcsec/s meaning or literal \"s\" with the scheduler rates. Guide and scheduler.html tooltip edits are needed consistency fixes, since the old text would now apply the rates in the wrong unit. Driver version 0x0300005A -> 0x0300005B. Relied on recorded whitespace, unit and command-1 checks at 0f045e65c3 without rerunning them; judged the opt-in run_scheduler_simulators.py comet case (arcsec/h header, expected 45.2/3600/cos(dec)) by reading only; it was not run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0f045e65c352dfe5e07ba90cbfe69e30925bae5c",
+        "tree": "14c7742a6cce904305c7ae533e54f3e996dbebb7",
+        "at": "2026-12-20T00:32:59.739627Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "c53f47f116dd26943f7f04cee2e5534a12dad2f8",
+      "tree": "14c7742a6cce904305c7ae533e54f3e996dbebb7",
+      "base": "master",
+      "at": "2026-12-20T00:49:20.614459Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-20T00:17:11.235121Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-20T00:19:47.812778Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 777127.672,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "f1af57cf35bac1aa643dbf59fc18de96b3c38543cb4980a1ba3babd362c22ae6"
+  }
+}
