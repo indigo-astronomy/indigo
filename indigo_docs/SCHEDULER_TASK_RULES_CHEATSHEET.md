@@ -252,7 +252,7 @@ A one-off urgent task with `retry` stays in the list; with `fail` it leaves the 
 // @folder M31
 ```
 
-**Comet with a short window.** Rates copied from JPL Horizons (`dRA*cosD`, `d(DEC)/dt`), `@target` for the middle of the window; the body applies the motion after the slew.
+**Comet with a short window.** Rates copied from JPL Horizons (`dRA*cosD`, `d(DEC)/dt`), `@target` for the middle of the window; the body applies the motion after the slew. For a solver-assisted precise goto use `precise_goto(5, scheduler_task.ra, scheduler_task.dec)` instead of `slew()`.
 
 ```js
 // @task C/2025 A1
@@ -268,7 +268,6 @@ sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
-sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);
 sequence.capture_batch("C2025A1", 30, 60);
 sequence.reset_track_rate_offset();
 sequence.start();

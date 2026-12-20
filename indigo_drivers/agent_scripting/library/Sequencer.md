@@ -306,7 +306,7 @@ The track rate steps use the Mount Agent copies of the mount's `MOUNT_TRACK_RATE
 - use `set_track_rate_offset(ra, dec)` when you have the coordinate rate in arcsec per second, e.g. computed from two RA values of an ephemeris;
 - use `set_object_motion(ra_rate, dec_rate, unit)` with the rates exactly as the ephemeris lists them, in arcsec per second, minute or hour.
 
-`set_object_motion()` converts when the step runs, not when the sequence is built: it reads the mount's current declination from the Mount Agent copy of `MOUNT_EQUATORIAL_COORDINATES` and sets `RA = ra_rate / cos(dec) / unit seconds` and `DEC = dec_rate / unit seconds`. Put it after the slew to the object, so that the mount's declination is the object's one. The step fails with `The mount coordinates are not available` when no mount is selected, and when the mount is closer than 1° to a pole (|dec| > 89°), where 1/cos(dec) grows without limit and a coordinate rate is meaningless. Further range checks are left to the driver.
+`set_object_motion()` converts when the step runs, not when the sequence is built: it reads the mount's current declination from the Mount Agent copy of `MOUNT_EQUATORIAL_COORDINATES` and sets `RA = ra_rate / cos(dec) / unit seconds` and `DEC = dec_rate / unit seconds`. Put it after the goto to the object (`slew()` or `precise_goto()`), so that the mount's declination is the object's one. The step fails with `The mount coordinates are not available` when no mount is selected, and when the mount is closer than 1° to a pole (|dec| > 89°), where 1/cos(dec) grows without limit and a coordinate rate is meaningless. Further range checks are left to the driver.
 
 The arguments are checked when the sequence is built, before `start()`: a missing or unknown unit, or a rate that is not a finite number, makes `set_object_motion()` throw an error, e.g. `set_object_motion(): unknown object motion unit 'deg', use 's', 'min' or 'h'` or `set_object_motion(): ra_rate 'NaN' is not a finite number`, so the script stops and no sequence starts. A script run with `AGENT_SCRIPTING_RUN_SCRIPT` then ends in the **Alert** state with the message `Failed to execute script '<name>' (<error>)`; a Scheduler Agent task fails with the error.
 
@@ -325,14 +325,13 @@ sequence.unpark();
 sequence.slew(10.4321, 35.123);
 sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(45.2, -12.8, "h");
-sequence.precise_goto(5, 10.4321, 35.123);
 sequence.capture_batch("C2025A1", 20, 60);
 sequence.reset_track_rate_offset();
 sequence.park();
 sequence.start();
 ```
 
-With the slew first the mount is already at the comet's declination when `set_object_motion()` runs, and the offset is active during the precise goto and the batch.
+With the slew first the mount is already at the comet's declination when `set_object_motion()` runs, and the offset is active during the batch. For a solver-assisted precise goto use `precise_goto(5, 10.4321, 35.123)` instead of `slew()`, 5 is the exposure in seconds; it slews by itself, so do not use both.
 
 ### Dome
 

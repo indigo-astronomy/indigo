@@ -1313,11 +1313,12 @@ sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
-sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);
 sequence.capture_batch("C2025A1", 30, 60);
 sequence.reset_track_rate_offset();
 sequence.start();
 ```
+
+For a solver-assisted precise goto use `precise_goto(5, scheduler_task.ra, scheduler_task.dec)` instead of `slew()`; it slews by itself, so the body needs only one of them.
 
 **The rates.** `@motion ra_rate dec_rate unit` takes the rates as JPL Horizons (`dRA*cosD`, `d(DEC)/dt`) and the Minor Planet Center list them: `ra_rate` is the on-sky rate in the RA direction, dRA·cos(dec), not the rate of the RA coordinate, and `dec_rate` the declination rate, in arcseconds per second, minute or hour (`arcsec/s`, `arcsec/min`, `arcsec/h`, compared without regard to case). The parser accepts decimal numbers with an optional sign, as for the other keys, and at most 3600 arcsec/s in each unit, the range of `MOUNT_TRACK_RATE_OFFSET`; an unknown unit, a malformed number or a larger rate rejects the header with `line <n>: @motion: expected ...`. The body gets the rates as written, still as the on-sky rate, in `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, and their unit in `scheduler_task.rate_unit` (`"s"`, `"min"` or `"h"`), so it passes all three to `set_object_motion()`. That step converts them to the rate of the RA coordinate at the mount's declination when it runs, so it belongs after the slew to the target; select the sidereal rate before it, as the example does.
 

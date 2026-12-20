@@ -805,13 +805,12 @@ sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
-sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);
 sequence.capture_batch("C2025A1", 30, 60);
 sequence.reset_track_rate_offset();
 sequence.start();
 ```
 
-**The body applies the motion.** The scheduler gives the rates to the body as written, as `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, with their unit as `scheduler_task.rate_unit`, and does nothing else with them. Slew to the target first, then select the sidereal rate, then call `set_object_motion()` with these three: it converts the rates for the declination the mount points at. A body that does not call it tracks at the sidereal rate. `@motion` needs `@target`.
+**The body applies the motion.** The scheduler gives the rates to the body as written, as `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, with their unit as `scheduler_task.rate_unit`, and does nothing else with them. Slew to the target first, then select the sidereal rate, then call `set_object_motion()` with these three: it converts the rates for the declination the mount points at. For a solver-assisted precise goto use `precise_goto(5, scheduler_task.ra, scheduler_task.dec)` instead of `slew()`, 5 is the exposure in seconds; it slews by itself, so do not use both. A body that does not call it tracks at the sidereal rate. `@motion` needs `@target`.
 
 **The plan uses `@target` as it is.** The night plan, the altitude, airmass, hour angle, Moon and seeing limits and the slew all use the fixed `@target`; the scheduler does not move it by `@motion`. A fast target leaves that position soon: at 1 arcmin per minute it moves 1° in an hour. Keep the `@window` of a fast target short, an hour or two around the time `@target` is for, and edit `@target`, `@motion` and `@window` from a new ephemeris for every night.
 
