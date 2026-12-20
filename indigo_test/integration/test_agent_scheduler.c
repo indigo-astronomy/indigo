@@ -2659,7 +2659,9 @@ static void task_ids_are_never_reused(void) {
 	// DELETE_ALL keeps the counter
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
 	REQUIRE(upload("// @task E\n" BODY_WAIT(1)));
-	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_5") != NULL);
+	task = snapshot("AGENT_SCHEDULER_TASK_5");
+	REQUIRE(task != NULL);
+	indigo_release_property(task);
 	// a saved counter below a stored ID is raised to the highest stored ID + 1, whatever the order of the restore
 	REQUIRE(upload("// @task F\n" BODY_WAIT(1)));
 	stop_scheduler();
