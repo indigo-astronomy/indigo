@@ -524,6 +524,10 @@ int indigo_scheduler_points_time_to_set(const scheduler_sky_grid *sky, const sch
 		time_t fails_at = sky->start + (time_t)bad * SCHEDULER_GRID_STEP;
 		return fails_at - from < SCHEDULER_SETTING_HORIZON ? (int)(fails_at - from) : SCHEDULER_SETTING_HORIZON;
 	}
+	// without a window and without the sky no step can fail
+	if (header->window_kind == SCHEDULER_WINDOW_NONE && !needs_sky(header)) {
+		return SCHEDULER_SETTING_HORIZON;
+	}
 	time_t t = from;
 	while (t - from < SCHEDULER_SETTING_HORIZON) {
 		time_t next = t - t % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP;

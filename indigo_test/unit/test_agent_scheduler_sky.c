@@ -306,6 +306,26 @@ static void test_nightly_window(void) {
 	ASSERT_FALSE(indigo_scheduler_window_expired(&header, 2000000000));
 }
 
+// a task without a target, a twilight limit and a window can run at any time: the time to set is the whole horizon, as the step loop finds it, also without a site
+static void test_time_to_set_without_constraints(void) {
+	scheduler_header header = make_header();
+	header.twilight = SCHEDULER_TWILIGHT_NONE;
+	scheduler_task_points points;
+	for (int site = 0; site < 2; site++) {
+		memset(&sky, 0, sizeof(sky));
+		if (site) {
+			indigo_scheduler_sky_build(&sky, T_NOVEMBER_NIGHT, LATITUDE, LONGITUDE, 140);
+		}
+		indigo_scheduler_points_build(&sky, &target, &header, &points);
+		ASSERT_EQ_INT(site, points.valid);
+		for (int i = 0; i < 4; i++) {
+			time_t from = T_NOVEMBER_NIGHT + (time_t)i * 9 * 3600 + i * 61;
+			ASSERT_EQ_INT(SCHEDULER_SETTING_HORIZON, indigo_scheduler_points_time_to_set(&sky, &points, &header, from));
+			ASSERT_EQ_INT(indigo_scheduler_time_to_set(&sky, &target, &header, from), indigo_scheduler_points_time_to_set(&sky, &points, &header, from));
+		}
+	}
+}
+
 static void test_interval_next_eligible_and_time_to_set(void) {
 	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NIGHT, LATITUDE, LONGITUDE, 140);
 	scheduler_header header = make_header();
@@ -655,6 +675,7 @@ int main(void) {
 		{ "moon_below_horizon_is_ignored", test_moon_below_horizon_is_ignored },
 		{ "absolute_window", test_absolute_window },
 		{ "nightly_window", test_nightly_window },
+		{ "time_to_set_without_constraints", test_time_to_set_without_constraints },
 		{ "interval_next_eligible_and_time_to_set", test_interval_next_eligible_and_time_to_set },
 		{ "unknown_site", test_unknown_site },
 		{ "points_match_reference", test_points_match_reference },
