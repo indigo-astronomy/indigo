@@ -1,0 +1,597 @@
+{
+  "schema_version": 1,
+  "ticket_id": "79ac86ff-77c1-4ad5-bc47-99ec1e47501f",
+  "revision": 23,
+  "title": "indigo_agent_scheduler: the time to set of a task without sky constraints and without a window is constant, not a walk over 12 hours",
+  "description": "indigo_scheduler_points_time_to_set() answers in constant time for a task that needs the sky (a target or a twilight limit), with or without a window. A task without @target, without a twilight limit and without @window misses both lookups and falls into the step loop, which checks SCHEDULER_SETTING_HORIZON (12 hours) in SCHEDULER_GRID_STEP (5 minutes) steps, about 144 checks, though none of them can fail. The plan asks this for every waiting task at every run it places, so a full task table makes every replan slow.\n\nEvidence (-O3, same computer, COMPACT, tasks of this kind): one plan of 1024 tasks takes 92 ms, with the change 3 ms; of 100 tasks 2 ms and 0.07 ms. The integration case task_count_limit (1024 uploads) takes 207 s of CPU, with the change 18 s. In the AddressSanitizer build it exceeds its 900 s limit and fails, with the change it passes in 63 s.\n\nChange: before the step loop return SCHEDULER_SETTING_HORIZON when header->window_kind is SCHEDULER_WINDOW_NONE and !needs_sky(header). indigo_scheduler_window_ok() returns true without a window and indigo_scheduler_points_check() returns true right after it when the task does not need the sky, so the loop could only return the same value. The scores and the plans do not change. Tasks with a window only keep the loop.\n\nUpdate: indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.c, DRIVER_VERSION of the agent, a unit test that the result for such a task equals the stepwise indigo_scheduler_time_to_set() and is the whole horizon, also without a valid sky grid. Acceptance: all scheduler unit and integration tests pass, including the plan differential test against the independent reference and task_count_limit in the AddressSanitizer build.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-20T08:55:32.524405Z",
+  "status": "closed",
+  "branch": "ticket/79ac86ff-77c1-4ad5-bc47-99ec1e47501f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6944d5fa-fb29-4c1e-a22f-26d1648481c7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-20T08:58:28.208339Z",
+          "last_activity_at": "2026-12-20T09:07:20.960433Z",
+          "ended_at": "2026-12-20T09:07:20.960433Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 532752.094,
+          "tokens": null
+        },
+        {
+          "attempt_id": "57ac54d6-9df2-4591-b8f1-f47533a243bc",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-20T09:09:09.326596Z",
+          "last_activity_at": "2026-12-20T09:32:15.310891Z",
+          "ended_at": "2026-12-20T09:32:15.310891Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1385984.295,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T08:58:28.208339Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/79ac86ff-77c1-4ad5-bc47-99ec1e47501f"
+        },
+        {
+          "at": "2026-12-20T09:07:20.960433Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-20T09:09:09.326596Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-20T09:32:15.310891Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1918736.389,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "49b0df45-a51f-499f-a438-6589ed86017b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-20T09:07:20.960488Z",
+          "last_activity_at": "2026-12-20T09:09:09.326512Z",
+          "ended_at": "2026-12-20T09:09:09.326512Z",
+          "outcome": {
+            "summary": "indigo_drivers/agent_scheduler/doc/SCHEDULER.md:757 (Ephemeris grid) does not describe the delivered behavior. It says that the time until the constraints of a task stop holding is a single lookup for every task: without a window in the table of failing points, with a window in the table of failing steps. A task without @target and @twilight has neither table (same file, Task limit, Sky data). With this change such a task without a window gets the constant 12 hours without a lookup (indigo_agent_scheduler_sky.c:527-530), and one with a window only is still checked step by step. Impact: the document that describes these shortcuts omits the case this ticket adds and hides the remaining loop. Correction: limit the sentence to tasks with @target or @twilight, and add that a task with neither and without a window always has the whole 12 hours, and that a task with only a window is checked in five-minute steps. No defect found in the code or in the new test.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 108366.024,
+          "tokens": null
+        },
+        {
+          "attempt_id": "087103c3-1dc1-4d47-9e83-260527e6f4f8",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-20T09:32:15.310902Z",
+          "last_activity_at": "2026-12-20T09:32:15.310926Z",
+          "ended_at": "2026-12-20T09:32:15.310926Z",
+          "outcome": {
+            "summary": "Recheck of a27b48e240: only SCHEDULER.md changed since 95e8c2c583; the corrected text was compared with indigo_scheduler_points_time_to_set(). The code and test were reviewed in the previous round. Integration results are reported by the coordinator on 95e8c2c583 (same sources), not seen or run by the reviewer; the recorded whitespace and unit checks were relied on. macOS and Windows not checked.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T09:07:20.960488Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-20T09:09:09.326512Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_drivers/agent_scheduler/doc/SCHEDULER.md:757 (Ephemeris grid) does not describe the delivered behavior. It says that the time until the constraints of a task stop holding is a single lookup for every task: without a window in the table of failing points, with a window in the table of failing steps. A task without @target and @twilight has neither table (same file, Task limit, Sky data). With this change such a task without a window gets the constant 12 hours without a lookup (indigo_agent_scheduler_sky.c:527-530), and one with a window only is still checked step by step. Impact: the document that describes these shortcuts omits the case this ticket adds and hides the remaining loop. Correction: limit the sentence to tasks with @target or @twilight, and add that a task with neither and without a window always has the whole 12 hours, and that a task with only a window is checked in five-minute steps. No defect found in the code or in the new test."
+        },
+        {
+          "at": "2026-12-20T09:32:15.310902Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-20T09:32:15.310926Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of a27b48e240: only SCHEDULER.md changed since 95e8c2c583; the corrected text was compared with indigo_scheduler_points_time_to_set(). The code and test were reviewed in the previous round. Integration results are reported by the coordinator on 95e8c2c583 (same sources), not seen or run by the reviewer; the recorded whitespace and unit checks were relied on. macOS and Windows not checked."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of a27b48e240: only SCHEDULER.md changed since 95e8c2c583; the corrected text was compared with indigo_scheduler_points_time_to_set(). The code and test were reviewed in the previous round. Integration results are reported by the coordinator on 95e8c2c583 (same sources), not seen or run by the reviewer; the recorded whitespace and unit checks were relied on. macOS and Windows not checked.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 108366.048,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "010ab17e-cb89-47ce-a4eb-64c1e2b05798",
+      "event": "ticket/created",
+      "at": "2026-12-20T08:55:32.525023Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bf9e65ed-2012-443c-9991-7513f21bfc90",
+      "event": "ticket/confirmed",
+      "at": "2026-12-20T08:58:17.815055Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b525e950-ee53-4ec8-abcb-dd77b843d9ea",
+      "event": "task/progress",
+      "at": "2026-12-20T08:58:28.208485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Implementation started on branch ticket/79ac86ff-77c1-4ad5-bc47-99ec1e47501f"
+    },
+    {
+      "event_id": "1cdd5ed8-0b5c-4e31-9276-3fec3efc1546",
+      "event": "ticket/started",
+      "at": "2026-12-20T08:58:28.209266Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/79ac86ff-77c1-4ad5-bc47-99ec1e47501f",
+      "base": "master"
+    },
+    {
+      "event_id": "750d0de3-60a2-4912-abbf-b9bd027571cf",
+      "event": "task/progress",
+      "at": "2026-12-20T08:58:39.757991Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Constant answer in indigo_scheduler_points_time_to_set(), version bump and unit test",
+      "attempt_id": "6944d5fa-fb29-4c1e-a22f-26d1648481c7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "9146df4a-17b3-4b1a-b463-636a5de06645",
+      "event": "task/progress",
+      "at": "2026-12-20T08:58:51.765617Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c0ed5302-a800-4046-8b62-02d60bf6cb12",
+      "event": "task/progress",
+      "at": "2026-12-20T08:58:51.779390Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3945d7c8-9e4c-4b93-89cb-9e3d2012d3a1",
+      "event": "task/progress",
+      "at": "2026-12-20T08:58:51.787030Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "faa29bbb-791b-4eb1-bf61-67633d9a1d77",
+      "event": "task/progress",
+      "at": "2026-12-20T09:06:08.846779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d4c7e28e-c366-4073-8c61-e0d6529b85d4",
+      "event": "check/passed",
+      "at": "2026-12-20T09:06:08.852929Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "95e8c2c583ce492f2d4beab9053e31dcf6c0a4e5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5aa35221-7bee-4ea2-be02-c91abbc9f113",
+      "event": "task/progress",
+      "at": "2026-12-20T09:07:04.524965Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Running scheduler integration, sanitizer, simulator, two server, sandbox and Ain cases"
+    },
+    {
+      "event_id": "43f72773-3e26-4a57-bd3e-e593afa6060d",
+      "event": "task/progress",
+      "at": "2026-12-20T09:07:20.960558Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6420e34d-5504-4585-a482-37c4e13de970",
+      "event": "review/started",
+      "at": "2026-12-20T09:07:20.961164Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "9f022f64-aaaa-42a2-b745-b5bc4e57b4bd",
+      "event": "task/progress",
+      "at": "2026-12-20T09:07:39.629981Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "text": "Reading the diff and proving equivalence of the early return",
+      "attempt_id": "49b0df45-a51f-499f-a438-6589ed86017b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "4078a0ca-31c1-4a83-ba60-3a122b2c82e5",
+      "event": "task/progress",
+      "at": "2026-12-20T09:08:10.569464Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "text": "Private probe: mutations of the early return and COMPACT plan timing for the documentation"
+    },
+    {
+      "event_id": "f7199dc3-8332-4cc0-8c09-766b767345ad",
+      "event": "task/progress",
+      "at": "2026-12-20T09:09:09.326587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "0c486198-c7c1-4c9f-8aa9-94bcef2088ec",
+      "event": "task/progress",
+      "at": "2026-12-20T09:09:09.326626Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "9792c379-0c6f-4993-a924-8f253d4f3277",
+      "event": "review/changes_requested",
+      "at": "2026-12-20T09:09:09.327238Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "95e8c2c583ce492f2d4beab9053e31dcf6c0a4e5",
+      "returned": 0
+    },
+    {
+      "event_id": "afed1448-175c-4583-851e-8fdbfa33858e",
+      "event": "task/progress",
+      "at": "2026-12-20T09:26:04.403309Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5ea419a5-ae70-47c4-b72a-aff557d64512",
+      "event": "task/progress",
+      "at": "2026-12-20T09:26:04.425689Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "598d475b-a1e8-4500-8a2a-213f2ece85fb",
+      "event": "task/progress",
+      "at": "2026-12-20T09:26:04.431356Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "07a12478-4214-4c9f-a22e-48fb52b5ccec",
+      "event": "task/progress",
+      "at": "2026-12-20T09:31:59.750781Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4a3b7bc9-0db6-45bc-983e-b280196db229",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "32540ef3-fbdd-448c-ab56-2f6c38b2ddf5",
+      "event": "check/passed",
+      "at": "2026-12-20T09:31:59.757466Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a27b48e2406100508b42e7890141ae882cf5c988",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6ddb64f1-50b0-4a1e-8f04-baa8cf698ed2",
+      "event": "task/progress",
+      "at": "2026-12-20T09:32:10.452465Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "text": "Rechecking the corrected SCHEDULER.md sentence against the code",
+      "attempt_id": "49b0df45-a51f-499f-a438-6589ed86017b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "10b7bed0-4ccc-47bf-83f3-6f054ac213c2",
+      "event": "task/progress",
+      "at": "2026-12-20T09:32:15.310989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f4912ae4-3b22-4e67-ae2f-38b4ee68a07a",
+      "event": "review/passed",
+      "at": "2026-12-20T09:32:15.311653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8b18473-2b1c-482d-89e6-df62a096a258",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a27b48e2406100508b42e7890141ae882cf5c988",
+      "returned": 0
+    },
+    {
+      "event_id": "28790836-7293-47ec-9938-4471a8052653",
+      "event": "ticket/closed",
+      "at": "2026-12-20T09:50:14.127936Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-20T09:50:14.127895Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6b17f9aa74ca5a6a72d333ca380cb5d897afbbca"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "95e8c2c583ce492f2d4beab9053e31dcf6c0a4e5",
+        "tree": "27983eaf9f7d55c41c1bf82b3b8da5d5e4a174a4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T08:58:51.778673Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/79ac86ff-77c1-4ad5-bc47-99ec1e47501f/27983eaf9f7d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "95e8c2c583ce492f2d4beab9053e31dcf6c0a4e5",
+        "tree": "27983eaf9f7d55c41c1bf82b3b8da5d5e4a174a4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T09:06:08.845722Z",
+        "duration_s": 437.1,
+        "log": "/tmp/factory-flow/79ac86ff-77c1-4ad5-bc47-99ec1e47501f/27983eaf9f7d-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a27b48e2406100508b42e7890141ae882cf5c988",
+        "tree": "495aca120a881260d4211bb65fe59ef71e97d24e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T09:26:04.424801Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/79ac86ff-77c1-4ad5-bc47-99ec1e47501f/495aca120a88-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a27b48e2406100508b42e7890141ae882cf5c988",
+        "tree": "495aca120a881260d4211bb65fe59ef71e97d24e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-20T09:31:59.749642Z",
+        "duration_s": 355.3,
+        "log": "/tmp/factory-flow/79ac86ff-77c1-4ad5-bc47-99ec1e47501f/495aca120a88-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_drivers/agent_scheduler/doc/SCHEDULER.md:757 (Ephemeris grid) does not describe the delivered behavior. It says that the time until the constraints of a task stop holding is a single lookup for every task: without a window in the table of failing points, with a window in the table of failing steps. A task without @target and @twilight has neither table (same file, Task limit, Sky data). With this change such a task without a window gets the constant 12 hours without a lookup (indigo_agent_scheduler_sky.c:527-530), and one with a window only is still checked step by step. Impact: the document that describes these shortcuts omits the case this ticket adds and hides the remaining loop. Correction: limit the sentence to tasks with @target or @twilight, and add that a task with neither and without a window always has the whole 12 hours, and that a task with only a window is checked in five-minute steps. No defect found in the code or in the new test.",
+        "coverage": "Integration results (scheduler, AddressSanitizer, simulators, two servers, sandbox, Ain cases) are reported by the coordinator, not seen or run by the reviewer. The recorded whitespace and unit checks were relied on, not repeated. Private probes outside the repository: 402800 start times with and without a site, before, inside and after the grid, no difference from indigo_scheduler_time_to_set(); three mutations of the early return against the sky unit test only: a wrong value and a missing window condition are caught, a missing needs_sky condition is not caught by that binary, the other unit binaries were not tried with it. Linux, gcc -O3 only; macOS and Windows not checked.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "95e8c2c583ce492f2d4beab9053e31dcf6c0a4e5",
+        "tree": "27983eaf9f7d55c41c1bf82b3b8da5d5e4a174a4",
+        "at": "2026-12-20T09:09:09.326486Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of a27b48e240: only SCHEDULER.md changed since 95e8c2c583; the corrected text was compared with indigo_scheduler_points_time_to_set(). The code and test were reviewed in the previous round. Integration results are reported by the coordinator on 95e8c2c583 (same sources), not seen or run by the reviewer; the recorded whitespace and unit checks were relied on. macOS and Windows not checked.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a27b48e2406100508b42e7890141ae882cf5c988",
+        "tree": "495aca120a881260d4211bb65fe59ef71e97d24e",
+        "at": "2026-12-20T09:32:15.310869Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6b17f9aa74ca5a6a72d333ca380cb5d897afbbca",
+      "tree": "495aca120a881260d4211bb65fe59ef71e97d24e",
+      "base": "master",
+      "at": "2026-12-20T09:50:14.042318Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-20T08:55:32.524405Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-20T08:58:17.815022Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2027102.437,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 34,
+    "sha256": "046b78515dd72307a1af3a776dcd083ae76b5708720b73faab72f08b73fe36dc"
+  }
+}
