@@ -4,7 +4,7 @@ Revision: 14.12.2026
 
 Author: **Rumen G. Bogdanovski**
 
-Co-authored by: **Claude** (Anthropic, Claude Opus 5.5)
+e-mail: *rumenastro@gmail.com*
 
 ## Introduction
 
