@@ -25,7 +25,7 @@
  \file indigo_agent_scripting.c
  */
 
-#define DRIVER_VERSION 0x0300001B
+#define DRIVER_VERSION 0x0300001C
 
 #define DRIVER_NAME	"indigo_agent_scripting"
 

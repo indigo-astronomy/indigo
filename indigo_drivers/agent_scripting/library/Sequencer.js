@@ -508,7 +508,17 @@ Sequence.prototype.reset_track_rate_offset = function() {
 };
 
 // ephemeris rates as JPL Horizons and the MPC publish them, ra_rate is dRA * cos(dec), in arcsec per unit ("s", "min" or "h"); converted with the mount's DEC when the step runs
+// invalid arguments are rejected by an exception when the sequence is built, before start()
 Sequence.prototype.set_object_motion = function(ra_rate, dec_rate, unit) {
+	if (typeof ra_rate !== "number" || !isFinite(ra_rate)) {
+		throw "set_object_motion(): ra_rate '" + ra_rate + "' is not a finite number";
+	}
+	if (typeof dec_rate !== "number" || !isFinite(dec_rate)) {
+		throw "set_object_motion(): dec_rate '" + dec_rate + "' is not a finite number";
+	}
+	if (unit !== "s" && unit !== "min" && unit !== "h") {
+		throw "set_object_motion(): unknown object motion unit '" + unit + "', use 's', 'min' or 'h'";
+	}
 	this.sequence.push({ execute: 'set_object_motion(' + ra_rate + ', ' + dec_rate + ', ' + sequencer_string(unit) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 

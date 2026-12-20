@@ -308,6 +308,8 @@ The track rate steps use the Mount Agent copies of the mount's `MOUNT_TRACK_RATE
 
 `set_object_motion()` converts when the step runs, not when the sequence is built: it reads the mount's current declination from the Mount Agent copy of `MOUNT_EQUATORIAL_COORDINATES` and sets `RA = ra_rate / cos(dec) / unit seconds` and `DEC = dec_rate / unit seconds`. Put it after the slew to the object, so that the mount's declination is the object's one. The step fails with `The mount coordinates are not available` when no mount is selected, and when the mount is closer than 1° to a pole (|dec| > 89°), where 1/cos(dec) grows without limit and a coordinate rate is meaningless. Further range checks are left to the driver.
 
+The arguments are checked when the sequence is built, before `start()`: a missing or unknown unit, or a rate that is not a finite number, makes `set_object_motion()` throw an error, e.g. `set_object_motion(): unknown object motion unit 'deg', use 's', 'min' or 'h'` or `set_object_motion(): ra_rate 'NaN' is not a finite number`, so the script stops and no sequence starts. A script run with `AGENT_SCRIPTING_RUN_SCRIPT` then ends in the **Alert** state with the message `Failed to execute script '<name>' (<error>)`; a Scheduler Agent task fails with the error.
+
 **Order.** Select the track rate first, then set the offset: some drivers (e.g. iOptron) reset the offset to 0 when a non-sidereal track rate is selected, so `set_track_rate()` after `set_object_motion()` could undo it, and some accept a non-zero offset only with `"SIDEREAL"`, which is the rate to select for comets and asteroids.
 
 **Lifetime.** The offset is not saved in the mount configuration and the drivers start a new connection without it (a mount that still runs a custom rate may report it back). Within a session it stays set until it is changed: the sequencer never resets it by itself, neither at the end of a sequence nor on abort, failure or park. End a sequence that set it with `reset_track_rate_offset()`, otherwise the next target is tracked with the motion of the previous one.
@@ -493,7 +495,7 @@ Each failure sends its reason as a message, whatever the failure policy, see [Fa
 | `The mount does not support a DEC rate offset` | `set_track_rate_offset()` or `set_object_motion()` requests a non-zero DEC rate and `MOUNT_TRACK_RATE_OFFSET` has no `DEC` item. |
 | `The mount coordinates are not available` | `set_object_motion()` finds no `MOUNT_EQUATORIAL_COORDINATES` on the Mount Agent. |
 | `The object motion can't be converted at DEC <dec>, closer than 1 degree to the pole` | `set_object_motion()` runs with the mount at \|dec\| > 89°. |
-| `Unknown object motion unit '<unit>', use 's', 'min' or 'h'` | `set_object_motion()` names another unit. |
+| `Unknown object motion unit '<unit>', use 's', 'min' or 'h'` | A `set_object_motion()` step names another unit; `set_object_motion()` itself already rejects it when the sequence is built, so only a step added to the sequence by other means gets here. |
 | `Can't wait for GPS` | `wait_for_gps()` finds no `GPS_GEOGRAPHIC_COORDINATES` on the Mount Agent. |
 | `Can't save batch` | The Imager Agent has no `AGENT_IMAGER_BATCH` to save. |
 | `Can't schedule timer in <delay>s` / `Can't schedule timer at <time> UTC` | The timer of a `wait()` / `wait_until()` step can't be scheduled. |

@@ -952,7 +952,33 @@ static void simulator_object_motion(void) {
 	dec = item_value("Mount Simulator", "MOUNT_EQUATORIAL_COORDINATES", "DEC");
 	ASSERT_NEAR(-0.1 / cos(dec * M_PI / 180), item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "RA"), 1e-3);
 	ASSERT_NEAR(0.01, item_value("Mount Simulator", "MOUNT_TRACK_RATE_OFFSET", "DEC"), 1e-9);
-	ASSERT_TRUE(run_js("var s=new Sequence('object motion unit'); s.set_object_motion(1, 1, 'deg'); s.start();"));
+}
+
+// the script that builds a sequence with invalid set_object_motion() arguments fails before start(), so no sequence starts; the error names the argument
+static bool object_motion_rejected(const char *arguments, const char *error) {
+	unsigned before = revision(SCRIPTING, "SEQUENCE_STATE");
+	char script[512], message[512];
+	snprintf(script, sizeof(script), "var s=new Sequence('rejected object motion'); s.wait(0); s.set_object_motion(%s); s.start();", arguments);
+	REQUIRE(run_js_state(script, INDIGO_ALERT_STATE));
+	snprintf(message, sizeof(message), "(%s)", error);
+	REQUIRE(wait_message(message, 5));
+	REQUIRE(revision(SCRIPTING, "SEQUENCE_STATE") == before);
+	return check_js("indigo_sequencer.sequence == null");
+}
+
+// set_object_motion() rejects a missing or unknown unit and a rate that is not a finite number when the sequence is built; the step still checks the unit when it runs
+static void object_motion_arguments(void) {
+	ASSERT_TRUE(check_js("(function() { var s=new Sequence('units'); s.set_object_motion(1, -2, 's'); s.set_object_motion(1.5, 0, 'min'); s.set_object_motion(-360, 36, 'h'); return s.sequence.length == 3; })()"));
+	ASSERT_TRUE(object_motion_rejected("1, 1", "set_object_motion(): unknown object motion unit 'undefined', use 's', 'min' or 'h'"));
+	ASSERT_TRUE(object_motion_rejected("1, 1, 'deg'", "set_object_motion(): unknown object motion unit 'deg', use 's', 'min' or 'h'"));
+	ASSERT_TRUE(object_motion_rejected("1, 1, 'H'", "set_object_motion(): unknown object motion unit 'H', use 's', 'min' or 'h'"));
+	ASSERT_TRUE(object_motion_rejected("'1', 1, 's'", "set_object_motion(): ra_rate '1' is not a finite number"));
+	ASSERT_TRUE(object_motion_rejected("undefined, 1, 's'", "set_object_motion(): ra_rate 'undefined' is not a finite number"));
+	ASSERT_TRUE(object_motion_rejected("NaN, 1, 's'", "set_object_motion(): ra_rate 'NaN' is not a finite number"));
+	ASSERT_TRUE(object_motion_rejected("1, Infinity, 's'", "set_object_motion(): dec_rate 'Infinity' is not a finite number"));
+	ASSERT_TRUE(object_motion_rejected("1, null, 's'", "set_object_motion(): dec_rate 'null' is not a finite number"));
+	// a step added to the sequence without the builder still checks the unit when it runs
+	ASSERT_TRUE(run_js("var s=new Sequence('object motion unit'); s.sequence.push({ execute: \"set_object_motion(1, 1, 'deg')\", step: s.step++, progress: s.progress++, exposure: s.exposure }); s.start();"));
 	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
 	ASSERT_TRUE(failure_is("Unknown object motion unit 'deg', use 's', 'min' or 'h'"));
 }
@@ -2272,6 +2298,7 @@ static const indigo_test_case tests[] = {
 	{ "simulator altitude and hour angle", simulator_altitude_and_hour_angle },
 	{ "simulator track rate and offset", simulator_track_rate_and_offset },
 	{ "simulator object motion", simulator_object_motion },
+	{ "object motion arguments", object_motion_arguments },
 	{ "track rate offset without mount", track_rate_offset_without_mount },
 	{ "track rate offset RA only mount", track_rate_offset_ra_only_mount },
 	{ "simulator guiding", simulator_guiding },
