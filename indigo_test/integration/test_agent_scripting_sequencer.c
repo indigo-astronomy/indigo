@@ -916,9 +916,9 @@ static double item_value(const char *device, const char *name, const char *item_
 	return result;
 }
 
-// the steps reach the Mount Simulator through the Mount Agent proxies; an already selected rate passes silently
+// the steps reach the Mount Simulator through the Mount Agent proxies; an already selected rate passes silently, also with verbose messages on
 static void simulator_track_rate_and_offset(void) {
-	ASSERT_TRUE(run_js("var s=new Sequence('track rate'); s.select_mount('Mount Simulator'); s.set_track_rate('LUNAR'); s.set_track_rate('Lunar rate'); s.set_track_rate('SIDEREAL'); s.set_track_rate_offset(1.5, -2); s.start();"));
+	ASSERT_TRUE(run_js("var s=new Sequence('track rate'); s.enable_verbose(); s.select_mount('Mount Simulator'); s.set_track_rate('LUNAR'); s.set_track_rate('Lunar rate'); s.set_track_rate('SIDEREAL'); s.set_track_rate_offset(1.5, -2); s.start();"));
 	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 20));
 	ASSERT_FALSE(has_message("already selected"));
 	ASSERT_NEAR(1, item_value("Mount Simulator", "MOUNT_TRACK_RATE", "SIDEREAL"), 0);
@@ -2310,8 +2310,8 @@ static void defaults_merge_builds_one_sequence(void) {
 
 // every allowed builder passes check_defaults(), every rejected class fails with its reason, and prepend_defaults() throws it
 static void defaults_allowlist(void) {
-	ASSERT_TRUE(run_js("allowedCalls=[function(s){s.select_imager_camera('C')},function(s){s.select_filter_wheel('W')},function(s){s.select_focuser('F')},function(s){s.select_rotator('R')},function(s){s.select_camera_mode('M')},function(s){s.select_frame_type('Light')},function(s){s.select_image_format('RAW')},function(s){s.set_frame(0,0,10,10)},function(s){s.reset_frame()},function(s){s.set_gain(1)},function(s){s.set_offset(1)},function(s){s.set_gamma(1)},function(s){s.select_program('M')},function(s){s.select_aperture('f/4')},function(s){s.select_shutter('1/10')},function(s){s.select_iso('100')},function(s){s.enable_dithering(1,2,3)},function(s){s.disable_dithering()},function(s){s.enable_filter_offsets()},function(s){s.disable_filter_offsets()},function(s){s.set_fits_header('A','B')},function(s){s.remove_fits_header('A')},function(s){s.send_message('m')},function(s){s.select_mount('M')},function(s){s.select_dome('D')},function(s){s.select_gps('G')},function(s){s.select_guider_camera('C')},function(s){s.select_guider('G')},function(s){s.set_file_template('T_XXX')},function(s){s.set_track_rate('SIDEREAL')},function(s){s.set_solver_filter('L')}]; allowedFailures=allowedCalls.map(function(f){var s=new Sequence(); f(s); return s.check_defaults();}).filter(function(r){return r!==null}); var all=new Sequence(); allowedCalls.forEach(function(f){f(all)}); allowedAll=all.check_defaults();"));
-	ASSERT_TRUE(check_js("allowedCalls.length===31 && allowedFailures.length===0 && allowedAll===null && new Sequence().check_defaults()===null"));
+	ASSERT_TRUE(run_js("allowedCalls=[function(s){s.select_imager_camera('C')},function(s){s.select_filter_wheel('W')},function(s){s.select_focuser('F')},function(s){s.select_rotator('R')},function(s){s.select_camera_mode('M')},function(s){s.select_frame_type('Light')},function(s){s.select_image_format('RAW')},function(s){s.set_frame(0,0,10,10)},function(s){s.reset_frame()},function(s){s.set_gain(1)},function(s){s.set_offset(1)},function(s){s.set_gamma(1)},function(s){s.select_program('M')},function(s){s.select_aperture('f/4')},function(s){s.select_shutter('1/10')},function(s){s.select_iso('100')},function(s){s.enable_dithering(1,2,3)},function(s){s.disable_dithering()},function(s){s.enable_filter_offsets()},function(s){s.disable_filter_offsets()},function(s){s.set_fits_header('A','B')},function(s){s.remove_fits_header('A')},function(s){s.send_message('m')},function(s){s.select_mount('M')},function(s){s.select_dome('D')},function(s){s.select_gps('G')},function(s){s.select_guider_camera('C')},function(s){s.select_guider('G')},function(s){s.set_file_template('T_XXX')},function(s){s.set_track_rate('SIDEREAL')},function(s){s.set_solver_filter('L')},function(s){s.enable_verbose()},function(s){s.disable_verbose()}]; allowedFailures=allowedCalls.map(function(f){var s=new Sequence(); f(s); return s.check_defaults();}).filter(function(r){return r!==null}); var all=new Sequence(); allowedCalls.forEach(function(f){f(all)}); allowedAll=all.check_defaults();"));
+	ASSERT_TRUE(check_js("allowedCalls.length===33 && allowedFailures.length===0 && allowedAll===null && new Sequence().check_defaults()===null"));
 	ASSERT_TRUE(run_js("rejected=[['capture_batch',function(s){s.capture_batch(1,1)}],['start_imager_process',function(s){s.capture_stream(1,1)}],['start_imager_process',function(s){s.start_preview(1)}],['stop_preview',function(s){s.stop_preview()}],['restore_batch',function(s){s.focus(1)}],['start_mount_process',function(s){s.slew(1,2)}],['start_mount_process',function(s){s.park()}],['start_mount_process',function(s){s.home()}],['start_astrometry_process',function(s){s.sync_center(1)}],['start_astrometry_process',function(s){s.precise_goto(1,2,3)}],['start_mount_process',function(s){s.dome_open()}],['dome_slew',function(s){s.dome_slew(10)}],['start_guider_process',function(s){s.calibrate_guiding()}],['set_temperature',function(s){s.enable_cooler(-10)}],['select_cooler',function(s){s.disable_cooler()}],['select_filter',function(s){s.select_filter('L')}],['set_rotator_angle',function(s){s.set_rotator_angle(10)}],['wait',function(s){s.wait(1)}],['wait_until_time',function(s){s.wait_until(1704112495)}],['wait_until_solar_altitude_below',function(s){s.wait_until_solar_altitude_below(-18)}],['break_at',function(s){s.break_at(1704112495)}],['break_at_ha',function(s){s.break_at_ha(1)}],['break_if_solar_altitude_above',function(s){s.break_if_solar_altitude_above(0)}],['repeat',function(s){s.repeat(2,function(){s.set_gain(1)})}],['recovery_point',function(s){s.recovery_point()}],['resume_point',function(s){s.resume_point()}],['set_failure_handling',function(s){s.continue_on_failure()}],['set_failure_handling',function(s){s.recover_on_failure()}],['select_imager_agent',function(s){s.select_imager_agent('A')}],['select_mount_agent',function(s){s.select_mount_agent('A')}],['load_config',function(s){s.load_config('C')}],['load_driver',function(s){s.load_driver('D')}],['set_local_mode',function(s){s.set_directory('/tmp')}],['set_local_mode',function(s){s.set_subdirectory('x')}],['set_local_mode',function(s){s.set_object_name('M 31')}],['set_meridian_flip',function(s){s.enable_meridian_flip(true,0)}],['set_meridian_flip',function(s){s.disable_meridian_flip()}],['evaluate',function(s){s.evaluate('1')}],['select_guider_agent',function(s){s.select_guider_agent('A')}],['select_solver_agent',function(s){s.select_solver_agent('A')}],['set_track_rate_offset',function(s){s.set_track_rate_offset(1,1)}],['set_track_rate_offset',function(s){s.reset_track_rate_offset()}],['set_object_motion',function(s){s.set_object_motion(1,1,'s')}],['start_mount_process',function(s){s.disable_tracking()}],['start_mount_process',function(s){s.enable_tracking()}],['start_guiding',function(s){s.start_guiding()}]]; rejectedWrong=rejected.filter(function(r){var s=new Sequence(); s.set_gain(1); r[1](s); return s.check_defaults()!==\"step '\"+r[0]+\"' is not allowed\";}).map(function(r){return r[0]});"));
 	ASSERT_TRUE(check_js("rejectedWrong.length===0"));
 	ASSERT_TRUE(run_js("var f=new Sequence(); f.set_gain(1); f.frames=1; framesReason=f.check_defaults(); var e=new Sequence(); e.exposure=10; exposureReason=e.check_defaults(); var w=new Sequence(); w.slow.COOLER=1; slowReason=w.check_defaults(); var bad=new Sequence(); bad.capture_batch(1,1); thrown=null; try { new Sequence('body').prepend_defaults(bad); } catch (error) { thrown=String(error); }"));
@@ -2371,6 +2371,27 @@ static void defaults_set_template_rate_and_devices(void) {
 	ASSERT_TRUE(has_message("Defaults: 'MOUNT_TRACK_RATE' is not present on 'No Mount', skipped"));
 	ASSERT_TRUE(has_message("Defaults: 'FILTER_GUIDER_LIST' is not present on 'No Guider', skipped"));
 	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_LOCAL_MODE body CCD_FRAME_TYPE' || (function(){throw new Error(fakeChanges.join(' '))})()"));
+	ASSERT_TRUE(failure_is(""));
+}
+
+// verbose is off after a load: a switch already selected passes without a message; enable_verbose() among the defaults turns the message on for the body and for later sequences, disable_verbose() off again
+static void defaults_set_verbose(void) {
+	ASSERT_TRUE(defaults_fixture());
+	ASSERT_TRUE(check_js("indigo_sequencer.verbose===false"));
+	ASSERT_TRUE(run_js("var s=new Sequence('quiet'); s.select_frame_type('Light'); s.start('Defaults Test');"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 1, 5));
+	ASSERT_EQ_INT(0, count_messages("is already selected"));
+	ASSERT_TRUE(run_js("var d=new Sequence('defaults'); d.enable_verbose(); d.select_frame_type('Light'); verboseReason=d.check_defaults(); var b=new Sequence('body'); b.select_frame_type('Light'); b.prepend_defaults(d); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 2, 5));
+	ASSERT_TRUE(check_js("verboseReason===null && indigo_sequencer.verbose===true"));
+	ASSERT_EQ_INT(2, count_messages("'Defaults Test -> CCD_FRAME_TYPE -> Light' is already selected"));
+	ASSERT_TRUE(run_js("var s=new Sequence('later'); s.select_frame_type('Light'); s.start('Defaults Test');"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 3, 5));
+	ASSERT_EQ_INT(3, count_messages("is already selected"));
+	ASSERT_TRUE(run_js("var d=new Sequence('defaults'); d.disable_verbose(); var b=new Sequence('body'); b.select_frame_type('Light'); b.prepend_defaults(d); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 4, 5));
+	ASSERT_TRUE(check_js("indigo_sequencer.verbose===false"));
+	ASSERT_EQ_INT(3, count_messages("is already selected"));
 	ASSERT_TRUE(failure_is(""));
 }
 
@@ -2606,6 +2627,7 @@ static const indigo_test_case tests[] = {
 	{ "defaults run publishes merged progress", defaults_run_publishes_merged_progress },
 	{ "defaults send a message", defaults_send_a_message },
 	{ "defaults set template, rate and devices", defaults_set_template_rate_and_devices },
+	{ "defaults set verbose", defaults_set_verbose },
 	{ "sequence without defaults publishes the same states", sequence_without_defaults_publishes_the_same_states },
 	{ "defaults before flow control", defaults_before_flow_control },
 	{ "defaults missing property is skipped", defaults_missing_property_is_skipped },

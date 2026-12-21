@@ -49,7 +49,7 @@ This inventory covers all 108 public `Sequence.prototype` methods in the inspect
 | --- | --- |
 | `repeat(count, block)` | Expand the builder callback `block` a finite `count` times; supports nested loops and publishes loop iteration display. Use an integer count. This is not an infinite-loop command or a runtime retry. |
 | `enable_reset_loop_content_state()` / `disable_reset_loop_content_state()` | Enable/disable clearing the displayed states of steps inside each loop iteration. Enabled initially; affects how subsequent loops are built, not hardware reset. |
-| `enable_verbose()` / `disable_verbose()` | Queue verbose execution logging on/off. |
+| `enable_verbose()` / `disable_verbose()` | Queue verbose messages on/off (the `is already selected` message). Off by default; the setting persists into later sequences until changed or the library is loaded again. |
 | `evaluate(code)` | Evaluate JavaScript text when this step executes. Its earlier side effects survive an exception; it is not a sandbox or rollback transaction. |
 | `send_message(message)` | Send the supplied string as an INDIGO message at this step. |
 
