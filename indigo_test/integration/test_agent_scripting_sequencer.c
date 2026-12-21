@@ -556,7 +556,7 @@ static void cleanup(void) {
 
 static void library_inventory(void) {
 	ASSERT_TRUE(check_js("typeof Sequence==='function'"));
-	ASSERT_TRUE(check_js("(function(){var names=Object.getOwnPropertyNames(Sequence.prototype); if(names.length!==115) throw new Error('prototype count '+names.length); return true})()"));
+	ASSERT_TRUE(check_js("(function(){var names=Object.getOwnPropertyNames(Sequence.prototype); if(names.length!==117) throw new Error('prototype count '+names.length); return true})()"));
 	ASSERT_TRUE(check_js("indigo_event_handlers.indigo_sequencer===indigo_sequencer"));
 	const char *properties[] = { "SEQUENCE_NAME", "SEQUENCE_STATE", "SEQUENCE_FAILURE", "SEQUENCE_STEP_STATE", "AGENT_ABORT_PROCESS", "AGENT_PAUSE_PROCESS", "SEQUENCE_RESET", "FLIPPER_STATE", "MERIDIAN_FLIP", "SEQUENCER_OWNER", "SEQUENCER_RELEASE" };
 	for (unsigned i = 0; i < ARRAY_SIZE(properties); i++) {
@@ -638,9 +638,9 @@ static void focus_batch_snapshot(void) {
 }
 
 static void all_public_constructors(void) {
-	ASSERT_TRUE(run_js("publicMethods=Object.getOwnPropertyNames(Sequence.prototype).filter(function(n){return n!=='constructor'}); publicCalls={}; publicMethods.forEach(function(n){var original=Sequence.prototype[n]; Sequence.prototype[n]=function(){publicCalls[n]=(publicCalls[n]||0)+1; return original.apply(this,arguments)}}); var s=new Sequence('all'); s.enable_reset_loop_content_state(); s.disable_reset_loop_content_state(); s.repeat(1,function(){s.send_message('loop')}); s.enable_verbose(); s.disable_verbose(); s.recovery_point(); s.wait(0); s.wait_until(1704112495); s.continue_on_failure(); s.recover_on_failure(); s.abort_on_failure(); s.break_at(1704112495); s.break_at_ha('01:00:00'); s.wait_until_solar_altitude_below(91); s.wait_until_target_altitude_above(-91,1,2); s.break_if_solar_altitude_above(91); s.break_if_target_altitude_below(-91,1,2); s.resume_point(); s.evaluate('testValue=1'); s.send_message('message'); s.load_config('Config'); s.load_driver('Driver'); s.unload_driver('Driver'); s.select_imager_agent('Imager Agent'); s.select_mount_agent('Mount Agent'); s.select_guider_agent('Guider Agent'); s.select_solver_agent('Astrometry Agent'); s.select_imager_camera('CCD Imager Simulator'); s.select_filter_wheel('CCD Imager Simulator (wheel)'); s.select_focuser('CCD Imager Simulator (focuser)'); s.select_rotator('Field Rotator Simulator'); s.select_mount('Mount Simulator'); s.select_dome('Dome Simulator'); s.select_gps('GPS Simulator'); s.select_guider_camera('CCD Guider Simulator'); s.select_guider('CCD Guider Simulator (guider)'); s.select_frame_type('Light'); s.select_image_format('RAW'); s.set_frame(0,0,100,100); s.reset_frame(); s.select_camera_mode('BIN_1x1'); s.set_gain(10); s.set_offset(5); s.set_gamma(1); s.select_program('M'); s.select_aperture('f/4'); s.select_shutter('1/10'); s.select_iso('800'); s.enable_cooler(-10); s.disable_cooler(); s.enable_dithering(2,3,4); s.disable_dithering(); s.enable_meridian_flip(true,0); s.disable_meridian_flip(); s.enable_filter_offsets(); s.disable_filter_offsets(); s.set_fits_header('OBJECT','M42'); s.remove_fits_header('OBJECT'); s.select_filter('L'); s.set_directory('/tmp'); s.set_subdirectory('t/%o'); s.set_file_template('frame'); s.set_object_name('M42'); s.start_preview(0.1); s.stop_preview(); s.capture_batch(2,0.1); s.capture_batch('batch',2,0.1); s.capture_stream(2,0.1); s.capture_stream('stream',2,0.1); s.set_manual_focuser_mode(); s.set_automatic_focuser_mode(); s.focus(0.1); s.focus_ignore_failure(0.1); s.clear_focuser_selection(); s.set_focuser_position(100); s.slew(1,2); s.park(); s.unpark(); s.home(); s.enable_tracking(); s.disable_tracking(); s.set_track_rate('SIDEREAL'); s.set_track_rate_offset(1,2); s.reset_track_rate_offset(); s.set_object_motion(1,2,'h'); s.dome_slew(90); s.dome_park(); s.dome_unpark(); s.dome_open(); s.dome_close(); s.enable_ha_limit(); s.disable_ha_limit(); s.enable_time_limit(); s.disable_time_limit(); s.enable_dome_slaving(); s.disable_dome_slaving(); s.make_dome_slaving_persistent(); s.make_dome_slaving_not_persistent(); s.enable_field_derotation(); s.disable_field_derotation(); s.make_field_derotation_persistent(); s.make_field_derotation_not_persistent(); s.enable_joystick_control(); s.disable_joystick_control(); s.wait_for_gps(); s.calibrate_guiding(); s.calibrate_guiding(0.1); s.calibrate_guiding(0.1,0.4); s.start_guiding(); s.start_guiding(0.1); s.start_guiding_exposure(0.1); s.stop_guiding(); s.clear_guider_selection(); s.set_solver_filter('L'); s.sync_center(0.1); s.precise_goto(0.1,1,2); s.set_rotator_angle(45); s.estimate(); new Sequence('start').start();"));
+	ASSERT_TRUE(run_js("publicMethods=Object.getOwnPropertyNames(Sequence.prototype).filter(function(n){return n!=='constructor'}); publicCalls={}; publicMethods.forEach(function(n){var original=Sequence.prototype[n]; Sequence.prototype[n]=function(){publicCalls[n]=(publicCalls[n]||0)+1; return original.apply(this,arguments)}}); var s=new Sequence('all'); s.enable_reset_loop_content_state(); s.disable_reset_loop_content_state(); s.repeat(1,function(){s.send_message('loop')}); s.enable_verbose(); s.disable_verbose(); s.recovery_point(); s.wait(0); s.wait_until(1704112495); s.continue_on_failure(); s.recover_on_failure(); s.abort_on_failure(); s.break_at(1704112495); s.break_at_ha('01:00:00'); s.wait_until_solar_altitude_below(91); s.wait_until_target_altitude_above(-91,1,2); s.break_if_solar_altitude_above(91); s.break_if_target_altitude_below(-91,1,2); s.resume_point(); s.evaluate('testValue=1'); s.send_message('message'); s.load_config('Config'); s.load_driver('Driver'); s.unload_driver('Driver'); s.select_imager_agent('Imager Agent'); s.select_mount_agent('Mount Agent'); s.select_guider_agent('Guider Agent'); s.select_solver_agent('Astrometry Agent'); s.select_imager_camera('CCD Imager Simulator'); s.select_filter_wheel('CCD Imager Simulator (wheel)'); s.select_focuser('CCD Imager Simulator (focuser)'); s.select_rotator('Field Rotator Simulator'); s.select_mount('Mount Simulator'); s.select_dome('Dome Simulator'); s.select_gps('GPS Simulator'); s.select_guider_camera('CCD Guider Simulator'); s.select_guider('CCD Guider Simulator (guider)'); s.select_frame_type('Light'); s.select_image_format('RAW'); s.set_frame(0,0,100,100); s.reset_frame(); s.select_camera_mode('BIN_1x1'); s.set_gain(10); s.set_offset(5); s.set_gamma(1); s.select_program('M'); s.select_aperture('f/4'); s.select_shutter('1/10'); s.select_iso('800'); s.enable_cooler(-10); s.disable_cooler(); s.enable_dithering(2,3,4); s.disable_dithering(); s.enable_meridian_flip(true,0); s.disable_meridian_flip(); s.enable_filter_offsets(); s.disable_filter_offsets(); s.set_fits_header('OBJECT','M42'); s.remove_fits_header('OBJECT'); s.select_filter('L'); s.set_directory('/tmp'); s.set_subdirectory('t/%o'); s.set_file_template('frame'); s.set_object_name('M42'); s.start_preview(0.1); s.stop_preview(); s.capture_batch(2,0.1); s.capture_batch('batch',2,0.1); s.capture_stream(2,0.1); s.capture_stream('stream',2,0.1); s.set_manual_focuser_mode(); s.set_automatic_focuser_mode(); s.focus(0.1); s.focus_ignore_failure(0.1); s.clear_focuser_selection(); s.set_focuser_position(100); s.slew(1,2); s.park(); s.unpark(); s.home(); s.enable_tracking(); s.disable_tracking(); s.set_track_rate('SIDEREAL'); s.set_track_rate_offset(1,2); s.reset_track_rate_offset(); s.set_object_motion(1,2,'h'); s.dome_slew(90); s.dome_park(); s.dome_unpark(); s.dome_open(); s.dome_close(); s.enable_ha_limit(); s.disable_ha_limit(); s.enable_time_limit(); s.disable_time_limit(); s.enable_dome_slaving(); s.disable_dome_slaving(); s.make_dome_slaving_persistent(); s.make_dome_slaving_not_persistent(); s.enable_field_derotation(); s.disable_field_derotation(); s.make_field_derotation_persistent(); s.make_field_derotation_not_persistent(); s.enable_joystick_control(); s.disable_joystick_control(); s.wait_for_gps(); s.calibrate_guiding(); s.calibrate_guiding(0.1); s.calibrate_guiding(0.1,0.4); s.start_guiding(); s.start_guiding(0.1); s.start_guiding_exposure(0.1); s.stop_guiding(); s.clear_guider_selection(); s.set_solver_filter('L'); s.sync_center(0.1); s.precise_goto(0.1,1,2); s.set_rotator_angle(45); s.estimate(); var d=new Sequence('defaults'); d.set_gain(1); d.check_defaults(); var st=new Sequence('start'); st.prepend_defaults(new Sequence('no defaults')); st.start();"));
 	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 5));
-	ASSERT_TRUE(check_js("publicMethods.length===114 && publicMethods.every(function(n){return publicCalls[n]>0}) && s.step>100 && s.progress>100 && s.exposure===0.8 && s.reset_loop_content_state===false"));
+	ASSERT_TRUE(check_js("publicMethods.length===116 && publicMethods.every(function(n){return publicCalls[n]>0}) && s.step>100 && s.progress>100 && s.exposure===0.8 && s.reset_loop_content_state===false"));
 	ASSERT_TRUE(check_js("s.sequence.every(function(entry){var name=entry.execute.substring(0,entry.execute.indexOf('(')); return typeof indigo_sequencer[name]==='function' && Function('return function(){indigo_sequencer.'+entry.execute+'}')})"));
 }
 
@@ -2268,6 +2268,208 @@ static void embedded_library_reload_keeps_running_sequence(void) {
 	ASSERT_TRUE(check_js("reloadTrace===1"));
 }
 
+// MARK: Task defaults
+
+// a device of the script only, 'Defaults Test', used as the imager agent: every change is answered after 50 ms with the state of fakeReply[property] ('Ok' by default, 'none' for no answer);
+// fakeChanges lists the changed properties and the body's own marks in order, stateTrace the SEQUENCE_STATE updates as STEP/PROGRESS/PROGRESS_TOTAL/EXPOSURE/state
+#define DEFAULTS_FIXTURE "fakeReply={}; fakeChanges=[]; stateTrace=[]; " \
+	"function fakeDefine(name,items,defs,state){indigo_on_define_property('Defaults Test',name,name,items,defs,state||'Ok','RW');} " \
+	"function fakeReset(){fakeChanges=[]; fakeDefine('CCD_FRAME_TYPE',{LIGHT:true,DARK:false},{LIGHT:{label:'Light'},DARK:{label:'Dark'}}); " \
+	"fakeDefine('CCD_MODE',{M1:true,M2:false},{M1:{label:'Mode 1'},M2:{label:'Mode 2'}}); " \
+	"fakeDefine('CCD_GAIN',{GAIN:0},{GAIN:{label:'Gain'}}); fakeDefine('CCD_OFFSET',{OFFSET:0},{OFFSET:{label:'Offset'}}); " \
+	"fakeDefine('CCD_SET_FITS_HEADER',{KEYWORD:'',VALUE:''},{KEYWORD:{label:'Keyword'},VALUE:{label:'Value'}});} fakeReset(); " \
+	"function fakeAnswer(d,n,items){var p=indigo_devices[d][n]; if(p==null){return;} fakeChanges.push(n); var reply=fakeReply[n]||'Ok'; if(reply!=='none'){indigo_set_timer(function(){indigo_on_update_property(d,n,items,reply,'');},0.05);}} " \
+	"var realSwitch=indigo_change_switch_property, realNumber=indigo_change_number_property, realText=indigo_change_text_property, realUpdateNumber=indigo_update_number_property; " \
+	"indigo_change_switch_property=function(d,n,items){if(d!=='Defaults Test'){return realSwitch.apply(this,arguments);} var p=indigo_devices[d][n], all={}; if(p!=null){for(var k in p.items){all[k]=false;}} for(var k in items){all[k]=items[k];} fakeAnswer(d,n,all);}; " \
+	"indigo_change_number_property=function(d,n,items){if(d!=='Defaults Test'){return realNumber.apply(this,arguments);} fakeAnswer(d,n,items);}; " \
+	"indigo_change_text_property=function(d,n,items){if(d!=='Defaults Test'){return realText.apply(this,arguments);} fakeAnswer(d,n,items);}; " \
+	"indigo_update_number_property=function(d,n,items,state){if(n==='SEQUENCE_STATE'&&items.PROGRESS!==undefined){var e=items.STEP+'/'+items.PROGRESS+'/'+items.PROGRESS_TOTAL+'/'+items.EXPOSURE+'/'+state; if(stateTrace[stateTrace.length-1]!==e){stateTrace.push(e);}} return realUpdateNumber.apply(this,arguments);}; " \
+	"function fakeDefaults(){var d=new Sequence('defaults'); d.select_camera_mode('Mode 2'); d.select_frame_type('Light'); d.set_gain(20); d.set_offset(5); d.set_fits_header('OBSERVER','me'); return d;} " \
+	"function fakeBody(){var b=new Sequence('body'); b.send_message('body-0'); b.evaluate(\"fakeChanges.push('body')\"); b.select_frame_type('Dark'); return b;}"
+
+static bool defaults_fixture(void) {
+	return run_js(DEFAULTS_FIXTURE);
+}
+
+// the default steps become hidden steps of step 0 with progress 0..n-1 and exposure 0, the body keeps its steps and moves its progress by n; the counts include the defaults; a second merge does nothing
+static void defaults_merge_builds_one_sequence(void) {
+	ASSERT_TRUE(run_js("var d=new Sequence('defaults'); d.select_camera_mode('M'); d.set_gain(20); d.enable_dithering(1,2,3); d.operations=2; var b=new Sequence('body'); b.send_message('x'); b.capture_batch(2,3); b.wait(4); b.prepend_defaults(d); mergeFirst=JSON.stringify(b.sequence); b.prepend_defaults(d); merged=b;"));
+	ASSERT_TRUE(check_js("merged.sequence.length===5+5 && JSON.stringify(merged.sequence)===mergeFirst && merged.defaults_merged===true"));
+	ASSERT_TRUE(check_js("merged.sequence.slice(0,5).every(function(e,i){return e.step===0 && e.progress===i && e.exposure===0 && e.defaults===true})"));
+	ASSERT_TRUE(check_js("merged.sequence[0].execute==='select_camera_mode(\"M\")' && merged.sequence[4].execute==='set_imager_feature(\"ENABLE_DITHERING\", true)'"));
+	ASSERT_TRUE(check_js("merged.sequence.slice(5).every(function(e,i){return e.defaults===undefined && e.progress===i+5}) && merged.sequence[5].step===0 && merged.sequence[6].step===1 && merged.sequence[9].step===2"));
+	ASSERT_TRUE(check_js("merged.progress===10 && merged.step===3 && merged.exposure===6 && merged.frames===2"));
+	ASSERT_TRUE(check_js("(function(){var e=merged.estimate(); return e.operations===2 && e.waits===4 && e.exposure===6 && e.frames===2 && Object.keys(e.slow).every(function(k){return e.slow[k]===0})})()"));
+	// slow, waits and operations of the defaults are added, here set by hand as no allowed step counts them
+	ASSERT_TRUE(run_js("var d=new Sequence('counted'); d.set_gain(1); d.operations=3; var b=new Sequence('slow body'); b.focus(1); b.prepend_defaults(d); countedEstimate=b.estimate();"));
+	ASSERT_TRUE(check_js("countedEstimate.operations===3 && countedEstimate.slow.FOCUS===1"));
+	// empty defaults change nothing
+	ASSERT_TRUE(run_js("var b=new Sequence('plain'); b.send_message('x'); var before=JSON.stringify(b.sequence); b.prepend_defaults(new Sequence('empty')); emptyMerge={same:JSON.stringify(b.sequence)===before,progress:b.progress};"));
+	ASSERT_TRUE(check_js("emptyMerge.same && emptyMerge.progress===1"));
+}
+
+// every allowed builder passes check_defaults(), every rejected class fails with its reason, and prepend_defaults() throws it
+static void defaults_allowlist(void) {
+	ASSERT_TRUE(run_js("allowedCalls=[function(s){s.select_imager_camera('C')},function(s){s.select_filter_wheel('W')},function(s){s.select_focuser('F')},function(s){s.select_rotator('R')},function(s){s.select_camera_mode('M')},function(s){s.select_frame_type('Light')},function(s){s.select_image_format('RAW')},function(s){s.set_frame(0,0,10,10)},function(s){s.reset_frame()},function(s){s.set_gain(1)},function(s){s.set_offset(1)},function(s){s.set_gamma(1)},function(s){s.select_program('M')},function(s){s.select_aperture('f/4')},function(s){s.select_shutter('1/10')},function(s){s.select_iso('100')},function(s){s.enable_dithering(1,2,3)},function(s){s.disable_dithering()},function(s){s.enable_filter_offsets()},function(s){s.disable_filter_offsets()},function(s){s.set_fits_header('A','B')},function(s){s.remove_fits_header('A')}]; allowedFailures=allowedCalls.map(function(f){var s=new Sequence(); f(s); return s.check_defaults();}).filter(function(r){return r!==null}); var all=new Sequence(); allowedCalls.forEach(function(f){f(all)}); allowedAll=all.check_defaults();"));
+	ASSERT_TRUE(check_js("allowedCalls.length===22 && allowedFailures.length===0 && allowedAll===null && new Sequence().check_defaults()===null"));
+	ASSERT_TRUE(run_js("rejected=[['capture_batch',function(s){s.capture_batch(1,1)}],['start_imager_process',function(s){s.capture_stream(1,1)}],['start_imager_process',function(s){s.start_preview(1)}],['stop_preview',function(s){s.stop_preview()}],['restore_batch',function(s){s.focus(1)}],['start_mount_process',function(s){s.slew(1,2)}],['start_mount_process',function(s){s.park()}],['start_mount_process',function(s){s.home()}],['start_astrometry_process',function(s){s.sync_center(1)}],['start_astrometry_process',function(s){s.precise_goto(1,2,3)}],['start_mount_process',function(s){s.dome_open()}],['dome_slew',function(s){s.dome_slew(10)}],['start_guider_process',function(s){s.calibrate_guiding()}],['set_temperature',function(s){s.enable_cooler(-10)}],['select_cooler',function(s){s.disable_cooler()}],['select_filter',function(s){s.select_filter('L')}],['set_rotator_angle',function(s){s.set_rotator_angle(10)}],['wait',function(s){s.wait(1)}],['wait_until_time',function(s){s.wait_until(1704112495)}],['wait_until_solar_altitude_below',function(s){s.wait_until_solar_altitude_below(-18)}],['break_at',function(s){s.break_at(1704112495)}],['break_at_ha',function(s){s.break_at_ha(1)}],['break_if_solar_altitude_above',function(s){s.break_if_solar_altitude_above(0)}],['repeat',function(s){s.repeat(2,function(){s.set_gain(1)})}],['recovery_point',function(s){s.recovery_point()}],['resume_point',function(s){s.resume_point()}],['set_failure_handling',function(s){s.continue_on_failure()}],['set_failure_handling',function(s){s.recover_on_failure()}],['select_imager_agent',function(s){s.select_imager_agent('A')}],['select_mount_agent',function(s){s.select_mount_agent('A')}],['load_config',function(s){s.load_config('C')}],['load_driver',function(s){s.load_driver('D')}],['set_local_mode',function(s){s.set_directory('/tmp')}],['set_local_mode',function(s){s.set_subdirectory('x')}],['set_local_mode',function(s){s.set_object_name('M 31')}],['set_meridian_flip',function(s){s.enable_meridian_flip(true,0)}],['set_meridian_flip',function(s){s.disable_meridian_flip()}],['set_solver_filter',function(s){s.set_solver_filter('L')}],['evaluate',function(s){s.evaluate('1')}],['send_message',function(s){s.send_message('m')}],['select_mount',function(s){s.select_mount('M')}],['start_mount_process',function(s){s.enable_tracking()}],['start_guiding',function(s){s.start_guiding()}]]; rejectedWrong=rejected.filter(function(r){var s=new Sequence(); s.set_gain(1); r[1](s); return s.check_defaults()!==\"step '\"+r[0]+\"' is not allowed\";}).map(function(r){return r[0]});"));
+	ASSERT_TRUE(check_js("rejectedWrong.length===0"));
+	ASSERT_TRUE(run_js("var f=new Sequence(); f.set_gain(1); f.frames=1; framesReason=f.check_defaults(); var e=new Sequence(); e.exposure=10; exposureReason=e.check_defaults(); var w=new Sequence(); w.slow.COOLER=1; slowReason=w.check_defaults(); var bad=new Sequence(); bad.capture_batch(1,1); thrown=null; try { new Sequence('body').prepend_defaults(bad); } catch (error) { thrown=String(error); }"));
+	ASSERT_TRUE(check_js("framesReason==='the defaults capture frames' && exposureReason==='the defaults capture frames' && slowReason==='the defaults have a slow step' && thrown==='Defaults: step \\'capture_batch\\' is not allowed'"));
+}
+
+// during the defaults STEP is 0, EXPOSURE 0 and PROGRESS counts the default steps out of a total that includes them; the body keeps its step numbers and its step lights; the body's settings come after the defaults
+static void defaults_run_publishes_merged_progress(void) {
+	ASSERT_TRUE(defaults_fixture());
+	ASSERT_TRUE(run_js("var b=fakeBody(); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("stateTrace.join(' ')==='0/0/8/0/Busy 0/1/8/0/Busy 0/2/8/0/Busy 0/3/8/0/Busy 0/4/8/0/Busy 0/5/8/0/Busy 1/6/8/0/Busy 2/7/8/0/Busy 2/8/8/0/Ok' || (function(){throw new Error(stateTrace.join(' '))})()"));
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_MODE CCD_GAIN CCD_OFFSET CCD_SET_FITS_HEADER body CCD_FRAME_TYPE' || (function(){throw new Error(fakeChanges.join(' '))})()"));
+	ASSERT_TRUE(check_js("indigo_devices['Defaults Test'].CCD_MODE.items.M2===true && indigo_devices['Defaults Test'].CCD_GAIN.items.GAIN===20 && indigo_devices['Defaults Test'].CCD_FRAME_TYPE.items.DARK===true"));
+	// the step lights are those of the body, three steps, all Ok
+	indigo_property *lights = snapshot(SCRIPTING, "SEQUENCE_STEP_STATE");
+	ASSERT_TRUE(lights != NULL);
+	if (lights != NULL) {
+		ASSERT_EQ_INT(3, lights->count);
+		for (int i = 0; i < lights->count; i++) {
+			ASSERT_EQ_INT(INDIGO_OK_STATE, lights->items[i].light.value);
+		}
+	}
+	indigo_release_property(lights);
+	ASSERT_TRUE(failure_is(""));
+}
+
+// a sequence without defaults publishes what it published before the defaults existed, an empty defaults sequence changes nothing
+static void sequence_without_defaults_publishes_the_same_states(void) {
+	ASSERT_TRUE(defaults_fixture());
+	ASSERT_TRUE(run_js("fakeBody().start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("stateTrace.join(' ')==='0/0/3/0/Busy 1/1/3/0/Busy 2/2/3/0/Busy 2/3/3/0/Ok' || (function(){throw new Error(stateTrace.join(' '))})()"));
+	ASSERT_TRUE(check_js("indigo_sequencer.defaults_step()===false"));
+	ASSERT_TRUE(run_js("plainTrace=stateTrace.join(' '); stateTrace=[]; var b=fakeBody(); b.prepend_defaults(new Sequence('empty')); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_message("Sequence finished", 5));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("stateTrace.join(' ')===plainTrace"));
+	// a missing property of a step that is not a default still fails the sequence, without the prefix
+	int alerts_before = alerts();
+	ASSERT_TRUE(run_js("var b=new Sequence('plain missing'); b.select_program('M'); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failed_with(alerts_before, "Failed to set 'DSLR_PROGRAM' on 'Defaults Test'"));
+	ASSERT_FALSE(has_message("Defaults:"));
+}
+
+// the defaults run in front of a body that starts with repeat(), recovery_point(), continue_on_failure() or break_at()
+static void defaults_before_flow_control(void) {
+	ASSERT_TRUE(defaults_fixture());
+	ASSERT_TRUE(run_js("var b=new Sequence('loop'); b.repeat(2,function(){b.evaluate(\"fakeChanges.push('r')\")}); b.evaluate(\"fakeChanges.push('e')\"); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_MODE CCD_GAIN CCD_OFFSET CCD_SET_FITS_HEADER r r e' || (function(){throw new Error(fakeChanges.join(' '))})()"));
+	ASSERT_TRUE(run_js("fakeReset(); var b=new Sequence('recovery'); b.recovery_point(); b.evaluate(\"fakeChanges.push('body')\"); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_MODE CCD_GAIN CCD_OFFSET CCD_SET_FITS_HEADER body'"));
+	ASSERT_TRUE(run_js("fakeReset(); var b=new Sequence('continue'); b.continue_on_failure(); b.select_frame_type('Nope'); b.evaluate(\"fakeChanges.push('body')\"); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_MODE CCD_GAIN CCD_OFFSET CCD_SET_FITS_HEADER body'"));
+	ASSERT_TRUE(wait_message("Failed to set non-existent option 'Nope' for 'Defaults Test -> CCD_FRAME_TYPE'", 5));
+	ASSERT_FALSE(has_message("Defaults: Failed"));
+	ASSERT_TRUE(run_js("fakeReset(); var b=new Sequence('break'); b.break_at(1704112495); b.evaluate(\"fakeChanges.push('skipped')\"); b.resume_point(); b.evaluate(\"fakeChanges.push('body')\"); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_MODE CCD_GAIN CCD_OFFSET CCD_SET_FITS_HEADER body' || (function(){throw new Error(fakeChanges.join(' '))})()"));
+}
+
+// a property or a switch item of a default step the device does not have is skipped with a message, the sequence goes on
+static void defaults_missing_property_is_skipped(void) {
+	ASSERT_TRUE(defaults_fixture());
+	ASSERT_TRUE(run_js("var d=new Sequence('defaults'); d.select_program('M'); d.select_camera_mode('Mode 9'); d.set_gamma(1); d.remove_fits_header('X'); d.set_gain(3); var b=fakeBody(); b.prepend_defaults(d); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(has_message("Defaults: 'DSLR_PROGRAM' is not present on 'Defaults Test', skipped"));
+	ASSERT_TRUE(has_message("Defaults: 'Mode 9' of 'CCD_MODE' is not present on 'Defaults Test', skipped"));
+	ASSERT_TRUE(has_message("Defaults: 'CCD_GAMMA' is not present on 'Defaults Test', skipped"));
+	ASSERT_TRUE(has_message("Defaults: 'CCD_REMOVE_FITS_HEADER' is not present on 'Defaults Test', skipped"));
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_GAIN body CCD_FRAME_TYPE'"));
+	ASSERT_TRUE(failure_is(""));
+}
+
+// a busy property, an Alert answer and a refused switch value still fail a default step, with the prefix, and end the sequence before the body
+static void defaults_failures_are_prefixed(void) {
+	ASSERT_TRUE(defaults_fixture());
+	int alerts_before = alerts();
+	ASSERT_TRUE(run_js("fakeDefine('CCD_GAIN',{GAIN:0},{GAIN:{label:'Gain'}},'Busy'); var b=fakeBody(); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(failed_with(alerts_before, "Defaults: Failed to set 'CCD_GAIN', 'Defaults Test' is busy"));
+	ASSERT_TRUE(check_js("fakeChanges.indexOf('body')<0"));
+	ASSERT_TRUE(run_js("fakeDefine('CCD_GAIN',{GAIN:0},{GAIN:{label:'Gain'}}); fakeReply.CCD_OFFSET='Alert'; fakeChanges=[]; var b=fakeBody(); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	for (int i = 0; i < 1000 && alerts() < alerts_before + 2; i++) {
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(failed_with(alerts_before + 1, "Defaults: CCD_OFFSET reports alert"));
+	ASSERT_TRUE(check_js("fakeChanges.indexOf('body')<0"));
+	ASSERT_TRUE(run_js("fakeReply.CCD_OFFSET='Ok'; fakeReply.CCD_MODE='Alert'; fakeDefine('CCD_MODE',{M1:true,M2:false},{M1:{label:'Mode 1'},M2:{label:'Mode 2'}}); fakeChanges=[]; var b=fakeBody(); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	for (int i = 0; i < 1000 && alerts() < alerts_before + 3; i++) {
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(failed_with(alerts_before + 2, "Defaults: CCD_MODE reports alert"));
+	ASSERT_TRUE(failure_is("Defaults: CCD_MODE reports alert"));
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_MODE'"));
+}
+
+// SEQUENCE_STATE.PROGRESS has reached the value
+static bool wait_progress(double progress, double timeout) {
+	for (double deadline = indigo_monotonic_time() + timeout; indigo_monotonic_time() < deadline; indigo_usleep(1000)) {
+		indigo_property *property = snapshot(SCRIPTING, "SEQUENCE_STATE");
+		indigo_item *item = property ? indigo_get_item(property, "PROGRESS") : NULL;
+		bool reached = item != NULL && item->number.value == progress;
+		indigo_release_property(property);
+		if (reached) {
+			return true;
+		}
+	}
+	fprintf(stderr, "Timeout waiting for SEQUENCE_STATE.PROGRESS %g\n", progress);
+	return false;
+}
+
+static double sequence_state_item(const char *name) {
+	indigo_property *property = snapshot(SCRIPTING, "SEQUENCE_STATE");
+	indigo_item *item = property ? indigo_get_item(property, name) : NULL;
+	double value = item ? item->number.value : -100;
+	indigo_release_property(property);
+	return value;
+}
+
+static indigo_property_state step_light(const char *step) {
+	indigo_property *property = snapshot(SCRIPTING, "SEQUENCE_STEP_STATE");
+	indigo_item *item = property ? indigo_get_item(property, step) : NULL;
+	indigo_property_state state = item ? item->light.value : (indigo_property_state)-1;
+	indigo_release_property(property);
+	return state;
+}
+
+// an abort during the defaults ends the sequence as any abort; a pause during the defaults holds the next step until the resume; during the defaults STEP is 0, EXPOSURE 0 and step light 0 Busy
+static void defaults_abort_and_pause(void) {
+	ASSERT_TRUE(defaults_fixture());
+	int alerts_before = alerts();
+	ASSERT_TRUE(run_js("fakeReply.CCD_GAIN='none'; var b=fakeBody(); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_progress(2, 5));
+	ASSERT_EQ_INT(0, (int)sequence_state_item("STEP"));
+	ASSERT_EQ_INT(0, (int)sequence_state_item("EXPOSURE"));
+	ASSERT_EQ_INT(8, (int)sequence_state_item("PROGRESS_TOTAL"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, step_light("0"));
+	ASSERT_TRUE(change_switch(SCRIPTING, "AGENT_ABORT_PROCESS", "ABORT", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_sequence(INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(failed_with(alerts_before, ""));
+	ASSERT_TRUE(check_js("fakeChanges.indexOf('body')<0 && fakeChanges.indexOf('CCD_OFFSET')<0"));
+	ASSERT_TRUE(run_js("fakeReset(); var b=fakeBody(); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_progress(2, 5));
+	ASSERT_TRUE(change_switch(SCRIPTING, "AGENT_PAUSE_PROCESS", "PAUSE_WAIT", true, INDIGO_BUSY_STATE));
+	ASSERT_TRUE(run_js("indigo_on_update_property('Defaults Test','CCD_GAIN',{GAIN:20},'Ok','');"));
+	indigo_usleep(500000);
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_MODE CCD_GAIN'"));
+	ASSERT_EQ_INT(0, (int)sequence_state_item("STEP"));
+	ASSERT_TRUE(change_switch(SCRIPTING, "AGENT_PAUSE_PROCESS", "PAUSE_WAIT", false, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("fakeChanges.join(' ')==='CCD_MODE CCD_GAIN CCD_OFFSET CCD_SET_FITS_HEADER body CCD_FRAME_TYPE'"));
+}
+
 static const indigo_test_case tests[] = {
 	{ "library inventory and properties", library_inventory },
 	{ "published property schema", published_property_schema },
@@ -2363,7 +2565,15 @@ static const indigo_test_case tests[] = {
 	{ "owner automatic solver is published", owner_automatic_solver_is_published },
 	{ "owner flip uses owner agents", owner_flip_uses_owner_agents },
 	{ "manual release clears the owner", manual_release_clears_the_owner },
-	{ "library reload keeps the owner", library_reload_keeps_the_owner }
+	{ "library reload keeps the owner", library_reload_keeps_the_owner },
+	{ "defaults merge builds one sequence", defaults_merge_builds_one_sequence },
+	{ "defaults allowlist", defaults_allowlist },
+	{ "defaults run publishes merged progress", defaults_run_publishes_merged_progress },
+	{ "sequence without defaults publishes the same states", sequence_without_defaults_publishes_the_same_states },
+	{ "defaults before flow control", defaults_before_flow_control },
+	{ "defaults missing property is skipped", defaults_missing_property_is_skipped },
+	{ "defaults failures are prefixed", defaults_failures_are_prefixed },
+	{ "defaults abort and pause", defaults_abort_and_pause }
 };
 
 // cases that start with an agent into which no client has loaded the library

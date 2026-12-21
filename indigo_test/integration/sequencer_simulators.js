@@ -267,6 +267,21 @@ seqtest.add("binning then full sensor", "select_camera_mode set_frame reset_fram
 	s.reset_frame();
 	seqtest.checkpoint(s, "seqtest.value('Imager Agent','CCD_FRAME','WIDTH')===seqtest.value('Imager Agent','CCD_INFO','WIDTH')");
 });
+seqtest.add("task defaults in front of a body", "check_defaults prepend_defaults", function(s) {
+	var d = new Sequence("defaults");
+	d.select_imager_camera("CCD Imager Simulator");
+	d.select_camera_mode("BIN_2x2");
+	d.set_gain(23);
+	d.select_program("Missing program");
+	seqtest.check(d.check_defaults() === null, "defaults rejected: " + d.check_defaults());
+	var bad = new Sequence("bad defaults");
+	bad.capture_batch(1, 0.1);
+	seqtest.check(bad.check_defaults() === "step 'capture_batch' is not allowed", "capture accepted as defaults");
+	seqtest.checkpoint(s, "seqtest.value('Imager Agent','CCD_BIN','HORIZONTAL')===2 && seqtest.value('Imager Agent','CCD_GAIN','GAIN')===23", "defaults applied before the body");
+	s.select_camera_mode("BIN_1x1");
+	s.prepend_defaults(d);
+	seqtest.check(s.sequence.length === 6 && s.sequence[3].defaults === true && s.sequence[4].step === 0 && s.progress === 6, "merged sequence");
+}, function() { seqtest.check(seqtest.value("Imager Agent", "CCD_BIN", "HORIZONTAL") === 1, "body setting after the defaults"); seqtest.check(indigo_sequencer.progress_total === 6, "merged progress total"); });
 seqtest.scalar("set_gain", [17], "Imager Agent", "CCD_GAIN", "GAIN", 17);
 seqtest.scalar("set_offset", [7], "Imager Agent", "CCD_OFFSET", "OFFSET", 7);
 seqtest.scalar("set_gamma", [1.2], "Imager Agent", "CCD_GAMMA", "GAMMA", 1.2);

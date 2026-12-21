@@ -150,6 +150,83 @@ static const char *load_remote =
 	"\tindigo_define_text_property(\"Scripting \\\"Agent\\\"\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"12345\", RESULT: \"error\", MESSAGE: \"no embedded Sequencer library\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Alert\", \"RO\");\n"
 	"}\n";
 
+// the run wrapper of a task with task defaults: the defaults are evaluated with start() capturing their sequence, the body's start() puts them in front of its own steps, and both patches are restored also after an exception
+static const char *wrapper_defaults_local =
+	"(function() {\n"
+	"var scheduler_task = { name: \"Plain\", run: 1, token: 1 };\n"
+	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"1\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
+	"try {\n"
+	"if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
+	"throw \"Sequencer.js is not loaded\";\n"
+	"}\n"
+	"if (indigo_sequencer.sequence != null) {\n"
+	"scheduler_report(\"busy\", \"another sequence is running\");\n"
+	"return;\n"
+	"}\n"
+	"var scheduler_unsupported = false;\n"
+	"var scheduler_start_merge = Sequence.prototype.start;\n"
+	"try {\n"
+	"var scheduler_defaults = null;\n"
+	"if (typeof Sequence.prototype.prepend_defaults == \"function\") {\n"
+	"var scheduler_start_saved = Sequence.prototype.start;\n"
+	"Sequence.prototype.start = function() { scheduler_defaults = this; };\n"
+	"try {\n"
+	"(function(scheduler_task) { eval(\"var d = new Sequence(\\\"Defaults\\\");\\nd.set_gain(1);\\nd.start();\\n\"); })(scheduler_task);\n"
+	"} finally {\n"
+	"Sequence.prototype.start = scheduler_start_saved;\n"
+	"}\n"
+	"if (scheduler_defaults == null) {\n"
+	"throw \"the defaults did not build a sequence\";\n"
+	"}\n"
+	"Sequence.prototype.start = function() { this.prepend_defaults(scheduler_defaults); return scheduler_start_merge.apply(this, arguments); };\n"
+	"} else {\n"
+	"scheduler_unsupported = true;\n"
+	"}\n"
+	"(function(scheduler_task) { eval(\"await wait(1);\\n\"); })(scheduler_task);\n"
+	"} finally {\n"
+	"Sequence.prototype.start = scheduler_start_merge;\n"
+	"}\n"
+	"if (indigo_sequencer.sequence == null) {\n"
+	"throw \"the task did not start a sequence\";\n"
+	"}\n"
+	"scheduler_report(\"ok\", scheduler_unsupported ? \"defaults unsupported\" : \"\");\n"
+	"} catch (error) {\n"
+	"scheduler_report(\"error\", String(error));\n"
+	"}\n"
+	"})();\n";
+
+// the validation of the task defaults
+static const char *defaults_local =
+	"(function() {\n"
+	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"8\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
+	"try {\n"
+	"if (typeof Sequence === \"undefined\" || typeof Sequence.prototype.prepend_defaults != \"function\") {\n"
+	"scheduler_report(\"ok\", \"defaults unsupported\");\n"
+	"return;\n"
+	"}\n"
+	"var scheduler_defaults = null;\n"
+	"var scheduler_start_saved = Sequence.prototype.start;\n"
+	"Sequence.prototype.start = function() { scheduler_defaults = this; };\n"
+	"try {\n"
+	"(function(scheduler_task) { eval(\"var d = new Sequence(\\\"Defaults\\\");\\nd.set_gain(1);\\nd.start();\\n\"); })({ name: \"Defaults\", run: 0, token: 8, estimate: true });\n"
+	"} finally {\n"
+	"Sequence.prototype.start = scheduler_start_saved;\n"
+	"}\n"
+	"if (scheduler_defaults == null) {\n"
+	"throw \"the defaults did not build a sequence\";\n"
+	"}\n"
+	"var scheduler_reason = scheduler_defaults.check_defaults();\n"
+	"if (scheduler_reason != null) {\n"
+	"throw scheduler_reason;\n"
+	"}\n"
+	"scheduler_report(\"ok\", \"\");\n"
+	"} catch (error) {\n"
+	"scheduler_report(\"error\", String(error));\n"
+	"}\n"
+	"})();\n";
+
+#define DEFAULTS_TEXT	"var d = new Sequence(\"Defaults\");\nd.set_gain(1);\nd.start();\n"
+
 #define REMOTE_TASK_NAME	"M 31 \"Andromeda\" \\ \xe2\x80\xa8"
 #define REMOTE_TASK_TEXT	"var s = \"a\\\\b\";\n\xe2\x80\xa9\tawait wait(1);\n"
 
@@ -250,6 +327,56 @@ static void test_wrapper_of_a_task_with_motion(void) {
 	script = wrapper_script("Scripting Agent", &task, 12, false);
 	ASSERT_TRUE(strstr(script, "_rate") == NULL);
 	ASSERT_TRUE(strstr(script, "rate_unit") == NULL);
+	free(script);
+}
+
+static void test_wrapper_of_a_task_with_defaults(void) {
+	scheduler_script_task task = { "Plain", "await wait(1);\n", false, 0, 0, 1, false, 0, 0, NULL, DEFAULTS_TEXT };
+	assert_script(wrapper_defaults_local, wrapper_script("Scripting Agent", &task, 1, false));
+}
+
+// in estimation mode the merge patch wraps the estimate patch, so the estimate counts the merged sequence; the merge patch is restored first, then the estimate patch, both in the finally of the body
+static void test_estimate_wrapper_of_a_task_with_defaults(void) {
+	scheduler_script_task task = { "Plain", "await wait(1);\n", false, 0, 0, 1, false, 0, 0, NULL, DEFAULTS_TEXT };
+	char *script = wrapper_script("Scripting Agent", &task, 1, true);
+	const char *estimate_patch = strstr(script, "var scheduler_start = Sequence.prototype.start;\n");
+	const char *merge_taken = strstr(script, "var scheduler_start_merge = Sequence.prototype.start;\n");
+	const char *capture = strstr(script, "Sequence.prototype.start = function() { scheduler_defaults = this; };\n");
+	const char *capture_restore = strstr(script, "Sequence.prototype.start = scheduler_start_saved;\n");
+	const char *merge_patch = strstr(script, "Sequence.prototype.start = function() { this.prepend_defaults(scheduler_defaults); return scheduler_start_merge.apply(this, arguments); };\n");
+	const char *body = strstr(script, "eval(\"await wait(1);\\n\")");
+	const char *merge_restore = strstr(script, "} finally {\nSequence.prototype.start = scheduler_start_merge;\nSequence.prototype.start = scheduler_start;\n}\n");
+	const char *ok = strstr(script, "scheduler_report(\"ok\", scheduler_unsupported ? \"defaults unsupported\" : \"\");\n");
+	ASSERT_TRUE(estimate_patch != NULL && merge_taken != NULL && capture != NULL && capture_restore != NULL && merge_patch != NULL && body != NULL && merge_restore != NULL && ok != NULL);
+	if (estimate_patch && merge_taken && capture && capture_restore && merge_patch && body && merge_restore && ok) {
+		ASSERT_TRUE(estimate_patch < merge_taken);
+		ASSERT_TRUE(merge_taken < capture);
+		ASSERT_TRUE(capture < capture_restore);
+		ASSERT_TRUE(capture_restore < merge_patch);
+		ASSERT_TRUE(merge_patch < body);
+		ASSERT_TRUE(body < merge_restore);
+		ASSERT_TRUE(merge_restore < ok);
+	}
+	// the defaults see the estimate flag of the body
+	ASSERT_TRUE(strstr(script, "var scheduler_task = { name: \"Plain\", run: 1, token: 1, estimate: true };\n") != NULL);
+	free(script);
+}
+
+// a task without defaults gets the wrapper of a scheduler without task defaults, byte for byte
+static void test_wrapper_without_defaults_has_no_defaults_code(void) {
+	scheduler_script_task task = { "Plain", "await wait(1);\n", false, 0, 0, 1, false, 0, 0, NULL, NULL };
+	char *script = wrapper_script("Scripting Agent", &task, 1, false);
+	ASSERT_TRUE(strstr(script, "defaults") == NULL);
+	assert_script(wrapper_local, script);
+	script = wrapper_script("Scripting Agent", &task, 1, true);
+	ASSERT_TRUE(strstr(script, "defaults") == NULL);
+	assert_script(estimate_local, script);
+}
+
+static void test_defaults_validation_script(void) {
+	assert_script(defaults_local, defaults_script("Scripting Agent", "Defaults", DEFAULTS_TEXT, 8));
+	char *script = defaults_script("Scripting Agent @ observatory", "Defaults", DEFAULTS_TEXT, 9);
+	ASSERT_TRUE(strstr(script, "indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\"") != NULL);
 	free(script);
 }
 
@@ -395,6 +522,10 @@ int main(void) {
 		{ "estimate_wrapper_of_a_remote_task", test_estimate_wrapper_of_a_remote_task },
 		{ "wrapper_keeps_the_task_text", test_wrapper_keeps_the_task_text },
 		{ "wrapper_of_a_task_with_motion", test_wrapper_of_a_task_with_motion },
+		{ "wrapper_of_a_task_with_defaults", test_wrapper_of_a_task_with_defaults },
+		{ "estimate_wrapper_of_a_task_with_defaults", test_estimate_wrapper_of_a_task_with_defaults },
+		{ "wrapper_without_defaults_has_no_defaults_code", test_wrapper_without_defaults_has_no_defaults_code },
+		{ "defaults_validation_script", test_defaults_validation_script },
 		{ "take_and_release_on_a_local_scripting_agent", test_take_and_release_on_a_local_scripting_agent },
 		{ "take_and_release_on_a_remote_scripting_agent", test_take_and_release_on_a_remote_scripting_agent },
 		{ "load_on_a_local_scripting_agent", test_load_on_a_local_scripting_agent },

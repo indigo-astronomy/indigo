@@ -511,7 +511,7 @@
 														</tr>
 														<tr v-for="task in group.tasks" :key="task.id" :class="{ 'scheduler-selected': window.schedulerView.selected == task.id }" @click="window.schedulerView.selected = task.id" @dblclick="window.schedulerEdit(task.id)">
 															<td class="scheduler-nowrap">#{{task.id}}</td>
-															<td class="text-break scheduler-name"><span class="scheduler-task-dot" :style="{ backgroundColor: window.schedulerTaskColor(task.id) }" aria-hidden="true"></span>{{task.NAME}}</td>
+															<td class="text-break scheduler-name"><span class="scheduler-task-dot" :style="{ backgroundColor: window.schedulerTaskColor(task.id) }" aria-hidden="true"></span>{{task.NAME}}<span v-if="window.schedulerIsDefaults(task)" class="badge scheduler-badge idle-state ms-1" title="The task defaults, AGENT_SCHEDULER_HOOKS.DEFAULTS">defaults</span></td>
 															<td><span class="badge scheduler-badge" :class="window.schedulerTaskLight(task)">{{task.STATE}}</span></td>
 															<td>{{task.FLAGS}}</td>
 															<td class="scheduler-nowrap">{{task.PRIORITY}}</td>
@@ -625,6 +625,7 @@
 									<div v-else class="scheduler-settings p-1">
 										<template v-for="section in window.schedulerSettingSections(window.schedulerView.tab)" :key="section.title">
 											<div class="scheduler-section">{{section.title}}</div>
+											<div v-if="section.note" class="scheduler-setting text-danger small ms-1">{{section.note}}</div>
 											<div v-for="row in section.rows" :key="row.key" class="scheduler-setting" :title="row.tip">
 												<div v-if="row.type == 'check'" class="form-check ms-1">
 													<input :id="row.key" class="form-check-input" type="checkbox" :checked="row.value" :disabled="row.disabled" @change="window.schedulerSetCheck(row, $event.target.checked)">
@@ -789,6 +790,7 @@
 			selected: null,
 			historyFilter: "",
 			abortingTask: false,
+			hooksMessage: "",
 			timelineRange: "night",
 			timelineWidth: 800,
 			minute: Math.floor(Date.now() / 60000),
@@ -1577,6 +1579,7 @@
 			twilight: Object.assign({ label: "Twilight", tip: "The Sun must be below -6°, -12° or -18°; none allows daylight. Default astronomical with a target, otherwise none" }, schedulerChoice([ "none", "civil", "nautical", "astronomical" ])),
 			repeat: Object.assign({ label: "Runs", tip: "Number of successful runs, 1-10000, with an optional pause of 0-100000 minutes between them", parts: [ { placeholder: "1" }, { prefix: "every", placeholder: "minutes" } ] }, schedulerCount("every")),
 			retry: Object.assign({ label: "Retries", tip: "Number of reruns after failures, 0-100, with an optional delay of 0-100000 minutes", parts: [ { placeholder: "0" }, { prefix: "after", placeholder: "minutes" } ] }, schedulerCount("after")),
+			defaults: { label: "Task defaults", tip: "Whether a run starts from the task defaults; default yes. Hooks and the defaults task itself never get them", parts: [ { options: [ "yes", "no" ], empty: "(default) yes" } ], parse: function(value) { return [ value.toLowerCase() ]; }, format: function(parts) { return parts[0]; } },
 			preempted: Object.assign({ label: "When preempted", tip: "What happens to the task when an urgent task, the unsafe hold or its own bad conditions interrupt it" }, schedulerChoice([ "retry", "fail" ])),
 			transparency: Object.assign({ label: "Transparency", tip: "The worst cloud level the task accepts, from AUX_CLOUD; default clear" }, schedulerChoice([ "photometric", "clear", "cirrus", "any" ])),
 			sky: Object.assign({ label: "Sky brightness (mag)", tip: "The minimum sky brightness in mag/arcsec², 0-25", parts: [ { prefix: ">", placeholder: "off" } ] }, schedulerOperator(">")),
@@ -1593,7 +1596,7 @@
 		});
 
 		var schedulerFormLayout = [
-			{ page: "scheduling", title: "Task", keys: [ "task", "priority", "enabled", "duration" ] },
+			{ page: "scheduling", title: "Task", keys: [ "task", "priority", "enabled", "duration", "defaults" ] },
 			{ page: "scheduling", title: "Target", target: true, keys: [ "target", "motion", "altitude", "airmass", "ha", "moon", "illumination" ] },
 			{ page: "scheduling", title: "When", keys: [ "window", "twilight" ] },
 			{ page: "scheduling", title: "Runs and retries", keys: [ "repeat", "retry", "preempted" ] },
@@ -1601,7 +1604,7 @@
 			{ page: "extra", title: "Data and FITS headers", keys: [ "folder", "observer", "pi", "project" ] }
 		];
 
-		var schedulerHookRejects = [ "repeat", "retry", "window", "altitude", "airmass", "ha", "moon", "illumination", "twilight", "preempted", "transparency", "sky", "seeing", "conditions" ];
+		var schedulerHookRejects = [ "repeat", "retry", "window", "altitude", "airmass", "ha", "moon", "illumination", "twilight", "preempted", "transparency", "sky", "seeing", "conditions", "defaults" ];
 
 		function schedulerFormGroups(page) {
 			return schedulerFormLayout.filter(function(group) { return group.page == page; }).map(function(group) {
@@ -1639,9 +1642,16 @@
 			return schedulerView.editor.invalid[field.key] != null || schedulerFieldUnmet(field);
 		}
 
-		/* disabled while the key it needs is missing, unless it holds a value that can still be cleared */
+		function schedulerHookPriority(text) {
+			return String(schedulerKeyValue(text, "priority") || "").toLowerCase() == "hook";
+		}
+
+		/* disabled while the key it needs is missing, and @defaults for a hook task, unless it holds a value that can still be cleared */
 		function schedulerFieldDisabled(field) {
 			var text = schedulerView.editor.text;
+			if (field.key == "defaults" && schedulerHookPriority(text) && schedulerKeyValue(text, "defaults") == null) {
+				return true;
+			}
 			return field.requires != null && schedulerKeyValue(text, field.requires) == null && schedulerKeyValue(text, field.key) == null && schedulerView.editor.invalid[field.key] == null;
 		}
 
@@ -1665,6 +1675,10 @@
 			}
 			delete schedulerView.editor.invalid[field.key];
 			schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, field.key, formatted);
+			/* a hook never gets the task defaults, the key does not go with it */
+			if (field.key == "priority" && formatted == "hook") {
+				schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "defaults", "");
+			}
 		}
 
 		function schedulerHookConflicts() {
@@ -1972,6 +1986,21 @@
 			return property.state == "Alert" ? "is-invalid" : "";
 		}
 
+		/* The message of an Alert AGENT_SCHEDULER_HOOKS, such as "The defaults 'Defaults' are invalid: step 'capture_batch' is not allowed"; empty while it is Ok. */
+		function schedulerHooksNote() {
+			var property = schedulerProperty("AGENT_SCHEDULER_HOOKS");
+			return property != null && property.state == "Alert" ? schedulerView.hooksMessage : "";
+		}
+
+		/* The task named by AGENT_SCHEDULER_HOOKS.DEFAULTS, by "#<id>" or by its name ignoring case. */
+		function schedulerIsDefaults(task) {
+			var value = String(schedulerText("AGENT_SCHEDULER_HOOKS", "DEFAULTS") || "");
+			if (value == "" || task == null) {
+				return false;
+			}
+			return value == "#" + task.id || value.toLowerCase() == String(task.NAME).toLowerCase();
+		}
+
 		function schedulerNumberRows(name, items, used) {
 			var property = schedulerProperty(name);
 			if (property == null) {
@@ -1999,13 +2028,18 @@
 			return [ { key: name, type: "select", property: name, label: label || property.label, tip: tip, value: selected != null ? selected.name : "", options: options, state: schedulerRowState(property), disabled: property.perm == "ro" } ];
 		}
 
-		function schedulerHookRows() {
+		/* The task defaults are the item DEFAULTS of AGENT_SCHEDULER_HOOKS, edited like a hook. */
+		var schedulerDefaultsItems = [
+			[ "DEFAULTS", "Task defaults" ]
+		];
+
+		function schedulerHookRows(items, tip) {
 			var property = schedulerProperty("AGENT_SCHEDULER_HOOKS");
 			if (property == null) {
 				return [];
 			}
 			var tasks = schedulerTasks().sort(function(a, b) { return Number(a.id) - Number(b.id); });
-			return schedulerHookItems.filter(function(hook) { return property.item(hook[0]) != null; }).map(function(hook) {
+			return items.filter(function(hook) { return property.item(hook[0]) != null; }).map(function(hook) {
 				var value = String(property.item(hook[0]).value || "");
 				var options = [ { value: "", label: "(none)" } ].concat(tasks.map(function(task) { return { value: "#" + task.id, label: "#" + task.id + " " + task.NAME }; }));
 				var known = options.find(function(option) { return option.value == value; });
@@ -2013,7 +2047,7 @@
 					var task = tasks.find(function(task) { return task.NAME.toLowerCase() == value.toLowerCase(); });
 					options.push({ value: value, label: task != null ? value + " (#" + task.id + ")" : value + " (not found)" });
 				}
-				return { key: "AGENT_SCHEDULER_HOOKS." + hook[0], type: "hook", property: "AGENT_SCHEDULER_HOOKS", item: hook[0], label: hook[1], tip: "The stored task that runs at this moment; a hook task is never scheduled as an ordinary task", value: value, options: options, state: schedulerRowState(property), disabled: property.perm == "ro" };
+				return { key: "AGENT_SCHEDULER_HOOKS." + hook[0], type: "hook", property: "AGENT_SCHEDULER_HOOKS", item: hook[0], label: hook[1], tip: tip, value: value, options: options, state: schedulerRowState(property), disabled: property.perm == "ro" };
 			});
 		}
 
@@ -2029,7 +2063,8 @@
 			var sections = [];
 			var used = [];
 			if (tab == "hooks") {
-				sections.push({ title: "Event hooks", rows: schedulerHookRows() });
+				sections.push({ title: "Event hooks", rows: schedulerHookRows(schedulerHookItems, "The stored task that runs at this moment; a hook task is never scheduled as an ordinary task") });
+				sections.push({ title: "Task defaults", rows: schedulerHookRows(schedulerDefaultsItems, "The stored task whose setter steps go in front of every scheduled task, so that each task starts from the same equipment state; a task with @defaults no and the hooks run without them"), note: schedulerHooksNote() });
 				sections.push({ title: "Hook timing", rows: schedulerSwitchRow("AGENT_SCHEDULER_NIGHT", "Night limit", "How dark it must be for the night of the night hooks; each task keeps its own @twilight").concat(schedulerNumberRows("AGENT_SCHEDULER_SETTINGS", [ "NIGHT_START_OFFSET", "NIGHT_END_OFFSET", "IDLE_HOOK_DELAY", "SAFE_DELAY" ])) });
 				return sections.filter(function(section) { return section.rows.length > 0; });
 			}
@@ -2665,6 +2700,9 @@
 		}
 
 		function onBusMessage(message) {
+			if (message.device == schedulerAgent() && message.name == "AGENT_SCHEDULER_HOOKS") {
+				schedulerView.hooksMessage = String(message.message || "");
+			}
 			if (message.device == schedulerAgent() && schedulerView.editor.open) {
 				schedulerPendingMessage(message);
 			}

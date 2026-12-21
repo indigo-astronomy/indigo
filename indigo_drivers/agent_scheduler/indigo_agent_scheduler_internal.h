@@ -149,6 +149,9 @@
 #define HOOKS_RESUME_ITEM					(HOOKS_PROPERTY->items + 5)
 #define HOOKS_UNSAFE_ITEM					(HOOKS_PROPERTY->items + 6)
 #define HOOKS_SAFE_ITEM						(HOOKS_PROPERTY->items + 7)
+// not a hook: the task whose steps go in front of every scheduled task, SCHEDULER.md "Task defaults"; the items before it are the hooks in the order of their run kinds
+#define HOOKS_DEFAULTS_ITEM				(HOOKS_PROPERTY->items + 8)
+#define HOOKS_HOOK_COUNT					8
 #define NIGHT_PROPERTY						(PRIVATE_DATA->night_property)
 #define NIGHT_CIVIL_ITEM					(NIGHT_PROPERTY->items + 0)
 #define NIGHT_NAUTICAL_ITEM				(NIGHT_PROPERTY->items + 1)
@@ -190,6 +193,14 @@ typedef enum {
 	RESTORE_STARTING,
 	RESTORE_REPLAYING
 } restore_phase;
+
+// the outcome of the last validation of the task defaults, SCHEDULER.md "Task defaults"
+typedef enum {
+	DEFAULTS_NONE = 0,
+	DEFAULTS_VALID,
+	DEFAULTS_INVALID,
+	DEFAULTS_UNSUPPORTED
+} defaults_check;
 
 typedef enum {
 	NIGHT_NOTICE_NONE = 0,
@@ -423,6 +434,22 @@ typedef struct {
 	// AGENT_SCHEDULER_HOOKS is checked again at the next pass after a task was added, deleted or renamed or the hooks were restored; the message it was last published with
 	bool hooks_dirty;
 	char hooks_message[INDIGO_VALUE_SIZE];
+	// the task defaults: the text last validated or being validated (NULL for none), the appearance of the Scripting Agent it was validated for (0 after a lost answer), the outcome and the reason of an invalid outcome, which count only while the configured text and the appearance are still these, see defaults_answered(); a validation shares the token and the deadline of the estimates
+	char *defaults_text;
+	unsigned defaults_appearance;
+	defaults_check defaults_state;
+	bool defaults_validating;
+	// the last validation got no answer in ESTIMATE_TIMEOUT, it is sent again after the pending estimates
+	bool defaults_unanswered;
+	// the text changed since the last answer
+	bool defaults_changed;
+	// the text changed since the estimates that include the task defaults were made
+	bool defaults_estimates_stale;
+	char defaults_error[INDIGO_VALUE_SIZE];
+	// the value of DEFAULTS told to name no task while the scheduler runs, empty for none
+	char defaults_missing_told[INDIGO_VALUE_SIZE];
+	// the appearance of the Scripting Agent for which the missing support of the task defaults was told
+	unsigned defaults_unsupported_told;
 	// the measured sky conditions of AUX_CLOUD and AUX_WEATHER as the tasks compare them, and whether the running task is stopped as a preemption by its @conditions abort
 	scheduler_conditions conditions;
 	bool stop_conditions;
@@ -523,7 +550,14 @@ extern void tick_handler(indigo_device *device);
 // indigo_agent_scheduler_hooks.c
 extern int hook_slot(indigo_device *device, indigo_item *item);
 extern void send_hook_notice(indigo_device *device, const char *role, indigo_item *item);
-extern bool unmatched_hooks(indigo_device *device, char *text, size_t size);
+extern bool hooks_problems(indigo_device *device, char *text, size_t size);
+extern const char *configured_defaults(indigo_device *device);
+extern const char *run_defaults(indigo_device *device, scheduler_task *task, bool estimate);
+extern bool gets_defaults(indigo_device *device, scheduler_task *task);
+extern bool defaults_answered(indigo_device *device);
+extern bool defaults_need_validation(indigo_device *device, unsigned appearance);
+extern bool defaults_awaited(indigo_device *device, scheduler_task *task);
+extern bool hold_for_defaults(indigo_device *device, int slot);
 extern void check_hooks(indigo_device *device);
 extern void refresh_nights(indigo_device *device, time_t now);
 extern bool start_night_hook(indigo_device *device, indigo_item *item, run_kind kind);

@@ -120,6 +120,9 @@ typedef struct {
 	bool has_seeing;
 	double max_seeing;
 	bool conditions_abort;
+	// @defaults yes or no: whether a run of the task gets the task defaults, has_defaults false when the key is omitted
+	bool has_defaults;
+	bool defaults;
 } scheduler_header;
 
 /** Parse and validate the header of a task text. On success fills header, stores the offset of the body and returns true. On failure writes a message naming the line to error and returns false.
@@ -129,6 +132,10 @@ extern bool indigo_scheduler_parse_header(const char *text, scheduler_header *he
 /** Return the effective duration of the task in minutes.
  */
 extern int indigo_scheduler_header_duration(const scheduler_header *header);
+
+/** Whether a run of the task gets the task defaults by its @defaults key: yes or no as written, yes when omitted. Hooks and the task named as the task defaults never get them, which the caller decides.
+ */
+extern bool indigo_scheduler_header_defaults(const scheduler_header *header);
 
 /** Return the name of the priority class.
  */

@@ -42,8 +42,32 @@ void send_hook_notice(indigo_device *device, const char *role, indigo_item *item
 	}
 }
 
-// the non-empty hook items that name no task, as "the <role> hook '<name>', ... and ... name no task"; false with an empty text when every item names a task or is empty. A hook naming a disabled task names a task
-bool unmatched_hooks(indigo_device *device, char *text, size_t size) {
+// the text of the task named by AGENT_SCHEDULER_HOOKS.DEFAULTS, NULL when the item is empty, names no task or names a disabled task
+const char *configured_defaults(indigo_device *device) {
+	int slot = hook_slot(device, HOOKS_DEFAULTS_ITEM);
+	return slot >= 0 ? PRIVATE_DATA->tasks[slot].text : NULL;
+}
+
+static unsigned scripting_appearance(indigo_device *device) {
+	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+	unsigned appearance = PRIVATE_DATA->observed.scripting_appearances;
+	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+	return appearance;
+}
+
+// the configured task defaults are validated when their text changed or the Scripting Agent appeared since the last validation
+bool defaults_need_validation(indigo_device *device, unsigned appearance) {
+	const char *text = configured_defaults(device);
+	return text != NULL && (PRIVATE_DATA->defaults_text == NULL || strcmp(text, PRIVATE_DATA->defaults_text) || appearance != PRIVATE_DATA->defaults_appearance);
+}
+
+// the validation of the configured text by the present Scripting Agent has its answer, defaults_state; an edit, another task, a new appearance of the Scripting Agent and a lost answer make it unanswered at once
+bool defaults_answered(indigo_device *device) {
+	return configured_defaults(device) != NULL && !PRIVATE_DATA->defaults_validating && !defaults_need_validation(device, scripting_appearance(device));
+}
+
+// the non-empty items of AGENT_SCHEDULER_HOOKS that name no task, as "the <role> hook '<name>', ... and the defaults '<name>' name no task", followed by "; the defaults '<name>' are invalid: <reason>" when the validation of the configured task defaults failed; false with an empty text when there is no problem. An item naming a disabled task names a task
+bool hooks_problems(indigo_device *device, char *text, size_t size) {
 	int unmatched[RUN_KIND_COUNT];
 	int count = 0;
 	for (int i = 0; i < HOOKS_PROPERTY->count; i++) {
@@ -55,21 +79,31 @@ bool unmatched_hooks(indigo_device *device, char *text, size_t size) {
 	*text = 0;
 	for (int i = 0; i < count; i++) {
 		size_t length = strlen(text);
-		// the items are in the order of the hook run kinds
-		snprintf(text + length, size - length, "%sthe %s hook '%s'", i == 0 ? "" : i == count - 1 ? " and " : ", ", plan_hook_name((run_kind)(RUN_STARTUP_HOOK + unmatched[i])), indigo_get_text_item_value(HOOKS_PROPERTY->items + unmatched[i]));
+		const char *separator = i == 0 ? "" : i == count - 1 ? " and " : ", ";
+		if (unmatched[i] < HOOKS_HOOK_COUNT) {
+			// the hook items are in the order of the hook run kinds
+			snprintf(text + length, size - length, "%sthe %s hook '%s'", separator, plan_hook_name((run_kind)(RUN_STARTUP_HOOK + unmatched[i])), indigo_get_text_item_value(HOOKS_PROPERTY->items + unmatched[i]));
+		} else {
+			snprintf(text + length, size - length, "%sthe defaults '%s'", separator, indigo_get_text_item_value(HOOKS_PROPERTY->items + unmatched[i]));
+		}
 	}
 	if (count > 0) {
 		size_t length = strlen(text);
-		snprintf(text + length, size - length, "%s", count == 1 ? " names no task" : " name no task");
+		snprintf(text + length, size - length, "%s", count == 1 && unmatched[0] < HOOKS_HOOK_COUNT ? " names no task" : " name no task");
 	}
-	return count > 0;
+	bool invalid = PRIVATE_DATA->defaults_state == DEFAULTS_INVALID && defaults_answered(device);
+	if (invalid) {
+		size_t length = strlen(text);
+		snprintf(text + length, size - length, "%sthe defaults '%s' are invalid: %s", count > 0 ? "; " : "", indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM), PRIVATE_DATA->defaults_error);
+	}
+	return count > 0 || invalid;
 }
 
-// AGENT_SCHEDULER_HOOKS is Alert while a non-empty item names no task, with a message naming those hooks, and Ok otherwise; published only when its state or the message changes
+// AGENT_SCHEDULER_HOOKS is Alert while a non-empty item names no task or the task defaults are invalid, with a message naming them, and Ok otherwise; published only when its state or the message changes
 void check_hooks(indigo_device *device) {
 	char text[INDIGO_VALUE_SIZE];
 	PRIVATE_DATA->hooks_dirty = false;
-	indigo_property_state state = unmatched_hooks(device, text, sizeof(text)) ? INDIGO_ALERT_STATE : INDIGO_OK_STATE;
+	indigo_property_state state = hooks_problems(device, text, sizeof(text)) ? INDIGO_ALERT_STATE : INDIGO_OK_STATE;
 	if (state == HOOKS_PROPERTY->state && !strcmp(text, PRIVATE_DATA->hooks_message)) {
 		return;
 	}
@@ -81,6 +115,37 @@ void check_hooks(indigo_device *device) {
 	} else {
 		indigo_update_property(device, HOOKS_PROPERTY, NULL);
 	}
+}
+
+// -------------------------------------------------------------------------------- Task defaults
+
+// whether the task gets the task defaults, whatever their validation says: ordinary and urgent tasks unless @defaults no; a hook, which the defaults task is too, never
+bool gets_defaults(indigo_device *device, scheduler_task *task) {
+	return hook_slot(device, HOOKS_DEFAULTS_ITEM) >= 0 && indigo_scheduler_header_defaults(&task->header) && !is_hook(device, task);
+}
+
+// the defaults a run or an estimate of the task gets, NULL for none, see gets_defaults(). They are the configured text once it passed the validation. Invalid defaults, and DEFAULTS that is empty, names no task or a disabled one, give none; a run is held until the answer, see defaults_awaited(), so a text that is not validated or invalid never reaches a run. A Scripting Agent found without support of the task defaults gets the text in a run, so that its wrapper reports the run without them
+const char *run_defaults(indigo_device *device, scheduler_task *task, bool estimate) {
+	if (!gets_defaults(device, task) || !defaults_answered(device)) {
+		return NULL;
+	}
+	bool given = PRIVATE_DATA->defaults_state == DEFAULTS_VALID || (PRIVATE_DATA->defaults_state == DEFAULTS_UNSUPPORTED && !estimate);
+	return given ? configured_defaults(device) : NULL;
+}
+
+// a run of the task gets the task defaults, but their validation is not answered. Such a run is held until the answer: valid defaults, invalid ones, which give a run without defaults, or a Scripting Agent without support. A lost answer is asked for again after ESTIMATE_TIMEOUT
+bool defaults_awaited(indigo_device *device, scheduler_task *task) {
+	return gets_defaults(device, task) && !defaults_answered(device);
+}
+
+// true when the run of a task must wait for the validation of the task defaults, with the reason; the decision is made again at the next pass
+bool hold_for_defaults(indigo_device *device, int slot) {
+	if (!defaults_awaited(device, PRIVATE_DATA->tasks + slot)) {
+		return false;
+	}
+	set_reason(device, "validating the task defaults");
+	PRIVATE_DATA->due.dirty = true;
+	return true;
 }
 
 // -------------------------------------------------------------------------------- Night hooks

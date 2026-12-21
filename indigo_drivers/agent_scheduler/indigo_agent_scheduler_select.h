@@ -66,13 +66,14 @@ typedef enum {
 
 #define RUN_KIND_COUNT						9
 
-/** What the selection reads: the task records by slot, the slots of the tasks in ascending task ID order, the tasks of AGENT_SCHEDULER_HOOKS by kind as "#<id>" or a name (empty or NULL when not set, the RUN_TASK entry unused), the sky, the settings, the task being estimated, the run in progress and whether AGENT_PAUSE_PROCESS.PAUSE_WAIT pauses the scheduler.
+/** What the selection reads: the task records by slot, the slots of the tasks in ascending task ID order, the tasks of AGENT_SCHEDULER_HOOKS by kind as "#<id>" or a name (empty or NULL when not set, the RUN_TASK entry unused), the task defaults of AGENT_SCHEDULER_HOOKS.DEFAULTS the same way, the sky, the settings, the task being estimated, the run in progress and whether AGENT_PAUSE_PROCESS.PAUSE_WAIT pauses the scheduler.
  */
 typedef struct {
 	scheduler_task *tasks;
 	const int *slots;
 	int slot_count;
 	const char *hooks[RUN_KIND_COUNT];
+	const char *defaults;
 	const scheduler_sky_grid *sky;
 	double setting_weight;
 	double altitude_weight;
@@ -128,7 +129,11 @@ extern run_kind scheduler_hook_kind(const scheduler_model *model, scheduler_task
  */
 extern bool scheduler_pause_exempt(run_kind kind);
 
-/** A task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task.
+/** The task named in AGENT_SCHEDULER_HOOKS.DEFAULTS, the task defaults.
+ */
+extern bool scheduler_is_defaults(const scheduler_model *model, scheduler_task *task);
+
+/** A task named in AGENT_SCHEDULER_HOOKS, also as the task defaults, or of the hook priority class, neither is ever selected as an ordinary task.
  */
 extern bool scheduler_is_hook(const scheduler_model *model, scheduler_task *task);
 
@@ -160,11 +165,11 @@ extern bool scheduler_all_tasks_finished(const scheduler_model *model);
  */
 extern int scheduler_plan_input(const scheduler_model *model, time_t now, time_t hold_end, scheduler_plan_task *plan_tasks, int *plan_slots);
 
-/** The PRIORITY column of the task list and the plan: the hook served, "hook", "urgent" or the class and level written into text.
+/** The PRIORITY column of the task list and the plan: the hook served, "hook defaults" for the task defaults, "hook", "urgent" or the class and level written into text.
  */
 extern const char *scheduler_task_priority_text(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
 
-/** The FLAGS column of the task list: the conditions that are not states, "disabled", "script error", "unreachable", "hook" and "unplanned", separated by commas, "-" for none.
+/** The FLAGS column of the task list: the conditions that are not states, "disabled", "script error", "unreachable", "hook", "unplanned" and "no defaults" (a task with @defaults no), separated by commas, "-" for none.
  */
 extern void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
 

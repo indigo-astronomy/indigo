@@ -164,6 +164,7 @@ The scheduler, the equipment and the client can be on different machines, and th
 - **Restarts:** runs, retries and history survive a server restart.
 - **Editing a running task:** the change takes effect only after the current run ends.
 - **FITS headers per task:** `OBSERVER`, `PI_NAME`, `PROPID`, `SCHTASK`, `SCHRUN` and `SCHNIGHT`.
+- **Task defaults:** one stored task of setter steps that every scheduled task starts from, merged into the task's own sequence and checked before the night, so a task that changed the camera mode or the gain does not spoil the next one. Ekos resets nothing between jobs either; N.I.N.A. and Voyager templates set the camera per target in each template instead.
 
 ### 9. Safety handling with hysteresis (level with the best)
 
@@ -229,7 +230,7 @@ Ekos, N.I.N.A. Target Scheduler and ACP support a custom horizon for trees and b
 ### 6. Open items
 
 - **No time limit:** `@duration` is a planning value, not a time limit. The `@timeout` key is planned but not implemented.
-- **Settings carry over:** agent settings left by one task carry over into the next, for example meridian flip, HA limits and filter offsets.
+- **Settings carry over:** the [task defaults](SCHEDULER.md#task-defaults) put the camera and imager settings back in front of every task, for example camera mode, frame type, frame, gain, offset, dithering and FITS headers, but the other agent settings left by one task carry over into the next, for example meridian flip, HA limits and filter offsets; the filter and the cooler are not part of the task defaults, because they are slow.
 
 ## Professional schedulers
 

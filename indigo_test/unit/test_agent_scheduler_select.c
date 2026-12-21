@@ -606,6 +606,49 @@ static void test_task_rows_flags_and_list_state(void) {
 	}
 }
 
+// the task named as the task defaults is a hook in the list, "hook defaults", never selected and kept by DELETE_ALL; a task with @defaults no has the flag "no defaults", a hook never has it
+static void test_task_defaults_rows(void) {
+	reset(T_NOVEMBER_NOON);
+	char row[SCHEDULER_TASK_ROW_TEST_SIZE], text[48];
+	scheduler_task *defaults = add(0, "// @task Defaults\n", 1);
+	defaults->id = 3;
+	scheduler_task *plain = add(1, "// @task Plain\n// @defaults no\n", 2);
+	plain->id = 4;
+	ASSERT_FALSE(scheduler_is_defaults(&model, defaults));
+	ASSERT_FALSE(scheduler_is_hook(&model, defaults));
+	model.defaults = "defaults";
+	ASSERT_TRUE(scheduler_is_defaults(&model, defaults));
+	ASSERT_TRUE(scheduler_is_hook(&model, defaults));
+	ASSERT_EQ_INT(RUN_TASK, scheduler_hook_kind(&model, defaults));
+	ASSERT_FALSE(scheduler_is_defaults(&model, plain));
+	ASSERT_STREQ("hook defaults", scheduler_task_priority_text(&model, defaults, text, sizeof(text)));
+	scheduler_task_row(&model, defaults, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#3 | Defaults | HOOK | hook | hook defaults | - | - | 1h00 default | - | - | -", row);
+	scheduler_task_flags(&model, plain, text, sizeof(text));
+	ASSERT_STREQ("no defaults", text);
+	// "#<id>" names it too
+	model.defaults = "#3";
+	ASSERT_TRUE(scheduler_is_defaults(&model, defaults));
+	// a hook named also as the task defaults runs as that hook
+	model.hooks[RUN_IDLE_HOOK] = "Defaults";
+	ASSERT_STREQ("hook idle", scheduler_task_priority_text(&model, defaults, text, sizeof(text)));
+	model.hooks[RUN_IDLE_HOOK] = NULL;
+	// the defaults task is never selected, the other task is
+	time_t now = T_NOVEMBER_NOON + 3600;
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(1, selection.slot);
+	ASSERT_FALSE(selection.candidates[0]);
+	// a task named as a hook has no flag, also with @defaults no
+	scheduler_task *hook = add(2, "// @task Helper\n// @defaults no\n", 3);
+	model.hooks[RUN_SHUTDOWN_HOOK] = "Helper";
+	scheduler_task_flags(&model, hook, text, sizeof(text));
+	ASSERT_STREQ("hook", text);
+	model.defaults = "";
+	ASSERT_FALSE(scheduler_is_defaults(&model, defaults));
+	ASSERT_FALSE(scheduler_is_hook(&model, defaults));
+}
+
 // -------------------------------------------------------------------------------- Pause
 
 // AGENT_PAUSE_PROCESS.PAUSE_WAIT never holds the hooks of the unsafe hold, the night end and the stop
@@ -1916,6 +1959,7 @@ int main(void) {
 		{ "no_tasks_and_not_ready", test_no_tasks_and_not_ready },
 		{ "all_tasks_finished", test_all_tasks_finished },
 		{ "task_rows_flags_and_list_state", test_task_rows_flags_and_list_state },
+		{ "task_defaults_rows", test_task_defaults_rows },
 		{ "pause_exempt_hooks", test_pause_exempt_hooks },
 		{ "paused_task_row", test_paused_task_row },
 		{ "task_without_sky_data", test_task_without_sky_data },

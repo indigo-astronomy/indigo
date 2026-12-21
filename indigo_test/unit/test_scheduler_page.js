@@ -457,6 +457,64 @@ test('a hook change sends the other hooks with the values of the agent', () => {
 	assert.deepEqual(f.changes.pop().values, { STARTUP: 'Open', SHUTDOWN: '#2', NIGHT_START: '#2', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '' });
 });
 
+test('the task defaults are selected like a hook, marked in the task list and their Alert is shown', () => {
+	const f = fixture();
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Defaults | HOOK | hook | hook defaults | - | - | 1h00 default | - | - | -', 3: '#3 | M31 | PLANNED | no defaults | normal 50 | 0/1 | 0 | 1h00 set | - | - | -' });
+	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: '' });
+	const sections = f.js.schedulerSettingSections('hooks');
+	assert.deepEqual(plain(sections.map(section => section.title)), [ 'Event hooks', 'Task defaults' ]);
+	assert.equal(sections[0].rows.length, 8);
+	const row = sections[1].rows[0];
+	assert.equal(row.item, 'DEFAULTS');
+	assert.equal(row.label, 'Task defaults');
+	assert.equal(f.js.schedulerIsDefaults(f.js.schedulerTask('2')), false);
+	f.js.schedulerSetSelect(row, '#2');
+	assert.deepEqual(f.changes.pop().values, { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: '#2' });
+	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: 'defaults' }, 'Alert', false);
+	f.message('AGENT_SCHEDULER_HOOKS', "The defaults 'defaults' are invalid: step 'capture_batch' is not allowed");
+	assert.equal(f.js.schedulerIsDefaults(f.js.schedulerTask('2')), true);
+	assert.equal(f.js.schedulerIsDefaults(f.js.schedulerTask('3')), false);
+	assert.equal(f.js.schedulerSettingSections('hooks')[1].note, "The defaults 'defaults' are invalid: step 'capture_batch' is not allowed");
+	assert.equal(f.js.schedulerSettingSections('hooks')[1].rows[0].state, 'is-invalid');
+	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: '#2' }, 'Ok', false);
+	assert.equal(f.js.schedulerSettingSections('hooks')[1].note, '');
+	assert.equal(f.js.schedulerIsDefaults(f.js.schedulerTask('2')), true);
+	assert.equal(f.js.schedulerTask('3').FLAGS, 'no defaults');
+});
+
+test('@defaults is a header field of the task form', () => {
+	const f = fixture();
+	f.js.schedulerNew();
+	const template = f.view.editor.text;
+	f.js.schedulerFieldChange(f.js.schedulerFields.defaults, 0, 'no');
+	assert.equal(f.view.editor.text, template.replace('// @task New task\n', '// @task New task\n// @defaults no\n'));
+	assert.equal(f.js.schedulerFieldValue(f.js.schedulerFields.defaults, 0), 'no');
+	f.js.schedulerFieldChange(f.js.schedulerFields.defaults, 0, '');
+	assert.equal(f.view.editor.text, template);
+	assert.ok(f.js.schedulerFormGroups('scheduling')[0].fields.some(field => field.key == 'defaults'));
+});
+
+test('@defaults is not offered for a hook task and not sent with it', () => {
+	const f = fixture();
+	const defaults = f.js.schedulerFields.defaults;
+	f.js.schedulerNew();
+	assert.equal(f.js.schedulerFieldDisabled(defaults), false);
+	f.js.schedulerFieldChange(defaults, 0, 'no');
+	f.js.schedulerFieldChange(f.js.schedulerFields.priority, 0, 'hook');
+	assert.ok(f.view.editor.text.includes('// @priority hook\n'));
+	assert.ok(!f.view.editor.text.includes('@defaults'));
+	assert.equal(f.js.schedulerFieldDisabled(defaults), true);
+	assert.deepEqual(plain(f.js.schedulerHookConflicts()), [ ]);
+	f.js.schedulerFieldChange(f.js.schedulerFields.priority, 0, 'low');
+	assert.equal(f.js.schedulerFieldDisabled(defaults), false);
+	// written by hand it is named with the other keys a hook takes none of, and can be cleared
+	f.view.editor.text = '// @task Close\n// @priority hook\n// @defaults yes\nbody\n';
+	assert.deepEqual(plain(f.js.schedulerHookConflicts()), [ '@defaults' ]);
+	assert.equal(f.js.schedulerFieldDisabled(defaults), false);
+	f.js.schedulerFieldChange(defaults, 0, '');
+	assert.equal(f.view.editor.text, '// @task Close\n// @priority hook\nbody\n');
+});
+
 test('the page loads its agents only while the Planner Agent is absent', () => {
 	const f = fixture();
 	f.publish('Server', 'DRIVERS', { indigo_agent_scheduler: false });

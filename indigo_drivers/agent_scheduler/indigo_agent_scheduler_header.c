@@ -59,9 +59,10 @@
 #define KEY_SEEING				0x200000
 #define KEY_CONDITIONS		0x400000
 #define KEY_MOTION				0x800000
+#define KEY_DEFAULTS			0x1000000
 
 // the keys a hook never uses
-#define HOOK_REJECTED_KEYS (KEY_ALTITUDE | KEY_AIRMASS | KEY_HA | KEY_MOON | KEY_ILLUMINATION | KEY_TWILIGHT | KEY_WINDOW | KEY_REPEAT | KEY_RETRY | KEY_PREEMPTED | KEY_TRANSPARENCY | KEY_SKY | KEY_SEEING | KEY_CONDITIONS)
+#define HOOK_REJECTED_KEYS (KEY_ALTITUDE | KEY_AIRMASS | KEY_HA | KEY_MOON | KEY_ILLUMINATION | KEY_TWILIGHT | KEY_WINDOW | KEY_REPEAT | KEY_RETRY | KEY_PREEMPTED | KEY_TRANSPARENCY | KEY_SKY | KEY_SEEING | KEY_CONDITIONS | KEY_DEFAULTS)
 
 typedef struct {
 	const char *name;
@@ -93,6 +94,7 @@ static const key_definition keys[] = {
 	{ "seeing", KEY_SEEING },
 	{ "conditions", KEY_CONDITIONS },
 	{ "motion", KEY_MOTION },
+	{ "defaults", KEY_DEFAULTS },
 	{ NULL, 0 }
 };
 
@@ -555,6 +557,17 @@ static bool parse_value(int key, char *value, scheduler_header *header, const ch
 			header->conditions_abort = action == 1;
 			return true;
 		}
+		case KEY_DEFAULTS: {
+			static const char *answers[] = { "no", "yes" };
+			int answer;
+			*expected = "'yes' or 'no'";
+			if (tokenize(value, tokens, 1) != 1 || !parse_keyword(tokens[0], answers, 2, &answer)) {
+				return false;
+			}
+			header->has_defaults = true;
+			header->defaults = answer == 1;
+			return true;
+		}
 	}
 	return false;
 }
@@ -703,6 +716,10 @@ bool indigo_scheduler_parse_header(const char *text, scheduler_header *header, s
 
 int indigo_scheduler_header_duration(const scheduler_header *header) {
 	return header->has_duration ? header->duration : SCHEDULER_DEFAULT_DURATION;
+}
+
+bool indigo_scheduler_header_defaults(const scheduler_header *header) {
+	return !header->has_defaults || header->defaults;
 }
 
 const char *indigo_scheduler_priority_name(scheduler_priority_class priority_class) {

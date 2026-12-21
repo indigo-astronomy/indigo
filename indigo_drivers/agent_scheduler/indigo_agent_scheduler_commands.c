@@ -512,7 +512,7 @@ static void delete_task(indigo_device *device, indigo_property *request) {
 		reject(device, DELETE_TASK_PROPERTY, "Task '%s' not found", name);
 		return;
 	}
-	// a task named by a hook item, by its name or by "#<id>", stays until the hooks no longer name it
+	// a task named by a hook item or as the task defaults, by its name or by "#<id>", stays until the hooks no longer name it
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	scheduler_model model;
 	build_model(device, &model);
@@ -530,6 +530,10 @@ static void delete_task(indigo_device *device, indigo_property *request) {
 			snprintf(roles + length, sizeof(roles) - length, "%s%s", i == 0 ? "" : i == count - 1 ? " and " : ", ", plan_hook_name(kinds[i]));
 		}
 		reject(device, DELETE_TASK_PROPERTY, "Task '%s' is the %s hook, clear the %s first", task->header.name, roles, count == 1 ? "hook" : "hooks");
+		return;
+	}
+	if (model.defaults != NULL && *model.defaults && scheduler_task_matches(task, model.defaults)) {
+		reject(device, DELETE_TASK_PROPERTY, "Task '%s' is the task defaults, clear them first", task->header.name);
 		return;
 	}
 	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current == slot) {
@@ -731,9 +735,9 @@ static void start_process(indigo_device *device, indigo_property *request) {
 	indigo_property_copy_values(START_PROCESS_PROPERTY, request, false);
 	bool start = START_PROCESS_START_ITEM->sw.value;
 	if (start && !PRIVATE_DATA->started) {
-		// a hook item that names no task would leave its equipment unattended when the hook is due, so the scheduler does not start; a START while started changes nothing about the hooks
+		// a hook item that names no task would leave its equipment unattended when the hook is due, and with a DEFAULTS that names no task or invalid task defaults the tasks would run without defaults, so the scheduler does not start; a START while started changes nothing about the hooks
 		char unmatched[INDIGO_VALUE_SIZE];
-		if (unmatched_hooks(device, unmatched, sizeof(unmatched))) {
+		if (hooks_problems(device, unmatched, sizeof(unmatched))) {
 			START_PROCESS_START_ITEM->sw.value = false;
 			reject(device, START_PROCESS_PROPERTY, "Start refused: %s", unmatched);
 			return;
@@ -1006,7 +1010,7 @@ void command_handler(indigo_device *device, void *data) {
 	} else if (indigo_property_match_changeable(PAUSE_PROCESS_PROPERTY, request)) {
 		pause_process(device, request);
 	} else if (indigo_property_match_changeable(HOOKS_PROPERTY, request)) {
-		// any value is accepted; AGENT_SCHEDULER_HOOKS is Alert while an item names no task, see check_hooks()
+		// any value is accepted; AGENT_SCHEDULER_HOOKS is Alert while an item names no task or the task defaults are invalid, see check_hooks(); the next pass validates changed task defaults
 		indigo_property_copy_values(HOOKS_PROPERTY, request, false);
 		if (command->config_reader) {
 			// the restore replays the hooks before the tasks, they are checked at the first pass after the restore

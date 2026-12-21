@@ -364,6 +364,23 @@ static void test_hook_priority_rejects_scheduling_keys(void) {
 	ASSERT_TRUE(parse("// @task A\n// @priority low\n// @repeat 2\n// @retry 1\n// @twilight civil\n" BODY));
 }
 
+// @defaults yes|no, case-insensitive; omitted it means yes; a hook never gets the task defaults and rejects the key, see SCHEDULER.md "Task defaults"
+static void test_defaults_key(void) {
+	ASSERT_TRUE(parse("// @task A\n" BODY));
+	ASSERT_FALSE(header.has_defaults);
+	ASSERT_TRUE(indigo_scheduler_header_defaults(&header));
+	ASSERT_TRUE(parse("// @task A\n// @defaults no\n" BODY));
+	ASSERT_TRUE(header.has_defaults);
+	ASSERT_FALSE(indigo_scheduler_header_defaults(&header));
+	ASSERT_TRUE(parse("// @task A\n// @DEFAULTS  YES \n" BODY));
+	ASSERT_TRUE(indigo_scheduler_header_defaults(&header));
+	assert_rejected("// @task A\n// @priority hook\n// @defaults yes\n" BODY, "line 3: @defaults: not allowed with @priority hook");
+	assert_rejected("// @task A\n// @defaults no\n// @priority hook\n" BODY, "line 3: @defaults: not allowed with @priority hook");
+	assert_rejected("// @task A\n// @defaults maybe\n" BODY, "line 2: @defaults: expected 'yes' or 'no'");
+	assert_rejected("// @task A\n// @defaults\n" BODY, "line 2: @defaults");
+	assert_rejected("// @task A\n// @defaults no\n// @defaults yes\n" BODY, "line 3: @defaults: repeated key");
+}
+
 // the measured sky conditions: @transparency, @sky, @seeing and @conditions, their defaults and ranges
 static void test_sky_condition_keys(void) {
 	ASSERT_TRUE(parse("// @task A\n" BODY));
@@ -550,6 +567,7 @@ int main(void) {
 		{ "hook_priority_class", test_hook_priority_class },
 		{ "hook_priority_accepts_enabled", test_hook_priority_accepts_enabled },
 		{ "hook_priority_rejects_scheduling_keys", test_hook_priority_rejects_scheduling_keys },
+		{ "defaults_key", test_defaults_key },
 		{ "sky_condition_keys", test_sky_condition_keys },
 		{ "motion_key", test_motion_key },
 		{ "run_folder_combinations", test_run_folder_combinations },

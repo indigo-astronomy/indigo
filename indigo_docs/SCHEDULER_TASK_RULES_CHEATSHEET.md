@@ -86,6 +86,7 @@ These need `@target`, except `@twilight`.
 | `@repeat` | `count [every min]` | `1` | Successful runs needed (1–10000), at least `every` minutes from the end of one run to the start of the next |
 | `@retry` | `count [after min]` | `0` | Reruns after failures (0–100), shared by all repeats. `after` is the delay |
 | `@preempted` | `retry\|fail` | `retry` | What an interruption does: an urgent task, the unsafe hold or this task's own `@conditions abort` |
+| `@defaults` | `yes\|no` | `yes` | `no` runs the task without the task defaults. Hooks never get them |
 
 ### Measured sky conditions
 
@@ -170,7 +171,7 @@ Most surprises come from one key changing what another means.
 
 ### `@priority` changes which keys are allowed
 
-- `hook` rejects `@window`, `@repeat`, `@retry`, `@preempted`, every geometry key and every measured key. It keeps `@enabled` (`no` disables the hook task), `@target`, `@duration` and the data keys; of the data keys only `@folder` takes effect, below the `@project` folder with `PROJECT`.
+- `hook` rejects `@window`, `@repeat`, `@retry`, `@preempted`, `@defaults`, every geometry key and every measured key. It keeps `@enabled` (`no` disables the hook task), `@target`, `@duration` and the data keys; of the data keys only `@folder` takes effect, below the `@project` folder with `PROJECT`.
 - `urgent` ignores the level but keeps every constraint, measured ones included.
 - A one-off urgent task (`AGENT_SCHEDULER_URGENT_TASK`) ignores `@repeat` and `@retry` and cannot be a hook.
 - Within a class: score = level + setting + altitude + lookahead bonuses. Raise the level of a task that keeps losing.

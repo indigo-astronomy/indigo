@@ -25,7 +25,7 @@ Two ideas are taken from the Planner Agent:
 - IDs run from 1 to 2147483646. Once the last one is given, the IDs are used up and `ADD_TASK` and `URGENT_TASK` are refused with `Task rejected: the task IDs are used up` (`Urgent task rejected: ...`).
 - It never changes. A rename keeps the ID, so the history stays linked.
 - The name stays the display name taken from `@task`, 1–40 bytes, unique among stored and urgent tasks, compared without regard to case. `|` and control characters are refused in names. A name starting with `#` is refused, so `#<n>` in a command always means a task ID.
-- `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK` and the items of `AGENT_SCHEDULER_HOOKS` accept `#42` or the name.
+- `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK` and the items of `AGENT_SCHEDULER_HOOKS`, `DEFAULTS` of the [task defaults](SCHEDULER.md#task-defaults) included, accept `#42` or the name.
 - **The agent never changes a task text.** It stores the text and returns it byte for byte as the client uploaded or edited it. The ID is not written into the text; it is the number in the name of the task's property, `AGENT_SCHEDULER_TASK_42` (section 5.2), and it appears in the task list and in the saved status. A task copied to another agent or profile therefore carries no ID and simply gets a new one there.
 - **The ID is also the tie order.** Where the score, or the value of a `VISIBILITY` plan, ties, the task with the lower ID wins, that is the older task. A preference between tasks is expressed by the priority level (0–100 within a class); there are no commands that move a task.
 
@@ -136,8 +136,8 @@ and rows with flags and reasons:
 ```
 
 - `STATE` of a task the state machine has `QUEUED` or `WAITING` is the first that applies of `DISABLED`, `ERROR` (script error), `UNREACHABLE`, `HOOK`, `PLANNED` (it has a next run in the plan, `NEXT`), `UNPLANNED` (no run in the latest plan) and `QUEUED` (no plan has taken it yet); `WAITING` is never shown. Every other task shows its state: `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`, `ABORTED`. The status is derived for the list only and never saved.
-- `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled` (`@enabled no` in the header, the only enabled state of a task), `script error`, `unreachable`, `hook`, `unplanned`, in this order; `-` for none. A hook task never has `unreachable` or `unplanned`.
-- `PRIORITY` is `<class> <level>`, `urgent`, the first hook the task serves (`hook startup` … `hook safe`), or `hook` for a task with `@priority hook` that no hook names.
+- `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled` (`@enabled no` in the header, the only enabled state of a task), `script error`, `unreachable`, `hook`, `unplanned`, `no defaults` (`@defaults no` in the header of a task, which runs without the [task defaults](SCHEDULER.md#task-defaults)), in this order; `-` for none. A hook task never has `unreachable`, `unplanned` or `no defaults`; the task named by `DEFAULTS` of `AGENT_SCHEDULER_HOOKS` is a hook task.
+- `PRIORITY` is `<class> <level>`, `urgent`, the first hook the task serves (`hook startup` … `hook safe`), `hook defaults` for the task defaults that no hook names, or `hook` for a task with `@priority hook` that no hook names.
 - `RUNS` is `<done>/<repeat>`, `RETRIES` the retries left, both `-` for a hook. `DURATION` is `<h>h<mm>` and its source: `set`, `measured`, `estimated` or `default`.
 - `NEXT` is the planned start of the task's next run, from the planned records.
 - `LAST` is the ID and the state of its latest finished record in the store, so `-` once the last run has left the history.

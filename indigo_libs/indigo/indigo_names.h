@@ -1605,6 +1605,7 @@ enum {
 #define AGENT_SCHEDULER_HOOKS_RESUME_ITEM_NAME																									"RESUME"
 #define AGENT_SCHEDULER_HOOKS_UNSAFE_ITEM_NAME																									"UNSAFE"
 #define AGENT_SCHEDULER_HOOKS_SAFE_ITEM_NAME																										"SAFE"
+#define AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME																								"DEFAULTS"
 
 #define AGENT_SCHEDULER_NIGHT_PROPERTY_NAME																											"AGENT_SCHEDULER_NIGHT"
 #define AGENT_SCHEDULER_NIGHT_CIVIL_ITEM_NAME																										"CIVIL"

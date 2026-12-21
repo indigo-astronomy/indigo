@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x0300005C
+#define DRIVER_VERSION 0x0300005D
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -61,6 +61,7 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->hooks[RUN_RESUME_HOOK] = indigo_get_text_item_value(HOOKS_RESUME_ITEM);
 	model->hooks[RUN_UNSAFE_HOOK] = indigo_get_text_item_value(HOOKS_UNSAFE_ITEM);
 	model->hooks[RUN_SAFE_HOOK] = indigo_get_text_item_value(HOOKS_SAFE_ITEM);
+	model->defaults = indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM);
 	model->sky = &PRIVATE_DATA->sky;
 	model->setting_weight = SETTINGS_SETTING_WEIGHT_ITEM->number.value;
 	model->altitude_weight = SETTINGS_ALTITUDE_WEIGHT_ITEM->number.value;
@@ -76,7 +77,7 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->conditions_hold = SETTINGS_CONDITIONS_HOLD_ITEM->number.value * 60;
 }
 
-// a task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task
+// a task named in AGENT_SCHEDULER_HOOKS, also as the task defaults, or of the hook priority class, neither is ever selected as an ordinary task
 bool is_hook(indigo_device *device, scheduler_task *task) {
 	scheduler_model model;
 	build_model(device, &model);
@@ -281,7 +282,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		}
 		indigo_init_text_item(DATA_DIR_BASE_ITEM, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME, "Base subfolder (relative to the Imager Agent folder)", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_HOOKS
-		HOOKS_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, SCHEDULER_GROUP, "Hooks", INDIGO_OK_STATE, INDIGO_RW_PERM, 8);
+		HOOKS_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, SCHEDULER_GROUP, "Hooks", INDIGO_OK_STATE, INDIGO_RW_PERM, 9);
 		if (HOOKS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -293,6 +294,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_text_item(HOOKS_RESUME_ITEM, AGENT_SCHEDULER_HOOKS_RESUME_ITEM_NAME, "Resume task", "");
 		indigo_init_text_item(HOOKS_UNSAFE_ITEM, AGENT_SCHEDULER_HOOKS_UNSAFE_ITEM_NAME, "Unsafe task", "");
 		indigo_init_text_item(HOOKS_SAFE_ITEM, AGENT_SCHEDULER_HOOKS_SAFE_ITEM_NAME, "Safe task", "");
+		indigo_init_text_item(HOOKS_DEFAULTS_ITEM, AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME, "Task defaults", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_NIGHT
 		NIGHT_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_NIGHT_PROPERTY_NAME, SCHEDULER_GROUP, "Night limit", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 3);
 		if (NIGHT_PROPERTY == NULL) {
@@ -646,6 +648,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 		indigo_release_property(task->property);
 	}
 	scheduler_records_free(&PRIVATE_DATA->records);
+	free(PRIVATE_DATA->defaults_text);
 	pthread_mutex_destroy(&PRIVATE_DATA->observed.mutex);
 	pthread_mutex_destroy(&PRIVATE_DATA->property_mutex);
 	pthread_mutex_destroy(&PRIVATE_DATA->command_mutex);

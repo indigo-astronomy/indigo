@@ -132,6 +132,39 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 		snprintf(counts, sizeof(counts), "var scheduler_start = Sequence.prototype.start;\nSequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; var s = e && e.slow ? e.slow : {}; indigo_define_number_property(%s, \"%s\", \"%s\", \"Scheduler estimate\", { TOKEN: %d, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0%s }, { TOKEN: { label: \"Token\", format: \"%%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%%g\", min: 0, max: 1, step: 1 }%s}, \"Ok\", \"RO\"); };\n", scripting, SCHEDULER_ESTIMATE_PROPERTY, SCHEDULER_GROUP, token, slow_values, slow_items);
 		strcpy(restore, "Sequence.prototype.start = scheduler_start;\n");
 	}
+	// the task defaults, after the refusal and the estimate patch: evaluated with start() capturing their sequence, then the body's start() merges them in front of its own steps; the merge patch wraps the estimate patch and is restored first
+	char *defaults = NULL;
+	const char *merge_restore = "";
+	const char *defaults_prologue = "";
+	const char *ok_message = "\"\"";
+	if (task->defaults != NULL) {
+		char *text = json_string(task->defaults);
+		const char *defaults_format =
+			"var scheduler_defaults = null;\n"
+			"if (typeof Sequence.prototype.prepend_defaults == \"function\") {\n"
+			"var scheduler_start_saved = Sequence.prototype.start;\n"
+			"Sequence.prototype.start = function() { scheduler_defaults = this; };\n"
+			"try {\n"
+			"(function(scheduler_task) { eval(%s); })(scheduler_task);\n"
+			"} finally {\n"
+			"Sequence.prototype.start = scheduler_start_saved;\n"
+			"}\n"
+			"if (scheduler_defaults == null) {\n"
+			"throw \"the defaults did not build a sequence\";\n"
+			"}\n"
+			"Sequence.prototype.start = function() { this.prepend_defaults(scheduler_defaults); return scheduler_start_merge.apply(this, arguments); };\n"
+			"} else {\n"
+			"scheduler_unsupported = true;\n"
+			"}\n";
+		size_t length = strlen(defaults_format) + strlen(text) + 1;
+		defaults = indigo_safe_malloc(length);
+		snprintf(defaults, length, defaults_format, text);
+		free(text);
+		// taken before the inner try, so that its finally restores the start() the merge patch replaces, the estimate patch in estimation mode
+		defaults_prologue = "var scheduler_unsupported = false;\nvar scheduler_start_merge = Sequence.prototype.start;\n";
+		merge_restore = "Sequence.prototype.start = scheduler_start_merge;\n";
+		ok_message = "scheduler_unsupported ? \"" SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED "\" : \"\"";
+	}
 	const char *format =
 		"(function() {\n"
 		"var scheduler_task = { name: %s,%s run: %d, token: %d%s };\n"
@@ -139,22 +172,70 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 		"try {\n"
 		"%s"
 		"%s"
+		"%s"
 		"try {\n"
+		"%s"
 		"(function(scheduler_task) { eval(%s); })(scheduler_task);\n"
 		"} finally {\n"
 		"%s"
+		"%s"
 		"}\n"
 		"%s"
+		"scheduler_report(\"ok\", %s);\n"
+		"} catch (error) {\n"
+		"scheduler_report(\"error\", String(error));\n"
+		"}\n"
+		"})();\n";
+	size_t size = strlen(format) + strlen(body) + strlen(name) + strlen(target) + strlen(report) + strlen(counts) + strlen(restore) + strlen(refuse) + strlen(confirm) + (defaults ? strlen(defaults) : 0) + strlen(merge_restore) + strlen(defaults_prologue) + strlen(ok_message) + 256;
+	char *script = indigo_safe_malloc(size);
+	snprintf(script, size, format, name, target, task->run, token, estimate ? ", estimate: true" : "", report, refuse, counts, defaults_prologue, defaults ? defaults : "", body, merge_restore, restore, confirm, ok_message);
+	free(defaults);
+	free(body);
+	free(name);
+	free(scripting);
+	return script;
+}
+
+// the validation of the task defaults: the sequence they build, captured instead of started, must be accepted by check_defaults(); a Sequencer.js without the defaults says so in an ok result
+char *defaults_script(const char *scripting_agent, const char *name, const char *text, int token) {
+	char view[INDIGO_NAME_SIZE];
+	scripting_view(scripting_agent, scripting_agent, view);
+	char *scripting = json_string(view);
+	char *json_text = json_string(text);
+	char *json_name = json_string(name);
+	const char *format =
+		"(function() {\n"
+		"var scheduler_report = function(result, message) { indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
+		"try {\n"
+		"if (typeof Sequence === \"undefined\" || typeof Sequence.prototype.prepend_defaults != \"function\") {\n"
+		"scheduler_report(\"ok\", \"" SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED "\");\n"
+		"return;\n"
+		"}\n"
+		"var scheduler_defaults = null;\n"
+		"var scheduler_start_saved = Sequence.prototype.start;\n"
+		"Sequence.prototype.start = function() { scheduler_defaults = this; };\n"
+		"try {\n"
+		"(function(scheduler_task) { eval(%s); })({ name: %s, run: 0, token: %d, estimate: true });\n"
+		"} finally {\n"
+		"Sequence.prototype.start = scheduler_start_saved;\n"
+		"}\n"
+		"if (scheduler_defaults == null) {\n"
+		"throw \"the defaults did not build a sequence\";\n"
+		"}\n"
+		"var scheduler_reason = scheduler_defaults.check_defaults();\n"
+		"if (scheduler_reason != null) {\n"
+		"throw scheduler_reason;\n"
+		"}\n"
 		"scheduler_report(\"ok\", \"\");\n"
 		"} catch (error) {\n"
 		"scheduler_report(\"error\", String(error));\n"
 		"}\n"
 		"})();\n";
-	size_t size = strlen(format) + strlen(body) + strlen(name) + strlen(target) + strlen(report) + strlen(counts) + strlen(restore) + strlen(refuse) + strlen(confirm) + 256;
+	size_t size = strlen(format) + strlen(scripting) + strlen(json_text) + strlen(json_name) + 256;
 	char *script = indigo_safe_malloc(size);
-	snprintf(script, size, format, name, target, task->run, token, estimate ? ", estimate: true" : "", report, refuse, counts, body, restore, confirm);
-	free(body);
-	free(name);
+	snprintf(script, size, format, scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token, json_text, json_name, token);
+	free(json_name);
+	free(json_text);
 	free(scripting);
 	return script;
 }

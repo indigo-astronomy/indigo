@@ -44,9 +44,13 @@ bool scheduler_pause_exempt(run_kind kind) {
 	return kind == RUN_UNSAFE_HOOK || kind == RUN_NIGHT_END_HOOK || kind == RUN_SHUTDOWN_HOOK;
 }
 
-// a task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task
+bool scheduler_is_defaults(const scheduler_model *model, scheduler_task *task) {
+	return model->defaults != NULL && *model->defaults && scheduler_task_matches(task, model->defaults);
+}
+
+// a task named in AGENT_SCHEDULER_HOOKS, also as the task defaults, or of the hook priority class, neither is ever selected as an ordinary task
 bool scheduler_is_hook(const scheduler_model *model, scheduler_task *task) {
-	return task->header.priority_class == SCHEDULER_PRIORITY_HOOK || scheduler_hook_kind(model, task) != RUN_TASK;
+	return task->header.priority_class == SCHEDULER_PRIORITY_HOOK || scheduler_hook_kind(model, task) != RUN_TASK || scheduler_is_defaults(model, task);
 }
 
 // the task can run from now for its duration; later tells whether the sky constraints hold now and fail only later in the run; the measured sky conditions are checked after them, at now only, and their reason is written to buffer
@@ -281,6 +285,9 @@ const char *scheduler_task_priority_text(const scheduler_model *model, scheduler
 	if (kind != RUN_TASK) {
 		return hook_texts[kind];
 	}
+	if (scheduler_is_defaults(model, task)) {
+		return "hook defaults";
+	}
 	if (task->header.priority_class == SCHEDULER_PRIORITY_HOOK) {
 		return "hook";
 	}
@@ -315,6 +322,10 @@ void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, ch
 	}
 	if (is_unplanned(task) && !hook) {
 		add_flag(text, size, "unplanned");
+	}
+	// no hook gets the defaults, so only a task says that it runs without them
+	if (!hook && !indigo_scheduler_header_defaults(&task->header)) {
+		add_flag(text, size, "no defaults");
 	}
 	if (*text == 0) {
 		snprintf(text, size, "-");

@@ -674,6 +674,69 @@ Sequence.prototype.estimate = function() {
 	return { exposure: this.exposure, frames: this.frames, operations: this.operations, slow: slow, waits: this.waits, unknown: this.unknown_duration };
 };
 
+// MARK: Task defaults
+
+// the steps task defaults may build, by the name of the function of indigo_sequencer they execute: the setters of the Imager Agent and of the devices it selects,
+// with the internal steps of enable_dithering(), disable_dithering(), enable_filter_offsets() and disable_filter_offsets(); select_filter() and the cooler are left out, both are slow
+Sequence.defaults_allowed = [ "select_imager_camera", "select_filter_wheel", "select_focuser", "select_rotator", "select_camera_mode", "select_frame_type", "select_image_format", "set_frame", "reset_frame", "set_gain", "set_offset", "set_gamma", "select_program", "select_aperture", "select_shutter", "select_iso", "set_imager_feature", "set_imager_dithering", "set_guider_dithering", "set_fits_header", "remove_fits_header" ];
+
+// null when the sequence can serve as task defaults, otherwise the reason; a step is named by the last of its internal steps, a loop by repeat
+Sequence.prototype.check_defaults = function() {
+	for (var i = 0; i < this.sequence.length; i++) {
+		var execute = this.sequence[i].execute;
+		var name = execute.substring(0, execute.indexOf("("));
+		if (Sequence.defaults_allowed.indexOf(name) < 0) {
+			var j = i;
+			while (j + 1 < this.sequence.length && this.sequence[j + 1].step == this.sequence[i].step) {
+				j++;
+			}
+			var last = this.sequence[j].execute;
+			last = last.substring(0, last.indexOf("("));
+			if (name == "enter_loop" || last == "reset_loop_content" || last == "exit_loop" || last.startsWith("increment_loop")) {
+				last = "repeat";
+			}
+			return "step '" + last + "' is not allowed";
+		}
+	}
+	if (this.frames != 0 || this.exposure != 0) {
+		return "the defaults capture frames";
+	}
+	for (var type in this.slow) {
+		if (this.slow[type] != 0) {
+			return "the defaults have a slow step";
+		}
+	}
+	return null;
+};
+
+// puts the steps of the defaults, a sequence that check_defaults() accepts, in front of the steps of this sequence as hidden steps of step 0, so that the step numbers stay those of this sequence;
+// the progress of the steps of this sequence and its total move by the count of the default steps, the counts of estimate() include the defaults; a second call does nothing
+Sequence.prototype.prepend_defaults = function(defaults) {
+	if (this.defaults_merged) {
+		return;
+	}
+	var reason = defaults.check_defaults();
+	if (reason != null) {
+		throw "Defaults: " + reason;
+	}
+	var count = defaults.sequence.length;
+	var items = [];
+	for (var i = 0; i < count; i++) {
+		items.push({ execute: defaults.sequence[i].execute, step: 0, progress: i, exposure: 0, defaults: true });
+	}
+	for (var i = 0; i < this.sequence.length; i++) {
+		this.sequence[i].progress += count;
+	}
+	this.sequence = items.concat(this.sequence);
+	this.progress += count;
+	this.operations += defaults.operations;
+	for (var type in defaults.slow) {
+		this.slow[type] = (this.slow[type] || 0) + defaults.slow[type];
+	}
+	this.waits += defaults.waits;
+	this.defaults_merged = true;
+};
+
 // with an owner the agents of the owner are used, the requested ones are ignored with one warning; a running sequence keeps its agents
 Sequence.prototype.start = function(imager_agent, mount_agent, guider_agent) {
 	var owner = indigo_sequencer_owner;
@@ -1403,6 +1466,18 @@ var indigo_sequencer = {
 		}
 	},
 
+	// the current step is one of the task defaults prepend_defaults() put in front of the sequence
+	defaults_step: function() {
+		var current = this.sequence != null && this.index >= 0 ? this.sequence[this.index] : null;
+		return current != null && current.defaults === true;
+	},
+
+	// a default step whose property or switch item the equipment does not have is skipped
+	skip_defaults_step: function(what, device) {
+		indigo_send_message("Defaults: " + what + " is not present on '" + device + "', skipped");
+		indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
+	},
+
 	set_switch: function(device, property_name, item, value, state) {
 		var peer = indigo_devices[device];
 		var property = peer == null ? null : peer[property_name];
@@ -1418,6 +1493,10 @@ var indigo_sequencer = {
 		if (property == null) {
 			if (allow_missing_property) {
 				indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
+				return;
+			}
+			if (this.defaults_step()) {
+				this.skip_defaults_step("'" + property_name + "'", device);
 				return;
 			}
 			this.failure("Failed to set '" + property_name + "' on '" + device + "'");
@@ -1441,6 +1520,10 @@ var indigo_sequencer = {
 				}
 			}
 			if (!found) {
+				if (this.defaults_step()) {
+					this.skip_defaults_step("'" + item + "' of '" + property_name + "'", device);
+					return;
+				}
 				this.failure("Failed to set non-existent option '" +item + "' for '" + device + " -> " + property.label + "'");
 				return;
 			}
@@ -1485,6 +1568,10 @@ var indigo_sequencer = {
 				indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
 				return;
 			}
+			if (this.defaults_step()) {
+				this.skip_defaults_step("'" + property_name + "'", device);
+				return;
+			}
 			this.failure("There is no " + property_name + " on " + device);
 			return;
 		}
@@ -1525,6 +1612,10 @@ var indigo_sequencer = {
 		if (property == null) {
 			if (allow_missing_property) {
 				indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
+				return;
+			}
+			if (this.defaults_step()) {
+				this.skip_defaults_step("'" + property_name + "'", device);
 				return;
 			}
 			this.failure("There is no " + property_name + " on " + device);
@@ -1581,6 +1672,10 @@ var indigo_sequencer = {
 		if (this.flip_failure != null) {
 			message = this.flip_failure;
 			this.flip_failure = null;
+		}
+		// a failure of a default step says so, see prepend_defaults()
+		if (this.defaults_step()) {
+			message = "Defaults: " + message;
 		}
 		indigo_send_message(message);
 		if (this.ignore_failure || this.failure_handling == 2) {

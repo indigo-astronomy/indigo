@@ -1122,6 +1122,7 @@ See also: [Tasks](#tasks).
 | `@retry` | `count`, optionally `after minutes` | Number of reruns after failures, 0–100, with an optional delay of 0–100000 minutes | `0` |
 | `@preempted` | `retry` or `fail` | What happens to this task when an urgent task, the unsafe hold or its own `@conditions abort` interrupts it | `retry` |
 | `@enabled` | `yes` or `no` | A disabled task is kept but never selected. Edit the task to change it; it is the only way to enable or disable a task | `yes` |
+| `@defaults` | `yes` or `no` | Whether a run starts from the task defaults, the setter steps of the task named by `DEFAULTS` of `AGENT_SCHEDULER_HOOKS`. Not for hooks | `yes` |
 | `@folder` | `name` or `none` | The folder for the frames of this task, 1–40 bytes, inside the project folder with `PROJECT`. Several tasks may share it. `none` gives the task no folder at all | set by `FOLDER` |
 | `@observer` | text | The observer, written as the FITS header `OBSERVER`, 1–56 characters. A quote counts as two | no header |
 | `@pi` | text | The principal investigator, written as the FITS header `PI_NAME`. Same rules as `@observer` | no header |
@@ -1298,7 +1299,8 @@ A hook aborted by the unsafe hold is not a failure. Its history entry has the re
 **`@priority hook`.** Such a task is a hook task even while no hook names it. It is never scheduled as an ordinary task. Upload it before you name it in `AGENT_SCHEDULER_HOOKS`, so that it does not start at once on a running scheduler.
 
 - It takes no level, and the header does not name the hook role.
-- These keys are header errors with it, because a hook never uses them: `@repeat`, `@retry`, `@window`, `@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination`, `@twilight` and `@preempted`.
+- These keys are header errors with it, because a hook never uses them: `@repeat`, `@retry`, `@window`, `@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination`, `@twilight`, `@preempted` and `@defaults`.
+- Tasks get the task defaults, hooks do not: a hook that takes images must set the camera settings it needs. The task named by `DEFAULTS` can itself be named as a hook, where it runs as a complete sequence.
 - `@enabled`, `@duration`, `@target` and the data keys stay valid. `@enabled no` disables the hook task, see **Disabled hook tasks** above. `@duration` places a night hook in the night plan. Of the data keys, a hook run uses only `@folder <name>`, and `@project` for the project folder above it when `PROJECT` is on.
 - A task submitted through `AGENT_SCHEDULER_URGENT_TASK` cannot be a hook.
 
@@ -1840,6 +1842,7 @@ The reason column of a task whose constraints do not hold now, or of an `UNPLANN
 | `<task> starts at HH:MM UTC, as planned` | `REASON` only. The tasks wait for their constraints, or with `VISIBILITY` a task could run now but the plan waits for a better time: the night plan starts the named task at the given time. Follows the plan when it changes |
 | `no task can run tonight` | `REASON` only. The tasks wait for their constraints and the night plan has no task run |
 | `estimating the task duration` | `REASON` only. The estimate of a task waiting to run has not finished yet. No other task starts before it, except an urgent one |
+| `validating the task defaults` | `REASON` only. The task to run next starts from the task defaults, which the Scripting Agent has not checked yet |
 | `no task is ready`, `no tasks`, `all tasks finished` | Nothing to run |
 | `another sequence is running` | A sequence started by hand occupies the Scripting Agent |
 | `loading Sequencer.js`, `waiting for the Scripting Agent` | The scheduler is preparing the Scripting Agent |
