@@ -1,0 +1,529 @@
+{
+  "schema_version": 1,
+  "ticket_id": "452a5f5a-3f5b-44dc-bf0e-bf66631d80d1",
+  "revision": 19,
+  "title": "indigo_agent_scripting: verbose off by default, enable_verbose() and disable_verbose() allowed in the task defaults",
+  "description": "Follow-up of 706f8689-17ec-44df-85e8-8117f00d6f75 and fb4c13e1-2375-4478-8814-05286874af03, target branch task_defaults.\n\nWith the task defaults every task re-selects settings that are usually already selected, so the Scripting Agent sends \"'<agent> -> <property> -> <item>' is already selected\" for most default steps. That message is sent only while the sequencer is verbose, and verbose is on by default (indigo_sequencer.verbose: true in Sequencer.js).\n\nOwner decisions:\n- The default of indigo_sequencer.verbose becomes false. The setting keeps its present lifetime: set_verbose() changes it until another set_verbose() or a new load of Sequencer.js; start() does not reset it, and a running sequence keeps it across a reload.\n- enable_verbose() and disable_verbose() (internal step set_verbose) are allowed in the task defaults; they are quick and change no equipment.\n\nScope:\n- Sequencer.js: the default and Sequence.defaults_allowed with its comment; regenerate Sequencer.js.dat; increment the version of indigo_agent_scripting.\n- Tests: the default is off (no 'already selected' message without enable_verbose()), enable_verbose()/disable_verbose() accepted by check_defaults() and applied as default steps; update existing tests that rely on verbose being on by default.\n- Documentation: Sequencer.md (enable_verbose()/disable_verbose(), the default and lifetime, the message table, the task defaults list), SCHEDULER.md allowed steps, and any other document that says the message is sent by default.\n- Backwards compatibility: only which messages are sent changes; sequences, steps and results stay the same.\n\nNot in scope: moving other messages into verbose mode (the owner may decide that separately).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-21T22:10:09.838428Z",
+  "status": "closed",
+  "branch": "ticket/452a5f5a-3f5b-44dc-bf0e-bf66631d80d1",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "task_defaults"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d3028671-f5fc-470d-b34d-9ad2f579cd8d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-21T22:11:10.411542Z",
+          "last_activity_at": "2026-12-21T22:39:05.556475Z",
+          "ended_at": "2026-12-21T22:39:05.556475Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1675144.933,
+          "tokens": null
+        },
+        {
+          "attempt_id": "87138f77-43cb-4b86-8b32-b1a414c0d524",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T22:40:48.698945Z",
+          "last_activity_at": "2026-12-21T22:47:51.923340Z",
+          "ended_at": "2026-12-21T22:47:51.923340Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 423224.395,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T22:11:10.411542Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/452a5f5a-3f5b-44dc-bf0e-bf66631d80d1"
+        },
+        {
+          "at": "2026-12-21T22:39:05.556475Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-21T22:40:48.698945Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-21T22:47:51.923340Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2098369.328,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "9d1e8366-ff6a-4e81-92a4-fb57d83982c3",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e23368d5-d641-4481-a601-bcb14ee1ae5c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-21T22:39:05.556504Z",
+          "last_activity_at": "2026-12-21T22:40:48.698866Z",
+          "ended_at": "2026-12-21T22:40:48.698866Z",
+          "outcome": {
+            "summary": "1) indigo_test/integration/test_agent_scripting_sequencer.c:919-923 (simulator_track_rate_and_offset): the test claims 'an already selected rate passes silently' and asserts ASSERT_FALSE(has_message(\"already selected\")) after set_track_rate('LUNAR') followed by set_track_rate('Lunar rate'). It relied on verbose being on by default; every case reloads Sequencer.js (setup(), line 499), so verbose is now false and the assertion passes even if set_track_rate lost allow_same_value. No other test covers the silent same-rate path (documented in Sequencer.md:301 and mcp/agents/sequencer.md:163) with verbose on. The ticket scope requires updating tests that rely on verbose on by default. Correction: call s.enable_verbose() first in the 'track rate' sequence (line 921) so the assertion again proves the rate passes silently. 2) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1319 says enable_verbose()/disable_verbose() 'also stay in effect for the hooks and later sequences' without the condition: a load of Sequencer.js while the sequencer is idle replaces indigo_sequencer and resets verbose to false (Sequencer.js:770,1047; Sequencer.md:30 says clients send the library before every script, and the owner is kept on such reloads), so a hook or later sequence after a client reload runs without verbose. Correction: add 'until another enable_verbose()/disable_verbose() or a new load of Sequencer.js', as Sequencer.md:182 and mcp/agents/sequencer.md:52 already say.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 103142.362,
+          "tokens": null
+        },
+        {
+          "attempt_id": "7c688970-847d-49bb-8ca0-6f97757037c6",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T22:47:51.923360Z",
+          "last_activity_at": "2026-12-21T22:47:51.923390Z",
+          "ended_at": "2026-12-21T22:47:51.923390Z",
+          "outcome": {
+            "summary": "Recheck of tree 39127209a3de: diff against ce7b9861e3a1 touches only SCHEDULER.md (reload condition added, matches Sequencer.js:770/1047 semantics) and simulator_track_rate_and_offset (enable_verbose() first, so the 'Lunar rate' after 'LUNAR' same-value path is again checked against the message). Sequencer.js, .dat, scheduler sources and tests unchanged since ce7b9861e3a1, so sched 355/355 and sim 143/0 still apply; seq.log 110/110 including the changed case and whitespace check are on the current tree. Ran no tests; clients outside this repository (Ain Imager) not checked.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.03,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T22:39:05.556504Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T22:40:48.698866Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) indigo_test/integration/test_agent_scripting_sequencer.c:919-923 (simulator_track_rate_and_offset): the test claims 'an already selected rate passes silently' and asserts ASSERT_FALSE(has_message(\"already selected\")) after set_track_rate('LUNAR') followed by set_track_rate('Lunar rate'). It relied on verbose being on by default; every case reloads Sequencer.js (setup(), line 499), so verbose is now false and the assertion passes even if set_track_rate lost allow_same_value. No other test covers the silent same-rate path (documented in Sequencer.md:301 and mcp/agents/sequencer.md:163) with verbose on. The ticket scope requires updating tests that rely on verbose on by default. Correction: call s.enable_verbose() first in the 'track rate' sequence (line 921) so the assertion again proves the rate passes silently. 2) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1319 says enable_verbose()/disable_verbose() 'also stay in effect for the hooks and later sequences' without the condition: a load of Sequencer.js while the sequencer is idle replaces indigo_sequencer and resets verbose to false (Sequencer.js:770,1047; Sequencer.md:30 says clients send the library before every script, and the owner is kept on such reloads), so a hook or later sequence after a client reload runs without verbose. Correction: add 'until another enable_verbose()/disable_verbose() or a new load of Sequencer.js', as Sequencer.md:182 and mcp/agents/sequencer.md:52 already say."
+        },
+        {
+          "at": "2026-12-21T22:47:51.923360Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T22:47:51.923390Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of tree 39127209a3de: diff against ce7b9861e3a1 touches only SCHEDULER.md (reload condition added, matches Sequencer.js:770/1047 semantics) and simulator_track_rate_and_offset (enable_verbose() first, so the 'Lunar rate' after 'LUNAR' same-value path is again checked against the message). Sequencer.js, .dat, scheduler sources and tests unchanged since ce7b9861e3a1, so sched 355/355 and sim 143/0 still apply; seq.log 110/110 including the changed case and whitespace check are on the current tree. Ran no tests; clients outside this repository (Ain Imager) not checked."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of tree 39127209a3de: diff against ce7b9861e3a1 touches only SCHEDULER.md (reload condition added, matches Sequencer.js:770/1047 semantics) and simulator_track_rate_and_offset (enable_verbose() first, so the 'Lunar rate' after 'LUNAR' same-value path is again checked against the message). Sequencer.js, .dat, scheduler sources and tests unchanged since ce7b9861e3a1, so sched 355/355 and sim 143/0 still apply; seq.log 110/110 including the changed case and whitespace check are on the current tree. Ran no tests; clients outside this repository (Ain Imager) not checked.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 103142.392,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "642b855f-0050-4d34-aa37-525409686236",
+      "event": "ticket/created",
+      "at": "2026-12-21T22:10:09.838724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "27400a1f-3f58-40f3-8b79-d14f0ac91a1c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-21T22:10:57.504556Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "c31c91ff-5905-4103-9bec-da00c0ea8c83",
+      "event": "task/progress",
+      "at": "2026-12-21T22:11:10.412400Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Implementation started on branch ticket/452a5f5a-3f5b-44dc-bf0e-bf66631d80d1"
+    },
+    {
+      "event_id": "e1be1cc4-4756-47e8-a04d-505e31a8dcc3",
+      "event": "ticket/started",
+      "at": "2026-12-21T22:11:10.414347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/452a5f5a-3f5b-44dc-bf0e-bf66631d80d1",
+      "base": "task_defaults"
+    },
+    {
+      "event_id": "fceff8f8-864b-4f3e-b004-152a55382849",
+      "event": "task/progress",
+      "at": "2026-12-21T22:11:10.799140Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Implementer started: verbose default off, set_verbose in the defaults",
+      "attempt_id": "d3028671-f5fc-470d-b34d-9ad2f579cd8d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "adc46744-26a2-49e3-8930-c158fc46fac3",
+      "event": "task/progress",
+      "at": "2026-12-21T22:11:49.343478Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Implemented; building the tree and running sequencer, scheduler and simulator suites"
+    },
+    {
+      "event_id": "b564ab59-0d83-4c19-892f-a5ef958c2493",
+      "event": "task/progress",
+      "at": "2026-12-21T22:38:54.090754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cbe70f5f-cccb-44be-97ae-5a160fcb8ceb",
+      "event": "task/progress",
+      "at": "2026-12-21T22:38:54.133900Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "46354b28-b248-40e9-9de1-0024054481d6",
+      "event": "check/passed",
+      "at": "2026-12-21T22:38:54.138377Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bea43148c9f80a602337eb9707c61d3ba167de8f",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "5a0e3314-b96b-4da4-991f-003b369b7d19",
+      "event": "task/progress",
+      "at": "2026-12-21T22:39:05.480644Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Tree ce7b9861: sequencer 110/110, scheduler 355/355, simulators 143/0, flow check passed"
+    },
+    {
+      "event_id": "d82c5f22-cb16-4c26-bdce-d6d9b1a30638",
+      "event": "task/progress",
+      "at": "2026-12-21T22:39:05.556539Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d1e8366-ff6a-4e81-92a4-fb57d83982c3",
+      "text": "Review started"
+    },
+    {
+      "event_id": "843f1b39-2d49-4c76-a7a9-044c853550c0",
+      "event": "review/started",
+      "at": "2026-12-21T22:39:05.556740Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2d0997bb-1358-4713-af5f-cd1d6dae76e8",
+      "event": "task/progress",
+      "at": "2026-12-21T22:39:13.143133Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d1e8366-ff6a-4e81-92a4-fb57d83982c3",
+      "text": "Reviewer started",
+      "attempt_id": "e23368d5-d641-4481-a601-bcb14ee1ae5c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "f1b5cb5a-8506-4501-ae90-8c4638d3b48b",
+      "event": "task/progress",
+      "at": "2026-12-21T22:40:48.698939Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d1e8366-ff6a-4e81-92a4-fb57d83982c3",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "b243f60a-52fa-480a-84d2-cd1c388254a6",
+      "event": "task/progress",
+      "at": "2026-12-21T22:40:48.698958Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "fa5a8217-fafc-4cdb-91ff-6fe8dc75c75d",
+      "event": "review/changes_requested",
+      "at": "2026-12-21T22:40:48.699295Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d1e8366-ff6a-4e81-92a4-fb57d83982c3",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "bea43148c9f80a602337eb9707c61d3ba167de8f",
+      "returned": 0
+    },
+    {
+      "event_id": "56d6c5ea-9b08-44fb-9d1f-7e095ae32a36",
+      "event": "task/progress",
+      "at": "2026-12-21T22:41:11.289039Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Review findings 1 and 2 corrected; rerunning the sequencer suite and the check"
+    },
+    {
+      "event_id": "90224b54-6331-4d3d-8c9c-ce6bfcd4f0ca",
+      "event": "task/progress",
+      "at": "2026-12-21T22:47:33.337088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7abe47af-f6b6-4b4c-9e8b-c0a95bd5d1e5",
+      "event": "task/progress",
+      "at": "2026-12-21T22:47:33.414222Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b96338dd-d56b-46f9-9bba-4361341f6583",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "dd3af268-b8f1-4c5a-960c-60606de12515",
+      "event": "check/passed",
+      "at": "2026-12-21T22:47:33.420685Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7bf735b4134e36fe83b8f56af015d6cbafa244ee",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "df83d3e0-cd88-4260-9bec-7faddae4b45d",
+      "event": "task/progress",
+      "at": "2026-12-21T22:47:51.923458Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d1e8366-ff6a-4e81-92a4-fb57d83982c3",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "46e431ab-cf5f-4f0f-b218-67a905635a9e",
+      "event": "review/passed",
+      "at": "2026-12-21T22:47:51.923927Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d1e8366-ff6a-4e81-92a4-fb57d83982c3",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "7bf735b4134e36fe83b8f56af015d6cbafa244ee",
+      "returned": 0
+    },
+    {
+      "event_id": "5a714199-8f30-4234-b37c-e2ad9a5a6efd",
+      "event": "ticket/closed",
+      "at": "2026-12-21T23:08:45.096771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-21T23:08:45.096750Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "da92f08952b1b720db5665281e033db5e72ed72f"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "task_defaults",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bea43148c9f80a602337eb9707c61d3ba167de8f",
+        "tree": "ce7b9861e3a1d7a19702b4173a97eff6016062e7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T22:38:54.133286Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/452a5f5a-3f5b-44dc-bf0e-bf66631d80d1/ce7b9861e3a1-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7bf735b4134e36fe83b8f56af015d6cbafa244ee",
+        "tree": "39127209a3dedaa9b088e513d12306506b3650d7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T22:47:33.413774Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/452a5f5a-3f5b-44dc-bf0e-bf66631d80d1/39127209a3de-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) indigo_test/integration/test_agent_scripting_sequencer.c:919-923 (simulator_track_rate_and_offset): the test claims 'an already selected rate passes silently' and asserts ASSERT_FALSE(has_message(\"already selected\")) after set_track_rate('LUNAR') followed by set_track_rate('Lunar rate'). It relied on verbose being on by default; every case reloads Sequencer.js (setup(), line 499), so verbose is now false and the assertion passes even if set_track_rate lost allow_same_value. No other test covers the silent same-rate path (documented in Sequencer.md:301 and mcp/agents/sequencer.md:163) with verbose on. The ticket scope requires updating tests that rely on verbose on by default. Correction: call s.enable_verbose() first in the 'track rate' sequence (line 921) so the assertion again proves the rate passes silently. 2) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1319 says enable_verbose()/disable_verbose() 'also stay in effect for the hooks and later sequences' without the condition: a load of Sequencer.js while the sequencer is idle replaces indigo_sequencer and resets verbose to false (Sequencer.js:770,1047; Sequencer.md:30 says clients send the library before every script, and the owner is kept on such reloads), so a hook or later sequence after a client reload runs without verbose. Correction: add 'until another enable_verbose()/disable_verbose() or a new load of Sequencer.js', as Sequencer.md:182 and mcp/agents/sequencer.md:52 already say.",
+        "coverage": "Read the full diff; verified HEAD tree ce7b9861e3a1 and that Sequencer.js.dat decodes byte for byte to Sequencer.js; read the warning()/select_switch() path (verbose only gates the message, the step still advances via next_ok_handler); searched the repository (excluding archive) for verbose/already-selected users: scheduler C code, scheduler.html/script.html, planner, guides, MCP docs, sequencer_simulators.js. Relied on the implementer's logs seq 110/110, sched 355/355, sim 143/0, whitespace check (file mtimes predate the runs); ran no tests. Did not check other agents' clients (Ain Imager) outside this repository.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "bea43148c9f80a602337eb9707c61d3ba167de8f",
+        "tree": "ce7b9861e3a1d7a19702b4173a97eff6016062e7",
+        "at": "2026-12-21T22:40:48.698800Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of tree 39127209a3de: diff against ce7b9861e3a1 touches only SCHEDULER.md (reload condition added, matches Sequencer.js:770/1047 semantics) and simulator_track_rate_and_offset (enable_verbose() first, so the 'Lunar rate' after 'LUNAR' same-value path is again checked against the message). Sequencer.js, .dat, scheduler sources and tests unchanged since ce7b9861e3a1, so sched 355/355 and sim 143/0 still apply; seq.log 110/110 including the changed case and whitespace check are on the current tree. Ran no tests; clients outside this repository (Ain Imager) not checked.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "7bf735b4134e36fe83b8f56af015d6cbafa244ee",
+        "tree": "39127209a3dedaa9b088e513d12306506b3650d7",
+        "at": "2026-12-21T22:47:51.923238Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "da92f08952b1b720db5665281e033db5e72ed72f",
+      "tree": "39127209a3dedaa9b088e513d12306506b3650d7",
+      "base": "task_defaults",
+      "at": "2026-12-21T23:08:44.904579Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-21T22:10:09.838428Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-21T22:10:57.504512Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2201511.72,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 30,
+    "sha256": "ff612090c1207d5c69e659d4e07fbc7122c7392c78cd68fc95f38a61fcf9a7fd"
+  }
+}
