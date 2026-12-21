@@ -38,6 +38,7 @@
 #include "indigo_ptp_sony.h"
 #include "indigo_ptp_fuji.h"
 #include "indigo_ptp_olympus.h"
+#include "indigo_ptp_panasonic.h"
 #include "indigo_ccd_ptp.h"
 
 #define MAX_DEVICES    	4
@@ -48,6 +49,7 @@
 #define FUJI_VID  0x04cb
 #define OLYMPUS_VID	0x07b4
 #define OM_SYSTEM_VID	0x33a2
+#define PANASONIC_VID	0x04da
 
 static indigo_device *devices[MAX_DEVICES];
 
@@ -179,6 +181,9 @@ static void release_camera_properties(indigo_device *device) {
 		PRIVATE_DATA->pending_properties[i] = NULL;
 	}
 	memset(PRIVATE_DATA->properties, 0, sizeof(PRIVATE_DATA->properties));
+	if (PRIVATE_DATA->release_vendor_data) {
+		PRIVATE_DATA->release_vendor_data(device);
+	}
 	free(PRIVATE_DATA->vendor_private_data);
 	PRIVATE_DATA->vendor_private_data = NULL;
 	CCD_IMAGE_ITEM->blob.value = NULL;
@@ -958,6 +963,26 @@ static indigo_device *attach_device(int vendor, int product, const char *usb_pat
 				private_data->focus = ptp_olympus_focus;
 				private_data->set_host_time = ptp_set_host_time;
 				private_data->check_dual_compression = ptp_olympus_check_dual_compression;
+			} else if (vendor == PANASONIC_VID) {
+				private_data->operation_code_label = ptp_operation_panasonic_code_label;
+				private_data->response_code_label = ptp_response_code_label;
+				private_data->event_code_label = ptp_event_panasonic_code_label;
+				private_data->property_code_name = ptp_property_panasonic_code_name;
+				private_data->property_code_label = ptp_property_panasonic_code_label;
+				private_data->property_value_code_label = ptp_property_panasonic_value_code_label;
+				private_data->initialise = ptp_panasonic_initialise;
+				private_data->handle_event = ptp_panasonic_handle_event;
+				private_data->inject_property = NULL;
+				private_data->fix_property = NULL;
+				private_data->set_property = ptp_panasonic_set_property;
+				private_data->exposure = ptp_panasonic_exposure;
+				private_data->liveview = NULL;
+				private_data->lock = NULL;
+				private_data->af = NULL;
+				private_data->zoom = NULL;
+				private_data->focus = NULL;
+				private_data->set_host_time = NULL;
+				private_data->check_dual_compression = ptp_panasonic_check_dual_compression;
 			} else {
 				private_data->operation_code_label = ptp_operation_code_label;
 				private_data->response_code_label = ptp_response_code_label;
@@ -1010,6 +1035,9 @@ static void remove_device(indigo_device *device) {
 #ifndef USE_ICA_TRANSPORT
 	libusb_unref_device(private_data->dev);
 #endif
+	if (private_data->release_vendor_data) {
+		private_data->release_vendor_data(device);
+	}
 	free(private_data->vendor_private_data);
 	free(private_data);
 	free(device);

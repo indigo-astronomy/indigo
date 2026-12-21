@@ -31,6 +31,7 @@
 #include <indigo_drivers/ccd_ptp/indigo_ptp_sony.h>
 #include <indigo_drivers/ccd_ptp/indigo_ptp_fuji.h>
 #include <indigo_drivers/ccd_ptp/indigo_ptp_olympus.h>
+#include <indigo_drivers/ccd_ptp/indigo_ptp_panasonic.h>
 #include <indigo_drivers/ccd_ptp/indigo_ccd_ptp.h>
 #include "simulator_test_common.h"
 #include "ccd_test_noise.h"
@@ -95,6 +96,28 @@ static atomic_bool mirror_suppress_events;
 static bool mirror_unknown_profile;
 static bool olympus_native_events;
 static int olympus_event_stage;
+// Panasonic 04da:2382 (DC-S5): the settings are read and written only through the vendor ListProperty,
+// GetProperty and SetProperty operations, a capture goes through InitiateCapture 0x9404 and every file
+// it saves is announced by a C108 event of its own. Measured on a DC-S5 over USB 3: the JPEG comes
+// first and the RAW 0.7 to 1.3 s later, both with the same number under a prefix of their own.
+#define PANASONIC_JPEG_HANDLE 0x12216390
+#define PANASONIC_RAW_HANDLE 0x19216390
+#define PANASONIC_COMPANION_GAP 0.7
+// Files of the last capture still to be announced, the number of its frame and when the next one is due.
+static int panasonic_files_left;
+static uint32_t panasonic_frame;
+static double panasonic_next_file_at;
+// Seconds the RAW of a RAW+JPEG capture follows the JPEG, for the next capture only.
+static double panasonic_companion_delay = PANASONIC_COMPANION_GAP;
+// DC-S5: InitiateCapture fails with GeneralError until the camera has saved the frame of the last capture,
+// which also happens after an aborted bulb exposure.
+static bool panasonic_busy_until_saved;
+// The shutter speed can't be written, as when the mode dial is not on M.
+static bool panasonic_reject_shutter;
+static atomic_int panasonic_starts, panasonic_rejected_captures;
+// Malformed ObjectAdded events sent ahead of the next file: one without its parameter, one whose length
+// field disagrees with the transfer.
+static atomic_int panasonic_bad_events;
 static int sony_dual_order, sony_memory_objects;
 static atomic_int preview_blobs, countdown_value, sony_focus_value;
 static atomic_int iso_state, bias_state, lock_state, zoom_state, af_state, host_time_state, destination_state;
@@ -382,6 +405,103 @@ static void device_info(fake_camera *c, uint8_t **p) {
 	string(p, "1234");
 }
 
+// The DC-S5 settings behind ExposureTime, ExposureIndex, FNumber, ExposureBiasCompensation, WhiteBalance
+// and CompressionSetting, with the values read from the camera: 1/x s is x * 1000, ISO 3200, image
+// quality 1 = JPEG, 3 = RAW, 4 = RAW+JPEG.
+typedef struct {
+	uint32_t describe, read, write;
+	uint8_t size;
+	uint32_t initial, value;
+	unsigned count;
+	uint32_t allowed[8];
+} panasonic_setting;
+
+static panasonic_setting panasonic_settings[] = {
+	{ PANASONIC_SHUTTER_SPEED, PANASONIC_SHUTTER_SPEED, PANASONIC_SHUTTER_SPEED_PARAM, 4, 100000, 0, 5, { 0x514, 100000, PANASONIC_SHUTTER_LONG | 1000, PANASONIC_SHUTTER_LONG | 30000, PANASONIC_SHUTTER_BULB } },
+	{ PANASONIC_ISO, PANASONIC_ISO_PARAM, PANASONIC_ISO_PARAM, 4, 3200, 0, 7, { 100, 200, 400, 800, 1600, 3200, 6400 } },
+	{ PANASONIC_APERTURE, PANASONIC_APERTURE_PARAM, PANASONIC_APERTURE_PARAM, 2, 14, 0, 4, { 14, 20, 28, 40 } },
+	{ PANASONIC_EXPOSURE, PANASONIC_EXPOSURE, PANASONIC_EXPOSURE_PARAM, 2, 0, 0, 3, { 0x8003, 0, 3 } },
+	{ PANASONIC_WHITE_BALANCE_PARAM, PANASONIC_WHITE_BALANCE_PARAM, PANASONIC_WHITE_BALANCE_PARAM, 2, 0x0002, 0, 4, { 0x0002, 0x0004, 0x0006, 0x8008 } },
+	{ PANASONIC_IMAGE_FORMAT, PANASONIC_IMAGE_FORMAT, PANASONIC_IMAGE_FORMAT, 2, 4, 0, 3, { 1, 3, 4 } }
+};
+
+// kind 0: the code the setting is described with, 1: read with, 2: written with
+static panasonic_setting *panasonic_setting_for(uint32_t code, int kind) {
+	for (unsigned i = 0; i < ARRAY_SIZE(panasonic_settings); i++) {
+		panasonic_setting *setting = panasonic_settings + i;
+		if ((kind == 0 ? setting->describe : kind == 1 ? setting->read : setting->write) == code) {
+			return setting;
+		}
+	}
+	return NULL;
+}
+
+static void panasonic_word(uint8_t **p, uint32_t value, uint8_t size) {
+	if (size == 2) {
+		word16(p, value);
+	} else {
+		word32(p, value);
+	}
+}
+
+static bool panasonic_raw_handle(fake_camera *c, uint32_t handle) {
+	return c->vendor == 0x04da && handle >= PANASONIC_RAW_HANDLE;
+}
+
+static void panasonic_object_name(uint32_t handle, char *name, size_t size) {
+	bool raw = handle >= PANASONIC_RAW_HANDLE;
+	snprintf(name, size, "P%07u.%s", 1339104 + handle - (raw ? PANASONIC_RAW_HANDLE : PANASONIC_JPEG_HANDLE), raw ? "RW2" : "JPG");
+}
+
+// ListProperty answers a header of 6 words with the property code in the last one, as libgphoto2
+// reads it, then the current value, the count of allowed values and the values; GetProperty answers
+// the code, the value size and the value.
+static void panasonic_describe(fake_camera *c, uint16_t code, uint32_t arg, uint8_t **p) {
+	panasonic_setting *setting = panasonic_setting_for(arg, code == ptp_operation_panasonic_ListProperty ? 0 : 1);
+	if (setting == NULL) {
+		c->response = ptp_response_DevicePropNotSupported;
+		return;
+	}
+	word32(p, arg);
+	if (code == ptp_operation_panasonic_ListProperty) {
+		word32(p, 6);
+		for (int i = 0; i < 5; i++) {
+			word32(p, 0);
+		}
+		word32(p, arg);
+		panasonic_word(p, setting->value, setting->size);
+		word32(p, setting->count);
+		for (unsigned i = 0; i < setting->count; i++) {
+			panasonic_word(p, setting->allowed[i], setting->size);
+		}
+	} else {
+		word32(p, setting->size);
+		panasonic_word(p, setting->value, setting->size);
+	}
+}
+
+static void panasonic_capture(fake_camera *c, uint32_t mode) {
+	double now = indigo_monotonic_time();
+	if (mode == PANASONIC_CAPTURE || mode == PANASONIC_BULB_START) {
+		if (panasonic_busy_until_saved && panasonic_files_left > 0) {
+			atomic_fetch_add(&panasonic_rejected_captures, 1);
+			c->response = ptp_response_GeneralError;
+			return;
+		}
+		panasonic_frame = atomic_fetch_add(&panasonic_starts, 1);
+		c->capturing = true;
+		c->bulb = mode == PANASONIC_BULB_START;
+		c->pressed_at = now;
+		panasonic_files_left = panasonic_setting_for(PANASONIC_IMAGE_FORMAT, 0)->value == 4 ? 2 : 1;
+		panasonic_next_file_at = now;
+	} else if (mode == PANASONIC_BULB_END) {
+		atomic_store(&c->held_us, (now - c->pressed_at) * 1000000);
+		atomic_fetch_add(&c->releases, 1);
+		c->bulb = false;
+		panasonic_next_file_at = now;
+	}
+}
+
 static void prepare(fake_camera *c) {
 	atomic_fetch_add(command_count + c->command.code, 1);
 	atomic_store(command_argument + c->command.code, c->command.payload.params[0]);
@@ -412,6 +532,11 @@ static void prepare(fake_camera *c) {
 	}
 	if (canon_transfer_event && code == ptp_operation_canon_TransferComplete && !combined_transfer_profile && atomic_load(&canon_transfer_received) != (int)(canon_transfer_large ? 0x200000 + 17 : jpeg_size)) {
 		atomic_fetch_add(&canon_transfer_protocol_errors, 1);
+	}
+	if (c->vendor == 0x04da && (code == ptp_operation_panasonic_ListProperty || code == ptp_operation_panasonic_GetProperty)) {
+		panasonic_describe(c, code, arg, &p);
+		c->input_size = p - c->input;
+		return;
 	}
 	if (code == ptp_operation_GetDeviceInfo) {
 		device_info(c, &p);
@@ -719,9 +844,15 @@ static void prepare(fake_camera *c) {
 	} else if (code == ptp_operation_GetObjectInfo) {
 		memset(p, 0, 52);
 		uint8_t *size = p + 8;
-		word32(&size, (nikon_dual_profile && arg == 2 ? dng_size : jpeg_size) + object_info_delta);
+		word32(&size, ((nikon_dual_profile && arg == 2) || panasonic_raw_handle(c, arg) ? dng_size : jpeg_size) + object_info_delta);
 		p += 52;
-		string(&p, nikon_dual_profile && arg == 2 ? "FAKE.DNG" : sony_dual_order && ((sony_memory_objects == 2) == (sony_dual_order == 1)) ? "FAKE.ARW" : object_filename);
+		if (c->vendor == 0x04da && arg >= PANASONIC_JPEG_HANDLE) {
+			char name[16];
+			panasonic_object_name(arg, name, sizeof(name));
+			string(&p, name);
+		} else {
+			string(&p, nikon_dual_profile && arg == 2 ? "FAKE.DNG" : sony_dual_order && ((sony_memory_objects == 2) == (sony_dual_order == 1)) ? "FAKE.ARW" : object_filename);
+		}
 		if (object_info_short) {
 			p = c->input + 20;
 		}
@@ -734,8 +865,9 @@ static void prepare(fake_camera *c) {
 			memset(p, 0, offset);
 			p += offset;
 		}
-		size_t payload_size = nikon_dual_profile && arg == 2 ? dng_size : jpeg_size;
-		memcpy(p, nikon_dual_profile && arg == 2 ? dng : jpeg, payload_size);
+		bool raw_payload = (nikon_dual_profile && arg == 2) || panasonic_raw_handle(c, arg);
+		size_t payload_size = raw_payload ? dng_size : jpeg_size;
+		memcpy(p, raw_payload ? dng : jpeg, payload_size);
 		if (nikon_dual_profile && nikon_bad_jpeg && arg == 1) {
 			p[0] = 0;
 		}
@@ -798,6 +930,9 @@ static void prepare(fake_camera *c) {
 		atomic_store(&c->held_us, (indigo_monotonic_time() - c->pressed_at) * 1000000);
 		c->bulb = false;
 		atomic_fetch_add(&c->releases, 1);
+	}
+	if (c->vendor == 0x04da && code == ptp_operation_panasonic_InitiateCapture) {
+		panasonic_capture(c, arg);
 	}
 	c->input_size = p - c->input;
 }
@@ -994,6 +1129,33 @@ int ptp_test_bulk(libusb_device_handle *handle, unsigned char ep, unsigned char 
 			c->event_sent = true;
 			return 0;
 		}
+		if (c->vendor == 0x04da && atomic_load(&panasonic_bad_events) > 0) {
+			ptp_container event = { .length = PTP_CONTAINER_HDR_SIZE, .type = ptp_container_event, .code = ptp_event_panasonic_ObjectAdded };
+			unsigned sent = PTP_CONTAINER_HDR_SIZE;
+			if (atomic_fetch_sub(&panasonic_bad_events, 1) == 1) {
+				event.payload.params[0] = PANASONIC_RAW_HANDLE + 1000;
+				sent = PTP_CONTAINER_COMMAND_SIZE(1);
+				event.length = PTP_CONTAINER_COMMAND_SIZE(2);
+			}
+			memcpy(data, &event, sent);
+			*length = sent;
+			return 0;
+		}
+		if (c->vendor == 0x04da && panasonic_files_left > 0 && !c->bulb && !atomic_load(&c->hold_image) && indigo_monotonic_time() >= panasonic_next_file_at) {
+			uint32_t quality = panasonic_setting_for(PANASONIC_IMAGE_FORMAT, 0)->value;
+			bool jpeg_file = quality == 1 || (quality == 4 && panasonic_files_left == 2);
+			ptp_container event = { .length = PTP_CONTAINER_COMMAND_SIZE(1), .type = ptp_container_event, .code = ptp_event_panasonic_ObjectAdded };
+			event.payload.params[0] = (jpeg_file ? PANASONIC_JPEG_HANDLE : PANASONIC_RAW_HANDLE) + panasonic_frame;
+			if (--panasonic_files_left > 0) {
+				panasonic_next_file_at = indigo_monotonic_time() + panasonic_companion_delay;
+			} else {
+				panasonic_companion_delay = PANASONIC_COMPANION_GAP;
+				c->capturing = false;
+			}
+			memcpy(data, &event, event.length);
+			*length = event.length;
+			return 0;
+		}
 		return LIBUSB_ERROR_TIMEOUT;
 	}
 	if (ep == 0x02) {
@@ -1001,6 +1163,18 @@ int ptp_test_bulk(libusb_device_handle *handle, unsigned char ep, unsigned char 
 		if (packet->type == ptp_container_command) {
 			memcpy(&c->command, packet, size);
 			prepare(c);
+		} else if (packet->type == ptp_container_data && c->response == ptp_response_OK && c->vendor == 0x04da && c->command.code == ptp_operation_panasonic_SetProperty) {
+			// [code u32][size u32][value], the code is also the parameter
+			uint32_t code = 0, value_size = 0, v = 0;
+			memcpy(&code, packet->payload.data, 4);
+			memcpy(&value_size, packet->payload.data + 4, 4);
+			memcpy(&v, packet->payload.data + 8, value_size == 2 ? 2 : 4);
+			panasonic_setting *setting = panasonic_setting_for(code, 2);
+			if (setting == NULL || code != c->command.payload.params[0] || value_size != setting->size || (panasonic_reject_shutter && code == PANASONIC_SHUTTER_SPEED_PARAM)) {
+				c->response = ptp_response_GeneralError;
+			} else {
+				setting->value = v;
+			}
 		} else if (packet->type == ptp_container_data && c->response == ptp_response_OK) {
 			uint32_t code = c->command.payload.params[0], v = 0;
 			if (c->command.code == ptp_operation_canon_SetDevicePropValueEx) {
@@ -1264,7 +1438,7 @@ static indigo_result image_update(indigo_client *client, indigo_device *device, 
 					atomic_fetch_add(&bad_blob, 1);
 				}
 			}
-		} else if (property->items->blob.size != (nikon_dual_profile ? dng_size : jpeg_size) || memcmp(property->items->blob.value, nikon_dual_profile ? dng : jpeg, nikon_dual_profile ? dng_size : jpeg_size)) {
+		} else if (property->items->blob.size != (nikon_dual_profile || !strcasecmp(property->items->blob.format, ".rw2") ? dng_size : jpeg_size) || memcmp(property->items->blob.value, nikon_dual_profile || !strcasecmp(property->items->blob.format, ".rw2") ? dng : jpeg, nikon_dual_profile || !strcasecmp(property->items->blob.format, ".rw2") ? dng_size : jpeg_size)) {
 			atomic_fetch_add(&bad_blob, 1);
 		}
 	}
@@ -1276,6 +1450,17 @@ static indigo_client image_client = { .name = "PTP image observer", .version = I
 static void reset_fake(uint16_t vendor, uint16_t product) {
 	olympus_native_events = false;
 	olympus_event_stage = 0;
+	panasonic_files_left = 0;
+	panasonic_frame = 0;
+	panasonic_next_file_at = 0;
+	atomic_store(&panasonic_starts, 0);
+	atomic_store(&panasonic_rejected_captures, 0);
+	for (unsigned i = 0; i < ARRAY_SIZE(panasonic_settings); i++) {
+		panasonic_settings[i].value = panasonic_settings[i].initial;
+	}
+	if (bulb_profile) {
+		panasonic_setting_for(PANASONIC_SHUTTER_SPEED, 0)->value = PANASONIC_SHUTTER_BULB;
+	}
 	atomic_store(&canon_transfer_received, 0);
 	atomic_store(&canon_transfer_first_request, 0);
 	atomic_store(&canon_transfer_protocol_errors, 0);
@@ -1369,6 +1554,8 @@ static void reset_fake(uint16_t vendor, uint16_t product) {
 			cameras[0].properties[slot] = ptp_property_sony_PriorityMode;
 			cameras[0].values[slot] = 0;
 		}
+	} else if (vendor == 0x04da) {
+		// The settings are vendor properties only, see panasonic_settings.
 	} else {
 		memcpy(cameras[0].properties, standard, sizeof(standard));
 		cameras[0].values[0] = bulb_profile ? 0xffffffff : 10000;
@@ -1439,6 +1626,9 @@ static void end_profile(void) {
 	sony_late_write_target = NULL;
 	fuji_priority_profile = fuji_reject_bulb = fuji_af_error = fuji_reject_cancel = false;
 	fuji_action_profile = 0;
+	panasonic_companion_delay = PANASONIC_COMPANION_GAP;
+	panasonic_busy_until_saved = panasonic_reject_shutter = false;
+	atomic_store(&panasonic_bad_events, 0);
 	dual_profile = false;
 	nikon_dual_profile = nikon_raw_output = nikon_bad_jpeg = false;
 	sony_dual_order = sony_memory_objects = 0;
@@ -1577,7 +1767,7 @@ static void exercise(uint16_t vendor, uint16_t product, int scenario) {
 			atomic_store(&cameras[0].hold_image, true);
 		}
 		if (scenario == SC_START_ERROR) {
-			atomic_store(&fail_operation, vendor == 0x04a9 ? ptp_operation_canon_RemoteReleaseOn : vendor == 0x04b0 ? ptp_operation_nikon_InitiateCaptureRecInMedia : vendor == 0x04cb ? ptp_operation_InitiateCapture : vendor == 0x054c ? ptp_operation_sony_SetControlDeviceB : ptp_operation_olympus_Capture);
+			atomic_store(&fail_operation, vendor == 0x04a9 ? ptp_operation_canon_RemoteReleaseOn : vendor == 0x04b0 ? ptp_operation_nikon_InitiateCaptureRecInMedia : vendor == 0x04cb ? ptp_operation_InitiateCapture : vendor == 0x054c ? ptp_operation_sony_SetControlDeviceB : vendor == 0x04da ? ptp_operation_panasonic_InitiateCapture : ptp_operation_olympus_Capture);
 		}
 		if (scenario == SC_BAD_RESPONSE) {
 			atomic_store(&bad_response, 1);
@@ -3967,6 +4157,227 @@ cleanup:
 	finish_bounds_case();
 }
 
+static void panasonic_exposure(void) {
+	profile(0x04da, 0x2382);
+}
+
+static void panasonic_abort(void) {
+	exercise(0x04da, 0x2382, SC_ABORT);
+}
+
+static void panasonic_start_error(void) {
+	exercise(0x04da, 0x2382, SC_START_ERROR);
+}
+
+static void panasonic_timeout(void) {
+	exercise(0x04da, 0x2382, SC_TIMEOUT);
+}
+
+static void panasonic_reconnect(void) {
+	exercise(0x04da, 0x2382, SC_RECONNECT);
+}
+
+static void panasonic_bad_response(void) {
+	exercise(0x04da, 0x2382, SC_BAD_RESPONSE);
+}
+
+static void panasonic_active_unplug(void) {
+	exercise(0x04da, 0x2382, SC_UNPLUG);
+}
+
+static void panasonic_active_disconnect(void) {
+	exercise(0x04da, 0x2382, SC_DISCONNECT);
+}
+
+// Seconds from the exposure request to the expected final state, -1 if it was not reached.
+static double panasonic_timed_exposure(double target, int state) {
+	double started = indigo_monotonic_time();
+	indigo_change_number_property_1(&simulator_test_client, logical[0]->name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, target);
+	return wait_value_long(&exposure_state, state) || wait_value_long(&exposure_state, state) ? indigo_monotonic_time() - started : -1;
+}
+
+static bool wait_panasonic_setting(uint32_t code, uint32_t expected) {
+	double deadline = indigo_monotonic_time() + 5;
+	while (panasonic_setting_for(code, 0)->value != expected && indigo_monotonic_time() < deadline) {
+		indigo_usleep(10000);
+	}
+	return panasonic_setting_for(code, 0)->value == expected;
+}
+
+static void panasonic_finish(void) {
+	end_profile();
+	ASSERT_EQ_INT(0, atomic_load(&bus_io));
+	ASSERT_EQ_INT(0, atomic_load(&calls_after_close));
+	ASSERT_EQ_INT(atomic_load(&cameras[0].opens), atomic_load(&cameras[0].closes));
+	ASSERT_EQ_INT(0, atomic_load(&cameras[0].refs));
+}
+
+// RAW+JPEG: the RAW is the image and the camera JPEG the preview, both files are deleted from the
+// card. The first pair of a session is waited for even when the RAW is slow to follow the JPEG.
+static void panasonic_dual_preview(void) {
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	indigo_change_switch_property_1(&simulator_test_client, logical[0]->name, CCD_PREVIEW_PROPERTY_NAME, CCD_PREVIEW_ENABLED_ITEM_NAME, true);
+	panasonic_companion_delay = 4;
+	for (int shot = 1; shot <= 2; shot++) {
+		PTP_CHECK(panasonic_timed_exposure(0.02, INDIGO_OK_STATE) >= 0);
+		fprintf(stderr, "Panasonic RAW+JPEG shot=%d blobs=%d format=%s preview=%d downloads=%d deletes=%d\n", shot, atomic_load(&blobs), blob_format, atomic_load(&preview_blobs), atomic_load(command_count + ptp_operation_GetObject), atomic_load(command_count + ptp_operation_DeleteObject));
+		PTP_CHECK(atomic_load(&blobs) == shot && atomic_load(&bad_blob) == 0 && !strcasecmp(blob_format, ".rw2"));
+		PTP_CHECK(atomic_load(&preview_blobs) == shot);
+		PTP_CHECK(atomic_load(command_count + ptp_operation_GetObject) == 2 * shot);
+		PTP_CHECK(atomic_load(command_count + ptp_operation_DeleteObject) == 2 * shot);
+	}
+cleanup:
+	panasonic_finish();
+}
+
+// RAW only: the first capture waits for a companion that does not come, the next one with the same
+// image quality is complete with its one file.
+static void panasonic_learned_file_count(void) {
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	panasonic_setting_for(PANASONIC_IMAGE_FORMAT, 0)->value = 3;
+	double first = panasonic_timed_exposure(0.02, INDIGO_OK_STATE);
+	double second = panasonic_timed_exposure(0.02, INDIGO_OK_STATE);
+	fprintf(stderr, "Panasonic RAW first=%.2f s second=%.2f s blobs=%d\n", first, second, atomic_load(&blobs));
+	PTP_CHECK(first >= 2.0);
+	PTP_CHECK(second >= 0 && second < 1.8);
+	PTP_CHECK(atomic_load(&blobs) == 2 && atomic_load(&bad_blob) == 0);
+cleanup:
+	panasonic_finish();
+}
+
+// The RAW of the first RAW+JPEG capture comes after the wait for it: that capture ends with its JPEG
+// and the late RAW is skipped and left on the card rather than delivered as an image of its own. The
+// next capture is complete only with both files.
+static void panasonic_late_companion(void) {
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	panasonic_companion_delay = 12;
+	double duration = panasonic_timed_exposure(0.02, INDIGO_OK_STATE);
+	PTP_CHECK(duration >= 10 && duration < 12);
+	PTP_CHECK(atomic_load(&blobs) == 1 && !strcasecmp(blob_format, ".jpeg"));
+	PTP_CHECK(wait_value(command_count + ptp_operation_GetObjectInfo, 2));
+	indigo_usleep(300000);
+	fprintf(stderr, "Panasonic late RAW first=%.2f s blobs=%d format=%s downloads=%d deletes=%d\n", duration, atomic_load(&blobs), blob_format, atomic_load(command_count + ptp_operation_GetObject), atomic_load(command_count + ptp_operation_DeleteObject));
+	PTP_CHECK(atomic_load(&blobs) == 1 && atomic_load(&bad_blob) == 0);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_GetObject) == 1);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_DeleteObject) == 1);
+	PTP_CHECK(panasonic_timed_exposure(0.02, INDIGO_OK_STATE) >= 0);
+	PTP_CHECK(atomic_load(&blobs) == 2 && !strcasecmp(blob_format, ".rw2") && atomic_load(&bad_blob) == 0);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_GetObject) == 3);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_DeleteObject) == 3);
+cleanup:
+	panasonic_finish();
+}
+
+// Bulb: the shutter opens with BULB_START and closes with BULB_END and BULB_CLOSE after the exposure time.
+static void panasonic_bulb(void) {
+	bulb_profile = true;
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	PTP_CHECK(panasonic_timed_exposure(0.5, INDIGO_OK_STATE) >= 0);
+	int held = atomic_load(&cameras[0].held_us);
+	fprintf(stderr, "Panasonic bulb held=%d us releases=%d commands=%d\n", held, atomic_load(&cameras[0].releases), atomic_load(command_count + ptp_operation_panasonic_InitiateCapture));
+	PTP_CHECK(atomic_load(&blobs) == 1 && atomic_load(&bad_blob) == 0);
+	PTP_CHECK(atomic_load(&cameras[0].releases) == 1);
+	PTP_CHECK(held >= 450000 && held < 900000);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_panasonic_InitiateCapture) == 3);
+	PTP_CHECK(atomic_load(command_argument + ptp_operation_panasonic_InitiateCapture) == PANASONIC_BULB_CLOSE);
+cleanup:
+	panasonic_finish();
+}
+
+// The camera still saves the frame of an aborted bulb exposure and refuses a new capture until it
+// has: the next exposure waits for those files, which are skipped and left on the card.
+static void panasonic_abort_wait(void) {
+	bulb_profile = true;
+	panasonic_busy_until_saved = true;
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	PTP_CHECK(panasonic_timed_exposure(0.1, INDIGO_OK_STATE) >= 0);
+	PTP_CHECK(atomic_load(&blobs) == 1);
+	atomic_store(&cameras[0].hold_image, true);
+	indigo_change_number_property_1(&simulator_test_client, logical[0]->name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, 2.0);
+	PTP_CHECK(wait_value(&exposure_state, INDIGO_BUSY_STATE));
+	indigo_usleep(500000);
+	indigo_change_switch_property_1(&simulator_test_client, logical[0]->name, CCD_ABORT_EXPOSURE_PROPERTY_NAME, CCD_ABORT_EXPOSURE_ITEM_NAME, true);
+	PTP_CHECK(wait_value(&exposure_state, INDIGO_ALERT_STATE));
+	indigo_change_number_property_1(&simulator_test_client, logical[0]->name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, 0.1);
+	PTP_CHECK(wait_value(&exposure_state, INDIGO_BUSY_STATE));
+	indigo_usleep(300000);
+	PTP_CHECK(atomic_load(&panasonic_starts) == 2);
+	atomic_store(&cameras[0].hold_image, false);
+	PTP_CHECK(wait_value(&exposure_state, INDIGO_OK_STATE));
+	fprintf(stderr, "Panasonic abort wait starts=%d rejected=%d blobs=%d downloads=%d deletes=%d\n", atomic_load(&panasonic_starts), atomic_load(&panasonic_rejected_captures), atomic_load(&blobs), atomic_load(command_count + ptp_operation_GetObject), atomic_load(command_count + ptp_operation_DeleteObject));
+	PTP_CHECK(atomic_load(&panasonic_starts) == 3 && atomic_load(&panasonic_rejected_captures) == 0);
+	PTP_CHECK(atomic_load(&blobs) == 2 && atomic_load(&bad_blob) == 0);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_GetObject) == 4);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_DeleteObject) == 4);
+cleanup:
+	panasonic_finish();
+}
+
+// The first capture of a session is aborted while it holds the JPEG: the JPEG stays on the card, the
+// RAW that follows is skipped, and the next exposure waits for it.
+static void panasonic_abort_between_files(void) {
+	panasonic_busy_until_saved = true;
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	panasonic_companion_delay = 4;
+	indigo_change_number_property_1(&simulator_test_client, logical[0]->name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, 0.02);
+	PTP_CHECK(wait_value(command_count + ptp_operation_GetObject, 1));
+	indigo_change_switch_property_1(&simulator_test_client, logical[0]->name, CCD_ABORT_EXPOSURE_PROPERTY_NAME, CCD_ABORT_EXPOSURE_ITEM_NAME, true);
+	PTP_CHECK(wait_value(&exposure_state, INDIGO_ALERT_STATE));
+	PTP_CHECK(panasonic_timed_exposure(0.02, INDIGO_OK_STATE) >= 0);
+	fprintf(stderr, "Panasonic abort between files starts=%d rejected=%d blobs=%d format=%s downloads=%d deletes=%d\n", atomic_load(&panasonic_starts), atomic_load(&panasonic_rejected_captures), atomic_load(&blobs), blob_format, atomic_load(command_count + ptp_operation_GetObject), atomic_load(command_count + ptp_operation_DeleteObject));
+	PTP_CHECK(atomic_load(&panasonic_starts) == 2 && atomic_load(&panasonic_rejected_captures) == 0);
+	PTP_CHECK(atomic_load(&blobs) == 1 && !strcasecmp(blob_format, ".rw2") && atomic_load(&bad_blob) == 0);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_GetObject) == 3);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_DeleteObject) == 2);
+cleanup:
+	panasonic_finish();
+}
+
+// A setting is written with SetProperty to its "param" code and confirmed by reading it back; a
+// value the camera refuses ends in ALERT with the camera's value kept.
+static void panasonic_settings_write(void) {
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	indigo_change_switch_property_1(&simulator_test_client, logical[0]->name, DSLR_ISO_PROPERTY_NAME, "1900", true);
+	PTP_CHECK(wait_panasonic_setting(PANASONIC_ISO, 6400));
+	PTP_CHECK(wait_value(&iso_state, INDIGO_OK_STATE));
+	PTP_CHECK(atomic_load(command_argument + ptp_operation_panasonic_SetProperty) == PANASONIC_ISO_PARAM);
+	panasonic_reject_shutter = true;
+	indigo_change_switch_property_1(&simulator_test_client, logical[0]->name, DSLR_SHUTTER_PROPERTY_NAME, "514", true);
+	PTP_CHECK(wait_value_long(&shutter_state, INDIGO_ALERT_STATE));
+	PTP_CHECK(atomic_load(command_argument + ptp_operation_panasonic_SetProperty) == PANASONIC_SHUTTER_SPEED_PARAM);
+	PTP_CHECK(panasonic_setting_for(PANASONIC_SHUTTER_SPEED, 0)->value == 100000);
+cleanup:
+	panasonic_finish();
+}
+
+// Malformed ObjectAdded events are dropped without asking the camera for an object.
+static void panasonic_malformed_events(void) {
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	atomic_store(&panasonic_bad_events, 2);
+	PTP_CHECK(wait_value(&panasonic_bad_events, 0));
+	indigo_usleep(600000);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_GetObjectInfo) == 0);
+	PTP_CHECK(panasonic_timed_exposure(0.02, INDIGO_OK_STATE) >= 0);
+	PTP_CHECK(atomic_load(&blobs) == 1 && atomic_load(&bad_blob) == 0);
+cleanup:
+	panasonic_finish();
+}
+
+// Disconnecting while a capture holds its downloaded JPEG and waits for the RAW releases the JPEG,
+// which stays on the card because no image was delivered.
+static void panasonic_disconnect_waiting(void) {
+	PTP_CHECK(begin_profile(0x04da, 0x2382));
+	panasonic_companion_delay = 5;
+	indigo_change_number_property_1(&simulator_test_client, logical[0]->name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, 0.02);
+	PTP_CHECK(wait_value(command_count + ptp_operation_GetObject, 1));
+	indigo_change_switch_property_1(&simulator_test_client, logical[0]->name, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true);
+	PTP_CHECK(wait_value(&connection_state, INDIGO_OK_STATE));
+	PTP_CHECK(atomic_load(&blobs) == 0);
+	PTP_CHECK(atomic_load(command_count + ptp_operation_DeleteObject) == 0);
+cleanup:
+	panasonic_finish();
+}
+
 int main(void) {
 	indigo_test_use_private_home();
 	make_jpeg();
@@ -4154,7 +4565,24 @@ int main(void) {
 		{ "olympus_abort", olympus_abort },
 		{ "olympus_start_error", olympus_start_error },
 		{ "olympus_timeout", olympus_timeout },
-		{ "olympus_reconnect", olympus_reconnect }
+		{ "olympus_reconnect", olympus_reconnect },
+		{ "panasonic_exposure", panasonic_exposure },
+		{ "panasonic_abort", panasonic_abort },
+		{ "panasonic_start_error", panasonic_start_error },
+		{ "panasonic_timeout", panasonic_timeout },
+		{ "panasonic_reconnect", panasonic_reconnect },
+		{ "panasonic_bad_response", panasonic_bad_response },
+		{ "panasonic_active_unplug", panasonic_active_unplug },
+		{ "panasonic_active_disconnect", panasonic_active_disconnect },
+		{ "panasonic_dual_preview", panasonic_dual_preview },
+		{ "panasonic_learned_file_count", panasonic_learned_file_count },
+		{ "panasonic_late_companion", panasonic_late_companion },
+		{ "panasonic_bulb", panasonic_bulb },
+		{ "panasonic_abort_wait", panasonic_abort_wait },
+		{ "panasonic_abort_between_files", panasonic_abort_between_files },
+		{ "panasonic_settings_write", panasonic_settings_write },
+		{ "panasonic_malformed_events", panasonic_malformed_events },
+		{ "panasonic_disconnect_waiting", panasonic_disconnect_waiting }
 	};
 	indigo_test_case selected[ARRAY_SIZE(tests)];
 	unsigned count = 0;

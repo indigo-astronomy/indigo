@@ -41,6 +41,10 @@
 		590EA1872C8CD6440080FC69 /* indigo_ptp_nikon.m in Sources */ = {isa = PBXBuildFile; fileRef = 5937CBE72A02BEE100135CCF /* indigo_ptp_nikon.m */; };
 		590EA1882C8CD6440080FC69 /* indigo_ptp.m in Sources */ = {isa = PBXBuildFile; fileRef = 5937CBE12A02BE9800135CCF /* indigo_ptp.m */; };
 		590EA1892C8CD6440080FC69 /* indigo_ptp_sony.m in Sources */ = {isa = PBXBuildFile; fileRef = 5937CBEA2A02BEEB00135CCF /* indigo_ptp_sony.m */; };
+		A15C0A012F0E4D1000C0FF04 /* indigo_ptp_panasonic.m in Sources */ = {isa = PBXBuildFile; fileRef = A15C0A012F0E4D1000C0FF03 /* indigo_ptp_panasonic.m */; };
+		A15C0A012F0E4D1000C0FF05 /* indigo_ptp_panasonic.m in Sources */ = {isa = PBXBuildFile; fileRef = A15C0A012F0E4D1000C0FF03 /* indigo_ptp_panasonic.m */; };
+		A15C0A012F0E4D1000C0FF06 /* indigo_ptp_panasonic.h in Headers */ = {isa = PBXBuildFile; fileRef = A15C0A012F0E4D1000C0FF02 /* indigo_ptp_panasonic.h */; };
+		A15C0A012F0E4D1000C0FF07 /* indigo_ptp_panasonic.h in Headers */ = {isa = PBXBuildFile; fileRef = A15C0A012F0E4D1000C0FF02 /* indigo_ptp_panasonic.h */; };
 		5910D9A5257ED3E80015D915 /* remote_server_client.c in Sources */ = {isa = PBXBuildFile; fileRef = 5931B7242535F726008F74A1 /* remote_server_client.c */; };
 		5910D9B7258008190015D915 /* indigo_agent_scripting.c in Sources */ = {isa = PBXBuildFile; fileRef = 5910D9AD257FFA630015D915 /* indigo_agent_scripting.c */; };
 		5910D9C52580284E0015D915 /* duktape.h in Headers */ = {isa = PBXBuildFile; fileRef = 5910D9C22580284E0015D915 /* duktape.h */; };
@@ -1665,6 +1669,7 @@
 		5937CBE72A02BEE100135CCF /* indigo_ptp_nikon.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = indigo_ptp_nikon.m; sourceTree = "<group>"; };
 		5937CBEA2A02BEEB00135CCF /* indigo_ptp_sony.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = indigo_ptp_sony.m; sourceTree = "<group>"; };
 		5937CBED2A02BEF700135CCF /* indigo_ptp_fuji.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = indigo_ptp_fuji.m; sourceTree = "<group>"; };
+		A15C0A012F0E4D1000C0FF03 /* indigo_ptp_panasonic.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = indigo_ptp_panasonic.m; sourceTree = "<group>"; };
 		5937CBF32A02C25900135CCF /* indigo_ptp_ica.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = indigo_ptp_ica.h; sourceTree = "<group>"; };
 		5937CBF72A02E70200135CCF /* Makefile */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.make; path = Makefile; sourceTree = "<group>"; };
 		593894AA2C4C22B100CEF4A5 /* 99-indigo_aux_upb3.rules */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "99-indigo_aux_upb3.rules"; sourceTree = "<group>"; };
@@ -3531,6 +3536,8 @@
 		59C3BB0E255077E8000720B4 /* indigo_ccd_ptp_main.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_ccd_ptp_main.c; sourceTree = "<group>"; };
 		59C3BB0F255077E8000720B4 /* indigo_ptp_fuji.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_ptp_fuji.c; sourceTree = "<group>"; };
 		59C3BB10255077E8000720B4 /* indigo_ptp_fuji.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = indigo_ptp_fuji.h; sourceTree = "<group>"; };
+		A15C0A012F0E4D1000C0FF01 /* indigo_ptp_panasonic.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_ptp_panasonic.c; sourceTree = "<group>"; };
+		A15C0A012F0E4D1000C0FF02 /* indigo_ptp_panasonic.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = indigo_ptp_panasonic.h; sourceTree = "<group>"; };
 		59C4B6432DD9F27800496C4B /* indigo_wheel_indigo.driver */ = {isa = PBXFileReference; explicitFileType = sourcecode.c; path = indigo_wheel_indigo.driver; sourceTree = "<group>"; };
 		59C4B6442DD9FA9C00496C4B /* indigo_focuser_dmfc.driver */ = {isa = PBXFileReference; explicitFileType = sourcecode.c; path = indigo_focuser_dmfc.driver; sourceTree = "<group>"; };
 		59C4C88020CEF107007EE330 /* indigo_focuser_wemacro.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = indigo_focuser_wemacro.h; sourceTree = "<group>"; };
@@ -15714,6 +15721,7 @@
 				59D6718D22FDBB7500D08A2A /* indigo_ptp_nikon.h */,
 				59D6719122FDBB8D00D08A2A /* indigo_ptp_sony.h */,
 				59C3BB10255077E8000720B4 /* indigo_ptp_fuji.h */,
+				A15C0A012F0E4D1000C0FF02 /* indigo_ptp_panasonic.h */,
 				595F1416303A199800474EF1 /* indigo_ptp_olympus.h */,
 				599EB1792B54178100B333E4 /* ptp_camera_model.h */,
 				9D586C3F22FB0D43002D382E /* indigo_ccd_ptp.c */,
@@ -15722,6 +15730,7 @@
 				59D6718C22FDBB7500D08A2A /* indigo_ptp_nikon.c */,
 				59D6719022FDBB8D00D08A2A /* indigo_ptp_sony.c */,
 				59C3BB0F255077E8000720B4 /* indigo_ptp_fuji.c */,
+				A15C0A012F0E4D1000C0FF01 /* indigo_ptp_panasonic.c */,
 				595F1417303A199800474EF1 /* indigo_ptp_olympus.c */,
 				5937CBF32A02C25900135CCF /* indigo_ptp_ica.h */,
 				9DA71CF02A0255A900CFA533 /* indigo_ccd_ptp.m */,
@@ -15730,6 +15739,7 @@
 				5937CBE72A02BEE100135CCF /* indigo_ptp_nikon.m */,
 				5937CBEA2A02BEEB00135CCF /* indigo_ptp_sony.m */,
 				5937CBED2A02BEF700135CCF /* indigo_ptp_fuji.m */,
+				A15C0A012F0E4D1000C0FF03 /* indigo_ptp_panasonic.m */,
 				595F1418303A199800474EF1 /* indigo_ptp_olympus.m */,
 				59C3BB0E255077E8000720B4 /* indigo_ccd_ptp_main.c */,
 			);
@@ -17501,6 +17511,7 @@
 				598A1C4C259BA94A00C0B34C /* indigo_ptp_sony.h in Headers */,
 				59790B2E29B2796300F73B1D /* indigo_service_discovery.h in Headers */,
 				598A1C4D259BA94A00C0B34C /* indigo_ptp_fuji.h in Headers */,
+				A15C0A012F0E4D1000C0FF06 /* indigo_ptp_panasonic.h in Headers */,
 				598A1C4F259BA94A00C0B34C /* indigo_aux_sqm.h in Headers */,
 				B6E0D2A16C664281B5CE9061 /* indigo_aux_simulator.h in Headers */,
 				593894B52C4C22B100CEF4A5 /* indigo_aux_upb3.h in Headers */,
@@ -17691,6 +17702,7 @@
 				59118C312996EB440004BEC8 /* indigo_ccd_ogma.h in Headers */,
 				59111D08285F511500E57194 /* indigocat_ss.h in Headers */,
 				59C3BB13255077E9000720B4 /* indigo_ptp_fuji.h in Headers */,
+				A15C0A012F0E4D1000C0FF07 /* indigo_ptp_panasonic.h in Headers */,
 				591CD11429806D46003243AE /* mallincam.h in Headers */,
 				9DC496A322C39A170052AB3E /* indigo_aux_sqm.h in Headers */,
 				A343A1B08EE74FB48C10D674 /* indigo_aux_simulator.h in Headers */,
@@ -18506,6 +18518,7 @@
 				590EA17F2C8CD6130080FC69 /* indigo_ptp_sony.m in Sources */,
 				590EA1802C8CD6130080FC69 /* indigo_ptp_nikon.m in Sources */,
 				590EA1812C8CD6130080FC69 /* indigo_ptp_fuji.m in Sources */,
+				A15C0A012F0E4D1000C0FF04 /* indigo_ptp_panasonic.m in Sources */,
 				59D07D552F8176520011F92A /* indigo_polaralign_driver.c in Sources */,
 				590EA1822C8CD6130080FC69 /* indigo_ptp_canon.m in Sources */,
 				590EA1832C8CD6130080FC69 /* indigo_ccd_ptp.m in Sources */,
@@ -18710,6 +18723,7 @@
 				593287A62409AD1000ED61C0 /* indigo_rotator_lunatico.c in Sources */,
 				590BF1AC21EBBBEE00C24DBA /* indigo_ao_driver.c in Sources */,
 				590EA1842C8CD6440080FC69 /* indigo_ptp_fuji.m in Sources */,
+				A15C0A012F0E4D1000C0FF05 /* indigo_ptp_panasonic.m in Sources */,
 				590EA1852C8CD6440080FC69 /* indigo_ccd_ptp.m in Sources */,
 				590EA1862C8CD6440080FC69 /* indigo_ptp_canon.m in Sources */,
 				590EA1872C8CD6440080FC69 /* indigo_ptp_nikon.m in Sources */,

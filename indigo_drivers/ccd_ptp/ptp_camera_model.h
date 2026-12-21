@@ -82,6 +82,7 @@ static ptp_camera_model CAMERA[] = {
   { FUJI_VID, 0x02e6, "Fujifilm X-T4", ptp_flag_lv, 6240, 4160, 3.77 },
   { FUJI_VID, 0x02ea, "Fujifilm X-S10", ptp_flag_lv, 6240, 4160, 3.77 },
   { FUJI_VID, 0xFFFF, "Fujifilm Camera", ptp_flag_lv, 0, 0, 0 },
+  { PANASONIC_VID, 0x2382, "Panasonic Lumix", 0, 6000, 4000, 5.95 },
   { NIKON_VID, 0x0406, "Nikon D70", 0, 3008, 2000, 7.87 },
   { NIKON_VID, 0x0408, "Nikon D2X", 0, 4288, 2848, 5.52 },
   { NIKON_VID, 0x040a, "Nikon D50", 0, 3008, 2000, 7.87 },
