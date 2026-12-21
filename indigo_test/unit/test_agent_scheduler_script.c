@@ -21,9 +21,9 @@
 // The scripting protocol of the Scheduler Agent: the JSON string literals, the agent names as the Scripting Agent
 // knows them, the task and estimate wrapper scripts, the take and release scripts of the sequencer, the load of the
 // library embedded in the Scripting Agent and the reading of an estimate answer, see
-// indigo_drivers/agent_scheduler/doc/SCHEDULER.md "Running a task". The expected wrapper, take and release scripts
-// were produced by the code before it moved into indigo_agent_scheduler_script.c; they must stay byte for byte, apart from
-// the checks of indigo_sequencer.sequence before and after the body that the run wrapper gained since.
+// indigo_drivers/agent_scheduler/doc/SCHEDULER.md "Running a task". The expected scripts are the formatted text the
+// Scripting Agent shows and logs, byte for byte: tab indentation, split calls, and the task body and the task defaults
+// as one string literal per line inside eval().
 
 #include <math.h>
 #include <stdio.h>
@@ -38,191 +38,390 @@
 // a local Scheduler Agent, Scripting Agent and agents
 static const char *wrapper_local =
 	"(function() {\n"
-	"var scheduler_task = { name: \"Plain\", run: 1, token: 1 };\n"
-	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"1\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
-	"try {\n"
-	"if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
-	"throw \"Sequencer.js is not loaded\";\n"
-	"}\n"
-	"if (indigo_sequencer.sequence != null) {\n"
-	"scheduler_report(\"busy\", \"another sequence is running\");\n"
-	"return;\n"
-	"}\n"
-	"try {\n"
-	"(function(scheduler_task) { eval(\"await wait(1);\\n\"); })(scheduler_task);\n"
-	"} finally {\n"
-	"}\n"
-	"if (indigo_sequencer.sequence == null) {\n"
-	"throw \"the task did not start a sequence\";\n"
-	"}\n"
-	"scheduler_report(\"ok\", \"\");\n"
-	"} catch (error) {\n"
-	"scheduler_report(\"error\", String(error));\n"
-	"}\n"
+	"\tvar scheduler_task = { name: \"Plain\", run: 1, token: 1 };\n"
+	"\tvar scheduler_report = function(result, message) {\n"
+	"\t\tindigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t\t\t{ TOKEN: \"1\", RESULT: result, MESSAGE: message },\n"
+	"\t\t\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\t\tresult == \"ok\" ? \"Ok\" : \"Alert\", \"RO\");\n"
+	"\t};\n"
+	"\ttry {\n"
+	"\t\t// a sequence that runs already refuses the run, the task is not evaluated\n"
+	"\t\tif (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
+	"\t\t\tthrow \"Sequencer.js is not loaded\";\n"
+	"\t\t}\n"
+	"\t\tif (indigo_sequencer.sequence != null) {\n"
+	"\t\t\tscheduler_report(\"busy\", \"another sequence is running\");\n"
+	"\t\t\treturn;\n"
+	"\t\t}\n"
+	"\t\t// the task\n"
+	"\t\t(function(scheduler_task) {\n"
+	"\t\t\teval(\n"
+	"\t\t\t\t\"await wait(1);\\n\"\n"
+	"\t\t\t);\n"
+	"\t\t})(scheduler_task);\n"
+	"\t\tif (indigo_sequencer.sequence == null) {\n"
+	"\t\t\tthrow \"the task did not start a sequence\";\n"
+	"\t\t}\n"
+	"\t\tscheduler_report(\"ok\", \"\");\n"
+	"\t} catch (error) {\n"
+	"\t\tscheduler_report(\"error\", String(error));\n"
+	"\t}\n"
 	"})();\n";
 
 static const char *estimate_local =
 	"(function() {\n"
-	"var scheduler_task = { name: \"Plain\", run: 1, token: 1, estimate: true };\n"
-	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"1\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
-	"try {\n"
-	"var scheduler_start = Sequence.prototype.start;\n"
-	"Sequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; var s = e && e.slow ? e.slow : {}; indigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\", \"Scheduler\", \"Scheduler estimate\", { TOKEN: 1, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0, FOCUS: s.FOCUS || 0, PRECISE_GOTO: s.PRECISE_GOTO || 0, SLEW: s.SLEW || 0, SYNC_CENTER: s.SYNC_CENTER || 0, PARK: s.PARK || 0, HOME: s.HOME || 0, DOME_SLEW: s.DOME_SLEW || 0, DOME_PARK: s.DOME_PARK || 0, DOME_OPEN: s.DOME_OPEN || 0, DOME_CLOSE: s.DOME_CLOSE || 0, CALIBRATE_GUIDING: s.CALIBRATE_GUIDING || 0, COOLER: s.COOLER || 0, FILTER_CHANGE: s.FILTER_CHANGE || 0, ROTATOR_GOTO: s.ROTATOR_GOTO || 0 }, { TOKEN: { label: \"Token\", format: \"%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%g\", min: 0, max: 1, step: 1 }, FOCUS: { label: \"Focus\", format: \"%g\", min: 0, max: 1e9, step: 1 }, PRECISE_GOTO: { label: \"Precise goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }, SLEW: { label: \"Slew\", format: \"%g\", min: 0, max: 1e9, step: 1 }, SYNC_CENTER: { label: \"Sync and center\", format: \"%g\", min: 0, max: 1e9, step: 1 }, PARK: { label: \"Park\", format: \"%g\", min: 0, max: 1e9, step: 1 }, HOME: { label: \"Home\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_SLEW: { label: \"Dome slew\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_PARK: { label: \"Dome park\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_OPEN: { label: \"Dome open\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_CLOSE: { label: \"Dome close\", format: \"%g\", min: 0, max: 1e9, step: 1 }, CALIBRATE_GUIDING: { label: \"Guiding calibration\", format: \"%g\", min: 0, max: 1e9, step: 1 }, COOLER: { label: \"Cooler\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FILTER_CHANGE: { label: \"Filter change\", format: \"%g\", min: 0, max: 1e9, step: 1 }, ROTATOR_GOTO: { label: \"Rotator goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }}, \"Ok\", \"RO\"); };\n"
-	"try {\n"
-	"(function(scheduler_task) { eval(\"await wait(1);\\n\"); })(scheduler_task);\n"
-	"} finally {\n"
-	"Sequence.prototype.start = scheduler_start;\n"
-	"}\n"
-	"scheduler_report(\"ok\", \"\");\n"
-	"} catch (error) {\n"
-	"scheduler_report(\"error\", String(error));\n"
-	"}\n"
+	"\tvar scheduler_task = { name: \"Plain\", run: 1, token: 1, estimate: true };\n"
+	"\tvar scheduler_report = function(result, message) {\n"
+	"\t\tindigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t\t\t{ TOKEN: \"1\", RESULT: result, MESSAGE: message },\n"
+	"\t\t\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\t\tresult == \"ok\" ? \"Ok\" : \"Alert\", \"RO\");\n"
+	"\t};\n"
+	"\ttry {\n"
+	"\t\t// an estimate: start() reports the counts of the sequence instead of starting it\n"
+	"\t\tvar scheduler_start = Sequence.prototype.start;\n"
+	"\t\tSequence.prototype.start = function() {\n"
+	"\t\t\tvar e = typeof this.estimate == \"function\" ? this.estimate() : null;\n"
+	"\t\t\tvar s = e && e.slow ? e.slow : {};\n"
+	"\t\t\tindigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\", \"Scheduler\", \"Scheduler estimate\", {\n"
+	"\t\t\t\tTOKEN: 1,\n"
+	"\t\t\t\tSUPPORTED: e ? 1 : 0,\n"
+	"\t\t\t\tEXPOSURE: e ? e.exposure : 0,\n"
+	"\t\t\t\tFRAMES: e ? e.frames : 0,\n"
+	"\t\t\t\tOPERATIONS: e ? e.operations : 0,\n"
+	"\t\t\t\tWAITS: e ? e.waits : 0,\n"
+	"\t\t\t\tUNKNOWN: e && e.unknown ? 1 : 0,\n"
+	"\t\t\t\tFOCUS: s.FOCUS || 0,\n"
+	"\t\t\t\tPRECISE_GOTO: s.PRECISE_GOTO || 0,\n"
+	"\t\t\t\tSLEW: s.SLEW || 0,\n"
+	"\t\t\t\tSYNC_CENTER: s.SYNC_CENTER || 0,\n"
+	"\t\t\t\tPARK: s.PARK || 0,\n"
+	"\t\t\t\tHOME: s.HOME || 0,\n"
+	"\t\t\t\tDOME_SLEW: s.DOME_SLEW || 0,\n"
+	"\t\t\t\tDOME_PARK: s.DOME_PARK || 0,\n"
+	"\t\t\t\tDOME_OPEN: s.DOME_OPEN || 0,\n"
+	"\t\t\t\tDOME_CLOSE: s.DOME_CLOSE || 0,\n"
+	"\t\t\t\tCALIBRATE_GUIDING: s.CALIBRATE_GUIDING || 0,\n"
+	"\t\t\t\tCOOLER: s.COOLER || 0,\n"
+	"\t\t\t\tFILTER_CHANGE: s.FILTER_CHANGE || 0,\n"
+	"\t\t\t\tROTATOR_GOTO: s.ROTATOR_GOTO || 0\n"
+	"\t\t\t}, {\n"
+	"\t\t\t\tTOKEN: { label: \"Token\", format: \"%g\", min: 0, max: 1e12, step: 1 },\n"
+	"\t\t\t\tSUPPORTED: { label: \"Supported\", format: \"%g\", min: 0, max: 1, step: 1 },\n"
+	"\t\t\t\tEXPOSURE: { label: \"Exposure (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tFRAMES: { label: \"Frames\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tOPERATIONS: { label: \"Operations\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tWAITS: { label: \"Waits (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tUNKNOWN: { label: \"Unknown\", format: \"%g\", min: 0, max: 1, step: 1 },\n"
+	"\t\t\t\tFOCUS: { label: \"Focus\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tPRECISE_GOTO: { label: \"Precise goto\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tSLEW: { label: \"Slew\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tSYNC_CENTER: { label: \"Sync and center\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tPARK: { label: \"Park\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tHOME: { label: \"Home\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tDOME_SLEW: { label: \"Dome slew\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tDOME_PARK: { label: \"Dome park\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tDOME_OPEN: { label: \"Dome open\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tDOME_CLOSE: { label: \"Dome close\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tCALIBRATE_GUIDING: { label: \"Guiding calibration\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tCOOLER: { label: \"Cooler\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tFILTER_CHANGE: { label: \"Filter change\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tROTATOR_GOTO: { label: \"Rotator goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }\n"
+	"\t\t\t}, \"Ok\", \"RO\");\n"
+	"\t\t};\n"
+	"\t\ttry {\n"
+	"\t\t\t// the task\n"
+	"\t\t\t(function(scheduler_task) {\n"
+	"\t\t\t\teval(\n"
+	"\t\t\t\t\t\"await wait(1);\\n\"\n"
+	"\t\t\t\t);\n"
+	"\t\t\t})(scheduler_task);\n"
+	"\t\t} finally {\n"
+	"\t\t\tSequence.prototype.start = scheduler_start;\n"
+	"\t\t}\n"
+	"\t\tscheduler_report(\"ok\", \"\");\n"
+	"\t} catch (error) {\n"
+	"\t\tscheduler_report(\"error\", String(error));\n"
+	"\t}\n"
 	"})();\n";
 
 static const char *take_local =
-	"if (typeof indigo_sequencer_take == \"function\") { indigo_sequencer_take({ name: \"Scheduler Agent\", imager: \"Imager Agent\", mount: \"Mount Agent\", guider: \"Guider Agent\", solver: \"\" }); } indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"5\", RESULT: \"ok\", MESSAGE: \"\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Ok\", \"RO\");";
+	"if (typeof indigo_sequencer_take == \"function\") {\n"
+	"\tindigo_sequencer_take({ name: \"Scheduler Agent\", imager: \"Imager Agent\", mount: \"Mount Agent\", guider: \"Guider Agent\", solver: \"\" });\n"
+	"}\n"
+	"indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t{ TOKEN: \"5\", RESULT: \"ok\", MESSAGE: \"\" },\n"
+	"\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\"Ok\", \"RO\");\n";
 
 static const char *release_local =
-	"if (typeof indigo_sequencer_release == \"function\") { indigo_sequencer_release(\"Scheduler Agent\"); } indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"6\", RESULT: \"ok\", MESSAGE: \"\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Ok\", \"RO\");";
+	"if (typeof indigo_sequencer_release == \"function\") {\n"
+	"\tindigo_sequencer_release(\"Scheduler Agent\");\n"
+	"}\n"
+	"indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t{ TOKEN: \"6\", RESULT: \"ok\", MESSAGE: \"\" },\n"
+	"\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\"Ok\", \"RO\");\n";
 
 // a Scripting Agent on the host observatory with agents on the same host, on another host and local, and a task with a target and special characters
 static const char *wrapper_remote =
 	"(function() {\n"
-	"var scheduler_task = { name: \"M 31 \\\"Andromeda\\\" \\\\ \\u2028\", ra: 0.71230833, dec: 41.26875000, run: 3, token: 42 };\n"
-	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"42\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
-	"try {\n"
-	"if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
-	"throw \"Sequencer.js is not loaded\";\n"
-	"}\n"
-	"if (indigo_sequencer.sequence != null) {\n"
-	"scheduler_report(\"busy\", \"another sequence is running\");\n"
-	"return;\n"
-	"}\n"
-	"try {\n"
-	"(function(scheduler_task) { eval(\"var s = \\\"a\\\\\\\\b\\\";\\n\\u2029\\tawait wait(1);\\n\"); })(scheduler_task);\n"
-	"} finally {\n"
-	"}\n"
-	"if (indigo_sequencer.sequence == null) {\n"
-	"throw \"the task did not start a sequence\";\n"
-	"}\n"
-	"scheduler_report(\"ok\", \"\");\n"
-	"} catch (error) {\n"
-	"scheduler_report(\"error\", String(error));\n"
-	"}\n"
+	"\tvar scheduler_task = { name: \"M 31 \\\"Andromeda\\\" \\\\ \\u2028\", ra: 0.71230833, dec: 41.26875000, run: 3, token: 42 };\n"
+	"\tvar scheduler_report = function(result, message) {\n"
+	"\t\tindigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t\t\t{ TOKEN: \"42\", RESULT: result, MESSAGE: message },\n"
+	"\t\t\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\t\tresult == \"ok\" ? \"Ok\" : \"Alert\", \"RO\");\n"
+	"\t};\n"
+	"\ttry {\n"
+	"\t\t// a sequence that runs already refuses the run, the task is not evaluated\n"
+	"\t\tif (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
+	"\t\t\tthrow \"Sequencer.js is not loaded\";\n"
+	"\t\t}\n"
+	"\t\tif (indigo_sequencer.sequence != null) {\n"
+	"\t\t\tscheduler_report(\"busy\", \"another sequence is running\");\n"
+	"\t\t\treturn;\n"
+	"\t\t}\n"
+	"\t\t// the task\n"
+	"\t\t(function(scheduler_task) {\n"
+	"\t\t\teval(\n"
+	"\t\t\t\t\"var s = \\\"a\\\\\\\\b\\\";\\n\" +\n"
+	"\t\t\t\t\"\\u2029\\tawait wait(1);\\n\"\n"
+	"\t\t\t);\n"
+	"\t\t})(scheduler_task);\n"
+	"\t\tif (indigo_sequencer.sequence == null) {\n"
+	"\t\t\tthrow \"the task did not start a sequence\";\n"
+	"\t\t}\n"
+	"\t\tscheduler_report(\"ok\", \"\");\n"
+	"\t} catch (error) {\n"
+	"\t\tscheduler_report(\"error\", String(error));\n"
+	"\t}\n"
 	"})();\n";
 
 static const char *estimate_remote =
 	"(function() {\n"
-	"var scheduler_task = { name: \"M 31 \\\"Andromeda\\\" \\\\ \\u2028\", ra: 0.71230833, dec: 41.26875000, run: 3, token: 43, estimate: true };\n"
-	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"43\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
-	"try {\n"
-	"var scheduler_start = Sequence.prototype.start;\n"
-	"Sequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; var s = e && e.slow ? e.slow : {}; indigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\", \"Scheduler\", \"Scheduler estimate\", { TOKEN: 43, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0, FOCUS: s.FOCUS || 0, PRECISE_GOTO: s.PRECISE_GOTO || 0, SLEW: s.SLEW || 0, SYNC_CENTER: s.SYNC_CENTER || 0, PARK: s.PARK || 0, HOME: s.HOME || 0, DOME_SLEW: s.DOME_SLEW || 0, DOME_PARK: s.DOME_PARK || 0, DOME_OPEN: s.DOME_OPEN || 0, DOME_CLOSE: s.DOME_CLOSE || 0, CALIBRATE_GUIDING: s.CALIBRATE_GUIDING || 0, COOLER: s.COOLER || 0, FILTER_CHANGE: s.FILTER_CHANGE || 0, ROTATOR_GOTO: s.ROTATOR_GOTO || 0 }, { TOKEN: { label: \"Token\", format: \"%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%g\", min: 0, max: 1, step: 1 }, FOCUS: { label: \"Focus\", format: \"%g\", min: 0, max: 1e9, step: 1 }, PRECISE_GOTO: { label: \"Precise goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }, SLEW: { label: \"Slew\", format: \"%g\", min: 0, max: 1e9, step: 1 }, SYNC_CENTER: { label: \"Sync and center\", format: \"%g\", min: 0, max: 1e9, step: 1 }, PARK: { label: \"Park\", format: \"%g\", min: 0, max: 1e9, step: 1 }, HOME: { label: \"Home\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_SLEW: { label: \"Dome slew\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_PARK: { label: \"Dome park\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_OPEN: { label: \"Dome open\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_CLOSE: { label: \"Dome close\", format: \"%g\", min: 0, max: 1e9, step: 1 }, CALIBRATE_GUIDING: { label: \"Guiding calibration\", format: \"%g\", min: 0, max: 1e9, step: 1 }, COOLER: { label: \"Cooler\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FILTER_CHANGE: { label: \"Filter change\", format: \"%g\", min: 0, max: 1e9, step: 1 }, ROTATOR_GOTO: { label: \"Rotator goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }}, \"Ok\", \"RO\"); };\n"
-	"try {\n"
-	"(function(scheduler_task) { eval(\"var s = \\\"a\\\\\\\\b\\\";\\n\\u2029\\tawait wait(1);\\n\"); })(scheduler_task);\n"
-	"} finally {\n"
-	"Sequence.prototype.start = scheduler_start;\n"
-	"}\n"
-	"scheduler_report(\"ok\", \"\");\n"
-	"} catch (error) {\n"
-	"scheduler_report(\"error\", String(error));\n"
-	"}\n"
+	"\tvar scheduler_task = { name: \"M 31 \\\"Andromeda\\\" \\\\ \\u2028\", ra: 0.71230833, dec: 41.26875000, run: 3, token: 43, estimate: true };\n"
+	"\tvar scheduler_report = function(result, message) {\n"
+	"\t\tindigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t\t\t{ TOKEN: \"43\", RESULT: result, MESSAGE: message },\n"
+	"\t\t\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\t\tresult == \"ok\" ? \"Ok\" : \"Alert\", \"RO\");\n"
+	"\t};\n"
+	"\ttry {\n"
+	"\t\t// an estimate: start() reports the counts of the sequence instead of starting it\n"
+	"\t\tvar scheduler_start = Sequence.prototype.start;\n"
+	"\t\tSequence.prototype.start = function() {\n"
+	"\t\t\tvar e = typeof this.estimate == \"function\" ? this.estimate() : null;\n"
+	"\t\t\tvar s = e && e.slow ? e.slow : {};\n"
+	"\t\t\tindigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\", \"Scheduler\", \"Scheduler estimate\", {\n"
+	"\t\t\t\tTOKEN: 43,\n"
+	"\t\t\t\tSUPPORTED: e ? 1 : 0,\n"
+	"\t\t\t\tEXPOSURE: e ? e.exposure : 0,\n"
+	"\t\t\t\tFRAMES: e ? e.frames : 0,\n"
+	"\t\t\t\tOPERATIONS: e ? e.operations : 0,\n"
+	"\t\t\t\tWAITS: e ? e.waits : 0,\n"
+	"\t\t\t\tUNKNOWN: e && e.unknown ? 1 : 0,\n"
+	"\t\t\t\tFOCUS: s.FOCUS || 0,\n"
+	"\t\t\t\tPRECISE_GOTO: s.PRECISE_GOTO || 0,\n"
+	"\t\t\t\tSLEW: s.SLEW || 0,\n"
+	"\t\t\t\tSYNC_CENTER: s.SYNC_CENTER || 0,\n"
+	"\t\t\t\tPARK: s.PARK || 0,\n"
+	"\t\t\t\tHOME: s.HOME || 0,\n"
+	"\t\t\t\tDOME_SLEW: s.DOME_SLEW || 0,\n"
+	"\t\t\t\tDOME_PARK: s.DOME_PARK || 0,\n"
+	"\t\t\t\tDOME_OPEN: s.DOME_OPEN || 0,\n"
+	"\t\t\t\tDOME_CLOSE: s.DOME_CLOSE || 0,\n"
+	"\t\t\t\tCALIBRATE_GUIDING: s.CALIBRATE_GUIDING || 0,\n"
+	"\t\t\t\tCOOLER: s.COOLER || 0,\n"
+	"\t\t\t\tFILTER_CHANGE: s.FILTER_CHANGE || 0,\n"
+	"\t\t\t\tROTATOR_GOTO: s.ROTATOR_GOTO || 0\n"
+	"\t\t\t}, {\n"
+	"\t\t\t\tTOKEN: { label: \"Token\", format: \"%g\", min: 0, max: 1e12, step: 1 },\n"
+	"\t\t\t\tSUPPORTED: { label: \"Supported\", format: \"%g\", min: 0, max: 1, step: 1 },\n"
+	"\t\t\t\tEXPOSURE: { label: \"Exposure (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tFRAMES: { label: \"Frames\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tOPERATIONS: { label: \"Operations\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tWAITS: { label: \"Waits (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tUNKNOWN: { label: \"Unknown\", format: \"%g\", min: 0, max: 1, step: 1 },\n"
+	"\t\t\t\tFOCUS: { label: \"Focus\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tPRECISE_GOTO: { label: \"Precise goto\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tSLEW: { label: \"Slew\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tSYNC_CENTER: { label: \"Sync and center\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tPARK: { label: \"Park\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tHOME: { label: \"Home\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tDOME_SLEW: { label: \"Dome slew\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tDOME_PARK: { label: \"Dome park\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tDOME_OPEN: { label: \"Dome open\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tDOME_CLOSE: { label: \"Dome close\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tCALIBRATE_GUIDING: { label: \"Guiding calibration\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tCOOLER: { label: \"Cooler\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tFILTER_CHANGE: { label: \"Filter change\", format: \"%g\", min: 0, max: 1e9, step: 1 },\n"
+	"\t\t\t\tROTATOR_GOTO: { label: \"Rotator goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }\n"
+	"\t\t\t}, \"Ok\", \"RO\");\n"
+	"\t\t};\n"
+	"\t\ttry {\n"
+	"\t\t\t// the task\n"
+	"\t\t\t(function(scheduler_task) {\n"
+	"\t\t\t\teval(\n"
+	"\t\t\t\t\t\"var s = \\\"a\\\\\\\\b\\\";\\n\" +\n"
+	"\t\t\t\t\t\"\\u2029\\tawait wait(1);\\n\"\n"
+	"\t\t\t\t);\n"
+	"\t\t\t})(scheduler_task);\n"
+	"\t\t} finally {\n"
+	"\t\t\tSequence.prototype.start = scheduler_start;\n"
+	"\t\t}\n"
+	"\t\tscheduler_report(\"ok\", \"\");\n"
+	"\t} catch (error) {\n"
+	"\t\tscheduler_report(\"error\", String(error));\n"
+	"\t}\n"
 	"})();\n";
 
 static const char *take_remote =
-	"if (typeof indigo_sequencer_take == \"function\") { indigo_sequencer_take({ name: \"Scheduler Agent\", imager: \"Imager Agent\", mount: \"Mount Agent @ dome\", guider: \"Guider Agent\", solver: \"Astrometry Agent\" }); } indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"100\", RESULT: \"ok\", MESSAGE: \"\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Ok\", \"RO\");";
+	"if (typeof indigo_sequencer_take == \"function\") {\n"
+	"\tindigo_sequencer_take({ name: \"Scheduler Agent\", imager: \"Imager Agent\", mount: \"Mount Agent @ dome\", guider: \"Guider Agent\", solver: \"Astrometry Agent\" });\n"
+	"}\n"
+	"indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t{ TOKEN: \"100\", RESULT: \"ok\", MESSAGE: \"\" },\n"
+	"\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\"Ok\", \"RO\");\n";
 
 static const char *release_remote =
-	"if (typeof indigo_sequencer_release == \"function\") { indigo_sequencer_release(\"Scheduler Agent\"); } indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"101\", RESULT: \"ok\", MESSAGE: \"\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Ok\", \"RO\");";
+	"if (typeof indigo_sequencer_release == \"function\") {\n"
+	"\tindigo_sequencer_release(\"Scheduler Agent\");\n"
+	"}\n"
+	"indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t{ TOKEN: \"101\", RESULT: \"ok\", MESSAGE: \"\" },\n"
+	"\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\"Ok\", \"RO\");\n";
 
 // the load of the library embedded in the Scripting Agent, with the error report of an older Scripting Agent
 static const char *load_local =
 	"if (typeof indigo_sequencer_source === \"string\") {\n"
 	"\t(0, eval)(indigo_sequencer_source);\n"
 	"} else {\n"
-	"\tindigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"9\", RESULT: \"error\", MESSAGE: \"no embedded Sequencer library\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Alert\", \"RO\");\n"
+	"\tindigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t\t{ TOKEN: \"9\", RESULT: \"error\", MESSAGE: \"no embedded Sequencer library\" },\n"
+	"\t\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\t\"Alert\", \"RO\");\n"
 	"}\n";
 
 static const char *load_remote =
 	"if (typeof indigo_sequencer_source === \"string\") {\n"
 	"\t(0, eval)(indigo_sequencer_source);\n"
 	"} else {\n"
-	"\tindigo_define_text_property(\"Scripting \\\"Agent\\\"\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"12345\", RESULT: \"error\", MESSAGE: \"no embedded Sequencer library\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Alert\", \"RO\");\n"
+	"\tindigo_define_text_property(\"Scripting \\\"Agent\\\"\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t\t{ TOKEN: \"12345\", RESULT: \"error\", MESSAGE: \"no embedded Sequencer library\" },\n"
+	"\t\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\t\"Alert\", \"RO\");\n"
 	"}\n";
 
 // the run wrapper of a task with task defaults: the defaults are evaluated with start() capturing their sequence, the body's start() puts them in front of its own steps, and both patches are restored also after an exception
 static const char *wrapper_defaults_local =
 	"(function() {\n"
-	"var scheduler_task = { name: \"Plain\", run: 1, token: 1 };\n"
-	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"1\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
-	"try {\n"
-	"if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
-	"throw \"Sequencer.js is not loaded\";\n"
-	"}\n"
-	"if (indigo_sequencer.sequence != null) {\n"
-	"scheduler_report(\"busy\", \"another sequence is running\");\n"
-	"return;\n"
-	"}\n"
-	"var scheduler_unsupported = false;\n"
-	"var scheduler_start_merge = Sequence.prototype.start;\n"
-	"try {\n"
-	"var scheduler_defaults = null;\n"
-	"if (typeof Sequence.prototype.prepend_defaults == \"function\") {\n"
-	"var scheduler_start_saved = Sequence.prototype.start;\n"
-	"Sequence.prototype.start = function() { scheduler_defaults = this; };\n"
-	"try {\n"
-	"(function(scheduler_task) { eval(\"var d = new Sequence(\\\"Defaults\\\");\\nd.set_gain(1);\\nd.start();\\n\"); })(scheduler_task);\n"
-	"} finally {\n"
-	"Sequence.prototype.start = scheduler_start_saved;\n"
-	"}\n"
-	"if (scheduler_defaults == null) {\n"
-	"throw \"the defaults did not build a sequence\";\n"
-	"}\n"
-	"Sequence.prototype.start = function() { this.prepend_defaults(scheduler_defaults); return scheduler_start_merge.apply(this, arguments); };\n"
-	"} else {\n"
-	"scheduler_unsupported = true;\n"
-	"}\n"
-	"(function(scheduler_task) { eval(\"await wait(1);\\n\"); })(scheduler_task);\n"
-	"} finally {\n"
-	"Sequence.prototype.start = scheduler_start_merge;\n"
-	"}\n"
-	"if (indigo_sequencer.sequence == null) {\n"
-	"throw \"the task did not start a sequence\";\n"
-	"}\n"
-	"scheduler_report(\"ok\", scheduler_unsupported ? \"defaults unsupported\" : \"\");\n"
-	"} catch (error) {\n"
-	"scheduler_report(\"error\", String(error));\n"
-	"}\n"
+	"\tvar scheduler_task = { name: \"Plain\", run: 1, token: 1 };\n"
+	"\tvar scheduler_report = function(result, message) {\n"
+	"\t\tindigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t\t\t{ TOKEN: \"1\", RESULT: result, MESSAGE: message },\n"
+	"\t\t\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\t\tresult == \"ok\" ? \"Ok\" : \"Alert\", \"RO\");\n"
+	"\t};\n"
+	"\ttry {\n"
+	"\t\t// a sequence that runs already refuses the run, the task is not evaluated\n"
+	"\t\tif (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\n"
+	"\t\t\tthrow \"Sequencer.js is not loaded\";\n"
+	"\t\t}\n"
+	"\t\tif (indigo_sequencer.sequence != null) {\n"
+	"\t\t\tscheduler_report(\"busy\", \"another sequence is running\");\n"
+	"\t\t\treturn;\n"
+	"\t\t}\n"
+	"\t\tvar scheduler_unsupported = false;\n"
+	"\t\tvar scheduler_start_merge = Sequence.prototype.start;\n"
+	"\t\ttry {\n"
+	"\t\t\t// the task defaults: start() captures their sequence, then the start() of the task puts it in front of its own steps\n"
+	"\t\t\tvar scheduler_defaults = null;\n"
+	"\t\t\tif (typeof Sequence.prototype.prepend_defaults == \"function\") {\n"
+	"\t\t\t\tvar scheduler_start_saved = Sequence.prototype.start;\n"
+	"\t\t\t\tSequence.prototype.start = function() { scheduler_defaults = this; };\n"
+	"\t\t\t\ttry {\n"
+	"\t\t\t\t\t(function(scheduler_task) {\n"
+	"\t\t\t\t\t\teval(\n"
+	"\t\t\t\t\t\t\t\"var d = new Sequence(\\\"Defaults\\\");\\n\" +\n"
+	"\t\t\t\t\t\t\t\"d.set_gain(1);\\n\" +\n"
+	"\t\t\t\t\t\t\t\"d.start();\\n\"\n"
+	"\t\t\t\t\t\t);\n"
+	"\t\t\t\t\t})(scheduler_task);\n"
+	"\t\t\t\t} finally {\n"
+	"\t\t\t\t\tSequence.prototype.start = scheduler_start_saved;\n"
+	"\t\t\t\t}\n"
+	"\t\t\t\tif (scheduler_defaults == null) {\n"
+	"\t\t\t\t\tthrow \"the defaults did not build a sequence\";\n"
+	"\t\t\t\t}\n"
+	"\t\t\t\tSequence.prototype.start = function() {\n"
+	"\t\t\t\t\tthis.prepend_defaults(scheduler_defaults);\n"
+	"\t\t\t\t\treturn scheduler_start_merge.apply(this, arguments);\n"
+	"\t\t\t\t};\n"
+	"\t\t\t} else {\n"
+	"\t\t\t\tscheduler_unsupported = true;\n"
+	"\t\t\t}\n"
+	"\t\t\t// the task\n"
+	"\t\t\t(function(scheduler_task) {\n"
+	"\t\t\t\teval(\n"
+	"\t\t\t\t\t\"await wait(1);\\n\"\n"
+	"\t\t\t\t);\n"
+	"\t\t\t})(scheduler_task);\n"
+	"\t\t} finally {\n"
+	"\t\t\tSequence.prototype.start = scheduler_start_merge;\n"
+	"\t\t}\n"
+	"\t\tif (indigo_sequencer.sequence == null) {\n"
+	"\t\t\tthrow \"the task did not start a sequence\";\n"
+	"\t\t}\n"
+	"\t\tscheduler_report(\"ok\", scheduler_unsupported ? \"defaults unsupported\" : \"\");\n"
+	"\t} catch (error) {\n"
+	"\t\tscheduler_report(\"error\", String(error));\n"
+	"\t}\n"
 	"})();\n";
 
 // the validation of the task defaults
 static const char *defaults_local =
 	"(function() {\n"
-	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"8\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
-	"try {\n"
-	"if (typeof Sequence === \"undefined\" || typeof Sequence.prototype.prepend_defaults != \"function\") {\n"
-	"scheduler_report(\"ok\", \"defaults unsupported\");\n"
-	"return;\n"
-	"}\n"
-	"var scheduler_defaults = null;\n"
-	"var scheduler_start_saved = Sequence.prototype.start;\n"
-	"Sequence.prototype.start = function() { scheduler_defaults = this; };\n"
-	"try {\n"
-	"(function(scheduler_task) { eval(\"var d = new Sequence(\\\"Defaults\\\");\\nd.set_gain(1);\\nd.start();\\n\"); })({ name: \"Defaults\", run: 0, token: 8, estimate: true });\n"
-	"} finally {\n"
-	"Sequence.prototype.start = scheduler_start_saved;\n"
-	"}\n"
-	"if (scheduler_defaults == null) {\n"
-	"throw \"the defaults did not build a sequence\";\n"
-	"}\n"
-	"var scheduler_reason = scheduler_defaults.check_defaults();\n"
-	"if (scheduler_reason != null) {\n"
-	"throw scheduler_reason;\n"
-	"}\n"
-	"scheduler_report(\"ok\", \"\");\n"
-	"} catch (error) {\n"
-	"scheduler_report(\"error\", String(error));\n"
-	"}\n"
+	"\tvar scheduler_report = function(result, message) {\n"
+	"\t\tindigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\",\n"
+	"\t\t\t{ TOKEN: \"8\", RESULT: result, MESSAGE: message },\n"
+	"\t\t\t{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },\n"
+	"\t\t\tresult == \"ok\" ? \"Ok\" : \"Alert\", \"RO\");\n"
+	"\t};\n"
+	"\ttry {\n"
+	"\t\tif (typeof Sequence === \"undefined\" || typeof Sequence.prototype.prepend_defaults != \"function\") {\n"
+	"\t\t\tscheduler_report(\"ok\", \"defaults unsupported\");\n"
+	"\t\t\treturn;\n"
+	"\t\t}\n"
+	"\t\t// the task defaults: start() captures their sequence instead of starting it\n"
+	"\t\tvar scheduler_defaults = null;\n"
+	"\t\tvar scheduler_start_saved = Sequence.prototype.start;\n"
+	"\t\tSequence.prototype.start = function() { scheduler_defaults = this; };\n"
+	"\t\ttry {\n"
+	"\t\t\t(function(scheduler_task) {\n"
+	"\t\t\t\teval(\n"
+	"\t\t\t\t\t\"var d = new Sequence(\\\"Defaults\\\");\\n\" +\n"
+	"\t\t\t\t\t\"d.set_gain(1);\\n\" +\n"
+	"\t\t\t\t\t\"d.start();\\n\"\n"
+	"\t\t\t\t);\n"
+	"\t\t\t})({ name: \"Defaults\", run: 0, token: 8, estimate: true });\n"
+	"\t\t} finally {\n"
+	"\t\t\tSequence.prototype.start = scheduler_start_saved;\n"
+	"\t\t}\n"
+	"\t\tif (scheduler_defaults == null) {\n"
+	"\t\t\tthrow \"the defaults did not build a sequence\";\n"
+	"\t\t}\n"
+	"\t\tvar scheduler_reason = scheduler_defaults.check_defaults();\n"
+	"\t\tif (scheduler_reason != null) {\n"
+	"\t\t\tthrow scheduler_reason;\n"
+	"\t\t}\n"
+	"\t\tscheduler_report(\"ok\", \"\");\n"
+	"\t} catch (error) {\n"
+	"\t\tscheduler_report(\"error\", String(error));\n"
+	"\t}\n"
 	"})();\n";
 
 #define DEFAULTS_TEXT	"var d = new Sequence(\"Defaults\");\nd.set_gain(1);\nd.start();\n"
@@ -300,11 +499,91 @@ static void test_estimate_wrapper_of_a_remote_task(void) {
 	assert_script(estimate_remote, wrapper_script("Scripting Agent @ observatory", &task, 43, true));
 }
 
+// the JavaScript string literals of the eval() in the script after start, joined as eval() joins them, NULL when they are not
+// one literal per line joined with " +"; the decoder knows the escapes json_string() writes
+static char *eval_text(const char *script, const char *start) {
+	const char *at = strstr(script, start);
+	at = at ? strstr(at, "eval(\n") : NULL;
+	if (at == NULL) {
+		return NULL;
+	}
+	at += 6;
+	char *text = malloc(strlen(at) + 1);
+	char *out = text;
+	for (;;) {
+		while (*at == '\t') {
+			at++;
+		}
+		if (*at != '"') {
+			free(text);
+			return NULL;
+		}
+		for (at++; *at != '"'; at++) {
+			if (*at != '\\') {
+				*out++ = *at;
+				continue;
+			}
+			at++;
+			if (*at == 'n') {
+				*out++ = '\n';
+			} else if (*at == 'r') {
+				*out++ = '\r';
+			} else if (*at == 't') {
+				*out++ = '\t';
+			} else if (*at == 'u') {
+				unsigned code = (unsigned)strtoul((char[5]){ at[1], at[2], at[3], at[4], 0 }, NULL, 16);
+				if (code < 0x80) {
+					*out++ = (char)code;
+				} else {
+					// U+2028 and U+2029, the only escapes above ASCII json_string() writes
+					*out++ = (char)0xE2;
+					*out++ = (char)0x80;
+					*out++ = (char)(0x80 | (code & 0x3F));
+				}
+				at += 4;
+			} else {
+				*out++ = *at;
+			}
+		}
+		at++;
+		if (!strncmp(at, " +\n", 3)) {
+			at += 3;
+		} else if (*at == '\n') {
+			break;
+		} else {
+			free(text);
+			return NULL;
+		}
+	}
+	*out = 0;
+	return text;
+}
+
+// the task and the defaults are passed as one string literal per line and evaluated as they are: the literals give back the texts byte for byte,
+// with quotes, backslashes, a carriage return, control characters, line and paragraph separators, an empty line, no final line feed and an empty text
 static void test_wrapper_keeps_the_task_text(void) {
-	// the body is passed as one JSON literal and evaluated as it is; its decoded text is the task text
+	const char *texts[] = { "a\xe2\x80\xa8" "b", "var s = \"a\\\\b\";\r\n\n\x01\x7f\ttab \xe2\x80\xa9 end", "line\n", "\n\n", "", "\xc3\xa9t\xc3\xa9\n// \"quoted\" \\\n" };
+	for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+		scheduler_script_task task = { "T", texts[i], false, 0, 0, 1, false, 0, 0, NULL, texts[i] };
+		for (int estimate = 0; estimate < 2; estimate++) {
+			char *script = wrapper_script("Scripting Agent", &task, 7, estimate);
+			char *body = eval_text(script, "// the task\n");
+			char *defaults = eval_text(script, "// the task defaults");
+			ASSERT_TRUE(body != NULL && !strcmp(body, texts[i]));
+			ASSERT_TRUE(defaults != NULL && !strcmp(defaults, texts[i]));
+			free(body);
+			free(defaults);
+			free(script);
+		}
+		char *script = defaults_script("Scripting Agent", "Defaults", texts[i], 8);
+		char *defaults = eval_text(script, "// the task defaults");
+		ASSERT_TRUE(defaults != NULL && !strcmp(defaults, texts[i]));
+		free(defaults);
+		free(script);
+	}
 	scheduler_script_task task = { "T", "a\xe2\x80\xa8" "b", false, 0, 0, 1 };
 	char *script = wrapper_script("Scripting Agent", &task, 7, false);
-	ASSERT_TRUE(strstr(script, "eval(\"a\\u2028b\");") != NULL);
+	ASSERT_TRUE(strstr(script, "\t\t\t\t\"a\\u2028b\"\n\t\t\t);\n") != NULL);
 	free(script);
 }
 
@@ -343,9 +622,9 @@ static void test_estimate_wrapper_of_a_task_with_defaults(void) {
 	const char *merge_taken = strstr(script, "var scheduler_start_merge = Sequence.prototype.start;\n");
 	const char *capture = strstr(script, "Sequence.prototype.start = function() { scheduler_defaults = this; };\n");
 	const char *capture_restore = strstr(script, "Sequence.prototype.start = scheduler_start_saved;\n");
-	const char *merge_patch = strstr(script, "Sequence.prototype.start = function() { this.prepend_defaults(scheduler_defaults); return scheduler_start_merge.apply(this, arguments); };\n");
-	const char *body = strstr(script, "eval(\"await wait(1);\\n\")");
-	const char *merge_restore = strstr(script, "} finally {\nSequence.prototype.start = scheduler_start_merge;\nSequence.prototype.start = scheduler_start;\n}\n");
+	const char *merge_patch = strstr(script, "Sequence.prototype.start = function() {\n\t\t\t\t\tthis.prepend_defaults(scheduler_defaults);\n\t\t\t\t\treturn scheduler_start_merge.apply(this, arguments);\n\t\t\t\t};\n");
+	const char *body = strstr(script, "eval(\n\t\t\t\t\t\"await wait(1);\\n\"\n");
+	const char *merge_restore = strstr(script, "} finally {\n\t\t\tSequence.prototype.start = scheduler_start_merge;\n\t\t\tSequence.prototype.start = scheduler_start;\n\t\t}\n");
 	const char *ok = strstr(script, "scheduler_report(\"ok\", scheduler_unsupported ? \"defaults unsupported\" : \"\");\n");
 	ASSERT_TRUE(estimate_patch != NULL && merge_taken != NULL && capture != NULL && capture_restore != NULL && merge_patch != NULL && body != NULL && merge_restore != NULL && ok != NULL);
 	if (estimate_patch && merge_taken && capture && capture_restore && merge_patch && body && merge_restore && ok) {
@@ -362,7 +641,7 @@ static void test_estimate_wrapper_of_a_task_with_defaults(void) {
 	free(script);
 }
 
-// a task without defaults gets the wrapper of a scheduler without task defaults, byte for byte
+// a task without defaults gets a wrapper without any defaults code
 static void test_wrapper_without_defaults_has_no_defaults_code(void) {
 	scheduler_script_task task = { "Plain", "await wait(1);\n", false, 0, 0, 1, false, 0, 0, NULL, NULL };
 	char *script = wrapper_script("Scripting Agent", &task, 1, false);

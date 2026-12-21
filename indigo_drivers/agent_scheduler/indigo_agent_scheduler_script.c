@@ -24,6 +24,7 @@
  */
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,9 +33,6 @@
 
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_task.h"
-
-// the size of the buffer of a take, release or load script, the longer text is cut
-#define OWNER_SCRIPT_SIZE				8192
 
 // -------------------------------------------------------------------------------- Names
 
@@ -93,13 +91,109 @@ void scripting_view(const char *scripting, const char *name, char *result) {
 
 // -------------------------------------------------------------------------------- Scripts
 
+// the scripts are read by people too, the Scripting Agent shows and logs them: every block is indented with tabs, long calls are split over lines
+// and the task body and the task defaults keep their own lines
+
+// a script under construction, its text grows as lines are added
+typedef struct {
+	char *text;
+	size_t length;
+	size_t size;
+} script_text;
+
+static const char script_tabs[] = "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t";
+
+static void script_init(script_text *script) {
+	script->size = 4096;
+	script->text = indigo_safe_malloc(script->size);
+	script->length = 0;
+	script->text[0] = 0;
+}
+
+static void script_vappend(script_text *script, const char *format, va_list args) {
+	va_list copy;
+	va_copy(copy, args);
+	int needed = vsnprintf(NULL, 0, format, copy);
+	va_end(copy);
+	if (needed <= 0) {
+		return;
+	}
+	if (script->length + needed + 1 > script->size) {
+		while (script->length + needed + 1 > script->size) {
+			script->size *= 2;
+		}
+		script->text = indigo_safe_realloc(script->text, script->size);
+	}
+	vsnprintf(script->text + script->length, script->size - script->length, format, args);
+	script->length += needed;
+}
+
+static void script_append(script_text *script, const char *format, ...) {
+	va_list args;
+	va_start(args, format);
+	script_vappend(script, format, args);
+	va_end(args);
+}
+
+// a line of the script: depth tabs, the formatted text and a line feed
+static void script_line(script_text *script, int depth, const char *format, ...) {
+	script_append(script, "%.*s", depth, script_tabs);
+	va_list args;
+	va_start(args, format);
+	script_vappend(script, format, args);
+	va_end(args);
+	script_append(script, "\n");
+}
+
+// a text evaluated in a function that gets scheduler_task: one string literal per line of the text, joined with +, so that the text reads as it was written;
+// eval() keeps a syntax error of the text an error of this evaluation, which the surrounding try reports
+static void script_eval(script_text *script, int depth, const char *text, const char *argument) {
+	script_line(script, depth, "(function(scheduler_task) {");
+	script_line(script, depth + 1, "eval(");
+	if (*text == 0) {
+		script_line(script, depth + 2, "\"\"");
+	}
+	for (const char *line = text; *line;) {
+		const char *end = strchr(line, '\n');
+		size_t length = end ? (size_t)(end - line) + 1 : strlen(line);
+		char *piece = indigo_safe_malloc(length + 1);
+		memcpy(piece, line, length);
+		piece[length] = 0;
+		char *literal = json_string(piece);
+		line += length;
+		script_line(script, depth + 2, "%s%s", literal, *line ? " +" : "");
+		free(literal);
+		free(piece);
+	}
+	script_line(script, depth + 1, ");");
+	script_line(script, depth, "})(%s);", argument);
+}
+
+// a definition of SCHEDULER_RESULT under the token; result and message are JavaScript expressions, state the property state as an expression
+static void script_result(script_text *script, int depth, const char *scripting, int token, const char *result, const char *message, const char *state) {
+	script_line(script, depth, "indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\",", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP);
+	script_line(script, depth + 1, "{ TOKEN: \"%d\", RESULT: %s, MESSAGE: %s },", token, result, message);
+	script_line(script, depth + 1, "{ TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" } },");
+	script_line(script, depth + 1, "%s, \"RO\");", state);
+}
+
+// scheduler_report(result, message), the result of the script under its token
+static void script_report(script_text *script, int depth, const char *scripting, int token) {
+	script_line(script, depth, "var scheduler_report = function(result, message) {");
+	script_result(script, depth + 1, scripting, token, "result", "message", "result == \"ok\" ? \"Ok\" : \"Alert\"");
+	script_line(script, depth, "};");
+}
+
+// the name of the Scripting Agent as a JSON string literal under its local name, the name the script defines its properties under
+static char *scripting_literal(const char *scripting_agent) {
+	char view[INDIGO_NAME_SIZE];
+	scripting_view(scripting_agent, scripting_agent, view);
+	return json_string(view);
+}
+
 // the script that runs a task or, in estimation mode, only builds its sequence and reports the counts of estimate()
 char *wrapper_script(const char *scripting_agent, const scheduler_script_task *task, int token, bool estimate) {
-	char view[INDIGO_NAME_SIZE];
-	// the script defines its properties under the local name of the Scripting Agent, a JSON string literal like every name sent in a script
-	scripting_view(scripting_agent, scripting_agent, view);
-	char *scripting = json_string(view);
-	char *body = json_string(task->text);
+	char *scripting = scripting_literal(scripting_agent);
 	char *name = json_string(task->name);
 	char target[256] = "";
 	if (task->has_target) {
@@ -110,149 +204,168 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 		size_t length = strlen(target);
 		snprintf(target + length, sizeof(target) - length, " ra_rate: %.12g, dec_rate: %.12g, rate_unit: \"%s\",", task->ra_rate, task->dec_rate, task->rate_unit);
 	}
-	char report[2048];
-	snprintf(report, sizeof(report), "var scheduler_report = function(result, message) { indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);
-	char counts[8192] = "";
-	char restore[128] = "";
-	// a run checks the sequencer in the same evaluation as its body, so no other script comes in between: a sequence that runs already refuses the run without evaluating the body, and the ok result confirms that the body started its own sequence
-	const char *refuse = "";
-	const char *confirm = "";
+	script_text script;
+	script_init(&script);
+	script_line(&script, 0, "(function() {");
+	script_line(&script, 1, "var scheduler_task = { name: %s,%s run: %d, token: %d%s };", name, target, task->run, token, estimate ? ", estimate: true" : "");
+	script_report(&script, 1, scripting, token);
+	script_line(&script, 1, "try {");
 	if (!estimate) {
-		refuse = "if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {\nthrow \"Sequencer.js is not loaded\";\n}\nif (indigo_sequencer.sequence != null) {\nscheduler_report(\"" SCHEDULER_RESULT_BUSY "\", \"another sequence is running\");\nreturn;\n}\n";
-		confirm = "if (indigo_sequencer.sequence == null) {\nthrow \"the task did not start a sequence\";\n}\n";
+		// a run checks the sequencer in the same evaluation as its body, so no other script comes in between
+		script_line(&script, 2, "// a sequence that runs already refuses the run, the task is not evaluated");
+		script_line(&script, 2, "if (typeof indigo_sequencer === \"undefined\" || indigo_sequencer == null) {");
+		script_line(&script, 3, "throw \"Sequencer.js is not loaded\";");
+		script_line(&script, 2, "}");
+		script_line(&script, 2, "if (indigo_sequencer.sequence != null) {");
+		script_line(&script, 3, "scheduler_report(\"%s\", \"another sequence is running\");", SCHEDULER_RESULT_BUSY);
+		script_line(&script, 3, "return;");
+		script_line(&script, 2, "}");
 	} else {
 		// a Sequencer.js without estimate().slow counts its slow steps in operations, its slow counts are 0
-		char slow_values[1024] = "", slow_items[2048] = "";
+		script_line(&script, 2, "// an estimate: start() reports the counts of the sequence instead of starting it");
+		script_line(&script, 2, "var scheduler_start = Sequence.prototype.start;");
+		script_line(&script, 2, "Sequence.prototype.start = function() {");
+		script_line(&script, 3, "var e = typeof this.estimate == \"function\" ? this.estimate() : null;");
+		script_line(&script, 3, "var s = e && e.slow ? e.slow : {};");
+		script_line(&script, 3, "indigo_define_number_property(%s, \"%s\", \"%s\", \"Scheduler estimate\", {", scripting, SCHEDULER_ESTIMATE_PROPERTY, SCHEDULER_GROUP);
+		script_line(&script, 4, "TOKEN: %d,", token);
+		script_line(&script, 4, "SUPPORTED: e ? 1 : 0,");
+		script_line(&script, 4, "EXPOSURE: e ? e.exposure : 0,");
+		script_line(&script, 4, "FRAMES: e ? e.frames : 0,");
+		script_line(&script, 4, "OPERATIONS: e ? e.operations : 0,");
+		script_line(&script, 4, "WAITS: e ? e.waits : 0,");
+		script_line(&script, 4, "UNKNOWN: e && e.unknown ? 1 : 0,");
 		for (int i = ESTIMATE_SLOW_FIRST; i < ESTIMATE_VALUE_COUNT; i++) {
-			size_t length = strlen(slow_values);
-			snprintf(slow_values + length, sizeof(slow_values) - length, ", %s: s.%s || 0", estimate_value_names[i], estimate_value_names[i]);
-			length = strlen(slow_items);
-			snprintf(slow_items + length, sizeof(slow_items) - length, ", %s: { label: \"%s\", format: \"%%g\", min: 0, max: 1e9, step: 1 }", estimate_value_names[i], estimate_slow_labels[i - ESTIMATE_SLOW_FIRST]);
+			script_line(&script, 4, "%s: s.%s || 0%s", estimate_value_names[i], estimate_value_names[i], i + 1 < ESTIMATE_VALUE_COUNT ? "," : "");
 		}
-		snprintf(counts, sizeof(counts), "var scheduler_start = Sequence.prototype.start;\nSequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; var s = e && e.slow ? e.slow : {}; indigo_define_number_property(%s, \"%s\", \"%s\", \"Scheduler estimate\", { TOKEN: %d, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0%s }, { TOKEN: { label: \"Token\", format: \"%%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%%g\", min: 0, max: 1, step: 1 }%s}, \"Ok\", \"RO\"); };\n", scripting, SCHEDULER_ESTIMATE_PROPERTY, SCHEDULER_GROUP, token, slow_values, slow_items);
-		strcpy(restore, "Sequence.prototype.start = scheduler_start;\n");
+		script_line(&script, 3, "}, {");
+		script_line(&script, 4, "TOKEN: { label: \"Token\", format: \"%%g\", min: 0, max: 1e12, step: 1 },");
+		script_line(&script, 4, "SUPPORTED: { label: \"Supported\", format: \"%%g\", min: 0, max: 1, step: 1 },");
+		script_line(&script, 4, "EXPOSURE: { label: \"Exposure (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 },");
+		script_line(&script, 4, "FRAMES: { label: \"Frames\", format: \"%%g\", min: 0, max: 1e9, step: 1 },");
+		script_line(&script, 4, "OPERATIONS: { label: \"Operations\", format: \"%%g\", min: 0, max: 1e9, step: 1 },");
+		script_line(&script, 4, "WAITS: { label: \"Waits (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 },");
+		script_line(&script, 4, "UNKNOWN: { label: \"Unknown\", format: \"%%g\", min: 0, max: 1, step: 1 },");
+		for (int i = ESTIMATE_SLOW_FIRST; i < ESTIMATE_VALUE_COUNT; i++) {
+			script_line(&script, 4, "%s: { label: \"%s\", format: \"%%g\", min: 0, max: 1e9, step: 1 }%s", estimate_value_names[i], estimate_slow_labels[i - ESTIMATE_SLOW_FIRST], i + 1 < ESTIMATE_VALUE_COUNT ? "," : "");
+		}
+		script_line(&script, 3, "}, \"Ok\", \"RO\");");
+		script_line(&script, 2, "};");
 	}
-	// the task defaults, after the refusal and the estimate patch: evaluated with start() capturing their sequence, then the body's start() merges them in front of its own steps; the merge patch wraps the estimate patch and is restored first
-	char *defaults = NULL;
-	const char *merge_restore = "";
-	const char *defaults_prologue = "";
-	const char *ok_message = "\"\"";
+	// the start() the merge patch replaces is taken before the inner try, so that its finally restores it, the estimate patch in estimation mode
 	if (task->defaults != NULL) {
-		char *text = json_string(task->defaults);
-		const char *defaults_format =
-			"var scheduler_defaults = null;\n"
-			"if (typeof Sequence.prototype.prepend_defaults == \"function\") {\n"
-			"var scheduler_start_saved = Sequence.prototype.start;\n"
-			"Sequence.prototype.start = function() { scheduler_defaults = this; };\n"
-			"try {\n"
-			"(function(scheduler_task) { eval(%s); })(scheduler_task);\n"
-			"} finally {\n"
-			"Sequence.prototype.start = scheduler_start_saved;\n"
-			"}\n"
-			"if (scheduler_defaults == null) {\n"
-			"throw \"the defaults did not build a sequence\";\n"
-			"}\n"
-			"Sequence.prototype.start = function() { this.prepend_defaults(scheduler_defaults); return scheduler_start_merge.apply(this, arguments); };\n"
-			"} else {\n"
-			"scheduler_unsupported = true;\n"
-			"}\n";
-		size_t length = strlen(defaults_format) + strlen(text) + 1;
-		defaults = indigo_safe_malloc(length);
-		snprintf(defaults, length, defaults_format, text);
-		free(text);
-		// taken before the inner try, so that its finally restores the start() the merge patch replaces, the estimate patch in estimation mode
-		defaults_prologue = "var scheduler_unsupported = false;\nvar scheduler_start_merge = Sequence.prototype.start;\n";
-		merge_restore = "Sequence.prototype.start = scheduler_start_merge;\n";
-		ok_message = "scheduler_unsupported ? \"" SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED "\" : \"\"";
+		script_line(&script, 2, "var scheduler_unsupported = false;");
+		script_line(&script, 2, "var scheduler_start_merge = Sequence.prototype.start;");
 	}
-	const char *format =
-		"(function() {\n"
-		"var scheduler_task = { name: %s,%s run: %d, token: %d%s };\n"
-		"%s"
-		"try {\n"
-		"%s"
-		"%s"
-		"%s"
-		"try {\n"
-		"%s"
-		"(function(scheduler_task) { eval(%s); })(scheduler_task);\n"
-		"} finally {\n"
-		"%s"
-		"%s"
-		"}\n"
-		"%s"
-		"scheduler_report(\"ok\", %s);\n"
-		"} catch (error) {\n"
-		"scheduler_report(\"error\", String(error));\n"
-		"}\n"
-		"})();\n";
-	size_t size = strlen(format) + strlen(body) + strlen(name) + strlen(target) + strlen(report) + strlen(counts) + strlen(restore) + strlen(refuse) + strlen(confirm) + (defaults ? strlen(defaults) : 0) + strlen(merge_restore) + strlen(defaults_prologue) + strlen(ok_message) + 256;
-	char *script = indigo_safe_malloc(size);
-	snprintf(script, size, format, name, target, task->run, token, estimate ? ", estimate: true" : "", report, refuse, counts, defaults_prologue, defaults ? defaults : "", body, merge_restore, restore, confirm, ok_message);
-	free(defaults);
-	free(body);
+	// the inner try restores start() after the task, a run without defaults has nothing to restore
+	bool restore = task->defaults != NULL || estimate;
+	int depth = restore ? 3 : 2;
+	if (restore) {
+		script_line(&script, 2, "try {");
+	}
+	if (task->defaults != NULL) {
+		script_line(&script, 3, "// the task defaults: start() captures their sequence, then the start() of the task puts it in front of its own steps");
+		script_line(&script, 3, "var scheduler_defaults = null;");
+		script_line(&script, 3, "if (typeof Sequence.prototype.prepend_defaults == \"function\") {");
+		script_line(&script, 4, "var scheduler_start_saved = Sequence.prototype.start;");
+		script_line(&script, 4, "Sequence.prototype.start = function() { scheduler_defaults = this; };");
+		script_line(&script, 4, "try {");
+		script_eval(&script, 5, task->defaults, "scheduler_task");
+		script_line(&script, 4, "} finally {");
+		script_line(&script, 5, "Sequence.prototype.start = scheduler_start_saved;");
+		script_line(&script, 4, "}");
+		script_line(&script, 4, "if (scheduler_defaults == null) {");
+		script_line(&script, 5, "throw \"the defaults did not build a sequence\";");
+		script_line(&script, 4, "}");
+		script_line(&script, 4, "Sequence.prototype.start = function() {");
+		script_line(&script, 5, "this.prepend_defaults(scheduler_defaults);");
+		script_line(&script, 5, "return scheduler_start_merge.apply(this, arguments);");
+		script_line(&script, 4, "};");
+		script_line(&script, 3, "} else {");
+		script_line(&script, 4, "scheduler_unsupported = true;");
+		script_line(&script, 3, "}");
+	}
+	script_line(&script, depth, "// the task");
+	script_eval(&script, depth, task->text, "scheduler_task");
+	if (restore) {
+		script_line(&script, 2, "} finally {");
+		// the merge patch wraps the estimate patch and is restored first
+		if (task->defaults != NULL) {
+			script_line(&script, 3, "Sequence.prototype.start = scheduler_start_merge;");
+		}
+		if (estimate) {
+			script_line(&script, 3, "Sequence.prototype.start = scheduler_start;");
+		}
+		script_line(&script, 2, "}");
+	}
+	// the ok result of a run confirms that the task started its own sequence
+	if (!estimate) {
+		script_line(&script, 2, "if (indigo_sequencer.sequence == null) {");
+		script_line(&script, 3, "throw \"the task did not start a sequence\";");
+		script_line(&script, 2, "}");
+	}
+	script_line(&script, 2, "scheduler_report(\"ok\", %s);", task->defaults != NULL ? "scheduler_unsupported ? \"" SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED "\" : \"\"" : "\"\"");
+	script_line(&script, 1, "} catch (error) {");
+	script_line(&script, 2, "scheduler_report(\"error\", String(error));");
+	script_line(&script, 1, "}");
+	script_line(&script, 0, "})();");
 	free(name);
 	free(scripting);
-	return script;
+	return script.text;
 }
 
 // the validation of the task defaults: the sequence they build, captured instead of started, must be accepted by check_defaults(); a Sequencer.js without the defaults says so in an ok result
 char *defaults_script(const char *scripting_agent, const char *name, const char *text, int token) {
-	char view[INDIGO_NAME_SIZE];
-	scripting_view(scripting_agent, scripting_agent, view);
-	char *scripting = json_string(view);
-	char *json_text = json_string(text);
+	char *scripting = scripting_literal(scripting_agent);
 	char *json_name = json_string(name);
-	const char *format =
-		"(function() {\n"
-		"var scheduler_report = function(result, message) { indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
-		"try {\n"
-		"if (typeof Sequence === \"undefined\" || typeof Sequence.prototype.prepend_defaults != \"function\") {\n"
-		"scheduler_report(\"ok\", \"" SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED "\");\n"
-		"return;\n"
-		"}\n"
-		"var scheduler_defaults = null;\n"
-		"var scheduler_start_saved = Sequence.prototype.start;\n"
-		"Sequence.prototype.start = function() { scheduler_defaults = this; };\n"
-		"try {\n"
-		"(function(scheduler_task) { eval(%s); })({ name: %s, run: 0, token: %d, estimate: true });\n"
-		"} finally {\n"
-		"Sequence.prototype.start = scheduler_start_saved;\n"
-		"}\n"
-		"if (scheduler_defaults == null) {\n"
-		"throw \"the defaults did not build a sequence\";\n"
-		"}\n"
-		"var scheduler_reason = scheduler_defaults.check_defaults();\n"
-		"if (scheduler_reason != null) {\n"
-		"throw scheduler_reason;\n"
-		"}\n"
-		"scheduler_report(\"ok\", \"\");\n"
-		"} catch (error) {\n"
-		"scheduler_report(\"error\", String(error));\n"
-		"}\n"
-		"})();\n";
-	size_t size = strlen(format) + strlen(scripting) + strlen(json_text) + strlen(json_name) + 256;
-	char *script = indigo_safe_malloc(size);
-	snprintf(script, size, format, scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token, json_text, json_name, token);
+	size_t size = strlen(json_name) + 64;
+	char *argument = indigo_safe_malloc(size);
+	snprintf(argument, size, "{ name: %s, run: 0, token: %d, estimate: true }", json_name, token);
+	script_text script;
+	script_init(&script);
+	script_line(&script, 0, "(function() {");
+	script_report(&script, 1, scripting, token);
+	script_line(&script, 1, "try {");
+	script_line(&script, 2, "if (typeof Sequence === \"undefined\" || typeof Sequence.prototype.prepend_defaults != \"function\") {");
+	script_line(&script, 3, "scheduler_report(\"ok\", \"%s\");", SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED);
+	script_line(&script, 3, "return;");
+	script_line(&script, 2, "}");
+	script_line(&script, 2, "// the task defaults: start() captures their sequence instead of starting it");
+	script_line(&script, 2, "var scheduler_defaults = null;");
+	script_line(&script, 2, "var scheduler_start_saved = Sequence.prototype.start;");
+	script_line(&script, 2, "Sequence.prototype.start = function() { scheduler_defaults = this; };");
+	script_line(&script, 2, "try {");
+	script_eval(&script, 3, text, argument);
+	script_line(&script, 2, "} finally {");
+	script_line(&script, 3, "Sequence.prototype.start = scheduler_start_saved;");
+	script_line(&script, 2, "}");
+	script_line(&script, 2, "if (scheduler_defaults == null) {");
+	script_line(&script, 3, "throw \"the defaults did not build a sequence\";");
+	script_line(&script, 2, "}");
+	script_line(&script, 2, "var scheduler_reason = scheduler_defaults.check_defaults();");
+	script_line(&script, 2, "if (scheduler_reason != null) {");
+	script_line(&script, 3, "throw scheduler_reason;");
+	script_line(&script, 2, "}");
+	script_line(&script, 2, "scheduler_report(\"ok\", \"\");");
+	script_line(&script, 1, "} catch (error) {");
+	script_line(&script, 2, "scheduler_report(\"error\", String(error));");
+	script_line(&script, 1, "}");
+	script_line(&script, 0, "})();");
+	free(argument);
 	free(json_name);
-	free(json_text);
 	free(scripting);
-	return script;
+	return script.text;
 }
 
 // the report follows the effect of an ownership script on SEQUENCER_OWNER, both are published by the Scripting Agent in this order
-static void owner_report(const char *scripting_agent, int token, char *report, size_t size) {
-	char view[INDIGO_NAME_SIZE];
-	scripting_view(scripting_agent, scripting_agent, view);
-	char *scripting = json_string(view);
-	snprintf(report, size, " indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: \"ok\", MESSAGE: \"\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Ok\", \"RO\");", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);
+static void owner_report(script_text *script, const char *scripting_agent, int token) {
+	char *scripting = scripting_literal(scripting_agent);
+	script_result(script, 0, scripting, token, "\"ok\"", "\"\"", "\"Ok\"");
 	free(scripting);
 }
 
 // a Scripting Agent with an older Sequencer.js ignores the take and the release
 char *take_script(const char *scripting_agent, const char *name, const char *imager, const char *mount, const char *guider, const char *solver, int token) {
-	char report[1024];
-	owner_report(scripting_agent, token, report, sizeof(report));
 	char *json_name = json_string(name);
 	const char *agents[] = { imager, mount, guider, solver };
 	char *names[4];
@@ -261,34 +374,43 @@ char *take_script(const char *scripting_agent, const char *name, const char *ima
 		scripting_view(scripting_agent, agents[i], view);
 		names[i] = json_string(view);
 	}
-	char *script = indigo_safe_malloc(OWNER_SCRIPT_SIZE);
-	snprintf(script, OWNER_SCRIPT_SIZE, "if (typeof indigo_sequencer_take == \"function\") { indigo_sequencer_take({ name: %s, imager: %s, mount: %s, guider: %s, solver: %s }); }%s", json_name, names[0], names[1], names[2], names[3], report);
+	script_text script;
+	script_init(&script);
+	script_line(&script, 0, "if (typeof indigo_sequencer_take == \"function\") {");
+	script_line(&script, 1, "indigo_sequencer_take({ name: %s, imager: %s, mount: %s, guider: %s, solver: %s });", json_name, names[0], names[1], names[2], names[3]);
+	script_line(&script, 0, "}");
+	owner_report(&script, scripting_agent, token);
 	for (int i = 0; i < 4; i++) {
 		free(names[i]);
 	}
 	free(json_name);
-	return script;
+	return script.text;
 }
 
 char *release_script(const char *scripting_agent, const char *name, int token) {
-	char report[1024];
-	owner_report(scripting_agent, token, report, sizeof(report));
 	char *json_name = json_string(name);
-	char *script = indigo_safe_malloc(OWNER_SCRIPT_SIZE);
-	snprintf(script, OWNER_SCRIPT_SIZE, "if (typeof indigo_sequencer_release == \"function\") { indigo_sequencer_release(%s); }%s", json_name, report);
+	script_text script;
+	script_init(&script);
+	script_line(&script, 0, "if (typeof indigo_sequencer_release == \"function\") {");
+	script_line(&script, 1, "indigo_sequencer_release(%s);", json_name);
+	script_line(&script, 0, "}");
+	owner_report(&script, scripting_agent, token);
 	free(json_name);
-	return script;
+	return script.text;
 }
 
 // the library embedded in the Scripting Agent, evaluated in global scope as if its text were sent; an older Scripting Agent without it reports an error under the token
 char *load_script(const char *scripting_agent, int token) {
-	char view[INDIGO_NAME_SIZE];
-	scripting_view(scripting_agent, scripting_agent, view);
-	char *scripting = json_string(view);
-	char *script = indigo_safe_malloc(OWNER_SCRIPT_SIZE);
-	snprintf(script, OWNER_SCRIPT_SIZE, "if (typeof indigo_sequencer_source === \"string\") {\n\t(0, eval)(indigo_sequencer_source);\n} else {\n\tindigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: \"error\", MESSAGE: \"no embedded Sequencer library\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Alert\", \"RO\");\n}\n", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);
+	char *scripting = scripting_literal(scripting_agent);
+	script_text script;
+	script_init(&script);
+	script_line(&script, 0, "if (typeof indigo_sequencer_source === \"string\") {");
+	script_line(&script, 1, "(0, eval)(indigo_sequencer_source);");
+	script_line(&script, 0, "} else {");
+	script_result(&script, 1, scripting, token, "\"error\"", "\"no embedded Sequencer library\"", "\"Alert\"");
+	script_line(&script, 0, "}");
 	free(scripting);
-	return script;
+	return script.text;
 }
 
 // -------------------------------------------------------------------------------- Estimates
