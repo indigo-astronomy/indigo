@@ -1,0 +1,1979 @@
+{
+  "schema_version": 1,
+  "ticket_id": "706f8689-17ec-44df-85e8-8117f00d6f75",
+  "revision": 98,
+  "title": "indigo_agent_scheduler: task defaults, every scheduled task starts from a user-defined equipment state",
+  "description": "Scheduler task defaults: every scheduled task starts from a user-defined equipment state.\n\n## Problem\n\nA task body leaves camera settings (mode/binning, frame type, gain, offset, ROI, image format, dithering, selected camera, wheel, focuser) as it set them, and the next task inherits them. SCHEDULER.md \"State between tasks\" makes each task responsible for setting everything it relies on; in practice this does not happen. Remembering and restoring device state is rejected as not viable; a post-task hook is rejected because it does not run after failures, aborts, preemption, STOP_TIMEOUT, restarts or sequences started by hand.\n\n## Branch\n\nAll work for this feature and every follow-up ticket goes to the branch `task_defaults` (ticket override git.target_branch = task_defaults), not to master. The owner merges `task_defaults` to master when satisfied.\n\n## Goals / non-goals\n\nGoals: every scheduled task starts from a known state whatever ran before it; stored task texts never change; SEQUENCE_STATE.STEP and SEQUENCE_STEP_STATE keep matching the task text exactly; no new run phase, no second sequence per run, no gap between defaults and task; estimates, durations and the night plan include the defaults automatically.\nNon-goals: remembering/restoring state; several cameras at once (under the scheduler the sequencer has one Imager Agent, Sequencer.js indigo_sequencer_apply_owner()); meridian flip, guiding, solver, mount, dome (stay with STARTUP/RESUME hooks).\n\n## Design overview\n\nThe user writes a \"defaults task\": an ordinary complete sequence that builds only setter steps and calls start(). It is named in a new item DEFAULTS of AGENT_SCHEDULER_HOOKS. For every task run and estimate the wrapper evaluates the defaults text with start() patched to capture the built Sequence instead of starting it, then evaluates the body with start() patched to merge the captured defaults in front of the body's steps via a new Sequencer.js method, and starts the result as one sequence. In the merged sequence the default steps are hidden sub-steps of step 0, marked as defaults. Because the defaults task is a normal sequence it can be edited in any sequence editor and run by hand (e.g. also named as the RESUME hook).\n\nExample:\n```js\n// @task      Defaults\n// @priority  hook\n\nvar sequence = new Sequence(\"Defaults\");\nsequence.select_imager_camera(\"ZWO ASI2600MM Pro\");\nsequence.select_camera_mode(\"RAW 16 1x1\");\nsequence.reset_frame();\nsequence.select_frame_type(\"LIGHT\");\nsequence.select_image_format(\"XISF\");\nsequence.set_gain(100);\nsequence.set_offset(50);\nsequence.disable_dithering();\nsequence.start();\n```\n\n## Scheduler\n\n1. AGENT_SCHEDULER_HOOKS gets a ninth item DEFAULTS, label \"Task defaults\", with every existing hook-item rule: \"#<id>\" or name, renames followed, the named task cannot be deleted, Alert while it names no task (e.g. `The defaults 'Defaults' name no task`), the task is never selected as an ordinary task. Empty DEFAULTS = no defaults; a configuration saved without the item behaves as today. The same task may also be named as another hook and then runs there as a complete sequence.\n2. Header key `@defaults yes|no`. Omitted: yes for ordinary and urgent tasks, no for hooks. The defaults task itself never gets defaults. An older scheduler rejects the unknown key (documented downgrade limitation).\n3. scheduler_script_task gets `const char *defaults` (NULL = none). wrapper_script(), after the refusal check and before the body: if Sequence.prototype.prepend_defaults is missing, skip the defaults (see 7); otherwise evaluate the defaults with start() patched to capture `this` (scheduler_task passed as to the body), throw \"the defaults did not build a sequence\" if nothing was captured, then patch start() to call this.prepend_defaults(captured) and the previous start(). In estimation mode the existing estimate patch is installed first and the merge patch wraps it, so the estimate includes the defaults without changes to estimate_result(). Every patch is restored in finally, in reverse order.\n4. Validation: when DEFAULTS is set, its task is edited, or the Scripting Agent appears, send a validation script that evaluates the defaults with the capture patch and calls Sequence.prototype.check_defaults(), reporting through SCHEDULER_RESULT. On failure AGENT_SCHEDULER_HOOKS is Alert (e.g. `The defaults 'Defaults' are invalid: step 'capture_batch' is not allowed`) and START is refused, as for a hook naming no task; tasks are not marked with a script error. After a successful validation following a change, every task that gets the defaults is re-estimated through the existing queue (Busy as after an edit), then the night plan is rebuilt. A change during a run takes effect at the next run.\n5. Which runs get defaults: ordinary and urgent tasks (every run, retry, repeat, preempted re-run) unless `@defaults no`; hooks only with `@defaults yes`; the defaults task named as a hook never; estimates as the run; sequences started by hand never.\n6. Failures in the defaults end the run as a failure through the existing SEQUENCE_FAILURE path; the library prefixes the message with `Defaults: `. It counts as a run failure (retries, counters, @preempted as usual).\n7. Scripting Agent without prepend_defaults (older INDIGO): tasks run without defaults; the scheduler says once per appearance of the Scripting Agent: `The Scripting Agent '<name>' does not support task defaults, update INDIGO on its host; tasks run without defaults`. (Owner decision.)\n8. Unchanged: observation-data labelling (OBJECT, SUBDIR, FITS headers), run phase, run history (no extra rows), unsafe hold, urgent preemption, pause, abort, sequencer ownership.\n9. Task list: tasks with `@defaults no` show a `no defaults` flag. (Owner decision.)\n\n## Sequencer.js\n\n1. `Sequence.prototype.check_defaults()` returns null or the reason. Allowlist kept in the library, initially: select_imager_camera, select_filter_wheel, select_focuser, select_rotator, select_camera_mode, select_frame_type, select_image_format, set_frame, reset_frame, set_gain, set_offset, set_gamma, select_program, select_aperture, select_shutter, select_iso, set_imager_feature and the internal items of enable/disable dithering and filter-offset features, set_fits_header, remove_fits_header. Rejected: captures and previews, every slow step (goto, sync, park, home, focus, dome, guiding calibration, cooler, filter change, rotator goto), waits and break_*, repeat, recovery_point, resume_point, failure-handling builders, agent selection, load_config/load_driver, set_directory/set_subdirectory/set_object_name/set_local_mode, meridian flip, set_pause_after_transit, solver settings, evaluate. Non-zero frames, exposure or slow counts fail the check. select_filter and the cooler setpoint are excluded on purpose. (Owner decision.)\n2. `Sequence.prototype.prepend_defaults(defaults)`: throws with the check_defaults() reason when invalid; copies the defaults' items with step 0, progress 0..n-1, exposure 0 and `defaults: true` in front of this.sequence; adds n to every body item's progress and to this.progress (progress_total); merges operations, slow and waits counters; marks the sequence so a second start() does not merge again.\n3. Runtime: in set_switch, change_numbers and change_texts, for an item with `defaults: true`, a missing property or a non-existent switch item is skipped with `Defaults: '<property>' is not present on '<device>', skipped`; Busy, Alert and refused values still fail. failure() prefixes the message with `Defaults: ` for such items. Nothing else changes (step lights, loops, recovery/resume, abort, pause, library reload).\n4. Result: during the defaults STEP is 0 and light 0 Busy, PROGRESS 0..n-1 out of a total including n, EXPOSURE 0; the body keeps its own step numbers.\n\n## Caveats to document\n\nThe body is evaluated before any step runs: direct property changes or state reads in the body's JavaScript happen before the defaults and are overridden by them; settings belong in Sequence steps. A task run by hand outside the scheduler gets no defaults. Later body settings override the defaults; changing a mode twice costs a little on slow cameras (unchanged values are skipped). CCD_MODE changes reset CCD_FRAME in many drivers, so the defaults set the mode before the frame.\n\n## Naming\n\n\"Task defaults\" everywhere in the UI and docs; protocol names DEFAULTS, @defaults, check_defaults(), prepend_defaults(). (Owner decision: \"defaults\" over \"prologue\".)\n\n## UI (scheduler.html)\n\n\"Task defaults\" selector in the hooks editor; @defaults in the task editor header form; `defaults` badge on the hooks list; Alert text of invalid defaults; `no defaults` flag in the task list.\n\n## Documentation\n\nSCHEDULER.md (new \"Task defaults\" section, rewrite \"State between tasks\", DEFAULTS under Hooks and Agent properties, @defaults under Header keys, wrapper under Running a task, estimates under Task duration, tests), SCHEDULER_DATA_MODEL.md, SCHEDULER_COMPARISON.md, agent_scripting/library/Sequencer.md (check_defaults, prepend_defaults, allowlist, tolerant runtime), indigo_docs/PROPERTIES.md (AGENT_SCHEDULER_HOOKS.DEFAULTS). Bump DRIVER_VERSION of the Scheduler Agent and of the Scripting Agent (embeds Sequencer.js).\n\n## Tests\n\nSequencer.js: merged step numbers, progress, progress_total and counters; step lights; defaults before a body starting with repeat(), recovery_point(), continue_on_failure(), break_at(); allowlist (each allowed builder passes, each rejected class fails); missing property/item skipped with message; Busy/Alert/refused fail with the prefix; double merge; abort and pause during the defaults.\nScheduler unit: wrapper text with and without defaults in both modes, patches restored after exceptions; @defaults parsing and the default per run kind.\nScheduler integration: DEFAULTS naming no task, an invalid task, a valid task; START refused while invalid; re-estimation after a defaults change and estimates including the defaults' operations; a previous task changing mode/gain/frame and the next starting from the defaults; a defaults failure recorded as `Defaults: ...` with a retry used; urgent preemption with defaults on both tasks; hooks without and with @defaults yes; defaults change during a run applied at the next; older Scripting Agent: message once, runs without defaults; persistence of DEFAULTS and of an older configuration without it.\n\n## Phases\n\n1. Sequencer.js API, tolerant runtime and tests. 2. Scheduler: DEFAULTS item, @defaults, wrapper, validation and re-estimation, messages, task-list flag, tests. 3. scheduler.html. 4. Documentation and the spec's Implementation phases.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-21T11:35:33.882140Z",
+  "status": "closed",
+  "branch": "ticket/706f8689-17ec-44df-85e8-8117f00d6f75",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "task_defaults"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "c7106d8d-9e44-410c-b193-5bbb24f3e417",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "517f8056-8e28-4cee-b5ac-26703130dd06",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-21T11:37:27.642990Z",
+          "last_activity_at": "2026-12-21T11:46:41.343290Z",
+          "ended_at": "2026-12-21T11:46:41.343290Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 553700.3,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T11:37:27.642990Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-21T11:46:41.343290Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 553700.3,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c15e3923-5e6d-47ef-8f1d-b512da0859c5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-21T11:46:54.309541Z",
+          "last_activity_at": "2026-12-21T12:25:25.337494Z",
+          "ended_at": "2026-12-21T12:25:25.337494Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2311027.953,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e0839d2c-197f-4ffb-a670-8f1d478c7347",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T12:31:28.844157Z",
+          "last_activity_at": "2026-12-21T13:09:13.028172Z",
+          "ended_at": "2026-12-21T13:09:13.028172Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2264184.015,
+          "tokens": null
+        },
+        {
+          "attempt_id": "93d3cb4c-4655-4d0f-9b1e-c3887ba94b6e",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T13:12:24.968953Z",
+          "last_activity_at": "2026-12-21T13:55:28.601984Z",
+          "ended_at": "2026-12-21T13:55:28.601984Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2583633.031,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ffed502c-398a-461e-afb0-7cc436ab55af",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T14:03:00.877975Z",
+          "last_activity_at": "2026-12-21T14:59:06.456930Z",
+          "ended_at": "2026-12-21T14:59:06.456930Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3365578.955,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8795a5ea-7f30-42c5-a75a-0bf6e39c985a",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-21T15:01:25.285410Z",
+          "last_activity_at": "2026-12-21T16:53:41.698879Z",
+          "ended_at": "2026-12-21T16:53:41.698879Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 6736413.469,
+          "tokens": null
+        },
+        {
+          "attempt_id": "85228ca8-7871-4920-be7d-29bfae6f261e",
+          "number": 6,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T16:59:07.654711Z",
+          "last_activity_at": "2026-12-21T17:19:36.621789Z",
+          "ended_at": "2026-12-21T17:19:36.621789Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1228967.078,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T11:46:54.309541Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/706f8689-17ec-44df-85e8-8117f00d6f75"
+        },
+        {
+          "at": "2026-12-21T12:25:25.337494Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-21T12:31:28.844157Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-21T13:09:13.028172Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-21T13:12:24.968953Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-21T13:55:28.601984Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-21T14:03:00.877975Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-21T14:59:06.456930Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-21T15:01:25.285410Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-21T16:53:41.698879Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-21T16:59:07.654711Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-21T17:19:36.621789Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 18489804.501,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 6
+        }
+      }
+    },
+    {
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9ad7b498-d96a-4571-a705-20e720baa3da",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-21T12:25:25.337563Z",
+          "last_activity_at": "2026-12-21T12:31:28.844081Z",
+          "ended_at": "2026-12-21T12:31:28.844081Z",
+          "outcome": {
+            "summary": "F1 (documentation, in scope): the new task-list values are not documented where the list columns are specified. indigo_agent_scheduler_select.c:285-289 adds PRIORITY 'hook defaults' and :326-329 adds the FLAGS value 'no defaults', but indigo_docs/PROPERTIES.md:805 (AGENT_SCHEDULER_TASKS row) still says 'FLAGS lists ... disabled, script error, unreachable, hook (named as a hook or @priority hook) and unplanned' and 'PRIORITY is the priority, urgent, hook startup etc. or hook', and SCHEDULER.md:475 (Task states) lists the FLAGS without 'no defaults'. AGENTS.md requires PROPERTIES.md to follow property changes and design section 10 lists both files. Fix: add 'no defaults' (@defaults no on a task) to both FLAGS lists, 'hook defaults' to the PRIORITY sentence of PROPERTIES.md, and mention that 'hook' also covers the task named by DEFAULTS. Everything else checked was correct: Sequencer.js changes are additive (tolerant skip and 'Defaults: ' prefix gated by defaults_step() on items with defaults: true; .dat byte-identical to Sequencer.js in the checked-in format), merged step/progress/progress_total/counters match design 5.2/5.4, wrapper patches are installed and restored in reverse order in both modes and the no-defaults wrapper is byte-identical, allowlist matches design 5.1, validation/re-estimation/START refusal/once-per-appearance/hooks-urgent-preemption semantics match 4.1-4.8, persistence, DRIVER_VERSION bumps (scheduler 0x0300005D, scripting 0x0300001D) and formatting are fine. Declared deviations 1-7 are acceptable (1 is forced by adding prototype methods; 3 is documented in Sequencer.md).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 363506.518,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ae2c3cae-1d06-4326-84a2-2474f9e63042",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-21T13:09:13.030065Z",
+          "last_activity_at": "2026-12-21T13:12:24.968882Z",
+          "ended_at": "2026-12-21T13:12:24.968882Z",
+          "outcome": {
+            "summary": "F1 of round 1 is fixed. New findings, all in the round 2 change:\nF2 (behaviour): a run started while the FIRST validation of the defaults is still unanswered runs silently without defaults. run_defaults() (indigo_agent_scheduler_hooks.c:113) returns the NULL defaults_valid, START is accepted because defaults_state is not INVALID, and idle_task() (indigo_agent_scheduler_exec.c:1716) does not wait for the validation. In round 1 the run carried the configured text. Shown with a temporary probe on the stand-in remote Scripting Agent with the validation answer withheld: DEFAULTS set, START accepted, the run script of 'Work' has no defaults and no message says so. With the local agent the race did not occur in the probes. This breaks the ticket goal that every task starts from the defaults; the owner's answer allows runs without defaults only for defaults that failed, and with a message. SCHEDULER.md:1321 'the kept copy is used, or none' documents the gap. Fix: while defaults are configured, no copy exists and the validation has not been answered, do not start a run that would get them (as a task with a pending estimate waits), also hooks with @defaults yes and urgent tasks, with a REASON; add a test.\nF3 (behaviour): unvalidated defaults can reach a run after an older Scripting Agent is updated. run_defaults() (hooks.c:110-112) returns the configured text while defaults_state is DEFAULTS_UNSUPPORTED, and that state stays until the new agent answers its validation. Shown with the probe: defaults containing wait(5), agent without support, then the agent reappears with support while the scheduler runs: the run script carries the never validated text, so the start would fail with 'Defaults: ...' and use a retry. This contradicts the owner's answer (runs use only a text that passed) and the comment at hooks.c:104 and SCHEDULER.md:1321 ('never reach a run'). Fix: use the unsupported state only for the appearance it was found for, otherwise treat the text as not yet validated (F",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 191938.817,
+          "tokens": null
+        },
+        {
+          "attempt_id": "926d9238-45aa-4ca0-9ef1-60659608a5e2",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-21T13:55:28.602022Z",
+          "last_activity_at": "2026-12-21T14:03:00.877899Z",
+          "ended_at": "2026-12-21T14:03:00.877899Z",
+          "outcome": {
+            "summary": "F5. An unsafe hook with @defaults yes whose validation gets no answer also blocks a night end hook that gets no defaults, and the unsafe hold itself never ends. process_hold() (indigo_agent_scheduler_hooks.c:421-427) returns while the unsafe hook is held, before process_night_end() (:437) and before the hold_safe() check (:440). The owner's rule lets only the runs that would get defaults wait; the night end hook without @defaults yes is not one of them, and it puts the equipment away. Shown by a temporary probe with a stand-in Scripting Agent that withholds only the validation answer: 35 s into the unsafe hold, well past the night end, neither the unsafe hook nor the night end hook 'Morning' (no @defaults) had started; after the conditions were safe again with SAFE_DELAY 0 the hold still had not ended 5 s later, REASON 'validating the task defaults'. No message and no Alert is given. Let a held unsafe hook not block a night end hook that does not wait for the validation, and let the hold end when the conditions are safe, or limit the wait; add a test and state in SCHEDULER.md 'Waiting for the validation' what a held unsafe or night end hook does without an answer. The chosen form depends on the owner's decision on the time limit of these holds, which the coordinator raises.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 452275.877,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e5abe424-52b3-4da6-ad83-e2a634e89f65",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-21T14:59:06.456987Z",
+          "last_activity_at": "2026-12-21T15:01:25.285349Z",
+          "ended_at": "2026-12-21T15:01:25.285349Z",
+          "outcome": {
+            "summary": "F6 (minor). A task that becomes a hook at the same time as the task defaults stop being usable keeps an estimate that includes the defaults. estimate_defaults_again() (indigo_agent_scheduler_exec.c, 'the tasks that get the task defaults are estimated again') skips every task that is a hook now, and estimate_changed_hooks_again() returns at once when defaults_estimated is false, which update_defaults_estimates() has just made it. So one change of AGENT_SCHEDULER_HOOKS with SHUTDOWN naming the task and DEFAULTS empty leaves it stale; the same follows, by reading, when the defaults are cleared or found invalid before a pass has handled the hook change, for example while another estimate is pending for up to 10 s. Shown by a temporary probe: task 'Est' is 0h02 without and 0h07 with the defaults; after the combined change its row stays '0h07 estimated' 12 s later, while the same two changes made one after the other give 0h02. It contradicts SCHEDULER.md 'An estimate gets them like the run it estimates', and the plan uses the wrong hook duration until the task is edited or run. Estimate again also the tasks whose latest estimate was made with the defaults (estimated_with_defaults), whether or not they are hooks now, and extend task_defaults_are_in_the_estimates with the combined change.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 138828.362,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8d3af381-55dc-4968-a26e-7d9826ef9886",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-21T16:53:41.698954Z",
+          "last_activity_at": "2026-12-21T16:59:07.654651Z",
+          "ended_at": "2026-12-21T16:59:07.654651Z",
+          "outcome": {
+            "summary": "F7 (minor). A task whose estimate is in flight when it stops fitting shows Ok while its new estimate is still pending. update_defaults_estimates() (indigo_agent_scheduler_exec.c:1282) is called at the start of every pass (process_estimation()) and does not skip PRIVATE_DATA->estimate_slot: it sets estimate_needed while the property is still Busy from the first estimate, the end of that estimate then publishes Ok, and the second estimate is sent without Busy, because estimate_needed is already set. This contradicts the function's own comment and SCHEDULER.md 'Estimates' ('its property Busy as after an edit'). Shown by a temporary probe with a stand-in Scripting Agent that does not answer estimates: task edited, named as the shutdown hook 1 s later; from 10 s to 20 s the property is Ok while the second estimate waits for its answer. The task's text edited a second time instead stays Busy until its last estimate ends. New for a hook change in this round, which round 4 handled only with no estimate in flight; clearing DEFAULTS during an estimate has the same path. The final duration is right and no run is affected; it needs a remote or slow Scripting Agent. Skip the task whose estimate is in flight (its estimated_with_defaults still differs at the next pass, which then marks it and sets Busy) and add this case to the tests.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 325955.697,
+          "tokens": null
+        },
+        {
+          "attempt_id": "77fba4b6-8110-4349-8a02-01a19e9c1002",
+          "number": 6,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-21T17:19:36.621815Z",
+          "last_activity_at": "2026-12-21T17:19:53.121504Z",
+          "ended_at": "2026-12-21T17:19:53.121504Z",
+          "outcome": {
+            "summary": "Whole change task_defaults...40c9c8768, six rounds, F1-F7 fixed. Not covered: no real older or remote Scripting Agent, both only through stand-ins; no real camera, wheel, focuser or rotator, only simulators and stand-ins; scheduler.html only through its unit test, not opened in a browser; macOS and Windows not built. The reviewer did not run the suites: 354/354 on this tree, the page test 23/23 and the AddressSanitizer/UBSan run 352/352 of round 4, and the filtered sequencer_simulators.js run 5/5 are the implementer's reports. The sanitizer run was not repeated for rounds 5 and 6, whose driver changes are flag and slot comparisons and removed code.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 16499.689,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T12:25:25.337563Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T12:31:28.844081Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "F1 (documentation, in scope): the new task-list values are not documented where the list columns are specified. indigo_agent_scheduler_select.c:285-289 adds PRIORITY 'hook defaults' and :326-329 adds the FLAGS value 'no defaults', but indigo_docs/PROPERTIES.md:805 (AGENT_SCHEDULER_TASKS row) still says 'FLAGS lists ... disabled, script error, unreachable, hook (named as a hook or @priority hook) and unplanned' and 'PRIORITY is the priority, urgent, hook startup etc. or hook', and SCHEDULER.md:475 (Task states) lists the FLAGS without 'no defaults'. AGENTS.md requires PROPERTIES.md to follow property changes and design section 10 lists both files. Fix: add 'no defaults' (@defaults no on a task) to both FLAGS lists, 'hook defaults' to the PRIORITY sentence of PROPERTIES.md, and mention that 'hook' also covers the task named by DEFAULTS. Everything else checked was correct: Sequencer.js changes are additive (tolerant skip and 'Defaults: ' prefix gated by defaults_step() on items with defaults: true; .dat byte-identical to Sequencer.js in the checked-in format), merged step/progress/progress_total/counters match design 5.2/5.4, wrapper patches are installed and restored in reverse order in both modes and the no-defaults wrapper is byte-identical, allowlist matches design 5.1, validation/re-estimation/START refusal/once-per-appearance/hooks-urgent-preemption semantics match 4.1-4.8, persistence, DRIVER_VERSION bumps (scheduler 0x0300005D, scripting 0x0300001D) and formatting are fine. Declared deviations 1-7 are acceptable (1 is forced by adding prototype methods; 3 is documented in Sequencer.md)."
+        },
+        {
+          "at": "2026-12-21T13:09:13.030065Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T13:12:24.968882Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "F1 of round 1 is fixed. New findings, all in the round 2 change:\nF2 (behaviour): a run started while the FIRST validation of the defaults is still unanswered runs silently without defaults. run_defaults() (indigo_agent_scheduler_hooks.c:113) returns the NULL defaults_valid, START is accepted because defaults_state is not INVALID, and idle_task() (indigo_agent_scheduler_exec.c:1716) does not wait for the validation. In round 1 the run carried the configured text. Shown with a temporary probe on the stand-in remote Scripting Agent with the validation answer withheld: DEFAULTS set, START accepted, the run script of 'Work' has no defaults and no message says so. With the local agent the race did not occur in the probes. This breaks the ticket goal that every task starts from the defaults; the owner's answer allows runs without defaults only for defaults that failed, and with a message. SCHEDULER.md:1321 'the kept copy is used, or none' documents the gap. Fix: while defaults are configured, no copy exists and the validation has not been answered, do not start a run that would get them (as a task with a pending estimate waits), also hooks with @defaults yes and urgent tasks, with a REASON; add a test.\nF3 (behaviour): unvalidated defaults can reach a run after an older Scripting Agent is updated. run_defaults() (hooks.c:110-112) returns the configured text while defaults_state is DEFAULTS_UNSUPPORTED, and that state stays until the new agent answers its validation. Shown with the probe: defaults containing wait(5), agent without support, then the agent reappears with support while the scheduler runs: the run script carries the never validated text, so the start would fail with 'Defaults: ...' and use a retry. This contradicts the owner's answer (runs use only a text that passed) and the comment at hooks.c:104 and SCHEDULER.md:1321 ('never reach a run'). Fix: use the unsupported state only for the appearance it was found for, otherwise treat the text as not yet validated (F"
+        },
+        {
+          "at": "2026-12-21T13:55:28.602022Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T14:03:00.877899Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "F5. An unsafe hook with @defaults yes whose validation gets no answer also blocks a night end hook that gets no defaults, and the unsafe hold itself never ends. process_hold() (indigo_agent_scheduler_hooks.c:421-427) returns while the unsafe hook is held, before process_night_end() (:437) and before the hold_safe() check (:440). The owner's rule lets only the runs that would get defaults wait; the night end hook without @defaults yes is not one of them, and it puts the equipment away. Shown by a temporary probe with a stand-in Scripting Agent that withholds only the validation answer: 35 s into the unsafe hold, well past the night end, neither the unsafe hook nor the night end hook 'Morning' (no @defaults) had started; after the conditions were safe again with SAFE_DELAY 0 the hold still had not ended 5 s later, REASON 'validating the task defaults'. No message and no Alert is given. Let a held unsafe hook not block a night end hook that does not wait for the validation, and let the hold end when the conditions are safe, or limit the wait; add a test and state in SCHEDULER.md 'Waiting for the validation' what a held unsafe or night end hook does without an answer. The chosen form depends on the owner's decision on the time limit of these holds, which the coordinator raises."
+        },
+        {
+          "at": "2026-12-21T14:59:06.456987Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T15:01:25.285349Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "F6 (minor). A task that becomes a hook at the same time as the task defaults stop being usable keeps an estimate that includes the defaults. estimate_defaults_again() (indigo_agent_scheduler_exec.c, 'the tasks that get the task defaults are estimated again') skips every task that is a hook now, and estimate_changed_hooks_again() returns at once when defaults_estimated is false, which update_defaults_estimates() has just made it. So one change of AGENT_SCHEDULER_HOOKS with SHUTDOWN naming the task and DEFAULTS empty leaves it stale; the same follows, by reading, when the defaults are cleared or found invalid before a pass has handled the hook change, for example while another estimate is pending for up to 10 s. Shown by a temporary probe: task 'Est' is 0h02 without and 0h07 with the defaults; after the combined change its row stays '0h07 estimated' 12 s later, while the same two changes made one after the other give 0h02. It contradicts SCHEDULER.md 'An estimate gets them like the run it estimates', and the plan uses the wrong hook duration until the task is edited or run. Estimate again also the tasks whose latest estimate was made with the defaults (estimated_with_defaults), whether or not they are hooks now, and extend task_defaults_are_in_the_estimates with the combined change."
+        },
+        {
+          "at": "2026-12-21T16:53:41.698954Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T16:59:07.654651Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "F7 (minor). A task whose estimate is in flight when it stops fitting shows Ok while its new estimate is still pending. update_defaults_estimates() (indigo_agent_scheduler_exec.c:1282) is called at the start of every pass (process_estimation()) and does not skip PRIVATE_DATA->estimate_slot: it sets estimate_needed while the property is still Busy from the first estimate, the end of that estimate then publishes Ok, and the second estimate is sent without Busy, because estimate_needed is already set. This contradicts the function's own comment and SCHEDULER.md 'Estimates' ('its property Busy as after an edit'). Shown by a temporary probe with a stand-in Scripting Agent that does not answer estimates: task edited, named as the shutdown hook 1 s later; from 10 s to 20 s the property is Ok while the second estimate waits for its answer. The task's text edited a second time instead stays Busy until its last estimate ends. New for a hook change in this round, which round 4 handled only with no estimate in flight; clearing DEFAULTS during an estimate has the same path. The final duration is right and no run is affected; it needs a remote or slow Scripting Agent. Skip the task whose estimate is in flight (its estimated_with_defaults still differs at the next pass, which then marks it and sets Busy) and add this case to the tests."
+        },
+        {
+          "at": "2026-12-21T17:19:36.621815Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T17:19:53.121504Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Whole change task_defaults...40c9c8768, six rounds, F1-F7 fixed. Not covered: no real older or remote Scripting Agent, both only through stand-ins; no real camera, wheel, focuser or rotator, only simulators and stand-ins; scheduler.html only through its unit test, not opened in a browser; macOS and Windows not built. The reviewer did not run the suites: 354/354 on this tree, the page test 23/23 and the AddressSanitizer/UBSan run 352/352 of round 4, and the filtered sequencer_simulators.js run 5/5 are the implementer's reports. The sanitizer run was not repeated for rounds 5 and 6, whose driver changes are flag and slot comparisons and removed code."
+        }
+      ],
+      "result": {
+        "summary": "Whole change task_defaults...40c9c8768, six rounds, F1-F7 fixed. Not covered: no real older or remote Scripting Agent, both only through stand-ins; no real camera, wheel, focuser or rotator, only simulators and stand-ins; scheduler.html only through its unit test, not opened in a browser; macOS and Windows not built. The reviewer did not run the suites: 354/354 on this tree, the page test 23/23 and the AddressSanitizer/UBSan run 352/352 of round 4, and the filtered sequencer_simulators.js run 5/5 are the implementer's reports. The sanitizer run was not repeated for rounds 5 and 6, whose driver changes are flag and slot comparisons and removed code.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1489004.96,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 6
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "9a3808a0-ba3d-4f46-a44c-5c3c026b88ee",
+      "event": "ticket/created",
+      "at": "2026-12-21T11:35:33.882505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "full"
+    },
+    {
+      "event_id": "d3e86908-da87-4ec0-8f06-de08ef239f6f",
+      "event": "ticket/note",
+      "at": "2026-12-21T11:36:46.993923Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner requirement: keep Sequencer.js backwards compatible. All changes are additive: existing builders, their item format, the runtime and the published properties (SEQUENCE_STATE, SEQUENCE_STEP_STATE, SEQUENCE_FAILURE, LOOP_n, SEQUENCER_OWNER and the rest) behave exactly as before for every sequence without merged defaults, including scripts and clients such as Ain Imager that load the library themselves. No existing function changes its signature or semantics; the tolerant missing-property handling and the 'Defaults: ' message prefix apply only to items marked defaults: true. A new scheduler with an older Sequencer.js runs tasks without defaults with a warning (design item 7), and an older scheduler or any other client works unchanged with the new Sequencer.js. Tests must show that existing Sequencer.js tests pass unchanged and that a sequence without defaults publishes the same states as before.",
+      "tokens": null
+    },
+    {
+      "event_id": "4861ad81-df1f-417c-9f5b-104f1ca325fc",
+      "event": "ticket/confirmed",
+      "at": "2026-12-21T11:37:23.356484Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "27d219f2-7b17-4f7b-9b48-57f0d11d1a5f",
+      "event": "task/progress",
+      "at": "2026-12-21T11:37:27.643049Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7106d8d-9e44-410c-b193-5bbb24f3e417",
+      "text": "Design started"
+    },
+    {
+      "event_id": "5bfe37cf-ab56-4af4-98ab-d4aee0fc9132",
+      "event": "stage/started",
+      "at": "2026-12-21T11:37:27.643280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "c7106d8d-9e44-410c-b193-5bbb24f3e417"
+    },
+    {
+      "event_id": "e8ac19b8-fdfe-4ceb-90db-ef77bfdec90f",
+      "event": "task/progress",
+      "at": "2026-12-21T11:37:35.013634Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7106d8d-9e44-410c-b193-5bbb24f3e417",
+      "text": "Coordinator writes design.md from the design agreed with the owner",
+      "attempt_id": "517f8056-8e28-4cee-b5ac-26703130dd06",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "30a76c91-5090-4f84-b4d5-c7539d98738c",
+      "event": "stage/presented",
+      "at": "2026-12-21T11:38:31.471665Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "b8cd9dbe-6836-4041-921e-0e076b861f18",
+      "event": "task/progress",
+      "at": "2026-12-21T11:46:41.343362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7106d8d-9e44-410c-b193-5bbb24f3e417",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "73cb2906-11dd-4eb7-8c2a-9e8753c15d01",
+      "event": "stage/approved",
+      "at": "2026-12-21T11:46:41.343646Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "c7106d8d-9e44-410c-b193-5bbb24f3e417",
+      "file": "design.md"
+    },
+    {
+      "event_id": "0c6597fe-b519-4ab4-98cf-e79e2524a996",
+      "event": "task/progress",
+      "at": "2026-12-21T11:46:54.311279Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Implementation started on branch ticket/706f8689-17ec-44df-85e8-8117f00d6f75"
+    },
+    {
+      "event_id": "0d2d05c7-adcf-44b4-b6b3-bb9f0ace2f88",
+      "event": "ticket/started",
+      "at": "2026-12-21T11:46:54.313908Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/706f8689-17ec-44df-85e8-8117f00d6f75",
+      "base": "task_defaults"
+    },
+    {
+      "event_id": "c6a1ca41-4aad-456b-9607-a610be45c1f1",
+      "event": "task/progress",
+      "at": "2026-12-21T11:47:04.152757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Implementer launched",
+      "attempt_id": "c15e3923-5e6d-47ef-8f1d-b512da0859c5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b1f68520-f5a3-496e-b1e9-98f5cd4a24f6",
+      "event": "task/progress",
+      "at": "2026-12-21T11:47:25.530744Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Reading design and sources: Sequencer.js, scheduler agent"
+    },
+    {
+      "event_id": "ef267847-0792-4eb8-ba8a-1380c03ad247",
+      "event": "task/progress",
+      "at": "2026-12-21T11:50:42.014507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Phase 1: Sequencer.js check_defaults, prepend_defaults and tolerant runtime"
+    },
+    {
+      "event_id": "48626582-3bdc-421c-a4e6-88ade381321f",
+      "event": "task/progress",
+      "at": "2026-12-21T11:54:16.054784Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Building worktree and running test_agent_scripting_sequencer"
+    },
+    {
+      "event_id": "556e77b3-103c-4eb7-a32a-73418b844e3d",
+      "event": "task/progress",
+      "at": "2026-12-21T11:56:31.966035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Phase 2: scheduler DEFAULTS item, @defaults key, wrapper, validation"
+    },
+    {
+      "event_id": "9b7e7e49-64dc-4c3e-b81d-3b1320b347fb",
+      "event": "task/progress",
+      "at": "2026-12-21T12:03:54.360133Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Scheduler C done (validation, wrapper defaults, hooks/delete/START); writing scheduler unit tests"
+    },
+    {
+      "event_id": "1b40e48e-6b4e-4a2e-8dd1-36e2716820a1",
+      "event": "task/progress",
+      "at": "2026-12-21T12:08:21.195422Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Running new task defaults scheduler integration cases"
+    },
+    {
+      "event_id": "e016c181-9c82-41b3-894e-07b15704905f",
+      "event": "task/progress",
+      "at": "2026-12-21T12:12:41.078149Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b7880608-50ec-4961-a693-deaf9859cf13",
+      "event": "task/progress",
+      "at": "2026-12-21T12:12:41.123243Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d9fdfc91-ac86-4c8b-a8e6-3fa035427316",
+      "event": "task/progress",
+      "at": "2026-12-21T12:12:41.128733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "55d6af1c-452f-499a-ade0-6a36446a33b9",
+      "event": "task/progress",
+      "at": "2026-12-21T12:15:30.635369Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a7cebab0-60ba-41f6-b822-8176446fa53a",
+      "event": "check/passed",
+      "at": "2026-12-21T12:15:30.646548Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a74cc2358785211be7250b2d097e6977f040fe19",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b6c82dd0-f05d-43e7-8686-b1367ca0cfdb",
+      "event": "task/progress",
+      "at": "2026-12-21T12:24:51.386137Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Implementation complete: flow check passed; scheduler integration 345/345, sequencer integration 116/117 (1 known flaky case passes alone), page test not run (no Node.js)"
+    },
+    {
+      "event_id": "6e613950-a911-42dd-9a8a-934e327587e3",
+      "event": "task/progress",
+      "at": "2026-12-21T12:25:25.337629Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d13e672c-5fd3-4756-a0f4-10495e13f160",
+      "event": "review/started",
+      "at": "2026-12-21T12:25:25.338163Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "709098a5-b85c-4146-84b8-0e7fd58d560a",
+      "event": "task/progress",
+      "at": "2026-12-21T12:25:25.506631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer launched",
+      "attempt_id": "9ad7b498-d96a-4571-a705-20e720baa3da",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4d1f7aa3-f4dd-4ef2-a455-ad096a88b789",
+      "event": "task/progress",
+      "at": "2026-12-21T12:25:44.489916Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer started: reading diff against task_defaults",
+      "attempt_id": "9ad7b498-d96a-4571-a705-20e720baa3da",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "7c5ef4d3-545d-4ccf-936c-81b880f076a6",
+      "event": "task/progress",
+      "at": "2026-12-21T12:27:57.167412Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewing docs, scheduler.html and tests"
+    },
+    {
+      "event_id": "04de7183-b8bd-401f-80a9-34ad4e870f6a",
+      "event": "task/progress",
+      "at": "2026-12-21T12:31:28.844145Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "ec3777b7-594c-4d8b-bba3-3dc792222879",
+      "event": "question/asked",
+      "at": "2026-12-21T12:31:28.844154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "A running scheduler keeps using task defaults that validation found invalid: run_defaults() (indigo_agent_scheduler_hooks.c:463-473) returns the defaults text for every run whatever defaults_state is, and only START of a stopped scheduler is refused (hooks_problems() in start_process). If DEFAULTS is pointed at, or the defaults task is edited into, an invalid text during a night, every following task fails its start (prepend_defaults throws 'Defaults: ...', or the raw script error without the prefix), uses up its retries and ends FAILED, although AGENT_SCHEDULER_HOOKS already shows the Alert. Design 4.5/4.6 covers only START; for a hook that names no task while running the scheduler skips the hook instead. Accept this, or should runs with invalid defaults be held, or run without the defaults with a warning?"
+    },
+    {
+      "event_id": "e376aa56-609c-4182-90e9-1b69313f722c",
+      "event": "task/progress",
+      "at": "2026-12-21T12:31:28.844169Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "b44c4c4a-0a3a-47a2-bc58-acc87f2c5052",
+      "event": "review/changes_requested",
+      "at": "2026-12-21T12:31:28.844678Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "a74cc2358785211be7250b2d097e6977f040fe19",
+      "returned": 0
+    },
+    {
+      "event_id": "71e7e6a1-72e7-4b4d-8f32-49c41adc2bde",
+      "event": "question/answered",
+      "at": "2026-12-21T12:36:08.294493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Option 1: keep the last valid defaults. Runs and estimates use a copy of the last defaults text that passed validation until a new text passes. When validation of new defaults fails, send a message saying they are invalid and the previous valid defaults stay in use, e.g. 'The task defaults '<name>' are invalid: <reason>; the previous valid defaults are used'. AGENT_SCHEDULER_HOOKS stays Alert while they are invalid. If there were never valid defaults since the agent started (e.g. after a restart or DEFAULTS newly set during a run), START is refused as now, and a running scheduler runs tasks without defaults, the message then saying that no defaults are used. Clearing DEFAULTS stops the defaults at once; a successful validation of new defaults replaces the kept copy and triggers the re-estimation as now."
+    },
+    {
+      "event_id": "b6749d6c-e5d5-416b-80d2-136546458e1c",
+      "event": "task/progress",
+      "at": "2026-12-21T12:52:17.936464Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 2: last valid defaults kept; rerunning the full scheduler integration suite on the final tree"
+    },
+    {
+      "event_id": "1dbab1fa-a2f0-4cad-a071-6bbe0178ed05",
+      "event": "task/progress",
+      "at": "2026-12-21T13:05:27.543409Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "be83df2c-e37d-44dd-bb1b-7f3733216fa3",
+      "event": "task/progress",
+      "at": "2026-12-21T13:05:27.591848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e6c7d11b-3424-4f83-9803-e6c8a689ae45",
+      "event": "task/progress",
+      "at": "2026-12-21T13:05:27.600411Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "06986d9a-221f-475c-9951-4f50259c18c2",
+      "event": "task/progress",
+      "at": "2026-12-21T13:08:30.700711Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "4b5bca8a-6e97-4207-a1ab-7c19d94efcdb",
+      "event": "check/passed",
+      "at": "2026-12-21T13:08:30.716729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c412772c644010f370116699391561f5cf44ae34",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "65cb5cf2-7c26-47ad-927c-a0e05a0ae2b6",
+      "event": "task/progress",
+      "at": "2026-12-21T13:08:54.997768Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 2 done: flow check passed, scheduler integration 347/347, scheduler unit 255/255, scheduler page 22/22"
+    },
+    {
+      "event_id": "4dadbbad-23ab-4710-bc15-bfb4c2fd216f",
+      "event": "task/progress",
+      "at": "2026-12-21T13:09:13.030205Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "94d75027-67b9-4681-9fd0-6239f7f17dab",
+      "event": "review/started",
+      "at": "2026-12-21T13:09:13.031202Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "bc674432-c50a-4822-a0e1-bdfabef1017e",
+      "event": "task/progress",
+      "at": "2026-12-21T13:09:13.173115Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer launched, round 2",
+      "attempt_id": "ae2c3cae-1d06-4326-84a2-2474f9e63042",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e8437460-5e56-4af0-82eb-002a3bb53371",
+      "event": "task/progress",
+      "at": "2026-12-21T13:09:25.850821Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer round 2: reading the kept-defaults change",
+      "attempt_id": "ae2c3cae-1d06-4326-84a2-2474f9e63042",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "d63220bd-fb9e-444e-bd2a-5356c8d40042",
+      "event": "task/progress",
+      "at": "2026-12-21T13:10:17.792684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Probing runs started before the first validation of the defaults"
+    },
+    {
+      "event_id": "6213c6d6-a634-49f6-8c16-ee9a059e10e7",
+      "event": "task/progress",
+      "at": "2026-12-21T13:12:24.968943Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "b9672a22-4a1d-4952-be49-917553f8708d",
+      "event": "question/asked",
+      "at": "2026-12-21T13:12:24.968950Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "DEFAULTS changed during a night to a name that no task has (a typing error): the kept valid defaults are dropped at once and the following tasks run without defaults; only AGENT_SCHEDULER_HOOKS turns Alert with 'The defaults ... name no task'. Your answer says the last valid defaults stay in use until a new text passes and are stopped by clearing DEFAULTS; it does not mention a name without a task. Keep the previous valid defaults in this case, with a message as for invalid defaults (recommended; empty DEFAULTS and a disabled defaults task still stop them), or stop them as implemented?"
+    },
+    {
+      "event_id": "8b4b45b8-5966-4563-bc40-c99ab6fa03bc",
+      "event": "task/progress",
+      "at": "2026-12-21T13:12:24.968964Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "f7fefaf8-803b-4bff-9481-473e2c840004",
+      "event": "review/changes_requested",
+      "at": "2026-12-21T13:12:24.969361Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "c412772c644010f370116699391561f5cf44ae34",
+      "returned": 0
+    },
+    {
+      "event_id": "cb654c5f-d012-42bc-8d1d-4ce9265d7968",
+      "event": "question/answered",
+      "at": "2026-12-21T13:16:55.747865Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: starting with invalid defaults: refuse to start (also when an earlier valid copy exists). DEFAULTS naming a missing or disabled task: drop the old defaults, as implemented; the kept copy is not used then."
+    },
+    {
+      "event_id": "f5aa8ccf-c115-492d-8b9b-d7e17c0b34ee",
+      "event": "task/progress",
+      "at": "2026-12-21T13:17:01.919701Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 3: holding runs until the task defaults are validated (F2), unsupported per appearance (F3), comment (F4)"
+    },
+    {
+      "event_id": "42672cc3-f242-4ce7-871e-0cdfdc2a664d",
+      "event": "ticket/note",
+      "at": "2026-12-21T13:25:09.571283Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision, replaces the earlier answer 'keep the last valid defaults': there is no kept copy. Defaults that cannot be used behave the same whatever the cause. Valid: tasks get them. Changed and not yet validated: runs that would get defaults wait for the validation answer with a REASON; START is allowed. Invalid text or DEFAULTS naming a missing task: a running scheduler runs tasks without defaults, sends a message ('The task defaults '<name>' are invalid: <reason>; no defaults are used') and AGENT_SCHEDULER_HOOKS is Alert; START is refused. Disabled defaults task or empty DEFAULTS: no defaults, START allowed. Corrected defaults apply from the next run; a run in progress is not affected. The older Scripting Agent behaviour (design 4.7) is unchanged.",
+      "tokens": null
+    },
+    {
+      "event_id": "ce91f031-9786-4a15-8213-03bb1a5c723b",
+      "event": "task/progress",
+      "at": "2026-12-21T13:26:38.615972Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 3: removing the kept copy of the last valid defaults; one rule for unusable defaults"
+    },
+    {
+      "event_id": "82234f54-ace7-4844-8058-5feadf3c136c",
+      "event": "task/progress",
+      "at": "2026-12-21T13:31:47.997358Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 3 edits done; running the full scheduler and sequencer integration suites, then flow check"
+    },
+    {
+      "event_id": "7840113e-b162-4e1c-817d-8596756cf2bf",
+      "event": "task/progress",
+      "at": "2026-12-21T13:52:07.898936Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "27629052-adcc-445d-94ec-ac440d747e57",
+      "event": "task/progress",
+      "at": "2026-12-21T13:52:07.942489Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "7879f882-1c8c-4345-8f7d-959e43f0045e",
+      "event": "task/progress",
+      "at": "2026-12-21T13:52:07.947948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "51ef4ecc-a465-4eff-9648-65989abd9d14",
+      "event": "task/progress",
+      "at": "2026-12-21T13:54:39.799893Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "43041f31-8cbb-423f-b7e6-a7d6cb0e50d1",
+      "event": "check/passed",
+      "at": "2026-12-21T13:54:39.807338Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2bc23a7322db2b829d8e68207a9d5e4cf80b01b3",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "38b358bd-216c-4af2-959e-c0078005f6d4",
+      "event": "task/progress",
+      "at": "2026-12-21T13:55:10.080887Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 3 done: flow check passed, scheduler integration 352/352, sequencer 107/107, scheduler unit 255/255"
+    },
+    {
+      "event_id": "bd4397ed-445d-445e-80f3-129cb3df906e",
+      "event": "task/progress",
+      "at": "2026-12-21T13:55:28.602070Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "513bd010-dcee-4aad-a862-68fea7f6a8c9",
+      "event": "review/started",
+      "at": "2026-12-21T13:55:28.602407Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b26d2af5-8d41-4b0a-a7db-c595d8103318",
+      "event": "task/progress",
+      "at": "2026-12-21T13:55:28.727264Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer launched, round 3",
+      "attempt_id": "926d9238-45aa-4ca0-9ef1-60659608a5e2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bf0778ff-cdac-44ec-9aa0-91ce29992624",
+      "event": "task/progress",
+      "at": "2026-12-21T13:55:46.990353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer round 3: reading the change without a kept copy",
+      "attempt_id": "926d9238-45aa-4ca0-9ef1-60659608a5e2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "c1bd5c9f-06fb-414c-9f9a-d339395a6841",
+      "event": "task/progress",
+      "at": "2026-12-21T14:03:00.877969Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "ba03a57f-1e98-42b3-95ce-34fba5f2984f",
+      "event": "task/progress",
+      "at": "2026-12-21T14:03:00.877989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "4dc70090-df6b-47d3-8b9e-75f6e6686aad",
+      "event": "review/changes_requested",
+      "at": "2026-12-21T14:03:00.878496Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "2bc23a7322db2b829d8e68207a9d5e4cf80b01b3",
+      "returned": 0
+    },
+    {
+      "event_id": "eafec609-5b6a-4536-92da-725734ece39c",
+      "event": "ticket/note",
+      "at": "2026-12-21T14:22:24.939700Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision, replaces 'hooks get no defaults unless @defaults yes' (design 4.2 and 4.3): hooks never get the task defaults. Only ordinary and urgent tasks get them, unless @defaults no. @defaults in a task with @priority hook is rejected like the other keys a hook cannot have; in a task without that priority that is named as a hook it is ignored for the hook run. Hooks never wait for the validation of the defaults, so the shutdown hook's 30 s limit and the holds of hooks are removed. The defaults task itself may still be named as a hook and then runs there as a complete sequence. The documentation says that a hook that takes images must set the camera settings it needs.",
+      "tokens": null
+    },
+    {
+      "event_id": "96cef08a-8eae-4376-93f4-2d708530740d",
+      "event": "task/progress",
+      "at": "2026-12-21T14:22:31.719527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 4: hooks never get the task defaults (F5)"
+    },
+    {
+      "event_id": "c89e9efb-7c8c-4d19-ba77-d5d2814d43ee",
+      "event": "task/progress",
+      "at": "2026-12-21T14:28:13.121024Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 4 edits done; running the full scheduler suite, the same with AddressSanitizer, then flow check"
+    },
+    {
+      "event_id": "53066dec-6419-46bf-8abb-d8207e6b5c54",
+      "event": "task/progress",
+      "at": "2026-12-21T14:55:56.980512Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7ed4d935-19c9-44a9-ab6b-1e22caeecf91",
+      "event": "task/progress",
+      "at": "2026-12-21T14:55:57.023404Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "28441e8d-d4e5-41a7-ba8f-cc6c43f8b26b",
+      "event": "task/progress",
+      "at": "2026-12-21T14:55:57.029027Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f290a449-52c7-4c2e-8f1a-79dd43a7e10d",
+      "event": "task/progress",
+      "at": "2026-12-21T14:58:27.494791Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a02ac04c-9a00-497e-8f3b-14d9b79d2c61",
+      "event": "check/passed",
+      "at": "2026-12-21T14:58:27.502125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "322f6a37a0526d5eebd267adc390eb27b2623932",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0c5ea4f1-240c-4513-9fba-c35f6998a533",
+      "event": "task/progress",
+      "at": "2026-12-21T14:58:51.299393Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 4 done: flow check passed, scheduler integration 352/352, with AddressSanitizer 352/352, unit 255/255, page 23/23"
+    },
+    {
+      "event_id": "3573a0a2-843e-4284-9805-2172329b0be0",
+      "event": "task/progress",
+      "at": "2026-12-21T14:59:06.457035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b5ca075d-9eaa-4633-ab52-a809362fd38b",
+      "event": "review/started",
+      "at": "2026-12-21T14:59:06.457423Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "12feebc9-8258-452a-8905-f4a00f5729b4",
+      "event": "task/progress",
+      "at": "2026-12-21T14:59:06.570116Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer launched, round 4",
+      "attempt_id": "e5abe424-52b3-4da6-ad83-e2a634e89f65",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f69526cc-8ec2-40ce-9495-04908a69b83d",
+      "event": "task/progress",
+      "at": "2026-12-21T14:59:19.812244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Round 4 review started"
+    },
+    {
+      "event_id": "4659802b-47c7-4ff5-849c-fcd8c6de22bc",
+      "event": "task/progress",
+      "at": "2026-12-21T15:01:25.285406Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "bcba487e-4bef-4456-880a-938f4a5da830",
+      "event": "task/progress",
+      "at": "2026-12-21T15:01:25.285422Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "45cd73df-ca78-4250-9aed-f5fdb2bf15ec",
+      "event": "review/changes_requested",
+      "at": "2026-12-21T15:01:25.285849Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "322f6a37a0526d5eebd267adc390eb27b2623932",
+      "returned": 0
+    },
+    {
+      "event_id": "9fe45d92-de5a-45bc-973b-642882f6299d",
+      "event": "task/progress",
+      "at": "2026-12-21T15:02:19.446754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 5: F6 estimates of new hooks, and the simulator case of the task defaults"
+    },
+    {
+      "event_id": "37e910eb-41ae-4eb3-8682-395c214940c2",
+      "event": "task/progress",
+      "at": "2026-12-21T15:04:18.817461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 5 (F6 and the sequencer_simulators.js case) stopped by the owner; to be continued on request"
+    },
+    {
+      "event_id": "fa48002c-11d3-4e0e-80df-061ff2b742e5",
+      "event": "task/progress",
+      "at": "2026-12-21T16:32:04.334821Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 5 continued on the owner's request",
+      "attempt_id": "8795a5ea-7f30-42c5-a75a-0bf6e39c985a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "00752425-b154-4f58-82ee-b93682d52fd3",
+      "event": "task/progress",
+      "at": "2026-12-21T16:33:34.613175Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 5: F6 fixed, simulator case passed; running flow check, then the full scheduler suite"
+    },
+    {
+      "event_id": "92d0c97a-1d88-4a2b-ae7a-b459ef7ea6cc",
+      "event": "task/progress",
+      "at": "2026-12-21T16:33:34.777107Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "007c48eb-dbaf-4456-bc5a-092949f809a7",
+      "event": "task/progress",
+      "at": "2026-12-21T16:33:34.821757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "86216ec7-373b-44c8-a63d-7ee8205fcd32",
+      "event": "task/progress",
+      "at": "2026-12-21T16:33:34.828481Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "cbb4a92d-b37c-455b-a511-0b98360d22aa",
+      "event": "task/progress",
+      "at": "2026-12-21T16:36:03.556744Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "09c347d2-a6e3-4dda-8dd9-916e77c30807",
+      "event": "check/passed",
+      "at": "2026-12-21T16:36:03.565091Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "828dc0fcc2bdc1afb989833e9d51a451361765dc",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "90605c95-9b03-4bab-ba44-94960a1404ef",
+      "event": "task/progress",
+      "at": "2026-12-21T16:50:52.019352Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "31e71868-d920-4245-9350-d4c6df771f4c",
+      "event": "task/progress",
+      "at": "2026-12-21T16:50:52.065880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "01d8254d-75ec-4a7b-99c6-e5026738e557",
+      "event": "task/progress",
+      "at": "2026-12-21T16:50:52.072126Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "90863f16-d1b9-4f8e-b921-3d572adb9ac5",
+      "event": "task/progress",
+      "at": "2026-12-21T16:53:16.151790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8805bcc5-94b3-439c-944c-db522adb30e2",
+      "event": "check/passed",
+      "at": "2026-12-21T16:53:16.160669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6250f4fee7ce76c536e86bb8a58a1017f8c921b8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "82af5aa2-b6ad-4ff7-bd00-92267ba7e17f",
+      "event": "task/progress",
+      "at": "2026-12-21T16:53:16.266176Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 5: flow check and full test_agent_scheduler finished"
+    },
+    {
+      "event_id": "e2c02ba0-fb11-4d88-bd8e-a6ddf54eb5fd",
+      "event": "task/progress",
+      "at": "2026-12-21T16:53:41.699043Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d55bd1b4-20d5-49b3-9971-addad8a7ef36",
+      "event": "review/started",
+      "at": "2026-12-21T16:53:41.699599Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c1e6b1da-f5c1-44ac-b72d-47685a1fee18",
+      "event": "task/progress",
+      "at": "2026-12-21T16:53:41.821523Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer launched, round 5",
+      "attempt_id": "8d3af381-55dc-4968-a26e-7d9826ef9886",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "25ed7031-716e-4599-a3d0-6f731cb2f742",
+      "event": "task/progress",
+      "at": "2026-12-21T16:53:46.546310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Round 5 review started"
+    },
+    {
+      "event_id": "942494cf-7744-4f84-bba2-ff6359c07f2d",
+      "event": "task/progress",
+      "at": "2026-12-21T16:59:07.654707Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "dcfcdce1-abcc-4634-b13b-0b1b19a081a5",
+      "event": "task/progress",
+      "at": "2026-12-21T16:59:07.654724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "664dd217-53f1-4239-bcbc-68a3be6faa6a",
+      "event": "review/changes_requested",
+      "at": "2026-12-21T16:59:07.655186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "6250f4fee7ce76c536e86bb8a58a1017f8c921b8",
+      "returned": 0
+    },
+    {
+      "event_id": "53f5b4fc-5d02-40a7-afa9-0431f86edec7",
+      "event": "task/progress",
+      "at": "2026-12-21T17:16:51.211795Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "77a56fa8-cd9c-4b97-92c0-945c3b292b1a",
+      "event": "task/progress",
+      "at": "2026-12-21T17:16:51.259015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ebee2a22-c1ad-4357-8313-bbc3ec29831f",
+      "event": "task/progress",
+      "at": "2026-12-21T17:16:51.265872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "85562f38-c4d7-4b65-9628-ba036bcb291a",
+      "event": "task/progress",
+      "at": "2026-12-21T17:19:19.936920Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fa602b6a-c6e6-4133-af38-cd118764634d",
+      "event": "check/passed",
+      "at": "2026-12-21T17:19:19.945708Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "40c9c8768f00d1903c3d51b87eb8c43ef21c1706",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d170fcfd-71af-44cc-acf2-d4c7148474c0",
+      "event": "task/progress",
+      "at": "2026-12-21T17:19:20.041399Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebb7d01c-6940-4de4-8b5c-3ebfe09d4b36",
+      "text": "Round 6: F7 fixed, full test_agent_scheduler and flow check finished"
+    },
+    {
+      "event_id": "0cfc5b53-9069-4d04-a4d4-ceae698b4855",
+      "event": "task/progress",
+      "at": "2026-12-21T17:19:36.621860Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "82083198-0888-40fe-ba79-fbe4f3a66897",
+      "event": "review/started",
+      "at": "2026-12-21T17:19:36.622282Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c160fe34-354f-4fd6-a24a-c44e6b4a3ba8",
+      "event": "task/progress",
+      "at": "2026-12-21T17:19:36.739447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Reviewer launched, round 6",
+      "attempt_id": "77fba4b6-8110-4349-8a02-01a19e9c1002",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "650e7988-8fba-4015-a84e-31c276f0e527",
+      "event": "task/progress",
+      "at": "2026-12-21T17:19:41.415193Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Round 6 review started"
+    },
+    {
+      "event_id": "5a94455b-e20b-4aac-8fee-ec9611006faa",
+      "event": "task/progress",
+      "at": "2026-12-21T17:19:53.121590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b3fbaebe-ee4f-4248-bb72-13a65357d2bd",
+      "event": "review/passed",
+      "at": "2026-12-21T17:19:53.122216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7e0ada72-a9ff-4d27-98f8-65c50db3367b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "40c9c8768f00d1903c3d51b87eb8c43ef21c1706",
+      "returned": 0
+    },
+    {
+      "event_id": "bc8f5879-73e5-4ff3-864c-35fce584162d",
+      "event": "ticket/closed",
+      "at": "2026-12-21T17:24:28.619654Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-21T17:24:28.619633Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "0fc4970cbb1bf69b18c2698665cfc2cc9e1f0210"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full",
+    "base": "task_defaults",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a74cc2358785211be7250b2d097e6977f040fe19",
+        "tree": "4c429af79b50f4406350e144a9ade111ea2fa6b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T12:12:41.122842Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/4c429af79b50-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a74cc2358785211be7250b2d097e6977f040fe19",
+        "tree": "4c429af79b50f4406350e144a9ade111ea2fa6b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T12:15:30.633011Z",
+        "duration_s": 169.5,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/4c429af79b50-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c412772c644010f370116699391561f5cf44ae34",
+        "tree": "e14361e7996def41385a0f24677d62ff4dcf4531",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T13:05:27.591161Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/e14361e7996d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c412772c644010f370116699391561f5cf44ae34",
+        "tree": "e14361e7996def41385a0f24677d62ff4dcf4531",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T13:08:30.697835Z",
+        "duration_s": 183.1,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/e14361e7996d-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2bc23a7322db2b829d8e68207a9d5e4cf80b01b3",
+        "tree": "5f95f5ad17a9d0da0bd2fb66b0f6f9f081141af1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T13:52:07.941887Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/5f95f5ad17a9-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "2bc23a7322db2b829d8e68207a9d5e4cf80b01b3",
+        "tree": "5f95f5ad17a9d0da0bd2fb66b0f6f9f081141af1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T13:54:39.797364Z",
+        "duration_s": 151.9,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/5f95f5ad17a9-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "322f6a37a0526d5eebd267adc390eb27b2623932",
+        "tree": "febb49189ae6c32dc6f2b7cdca6c178097ec5299",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T14:55:57.022698Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/febb49189ae6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "322f6a37a0526d5eebd267adc390eb27b2623932",
+        "tree": "febb49189ae6c32dc6f2b7cdca6c178097ec5299",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T14:58:27.491894Z",
+        "duration_s": 150.5,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/febb49189ae6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "828dc0fcc2bdc1afb989833e9d51a451361765dc",
+        "tree": "a08dc4f353d14c4ede7797da09c9c8de730ccc61",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T16:33:34.820906Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/a08dc4f353d1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "828dc0fcc2bdc1afb989833e9d51a451361765dc",
+        "tree": "a08dc4f353d14c4ede7797da09c9c8de730ccc61",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T16:36:03.554116Z",
+        "duration_s": 148.7,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/a08dc4f353d1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6250f4fee7ce76c536e86bb8a58a1017f8c921b8",
+        "tree": "a42481a3ec240beb2cbbf316e7fa021233be79bb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T16:50:52.064958Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/a42481a3ec24-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6250f4fee7ce76c536e86bb8a58a1017f8c921b8",
+        "tree": "a42481a3ec240beb2cbbf316e7fa021233be79bb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T16:53:16.149026Z",
+        "duration_s": 144.1,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/a42481a3ec24-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "40c9c8768f00d1903c3d51b87eb8c43ef21c1706",
+        "tree": "7c1a38d74ca41468f543f7d63b8c609930321e5c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T17:16:51.258117Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/7c1a38d74ca4-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "40c9c8768f00d1903c3d51b87eb8c43ef21c1706",
+        "tree": "7c1a38d74ca41468f543f7d63b8c609930321e5c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T17:19:19.934067Z",
+        "duration_s": 148.7,
+        "log": "/tmp/factory-flow/706f8689-17ec-44df-85e8-8117f00d6f75/7c1a38d74ca4-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "F1 (documentation, in scope): the new task-list values are not documented where the list columns are specified. indigo_agent_scheduler_select.c:285-289 adds PRIORITY 'hook defaults' and :326-329 adds the FLAGS value 'no defaults', but indigo_docs/PROPERTIES.md:805 (AGENT_SCHEDULER_TASKS row) still says 'FLAGS lists ... disabled, script error, unreachable, hook (named as a hook or @priority hook) and unplanned' and 'PRIORITY is the priority, urgent, hook startup etc. or hook', and SCHEDULER.md:475 (Task states) lists the FLAGS without 'no defaults'. AGENTS.md requires PROPERTIES.md to follow property changes and design section 10 lists both files. Fix: add 'no defaults' (@defaults no on a task) to both FLAGS lists, 'hook defaults' to the PRIORITY sentence of PROPERTIES.md, and mention that 'hook' also covers the task named by DEFAULTS. Everything else checked was correct: Sequencer.js changes are additive (tolerant skip and 'Defaults: ' prefix gated by defaults_step() on items with defaults: true; .dat byte-identical to Sequencer.js in the checked-in format), merged step/progress/progress_total/counters match design 5.2/5.4, wrapper patches are installed and restored in reverse order in both modes and the no-defaults wrapper is byte-identical, allowlist matches design 5.1, validation/re-estimation/START refusal/once-per-appearance/hooks-urgent-preemption semantics match 4.1-4.8, persistence, DRIVER_VERSION bumps (scheduler 0x0300005D, scripting 0x0300001D) and formatting are fine. Declared deviations 1-7 are acceptable (1 is forced by adding prototype methods; 3 is documented in Sequencer.md).",
+        "coverage": "Reviewed the whole diff task_defaults...HEAD (tree 4c429af = recorded checks at a74cc2358) against design.md and the owner compatibility note; read all new unit, integration, sequencer and page tests. Ran no tests: whitespace and unit passed on this tree, the implementer reports test_agent_scheduler 345/345 and test_agent_scripting_sequencer 116/117 with the unrelated pre-existing case 'meridian flip property solver exposure limits' (no defaults involved) passing alone. Only a Python decode of Sequencer.js.dat was run to verify it equals Sequencer.js. Not executed by anyone: indigo_test/unit/test_scheduler_page.js (no Node.js on this host, also not for the reviewer) and the opt-in sequencer_simulators.js case; both need a run or a check reservation before close.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a74cc2358785211be7250b2d097e6977f040fe19",
+        "tree": "4c429af79b50f4406350e144a9ade111ea2fa6b6",
+        "at": "2026-12-21T12:31:28.844015Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "F1 of round 1 is fixed. New findings, all in the round 2 change:\nF2 (behaviour): a run started while the FIRST validation of the defaults is still unanswered runs silently without defaults. run_defaults() (indigo_agent_scheduler_hooks.c:113) returns the NULL defaults_valid, START is accepted because defaults_state is not INVALID, and idle_task() (indigo_agent_scheduler_exec.c:1716) does not wait for the validation. In round 1 the run carried the configured text. Shown with a temporary probe on the stand-in remote Scripting Agent with the validation answer withheld: DEFAULTS set, START accepted, the run script of 'Work' has no defaults and no message says so. With the local agent the race did not occur in the probes. This breaks the ticket goal that every task starts from the defaults; the owner's answer allows runs without defaults only for defaults that failed, and with a message. SCHEDULER.md:1321 'the kept copy is used, or none' documents the gap. Fix: while defaults are configured, no copy exists and the validation has not been answered, do not start a run that would get them (as a task with a pending estimate waits), also hooks with @defaults yes and urgent tasks, with a REASON; add a test.\nF3 (behaviour): unvalidated defaults can reach a run after an older Scripting Agent is updated. run_defaults() (hooks.c:110-112) returns the configured text while defaults_state is DEFAULTS_UNSUPPORTED, and that state stays until the new agent answers its validation. Shown with the probe: defaults containing wait(5), agent without support, then the agent reappears with support while the scheduler runs: the run script carries the never validated text, so the start would fail with 'Defaults: ...' and use a retry. This contradicts the owner's answer (runs use only a text that passed) and the comment at hooks.c:104 and SCHEDULER.md:1321 ('never reach a run'). Fix: use the unsupported state only for the appearance it was found for, otherwise treat the text as not yet validated (F2); add a test.\nF4 (stale comment): indigo_agent_scheduler_commands.c:738 still says that invalid task defaults 'would fail every task'; they no longer reach a run.",
+        "coverage": "Round 2: reviewed git diff a74cc2358..c412772c6 (tree e14361e7); Sequencer.js, scheduler.html and the unit tests did not change. Relied on the recorded whitespace and unit checks and on the implementer's reports (scheduler integration 347/347, page 22/22). Ran only temporary probes built outside the worktree for F2 and F3, since removed. START refused for a stopped scheduler with invalid defaults although a valid copy exists: accepted, it follows design 4.5. sequencer_simulators.js has still never been run; it needs a run or a check reservation before close. No ASan run of the new code was reported or made.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "c412772c644010f370116699391561f5cf44ae34",
+        "tree": "e14361e7996def41385a0f24677d62ff4dcf4531",
+        "at": "2026-12-21T13:12:24.968829Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "F5. An unsafe hook with @defaults yes whose validation gets no answer also blocks a night end hook that gets no defaults, and the unsafe hold itself never ends. process_hold() (indigo_agent_scheduler_hooks.c:421-427) returns while the unsafe hook is held, before process_night_end() (:437) and before the hold_safe() check (:440). The owner's rule lets only the runs that would get defaults wait; the night end hook without @defaults yes is not one of them, and it puts the equipment away. Shown by a temporary probe with a stand-in Scripting Agent that withholds only the validation answer: 35 s into the unsafe hold, well past the night end, neither the unsafe hook nor the night end hook 'Morning' (no @defaults) had started; after the conditions were safe again with SAFE_DELAY 0 the hold still had not ended 5 s later, REASON 'validating the task defaults'. No message and no Alert is given. Let a held unsafe hook not block a night end hook that does not wait for the validation, and let the hold end when the conditions are safe, or limit the wait; add a test and state in SCHEDULER.md 'Waiting for the validation' what a held unsafe or night end hook does without an answer. The chosen form depends on the owner's decision on the time limit of these holds, which the coordinator raises.",
+        "coverage": "F2, F3 and F4 of the earlier rounds are fixed. Reviewed c412772c6..2bc23a732 by reading; two temporary probes built outside the worktree and removed (unsafe hold and night hook hold without a validation answer). The passed suites were not run again: 352/352 and 107/107 are the implementer's reports. Not covered: test_scripts sequencer_simulators.js was never run, no sanitizer run of the new code is reported, no real older or remote Scripting Agent.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "2bc23a7322db2b829d8e68207a9d5e4cf80b01b3",
+        "tree": "5f95f5ad17a9d0da0bd2fb66b0f6f9f081141af1",
+        "at": "2026-12-21T14:03:00.877807Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "F6 (minor). A task that becomes a hook at the same time as the task defaults stop being usable keeps an estimate that includes the defaults. estimate_defaults_again() (indigo_agent_scheduler_exec.c, 'the tasks that get the task defaults are estimated again') skips every task that is a hook now, and estimate_changed_hooks_again() returns at once when defaults_estimated is false, which update_defaults_estimates() has just made it. So one change of AGENT_SCHEDULER_HOOKS with SHUTDOWN naming the task and DEFAULTS empty leaves it stale; the same follows, by reading, when the defaults are cleared or found invalid before a pass has handled the hook change, for example while another estimate is pending for up to 10 s. Shown by a temporary probe: task 'Est' is 0h02 without and 0h07 with the defaults; after the combined change its row stays '0h07 estimated' 12 s later, while the same two changes made one after the other give 0h02. It contradicts SCHEDULER.md 'An estimate gets them like the run it estimates', and the plan uses the wrong hook duration until the task is edited or run. Estimate again also the tasks whose latest estimate was made with the defaults (estimated_with_defaults), whether or not they are hooks now, and extend task_defaults_are_in_the_estimates with the combined change.",
+        "coverage": "F5 is fixed. Read 2bc23a732..322f6a37a and the C code of task_defaults...322f6a37a. One temporary probe, built outside the worktree and removed. Passed suites were not run again. Not covered: sequencer_simulators.js never run, no real older or remote Scripting Agent, scheduler.html not opened in a browser.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "322f6a37a0526d5eebd267adc390eb27b2623932",
+        "tree": "febb49189ae6c32dc6f2b7cdca6c178097ec5299",
+        "at": "2026-12-21T15:01:25.285295Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "F7 (minor). A task whose estimate is in flight when it stops fitting shows Ok while its new estimate is still pending. update_defaults_estimates() (indigo_agent_scheduler_exec.c:1282) is called at the start of every pass (process_estimation()) and does not skip PRIVATE_DATA->estimate_slot: it sets estimate_needed while the property is still Busy from the first estimate, the end of that estimate then publishes Ok, and the second estimate is sent without Busy, because estimate_needed is already set. This contradicts the function's own comment and SCHEDULER.md 'Estimates' ('its property Busy as after an edit'). Shown by a temporary probe with a stand-in Scripting Agent that does not answer estimates: task edited, named as the shutdown hook 1 s later; from 10 s to 20 s the property is Ok while the second estimate waits for its answer. The task's text edited a second time instead stays Busy until its last estimate ends. New for a hook change in this round, which round 4 handled only with no estimate in flight; clearing DEFAULTS during an estimate has the same path. The final duration is right and no run is affected; it needs a remote or slow Scripting Agent. Skip the task whose estimate is in flight (its estimated_with_defaults still differs at the next pass, which then marks it and sets Busy) and add this case to the tests.",
+        "coverage": "F6 is fixed. Read 322f6a37a..6250f4fee. Temporary probes built outside the worktree and removed: hook change and second edit during an unanswered estimate, 1000 tasks with defaults. Suites not run again; no real older or remote Scripting Agent; scheduler.html not opened in a browser. The page test and the sanitizer run of round 4 need no repeat for this change.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "6250f4fee7ce76c536e86bb8a58a1017f8c921b8",
+        "tree": "a42481a3ec240beb2cbbf316e7fa021233be79bb",
+        "at": "2026-12-21T16:59:07.654596Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Whole change task_defaults...40c9c8768, six rounds, F1-F7 fixed. Not covered: no real older or remote Scripting Agent, both only through stand-ins; no real camera, wheel, focuser or rotator, only simulators and stand-ins; scheduler.html only through its unit test, not opened in a browser; macOS and Windows not built. The reviewer did not run the suites: 354/354 on this tree, the page test 23/23 and the AddressSanitizer/UBSan run 352/352 of round 4, and the filtered sequencer_simulators.js run 5/5 are the implementer's reports. The sanitizer run was not repeated for rounds 5 and 6, whose driver changes are flag and slot comparisons and removed code.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "40c9c8768f00d1903c3d51b87eb8c43ef21c1706",
+        "tree": "7c1a38d74ca41468f543f7d63b8c609930321e5c",
+        "at": "2026-12-21T17:19:53.121436Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "c48ddb6e8b71e1cecc39b1e3037a99ce1432fd999b17f50894c5e9cf105551f3",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-21T11:46:41.342455Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-21T11:36:46.993621Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner requirement: keep Sequencer.js backwards compatible. All changes are additive: existing builders, their item format, the runtime and the published properties (SEQUENCE_STATE, SEQUENCE_STEP_STATE, SEQUENCE_FAILURE, LOOP_n, SEQUENCER_OWNER and the rest) behave exactly as before for every sequence without merged defaults, including scripts and clients such as Ain Imager that load the library themselves. No existing function changes its signature or semantics; the tolerant missing-property handling and the 'Defaults: ' message prefix apply only to items marked defaults: true. A new scheduler with an older Sequencer.js runs tasks without defaults with a warning (design item 7), and an older scheduler or any other client works unchanged with the new Sequencer.js. Tests must show that existing Sequencer.js tests pass unchanged and that a sequence without defaults publishes the same states as before.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-21T13:25:09.570840Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision, replaces the earlier answer 'keep the last valid defaults': there is no kept copy. Defaults that cannot be used behave the same whatever the cause. Valid: tasks get them. Changed and not yet validated: runs that would get defaults wait for the validation answer with a REASON; START is allowed. Invalid text or DEFAULTS naming a missing task: a running scheduler runs tasks without defaults, sends a message ('The task defaults '<name>' are invalid: <reason>; no defaults are used') and AGENT_SCHEDULER_HOOKS is Alert; START is refused. Disabled defaults task or empty DEFAULTS: no defaults, START allowed. Corrected defaults apply from the next run; a run in progress is not affected. The older Scripting Agent behaviour (design 4.7) is unchanged.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-21T14:22:24.939252Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision, replaces 'hooks get no defaults unless @defaults yes' (design 4.2 and 4.3): hooks never get the task defaults. Only ordinary and urgent tasks get them, unless @defaults no. @defaults in a task with @priority hook is rejected like the other keys a hook cannot have; in a task without that priority that is named as a hook it is ignored for the hook run. Hooks never wait for the validation of the defaults, so the shutdown hook's 30 s limit and the holds of hooks are removed. The defaults task itself may still be named as a hook and then runs there as a complete sequence. The documentation says that a hook that takes images must set the camera settings it needs.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "A running scheduler keeps using task defaults that validation found invalid: run_defaults() (indigo_agent_scheduler_hooks.c:463-473) returns the defaults text for every run whatever defaults_state is, and only START of a stopped scheduler is refused (hooks_problems() in start_process). If DEFAULTS is pointed at, or the defaults task is edited into, an invalid text during a night, every following task fails its start (prepend_defaults throws 'Defaults: ...', or the raw script error without the prefix), uses up its retries and ends FAILED, although AGENT_SCHEDULER_HOOKS already shows the Alert. Design 4.5/4.6 covers only START; for a hook that names no task while running the scheduler skips the hook instead. Accept this, or should runs with invalid defaults be held, or run without the defaults with a warning?",
+        "at": "2026-12-21T12:31:28.844148Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Option 1: keep the last valid defaults. Runs and estimates use a copy of the last defaults text that passed validation until a new text passes. When validation of new defaults fails, send a message saying they are invalid and the previous valid defaults stay in use, e.g. 'The task defaults '<name>' are invalid: <reason>; the previous valid defaults are used'. AGENT_SCHEDULER_HOOKS stays Alert while they are invalid. If there were never valid defaults since the agent started (e.g. after a restart or DEFAULTS newly set during a run), START is refused as now, and a running scheduler runs tasks without defaults, the message then saying that no defaults are used. Clearing DEFAULTS stops the defaults at once; a successful validation of new defaults replaces the kept copy and triggers the re-estimation as now.",
+        "answered_at": "2026-12-21T12:36:08.294128Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      },
+      {
+        "text": "DEFAULTS changed during a night to a name that no task has (a typing error): the kept valid defaults are dropped at once and the following tasks run without defaults; only AGENT_SCHEDULER_HOOKS turns Alert with 'The defaults ... name no task'. Your answer says the last valid defaults stay in use until a new text passes and are stopped by clearing DEFAULTS; it does not mention a name without a task. Keep the previous valid defaults in this case, with a message as for invalid defaults (recommended; empty DEFAULTS and a disabled defaults task still stop them), or stop them as implemented?",
+        "at": "2026-12-21T13:12:24.968946Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner: starting with invalid defaults: refuse to start (also when an earlier valid copy exists). DEFAULTS naming a missing or disabled task: drop the old defaults, as implemented; the kept copy is not used then.",
+        "answered_at": "2026-12-21T13:16:55.747426Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-21T11:38:31.471350Z"
+      }
+    ],
+    "landing": {
+      "commit": "0fc4970cbb1bf69b18c2698665cfc2cc9e1f0210",
+      "tree": "7c1a38d74ca41468f543f7d63b8c609930321e5c",
+      "base": "task_defaults",
+      "at": "2026-12-21T17:24:28.364980Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "full",
+    "at": "2026-12-21T11:35:33.882140Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-21T11:37:23.356427Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 20532509.761,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 13
+    }
+  },
+  "journal": {
+    "entries": 145,
+    "sha256": "75e40b3e42502e299e65e5670d31d8fbec644c677508eec504f0711dc003cb10"
+  }
+}
