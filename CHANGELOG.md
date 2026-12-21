@@ -2,6 +2,184 @@
 
 All notable changes to INDIGO framework will be documented in this file.
 
+# [3.0-12] - 21 Dec Mon 2026
+## Overall:
+- packaging:
+	- indigo3-solver Debian package with the standalone indigo_solver added, it refuses to install while indigo3 is installed and is replaced by it
+
+- indigo_libs:
+	- saved images, videos and guiding logs can be listed, downloaded and deleted over HTTP through /files
+	- CCD_LOCAL_MODE.SUBDIR added, frames are saved in a subfolder of DIR given by a template with the PREFIX placeholders, it is not saved in the configuration
+	- a CCD_LOCAL_MODE.DIR folder that does not exist is accepted when its parent is writable, the first saved frame creates it
+	- MOUNT_TRACK_RATE_OFFSET with RA and DEC offsets in "/s on top of MOUNT_TRACK_RATE added, MOUNT_CUSTOM_TRACKING_RATE and MOUNT_TRACK_RATE.CUSTOM removed
+	- AUX_WEATHER_SAFETY added, a weather device shows whether the clouds, rain, wind and humidity allow observing, with the reason
+	- AUX_HUMIDITY, AUX_WIND, AUX_RAIN, AUX_CLOUD, AUX_SKY and their thresholds are standard properties of the aux devices, AUX_CLOUD.PHOTOMETRIC and AUX_WEATHER.SEEING added
+	- AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC for adaptive optics that set an absolute deflection, FILTER_AO_LIST and FILTER_RELATED_AO_LIST added
+	- a sync within 5° of the celestial pole is refused in the INDIGO alignment modes, it sent later GoTos to the wrong place
+	- the configuration is restored faster
+	- fix the polar error correction and the target position wrong away from latitude 45°, the model uses the site latitude - #792
+	- fix the recalculated polar error jumping to a distant solution, a warning is shown at positions where it is unreliable - #792, #793
+	- fix a device configuration file holding the settings of another device and changing that device when restored
+	- fix local access tokens forwarded to connected remote servers
+	- fix a property defined again by a remote server keeping its old values, and updates with unchanged values from a remote server not delivered to the clients
+	- fix item hints lost in the JSON protocol
+	- fix the FITS OBJECT card of object names with a single quote, e.g. Barnard's Star
+	- fix a grayscale JPEG converted to RAW labelled RGB24 instead of MONO8
+	- fix a crash on a camera file name without an extension, the file is saved as .bin
+	- fix Sun and Moon positions, the Sun is returned in J2000 like the planets and Delta T is corrected
+	- fix memory leaks of long text values
+
+- indigo_server:
+	- web UI: Scheduler page added, with the task editor, night plan timeline and history
+	- web UI: Planner page added
+	- web UI: dark frame and defect map controls added to the Guider page
+	- web UI: rotator controls added to the Mount page
+	- web UI: a confirmation is shown before switches with a warning are set, e.g. the server restart
+	- web UI: fix the trash can button of the Script page not deleting the script
+	- indigo_agent_scheduler and indigo_agent_planner added as static drivers
+
+- indigo_tools:
+	- indigo_files added, it lists, downloads and removes the files served by /files and recognises the files already downloaded, also renamed or moved ones
+	- indigo_prop_tool: -f/--full-text prints long and multiline text values in whole
+	- indigo_prop_tool: -e shows the item labels and the light states
+	- indigo_prop_tool: set_script uploads the task files of the Scheduler Agent, and an empty value clears a text item
+	- indigo_generator: on_init_failure block for SDK drivers added
+	- driver editor: accept_while_busy added
+
+- behaviour common to many drivers:
+	- a refused or failed GoTo or sync stays in ALERT until the next request, the next position poll no longer turns it OK: mount_ioptron, mount_lx200, mount_nexstar, mount_nexstaraux, mount_pmc8, mount_rainbow, mount_simulator, mount_starbook, mount_synscan, mount_temma
+	- a sync requested during a slew is reported as refused, and MOUNT_ON_COORDINATES_SET can not be changed during a slew, the change could turn the GoTo into a sync: mount_ioptron, mount_lx200, mount_nexstar, mount_nexstaraux, mount_pmc8, mount_rainbow, mount_simulator, mount_starbook, mount_synscan, mount_temma
+	- the slew light of MOUNT_STATE shows ALERT while the coordinates are in ALERT: mount_ioptron, mount_lx200, mount_nexstaraux, mount_simulator, mount_synscan
+	- a single failed position reading during a slew no longer ends a successful GoTo in ALERT: mount_ioptron, mount_lx200, mount_nexstar
+	- AUX_WEATHER is in the Weather group: aux_astromechanics, aux_ppb, aux_simulator, aux_skyalert, aux_sqm, aux_upb, aux_upb3, aux_usbdp
+	- fix agent settings, e.g. the Mount Agent site, intermittently lost from the saved configuration: agent_alpaca, agent_config, agent_guider, agent_imager, agent_mount, agent_scripting
+	- SDK updated to 62.33261.20261122: ccd_altair, ccd_baccam, ccd_bresser, ccd_mallin, ccd_ogma, ccd_omegonpro, ccd_rising, ccd_svb2, ccd_touptek
+
+
+## New drivers:
+- indigo_agent_planner:
+	- Planner Agent added, based on the design of indigo_agent_scheduler but sharing no code with it, it plans tasks written as Sequencer.js programs into timed executions and executes the plan through the Scripting Agent over one or more nights, with altitude, airmass, hour angle, Moon, twilight and time constraints, urgent tasks, hooks and a hold for unsafe conditions, not loadable together with indigo_agent_scheduler
+
+- indigo_agent_scheduler:
+	- Scheduler Agent added, a professional grade scheduler that runs Sequencer.js tasks through the Scripting Agent over as many nights as needed, with priorities, altitude, airmass, hour angle, Moon, twilight and time constraints, measured sky conditions (cloud level, sky brightness and seeing), the COMPACT and VISIBILITY strategies with a lookahead over the coming nights, urgent tasks that interrupt the running one, comet and asteroid tracking, repeats and retries, a night plan and history, frames related to their task by FITS keywords and task or project folders, hooks and a hold for unsafe conditions, not loadable together with indigo_agent_planner
+
+
+## Driver changes:
+- indigo_agent_alpaca:
+	- RightAscensionRate and DeclinationRate supported on mounts with MOUNT_TRACK_RATE_OFFSET
+	- fix number values rounded to 6 decimals
+
+- indigo_agent_auxiliary:
+	- AGENT_AUX_SAFETY added, it combines AUX_WEATHER_SAFETY of the selected devices
+	- AUX_CLOUD and AUX_WEATHER combined from the selected devices added
+
+- indigo_agent_config:
+	- fix a configuration not restored on a server protected by access tokens
+
+- indigo_agent_guider:
+	- adaptive optics calibration and guiding added, AGENT_GUIDER_OUTPUT selects guiding with the guider, the AO or both, where the mount takes over the sustained AO displacement
+	- dark frame subtraction and hot pixel map added, CAPTURE_DARK and CLEAR_DARK capture and remove the master dark, SUBTRACT_DARK and USE_DARK_DEFECT_MAP apply it
+	- USE_STREAMING added, preview and AO guiding can use camera streaming instead of single exposures
+	- the guiding log can be downloaded through /files
+	- fix full length declination pulses sent when SPEED_DEC is 0
+	- fix a possible crash when a new image arrives while the previous one is analysed
+
+- indigo_agent_imager:
+	- AGENT_IMAGER_DOWNLOAD_FILES lists also the files in the subfolders of CCD_LOCAL_MODE.DIR, with names relative to it
+
+- indigo_agent_mcp:
+	- wait_property, get_messages, get_image and find_properties tools added, set_property can wait for the result
+	- access control added, X_MCP_AUTH sets a bearer token, X_MCP_ACCESS a read-only mode and X_MCP_WRITE_RULES the properties that can be written
+	- passwords and tokens are masked
+
+- indigo_agent_mount:
+	- fix a sync refused by the mount reported as successful
+
+- indigo_agent_scripting:
+	- Sequencer.js: set_track_rate(), set_track_rate_offset(), reset_track_rate_offset() and set_object_motion() added, e.g. for tracking comets and asteroids
+	- Sequencer.js: set_subdirectory() added, it selects the subfolder the frames are saved in
+	- Sequencer.js: estimate() added, it estimates the duration of a sequence without running it
+	- Sequencer.js: MERIDIAN_FLIP added, it shows whether the meridian flip is enabled, its solver exposure and offset
+	- Sequencer.js: SEQUENCE_FAILURE added, it shows why a sequence failed
+	- Sequencer.js: loading the library again keeps a running sequence and an enabled meridian flip
+	- fix sun_altitude() and indigo_target_altitude() using J2000 coordinates as coordinates of date, up to about 0.3° off
+	- fix property changes made by scripts rejected on a server protected by access tokens
+	- fix slow updates of properties with many items
+
+- indigo_ao_sx:
+	- AO_GUIDE_RA and AO_GUIDE_DEC take whole steps only
+
+- indigo_aux_cloudwatcher:
+	- AUX_WEATHER_SAFETY and the PHOTOMETRIC cloud level added
+	- AUX_HUMIDITY, AUX_WIND, AUX_RAIN, AUX_CLOUD and AUX_SKY are light properties instead of switches
+	- default humid threshold raised from 60 % to 95 %
+
+- indigo_aux_simulator:
+	- weather station: AUX_WEATHER_SAFETY, the PHOTOMETRIC cloud level, sky brightness and seeing added
+
+- indigo_aux_skyalert:
+	- cloud, rain, wind, humidity and sky conditions with adjustable thresholds and AUX_WEATHER_SAFETY added
+
+- indigo_ccd_asi:
+	- up to four cameras with ST-4 ports can be used at the same time, the third one was ignored
+
+- indigo_ccd_atik:
+	- SDK updated to 2026.10.07.2139 (macOS Intel stays at 2024.11.26.2038)
+	- fix Atik Infinity not connecting since 3.0-8 and slow camera discovery
+
+- indigo_ccd_mi:
+	- MI library updated to 0.12.3/0.11.3, support for C1+7000R and C2-7000R cameras added
+
+- indigo_ccd_playerone:
+	- SDK updated to 3.11.0
+
+- indigo_ccd_ptp:
+	- Canon: fix every exposure failing with DeviceBusy on EOS R6 Mark II
+
+- indigo_ccd_qhy2:
+	- fix frames of zeros from cameras whose readout takes longer than a second, e.g. QHY168C - #783
+
+- indigo_ccd_sbig:
+	- migrated to INDIGO driver API 3 and the code generator
+	- every camera has a filter wheel and an AO device, X_SBIG_WHEEL_MODEL selects the CFW-6A or CFW-8, SBIG_ADD_WHEEL and SBIG_ADD_AO removed
+	- SBIG_FREEZE_TEC and SBIG_ABG_STATE renamed to X_SBIG_FREEZE_TEC and X_SBIG_ABG_STATE, saved values of the old names are not loaded
+	- the AO is controlled by AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC
+	- SBIG libraries updated to 4.9.9 on Linux x64, arm and arm64
+
+- indigo_ccd_simulator:
+	- guider simulator: warm pixels (IMAGE_WARMPIXELS, IMAGE_WARMPIXEL_RATE) and the image movement of an AO step (AO_SCALE) added
+	- fix the simulated polar error away from latitude 45°
+
+- indigo_focuser_wemacro_bt:
+	- a new batch or a move is refused while a batch is running, and a batch while a move is running, they corrupted the batch countdown
+	- fix a step count of zero sent to the rail as a huge number, the minimum is 1
+
+- indigo_mount_ioptron:
+	- MOUNT_TRACK_RATE_OFFSET.RA replaces the custom tracking rate
+
+- indigo_mount_lx200:
+	- ToupTek SH20: home search with the home sensors added as MOUNT_HOME.SEARCH
+	- ToupTek SH20: X_TOUPTEK_STATUS, X_TOUPTEK_SPEED_LIMIT and X_TOUPTEK_MERIDIAN_OFFSET added, motion is refused while the mount reports a fault
+	- ToupTek SH20: the slew rate is read from the mount, and meridian and buzzer settings changed on the hand controller are shown
+	- X_GEMINI_STARTUP is shown only when the mount type is DETECT or GEMINI
+	- fix a slew reported right after connect that does not exist
+
+- indigo_mount_nexstaraux:
+	- fix park overwriting the requested coordinates with the park position
+
+- indigo_mount_simulator:
+	- MOUNT_TRACK_RATE_OFFSET with RA and DEC offsets supported
+
+- indigo_mount_synscan:
+	- X_MOUNT_STEP_POSITION and X_MOUNT_ENCODER_POSITION added, they show the motor steps and the encoder counts of the axes
+	- fix wrong coordinates with X_MOUNT_USE_ENCODERS on, the encoder counts were used as motor steps
+	- fix guide pulses up to a second too long when a UDP reply is lost
+
+- indigo_system_alpaca:
+	- MOUNT_TRACK_RATE_OFFSET replaces X_ALPACA_OFFSET_RATE
+	- the star FWHM of ObservingConditions is published as AUX_WEATHER.SEEING
+
+
 # [3.0-11] - 11 Nov Wed 2026
 ## Overall:
 - packaging:
