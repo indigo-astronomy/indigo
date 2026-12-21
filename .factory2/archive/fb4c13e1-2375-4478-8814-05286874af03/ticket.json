@@ -1,0 +1,625 @@
+{
+  "schema_version": 1,
+  "ticket_id": "fb4c13e1-2375-4478-8814-05286874af03",
+  "revision": 27,
+  "title": "indigo_agent_scripting: task defaults allow send_message, the file name template, the track rate, the solver filter and the mount and guider device selections",
+  "description": "Follow-up of 706f8689-17ec-44df-85e8-8117f00d6f75, target branch task_defaults.\n\nA task defaults script with sequence.send_message(...) is rejected with \"step 'send_message' is not allowed\". The step changes no equipment, captures nothing and is not slow, so it should be allowed.\n\nScope:\n- Add send_message to Sequence.defaults_allowed in indigo_drivers/agent_scripting/library/Sequencer.js and regenerate Sequencer.js.dat. The message is sent once per task run, in order with the other default steps, and not during validation or estimation.\n- Keep Sequencer.js backwards compatible: sequences without defaults behave as before.\n- Increment the version of indigo_agent_scripting.\n- Extend the sequencer tests: send_message is accepted by check_defaults(), runs in order as a default step, keeps the step numbers of the task, and is not sent by validation or estimation.\n- Update every document that lists the steps allowed in task defaults, and check for a second copy of the list in the scheduler page or the scheduler agent.\n\nAn older Scripting Agent that supports defaults but not this step reports the defaults as invalid; this is the existing behaviour and stays.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-21T19:47:38.930577Z",
+  "status": "closed",
+  "branch": "ticket/fb4c13e1-2375-4478-8814-05286874af03",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "task_defaults"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "93ea6a6c-aa73-4d55-b4a9-0fe587de8549",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-21T19:48:33.760620Z",
+          "last_activity_at": "2026-12-21T20:11:25.476387Z",
+          "ended_at": "2026-12-21T20:11:25.476387Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1371715.767,
+          "tokens": null
+        },
+        {
+          "attempt_id": "9e8ff22e-f489-4770-b41d-ae5878d98482",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-21T20:12:19.543257Z",
+          "last_activity_at": "2026-12-21T21:25:07.125748Z",
+          "ended_at": "2026-12-21T21:25:07.125748Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4367582.491,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T19:48:33.760620Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/fb4c13e1-2375-4478-8814-05286874af03"
+        },
+        {
+          "at": "2026-12-21T20:11:25.476387Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-21T20:12:19.543257Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-21T21:25:07.125748Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 5739298.258,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "b220f776-7c95-47d9-a7c7-77d48bcba78b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cf3a6205-d4d3-4c12-8b25-768727d34c0c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-21T20:11:25.476417Z",
+          "last_activity_at": "2026-12-21T20:12:19.543176Z",
+          "ended_at": "2026-12-21T20:12:19.543176Z",
+          "outcome": {
+            "summary": "1. indigo_drivers/agent_scripting/library/Sequencer.js:679-680: the comment on Sequence.defaults_allowed defines the list as 'the setters of the Imager Agent and of the devices it selects, with the internal steps of enable_dithering() ...'. send_message, added to the list on line 681, is neither, so the comment is now wrong about the rule it documents. Add send_message() to the comment (for example 'and send_message(), which changes no equipment'), regenerate Sequencer.js.dat and rebuild.\n2. indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1589: the list of what the scheduler integration tests cover for the task defaults does not name the new case task_defaults_send_a_message. Add it, for example after 'a missing property skipped with its message': 'a send_message() step sent once per run with the defaults and not by the validation or an estimate'.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 54066.759,
+          "tokens": null
+        },
+        {
+          "attempt_id": "bedb73cf-1d38-433c-aa6c-e1a6526bb325",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T21:25:07.125757Z",
+          "last_activity_at": "2026-12-21T21:25:07.125775Z",
+          "ended_at": "2026-12-21T21:25:07.125775Z",
+          "outcome": {
+            "summary": "Second round on tree 945f16c316d1 (commit 7bcc1abfb). Both earlier findings are fixed. Owner addition checked: each new allowed step (set_track_rate, set_file_template, set_solver_filter, select_mount/dome/gps/guider_camera/guider) is one switch or text change with no slow, frame or exposure count. set_file_template's new internal step calls set_local_mode(null, template, null), so it changes PREFIX only (the test checks this). Nothing else in the repository (scheduler, planner, MCP docs, server page, tests) parses 'set_local_mode(' strings; check_defaults() and the loop and recovery markers are the only parsers of execute strings. A library reload keeps the indigo_sequencer object of a running sequence, so old-format and new-format execute strings are never run by the other library. Sequencer.js.dat is equal to Sequencer.js byte for byte; the driver version is 0x0300001E. Docs (Sequencer.md, SCHEDULER.md, SCHEDULER_COMPARISON.md) are consistent with Sequence.defaults_allowed. Relied on seq.log 109/109, sched.log 355/355, sim.log 143/0 and the whitespace check on this tree; no test rerun. Not checked: real mounts that might refuse MOUNT_TRACK_RATE while parked (the base mount driver accepts it), a remote older Scripting Agent, the browser page. The single earlier failure of 'meridian flip property offset limits' (line 1434) is unrelated to this change and passed in the final run; no reservation recorded.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.018,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T20:11:25.476417Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T20:12:19.543176Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. indigo_drivers/agent_scripting/library/Sequencer.js:679-680: the comment on Sequence.defaults_allowed defines the list as 'the setters of the Imager Agent and of the devices it selects, with the internal steps of enable_dithering() ...'. send_message, added to the list on line 681, is neither, so the comment is now wrong about the rule it documents. Add send_message() to the comment (for example 'and send_message(), which changes no equipment'), regenerate Sequencer.js.dat and rebuild.\n2. indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1589: the list of what the scheduler integration tests cover for the task defaults does not name the new case task_defaults_send_a_message. Add it, for example after 'a missing property skipped with its message': 'a send_message() step sent once per run with the defaults and not by the validation or an estimate'."
+        },
+        {
+          "at": "2026-12-21T21:25:07.125757Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T21:25:07.125775Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second round on tree 945f16c316d1 (commit 7bcc1abfb). Both earlier findings are fixed. Owner addition checked: each new allowed step (set_track_rate, set_file_template, set_solver_filter, select_mount/dome/gps/guider_camera/guider) is one switch or text change with no slow, frame or exposure count. set_file_template's new internal step calls set_local_mode(null, template, null), so it changes PREFIX only (the test checks this). Nothing else in the repository (scheduler, planner, MCP docs, server page, tests) parses 'set_local_mode(' strings; check_defaults() and the loop and recovery markers are the only parsers of execute strings. A library reload keeps the indigo_sequencer object of a running sequence, so old-format and new-format execute strings are never run by the other library. Sequencer.js.dat is equal to Sequencer.js byte for byte; the driver version is 0x0300001E. Docs (Sequencer.md, SCHEDULER.md, SCHEDULER_COMPARISON.md) are consistent with Sequence.defaults_allowed. Relied on seq.log 109/109, sched.log 355/355, sim.log 143/0 and the whitespace check on this tree; no test rerun. Not checked: real mounts that might refuse MOUNT_TRACK_RATE while parked (the base mount driver accepts it), a remote older Scripting Agent, the browser page. The single earlier failure of 'meridian flip property offset limits' (line 1434) is unrelated to this change and passed in the final run; no reservation recorded."
+        }
+      ],
+      "result": {
+        "summary": "Second round on tree 945f16c316d1 (commit 7bcc1abfb). Both earlier findings are fixed. Owner addition checked: each new allowed step (set_track_rate, set_file_template, set_solver_filter, select_mount/dome/gps/guider_camera/guider) is one switch or text change with no slow, frame or exposure count. set_file_template's new internal step calls set_local_mode(null, template, null), so it changes PREFIX only (the test checks this). Nothing else in the repository (scheduler, planner, MCP docs, server page, tests) parses 'set_local_mode(' strings; check_defaults() and the loop and recovery markers are the only parsers of execute strings. A library reload keeps the indigo_sequencer object of a running sequence, so old-format and new-format execute strings are never run by the other library. Sequencer.js.dat is equal to Sequencer.js byte for byte; the driver version is 0x0300001E. Docs (Sequencer.md, SCHEDULER.md, SCHEDULER_COMPARISON.md) are consistent with Sequence.defaults_allowed. Relied on seq.log 109/109, sched.log 355/355, sim.log 143/0 and the whitespace check on this tree; no test rerun. Not checked: real mounts that might refuse MOUNT_TRACK_RATE while parked (the base mount driver accepts it), a remote older Scripting Agent, the browser page. The single earlier failure of 'meridian flip property offset limits' (line 1434) is unrelated to this change and passed in the final run; no reservation recorded.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 54066.777,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "0adbdc7c-9a78-44c8-86a7-fe664b137c06",
+      "event": "ticket/created",
+      "at": "2026-12-21T19:47:38.930859Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "f2ed7987-373e-4376-8ced-5e06328710e9",
+      "event": "ticket/confirmed",
+      "at": "2026-12-21T19:48:20.735461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "6a42f35e-c6f0-4262-b9d9-c9c6bad0fef8",
+      "event": "task/progress",
+      "at": "2026-12-21T19:48:33.761211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Implementation started on branch ticket/fb4c13e1-2375-4478-8814-05286874af03"
+    },
+    {
+      "event_id": "0bb82183-3ff0-40b9-9452-2d2221080317",
+      "event": "ticket/started",
+      "at": "2026-12-21T19:48:33.762999Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/fb4c13e1-2375-4478-8814-05286874af03",
+      "base": "task_defaults"
+    },
+    {
+      "event_id": "b5d0d507-a874-4058-a699-4faedffe54cb",
+      "event": "task/progress",
+      "at": "2026-12-21T19:48:58.621546Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Implementing send_message in the defaults allowlist, tests and docs",
+      "attempt_id": "93ea6a6c-aa73-4d55-b4a9-0fe587de8549",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "5be3a212-2762-4e27-8e85-6abbc5880aad",
+      "event": "task/progress",
+      "at": "2026-12-21T19:49:30.863113Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Running flow check, then the full sequencer and scheduler integration suites"
+    },
+    {
+      "event_id": "850597a8-9249-4a53-baa6-4843eeac7ed4",
+      "event": "task/progress",
+      "at": "2026-12-21T19:49:31.438367Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "37bf1f35-47e7-41d2-833d-0d93c0ac92a0",
+      "event": "task/progress",
+      "at": "2026-12-21T19:49:31.516526Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1b166546-6ec0-48ef-adc5-27d5cc795fc2",
+      "event": "check/passed",
+      "at": "2026-12-21T19:49:31.522030Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e073a9b1e53fbf270f482e79fc385397aee0f71c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c3e3dfd8-626c-4f9e-bcab-b2ccdab9c117",
+      "event": "task/progress",
+      "at": "2026-12-21T20:11:25.397695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Full suites on tree d32571d5: test-agent-scripting-sequencer 108/108, test-agent-scheduler 355/355; implementation finished"
+    },
+    {
+      "event_id": "117be0d1-8348-420d-9097-da18bb0f5d3c",
+      "event": "task/progress",
+      "at": "2026-12-21T20:11:25.476453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b220f776-7c95-47d9-a7c7-77d48bcba78b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d6b31746-038d-4d40-bc73-5515560d7a58",
+      "event": "review/started",
+      "at": "2026-12-21T20:11:25.476843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "a137b2bd-c17c-4b54-9838-d3d4fd7ced73",
+      "event": "task/progress",
+      "at": "2026-12-21T20:11:28.916463Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b220f776-7c95-47d9-a7c7-77d48bcba78b",
+      "text": "Reviewer started",
+      "attempt_id": "cf3a6205-d4d3-4c12-8b25-768727d34c0c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "99b9264e-fe10-4d9e-a5d6-2dbaa7781d80",
+      "event": "task/progress",
+      "at": "2026-12-21T20:12:19.543252Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b220f776-7c95-47d9-a7c7-77d48bcba78b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f7f46de4-e48c-4a49-b3e8-4e04f19a59aa",
+      "event": "task/progress",
+      "at": "2026-12-21T20:12:19.543270Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "7381ce2e-a692-49fd-b80f-95f263dea736",
+      "event": "review/changes_requested",
+      "at": "2026-12-21T20:12:19.543620Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b220f776-7c95-47d9-a7c7-77d48bcba78b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "e073a9b1e53fbf270f482e79fc385397aee0f71c",
+      "returned": 0
+    },
+    {
+      "event_id": "e2917f14-c578-47c6-9689-5ff00ddb923c",
+      "event": "task/progress",
+      "at": "2026-12-21T20:12:37.615654Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Review findings 1 and 2 corrected; rerunning the check and both suites"
+    },
+    {
+      "event_id": "544ce0f0-c2a0-4e85-bb9a-bab9d3626a83",
+      "event": "ticket/note",
+      "at": "2026-12-21T20:35:15.392127Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner addition (approved in the conversation): allow 8 more steps in the task defaults: set_track_rate, set_file_template, set_solver_filter, select_mount, select_dome, select_gps, select_guider_camera, select_guider. Stay refused by the owner's decision: set_object_name, set_directory, set_subdirectory (the scheduler labels every run and restores them), select_*_agent (ignored while the scheduler owns the sequencer), set_track_rate_offset, reset_track_rate_offset, set_object_motion, enable_tracking, disable_tracking. set_file_template shares the internal step set_local_mode with the refused folder and object name steps, so it needs its own internal step name.",
+      "tokens": null
+    },
+    {
+      "event_id": "abc5f0d9-adb8-401f-b8af-84b6ab7c3608",
+      "event": "task/progress",
+      "at": "2026-12-21T20:35:25.608898Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Owner addition implemented (8 more steps, set_file_template as its own internal step); rerunning both suites and the check"
+    },
+    {
+      "event_id": "c4ae38d8-bad8-46cc-831d-f6ae04536133",
+      "event": "task/progress",
+      "at": "2026-12-21T20:56:12.731543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "93231c13-cafd-440c-a2c5-003644f5470c",
+      "event": "task/progress",
+      "at": "2026-12-21T20:56:12.817078Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "84e54541-5320-448f-a549-031457df7a80",
+      "event": "check/passed",
+      "at": "2026-12-21T20:56:12.824097Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1c9e0b66a78ed6db1b1e9d525cffb3a25811ff97",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a5912c8e-8ed7-4240-b565-be9fbd32c602",
+      "event": "task/progress",
+      "at": "2026-12-21T20:56:42.489059Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Building the whole tree for the simulator suite, then rerunning sequencer, scheduler and simulator suites"
+    },
+    {
+      "event_id": "70632943-3bf7-42bb-9a19-0e8aa91ba7ab",
+      "event": "task/progress",
+      "at": "2026-12-21T21:23:32.764843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "60ad62a2-a2fa-4fc3-9454-bf3c348e982c",
+      "event": "task/progress",
+      "at": "2026-12-21T21:23:32.845465Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9f620699-af59-4a8b-984c-1c25aec7577e",
+      "event": "check/passed",
+      "at": "2026-12-21T21:23:32.850921Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7bcc1abfbe5dc824990087862e3ba8066a8bcccd",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b76655b4-77d0-404d-974b-13fea698e0f9",
+      "event": "task/progress",
+      "at": "2026-12-21T21:25:07.009889Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6184bd8-b923-496b-b3ca-d270e4209727",
+      "text": "Reviewer started second round on tree 945f16c316d1",
+      "attempt_id": "9e8ff22e-f489-4770-b41d-ae5878d98482",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "c102ea43-e75f-4e43-b507-22d12bb571ed",
+      "event": "task/progress",
+      "at": "2026-12-21T21:25:07.125824Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b220f776-7c95-47d9-a7c7-77d48bcba78b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "20338134-a183-4541-bb57-7ba23fb99d3f",
+      "event": "review/passed",
+      "at": "2026-12-21T21:25:07.126207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b220f776-7c95-47d9-a7c7-77d48bcba78b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "7bcc1abfbe5dc824990087862e3ba8066a8bcccd",
+      "returned": 0
+    },
+    {
+      "event_id": "1561a586-bd26-4ae7-9ff7-988bc5671c00",
+      "event": "ticket/title_changed",
+      "at": "2026-12-21T21:50:29.392139Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "Task defaults: allow the send_message step",
+      "title": "indigo_agent_scripting: task defaults allow send_message, the file name template, the track rate, the solver filter and the mount and guider device selections"
+    },
+    {
+      "event_id": "8c24fab6-237e-4836-8fbe-11f09867d9d5",
+      "event": "ticket/closed",
+      "at": "2026-12-21T21:50:38.470256Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-21T21:50:38.470213Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ad351f59a3c2ef7ac24b9fae0433aba522eddc20"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "task_defaults",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e073a9b1e53fbf270f482e79fc385397aee0f71c",
+        "tree": "d32571d54978ecc2b89f5d2890bc3b04d10e4f41",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T19:49:31.516007Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/fb4c13e1-2375-4478-8814-05286874af03/d32571d54978-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1c9e0b66a78ed6db1b1e9d525cffb3a25811ff97",
+        "tree": "2416ec9ba66e64dfc04a65ba16e610183ef21adb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T20:56:12.816581Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/fb4c13e1-2375-4478-8814-05286874af03/2416ec9ba66e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7bcc1abfbe5dc824990087862e3ba8066a8bcccd",
+        "tree": "945f16c316d169f76d77c737192b615321648821",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T21:23:32.845031Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/fb4c13e1-2375-4478-8814-05286874af03/945f16c316d1-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. indigo_drivers/agent_scripting/library/Sequencer.js:679-680: the comment on Sequence.defaults_allowed defines the list as 'the setters of the Imager Agent and of the devices it selects, with the internal steps of enable_dithering() ...'. send_message, added to the list on line 681, is neither, so the comment is now wrong about the rule it documents. Add send_message() to the comment (for example 'and send_message(), which changes no equipment'), regenerate Sequencer.js.dat and rebuild.\n2. indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1589: the list of what the scheduler integration tests cover for the task defaults does not name the new case task_defaults_send_a_message. Add it, for example after 'a missing property skipped with its message': 'a send_message() step sent once per run with the defaults and not by the validation or an estimate'.",
+        "coverage": "Read the whole diff at tree d32571d54978. Sequencer.js.dat decoded and compared byte for byte with Sequencer.js: equal. Relied on the implementer's logs (Sequencer.js 108/108, Scheduler Agent 355/355), no test rerun. No real hardware, remote Scripting Agent or browser check. The one-line summaries that speak of 'setter steps' (SCHEDULER.md 556 and 1303, PROPERTIES.md 818, INDIGO_SCHEDULER_GUIDE.md 1125, SCHEDULER_COMPARISON.md 167, scheduler.html 2067) list no allowed steps and were judged acceptable summaries.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e073a9b1e53fbf270f482e79fc385397aee0f71c",
+        "tree": "d32571d54978ecc2b89f5d2890bc3b04d10e4f41",
+        "at": "2026-12-21T20:12:19.543113Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second round on tree 945f16c316d1 (commit 7bcc1abfb). Both earlier findings are fixed. Owner addition checked: each new allowed step (set_track_rate, set_file_template, set_solver_filter, select_mount/dome/gps/guider_camera/guider) is one switch or text change with no slow, frame or exposure count. set_file_template's new internal step calls set_local_mode(null, template, null), so it changes PREFIX only (the test checks this). Nothing else in the repository (scheduler, planner, MCP docs, server page, tests) parses 'set_local_mode(' strings; check_defaults() and the loop and recovery markers are the only parsers of execute strings. A library reload keeps the indigo_sequencer object of a running sequence, so old-format and new-format execute strings are never run by the other library. Sequencer.js.dat is equal to Sequencer.js byte for byte; the driver version is 0x0300001E. Docs (Sequencer.md, SCHEDULER.md, SCHEDULER_COMPARISON.md) are consistent with Sequence.defaults_allowed. Relied on seq.log 109/109, sched.log 355/355, sim.log 143/0 and the whitespace check on this tree; no test rerun. Not checked: real mounts that might refuse MOUNT_TRACK_RATE while parked (the base mount driver accepts it), a remote older Scripting Agent, the browser page. The single earlier failure of 'meridian flip property offset limits' (line 1434) is unrelated to this change and passed in the final run; no reservation recorded.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "7bcc1abfbe5dc824990087862e3ba8066a8bcccd",
+        "tree": "945f16c316d169f76d77c737192b615321648821",
+        "at": "2026-12-21T21:25:07.125715Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-21T20:35:15.391785Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner addition (approved in the conversation): allow 8 more steps in the task defaults: set_track_rate, set_file_template, set_solver_filter, select_mount, select_dome, select_gps, select_guider_camera, select_guider. Stay refused by the owner's decision: set_object_name, set_directory, set_subdirectory (the scheduler labels every run and restores them), select_*_agent (ignored while the scheduler owns the sequencer), set_track_rate_offset, reset_track_rate_offset, set_object_motion, enable_tracking, disable_tracking. set_file_template shares the internal step set_local_mode with the refused folder and object name steps, so it needs its own internal step name.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ad351f59a3c2ef7ac24b9fae0433aba522eddc20",
+      "tree": "945f16c316d169f76d77c737192b615321648821",
+      "base": "task_defaults",
+      "at": "2026-12-21T21:50:38.195409Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-21T19:47:38.930577Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-21T19:48:20.735425Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5793365.035,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 38,
+    "sha256": "1d95fd63244f397e4216ea9268cf56eab427d4a3e3dc8e7615728720c18ed4dc"
+  }
+}
