@@ -1,0 +1,595 @@
+{
+  "schema_version": 1,
+  "ticket_id": "82c8c8c6-5496-4768-88ac-4b77c698059c",
+  "revision": 23,
+  "title": "indigo_agent_scheduler: readable scripts sent to the Scripting Agent",
+  "description": "Target branch task_defaults.\n\nThe scripts the Scheduler Agent sends through AGENT_SCRIPTING_RUN_SCRIPT (the task and estimate wrapper, the task defaults validation, the sequencer take, release and library load scripts, all in indigo_drivers/agent_scheduler/indigo_agent_scheduler_script.c) are hard to read in the Scripting Agent and its log: no indentation, the task body and the task defaults embedded as one escaped eval() string each, and property definitions of several hundred characters on one line.\n\nOwner decision: format them for people, without any change of behaviour:\n- tab indentation per block and short comments that name the parts (refusal, estimate patch, defaults, body, result);\n- the task body and the defaults text written one source line per script line, as string literals joined with +, still inside eval() so that a syntax error of a task stays a task error (Duktape is ES5: no template strings);\n- the long indigo_define_*_property calls split over several lines;\n- the same treatment for defaults_script, take_script, release_script and load_script.\n\nScope: the generators, the unit test expectations in indigo_test/unit/test_agent_scheduler_script.c, a unit case that a body with quotes, backslashes, control characters, U+2028/U+2029 and an empty last line evaluates to the same text, and SCHEDULER.md where it shows or describes the wrapper text. The integration suites must pass unchanged (they run these scripts). Increment the scheduler driver version.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-21T23:17:48.065206Z",
+  "status": "closed",
+  "branch": "ticket/82c8c8c6-5496-4768-88ac-4b77c698059c",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "task_defaults"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "22d45dfa-2ed1-4295-8f77-e385e7217367",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-21T23:18:02.226680Z",
+          "last_activity_at": "2026-12-21T23:36:19.906075Z",
+          "ended_at": "2026-12-21T23:36:19.906075Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1097679.395,
+          "tokens": null
+        },
+        {
+          "attempt_id": "732b4f06-9a99-44fb-a8dd-5e50c1611522",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T23:38:29.240944Z",
+          "last_activity_at": "2026-12-21T23:41:32.901355Z",
+          "ended_at": "2026-12-21T23:41:32.901355Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 183660.411,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T23:18:02.226680Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/82c8c8c6-5496-4768-88ac-4b77c698059c"
+        },
+        {
+          "at": "2026-12-21T23:36:19.906075Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-21T23:38:29.240944Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-21T23:41:32.901355Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1281339.806,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "22615aa2-b0b8-4d16-8d91-4a0008109e98",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ab1f9d34-35c4-4fb7-88c2-96eab6970841",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-21T23:36:19.906105Z",
+          "last_activity_at": "2026-12-21T23:38:29.240865Z",
+          "ended_at": "2026-12-21T23:38:29.240865Z",
+          "outcome": {
+            "summary": "indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1451 (unchanged context line in the wrapper description) still says 'a run or estimate without defaults gets the wrapper of a scheduler without task defaults, byte for byte'. That is no longer true: the scheduler without task defaults (master, indigo_agent_scheduler_script.c:143-144) sends the unformatted one-line eval inside an inner 'try { ... } finally { }', while the new generator (indigo_agent_scheduler_script.c:241-246) sends a formatted wrapper and a run without defaults has no inner try/finally at all. Same stale implication at SCHEDULER.md:1519 ('the wrappers without defaults unchanged'). Correction: say instead that a run or estimate without defaults has no defaults code (no merge patch, no scheduler_unsupported, and for a run no inner try/finally), which is what test_wrapper_without_defaults_has_no_defaults_code checks, and drop 'byte for byte' / 'unchanged'.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 129334.76,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8a089896-d276-45fb-821d-7a0e9c117d04",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-21T23:41:32.901364Z",
+          "last_activity_at": "2026-12-21T23:41:32.901384Z",
+          "ended_at": "2026-12-21T23:41:32.901384Z",
+          "outcome": {
+            "summary": "Recheck of tree 50058019abe2: the previous finding (SCHEDULER.md:1451 and 1519 stale 'byte for byte'/'unchanged' claims) is fixed; the new text matches the generator (estimate without defaults keeps its inner try/finally for the estimate patch, a run has none). Changes since 01bc3eb43709 are documentation and one test comment only, so sched.log 355/355 still applies; unit log 50058019abe2 shows test_agent_scheduler_script passing. No tests rerun by the reviewer; scripts not evaluated in Duktape by the reviewer beyond the integration evidence.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.02,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T23:36:19.906105Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T23:38:29.240865Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1451 (unchanged context line in the wrapper description) still says 'a run or estimate without defaults gets the wrapper of a scheduler without task defaults, byte for byte'. That is no longer true: the scheduler without task defaults (master, indigo_agent_scheduler_script.c:143-144) sends the unformatted one-line eval inside an inner 'try { ... } finally { }', while the new generator (indigo_agent_scheduler_script.c:241-246) sends a formatted wrapper and a run without defaults has no inner try/finally at all. Same stale implication at SCHEDULER.md:1519 ('the wrappers without defaults unchanged'). Correction: say instead that a run or estimate without defaults has no defaults code (no merge patch, no scheduler_unsupported, and for a run no inner try/finally), which is what test_wrapper_without_defaults_has_no_defaults_code checks, and drop 'byte for byte' / 'unchanged'."
+        },
+        {
+          "at": "2026-12-21T23:41:32.901364Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-21T23:41:32.901384Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of tree 50058019abe2: the previous finding (SCHEDULER.md:1451 and 1519 stale 'byte for byte'/'unchanged' claims) is fixed; the new text matches the generator (estimate without defaults keeps its inner try/finally for the estimate patch, a run has none). Changes since 01bc3eb43709 are documentation and one test comment only, so sched.log 355/355 still applies; unit log 50058019abe2 shows test_agent_scheduler_script passing. No tests rerun by the reviewer; scripts not evaluated in Duktape by the reviewer beyond the integration evidence."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of tree 50058019abe2: the previous finding (SCHEDULER.md:1451 and 1519 stale 'byte for byte'/'unchanged' claims) is fixed; the new text matches the generator (estimate without defaults keeps its inner try/finally for the estimate patch, a run has none). Changes since 01bc3eb43709 are documentation and one test comment only, so sched.log 355/355 still applies; unit log 50058019abe2 shows test_agent_scheduler_script passing. No tests rerun by the reviewer; scripts not evaluated in Duktape by the reviewer beyond the integration evidence.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 129334.78,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e14acc43-5f81-4ab6-b3db-bccb7ebe4e3d",
+      "event": "ticket/created",
+      "at": "2026-12-21T23:17:48.065569Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ed94270e-d78f-4d64-a37b-39fcbadda5a0",
+      "event": "ticket/confirmed",
+      "at": "2026-12-21T23:17:52.529019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "18f32b5b-711d-4451-b834-59dcd561cd56",
+      "event": "task/progress",
+      "at": "2026-12-21T23:18:02.227603Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Implementation started on branch ticket/82c8c8c6-5496-4768-88ac-4b77c698059c"
+    },
+    {
+      "event_id": "85f73535-86ba-489c-977c-a679a4e0e34a",
+      "event": "ticket/started",
+      "at": "2026-12-21T23:18:02.233707Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/82c8c8c6-5496-4768-88ac-4b77c698059c",
+      "base": "task_defaults"
+    },
+    {
+      "event_id": "995d6499-af2f-4b1c-af2b-cde2ba20f705",
+      "event": "task/progress",
+      "at": "2026-12-21T23:18:02.566503Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Implementer started: formatting the scheduler scripts",
+      "attempt_id": "22d45dfa-2ed1-4295-8f77-e385e7217367",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "7326abf8-845c-447f-9f26-3253d1b346aa",
+      "event": "task/progress",
+      "at": "2026-12-21T23:21:44.217125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Generators, unit expectations, round-trip case and SCHEDULER.md done; running flow check and the scheduler integration suite"
+    },
+    {
+      "event_id": "8a90734e-5873-4b31-aa21-73183eda9c8b",
+      "event": "task/progress",
+      "at": "2026-12-21T23:21:44.718774Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c00a73c9-c62a-4699-866d-6c022db13cbb",
+      "event": "task/progress",
+      "at": "2026-12-21T23:21:44.792691Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0229aa51-a323-4654-875f-23e50d5bc735",
+      "event": "task/progress",
+      "at": "2026-12-21T23:21:44.796694Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "765cedf3-aec6-466d-9f75-34cabdbd5fee",
+      "event": "task/progress",
+      "at": "2026-12-21T23:24:42.432302Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ed785395-02f7-42d0-af3e-4493b988b782",
+      "event": "check/passed",
+      "at": "2026-12-21T23:24:42.439953Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2fa6fd8c3fb67215f0e42200acdffaa0c25c1e4b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "ba266385-3b79-42a3-b285-036b20c7ff90",
+      "event": "task/progress",
+      "at": "2026-12-21T23:36:19.809871Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Tree 01bc3eb4: flow check (whitespace, unit) passed; test-agent-scheduler 355/355; script unit test incl. round trip passed"
+    },
+    {
+      "event_id": "4593a8ea-d6a3-4f86-88a1-7fe2abec851d",
+      "event": "task/progress",
+      "at": "2026-12-21T23:36:19.906146Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22615aa2-b0b8-4d16-8d91-4a0008109e98",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2e6d39e5-386d-423a-aaf8-dac01509b137",
+      "event": "review/started",
+      "at": "2026-12-21T23:36:19.906364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "1dfc0ed7-63a6-4a0c-b270-93ec869c9a93",
+      "event": "task/progress",
+      "at": "2026-12-21T23:36:36.700008Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22615aa2-b0b8-4d16-8d91-4a0008109e98",
+      "text": "Reviewer started",
+      "attempt_id": "ab1f9d34-35c4-4fb7-88c2-96eab6970841",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d4aa0f4a-2852-4b91-8e28-b7a5cf45b604",
+      "event": "task/progress",
+      "at": "2026-12-21T23:38:29.240938Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22615aa2-b0b8-4d16-8d91-4a0008109e98",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "423f29c1-56d3-44ed-812b-f458d3dfa85b",
+      "event": "task/progress",
+      "at": "2026-12-21T23:38:29.240958Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "84c862b8-af02-45a0-b345-69389c0da016",
+      "event": "review/changes_requested",
+      "at": "2026-12-21T23:38:29.241292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22615aa2-b0b8-4d16-8d91-4a0008109e98",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "2fa6fd8c3fb67215f0e42200acdffaa0c25c1e4b",
+      "returned": 0
+    },
+    {
+      "event_id": "fbbb38c0-aa43-467e-8519-cc951bc6dfde",
+      "event": "task/progress",
+      "at": "2026-12-21T23:38:51.982111Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Review finding corrected (SCHEDULER.md and a test comment); rerunning flow check"
+    },
+    {
+      "event_id": "161299f2-a69d-4fda-90c7-ab7ea65e3e50",
+      "event": "task/progress",
+      "at": "2026-12-21T23:38:52.200837Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1eb52f02-f388-457a-bc05-06eec5b48f35",
+      "event": "task/progress",
+      "at": "2026-12-21T23:38:52.276282Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cb6908cc-1ac0-4e79-adc6-24d23c526429",
+      "event": "task/progress",
+      "at": "2026-12-21T23:38:52.283216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9323b8e1-63d9-4a87-99f9-b213c0e9cc3a",
+      "event": "task/progress",
+      "at": "2026-12-21T23:41:19.917818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "69932fd0-3756-47dc-ae64-b1089dc46544",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "29f8c86a-c1da-4934-a872-200909a10c77",
+      "event": "check/passed",
+      "at": "2026-12-21T23:41:19.935463Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "250206458d39512985ee035f30ba5958ef9171cc",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5087c983-2a64-4de2-8123-b3e69c04ad98",
+      "event": "task/progress",
+      "at": "2026-12-21T23:41:32.901431Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22615aa2-b0b8-4d16-8d91-4a0008109e98",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ca406dae-b438-4b85-93ff-ea096a561445",
+      "event": "review/passed",
+      "at": "2026-12-21T23:41:32.901756Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22615aa2-b0b8-4d16-8d91-4a0008109e98",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "250206458d39512985ee035f30ba5958ef9171cc",
+      "returned": 0
+    },
+    {
+      "event_id": "9f4c045a-a53e-4fb7-b35a-cde618389f26",
+      "event": "ticket/closed",
+      "at": "2026-12-21T23:53:24.793144Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-21T23:53:24.793120Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "c51646a05f0823d22293de67c13a311c68c9b272"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "task_defaults",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2fa6fd8c3fb67215f0e42200acdffaa0c25c1e4b",
+        "tree": "01bc3eb43709e28f31ff8c76c99e0b5b302cca51",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T23:21:44.792270Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/82c8c8c6-5496-4768-88ac-4b77c698059c/01bc3eb43709-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "2fa6fd8c3fb67215f0e42200acdffaa0c25c1e4b",
+        "tree": "01bc3eb43709e28f31ff8c76c99e0b5b302cca51",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T23:24:42.430205Z",
+        "duration_s": 177.6,
+        "log": "/tmp/factory-flow/82c8c8c6-5496-4768-88ac-4b77c698059c/01bc3eb43709-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "250206458d39512985ee035f30ba5958ef9171cc",
+        "tree": "50058019abe225fcde34a51a846caff5dc812246",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T23:38:52.275793Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/82c8c8c6-5496-4768-88ac-4b77c698059c/50058019abe2-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "250206458d39512985ee035f30ba5958ef9171cc",
+        "tree": "50058019abe225fcde34a51a846caff5dc812246",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-21T23:41:19.915836Z",
+        "duration_s": 147.6,
+        "log": "/tmp/factory-flow/82c8c8c6-5496-4768-88ac-4b77c698059c/50058019abe2-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1451 (unchanged context line in the wrapper description) still says 'a run or estimate without defaults gets the wrapper of a scheduler without task defaults, byte for byte'. That is no longer true: the scheduler without task defaults (master, indigo_agent_scheduler_script.c:143-144) sends the unformatted one-line eval inside an inner 'try { ... } finally { }', while the new generator (indigo_agent_scheduler_script.c:241-246) sends a formatted wrapper and a run without defaults has no inner try/finally at all. Same stale implication at SCHEDULER.md:1519 ('the wrappers without defaults unchanged'). Correction: say instead that a run or estimate without defaults has no defaults code (no merge patch, no scheduler_unsupported, and for a run no inner try/finally), which is what test_wrapper_without_defaults_has_no_defaults_code checks, and drop 'byte for byte' / 'unchanged'.",
+        "coverage": "Generators compared statement by statement with task_defaults for all wrapper variants (run/estimate x with/without defaults), defaults_script, take/release/load: same statements, order, patch/restore order, try/catch/finally semantics, direct eval, object literals and messages. Line split checked for empty text, no final LF, CR, controls, U+2028/2029, multibyte UTF-8; round-trip unit case read (C decoder mirroring json_string, not a Duktape evaluation). Builder va_copy/growth/frees checked. Duktape: '+' chains parsed iteratively and string literals constant-folded, so no recursion or constant-limit issue; folding is quadratic in text size, irrelevant for realistic task sizes. Integration stand-in substrings (token:, estimate: true, check_defaults(), prepend_defaults, TDEF, scheduler_report, TOKEN:) and wait_remote_script strings still match. Tests not rerun: relied on unit log 01bc3eb43709 and sched.log 355/355; HEAD tree is 01bc3eb43709.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "2fa6fd8c3fb67215f0e42200acdffaa0c25c1e4b",
+        "tree": "01bc3eb43709e28f31ff8c76c99e0b5b302cca51",
+        "at": "2026-12-21T23:38:29.240824Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of tree 50058019abe2: the previous finding (SCHEDULER.md:1451 and 1519 stale 'byte for byte'/'unchanged' claims) is fixed; the new text matches the generator (estimate without defaults keeps its inner try/finally for the estimate patch, a run has none). Changes since 01bc3eb43709 are documentation and one test comment only, so sched.log 355/355 still applies; unit log 50058019abe2 shows test_agent_scheduler_script passing. No tests rerun by the reviewer; scripts not evaluated in Duktape by the reviewer beyond the integration evidence.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "250206458d39512985ee035f30ba5958ef9171cc",
+        "tree": "50058019abe225fcde34a51a846caff5dc812246",
+        "at": "2026-12-21T23:41:32.901324Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "c51646a05f0823d22293de67c13a311c68c9b272",
+      "tree": "50058019abe225fcde34a51a846caff5dc812246",
+      "base": "task_defaults",
+      "at": "2026-12-21T23:53:24.651231Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-21T23:17:48.065206Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-21T23:17:52.528987Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1410674.586,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 34,
+    "sha256": "02280e260284f9388e7091d5ab405a4a6b68770559865573e585c8f27a67c7a4"
+  }
+}
