@@ -230,7 +230,7 @@ Ekos, N.I.N.A. Target Scheduler and ACP support a custom horizon for trees and b
 ### 6. Open items
 
 - **No time limit:** `@duration` is a planning value, not a time limit. The `@timeout` key is planned but not implemented.
-- **Settings carry over:** the [task defaults](SCHEDULER.md#task-defaults) put the camera and imager settings back in front of every task, for example camera mode, frame type, frame, gain, offset, dithering and FITS headers, but the other agent settings left by one task carry over into the next, for example meridian flip, HA limits and filter offsets; the filter and the cooler are not part of the task defaults, because they are slow.
+- **Settings carry over:** the [task defaults](SCHEDULER.md#task-defaults) put the device selections, the camera and imager settings and a few mount and solver settings back in front of every task, for example camera mode, frame type, frame, gain, offset, dithering, filter offsets, FITS headers, track rate and solver filter, but the other agent settings left by one task carry over into the next, for example meridian flip and HA limits; the filter and the cooler are not part of the task defaults, because they are slow.
 
 ## Professional schedulers
 

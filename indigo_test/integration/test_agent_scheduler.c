@@ -11973,6 +11973,23 @@ static void task_defaults_run_in_front_of_the_tasks(void) {
 	ASSERT_EQ_INT(before + 1, imager_events("SET TDEF=default"));
 }
 
+// send_message() among the defaults is sent once in every run that gets them, not by the validation or an estimate
+static void task_defaults_send_a_message(void) {
+	REQUIRE(upload("// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_fits_header(\"TDEF\", \"1\");\nd.send_message(\"defaults applied\");\nd.start();\n"));
+	REQUIRE(upload("// @task First\n// @priority high\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Second\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Plain\n// @priority low\n// @defaults no\n" BODY_WAIT(1)));
+	REQUIRE(set_defaults("Defaults"));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
+	ASSERT_EQ_INT(0, count_scripting_messages("defaults applied"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Plain' completed", 1, 30));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
+	ASSERT_EQ_INT(2, count_scripting_messages("defaults applied"));
+	ASSERT_EQ_INT(2, imager_events("SET TDEF=1"));
+	ASSERT_EQ_INT(0, count_messages("failed"));
+}
+
 // a property the defaults set that the equipment does not have is skipped with a message, the run goes on
 static void task_defaults_skip_a_missing_property(void) {
 	REQUIRE(upload("// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.select_camera_mode(\"Mode 2\");\nd.set_fits_header(\"TDEF\", \"1\");\nd.start();\n"));
@@ -12795,6 +12812,7 @@ static const indigo_test_case cases[] = {
 	{ "motion_offset_without_dec_or_without_property", motion_offset_without_dec_or_without_property },
 	{ "task_defaults_are_validated", task_defaults_are_validated },
 	{ "task_defaults_run_in_front_of_the_tasks", task_defaults_run_in_front_of_the_tasks },
+	{ "task_defaults_send_a_message", task_defaults_send_a_message },
 	{ "task_defaults_skip_a_missing_property", task_defaults_skip_a_missing_property },
 	{ "task_defaults_failure_fails_the_run", task_defaults_failure_fails_the_run },
 	{ "task_defaults_are_in_the_estimates", task_defaults_are_in_the_estimates },

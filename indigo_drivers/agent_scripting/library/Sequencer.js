@@ -368,7 +368,7 @@ Sequence.prototype.set_subdirectory = function(template) {
 };
 
 Sequence.prototype.set_file_template = function(template) {
-	this.sequence.push({ execute: 'set_local_mode(null,' + sequencer_string(template) + ',null)', step: this.step++, progress: this.progress++, exposure: this.exposure });
+	this.sequence.push({ execute: 'set_file_template(' + sequencer_string(template) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
 Sequence.prototype.set_object_name = function(name) {
@@ -676,9 +676,10 @@ Sequence.prototype.estimate = function() {
 
 // MARK: Task defaults
 
-// the steps task defaults may build, by the name of the function of indigo_sequencer they execute: the setters of the Imager Agent and of the devices it selects,
-// with the internal steps of enable_dithering(), disable_dithering(), enable_filter_offsets() and disable_filter_offsets(); select_filter() and the cooler are left out, both are slow
-Sequence.defaults_allowed = [ "select_imager_camera", "select_filter_wheel", "select_focuser", "select_rotator", "select_camera_mode", "select_frame_type", "select_image_format", "set_frame", "reset_frame", "set_gain", "set_offset", "set_gamma", "select_program", "select_aperture", "select_shutter", "select_iso", "set_imager_feature", "set_imager_dithering", "set_guider_dithering", "set_fits_header", "remove_fits_header" ];
+// the steps task defaults may build, by the name of the function of indigo_sequencer they execute: the device selections and the setters of the agents,
+// with the internal steps of enable_dithering(), disable_dithering(), enable_filter_offsets() and disable_filter_offsets(), and send_message(), which changes no equipment; select_filter() and the cooler are left out, both are slow,
+// so are the folders and the object name, which the Scheduler Agent sets for every run, the agent selections, which it overrides, and tracking and the track rate offset, which belong to the slew of the task
+Sequence.defaults_allowed = [ "select_imager_camera", "select_filter_wheel", "select_focuser", "select_rotator", "select_mount", "select_dome", "select_gps", "select_guider_camera", "select_guider", "select_camera_mode", "select_frame_type", "select_image_format", "set_frame", "reset_frame", "set_gain", "set_offset", "set_gamma", "select_program", "select_aperture", "select_shutter", "select_iso", "set_imager_feature", "set_imager_dithering", "set_guider_dithering", "set_file_template", "set_track_rate", "set_solver_filter", "set_fits_header", "remove_fits_header", "send_message" ];
 
 // null when the sequence can serve as task defaults, otherwise the reason; a step is named by the last of its internal steps, a loop by repeat
 Sequence.prototype.check_defaults = function() {
@@ -2177,6 +2178,11 @@ var indigo_sequencer = {
 
 	set_coordinates: function(ra, dec) {
 		this.change_numbers(this.devices[MOUNT_AGENT], "AGENT_MOUNT_EQUATORIAL_COORDINATES", { RA: ra, DEC: dec});
+	},
+
+	// the file name template only, a step of its own because the task defaults may set it but not the folders and the object name
+	set_file_template: function(template) {
+		this.set_local_mode(null, template, null);
 	},
 
 	start_mount_process: function(name) {
