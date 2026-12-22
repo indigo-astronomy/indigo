@@ -31,6 +31,8 @@
 #include <string.h>
 
 #include <indigo/indigo_bus.h>
+#include <indigo/indigo_align.h>
+#include <indigo/indigocat/indigocat_orbit.h>
 
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_script.h"
 #include "../test_runner.h"
@@ -610,6 +612,46 @@ static void test_wrapper_of_a_task_with_motion(void) {
 	free(script);
 }
 
+// @orbit gives the position and the rates of indigocat at the start of the run, topocentric at a known site and geocentric without it, in arcsec/h
+static void test_orbit_script_target(void) {
+	// (4) Vesta from MPCORB.DAT of the Minor Planet Center, retrieved 2026-12-22
+	const char *text = "// @task Vesta\n// @orbit 00004    3.25  0.15 K2669  81.19019  151.46856  103.70135    7.14393  0.0902037  0.27161836   2.3613660  0 E2026-U73  7672 113 1821-2026 0.84 M-p 18k MPCORBFIT  4000      (4) Vesta              20261023\nawait wait(1);\n";
+	scheduler_header header;
+	char error[256];
+	ASSERT_TRUE(indigo_scheduler_parse_header(text, &header, NULL, error, sizeof(error)));
+	const time_t now = 1795219200;	// 2026-11-21 00:00 UTC
+	indigocat_observer_s site = { 48.15, 17.11, 140 };
+	indigocat_orbit_position_s expected;
+	indigocat_orbit_motion(&header.orbit, UT2JD(now), &site, &expected);
+	scheduler_script_task task = { "Vesta", "await wait(1);\n", header.has_target, header.ra, header.dec, 1, header.has_motion, header.ra_rate, header.dec_rate, header.rate_unit, NULL };
+	ASSERT_FALSE(scheduler_orbit_script_target(&header, now, true, 48.15, 17.11, 140, &task));
+	ASSERT_TRUE(task.has_target);
+	ASSERT_TRUE(task.has_motion);
+	ASSERT_NEAR(expected.ra / 15, task.ra, 1e-12);
+	ASSERT_NEAR(expected.dec, task.dec, 1e-12);
+	ASSERT_NEAR(expected.ra_rate, task.ra_rate, 1e-12);
+	ASSERT_NEAR(expected.dec_rate, task.dec_rate, 1e-12);
+	ASSERT_STREQ("h", task.rate_unit);
+	// Vesta on 2026-11-21: RA about 15.4 degrees, dRA*cos(dec) about -11.8 and dDEC about 6.3 arcsec/h (JPL Horizons, geocentric; the diurnal parallax adds up to 0.5 arcsec/h)
+	ASSERT_NEAR(15.42 / 15, task.ra, 0.01 / 15);
+	ASSERT_NEAR(-4.33, task.dec, 0.01);
+	ASSERT_NEAR(-11.75, task.ra_rate, 1);
+	ASSERT_NEAR(6.27, task.dec_rate, 1);
+	char *script = wrapper_script("Scripting Agent", &task, 3, false);
+	char line[256];
+	snprintf(line, sizeof(line), "var scheduler_task = { name: \"Vesta\", ra: %.8f, dec: %.8f, ra_rate: %.12g, dec_rate: %.12g, rate_unit: \"h\", run: 1, token: 3 };\n", task.ra, task.dec, task.ra_rate, task.dec_rate);
+	ASSERT_TRUE(strstr(script, line) != NULL);
+	free(script);
+	// the parallax of Vesta 1.7 AU away is about 5", the geocentric position without a site differs by that
+	indigocat_orbit_position_s geocentric;
+	indigocat_orbit_motion(&header.orbit, UT2JD(now), NULL, &geocentric);
+	ASSERT_FALSE(scheduler_orbit_script_target(&header, now, false, 0, 0, 0, &task));
+	ASSERT_NEAR(geocentric.ra / 15, task.ra, 1e-12);
+	ASSERT_NEAR(geocentric.dec, task.dec, 1e-12);
+	double shift = hypot((expected.ra - geocentric.ra) * cos(expected.dec * DEG2RAD), expected.dec - geocentric.dec) * 3600;
+	ASSERT_TRUE(shift > 1 && shift < 10);
+}
+
 static void test_wrapper_of_a_task_with_defaults(void) {
 	scheduler_script_task task = { "Plain", "await wait(1);\n", false, 0, 0, 1, false, 0, 0, NULL, DEFAULTS_TEXT };
 	assert_script(wrapper_defaults_local, wrapper_script("Scripting Agent", &task, 1, false));
@@ -774,6 +816,7 @@ static void test_estimate_without_result_or_counts(void) {
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "json_string_escapes", test_json_string_escapes },
+		{ "orbit_script_target", test_orbit_script_target },
 		{ "scripting_view_strips_only_the_own_host", test_scripting_view_strips_only_the_own_host },
 		{ "scripting_view_of_a_local_scripting_agent_keeps_every_name", test_scripting_view_of_a_local_scripting_agent_keeps_every_name },
 		{ "host_suffix", test_host_suffix },

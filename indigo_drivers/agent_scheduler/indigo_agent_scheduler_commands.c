@@ -39,11 +39,30 @@ void build_lookahead(indigo_device *device) {
 	indigo_scheduler_lookahead_build(&PRIVATE_DATA->lookahead, sky->start, sky->latitude, sky->longitude, sky->elevation, (int)SETTINGS_LOOKAHEAD_NIGHTS_ITEM->number.value);
 }
 
+// the Earth samples of the sky and the lookahead grids, built only once a task with @orbit needs them after each rebuild of the grids
+static void ensure_orbit_earth(indigo_device *device) {
+	if (PRIVATE_DATA->sky.valid && !PRIVATE_DATA->sky.earth_valid) {
+		indigo_scheduler_sky_earth_build(&PRIVATE_DATA->sky);
+	}
+	if (PRIVATE_DATA->sky.valid && PRIVATE_DATA->lookahead.valid && !PRIVATE_DATA->lookahead.earth_valid) {
+		indigo_scheduler_lookahead_earth_build(&PRIVATE_DATA->lookahead);
+	}
+}
+
 // marks a task whose target can never stand within the altitude limits, told only when it becomes unreachable or its reason changes; a hook ignores the sky checks and is never marked
 static void update_reachability(indigo_device *device, scheduler_task *task) {
 	static const char *prefixes[] = { "", "", "the target ", "the target ", "the target is " };
 	char reason[INDIGO_VALUE_SIZE] = "";
-	scheduler_reachability reachability = is_hook(device, task) ? SCHEDULER_REACHABLE : indigo_scheduler_reachability(&PRIVATE_DATA->sky, &task->header, reason, sizeof(reason));
+	scheduler_reachability reachability = SCHEDULER_REACHABLE;
+	if (is_hook(device, task)) {
+		// a hook ignores the sky checks
+	} else if (task->header.has_orbit) {
+		// an orbit is judged over the nights of the lookahead grid
+		ensure_orbit_earth(device);
+		reachability = indigo_scheduler_orbit_reachability(&PRIVATE_DATA->lookahead, &PRIVATE_DATA->sky, &task->header, reason, sizeof(reason));
+	} else {
+		reachability = indigo_scheduler_reachability(&PRIVATE_DATA->sky, &task->header, reason, sizeof(reason));
+	}
 	if (strcmp(reason, task->unreachable)) {
 		if (reachability != SCHEDULER_REACHABLE) {
 			indigo_send_message(device, NULL, "Task '%s' can never run: %s%s", task->header.name, prefixes[reachability], reason);
@@ -74,6 +93,9 @@ static void build_sky_data(indigo_device *device, scheduler_task *task) {
 	if (task->sky == NULL) {
 		task->sky = indigo_safe_malloc(sizeof(scheduler_task_sky));
 	}
+	if (task->header.has_orbit) {
+		ensure_orbit_earth(device);
+	}
 	if (task->header.has_target && PRIVATE_DATA->sky.valid) {
 		indigo_scheduler_target_build(&PRIVATE_DATA->sky, &task->header, &task->sky->target);
 	} else {
@@ -84,10 +106,29 @@ static void build_sky_data(indigo_device *device, scheduler_task *task) {
 	task->sky->good_nights = PRIVATE_DATA->sky.valid ? indigo_scheduler_lookahead_count(&PRIVATE_DATA->lookahead, &PRIVATE_DATA->sky, &task->header, task_duration(task, NULL)) : -1;
 }
 
+// tells when the elements of an @orbit task become stale or fresh again, at the start of the sky grid or now without one
+static void update_orbit_stale(indigo_device *device, scheduler_task *task) {
+	int days;
+	bool stale = indigo_scheduler_orbit_stale(&task->header, PRIVATE_DATA->sky.valid ? PRIVATE_DATA->sky.start : time(NULL), &days);
+	if (stale != task->orbit_stale) {
+		task->orbit_stale = stale;
+		if (stale) {
+			char epoch[16];
+			time_t t = (time_t)((task->header.orbit.elements.epoch - 2440587.5) * 86400);
+			struct tm tm;
+			indigo_gmtime(&t, &tm);
+			strftime(epoch, sizeof(epoch), "%Y-%m-%d", &tm);
+			INDIGO_DRIVER_LOG(DRIVER_NAME, "Task '%s': its orbital elements are for %s, %d days from now; the computed positions may be off, update the elements", task->header.name, epoch, days);
+			indigo_send_message(device, NULL, "Task '%s': its orbital elements are for %s, %d days from now; the computed positions may be off, update the elements", task->header.name, epoch, days);
+		}
+	}
+}
+
 // the target grid, the table of failing points and the reachability of a task
 void build_target(indigo_device *device, scheduler_task *task) {
 	build_sky_data(device, task);
 	update_reachability(device, task);
+	update_orbit_stale(device, task);
 	PRIVATE_DATA->due.plan_dirty = true;
 }
 

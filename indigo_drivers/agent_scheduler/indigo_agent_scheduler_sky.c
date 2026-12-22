@@ -31,6 +31,8 @@
 #include <indigo/indigo_align.h>
 #include <indigo/indigocat/indigocat_solar_system.h>
 #include <indigo/indigocat/indigocat_transform.h>
+#include <indigo/indigocat/indigocat_dynamical_time.h>
+#include <indigo/indigocat/indigocat_orbit.h>
 
 #include "indigo_agent_scheduler_sky.h"
 
@@ -136,12 +138,75 @@ void indigo_scheduler_sky_build(scheduler_sky_grid *sky, time_t start, double la
 	sky->max_altitude = 90;
 	sky->start = start - start % SCHEDULER_GRID_STEP;
 	solar_system_fill(sky->start, SCHEDULER_GRID_STEP, SCHEDULER_GRID_POINTS, SOLAR_SYSTEM_STEP, latitude, longitude, elevation, sky->sun_altitude, sky->moon_altitude, sky->moon_ra, sky->moon_dec, sky->moon_days_from_full, sky->moon_illumination, sky->lst);
+	sky->earth_valid = false;
 	sky->valid = true;
+}
+
+// the Earth of the sample s of a grid starting at start with samples every step seconds
+static void earth_sample(time_t start, int step, int s, cartesian_coords_s *earth) {
+	indigocat_earth_heliocentric_j2000(indigocat_jd_to_jde(UT2JD(start + (time_t)s * step)), earth);
+}
+
+void indigo_scheduler_sky_earth_build(scheduler_sky_grid *sky) {
+	if (!sky->valid) {
+		return;
+	}
+	for (int s = 0; s < SCHEDULER_ORBIT_SAMPLES; s++) {
+		earth_sample(sky->start, SCHEDULER_ORBIT_STEP * SCHEDULER_GRID_STEP, s, sky->earth + s);
+	}
+	sky->earth_valid = true;
+}
+
+// the geocentric astrometric position of the orbit at the sample s, precessed to the equinox eq; RA in hours
+static void orbit_sample(const scheduler_header *header, time_t start, int step, int s, const cartesian_coords_s *earth, double eq, double *ra, double *dec) {
+	indigocat_orbit_position_s position;
+	indigocat_orbit_astrometric(&header->orbit, UT2JD(start + (time_t)s * step), earth, NULL, &position);
+	*ra = position.ra / 15.0;
+	*dec = position.dec;
+	indigo_j2k_to_eq(eq, ra, dec);
+}
+
+// the target grid of a task with @orbit: the positions on the orbit samples, interpolated linearly between them like the Moon
+static void orbit_target_build(const scheduler_sky_grid *sky, const scheduler_header *header, scheduler_target_grid *target) {
+	if (!sky->earth_valid) {
+		return;
+	}
+	double ra[SCHEDULER_ORBIT_SAMPLES], dec[SCHEDULER_ORBIT_SAMPLES];
+	// coordinates of the date of the grid, as for a fixed target
+	double eq = indigo_eq_of_date(UT2JD(sky->start));
+	target->transit_altitude = -90;
+	for (int s = 0; s < SCHEDULER_ORBIT_SAMPLES; s++) {
+		orbit_sample(header, sky->start, SCHEDULER_ORBIT_STEP * SCHEDULER_GRID_STEP, s, sky->earth + s, eq, ra + s, dec + s);
+		double culmination = 90 - fabs(sky->latitude - dec[s]);
+		if (culmination > target->transit_altitude) {
+			target->transit_altitude = culmination;
+		}
+	}
+	for (int i = 0; i < SCHEDULER_GRID_POINTS; i++) {
+		int s = i / SCHEDULER_ORBIT_STEP;
+		if (s > SCHEDULER_ORBIT_SAMPLES - 2) {
+			s = SCHEDULER_ORBIT_SAMPLES - 2;
+		}
+		double fraction = (double)(i - s * SCHEDULER_ORBIT_STEP) / SCHEDULER_ORBIT_STEP;
+		double ra_i = interpolate_ra(ra[s], ra[s + 1], fraction);
+		double dec_i = dec[s] + (dec[s + 1] - dec[s]) * fraction;
+		time_t t = sky->start + (time_t)i * SCHEDULER_GRID_STEP;
+		double az;
+		indigo_radec_to_altaz(ra_i, dec_i, &t, sky->latitude, sky->longitude, sky->elevation, target->altitude + i, &az);
+		target->hour_angle[i] = normalize_hour_angle(sky->lst[i] - ra_i);
+		target->moon_separation[i] = angular_distance(ra_i, dec_i, sky->moon_ra[i], sky->moon_dec[i]);
+	}
+	target->start = sky->start;
+	target->valid = true;
 }
 
 void indigo_scheduler_target_build(const scheduler_sky_grid *sky, const scheduler_header *header, scheduler_target_grid *target) {
 	target->valid = false;
 	if (!sky->valid || !header->has_target) {
+		return;
+	}
+	if (header->has_orbit) {
+		orbit_target_build(sky, header, target);
 		return;
 	}
 	double ra = header->ra, dec = header->dec;
@@ -229,6 +294,37 @@ bool indigo_scheduler_sky_point_ok(const scheduler_sky_grid *sky, const schedule
 	return point_ok(header, sky->min_altitude, sky->max_altitude, sky->sun_altitude[index], sky->moon_altitude[index], sky->moon_days_from_full[index], sky->moon_illumination[index], known ? target->altitude[index] : 0, known ? target->hour_angle[index] : 0, known ? target->moon_separation[index] : 0, reason);
 }
 
+// the verdict on the altitudes at the upper and the lower culmination; nights is the span of the culminations of an orbit, 0 for a fixed target
+static scheduler_reachability reachability_verdict(const scheduler_sky_grid *sky, const scheduler_header *header, double upper, double lower, int nights, char *reason, size_t size) {
+	bool own_floor = header->has_min_altitude && header->min_altitude > sky->min_altitude;
+	double minimum = own_floor ? header->min_altitude : sky->min_altitude;
+	if (upper <= 0) {
+		if (nights > 0) {
+			snprintf(reason, size, "stays below the horizon in the next %d nights", nights);
+		} else {
+			snprintf(reason, size, "never rises above the horizon");
+		}
+		return SCHEDULER_UNREACHABLE_HORIZON;
+	}
+	if (upper < minimum) {
+		if (nights > 0) {
+			snprintf(reason, size, "culminates at most at %.1f° in the next %d nights, below the %s %g°", upper, nights, own_floor ? "task's @altitude" : "minimum altitude", minimum);
+		} else {
+			snprintf(reason, size, "culminates at %.1f°, below the %s %g°", upper, own_floor ? "task's @altitude" : "minimum altitude", minimum);
+		}
+		return SCHEDULER_UNREACHABLE_LOW;
+	}
+	if (lower > sky->max_altitude) {
+		if (nights > 0) {
+			snprintf(reason, size, "never below %.1f° in the next %d nights, above the maximum altitude %g°", lower, nights, sky->max_altitude);
+		} else {
+			snprintf(reason, size, "never below %.1f°, above the maximum altitude %g°", lower, sky->max_altitude);
+		}
+		return SCHEDULER_UNREACHABLE_HIGH;
+	}
+	return SCHEDULER_REACHABLE;
+}
+
 scheduler_reachability indigo_scheduler_reachability(const scheduler_sky_grid *sky, const scheduler_header *header, char *reason, size_t size) {
 	if (!header->has_target) {
 		return SCHEDULER_REACHABLE;
@@ -246,21 +342,37 @@ scheduler_reachability indigo_scheduler_reachability(const scheduler_sky_grid *s
 	// the altitudes at the upper and the lower culmination, in both hemispheres
 	double upper = 90 - fabs(sky->latitude - dec);
 	double lower = fabs(sky->latitude + dec) - 90;
-	bool own_floor = header->has_min_altitude && header->min_altitude > sky->min_altitude;
-	double minimum = own_floor ? header->min_altitude : sky->min_altitude;
-	if (upper <= 0) {
-		snprintf(reason, size, "never rises above the horizon");
-		return SCHEDULER_UNREACHABLE_HORIZON;
+	return reachability_verdict(sky, header, upper, lower, 0, reason, size);
+}
+
+scheduler_reachability indigo_scheduler_orbit_reachability(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, char *reason, size_t size) {
+	if (!header->has_orbit) {
+		return SCHEDULER_REACHABLE;
 	}
-	if (upper < minimum) {
-		snprintf(reason, size, "culminates at %.1f°, below the %s %g°", upper, own_floor ? "task's @altitude" : "minimum altitude", minimum);
-		return SCHEDULER_UNREACHABLE_LOW;
+	if (header->has_min_altitude && sky->max_altitude <= header->min_altitude) {
+		snprintf(reason, size, "maximum altitude %g° is not above the task's @altitude %g°", sky->max_altitude, header->min_altitude);
+		return SCHEDULER_UNREACHABLE_RANGE;
 	}
-	if (lower > sky->max_altitude) {
-		snprintf(reason, size, "never below %.1f°, above the maximum altitude %g°", lower, sky->max_altitude);
-		return SCHEDULER_UNREACHABLE_HIGH;
+	if (!sky->valid || !grid->valid || !grid->earth_valid) {
+		return SCHEDULER_REACHABLE;
 	}
-	return SCHEDULER_REACHABLE;
+	// the extreme culminations of the samples over the nights of the grid
+	double eq = indigo_eq_of_date(UT2JD(grid->start));
+	double upper = -90, lower = 90;
+	int samples = (grid->points - 1) / SCHEDULER_LOOKAHEAD_ORBIT_STEP + 1;
+	for (int s = 0; s < samples; s++) {
+		double ra, dec;
+		orbit_sample(header, grid->start, SCHEDULER_LOOKAHEAD_ORBIT_STEP * SCHEDULER_LOOKAHEAD_STEP, s, grid->earth + s, eq, &ra, &dec);
+		double sample_upper = 90 - fabs(grid->latitude - dec);
+		double sample_lower = fabs(grid->latitude + dec) - 90;
+		if (sample_upper > upper) {
+			upper = sample_upper;
+		}
+		if (sample_lower < lower) {
+			lower = sample_lower;
+		}
+	}
+	return reachability_verdict(sky, header, upper, lower, grid->nights, reason, size);
 }
 
 // the occurrence of a nightly window containing t, false if t is outside of the window
@@ -585,11 +697,27 @@ void indigo_scheduler_lookahead_build(scheduler_lookahead_grid *grid, time_t sta
 		grid->points = SCHEDULER_LOOKAHEAD_POINTS;
 	}
 	solar_system_fill(grid->start, SCHEDULER_LOOKAHEAD_STEP, grid->points, LOOKAHEAD_SOLAR_STEP, latitude, longitude, elevation, grid->sun_altitude, grid->moon_altitude, grid->moon_ra, grid->moon_dec, grid->moon_days_from_full, grid->moon_illumination, grid->lst);
+	grid->earth_valid = false;
 	grid->valid = true;
 }
 
+void indigo_scheduler_lookahead_earth_build(scheduler_lookahead_grid *grid) {
+	if (!grid->valid) {
+		return;
+	}
+	// up to the sample at or after the last point
+	int samples = (grid->points - 1) / SCHEDULER_LOOKAHEAD_ORBIT_STEP + 2;
+	if (samples > SCHEDULER_LOOKAHEAD_ORBIT_SAMPLES) {
+		samples = SCHEDULER_LOOKAHEAD_ORBIT_SAMPLES;
+	}
+	for (int s = 0; s < samples; s++) {
+		earth_sample(grid->start, SCHEDULER_LOOKAHEAD_ORBIT_STEP * SCHEDULER_LOOKAHEAD_STEP, s, grid->earth + s);
+	}
+	grid->earth_valid = true;
+}
+
 int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, int duration) {
-	if (!grid->valid || !header->has_target) {
+	if (!grid->valid || !header->has_target || (header->has_orbit && !grid->earth_valid)) {
 		return -1;
 	}
 	double ra = header->ra, dec = header->dec;
@@ -600,7 +728,29 @@ int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const
 	// next_bad[k] is the first grid point at or after k on which a sky constraint fails or which lies outside of the window
 	int next_bad[SCHEDULER_LOOKAHEAD_POINTS + 1];
 	next_bad[grid->points] = grid->points;
+	// an orbit is computed on the two samples around the point, the loop goes backwards so the earlier sample of one window is the later one of the next
+	double eq = indigo_eq_of_date(UT2JD(grid->start));
+	double sample_ra[2] = { 0, 0 }, sample_dec[2] = { 0, 0 };
+	int sample = -1;
 	for (int k = grid->points - 1; k >= 0; k--) {
+		if (header->has_orbit) {
+			int s = k / SCHEDULER_LOOKAHEAD_ORBIT_STEP;
+			if (s != sample) {
+				if (sample == s + 1) {
+					sample_ra[1] = sample_ra[0];
+					sample_dec[1] = sample_dec[0];
+				} else {
+					orbit_sample(header, grid->start, SCHEDULER_LOOKAHEAD_ORBIT_STEP * SCHEDULER_LOOKAHEAD_STEP, s + 1, grid->earth + s + 1, eq, sample_ra + 1, sample_dec + 1);
+				}
+				orbit_sample(header, grid->start, SCHEDULER_LOOKAHEAD_ORBIT_STEP * SCHEDULER_LOOKAHEAD_STEP, s, grid->earth + s, eq, sample_ra, sample_dec);
+				sample = s;
+			}
+			double fraction = (double)(k - s * SCHEDULER_LOOKAHEAD_ORBIT_STEP) / SCHEDULER_LOOKAHEAD_ORBIT_STEP;
+			ra = interpolate_ra(sample_ra[0], sample_ra[1], fraction);
+			dec = sample_dec[0] + (sample_dec[1] - sample_dec[0]) * fraction;
+			sin_dec = sin(dec * DEG2RAD);
+			cos_dec = cos(dec * DEG2RAD);
+		}
 		double ha = normalize_hour_angle(grid->lst[k] - ra);
 		double sin_altitude = sin_latitude * sin_dec + cos_latitude * cos_dec * cos(ha * 15 * DEG2RAD);
 		double altitude = asin(sin_altitude > 1 ? 1 : sin_altitude < -1 ? -1 : sin_altitude) * RAD2DEG;

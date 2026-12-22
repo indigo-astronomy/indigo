@@ -37,7 +37,7 @@ See also: [Sequencer.js](../indigo_drivers/agent_scripting/library/Sequencer.md)
 - Two strategies: `COMPACT` starts the best task at once, `VISIBILITY` plans the night so that targets run close to their culmination. See [Choosing a strategy](#choosing-a-strategy).
 - The night plan shows the expected runs and hooks for the rest of the night. The task list shows the tasks without a planned run as `UNPLANNED`, with the reason. See [The night plan](#the-night-plan).
 - The night plan takes meridian flips into account, and `VISIBILITY` avoids short flips. See [Meridian flips](#meridian-flips).
-- Comets and asteroids: `@motion` gives the body the rates of the target from an ephemeris, and the body tracks it with them. The scheduler clears the track rate offset of the mount between runs. See [Comets and asteroids](#comets-and-asteroids).
+- Comets and asteroids: `@orbit` takes the orbital elements, for example a line of the Minor Planet Center; the scheduler plans the moving target from them and gives the body its position and rates at the start of each run. Without elements, `@motion` gives the body the rates of the target from an ephemeris. The body tracks the target with the rates. The scheduler clears the track rate offset of the mount between runs. See [Comets and asteroids](#comets-and-asteroids).
 
 **Runs**
 
@@ -237,8 +237,8 @@ The header lines are comments, so the whole task is valid JavaScript. Only `@tas
 | Field | Meaning |
 |---|---|
 | `scheduler_task.name` | The task name from `@task`. Name the sequence after it, as in `new Sequence(scheduler_task.name)` |
-| `scheduler_task.ra`, `scheduler_task.dec` | The `@target` coordinates, RA in hours and Dec in degrees, J2000. Defined only with `@target` |
-| `scheduler_task.ra_rate`, `scheduler_task.dec_rate`, `scheduler_task.rate_unit` | The `@motion` rates as written, the RA rate on the sky (dRA·cos(dec)) and the Dec rate, and their unit as `set_object_motion()` names it: `"s"` for `arcsec/s`, `"min"` for `arcsec/min`, `"h"` for `arcsec/h`. Defined only with `@motion`. Use them as `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)` |
+| `scheduler_task.ra`, `scheduler_task.dec` | The `@target` coordinates, RA in hours and Dec in degrees, J2000. Defined only with `@target` or `@orbit`; for `@orbit` the position of the target seen from the site at the start of the run |
+| `scheduler_task.ra_rate`, `scheduler_task.dec_rate`, `scheduler_task.rate_unit` | The `@motion` rates as written, the RA rate on the sky (dRA·cos(dec)) and the Dec rate, and their unit as `set_object_motion()` names it: `"s"` for `arcsec/s`, `"min"` for `arcsec/min`, `"h"` for `arcsec/h`. Defined only with `@motion` or `@orbit`; for `@orbit` the rates at the start of the run, in `"h"`. Use them as `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)` |
 | `scheduler_task.run` | The number of this run, starting at 1 |
 | `scheduler_task.estimate` | Defined only while the scheduler estimates the duration |
 | `scheduler_task.token` | An internal identifier of the run |
@@ -786,7 +786,34 @@ Details: [Meridian flip rules](#meridian-flip-rules).
 
 ### Comets and asteroids
 
-A comet or an asteroid moves against the stars, so the mount must track it a little faster or slower than the stars. Get its position and rates for the time of the observation from an ephemeris service such as JPL Horizons or the Minor Planet Center, and put them in the header:
+A comet or an asteroid moves against the stars, so the mount must track it a little faster or slower than the stars, and its position changes from night to night.
+
+**With orbital elements.** Give the task the orbit with `@orbit`. Copy the line of the object from the Minor Planet Center files as it is, `MPCORB.DAT` for an asteroid or `CometEls.txt` for a comet:
+
+```js
+// @task       12P/Pons-Brooks
+// @orbit      0012P         2024 04 21.2225  0.782051  0.954755  199.0392  255.8698   74.1364  20261221   5.0  6.0  12P/Pons-Brooks                                          MPEC 2026-TI5
+// @altitude   > 30
+// @duration   45
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.unpark();
+sequence.enable_tracking();
+sequence.slew(scheduler_task.ra, scheduler_task.dec);
+sequence.set_track_rate("SIDEREAL");
+sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
+sequence.capture_batch("12P", 30, 60);
+sequence.reset_track_rate_offset();
+sequence.start();
+```
+
+The elements can also be written by keyword, as JPL Horizons lists them: `q AU e ecc i deg node deg peri deg T date [epoch date]`, or `a AU e ecc i deg node deg peri deg M deg epoch date`, starting with `q` or `a` and the other pairs in any order, with the angles in the J2000 ecliptic and a date as `YYYY-MM-DD.ddd` (TT) or a Julian date. For example `// @orbit q 0.7820 e 0.9548 i 74.136 node 255.870 peri 199.039 T 2024-04-21.2225`.
+
+The scheduler computes the position of the target from the orbit for every time it plans: the night plan, the altitude, airmass, hour angle, Moon and seeing limits, the score and the runnable nights all follow the target as it moves. At the start of each run it computes the position seen from your site and the rates, and gives them to the body as `scheduler_task.ra`, `dec`, `ra_rate`, `dec_rate` and `rate_unit`, so the same body works on every night without edits. `@orbit` cannot be combined with `@target` or `@motion`.
+
+Elements get old: the planets pull the real orbit away from them. When their epoch is more than 120 days from now, the scheduler sends the message `Task 'NAME': its orbital elements are for YYYY-MM-DD, N days from now; the computed positions may be off, update the elements`. The task still runs; paste a new line from the Minor Planet Center. The rates stay constant during a run, so a very fast near-Earth object may drift during a long run; keep such runs short.
+
+**With an ephemeris.** Without elements, get the position and rates for the time of the observation from an ephemeris service such as JPL Horizons or the Minor Planet Center, and put them in the header:
 
 - `@target` is the position, J2000, at the time you plan to observe.
 - `@motion` is the motion, `ra_rate dec_rate unit`. Copy the rates as the ephemeris lists them: the RA rate on the sky, dRA·cos(dec) (Horizons calls it `dRA*cosD`), and the Dec rate (`d(DEC)/dt`). The unit is `arcsec/s`, `arcsec/min` or `arcsec/h`. Each rate may be at most 3600 arcsec/s.
@@ -812,7 +839,7 @@ sequence.start();
 
 **The body applies the motion.** The scheduler gives the rates to the body as written, as `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, with their unit as `scheduler_task.rate_unit`, and does nothing else with them. Slew to the target first, then select the sidereal rate, then call `set_object_motion()` with these three: it converts the rates for the declination the mount points at. For a solver-assisted precise goto use `precise_goto(5, scheduler_task.ra, scheduler_task.dec)` instead of `slew()`, 5 is the exposure in seconds; it slews by itself, so do not use both. A body that does not call it tracks at the sidereal rate. `@motion` needs `@target`.
 
-**The plan uses `@target` as it is.** The night plan, the altitude, airmass, hour angle, Moon and seeing limits and the slew all use the fixed `@target`; the scheduler does not move it by `@motion`. A fast target leaves that position soon: at 1 arcmin per minute it moves 1° in an hour. Keep the `@window` of a fast target short, an hour or two around the time `@target` is for, and edit `@target`, `@motion` and `@window` from a new ephemeris for every night.
+**With an ephemeris, the plan uses `@target` as it is.** The night plan, the altitude, airmass, hour angle, Moon and seeing limits and the slew all use the fixed `@target`; the scheduler does not move it by `@motion`. A fast target leaves that position soon: at 1 arcmin per minute it moves 1° in an hour. Keep the `@window` of a fast target short, an hour or two around the time `@target` is for, and edit `@target`, `@motion` and `@window` from a new ephemeris for every night.
 
 **The offset is cleared between runs.** The scheduler sets the track rate offset of the mount (`MOUNT_TRACK_RATE_OFFSET` of the Mount Agent) to 0 before every task or hook starts and after it ends, also when it fails, is interrupted by an urgent task, the weather or its sky conditions, or is aborted. So the next target never drifts with the motion of the comet. A mount without a track rate offset is left alone; that is no error, but a task that calls `set_object_motion()` fails on it. Still end the body with `reset_track_rate_offset()`, so that it also leaves the mount clean when you run it by hand.
 
@@ -1108,8 +1135,9 @@ See also: [Tasks](#tasks).
 |---|---|---|---|
 | `@task` | `name` | Name of the task, 1–40 bytes, without `\|`. Unique, not case-sensitive | required |
 | `@priority` | `urgent`, `high`, `normal` or `low`, optionally followed by a level 0–100, or `hook` without a level | The priority class and level | `normal 50` |
-| `@target` | `ra dec` | J2000 coordinates. RA in hours (`hh:mm:ss.s` or decimal), Dec in degrees (`±dd:mm:ss` or decimal). The target must also be above the horizon | none |
-| `@motion` | `ra_rate dec_rate unit` | The motion of a comet or an asteroid: the RA rate on the sky, dRA·cos(dec), and the Dec rate, each at most 3600 arcsec/s, with the unit `arcsec/s`, `arcsec/min` or `arcsec/h`. The body applies it, see [Comets and asteroids](#comets-and-asteroids) | none |
+| `@target` | `ra dec` | J2000 coordinates. RA in hours (`hh:mm:ss.s` or decimal), Dec in degrees (`±dd:mm:ss` or decimal). The target must also be above the horizon. Not with `@orbit` | none |
+| `@orbit` | a Minor Planet Center line, or `q AU e ecc i deg node deg peri deg T date [epoch date]`, or `a AU e ecc i deg node deg peri deg M deg epoch date` | The orbit of a comet or an asteroid. The scheduler computes the moving target from it and gives the body its position and rates; it counts as `@target` for every limit. Not with `@target` or `@motion`, see [Comets and asteroids](#comets-and-asteroids) | none |
+| `@motion` | `ra_rate dec_rate unit` | The motion of a comet or an asteroid: the RA rate on the sky, dRA·cos(dec), and the Dec rate, each at most 3600 arcsec/s, with the unit `arcsec/s`, `arcsec/min` or `arcsec/h`. Needs `@target`, not with `@orbit`. The body applies it, see [Comets and asteroids](#comets-and-asteroids) | none |
 | `@altitude` | `> degrees` | Minimum target altitude, 0–90. The setting `MIN_ALTITUDE` applies when it is higher | off |
 | `@airmass` | `< value` | Maximum airmass, 1–100 | off |
 | `@ha` | `from .. to` | Allowed hour angle in hours, −12 to +12. When `from` is greater than `to`, the range wraps across 12h | off |

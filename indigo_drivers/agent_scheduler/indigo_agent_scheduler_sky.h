@@ -27,6 +27,7 @@
 #define agent_scheduler_sky_h
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <time.h>
 
 #include "indigo_agent_scheduler_header.h"
@@ -44,6 +45,13 @@ extern "C" {
 // the nights, a step for the alignment of the first one and 12 hours after the last one for the runs that end in its morning
 #define SCHEDULER_LOOKAHEAD_POINTS			(SCHEDULER_LOOKAHEAD_MAX_NIGHTS * 48 + 1 + 24 + 1)
 
+// the positions of an @orbit task are computed on samples every SCHEDULER_ORBIT_STEP sky grid points (1 hour) and every SCHEDULER_LOOKAHEAD_ORBIT_STEP lookahead grid points (3 hours) and interpolated between
+#define SCHEDULER_ORBIT_STEP								12
+#define SCHEDULER_ORBIT_SAMPLES							((SCHEDULER_GRID_POINTS - 1) / SCHEDULER_ORBIT_STEP + 1)
+#define SCHEDULER_LOOKAHEAD_ORBIT_STEP			6
+// the last sample at or after the last point
+#define SCHEDULER_LOOKAHEAD_ORBIT_SAMPLES		((SCHEDULER_LOOKAHEAD_POINTS - 2) / SCHEDULER_LOOKAHEAD_ORBIT_STEP + 2)
+
 /** Sun, Moon and sidereal time for 48 hours at SCHEDULER_GRID_STEP intervals, and the global altitude limits of the tasks with @target.
  */
 typedef struct {
@@ -59,6 +67,9 @@ typedef struct {
 	double moon_days_from_full[SCHEDULER_GRID_POINTS];
 	double moon_illumination[SCHEDULER_GRID_POINTS];
 	double lst[SCHEDULER_GRID_POINTS];
+	// the heliocentric J2000 Earth on the orbit samples, built by indigo_scheduler_sky_earth_build() only when a task has @orbit
+	bool earth_valid;
+	cartesian_coords_s earth[SCHEDULER_ORBIT_SAMPLES];
 } scheduler_sky_grid;
 
 /** Target altitude, hour angle and moon separation on the points of a sky grid, and the altitude at the upper culmination.
@@ -101,6 +112,9 @@ typedef struct {
 	double moon_days_from_full[SCHEDULER_LOOKAHEAD_POINTS];
 	double moon_illumination[SCHEDULER_LOOKAHEAD_POINTS];
 	double lst[SCHEDULER_LOOKAHEAD_POINTS];
+	// the heliocentric J2000 Earth on the orbit samples, built by indigo_scheduler_lookahead_earth_build() only when a task has @orbit
+	bool earth_valid;
+	cartesian_coords_s earth[SCHEDULER_LOOKAHEAD_ORBIT_SAMPLES];
 } scheduler_lookahead_grid;
 
 /** Why a task with @target can never run within the altitude limits.
@@ -117,7 +131,11 @@ typedef enum {
  */
 extern void indigo_scheduler_sky_build(scheduler_sky_grid *sky, time_t start, double latitude, double longitude, double elevation);
 
-/** Build the target grid of a task with @target on a sky grid.
+/** Build the Earth on the orbit samples of a valid sky grid, needed by the tasks with @orbit.
+ */
+extern void indigo_scheduler_sky_earth_build(scheduler_sky_grid *sky);
+
+/** Build the target grid of a task with @target or @orbit on a sky grid. The positions of an orbit are computed on the orbit samples, which need the Earth of indigo_scheduler_sky_earth_build(), and interpolated linearly between them; the transit altitude is then the highest upper culmination of the samples.
  */
 extern void indigo_scheduler_target_build(const scheduler_sky_grid *sky, const scheduler_header *header, scheduler_target_grid *target);
 
@@ -185,7 +203,15 @@ extern time_t indigo_scheduler_night_end(const scheduler_sky_grid *sky, time_t n
  */
 extern void indigo_scheduler_lookahead_build(scheduler_lookahead_grid *grid, time_t start, double latitude, double longitude, double elevation, int nights);
 
-/** The runnable nights of a task with @target on the lookahead grid: the nights in which duration / SCHEDULER_LOOKAHEAD_STEP (at least 1) consecutive grid points, the first in the night with the Sun below the horizon at it or at the grid point before it, pass every constraint of the task (the sky constraints of indigo_scheduler_sky_point_ok() with the altitude limits of sky, and the window). A run that is eligible at any start contains that many grid points, so the count errs on the loose side: it never misses a night in which a run of the duration is eligible with a start in the dark, except a run shorter than 30 minutes that falls between two grid points; it may count a night whose constraints hold up to an hour less than the duration; and with @twilight none it may also count a night whose run can start only up to 30 minutes after sunrise. -1 for a task without @target or an invalid grid.
+/** Build the Earth on the orbit samples of a valid lookahead grid, needed by the tasks with @orbit.
+ */
+extern void indigo_scheduler_lookahead_earth_build(scheduler_lookahead_grid *grid);
+
+/** Whether the orbit of a task with @orbit can stand within the altitude limits in the nights of the lookahead grid, with the verdicts of indigo_scheduler_reachability() from the highest upper and the lowest lower culmination on the orbit samples of the grid. SCHEDULER_REACHABLE when the grids or the Earth of the lookahead grid are not valid.
+ */
+extern scheduler_reachability indigo_scheduler_orbit_reachability(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, char *reason, size_t size);
+
+/** The runnable nights of a task with @target on the lookahead grid: the nights in which duration / SCHEDULER_LOOKAHEAD_STEP (at least 1) consecutive grid points, the first in the night with the Sun below the horizon at it or at the grid point before it, pass every constraint of the task (the sky constraints of indigo_scheduler_sky_point_ok() with the altitude limits of sky, and the window). A task with @orbit is evaluated at its position interpolated between the orbit samples, which need the Earth of indigo_scheduler_lookahead_earth_build(). A run that is eligible at any start contains that many grid points, so the count errs on the loose side: it never misses a night in which a run of the duration is eligible with a start in the dark, except a run shorter than 30 minutes that falls between two grid points; it may count a night whose constraints hold up to an hour less than the duration; and with @twilight none it may also count a night whose run can start only up to 30 minutes after sunrise. -1 for a task without @target or @orbit or an invalid grid.
  */
 extern int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, int duration);
 

@@ -816,6 +816,17 @@ void begin_stop(indigo_device *device, stop_reason reason) {
 // the wrapper script of a task, the run number is that of its next run
 static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate) {
 	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate, task->header.rate_unit, run_defaults(device, task) };
+	// an orbit gets its position and rates of now, topocentric at a known site
+	if (task->header.has_orbit) {
+		scheduler_observed *observed = &PRIVATE_DATA->observed;
+		pthread_mutex_lock(&observed->mutex);
+		bool known = observed->site_known;
+		double latitude = observed->latitude, longitude = observed->longitude, elevation = observed->elevation;
+		pthread_mutex_unlock(&observed->mutex);
+		if (scheduler_orbit_script_target(&task->header, time(NULL), known, latitude, longitude, elevation, &script_task)) {
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "Task '%s': the motion of its orbit exceeds %d arcsec/s, it is clamped", task->header.name, SCHEDULER_MAX_MOTION_RATE);
+		}
+	}
 	return wrapper_script(agent_name(device, ROLE_SCRIPTING), &script_task, token, estimate);
 }
 

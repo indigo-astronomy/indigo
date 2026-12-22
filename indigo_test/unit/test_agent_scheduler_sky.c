@@ -30,6 +30,8 @@
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_align.h>
 
+#include <indigo/indigocat/indigocat_orbit.h>
+
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.h"
 #include "../test_runner.h"
 
@@ -660,6 +662,236 @@ static void test_night_end(void) {
 	ASSERT_EQ_INT((int)(T_NOVEMBER_NIGHT + 86400), (int)indigo_scheduler_night_end(&sky, T_NOVEMBER_NIGHT));
 }
 
+// -------------------------------------------------------------------------------- Orbits
+
+#define T_VESTA_EPOCH		1780963200	// 2026-06-09 00:00 UTC
+#define T_APOPHIS_NEAR		1870300800	// 2029-04-08 00:00 UTC, 0.014-0.02 AU from the Earth in the next 48 hours
+#define T_ATLAS_EVENING		1727265600	// 2024-09-25 12:00 UTC, C/2023 A3 two days before its perihelion
+#define T_ATLAS_NORTHWARDS	1728345600	// 2024-10-08 00:00 UTC, C/2023 A3 moving north by about 1.5 degree a day
+
+// the lines of the Minor Planet Center and the elements of JPL Horizons of unit/test_indigocat_orbit.c
+#define ORBIT_VESTA		"00004    3.25  0.15 K2669  81.19019  151.46856  103.70135    7.14393  0.0902037  0.27161836   2.3613660  0 E2026-U73  7672 113 1821-2026 0.84 M-p 18k MPCORBFIT  4000      (4) Vesta              20261023"
+#define ORBIT_APOPHIS	"q 0.7433907048895902 e 0.1934294984850384 i 3.380784296023131 node 203.7999962043444 peri 126.7246391942147 T 2462336.773720651 epoch 2462238.5"
+#define ORBIT_ATLAS		"q 0.3914228969475176 e 1.000020192843226 i 139.1105462619479 node 21.55945689078845 peri 308.4913086299446 T 2460581.242087108 epoch 2460580.5"
+// a slow body 30 AU away at the south pole of the ecliptic (declination about -66.6) at its perihelion on 2026-11-15
+#define ORBIT_SOUTH		"q 30 e 0.5 i 90 node 0 peri 270 T 2461359.5"
+
+static scheduler_lookahead_grid lookahead;
+
+static scheduler_header orbit_header(const char *orbit, const char *extra) {
+	char text[1024], error[256];
+	scheduler_header header;
+	snprintf(text, sizeof(text), "// @task Orbit\n// @orbit %s\n%s" "var sequence = new Sequence(scheduler_task.name);\nsequence.start();\n", orbit, extra);
+	if (!indigo_scheduler_parse_header(text, &header, NULL, error, sizeof(error))) {
+		fprintf(stderr, "%s\n", error);
+		memset(&header, 0, sizeof(header));
+	}
+	return header;
+}
+
+// the geocentric position of the orbit at t computed directly with its own Earth, of the date of start; RA in hours
+static void direct_position(const scheduler_header *header, time_t t, time_t start, double *ra, double *dec) {
+	indigocat_orbit_position_s position;
+	indigocat_orbit_astrometric(&header->orbit, UT2JD(t), NULL, NULL, &position);
+	*ra = position.ra / 15.0;
+	*dec = position.dec;
+	indigo_j2k_to_eq(indigo_eq_of_date(UT2JD(start)), ra, dec);
+}
+
+// the largest difference in arcsec between the grid and the direct positions, from the altitude and the hour angle of every point
+static double orbit_grid_error(const scheduler_header *header) {
+	double worst = 0;
+	for (int i = 0; i < SCHEDULER_GRID_POINTS; i++) {
+		time_t t = sky.start + (time_t)i * SCHEDULER_GRID_STEP;
+		double ra, dec, altitude, azimuth;
+		direct_position(header, t, sky.start, &ra, &dec);
+		indigo_radec_to_altaz(ra, dec, &t, sky.latitude, sky.longitude, sky.elevation, &altitude, &azimuth);
+		double ha = sky.lst[i] - ra;
+		double ha_error = fmod(fabs(target.hour_angle[i] - ha) + 12, 24) - 12;
+		worst = fmax(worst, fabs(altitude - target.altitude[i]) * 3600);
+		worst = fmax(worst, fabs(ha_error) * 15 * 3600 * cos(dec * DEG2RAD));
+	}
+	return worst;
+}
+
+static void test_orbit_target_grid_matches_direct_positions(void) {
+	// a main-belt asteroid within 1", a near-Earth asteroid 0.014-0.02 AU away within 60"
+	indigo_scheduler_sky_build(&sky, T_VESTA_EPOCH, LATITUDE, LONGITUDE, 140);
+	indigo_scheduler_sky_earth_build(&sky);
+	ASSERT_TRUE(sky.earth_valid);
+	scheduler_header vesta = orbit_header(ORBIT_VESTA, "");
+	ASSERT_TRUE(vesta.has_orbit);
+	indigo_scheduler_target_build(&sky, &vesta, &target);
+	ASSERT_TRUE(target.valid);
+	ASSERT_TRUE(target.start == sky.start);
+	ASSERT_TRUE(orbit_grid_error(&vesta) < 1);
+	indigo_scheduler_sky_build(&sky, T_APOPHIS_NEAR, LATITUDE, LONGITUDE, 140);
+	indigo_scheduler_sky_earth_build(&sky);
+	scheduler_header apophis = orbit_header(ORBIT_APOPHIS, "");
+	ASSERT_TRUE(apophis.has_orbit);
+	indigo_scheduler_target_build(&sky, &apophis, &target);
+	ASSERT_TRUE(target.valid);
+	double error = orbit_grid_error(&apophis);
+	ASSERT_TRUE(error < 60);
+	// the Moon separation follows the interpolated position too
+	double ra, dec;
+	direct_position(&apophis, sky.start + 6 * SCHEDULER_GRID_STEP, sky.start, &ra, &dec);
+	double ra1 = ra * 15 * DEG2RAD, d1 = dec * DEG2RAD, ra2 = sky.moon_ra[6] * 15 * DEG2RAD, d2 = sky.moon_dec[6] * DEG2RAD;
+	double separation = acos(sin(d1) * sin(d2) + cos(d1) * cos(d2) * cos(ra1 - ra2)) * RAD2DEG;
+	ASSERT_NEAR(separation, target.moon_separation[6], 60 / 3600.0);
+}
+
+static void test_orbit_target_grid_needs_earth(void) {
+	indigo_scheduler_sky_build(&sky, T_VESTA_EPOCH, LATITUDE, LONGITUDE, 140);
+	ASSERT_FALSE(sky.earth_valid);
+	scheduler_header vesta = orbit_header(ORBIT_VESTA, "");
+	target.valid = true;
+	indigo_scheduler_target_build(&sky, &vesta, &target);
+	ASSERT_FALSE(target.valid);
+	// the checks then see an unknown site, as for a fixed target without a sky grid
+	const char *reason = NULL;
+	ASSERT_FALSE(indigo_scheduler_interval_ok(&sky, &target, &vesta, sky.start, sky.start + 60, &reason));
+	ASSERT_STREQ("site coordinates unknown", reason);
+	// a rebuilt grid drops its Earth
+	indigo_scheduler_sky_earth_build(&sky);
+	indigo_scheduler_sky_build(&sky, T_VESTA_EPOCH + 3600, LATITUDE, LONGITUDE, 140);
+	ASSERT_FALSE(sky.earth_valid);
+}
+
+// the Earth samples change nothing for a fixed target
+static void test_fixed_target_grid_bit_identical_with_earth_samples(void) {
+	static scheduler_target_grid without, with;
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NIGHT, LATITUDE, LONGITUDE, 140);
+	scheduler_header header = make_header();
+	header.has_target = true;
+	header.ra = 5.5;
+	header.dec = 22.25;
+	memset(&without, 0, sizeof(without));
+	memset(&with, 0, sizeof(with));
+	indigo_scheduler_target_build(&sky, &header, &without);
+	indigo_scheduler_sky_earth_build(&sky);
+	ASSERT_TRUE(sky.earth_valid);
+	indigo_scheduler_target_build(&sky, &header, &with);
+	ASSERT_TRUE(memcmp(&without, &with, sizeof(without)) == 0);
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140, 30);
+	int count = indigo_scheduler_lookahead_count(&lookahead, &sky, &header, 3600);
+	indigo_scheduler_lookahead_earth_build(&lookahead);
+	ASSERT_EQ_INT(count, indigo_scheduler_lookahead_count(&lookahead, &sky, &header, 3600));
+}
+
+static void test_orbit_transit_altitude_is_best_culmination(void) {
+	indigo_scheduler_sky_build(&sky, T_ATLAS_NORTHWARDS, LATITUDE, LONGITUDE, 140);
+	indigo_scheduler_sky_earth_build(&sky);
+	scheduler_header atlas = orbit_header(ORBIT_ATLAS, "");
+	indigo_scheduler_target_build(&sky, &atlas, &target);
+	ASSERT_TRUE(target.valid);
+	double best = -90, first = 0;
+	for (int s = 0; s < SCHEDULER_ORBIT_SAMPLES; s++) {
+		double ra, dec;
+		direct_position(&atlas, sky.start + (time_t)s * SCHEDULER_ORBIT_STEP * SCHEDULER_GRID_STEP, sky.start, &ra, &dec);
+		double culmination = 90 - fabs(sky.latitude - dec);
+		best = fmax(best, culmination);
+		if (s == 0) {
+			first = culmination;
+		}
+	}
+	ASSERT_NEAR(best, target.transit_altitude, 1 / 3600.0);
+	// the comet moves north by about 3 degrees in the 48 hours, the best culmination is the last one
+	ASSERT_TRUE(best > first + 1);
+}
+
+// the nights of C/2023 A3 counted on the lookahead grid against the direct positions: it emerges from the twilight in the second half of October 2024; a fixed target at its first position counts other nights
+static void test_orbit_lookahead_count_follows_motion(void) {
+	indigo_scheduler_sky_build(&sky, T_ATLAS_EVENING, LATITUDE, LONGITUDE, 140);
+	indigo_scheduler_lookahead_build(&lookahead, T_ATLAS_EVENING, LATITUDE, LONGITUDE, 140, 30);
+	scheduler_header atlas = orbit_header(ORBIT_ATLAS, "// @altitude > 10\n");
+	ASSERT_EQ_INT(-1, indigo_scheduler_lookahead_count(&lookahead, &sky, &atlas, 1800));
+	indigo_scheduler_lookahead_earth_build(&lookahead);
+	ASSERT_TRUE(lookahead.earth_valid);
+	int count = indigo_scheduler_lookahead_count(&lookahead, &sky, &atlas, 1800);
+	int expected = 0, first_night = -1;
+	for (int n = 0; n < lookahead.nights; n++) {
+		for (int k = lookahead.night_start[n]; k < lookahead.night_start[n + 1]; k++) {
+			time_t t = lookahead.start + (time_t)k * SCHEDULER_LOOKAHEAD_STEP;
+			double ra, dec, altitude, azimuth;
+			if (lookahead.sun_altitude[k] >= -18) {
+				continue;
+			}
+			direct_position(&atlas, t, lookahead.start, &ra, &dec);
+			indigo_radec_to_altaz(ra, dec, &t, LATITUDE, LONGITUDE, 140, &altitude, &azimuth);
+			if (altitude > 10) {
+				expected++;
+				if (first_night < 0) {
+					first_night = n;
+				}
+				break;
+			}
+		}
+	}
+	ASSERT_EQ_INT(expected, count);
+	// lost in the twilight for the first weeks, then observable night after night (from the night of 2024-10-17 on)
+	ASSERT_TRUE(first_night >= 7);
+	ASSERT_TRUE(count >= 5);
+	double ra, dec;
+	direct_position(&atlas, lookahead.start, lookahead.start, &ra, &dec);
+	indigo_jnow_to_j2k(&ra, &dec);
+	scheduler_header fixed = make_header();
+	fixed.has_target = true;
+	fixed.ra = ra;
+	fixed.dec = dec;
+	fixed.has_min_altitude = true;
+	fixed.min_altitude = 10;
+	fixed.twilight = SCHEDULER_TWILIGHT_ASTRONOMICAL;
+	ASSERT_TRUE(indigo_scheduler_lookahead_count(&lookahead, &sky, &fixed, 1800) != count);
+}
+
+static void test_orbit_reachability_over_lookahead(void) {
+	char reason[256] = "";
+	scheduler_header south = orbit_header(ORBIT_SOUTH, "");
+	ASSERT_TRUE(south.has_orbit);
+	// unknown without the Earth of the lookahead grid
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140, 30);
+	ASSERT_EQ_INT(SCHEDULER_REACHABLE, indigo_scheduler_orbit_reachability(&lookahead, &sky, &south, reason, sizeof(reason)));
+	indigo_scheduler_lookahead_earth_build(&lookahead);
+	// never above the horizon at 48 N
+	ASSERT_EQ_INT(SCHEDULER_UNREACHABLE_HORIZON, indigo_scheduler_orbit_reachability(&lookahead, &sky, &south, reason, sizeof(reason)));
+	ASSERT_STREQ("stays below the horizon in the next 30 nights", reason);
+	// culminates at about 23.4 degrees on the equator
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, 0, LONGITUDE, 140);
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, 0, LONGITUDE, 140, 30);
+	indigo_scheduler_lookahead_earth_build(&lookahead);
+	ASSERT_EQ_INT(SCHEDULER_REACHABLE, indigo_scheduler_orbit_reachability(&lookahead, &sky, &south, reason, sizeof(reason)));
+	scheduler_header high = orbit_header(ORBIT_SOUTH, "// @altitude > 30\n");
+	ASSERT_EQ_INT(SCHEDULER_UNREACHABLE_LOW, indigo_scheduler_orbit_reachability(&lookahead, &sky, &high, reason, sizeof(reason)));
+	ASSERT_NEAR(23.4, reason_number(reason, "culminates at most at "), 2.5);
+	ASSERT_TRUE(strstr(reason, "° in the next 30 nights, below the task's @altitude 30°") != NULL);
+	sky.min_altitude = 35;
+	ASSERT_EQ_INT(SCHEDULER_UNREACHABLE_LOW, indigo_scheduler_orbit_reachability(&lookahead, &sky, &south, reason, sizeof(reason)));
+	ASSERT_TRUE(strstr(reason, "° in the next 30 nights, below the minimum altitude 35°") != NULL);
+	sky.min_altitude = 0;
+	// circumpolar at 60 S, never below about 36.6 degrees
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, -60, LONGITUDE, 140);
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, -60, LONGITUDE, 140, 30);
+	indigo_scheduler_lookahead_earth_build(&lookahead);
+	sky.max_altitude = 30;
+	ASSERT_EQ_INT(SCHEDULER_UNREACHABLE_HIGH, indigo_scheduler_orbit_reachability(&lookahead, &sky, &south, reason, sizeof(reason)));
+	ASSERT_NEAR(36.6, reason_number(reason, "never below "), 2.5);
+	ASSERT_TRUE(strstr(reason, "° in the next 30 nights, above the maximum altitude 30°") != NULL);
+	// an empty altitude range is known without the grids
+	scheduler_header range = orbit_header(ORBIT_SOUTH, "// @altitude > 30\n");
+	sky.valid = false;
+	ASSERT_EQ_INT(SCHEDULER_UNREACHABLE_RANGE, indigo_scheduler_orbit_reachability(&lookahead, &sky, &range, reason, sizeof(reason)));
+	ASSERT_STREQ("maximum altitude 30° is not above the task's @altitude 30°", reason);
+	ASSERT_EQ_INT(SCHEDULER_REACHABLE, indigo_scheduler_orbit_reachability(&lookahead, &sky, &south, reason, sizeof(reason)));
+	sky.valid = true;
+	sky.max_altitude = 90;
+	// a fixed target is not judged by the orbit reachability
+	scheduler_header fixed = make_header();
+	set_target(&fixed, 6, -80);
+	ASSERT_EQ_INT(SCHEDULER_REACHABLE, indigo_scheduler_orbit_reachability(&lookahead, &sky, &fixed, reason, sizeof(reason)));
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "sun_at_equinox", test_sun_at_equinox },
@@ -683,6 +915,12 @@ int main(void) {
 		{ "global_altitude_limits", test_global_altitude_limits },
 		{ "reachability", test_reachability },
 		{ "night_end", test_night_end },
+		{ "orbit_target_grid_matches_direct_positions", test_orbit_target_grid_matches_direct_positions },
+		{ "orbit_target_grid_needs_earth", test_orbit_target_grid_needs_earth },
+		{ "fixed_target_grid_bit_identical_with_earth_samples", test_fixed_target_grid_bit_identical_with_earth_samples },
+		{ "orbit_transit_altitude_is_best_culmination", test_orbit_transit_altitude_is_best_culmination },
+		{ "orbit_lookahead_count_follows_motion", test_orbit_lookahead_count_follows_motion },
+		{ "orbit_reachability_over_lookahead", test_orbit_reachability_over_lookahead },
 	};
 	return indigo_run_tests("test_agent_scheduler_sky", cases, sizeof(cases) / sizeof(cases[0]));
 }

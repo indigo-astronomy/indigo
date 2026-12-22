@@ -30,6 +30,8 @@
 #include <string.h>
 
 #include <indigo/indigo_names.h>
+#include <indigo/indigo_align.h>
+#include <indigo/indigocat/indigocat_orbit.h>
 
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_task.h"
@@ -189,6 +191,22 @@ static char *scripting_literal(const char *scripting_agent) {
 	char view[INDIGO_NAME_SIZE];
 	scripting_view(scripting_agent, scripting_agent, view);
 	return json_string(view);
+}
+
+bool scheduler_orbit_script_target(const scheduler_header *header, time_t now, bool site_known, double latitude, double longitude, double elevation, scheduler_script_task *task) {
+	indigocat_observer_s site = { latitude, longitude, elevation };
+	indigocat_orbit_position_s position;
+	indigocat_orbit_motion(&header->orbit, UT2JD(now), site_known ? &site : NULL, &position);
+	task->has_target = true;
+	task->ra = position.ra / 15.0;
+	task->dec = position.dec;
+	task->has_motion = true;
+	task->rate_unit = "h";
+	// the range of MOUNT_TRACK_RATE_OFFSET, reached only by an object grazing the Earth
+	double limit = SCHEDULER_MAX_MOTION_RATE * 3600.0;
+	task->ra_rate = fmax(-limit, fmin(limit, position.ra_rate));
+	task->dec_rate = fmax(-limit, fmin(limit, position.dec_rate));
+	return task->ra_rate != position.ra_rate || task->dec_rate != position.dec_rate;
 }
 
 // the script that runs a task or, in estimation mode, only builds its sequence, without the task defaults, and reports the counts of estimate()

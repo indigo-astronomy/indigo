@@ -213,8 +213,9 @@ scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *tex
 	task->estimated = false;
 	task->estimate_needed = true;
 	task->script_error = false;
-	// an edited task that still cannot run is told again
+	// an edited task that still cannot run, or whose orbital elements are still stale, is told again
 	task->unreachable[0] = 0;
+	task->orbit_stale = false;
 	// the new text waits for its estimate as QUEUED, its constraints are checked at the next selection; an aborted task is selected again, unless the edit was made while it ran
 	if (task->state == TASK_WAITING || (task->state == TASK_ABORTED && !keep_aborted)) {
 		task->state = TASK_QUEUED;

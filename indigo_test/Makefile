@@ -36,6 +36,7 @@ BENCHMARKS = \
 	$(BENCHMARK_BUILD)/bench_mount_nexstar_guider_timing
 UNIT_TESTS = \
 	$(UNIT_BUILD)/test_indigocat_corrections \
+	$(UNIT_BUILD)/test_indigocat_orbit \
 	$(UNIT_BUILD)/test_dslr_raw_init \
 	$(UNIT_BUILD)/test_test_runner \
 	$(UNIT_BUILD)/test_mount_alignment_load \
@@ -4206,6 +4207,9 @@ test-agent-alpaca-mapping: check-lib $(INTEGRATION_BUILD)/test_agent_alpaca_mapp
 # Focused regressions for lifecycle ownership and image/astronomy helpers.
 $(UNIT_BUILD)/test_indigocat_corrections: unit/test_indigocat_corrections.c test_runner.h ../indigo_libs/indigocat/indigocat_nutation.c ../indigo_libs/indigocat/indigocat_sun.c $(BUILD_LIB)/libindigocat.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(LDFLAGS) $(BUILD_LIB)/libindigocat.a -lm -lpthread
+
+$(UNIT_BUILD)/test_indigocat_orbit: unit/test_indigocat_orbit.c test_runner.h $(BUILD_LIB)/libindigocat.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(LDFLAGS) $(BUILD_LIB)/libindigocat.a -lm
 
 $(UNIT_BUILD)/test_indigocat_corrections_sanitize: unit/test_indigocat_corrections.c test_runner.h ../indigo_libs/indigocat/indigocat_nutation.c ../indigo_libs/indigocat/indigocat_sun.c $(BUILD_LIB)/libindigocat.a | $(UNIT_BUILD)
 	$(CC) $(SERVER_WEBSOCKET_SANITIZE_CFLAGS) -o $@ $< $(SERVER_WEBSOCKET_SANITIZE_LDFLAGS) $(BUILD_LIB)/libindigocat.a

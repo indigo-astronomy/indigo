@@ -30,6 +30,8 @@
 
 #include <indigo/indigo_bus.h>
 
+#include "indigo_agent_scheduler_header.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -122,6 +124,10 @@ extern void scripting_view(const char *scripting, const char *name, char *result
 /** The script that runs a task or, in estimation mode, only builds its sequence and reports the counts of estimate(); scripting_agent is the configured Scripting Agent, the result is allocated. With task->defaults a run evaluates the defaults first with start() patched to capture their sequence, and the body's start() puts them in front of its sequence through prepend_defaults(), see SCHEDULER.md "Task defaults"; a Sequencer.js without prepend_defaults() runs the body without them and the ok result says SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED. An estimate ignores task->defaults: the steps the defaults allow take no estimated time.
  */
 extern char *wrapper_script(const char *scripting_agent, const scheduler_script_task *task, int token, bool estimate);
+
+/** The target of a task with @orbit for a run or an estimate starting at now: ra (hours) and dec the astrometric J2000 position, topocentric at the site when site_known, geocentric otherwise, and ra_rate (dRA*cos(dec)) and dec_rate its on-sky rates in arcsec/h with rate_unit "h". The rates are clamped to SCHEDULER_MAX_MOTION_RATE arcsec/s; returns true when they had to be clamped.
+ */
+extern bool scheduler_orbit_script_target(const scheduler_header *header, time_t now, bool site_known, double latitude, double longitude, double elevation, scheduler_script_task *task);
 
 /** The script that validates the task defaults: it evaluates text, named name, with start() patched to capture its sequence and reports under the token in SCHEDULER_RESULT RESULT "ok" when check_defaults() accepts it, "error" with the reason otherwise, and "ok" with MESSAGE SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED when Sequencer.js has no prepend_defaults(); the result is allocated.
  */

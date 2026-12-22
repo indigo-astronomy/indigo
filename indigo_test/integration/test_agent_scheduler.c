@@ -43,6 +43,7 @@
 #include <indigo_drivers/agent_scheduler/indigo_agent_scheduler.h>
 #include <indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.h>
 #include <indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.h>
+#include <indigo_drivers/agent_scheduler/indigo_agent_scheduler_script.h>
 #include <indigo_drivers/agent_auxiliary/indigo_agent_auxiliary.h>
 
 // GCC defines __SANITIZE_ADDRESS__, Clang answers __has_feature(address_sanitizer)
@@ -11847,6 +11848,48 @@ static void motion_offset_without_dec_or_without_property(void) {
 	ASSERT_EQ_INT(0, count_messages("failed"));
 }
 
+// (4) Vesta from MPCORB.DAT of the Minor Planet Center, retrieved 2026-12-22; its epoch 2026-06-09 is more than 120 days from any run of the case
+#define ORBIT_VESTA_LINE	"00004    3.25  0.15 K2669  81.19019  151.46856  103.70135    7.14393  0.0902037  0.27161836   2.3613660  0 E2026-U73  7672 113 1821-2026 0.84 M-p 18k MPCORBFIT  4000      (4) Vesta              20261023"
+
+// an @orbit task gets the position and the rates of its orbit at the start of the run in scheduler_task, topocentric at the site, and its stale elements are told once at the upload and again after an edit
+static void orbit_task_gets_position_and_rates_at_run_start(void) {
+	const char *text = "// @task Vesta\n// @orbit " ORBIT_VESTA_LINE "\n// @twilight none\nindigo_send_message(\"ORBIT \" + scheduler_task.ra + \" \" + scheduler_task.dec + \" \" + scheduler_task.ra_rate + \" \" + scheduler_task.dec_rate + \" \" + scheduler_task.rate_unit);\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\nsequence.start();\n";
+	scheduler_header header;
+	char error[256];
+	REQUIRE(indigo_scheduler_parse_header(text, &header, NULL, error, sizeof(error)));
+	// the site moves under the asteroid, so that it stands near the zenith whenever the case runs
+	scheduler_script_task expected = { "Vesta", text, false, 0, 0, 1, false, 0, 0, NULL, NULL };
+	time_t now = time(NULL);
+	scheduler_orbit_script_target(&header, now, false, 0, 0, 0, &expected);
+	set_site(expected.dec, fmod((expected.ra - indigo_lst(&now, 0)) * 15 + 720, 360));
+	REQUIRE(upload(text));
+	ASSERT_TRUE(wait_message("Task 'Vesta': its orbital elements are for 2026-06-09", 1, 10));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_scripting_message("ORBIT ", 1, 30));
+	// the values of the helper for the run start, within 1" and 0.1"/h; the asteroid moves less than 0.1" in the second between
+	now = time(NULL);
+	scheduler_orbit_script_target(&header, now, true, site_property->items[0].number.value, site_property->items[1].number.value, site_property->items[2].number.value, &expected);
+	ASSERT_TRUE(wait_message("Task 'Vesta' completed", 1, 30));
+	double ra = 0, dec = 0, ra_rate = 0, dec_rate = 0;
+	char unit[8] = "";
+	pthread_mutex_lock(&cache_mutex);
+	const char *recorded = strstr(scripting_messages, "ORBIT ");
+	int fields = recorded ? sscanf(recorded, "ORBIT %lf %lf %lf %lf %7s", &ra, &dec, &ra_rate, &dec_rate, unit) : 0;
+	pthread_mutex_unlock(&cache_mutex);
+	ASSERT_EQ_INT(5, fields);
+	ASSERT_STREQ("h", unit);
+	ASSERT_NEAR(expected.ra, ra, 1 / (15.0 * 3600 * cos(dec * DEG2RAD)));
+	ASSERT_NEAR(expected.dec, dec, 1 / 3600.0);
+	ASSERT_NEAR(expected.ra_rate, ra_rate, 0.1);
+	ASSERT_NEAR(expected.dec_rate, dec_rate, 0.1);
+	ASSERT_EQ_INT(1, count_messages("its orbital elements are for"));
+	// an edit whose elements are still stale tells it again, once
+	ASSERT_TRUE(set_enabled("Vesta", false));
+	ASSERT_TRUE(wait_message("Task 'Vesta': its orbital elements are for 2026-06-09", 2, 10));
+	indigo_usleep(500000);
+	ASSERT_EQ_INT(2, count_messages("its orbital elements are for"));
+}
+
 // -------------------------------------------------------------------------------- Task defaults
 
 #define DEFAULTS_TASK(value)	"// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_fits_header(\"TDEF\", \"" value "\");\nd.start();\n"
@@ -12700,6 +12743,7 @@ static const indigo_test_case cases[] = {
 	{ "motion_offset_is_cleared_around_runs", motion_offset_is_cleared_around_runs },
 	{ "motion_offset_is_cleared_after_preemption_abort_and_failure", motion_offset_is_cleared_after_preemption_abort_and_failure },
 	{ "motion_offset_without_dec_or_without_property", motion_offset_without_dec_or_without_property },
+	{ "orbit_task_gets_position_and_rates_at_run_start", orbit_task_gets_position_and_rates_at_run_start },
 	{ "task_defaults_are_validated", task_defaults_are_validated },
 	{ "task_defaults_run_in_front_of_the_tasks", task_defaults_run_in_front_of_the_tasks },
 	{ "task_defaults_send_a_message", task_defaults_send_a_message },

@@ -1,4 +1,4 @@
-// Copyright (c) 2022-2025 Rumen G. Bogdanovski
+// Copyright (c) 2022-2026 Rumen G. Bogdanovski
 // All rights reserved.
 //
 // THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
@@ -22,6 +22,7 @@
 
 #include <indigo/indigocat/indigocat_vsop87.h>
 #include <indigo/indigocat/indigocat_transform.h>
+#include <indigo/indigocat/indigocat_solar_system.h>
 
 #define LONG_L0 623
 #define LONG_L1 379
@@ -46,7 +47,15 @@
 #pragma warning(disable:4305)
 #endif
 
-static const struct vsop earth_longitude_l0[LONG_L0] = {
+/* The VSOP87B terms of the Earth in double precision. indigocat_earth_heliocentric_coords() rounds them to float as struct vsop
+   does and keeps its results; indigocat_earth_heliocentric_j2000() uses them as published, the float rounding costs up to 1 arcsec. */
+struct earth_vsop {
+	double A;
+	double B;
+	double C;
+};
+
+static const struct earth_vsop earth_longitude_l0[LONG_L0] = {
     {     1.75347045673,  0.00000000000,        0.00000000000},
     {     0.03341656453,  4.66925680415,     6283.07584999140},
     {     0.00034894275,  4.62610242189,    12566.15169998280},
@@ -673,7 +682,7 @@ static const struct vsop earth_longitude_l0[LONG_L0] = {
 };
 
 
-static const struct vsop earth_longitude_l1[LONG_L1] = {
+static const struct earth_vsop earth_longitude_l1[LONG_L1] = {
     {  6283.07584999140,  0.00000000000,        0.00000000000},
     {     0.00206058863,  2.67823455808,     6283.07584999140},
     {     0.00004303419,  2.63512233481,    12566.15169998280},
@@ -1056,7 +1065,7 @@ static const struct vsop earth_longitude_l1[LONG_L1] = {
 };
 
 
-static const struct vsop earth_longitude_l2[LONG_L2] = {
+static const struct earth_vsop earth_longitude_l2[LONG_L2] = {
     {     0.00008721859,  1.07253635559,     6283.07584999140},
     {     0.00000990990,  3.14159265359,        0.00000000000},
     {     0.00000294833,  0.43717350256,    12566.15169998280},
@@ -1204,7 +1213,7 @@ static const struct vsop earth_longitude_l2[LONG_L2] = {
 };
 
 
-static const struct vsop earth_longitude_l3[LONG_L3] = {
+static const struct earth_vsop earth_longitude_l3[LONG_L3] = {
     {     0.00000289058,  5.84173149732,     6283.07584999140},
     {     0.00000020712,  6.04983939020,    12566.15169998280},
     {     0.00000002962,  5.19560579570,      155.42039943420},
@@ -1231,7 +1240,7 @@ static const struct vsop earth_longitude_l3[LONG_L3] = {
 };
 
 
-static const struct vsop earth_longitude_l4[LONG_L4] = {
+static const struct earth_vsop earth_longitude_l4[LONG_L4] = {
     {     0.00000007714,  4.14117321449,     6283.07584999140},
     {     0.00000001016,  3.27573644241,    12566.15169998280},
     {     0.00000000420,  0.41892851415,      155.42039943420},
@@ -1246,7 +1255,7 @@ static const struct vsop earth_longitude_l4[LONG_L4] = {
 };
 
 
-static const struct vsop earth_longitude_l5[LONG_L5] = {
+static const struct earth_vsop earth_longitude_l5[LONG_L5] = {
     {     0.00000000172,  2.74854172392,     6283.07584999140},
     {     0.00000000050,  2.01352986713,      155.42039943420},
     {     0.00000000028,  2.93369985477,    12566.15169998280},
@@ -1254,7 +1263,7 @@ static const struct vsop earth_longitude_l5[LONG_L5] = {
 };
 
 
-static const struct vsop earth_latitude_b0[LAT_B0] = {
+static const struct earth_vsop earth_latitude_b0[LAT_B0] = {
     {     0.00000279620,  3.19870156017,    84334.66158130829},
     {     0.00000101643,  5.42248619256,     5507.55323866740},
     {     0.00000080445,  3.88013204458,     5223.69391980220},
@@ -1442,7 +1451,7 @@ static const struct vsop earth_latitude_b0[LAT_B0] = {
 };
 
 
-static const struct vsop earth_latitude_b1[LAT_B1] = {
+static const struct earth_vsop earth_latitude_b1[LAT_B1] = {
     {     0.00227777722,  3.41376620530,     6283.07584999140},
     {     0.00003805678,  3.37063423795,    12566.15169998280},
     {     0.00003619589,  0.00000000000,        0.00000000000},
@@ -1580,7 +1589,7 @@ static const struct vsop earth_latitude_b1[LAT_B1] = {
 };
 
 
-static const struct vsop earth_latitude_b2[LAT_B2] = {
+static const struct earth_vsop earth_latitude_b2[LAT_B2] = {
     {     0.00009721424,  5.15192809920,     6283.07584999140},
     {     0.00000233002,  3.14159265359,        0.00000000000},
     {     0.00000134188,  0.64406212977,    12566.15169998280},
@@ -1646,7 +1655,7 @@ static const struct vsop earth_latitude_b2[LAT_B2] = {
 };
 
 
-static const struct vsop earth_latitude_b3[LAT_B3] = {
+static const struct earth_vsop earth_latitude_b3[LAT_B3] = {
     {     0.00000275993,  0.59480097092,     6283.07584999140},
     {     0.00000017034,  3.14159265359,        0.00000000000},
     {     0.00000003617,  0.11750575325,    12566.15169998280},
@@ -1664,7 +1673,7 @@ static const struct vsop earth_latitude_b3[LAT_B3] = {
 };
 
 
-static const struct vsop earth_latitude_b4[LAT_B4] = {
+static const struct earth_vsop earth_latitude_b4[LAT_B4] = {
     {     0.00000005745,  2.26734029843,     6283.07584999140},
     {     0.00000000870,  0.00000000000,        0.00000000000},
     {     0.00000000119,  4.26807972611,    12566.15169998280},
@@ -1674,13 +1683,13 @@ static const struct vsop earth_latitude_b4[LAT_B4] = {
 };
 
 
-static const struct vsop earth_latitude_b5[LAT_B5] = {
+static const struct earth_vsop earth_latitude_b5[LAT_B5] = {
     {     0.00000000114,  4.31455980099,     6283.07584999140},
     {     0.00000000024,  0.00000000000,        0.00000000000},
 };
 
 
-static const struct vsop earth_radius_r0[RADIUS_R0] = {
+static const struct earth_vsop earth_radius_r0[RADIUS_R0] = {
     {     1.00013988784,  0.00000000000,        0.00000000000},
     {     0.01670699632,  3.09846350258,     6283.07584999140},
     {     0.00013956024,  3.05524609456,    12566.15169998280},
@@ -2207,7 +2216,7 @@ static const struct vsop earth_radius_r0[RADIUS_R0] = {
 };
 
 
-static const struct vsop earth_radius_r1[RADIUS_R1] = {
+static const struct earth_vsop earth_radius_r1[RADIUS_R1] = {
     {     0.00103018607,  1.10748968172,     6283.07584999140},
     {     0.00001721238,  1.06442300386,    12566.15169998280},
     {     0.00000702217,  3.14159265359,        0.00000000000},
@@ -2501,7 +2510,7 @@ static const struct vsop earth_radius_r1[RADIUS_R1] = {
 };
 
 
-static const struct vsop earth_radius_r2[RADIUS_R2] = {
+static const struct earth_vsop earth_radius_r2[RADIUS_R2] = {
     {     0.00004359385,  5.78455133808,     6283.07584999140},
     {     0.00000123633,  5.57935427994,    12566.15169998280},
     {     0.00000012342,  3.14159265359,        0.00000000000},
@@ -2639,7 +2648,7 @@ static const struct vsop earth_radius_r2[RADIUS_R2] = {
 };
 
 
-static const struct vsop earth_radius_r3[RADIUS_R3] = {
+static const struct earth_vsop earth_radius_r3[RADIUS_R3] = {
     {     0.00000144595,  4.27319433901,     6283.07584999140},
     {     0.00000006729,  3.91706261708,    12566.15169998280},
     {     0.00000000774,  0.00000000000,        0.00000000000},
@@ -2663,7 +2672,7 @@ static const struct vsop earth_radius_r3[RADIUS_R3] = {
 };
 
 
-static const struct vsop earth_radius_r4[RADIUS_R4] = {
+static const struct earth_vsop earth_radius_r4[RADIUS_R4] = {
     {     0.00000003858,  2.56389016346,     6283.07584999140},
     {     0.00000000306,  2.26911740541,    12566.15169998280},
     {     0.00000000053,  3.44031471924,     5573.14280143310},
@@ -2676,57 +2685,88 @@ static const struct vsop earth_radius_r4[RADIUS_R4] = {
 };
 
 
-static const struct vsop earth_radius_r5[RADIUS_R5] = {
+static const struct earth_vsop earth_radius_r5[RADIUS_R5] = {
     {     0.00000000086,  1.21805304895,     6283.07584999140},
     {     0.00000000012,  0.65572878044,    12566.15169998280},
 };
 
-void indigocat_earth_heliocentric_coords(double JD, heliocentric_coords_s * position) {
-	double t, t2, t3, t4, t5;
+/* indigocat_vsop87_calc_series() on the coefficients rounded to float as struct vsop stores them, the same arithmetic */
+static double series_float(const struct earth_vsop *data, int terms, double t) {
+	double value = 0;
+	int i;
+	for (i = 0; i < terms; i++) {
+		value += (float)data->A * cos((float)data->B + (float)data->C * t);
+		data++;
+	}
+	return value;
+}
+
+static double series_double(const struct earth_vsop *data, int terms, double t) {
+	double value = 0;
+	for (int i = 0; i < terms; i++) {
+		value += data->A * cos(data->B + data->C * t);
+		data++;
+	}
+	return value;
+}
+
+/* L, B (radians) and R (AU) of the VSOP87B series, heliocentric, ecliptic and equinox J2000, at t julian millennia from J2000 (TT) */
+static void earth_series(double (*series)(const struct earth_vsop *, int, double), double t, double *L, double *B, double *R) {
+	double t2, t3, t4, t5;
 	double L0, L1, L2, L3, L4, L5;
 	double B0, B1, B2, B3, B4, B5;
 	double R0, R1, R2, R3, R4, R5;
-
-	/* get julian ephemeris day */
-	t = (JD - 2451545.0) / 365250.0;
 	t2 = t * t;
 	t3 = t2 * t;
 	t4 = t3 * t;
 	t5 = t4 * t;
-
 	/* calc L series */
-	L0 = indigocat_vsop87_calc_series(earth_longitude_l0, LONG_L0, t);
-	L1 = indigocat_vsop87_calc_series(earth_longitude_l1, LONG_L1, t);
-	L2 = indigocat_vsop87_calc_series(earth_longitude_l2, LONG_L2, t);
-	L3 = indigocat_vsop87_calc_series(earth_longitude_l3, LONG_L3, t);
-	L4 = indigocat_vsop87_calc_series(earth_longitude_l4, LONG_L4, t);
-	L5 = indigocat_vsop87_calc_series(earth_longitude_l5, LONG_L5, t);
-	position->L = (L0 + L1 * t + L2 * t2 + L3 * t3 + L4 * t4 + L5 * t5);
-
+	L0 = series(earth_longitude_l0, LONG_L0, t);
+	L1 = series(earth_longitude_l1, LONG_L1, t);
+	L2 = series(earth_longitude_l2, LONG_L2, t);
+	L3 = series(earth_longitude_l3, LONG_L3, t);
+	L4 = series(earth_longitude_l4, LONG_L4, t);
+	L5 = series(earth_longitude_l5, LONG_L5, t);
+	*L = (L0 + L1 * t + L2 * t2 + L3 * t3 + L4 * t4 + L5 * t5);
 	/* calc B series */
-	B0 = indigocat_vsop87_calc_series(earth_latitude_b0, LAT_B0, t);
-	B1 = indigocat_vsop87_calc_series(earth_latitude_b1, LAT_B1, t);
-	B2 = indigocat_vsop87_calc_series(earth_latitude_b2, LAT_B2, t);
-	B3 = indigocat_vsop87_calc_series(earth_latitude_b3, LAT_B3, t);
-	B4 = indigocat_vsop87_calc_series(earth_latitude_b4, LAT_B4, t);
-	B5 = indigocat_vsop87_calc_series(earth_latitude_b5, LAT_B5, t);
-	position->B = (B0 + B1 * t + B2 * t2 + B3 * t3 + B4 * t4 + B5 * t5);
-
-
+	B0 = series(earth_latitude_b0, LAT_B0, t);
+	B1 = series(earth_latitude_b1, LAT_B1, t);
+	B2 = series(earth_latitude_b2, LAT_B2, t);
+	B3 = series(earth_latitude_b3, LAT_B3, t);
+	B4 = series(earth_latitude_b4, LAT_B4, t);
+	B5 = series(earth_latitude_b5, LAT_B5, t);
+	*B = (B0 + B1 * t + B2 * t2 + B3 * t3 + B4 * t4 + B5 * t5);
 	/* calc R series */
-	R0 = indigocat_vsop87_calc_series(earth_radius_r0, RADIUS_R0, t);
-	R1 = indigocat_vsop87_calc_series(earth_radius_r1, RADIUS_R1, t);
-	R2 = indigocat_vsop87_calc_series(earth_radius_r2, RADIUS_R2, t);
-	R3 = indigocat_vsop87_calc_series(earth_radius_r3, RADIUS_R3, t);
-	R4 = indigocat_vsop87_calc_series(earth_radius_r4, RADIUS_R4, t);
-	R5 = indigocat_vsop87_calc_series(earth_radius_r5, RADIUS_R5, t);
-	position->R = (R0 + R1 * t + R2 * t2 + R3 * t3 + R4 * t4 + R5 * t5);
+	R0 = series(earth_radius_r0, RADIUS_R0, t);
+	R1 = series(earth_radius_r1, RADIUS_R1, t);
+	R2 = series(earth_radius_r2, RADIUS_R2, t);
+	R3 = series(earth_radius_r3, RADIUS_R3, t);
+	R4 = series(earth_radius_r4, RADIUS_R4, t);
+	R5 = series(earth_radius_r5, RADIUS_R5, t);
+	*R = (R0 + R1 * t + R2 * t2 + R3 * t3 + R4 * t4 + R5 * t5);
+}
 
+void indigocat_earth_heliocentric_coords(double JD, heliocentric_coords_s * position) {
+	double t;
+	/* get julian ephemeris day */
+	t = (JD - 2451545.0) / 365250.0;
+	earth_series(series_float, t, &position->L, &position->B, &position->R);
 	/* change to degrees in correct quadrant */
 	position->L = RAD2DEG * position->L;
 	position->B = RAD2DEG * position->B * -1.0;
 	position->L = indigocat_range_degrees(position->L);
-
 	/* change to fk5 reference frame */
 	indigocat_vsop87_to_fk5(position, JD);
+}
+
+void indigocat_earth_heliocentric_j2000(double JDE, cartesian_coords_s *position) {
+	/* the mean obliquity of J2000, 84381.448 arcsec, as for the J2000 ecliptic elements of the small bodies */
+	static const double obliquity = 84381.448 / 3600.0 * DEG2RAD;
+	double L, B, R;
+	earth_series(series_double, (JDE - 2451545.0) / 365250.0, &L, &B, &R);
+	/* VSOP87B as published: no change of the latitude sign and no FK5 correction, both belong to the series of date (VSOP87D) */
+	double x = R * cos(B) * cos(L), y = R * cos(B) * sin(L), z = R * sin(B);
+	position->X = x;
+	position->Y = y * cos(obliquity) - z * sin(obliquity);
+	position->Z = y * sin(obliquity) + z * cos(obliquity);
 }

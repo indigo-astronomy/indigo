@@ -202,6 +202,7 @@
     <ClInclude Include="indigo\indigocat\indigocat_dso.h" />
     <ClInclude Include="indigo\indigocat\indigocat_dynamical_time.h" />
     <ClInclude Include="indigo\indigocat\indigocat_nutation.h" />
+    <ClInclude Include="indigo\indigocat\indigocat_orbit.h" />
     <ClInclude Include="indigo\indigocat\indigocat_precession.h" />
     <ClInclude Include="indigo\indigocat\indigocat_solar_system.h" />
     <ClInclude Include="indigo\indigocat\indigocat_ss.h" />
@@ -336,6 +337,7 @@
     <ClCompile Include="indigocat\indigocat_moon.c" />
     <ClCompile Include="indigocat\indigocat_neptune.c" />
     <ClCompile Include="indigocat\indigocat_nutation.c" />
+    <ClCompile Include="indigocat\indigocat_orbit.c" />
     <ClCompile Include="indigocat\indigocat_pluto.c" />
     <ClCompile Include="indigocat\indigocat_precession.c" />
     <ClCompile Include="indigocat\indigocat_saturn.c" />

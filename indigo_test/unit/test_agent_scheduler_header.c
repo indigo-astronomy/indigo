@@ -22,6 +22,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h"
 #include "../test_runner.h"
@@ -549,6 +550,102 @@ static void test_run_folder_sanitized(void) {
 	ASSERT_FALSE(indigo_scheduler_run_folder(&header, false, true, true, small, sizeof(small)));
 }
 
+// the lines of MPCORB.DAT and CometEls.txt of the Minor Planet Center (retrieved 2026-12-22), see unit/test_indigocat_orbit.c
+#define ORBIT_VESTA		"00004    3.25  0.15 K2669  81.19019  151.46856  103.70135    7.14393  0.0902037  0.27161836   2.3613660  0 E2026-U73  7672 113 1821-2026 0.84 M-p 18k MPCORBFIT  4000      (4) Vesta              20261023"
+#define ORBIT_ATLAS		"    CK23A030  2024 09 27.8629  0.391212  1.000186  308.5980   21.6972  139.0955  20261221   6.5  3.2  C/2023 A3 (Tsuchinshan-ATLAS)                            MPEC 2026-O98"
+#define ORBIT_EXPECTED	"line 2: @orbit: expected an MPC one-line orbit (MPCORB.DAT or CometEls.txt) or 'q AU e ecc i deg node deg peri deg T date [epoch date]' or 'a AU e ecc i deg node deg peri deg M deg epoch date' with dates YYYY-MM-DD.ddd TT or JD"
+
+static void test_orbit_key(void) {
+	// an MPCORB.DAT line: the orbit is prepared, the task has a target and needs astronomical darkness
+	ASSERT_TRUE(parse("// @task Vesta\n// @orbit " ORBIT_VESTA "\n" BODY));
+	ASSERT_TRUE(header.has_orbit);
+	ASSERT_TRUE(header.has_target);
+	ASSERT_FALSE(header.has_motion);
+	ASSERT_NEAR(0, header.ra, 0);
+	ASSERT_NEAR(0, header.dec, 0);
+	ASSERT_EQ_INT(SCHEDULER_TWILIGHT_ASTRONOMICAL, header.twilight);
+	ASSERT_NEAR(2.3613660 * (1 - 0.0902037), header.orbit.elements.q, 1e-12);
+	ASSERT_NEAR(0.0902037, header.orbit.elements.e, 0);
+	ASSERT_NEAR(2461200.5, header.orbit.elements.epoch, 0);
+	ASSERT_TRUE(header.orbit.period > 0);
+	// a CometEls.txt line starting with blanks, the value has them stripped, with the constraints of a target
+	ASSERT_TRUE(parse("// @task Comet\n// @orbit " ORBIT_ATLAS "\n// @altitude > 20\n// @moon > 30\n// @twilight nautical\n" BODY));
+	ASSERT_TRUE(header.has_orbit);
+	ASSERT_NEAR(1.000186, header.orbit.elements.e, 0);
+	ASSERT_NEAR(0.391212, header.orbit.elements.q, 0);
+	ASSERT_TRUE(header.orbit.alpha < 0);
+	ASSERT_EQ_INT(SCHEDULER_TWILIGHT_NAUTICAL, header.twilight);
+	// the perihelion form, dates as TT calendar dates or julian days, keywords in any order and case
+	ASSERT_TRUE(parse("// @task C\n// @orbit q 0.391212 e 1.000186 i 139.0955 node 21.6972 peri 308.5980 T 2024-09-27.8629\n" BODY));
+	ASSERT_NEAR(0.391212, header.orbit.elements.q, 0);
+	ASSERT_NEAR(1.000186, header.orbit.elements.e, 0);
+	ASSERT_NEAR(139.0955, header.orbit.elements.i, 0);
+	ASSERT_NEAR(21.6972, header.orbit.elements.node, 0);
+	ASSERT_NEAR(308.5980, header.orbit.elements.peri, 0);
+	ASSERT_NEAR(2460581.3629, header.orbit.elements.tp, 1e-9);
+	ASSERT_NEAR(0, header.orbit.elements.epoch, 0);
+	ASSERT_TRUE(parse("// @task C\n// @orbit Q 0.4 PERI 308.6 node 21.7 E 0.99 I 139 t 2460581.3629 EPOCH 2026-12-21\n" BODY));
+	ASSERT_NEAR(2460581.3629, header.orbit.elements.tp, 0);
+	ASSERT_NEAR(2461395.5, header.orbit.elements.epoch, 0);
+	// the mean anomaly form gives the elements of the MPCORB line
+	ASSERT_TRUE(parse("// @task Vesta\n// @orbit a 2.3613660 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856 M 81.19019 epoch 2026-06-09\n" BODY));
+	scheduler_header line_header = header;
+	ASSERT_TRUE(parse("// @task Vesta\n// @orbit " ORBIT_VESTA "\n" BODY));
+	ASSERT_NEAR(header.orbit.elements.q, line_header.orbit.elements.q, 0);
+	ASSERT_NEAR(header.orbit.elements.tp, line_header.orbit.elements.tp, 0);
+	ASSERT_NEAR(header.orbit.elements.epoch, line_header.orbit.elements.epoch, 0);
+	ASSERT_TRUE(parse("// @task Vesta\n// @orbit a 2.3613660 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856 M 81.19019 epoch 2461200.5\n" BODY));
+	ASSERT_NEAR(line_header.orbit.elements.tp, header.orbit.elements.tp, 0);
+	// a hook may observe an orbit like a target
+	ASSERT_TRUE(parse("// @task Hook\n// @priority hook\n// @orbit " ORBIT_VESTA "\n" BODY));
+	ASSERT_TRUE(header.has_orbit);
+	ASSERT_EQ_INT(SCHEDULER_TWILIGHT_NONE, header.twilight);
+	// malformed values
+	assert_rejected("// @task A\n// @orbit 00004 3.25 0.15 K2669 81.19019 151.46856\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit comet Halley\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e 0.99 i 139 node 21.7 peri 308.6\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e 0.99 i 139 node 21.7 peri 308.6 T\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e 0.99 e 0.98 i 139 node 21.7 peri 308.6 T 2460581.5\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e -0.5 i 139 node 21.7 peri 308.6 T 2460581.5\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0 e 0.5 i 139 node 21.7 peri 308.6 T 2460581.5\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e 0.5 i 190 node 21.7 peri 308.6 T 2460581.5\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e 0.5 i 39 node 21.7 peri 308.6 T 2460581.5 M 3\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e 0.5 i 39 node 21.7 peri 308.6 T 1e6\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e 0.5 i 39 node 21.7 peri 308.6 T 2024-13-01\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit q 0.4 e 0.5 i 39 node 21.7 peri 308.6 T 12345\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit a 2.36 e 1.2 i 7 node 103 peri 151 M 81 epoch 2026-06-09\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit a 2.36 e 0.09 i 7 node 103 peri 151 M 81\n" BODY, ORBIT_EXPECTED);
+	assert_rejected("// @task A\n// @orbit a 2.36 e 0.09 i 7 node 103 peri 151 T 2460581.5 epoch 2026-06-09\n" BODY, ORBIT_EXPECTED);
+	// exclusive with @target and @motion
+	assert_rejected("// @task A\n// @orbit " ORBIT_VESTA "\n// @target 10 20\n" BODY, "@orbit and @target are exclusive");
+	assert_rejected("// @task A\n// @orbit " ORBIT_VESTA "\n// @motion 1 2 arcsec/h\n" BODY, "@orbit and @motion are exclusive: the scheduler computes the motion from the orbit");
+	// the line limit stays: an MPCORB line fits, a longer value does not
+	char text[1024];
+	snprintf(text, sizeof(text), "// @task A\n// @orbit %s%250s\n" BODY, ORBIT_VESTA, "x");
+	assert_rejected(text, "line 2: header line is longer than 255 characters");
+}
+
+// stale elements: more than SCHEDULER_ORBIT_STALE_DAYS from the time, either way; no epoch is never stale
+static void test_orbit_stale(void) {
+	int days;
+	ASSERT_TRUE(parse("// @task Vesta\n// @orbit " ORBIT_VESTA "\n" BODY));
+	// the epoch 2026-06-09 0h TT, about 69 s after 0h UT
+	time_t epoch = 1780963200;
+	ASSERT_FALSE(indigo_scheduler_orbit_stale(&header, epoch, &days));
+	ASSERT_EQ_INT(0, days);
+	ASSERT_FALSE(indigo_scheduler_orbit_stale(&header, epoch + 120 * 86400 - 3600, &days));
+	ASSERT_EQ_INT(119, days);
+	ASSERT_TRUE(indigo_scheduler_orbit_stale(&header, epoch + 120 * 86400 + 3600, &days));
+	ASSERT_EQ_INT(120, days);
+	ASSERT_FALSE(indigo_scheduler_orbit_stale(&header, epoch - 120 * 86400 + 3600, &days));
+	ASSERT_TRUE(indigo_scheduler_orbit_stale(&header, epoch - 196 * 86400, &days));
+	ASSERT_EQ_INT(195, days);
+	ASSERT_TRUE(parse("// @task C\n// @orbit q 0.4 e 0.99 i 139 node 21.7 peri 308.6 T 2460581.5\n" BODY));
+	ASSERT_FALSE(indigo_scheduler_orbit_stale(&header, epoch + 1000 * 86400, &days));
+	ASSERT_TRUE(parse("// @task A\n// @target 10 20\n" BODY));
+	ASSERT_FALSE(indigo_scheduler_orbit_stale(&header, epoch, &days));
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "minimal_task_defaults", test_minimal_task_defaults },
@@ -570,6 +667,8 @@ int main(void) {
 		{ "defaults_key", test_defaults_key },
 		{ "sky_condition_keys", test_sky_condition_keys },
 		{ "motion_key", test_motion_key },
+		{ "orbit_key", test_orbit_key },
+		{ "orbit_stale", test_orbit_stale },
 		{ "run_folder_combinations", test_run_folder_combinations },
 		{ "run_folder_without_project", test_run_folder_without_project },
 		{ "run_folder_folder_key", test_run_folder_folder_key },

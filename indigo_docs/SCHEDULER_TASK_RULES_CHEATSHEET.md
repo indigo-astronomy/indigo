@@ -41,7 +41,7 @@ sequence.start();
 
 1. **Header:** `// @key value` lines at the top. Only `@task` is required. Every key may appear once, and keys are not case-sensitive.
 2. **End of header:** the first line that is not a header line, such as a blank line, code or `// a plain comment`. A `// @key` after that belongs to the body and is ignored.
-3. **Body:** a `Sequencer.js` sequence ending with `sequence.start()`. Before it runs, the scheduler defines `scheduler_task.name`, `.ra` and `.dec` (only with `@target`), `.ra_rate` and `.dec_rate` as written with their unit `.rate_unit` (`"s"`, `"min"` or `"h"`, only with `@motion`), and `.run`.
+3. **Body:** a `Sequencer.js` sequence ending with `sequence.start()`. Before it runs, the scheduler defines `scheduler_task.name`, `.ra` and `.dec` (only with `@target` or `@orbit`), `.ra_rate` and `.dec_rate` as written with their unit `.rate_unit` (`"s"`, `"min"` or `"h"`, only with `@motion` or `@orbit`), and `.run`. For `@orbit` the position seen from the site and the rates in `"h"` are computed at the start of each run.
 4. **Duration estimate:** after every upload or edit the scheduler runs the body once to estimate the duration. In that pass `sequence.start()` executes nothing; it only adds up the times of the steps. Code outside sequence steps, such as a direct property change, still runs in that pass, so the body must only add steps to the sequence and leave every action to them.
 5. **Upload:** `indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_ADD_TASK.TASK=m31.task"`
 
@@ -59,18 +59,19 @@ Comparison signs are required: write `@altitude > 30`, not `@altitude 30`; `>=` 
 
 ### Target and sky geometry
 
-These need `@target`, except `@twilight`.
+These need `@target` or `@orbit`, except `@twilight`.
 
 | Key | Syntax | Default | What it does |
 |---|---|---|---|
-| `@target` | `ra dec` | none | The target must be above 0° and within `MIN_ALTITUDE`/`MAX_ALTITUDE`. Enables quality, bonuses and airmass scaling |
+| `@target` | `ra dec` | none | The target must be above 0° and within `MIN_ALTITUDE`/`MAX_ALTITUDE`. Enables quality, bonuses and airmass scaling. Not with `@orbit` |
+| `@orbit` | MPC line (`MPCORB.DAT`, `CometEls.txt`) \| `q AU e ecc i deg node deg peri deg T date [epoch date]` \| `a AU e ecc i deg node deg peri deg M deg epoch date` | none | Comet or asteroid orbit, J2000 ecliptic; the keyword forms start with `q` or `a`, the other pairs in any order; dates `YYYY-MM-DD.ddd` TT or JD. Acts as a `@target` that moves: the plan and every limit follow the orbit, and each run gets the topocentric position and rates. Not with `@target` or `@motion`. Epoch more than 120 days away: a message, the task still runs |
 | `@altitude` | `> deg` (0–90) | off | Minimum altitude. The larger of this and `MIN_ALTITUDE` (default 20°) applies |
 | `@airmass` | `< value` (1–100) | off | Maximum airmass |
 | `@ha` | `from .. to` (h, ±12) | off | Allowed hour angle. `from > to` wraps across 12h, e.g. `10 .. -10` |
 | `@moon` | `> deg [width days]` | off | Minimum Moon distance 0–180°. With `width w`: d / (1 + (t/w)²), t = days from full moon. Ignored while the Moon is down |
 | `@illumination` | `< percent` | off | Maximum Moon illumination. Ignored while the Moon is down |
 | `@twilight` | `none\|civil\|nautical\|astronomical` | `astronomical` with `@target`, else `none` | Sun below −6°, −12° or −18°. Without a target the task may run in daylight |
-| `@motion` | `ra_rate dec_rate arcsec/s\|arcsec/min\|arcsec/h` | none | Comet or asteroid rates as the ephemeris lists them: dRA·cos(dec) and dDEC, each at most 3600 arcsec/s. Only passed to the body as written in `scheduler_task.ra_rate`/`.dec_rate`, the unit as `.rate_unit` (`"s"`, `"min"`, `"h"`); the plan keeps the fixed `@target` |
+| `@motion` | `ra_rate dec_rate arcsec/s\|arcsec/min\|arcsec/h` | none | Comet or asteroid rates as the ephemeris lists them: dRA·cos(dec) and dDEC, each at most 3600 arcsec/s. Only passed to the body as written in `scheduler_task.ra_rate`/`.dec_rate`, the unit as `.rate_unit` (`"s"`, `"min"`, `"h"`); the plan keeps the fixed `@target`. Not with `@orbit` |
 
 ### Time
 
@@ -113,6 +114,8 @@ These come from the Auxiliary Agent.
 Most surprises come from one key changing what another means.
 
 ### `@target` unlocks and changes
+
+`@orbit` does all of this too, with the moving position.
 
 - Required by `@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination` and `@motion`.
 - Makes `@twilight` default to `astronomical`; without a target it defaults to `none`.
@@ -159,6 +162,7 @@ Most surprises come from one key changing what another means.
 ### `@motion` needs the body and a short `@window`
 
 - The scheduler only passes the rates; the body applies them after its slew: `set_track_rate("SIDEREAL")`, then `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)`. Without that step the target is tracked at the sidereal rate.
+- Prefer `@orbit`, which needs neither of these: the plan follows the orbit and the run gets the rates.
 - Every constraint and the plan use the fixed `@target`, not the moving position. Keep `@window` short around the time `@target` was computed for, and update `@target`, `@motion` and `@window` every night.
 - The scheduler sets `MOUNT_TRACK_RATE_OFFSET` of the Mount Agent to 0 before and after every run of a task or hook, whatever ended it (done, failed, preempted, aborted, unsafe). A mount without the property is skipped without error, but `set_object_motion()` fails on it.
 

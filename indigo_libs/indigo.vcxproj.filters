@@ -298,6 +298,9 @@
     <ClCompile Include="indigocat\indigocat_sun.c">
       <Filter>Source Files\indigo\indigo_cat</Filter>
     </ClCompile>
+    <ClCompile Include="indigocat\indigocat_orbit.c">
+      <Filter>Source Files\indigo\indigo_cat</Filter>
+    </ClCompile>
     <ClCompile Include="indigocat\indigocat_transform.c">
       <Filter>Source Files\indigo\indigo_cat</Filter>
     </ClCompile>
@@ -664,6 +667,9 @@
       <Filter>Header Files\indigo\indigo_cat</Filter>
     </ClInclude>
     <ClInclude Include="indigo\indigocat\indigocat_star.h">
+      <Filter>Header Files\indigo\indigo_cat</Filter>
+    </ClInclude>
+    <ClInclude Include="indigo\indigocat\indigocat_orbit.h">
       <Filter>Header Files\indigo\indigo_cat</Filter>
     </ClInclude>
     <ClInclude Include="indigo\indigocat\indigocat_transform.h">

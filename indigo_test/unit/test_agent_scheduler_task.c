@@ -367,6 +367,7 @@ static void test_edit_replaces_the_text_and_requeues_a_waiting_task(void) {
 		task.estimate_needed = false;
 		task.script_error = true;
 		strcpy(task.unreachable, "below the horizon");
+		task.orbit_stale = true;
 		strcpy(task.waiting_reason, "the target is too low");
 		char text[] = "@name edited\n\"quotes\" and \\backslashes\\ stay\n";
 		scheduler_task_outcome outcome = scheduler_task_edit(&task, text, &header, false);
@@ -383,6 +384,7 @@ static void test_edit_replaces_the_text_and_requeues_a_waiting_task(void) {
 		ASSERT_TRUE(task.estimate_needed);
 		ASSERT_FALSE(task.script_error);
 		ASSERT_STREQ("", task.unreachable);
+		ASSERT_FALSE(task.orbit_stale);
 		ASSERT_STREQ("", task.waiting_reason);
 		// the counters, the delay and the urgent order stay
 		ASSERT_EQ_INT(2, task.runs);

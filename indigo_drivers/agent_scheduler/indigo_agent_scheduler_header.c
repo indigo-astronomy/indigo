@@ -30,6 +30,7 @@
 #include <math.h>
 
 #include <indigo/indigo_uni_io.h>
+#include <indigo/indigocat/indigocat_dynamical_time.h>
 
 #include "indigo_agent_scheduler_header.h"
 
@@ -60,6 +61,7 @@
 #define KEY_CONDITIONS		0x400000
 #define KEY_MOTION				0x800000
 #define KEY_DEFAULTS			0x1000000
+#define KEY_ORBIT				0x2000000
 
 // the keys a hook never uses
 #define HOOK_REJECTED_KEYS (KEY_ALTITUDE | KEY_AIRMASS | KEY_HA | KEY_MOON | KEY_ILLUMINATION | KEY_TWILIGHT | KEY_WINDOW | KEY_REPEAT | KEY_RETRY | KEY_PREEMPTED | KEY_TRANSPARENCY | KEY_SKY | KEY_SEEING | KEY_CONDITIONS | KEY_DEFAULTS)
@@ -95,6 +97,7 @@ static const key_definition keys[] = {
 	{ "conditions", KEY_CONDITIONS },
 	{ "motion", KEY_MOTION },
 	{ "defaults", KEY_DEFAULTS },
+	{ "orbit", KEY_ORBIT },
 	{ NULL, 0 }
 };
 
@@ -320,6 +323,97 @@ static bool parse_fits_text(const char *value, char *text) {
 	}
 	strcpy(text, value);
 	return true;
+}
+
+// a date of @orbit: "YYYY-MM-DD.ddd" in TT or a julian day of at least 2000000
+static bool parse_orbit_date(const char *token, double *jd) {
+	if (strchr(token, '-') == NULL) {
+		return parse_number(token, 2000000, 4000000, jd);
+	}
+	int year, month, length = 0;
+	double day;
+	if (strspn(token, "0123456789-.") != strlen(token) || sscanf(token, "%d-%d-%n", &year, &month, &length) != 2 || length == 0) {
+		return false;
+	}
+	if (year < 1000 || year > 2999 || month < 1 || month > 12 || !parse_number(token + length, 1, 32, &day) || day >= 32) {
+		return false;
+	}
+	*jd = indigocat_calendar_to_jd(year, month, day);
+	return true;
+}
+
+// @orbit: one line of MPCORB.DAT or CometEls.txt, or the elements by keyword, 'q AU e ecc i deg node deg peri deg T date [epoch date]' or 'a AU e ecc i deg node deg peri deg M deg epoch date'
+static bool parse_orbit(char *value, indigocat_orbit_s *orbit) {
+	enum { ORBIT_Q = 0, ORBIT_A, ORBIT_E, ORBIT_I, ORBIT_NODE, ORBIT_PERI, ORBIT_T, ORBIT_M, ORBIT_EPOCH, ORBIT_KEYS };
+	static const char *names[] = { "q", "a", "e", "i", "node", "peri", "T", "M", "epoch" };
+	indigocat_orbit_elements_s elements;
+	size_t first = strcspn(value, " \t");
+	bool perihelion = first == 1 && (*value == 'q' || *value == 'Q');
+	bool mean = first == 1 && (*value == 'a' || *value == 'A');
+	if (!perihelion && !mean) {
+		return indigocat_orbit_parse_mpc(value, &elements) && indigocat_orbit_prepare(&elements, orbit);
+	}
+	char *tokens[2 * ORBIT_KEYS + 1];
+	double values[ORBIT_KEYS] = { 0 };
+	bool seen[ORBIT_KEYS] = { false };
+	int count = tokenize(value, tokens, 2 * ORBIT_KEYS);
+	if (count > 2 * ORBIT_KEYS || count % 2) {
+		return false;
+	}
+	for (int k = 0; k < count; k += 2) {
+		int key;
+		bool ok = false;
+		if (!parse_keyword(tokens[k], names, ORBIT_KEYS, &key) || seen[key]) {
+			return false;
+		}
+		seen[key] = true;
+		switch (key) {
+			case ORBIT_T:
+			case ORBIT_EPOCH:
+				ok = parse_orbit_date(tokens[k + 1], values + key);
+				break;
+			case ORBIT_Q:
+			case ORBIT_A:
+				ok = parse_number(tokens[k + 1], 0, 1000000, values + key);
+				break;
+			case ORBIT_E:
+				ok = parse_number(tokens[k + 1], 0, 100, values + key);
+				break;
+			case ORBIT_I:
+				ok = parse_number(tokens[k + 1], 0, 180, values + key);
+				break;
+			default:
+				ok = parse_number(tokens[k + 1], -360, 360, values + key);
+				break;
+		}
+		if (!ok) {
+			return false;
+		}
+	}
+	if (!seen[ORBIT_E] || !seen[ORBIT_I] || !seen[ORBIT_NODE] || !seen[ORBIT_PERI]) {
+		return false;
+	}
+	if (perihelion) {
+		if (!seen[ORBIT_Q] || !seen[ORBIT_T] || seen[ORBIT_A] || seen[ORBIT_M]) {
+			return false;
+		}
+		memset(&elements, 0, sizeof(elements));
+		elements.q = values[ORBIT_Q];
+		elements.e = values[ORBIT_E];
+		elements.i = values[ORBIT_I];
+		elements.node = values[ORBIT_NODE];
+		elements.peri = values[ORBIT_PERI];
+		elements.tp = values[ORBIT_T];
+		elements.epoch = values[ORBIT_EPOCH];
+	} else {
+		if (!seen[ORBIT_A] || !seen[ORBIT_M] || !seen[ORBIT_EPOCH] || seen[ORBIT_Q] || seen[ORBIT_T]) {
+			return false;
+		}
+		if (!indigocat_orbit_from_mean_anomaly(values[ORBIT_A], values[ORBIT_E], values[ORBIT_I], values[ORBIT_NODE], values[ORBIT_PERI], values[ORBIT_M], values[ORBIT_EPOCH], &elements)) {
+			return false;
+		}
+	}
+	return indigocat_orbit_prepare(&elements, orbit);
 }
 
 static bool parse_value(int key, char *value, scheduler_header *header, const char **expected) {
@@ -557,6 +651,14 @@ static bool parse_value(int key, char *value, scheduler_header *header, const ch
 			header->conditions_abort = action == 1;
 			return true;
 		}
+		case KEY_ORBIT:
+			*expected = "an MPC one-line orbit (MPCORB.DAT or CometEls.txt) or 'q AU e ecc i deg node deg peri deg T date [epoch date]' or 'a AU e ecc i deg node deg peri deg M deg epoch date' with dates YYYY-MM-DD.ddd TT or JD";
+			if (!parse_orbit(value, &header->orbit)) {
+				return false;
+			}
+			header->has_orbit = true;
+			header->has_target = true;
+			return true;
 		case KEY_DEFAULTS: {
 			static const char *answers[] = { "no", "yes" };
 			int answer;
@@ -679,6 +781,15 @@ bool indigo_scheduler_parse_header(const char *text, scheduler_header *header, s
 		snprintf(error, error_size, "missing @task");
 		return false;
 	}
+	// the position of an orbit is computed, so is its motion
+	if ((found & KEY_ORBIT) && (found & KEY_TARGET)) {
+		snprintf(error, error_size, "@orbit and @target are exclusive");
+		return false;
+	}
+	if ((found & KEY_ORBIT) && (found & KEY_MOTION)) {
+		snprintf(error, error_size, "@orbit and @motion are exclusive: the scheduler computes the motion from the orbit");
+		return false;
+	}
 	if (!header->has_target && (found & (KEY_ALTITUDE | KEY_AIRMASS | KEY_HA | KEY_MOON | KEY_ILLUMINATION))) {
 		snprintf(error, error_size, "@altitude, @airmass, @ha, @moon and @illumination require @target");
 		return false;
@@ -712,6 +823,16 @@ bool indigo_scheduler_parse_header(const char *text, scheduler_header *header, s
 		*body_offset = (size_t)(body - text);
 	}
 	return true;
+}
+
+bool indigo_scheduler_orbit_stale(const scheduler_header *header, time_t t, int *days) {
+	if (!header->has_orbit || header->orbit.elements.epoch == 0) {
+		*days = 0;
+		return false;
+	}
+	double difference = fabs(indigocat_jd_to_jde(t / 86400.0 + 2440587.5) - header->orbit.elements.epoch);
+	*days = (int)difference;
+	return difference > SCHEDULER_ORBIT_STALE_DAYS;
 }
 
 int indigo_scheduler_header_duration(const scheduler_header *header) {

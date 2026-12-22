@@ -148,6 +148,8 @@ typedef struct {
 	bool script_error;
 	// why the target can never stand within the altitude limits, empty when it can
 	char unreachable[INDIGO_VALUE_SIZE];
+	// the elements of @orbit are more than SCHEDULER_ORBIT_STALE_DAYS from the planning time, told only when it changes
+	bool orbit_stale;
 	// set by the latest plan for a task that could run but has no run in it, with the reason
 	bool unplanned;
 	char unplanned_reason[INDIGO_VALUE_SIZE];

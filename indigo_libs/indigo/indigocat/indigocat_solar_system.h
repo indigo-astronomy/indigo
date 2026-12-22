@@ -1,4 +1,4 @@
-// Copyright (c) 2022-2025 Rumen G. Bogdanovski
+// Copyright (c) 2022-2026 Rumen G. Bogdanovski
 // All rights reserved.
 //
 // THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
@@ -38,6 +38,11 @@ INDIGO_EXTERN void indigocat_venus_equatorial_coords(double JD, equatorial_coord
 INDIGO_EXTERN void indigocat_venus_heliocentric_coords(double JD, heliocentric_coords_s *position);
 
 INDIGO_EXTERN void indigocat_earth_heliocentric_coords(double JD, heliocentric_coords_s *position);
+
+/* Heliocentric position of the Earth from the VSOP87B series as published, J2000 equatorial (mean obliquity 84381.448 arcsec), in AU, at JDE (TT).
+ * Unlike indigocat_earth_heliocentric_coords() it keeps the latitude sign of VSOP87B and applies no FK5 correction.
+ */
+INDIGO_EXTERN void indigocat_earth_heliocentric_j2000(double JDE, cartesian_coords_s *position);
 
 INDIGO_EXTERN void indigocat_mars_equatorial_coords(double JD, equatorial_coords_s *position);
 INDIGO_EXTERN void indigocat_mars_heliocentric_coords(double JD, heliocentric_coords_s *position);

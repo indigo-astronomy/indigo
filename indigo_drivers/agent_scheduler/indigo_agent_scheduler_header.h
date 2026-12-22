@@ -30,6 +30,8 @@
 #include <stddef.h>
 #include <time.h>
 
+#include <indigo/indigocat/indigocat_orbit.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -42,6 +44,8 @@ extern "C" {
 #define SCHEDULER_DEFAULT_DURATION	60
 // the largest @motion rate in arcsec/s, the range of MOUNT_TRACK_RATE_OFFSET
 #define SCHEDULER_MAX_MOTION_RATE	3600
+// the elements of @orbit are reported stale this many days from the planning time
+#define SCHEDULER_ORBIT_STALE_DAYS	120
 
 typedef enum {
 	SCHEDULER_PRIORITY_LOW = 0,
@@ -82,6 +86,9 @@ typedef struct {
 	bool has_motion;
 	double ra_rate, dec_rate;
 	char rate_unit[4];
+	// @orbit: the prepared heliocentric orbit of a comet or an asteroid, its position is computed for every time; has_target is set and ra, dec stay 0
+	bool has_orbit;
+	indigocat_orbit_s orbit;
 	bool has_min_altitude;
 	double min_altitude;
 	bool has_max_airmass;
@@ -128,6 +135,10 @@ typedef struct {
 /** Parse and validate the header of a task text. On success fills header, stores the offset of the body and returns true. On failure writes a message naming the line to error and returns false.
  */
 extern bool indigo_scheduler_parse_header(const char *text, scheduler_header *header, size_t *body_offset, char *error, size_t error_size);
+
+/** Whether the elements of the @orbit of the header are more than SCHEDULER_ORBIT_STALE_DAYS from the time t; days is set to the whole number of days between them. False for a header without @orbit or elements without an epoch.
+ */
+extern bool indigo_scheduler_orbit_stale(const scheduler_header *header, time_t t, int *days);
 
 /** Return the effective duration of the task in minutes.
  */
