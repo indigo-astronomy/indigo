@@ -597,7 +597,7 @@ Details: [Night plan items](#night-plan-items).
 
 ### Hooks and the night
 
-Hooks are tasks that the scheduler runs at fixed moments, to prepare the equipment and to put it away. You write a hook task like any other task and name it in an item of `AGENT_SCHEDULER_HOOKS`:
+Hooks are tasks that the scheduler runs at fixed moments, to prepare the equipment and to put it away. You write a hook task like any other task and name it in an item of `AGENT_SCHEDULER_HOOKS`. The last item, `DEFAULTS`, names no hook but the restore defaults task:
 
 | Item | When its task runs |
 |---|---|
@@ -609,6 +609,7 @@ Hooks are tasks that the scheduler runs at fixed moments, to prepare the equipme
 | `RESUME` | Before the next task after `IDLE` or `NIGHT_END` |
 | `UNSAFE` | Once, when the conditions become unsafe, see [Unsafe conditions](#unsafe-conditions) |
 | `SAFE` | When the conditions are safe again during a night with work |
+| `DEFAULTS` | Never by itself: its steps come first in every task run without `@defaults no`, not in hook runs, see [The restore defaults task](#the-restore-defaults-task) |
 
 **Example: park while waiting.** Three short tasks unpark and park the mount. `Startup` also sets the meridian flip for all tasks:
 
@@ -1412,6 +1413,7 @@ See also: [Meridian flips](#meridian-flips).
 | `RESUME` | Before a task that starts in standby, after `IDLE` or `NIGHT_END` | `SHUTDOWN` runs, and the scheduler stops with Alert |
 | `UNSAFE` | Once per unsafe hold, after everything that ran was aborted | `SHUTDOWN` runs, and the scheduler stops with Alert |
 | `SAFE` | When the unsafe hold ends during a scheduler night with work | `SHUTDOWN` runs, and the scheduler stops with Alert |
+| `DEFAULTS` | Never by itself: its steps come first in every task run without `@defaults no`, not in hook runs, see [The restore defaults task](#the-restore-defaults-task) | The task run fails with a message that starts with `Defaults: `. `@retry` and `@preempted` apply |
 
 A hook aborted by the unsafe hold is not a failure. Its history entry has the result `UNSAFE`, and the scheduler continues. An aborted `STARTUP` hook runs again after the hold.
 
