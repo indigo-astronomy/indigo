@@ -1,0 +1,384 @@
+{
+  "schema_version": 1,
+  "ticket_id": "acda8181-2d6a-400b-9bdc-0d4c0820374e",
+  "revision": 13,
+  "title": "indigo_docs: list the DEFAULTS item in the hook tables of the scheduler guide",
+  "description": "INDIGO_SCHEDULER_GUIDE.md lists the items of AGENT_SCHEDULER_HOOKS in two tables, in 'Hooks and the night' (Item | When its task runs) and in 'Hook rules' (Item | When its task runs | If it fails), but neither lists DEFAULTS (the restore defaults task added by ticket 3649edde). Add a DEFAULTS row to both, linking to #the-restore-defaults-task: it never runs by itself; its steps come first in every task run, not in hook runs. In Hook rules, If it fails: the task run fails with a message starting with 'Defaults: ', and @retry and @preempted apply. Base the wording on the section 'The restore defaults task' and the scheduler sources. Check the cheatsheet and SCHEDULER.md for other lists of the hook items. Do not change code or README.md files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-22T11:36:21.917866Z",
+  "status": "closed",
+  "branch": "ticket/acda8181-2d6a-400b-9bdc-0d4c0820374e",
+  "related_ticket_id": "3649edde-0d4e-4e1f-aaff-95f75a076568",
+  "config_overrides": {
+    "git": {
+      "target_branch": "moving_targets"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "14c9d506-512a-4fbe-bd60-bd7966105d51",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "075ddc0a-7dfc-4a47-bd17-ef00fac5b7b0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T11:39:45.131429Z",
+          "last_activity_at": "2026-12-22T11:40:35.439809Z",
+          "ended_at": "2026-12-22T11:40:35.439809Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 50308.38,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T11:39:45.131429Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/acda8181-2d6a-400b-9bdc-0d4c0820374e"
+        },
+        {
+          "at": "2026-12-22T11:40:35.439809Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 50308.38,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2e1f80f6-172b-4559-a74f-b934420fe604",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b73d21f8-4359-4bfe-92f6-32c3a6737a82",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T11:40:35.439836Z",
+          "last_activity_at": "2026-12-22T11:41:16.539098Z",
+          "ended_at": "2026-12-22T11:41:16.539098Z",
+          "outcome": {
+            "summary": "Read the diff (indigo_docs/INDIGO_SCHEDULER_GUIDE.md lines 600, 612, 1416). Verified: DEFAULTS is the last of the 9 AGENT_SCHEDULER_HOOKS items (HOOKS_DEFAULTS_ITEM = items + 8, count 9, indigo_agent_scheduler.c:285/297, _internal.h:153); gets_defaults() (indigo_agent_scheduler_hooks.c:123-124) requires a set DEFAULTS, @defaults yes and a non-hook task, matching 'every task run without @defaults no, not in hook runs'; the 'Defaults: ' failure prefix comes from Sequencer.js:721/1680; the @retry/@preempted statement matches the guide's own 'The restore defaults task' Failures paragraph (guide line 799). Anchor #the-restore-defaults-task resolves to heading '#### The restore defaults task' (line 745). Cell style (no trailing period, internal sentence period as in the STARTUP row, 'see [..](#..)' as in the UNSAFE row) matches neighbours. Other lists: guide property table (line 2069) and SCHEDULER.md:558 already include DEFAULTS; the cheatsheet has no hook-item list. Partial lists that name only some hooks (guide lines 110, 812, 1726, 2028; SCHEDULER.md:862 order of hook roles in the task list) are not complete item lists and are correctly left alone. No code, build or test changes; documentation only.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 41099.262,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T11:40:35.439836Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T11:41:16.539098Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the diff (indigo_docs/INDIGO_SCHEDULER_GUIDE.md lines 600, 612, 1416). Verified: DEFAULTS is the last of the 9 AGENT_SCHEDULER_HOOKS items (HOOKS_DEFAULTS_ITEM = items + 8, count 9, indigo_agent_scheduler.c:285/297, _internal.h:153); gets_defaults() (indigo_agent_scheduler_hooks.c:123-124) requires a set DEFAULTS, @defaults yes and a non-hook task, matching 'every task run without @defaults no, not in hook runs'; the 'Defaults: ' failure prefix comes from Sequencer.js:721/1680; the @retry/@preempted statement matches the guide's own 'The restore defaults task' Failures paragraph (guide line 799). Anchor #the-restore-defaults-task resolves to heading '#### The restore defaults task' (line 745). Cell style (no trailing period, internal sentence period as in the STARTUP row, 'see [..](#..)' as in the UNSAFE row) matches neighbours. Other lists: guide property table (line 2069) and SCHEDULER.md:558 already include DEFAULTS; the cheatsheet has no hook-item list. Partial lists that name only some hooks (guide lines 110, 812, 1726, 2028; SCHEDULER.md:862 order of hook roles in the task list) are not complete item lists and are correctly left alone. No code, build or test changes; documentation only."
+        }
+      ],
+      "result": {
+        "summary": "Read the diff (indigo_docs/INDIGO_SCHEDULER_GUIDE.md lines 600, 612, 1416). Verified: DEFAULTS is the last of the 9 AGENT_SCHEDULER_HOOKS items (HOOKS_DEFAULTS_ITEM = items + 8, count 9, indigo_agent_scheduler.c:285/297, _internal.h:153); gets_defaults() (indigo_agent_scheduler_hooks.c:123-124) requires a set DEFAULTS, @defaults yes and a non-hook task, matching 'every task run without @defaults no, not in hook runs'; the 'Defaults: ' failure prefix comes from Sequencer.js:721/1680; the @retry/@preempted statement matches the guide's own 'The restore defaults task' Failures paragraph (guide line 799). Anchor #the-restore-defaults-task resolves to heading '#### The restore defaults task' (line 745). Cell style (no trailing period, internal sentence period as in the STARTUP row, 'see [..](#..)' as in the UNSAFE row) matches neighbours. Other lists: guide property table (line 2069) and SCHEDULER.md:558 already include DEFAULTS; the cheatsheet has no hook-item list. Partial lists that name only some hooks (guide lines 110, 812, 1726, 2028; SCHEDULER.md:862 order of hook roles in the task list) are not complete item lists and are correctly left alone. No code, build or test changes; documentation only.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 41099.262,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "f1da709e-c6b0-4ed0-b763-aea3cf39049d",
+      "event": "ticket/created",
+      "at": "2026-12-22T11:36:21.918639Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a2167fbd-a277-4fb9-805f-4cab8287478b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T11:39:35.507466Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f6a5bd6b-8f16-4657-887c-77011ce3d2d4",
+      "event": "task/progress",
+      "at": "2026-12-22T11:39:45.132253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14c9d506-512a-4fbe-bd60-bd7966105d51",
+      "text": "Implementation started on branch ticket/acda8181-2d6a-400b-9bdc-0d4c0820374e"
+    },
+    {
+      "event_id": "2a32d774-1fe4-4d2c-89fe-568d14d30259",
+      "event": "ticket/started",
+      "at": "2026-12-22T11:39:45.134600Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/acda8181-2d6a-400b-9bdc-0d4c0820374e",
+      "base": "moving_targets"
+    },
+    {
+      "event_id": "f58c3d0f-8edd-419b-99f8-e9fcad590a99",
+      "event": "task/progress",
+      "at": "2026-12-22T11:39:45.529162Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14c9d506-512a-4fbe-bd60-bd7966105d51",
+      "text": "Implementer launched",
+      "attempt_id": "075ddc0a-7dfc-4a47-bd17-ef00fac5b7b0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "505a028b-807a-4762-b048-3056cd17c541",
+      "event": "task/progress",
+      "at": "2026-12-22T11:40:03.717609Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14c9d506-512a-4fbe-bd60-bd7966105d51",
+      "text": "Adding DEFAULTS rows to the scheduler hook tables",
+      "attempt_id": "075ddc0a-7dfc-4a47-bd17-ef00fac5b7b0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "047a9657-bd99-4bdd-983e-b54f4fdf2054",
+      "event": "task/progress",
+      "at": "2026-12-22T11:40:24.106493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14c9d506-512a-4fbe-bd60-bd7966105d51",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "90cbd888-9454-4210-98c8-f8d51d0a1d18",
+      "event": "task/progress",
+      "at": "2026-12-22T11:40:24.115898Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14c9d506-512a-4fbe-bd60-bd7966105d51",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ebf6d31a-81a3-45a1-bdd3-57f5bbbbd0de",
+      "event": "check/passed",
+      "at": "2026-12-22T11:40:24.119640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d0402568678e4bd46d4ab372c166d6d7751d3237",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "5ef6b0d8-f5c8-432c-8094-c95522c99650",
+      "event": "task/progress",
+      "at": "2026-12-22T11:40:35.439872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e1f80f6-172b-4559-a74f-b934420fe604",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7f3c89e2-20cb-4ab0-a880-cde515ae07c2",
+      "event": "review/started",
+      "at": "2026-12-22T11:40:35.440077Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "92e044a9-f940-4f02-b5a0-432faf0dba20",
+      "event": "task/progress",
+      "at": "2026-12-22T11:40:35.531513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e1f80f6-172b-4559-a74f-b934420fe604",
+      "text": "Reviewer launched",
+      "attempt_id": "b73d21f8-4359-4bfe-92f6-32c3a6737a82",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "01cd5a3c-1ea9-4662-b0cc-e0fcba339493",
+      "event": "task/progress",
+      "at": "2026-12-22T11:41:16.539191Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e1f80f6-172b-4559-a74f-b934420fe604",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0eb291d4-246f-44d0-ba60-336b702b472d",
+      "event": "review/passed",
+      "at": "2026-12-22T11:41:16.539622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e1f80f6-172b-4559-a74f-b934420fe604",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d0402568678e4bd46d4ab372c166d6d7751d3237",
+      "returned": 0
+    },
+    {
+      "event_id": "a45ae501-5c8d-4f11-89be-d3ad1c11e793",
+      "event": "ticket/closed",
+      "at": "2026-12-22T11:43:36.792827Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T11:43:36.792792Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "73c525163f1c11e23d5c1f4259efdcdd71bd5e30"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "moving_targets",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d0402568678e4bd46d4ab372c166d6d7751d3237",
+        "tree": "9f971ea9d89770ac5b2efab3cdff9705f7d7c4ff",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T11:40:24.115645Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/acda8181-2d6a-400b-9bdc-0d4c0820374e/9f971ea9d897-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the diff (indigo_docs/INDIGO_SCHEDULER_GUIDE.md lines 600, 612, 1416). Verified: DEFAULTS is the last of the 9 AGENT_SCHEDULER_HOOKS items (HOOKS_DEFAULTS_ITEM = items + 8, count 9, indigo_agent_scheduler.c:285/297, _internal.h:153); gets_defaults() (indigo_agent_scheduler_hooks.c:123-124) requires a set DEFAULTS, @defaults yes and a non-hook task, matching 'every task run without @defaults no, not in hook runs'; the 'Defaults: ' failure prefix comes from Sequencer.js:721/1680; the @retry/@preempted statement matches the guide's own 'The restore defaults task' Failures paragraph (guide line 799). Anchor #the-restore-defaults-task resolves to heading '#### The restore defaults task' (line 745). Cell style (no trailing period, internal sentence period as in the STARTUP row, 'see [..](#..)' as in the UNSAFE row) matches neighbours. Other lists: guide property table (line 2069) and SCHEDULER.md:558 already include DEFAULTS; the cheatsheet has no hook-item list. Partial lists that name only some hooks (guide lines 110, 812, 1726, 2028; SCHEDULER.md:862 order of hook roles in the task list) are not complete item lists and are correctly left alone. No code, build or test changes; documentation only.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "d0402568678e4bd46d4ab372c166d6d7751d3237",
+        "tree": "9f971ea9d89770ac5b2efab3cdff9705f7d7c4ff",
+        "at": "2026-12-22T11:41:16.539015Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "73c525163f1c11e23d5c1f4259efdcdd71bd5e30",
+      "tree": "9f971ea9d89770ac5b2efab3cdff9705f7d7c4ff",
+      "base": "moving_targets",
+      "at": "2026-12-22T11:43:36.490482Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-22T11:36:21.917866Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T11:39:35.507418Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 91407.642,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 19,
+    "sha256": "ede2854c16291bc1f748683605c5e39ae20f94c1287f726b7c009512cb0b4f74"
+  }
+}
