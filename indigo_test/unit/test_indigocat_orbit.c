@@ -28,6 +28,9 @@
 //     CENTER='500@399' (geocentric) or CENTER='coord@399' COORD_TYPE=GEODETIC SITE_COORD='204.5278,19.8261,4.2' (topocentric), TLIST in JD UT.
 //   - objects: COMMAND='4;' (4 Vesta, JPL#36), 'DES=12P;CAP;NOFRAG;' (12P/Pons-Brooks, JPL#K242/85), 'DES=C/2023 A3;CAP;NOFRAG;' (C/2023 A3, JPL#113),
 //     'DES=C/2019 Q4;CAP;NOFRAG;' (2I/Borisov, JPL#54), '99942;' (99942 Apophis, JPL#220).
+//   - near-Earth objects: '433;' (433 Eros, JPL#659), '3200;' (3200 Phaethon, JPL#1070), '7482;' (7482 (1994 PC1), JPL#344), 'DES=2024 YR4;' (2024 YR4, JPL#80),
+//     '367943;' (367943 Duende (2012 DA14), JPL#83), positions with QUANTITIES='1,3,20' (20: the distance quoted in the comments); the dates of the closest
+//     approaches from the SBDB close-approach API (https://ssd-api.jpl.nasa.gov/cad.api).
 // - Minor Planet Center: the line of (4) Vesta from https://minorplanetcenter.net/iau/MPCORB/MPCORB.DAT.gz and the lines of 12P, C/2023 A3, 2I and 332P-B
 //   from https://minorplanetcenter.net/iau/MPCORB/CometEls.txt, trailing blanks removed.
 //
@@ -407,6 +410,242 @@ static void rates_match_horizons(void) {
 	check_rates(&apophis_topocentric, &mauna_kea);
 }
 
+// -------------------------------------------------------------------------------- Near-Earth objects against JPL Horizons
+
+// One set of Horizons osculating elements per object, at 0h TDB near the closest approach (at the encounter for the close ones), compared with
+// Horizons at the epoch, at +-5, +-15, +-30 and +-60 days from it and at the closest approach. The error at the epoch is that of the VSOP87 Earth,
+// 4e-7 AU seen from the distance of the object (with the Earth of Horizons the positions at the epoch agree within 0.25", 0.9" for Duende at 0.0008 AU;
+// measured, not stored). Away from the epoch the two-body orbit ignores the planets: for a moderate distance this adds a few arcseconds a month, but
+// the osculating heliocentric elements of an object near the Earth are those of an orbit bent by the Earth, and they do not describe its path a few
+// days before or after the encounter. Those dates are stored with the measured error and tolerance 0, not checked; the errors of elements from before
+// the encounter quoted below were measured with the Horizons elements of those dates, which are not stored. The rates are checked to 0.5"/h plus 0.5 %
+// of the motion, Horizons gives them in the frame of date (measured at most 0.36 %).
+
+typedef struct {
+	const char *name;
+	// Horizons osculating elements: EC, QR, IN, OM, W, Tp (TDB)
+	double e, q, i, node, peri, tp;
+	int count;
+	// JD (UT), astrometric RA and Dec (degrees), dRA*cosD and d(DEC)/dt (arcsec/hour) and the tolerance of the position (arcsec, 0 not checked);
+	// the comments give the offset from the epoch, the distance from the Earth and the measured error
+	double geocentric[12][6];
+	// the same from mauna_kea at the same dates
+	double topocentric[12][6];
+	// the tolerance of the parallax, the topocentric minus the geocentric position (arcsec), 0 without topocentric positions
+	double parallax;
+} neo_case;
+
+static const neo_case eros = {
+	"433 Eros, epoch 2019-01-15.0",
+	2.226951398593885E-01, 1.133314221602644E+00, 1.082901576450004E+01, 3.043080053460675E+02, 1.788014213322303E+02, 2458516.091235533,
+	9,
+	{
+		{ 2458438.5, 70.351150726, 60.650006752, -4.34827, 31.24561, 6 }, // -60 d, 0.3528 AU: 3.3"
+		{ 2458468.5, 63.407680438, 59.563607163, -14.9138, -52.9531, 3 }, // -30 d, 0.2485 AU: 1.6"
+		{ 2458483.5, 63.081532944, 51.677768652, 14.70471, -103.242, 2 }, // -15 d, 0.2193 AU: 0.5"
+		{ 2458493.5, 65.850920322, 43.947627466, 41.19903, -126.611, 2 }, // -5 d, 0.2099 AU: 0.3"
+		{ 2458498.5, 67.999498485, 39.617237067, 54.23649, -132.761, 2 }, // epoch, 0.2086 AU: 0.4"
+		{ 2458503.5, 70.538261959, 35.150150237, 65.96872, -134.869, 1 }, // +5 d, 0.2097 AU: 0.3"
+		{ 2458513.5, 76.424817683, 26.321385358, 84.30495, -128.012, 1 }, // +15 d, 0.2188 AU: 0.2"
+		{ 2458528.5, 86.445030122, 14.850075628, 100.7740, -99.8416, 4 }, // +30 d, 0.2491 AU: 2.0"
+		{ 2458558.5, 107.811309386, 0.705384005, 107.9375, -46.9734, 12 } // +60 d, 0.355 AU: 7.4"
+	},
+	{ { 0 } },
+	0
+};
+
+static const neo_case phaethon = {
+	"3200 Phaethon, epoch 2017-12-17.0",
+	8.899526239277108E-01, 1.399074219294295E-01, 2.225675203274872E+01, 2.652284064571861E+02, 3.221740999244608E+02, 2458143.844134943,
+	10,
+	{
+		{ 2458044.5, 102.302518152, 33.869029793, 30.94144, 4.926583, 9 }, // -60 d, 1.211 AU: 5.0"
+		{ 2458074.5, 106.477111537, 35.876723672, -5.90284, 19.60982, 9 }, // -30 d, 0.5819 AU: 5.6"
+		{ 2458089.5, 101.067955872, 39.338974964, -110.392, 60.43128, 8 }, // -15 d, 0.2892 AU: 4.9"
+		{ 2458099.5, 71.261899157, 45.366911709, -833.398, 56.48537, 5 }, // -5 d, 0.1147 AU: 2.4"
+		{ 2458104.45809753, 7.198765950, 27.469009883, -1812.07, -1410.00, 2 }, // -0.04 d, the closest approach, 0.06894 AU: 0.9"
+		{ 2458104.5, 6.630447617, 27.073845978, -1805.26, -1418.04, 2 }, // epoch, 0.06894 AU: 0.8"
+		{ 2458109.5, 327.204524849, -9.409768988, -585.323, -579.667, 4 }, // +5 d, 0.1154 AU: 2.1"
+		{ 2458119.5, 308.491251105, -24.978685144, -129.306, -86.8918, 8 }, // +15 d, 0.2874 AU: 4.9"
+		{ 2458134.5, 298.447233687, -28.094792225, -63.1842, 15.14530, 8 }, // +30 d, 0.6243 AU: 4.7"
+		{ 2458164.5, 336.896704653, 0.214276654, 180.4179, 101.6573, 26 } // +60 d, 1.548 AU: 17"
+	},
+	{
+		{ 2458044.5, 102.300732796, 33.867801196, 32.05759, 4.142414, 9 }, // -60 d, 1.211 AU: 5.0"
+		{ 2458074.5, 106.474980691, 35.873491721, -2.55450, 18.63320, 9 }, // -30 d, 0.5819 AU: 5.6"
+		{ 2458089.5, 101.066933291, 39.331754904, -102.914, 59.87221, 8 }, // -15 d, 0.2892 AU: 4.9"
+		{ 2458099.5, 71.277838831, 45.350034532, -817.330, 63.81720, 5 }, // -5 d, 0.1147 AU: 2.4"
+		{ 2458104.45809753, 7.236349811, 27.457821664, -1811.39, -1394.97, 2 }, // -0.04 d, the closest approach, 0.06893 AU: 0.9"
+		{ 2458104.5, 6.666896533, 27.066768061, -1813.41, -1403.81, 2 }, // epoch, 0.06893 AU: 0.9"
+		{ 2458109.5, 327.215276760, -9.419561235, -601.618, -581.283, 4 }, // +5 d, 0.1154 AU: 2.1"
+		{ 2458119.5, 308.491799845, -24.984652581, -136.876, -87.0449, 8 }, // +15 d, 0.2873 AU: 4.9"
+		{ 2458134.5, 298.445718053, -28.097570348, -66.4249, 15.75865, 8 }, // +30 d, 0.6242 AU: 4.7"
+		{ 2458164.5, 336.896386601, 0.213752674, 179.0513, 101.6593, 26 } // +60 d, 1.548 AU: 17"
+	},
+	0.02
+};
+
+static const neo_case pc1 = {
+	"7482 (1994 PC1), epoch 2022-01-19.0",
+	3.294032558709975E-01, 9.040779582631439E-01, 3.349302426495976E+01, 1.178782899459853E+02, 4.752882020394277E+01, 2459636.669054088,
+	10,
+	{
+		{ 2459538.5, 108.440910894, -41.179657330, 23.86102, -38.8568, 0 }, // -60 d, 0.6269 AU: 119", not checked
+		{ 2459568.5, 111.194842566, -47.623983857, -5.46478, -23.0061, 0 }, // -30 d, 0.3298 AU: 111", not checked
+		{ 2459583.5, 108.117075061, -49.174215188, -45.6887, -4.50962, 0 }, // -15 d, 0.1677 AU: 104", not checked
+		{ 2459593.5, 94.902718629, -47.301540282, -372.851, 136.5122, 0 }, // -5 d, 0.05694 AU: 79", not checked
+		{ 2459598.410353282, 28.944617407, 3.502562053, -4653.13, 5660.599, 4 }, // -0.09 d, the closest approach, 0.01325 AU: 2.3"
+		{ 2459598.5, 26.147290846, 6.870566498, -4651.07, 5606.286, 5 }, // epoch, 0.01329 AU: 2.7"
+		{ 2459603.5, 314.954424937, 49.774024765, -365.363, 59.43343, 0 }, // +5 d, 0.05892 AU: 65", not checked
+		{ 2459613.5, 301.723708631, 49.959958839, -42.3335, -12.2514, 0 }, // +15 d, 0.1694 AU: 87", not checked
+		{ 2459628.5, 299.086559211, 48.198904508, -1.97393, -21.8888, 0 }, // +30 d, 0.3274 AU: 95", not checked
+		{ 2459658.5, 302.358625866, 43.229413428, 20.68593, -25.4164, 0 } // +60 d, 0.5706 AU: 112", not checked
+	},
+	{
+		{ 2459538.5, 108.438856745, -41.178456362, 27.00131, -37.8919, 0 }, // -60 d, 0.6269 AU: 119", not checked
+		{ 2459568.5, 111.195183588, -47.620512746, 1.123903, -23.1543, 0 }, // -30 d, 0.3298 AU: 111", not checked
+		{ 2459583.5, 108.124165682, -49.167641251, -33.4387, -7.77765, 0 }, // -15 d, 0.1677 AU: 104", not checked
+		{ 2459593.5, 94.943199304, -47.289514434, -343.960, 117.5106, 0 }, // -5 d, 0.05697 AU: 79", not checked
+		{ 2459598.410353282, 29.116590255, 3.439023238, -4624.94, 5669.256, 4 }, // -0.09 d, the closest approach, 0.01325 AU: 2.2"
+		{ 2459598.5, 26.303674672, 6.818439162, -4730.16, 5634.269, 5 }, // epoch, 0.01327 AU: 2.7"
+		{ 2459603.5, 314.941194807, 49.794159868, -401.375, 52.62935, 0 }, // +5 d, 0.05888 AU: 65", not checked
+		{ 2459613.5, 301.711379387, 49.965296359, -52.6704, -18.0694, 0 }, // +15 d, 0.1694 AU: 87", not checked
+		{ 2459628.5, 299.078121226, 48.200383570, -5.92098, -25.8669, 0 }, // +30 d, 0.3274 AU: 95", not checked
+		{ 2459658.5, 302.353183150, 43.228876284, 19.99991, -27.9839, 0 } // +60 d, 0.5706 AU: 112", not checked
+	},
+	0.06
+};
+
+static const neo_case yr4 = {
+	"2024 YR4, epoch 2024-12-25.0",
+	6.650841375865525E-01, 8.521010498877486E-01, 3.443821834099355E+00, 2.714039119038719E+02, 1.345280660339985E+02, 2460637.079390334,
+	12,
+	{
+		{ 2460609.5, 283.431444430, -15.981967090, 53.11249, 10.16198, 0 }, // -60 d, 0.478 AU: 458", not checked
+		{ 2460639.5, 294.111453159, -13.599266060, 38.43668, 10.26394, 0 }, // -30 d, 0.2489 AU: 360", not checked
+		{ 2460654.5, 296.401606916, -13.220294515, -0.00035, -7.22181, 0 }, // -15 d, 0.1226 AU: 338", not checked
+		{ 2460664.5, 293.076785440, -15.852445789, -172.015, -126.624, 0 }, // -5 d, 0.0417 AU: 273", not checked
+		{ 2460668.5, 272.487636616, -27.987399916, -2752.51, -1483.69, 0 }, // -1 d, 0.011 AU: 77", not checked
+		{ 2460669.5, 220.654824382, -38.843078784, -11400.0, 359.2752, 21 }, // epoch, 0.005758 AU: 13"
+		{ 2460669.698796555, 200.698936122, -36.584538879, -11948.2, 3011.269, 24 }, // +0.20 d, the closest approach, 0.00554 AU: 15"
+		{ 2460670.5, 151.786747634, -14.051759253, -4263.47, 3177.921, 0 }, // +1 d, 0.008433 AU: 206", not checked
+		{ 2460674.5, 125.722618112, 6.372578253, -204.969, 162.7352, 0 }, // +5 d, 0.0385 AU: 557", not checked
+		{ 2460684.5, 120.839078066, 10.181194836, -28.4923, 23.72064, 0 }, // +15 d, 0.1193 AU: 628", not checked
+		{ 2460699.5, 119.259033405, 11.816043411, -6.47308, 12.75201, 0 }, // +30 d, 0.2528 AU: 607", not checked
+		{ 2460729.5, 121.020678405, 13.550915054, 22.10743, 4.493738, 0 } // +60 d, 0.5972 AU: 490", not checked
+	},
+	{
+		{ 2460609.5, 283.434940782, -15.984577779, 49.87154, 9.283605, 0 }, // -60 d, 0.4779 AU: 458", not checked
+		{ 2460639.5, 294.115534963, -13.604446898, 30.57825, 9.358356, 0 }, // -30 d, 0.2489 AU: 360", not checked
+		{ 2460654.5, 296.405919757, -13.231010969, -17.2365, -8.24151, 0 }, // -15 d, 0.1226 AU: 338", not checked
+		{ 2460664.5, 293.076531071, -15.886509059, -224.345, -127.657, 0 }, // -5 d, 0.04166 AU: 273", not checked
+		{ 2460668.5, 272.387947942, -28.142798159, -2948.17, -1460.31, 0 }, // -1 d, 0.01098 AU: 77", not checked
+		{ 2460669.5, 220.152696911, -39.006869629, -11493.4, 645.8074, 21 }, // epoch, 0.00576 AU: 13"
+		{ 2460669.698796555, 200.603399343, -36.460666404, -11476.1, 3044.342, 24 }, // +0.20 d, the closest approach, 0.00558 AU: 15"
+		{ 2460670.5, 151.636009022, -14.090166327, -4010.96, 3204.860, 0 }, // +1 d, 0.008469 AU: 206", not checked
+		{ 2460674.5, 125.719945530, 6.344788550, -148.326, 163.1445, 0 }, // +5 d, 0.03854 AU: 557", not checked
+		{ 2460684.5, 120.843212862, 10.171101845, -10.7189, 24.49020, 0 }, // +15 d, 0.1194 AU: 627", not checked
+		{ 2460699.5, 119.263478103, 11.811233987, 1.062411, 13.61268, 0 }, // +30 d, 0.2528 AU: 606", not checked
+		{ 2460729.5, 121.023978622, 13.549082239, 24.11668, 5.205341, 0 } // +60 d, 0.5972 AU: 490", not checked
+	},
+	0.2
+};
+
+static const neo_case duende = {
+	"367943 Duende (2012 DA14), epoch 2013-02-16.0",
+	9.223492709927816E-02, 8.251368384221880E-01, 1.266174193872614E+01, 1.471069680685800E+02, 1.975167971258197E+02, 2456199.434292656,
+	12,
+	{
+		{ 2456279.5, 334.609276368, -63.383077972, 65.63556, -31.2410, 0 }, // -60 d, 0.1997 AU: 106242", not checked
+		{ 2456309.5, 358.137895734, -68.262321942, 30.90698, -18.3060, 0 }, // -30 d, 0.1044 AU: 101202", not checked
+		{ 2456324.5, 4.213985221, -69.897220442, 12.55745, -14.0684, 0 }, // -15 d, 0.05261 AU: 97230", not checked
+		{ 2456334.5, 5.977454028, -70.964490003, 9.152798, -30.8433, 0 }, // -5 d, 0.01732 AU: 95349", not checked
+		{ 2456338.5, 9.764272154, -75.332497030, 253.6628, -929.883, 0 }, // -1 d, 0.003027 AU: 93633", not checked
+		{ 2456339.309600088, 174.619063784, -5.007668655, 11429.82, 170114.4, 0 }, // -0.19 d, the closest approach, 0.000228 AU: 44129", not checked
+		{ 2456339.5, 191.088300660, 76.488570391, 4102.067, 13838.05, 152 }, // epoch, 0.000782 AU: 101"
+		{ 2456340.5, 311.692413198, 84.435847951, 315.4244, -326.986, 0 }, // +1 d, 0.004405 AU: 1532", not checked
+		{ 2456344.5, 325.861001738, 82.128108992, 10.96732, -21.6894, 0 }, // +5 d, 0.01866 AU: 2620", not checked
+		{ 2456354.5, 327.446794664, 81.603636051, 1.683820, -3.05748, 0 }, // +15 d, 0.05357 AU: 3008", not checked
+		{ 2456369.5, 328.501889154, 81.439478630, 1.283897, -2.09356, 0 }, // +30 d, 0.1026 AU: 3469", not checked
+		{ 2456399.5, 336.396575779, 79.652741125, 14.76001, -17.5847, 0 } // +60 d, 0.1775 AU: 5574", not checked
+	},
+	{
+		{ 2456279.5, 334.626888405, -63.392428390, 57.74132, -37.9157, 0 }, // -60 d, 0.1997 AU: 106238", not checked
+		{ 2456309.5, 358.173895657, -68.281545056, 14.40201, -30.0796, 0 }, // -30 d, 0.1044 AU: 101188", not checked
+		{ 2456324.5, 4.274792823, -69.938679536, -23.5251, -32.9949, 0 }, // -15 d, 0.05261 AU: 97200", not checked
+		{ 2456334.5, 6.120404241, -71.097659840, -106.934, -76.4996, 0 }, // -5 d, 0.01732 AU: 95260", not checked
+		{ 2456338.5, 10.856437505, -76.087630814, -348.774, -1310.43, 0 }, // -1 d, 0.003032 AU: 93117", not checked
+		{ 2456339.309600088, 165.486118671, -8.062535021, 17012.47, 159379.3, 0 }, // -0.19 d, the closest approach, 0.000244 AU: 43747", not checked
+		{ 2456339.5, 187.423366681, 73.517117225, 6525.792, 15429.99, 152 }, // epoch, 0.000778 AU: 101"
+		{ 2456340.5, 307.979324064, 84.807910700, 27.20142, -694.545, 0 }, // +1 d, 0.004388 AU: 1460", not checked
+		{ 2456344.5, 325.410240066, 82.228221866, -87.7157, -82.9001, 0 }, // +5 d, 0.01864 AU: 2595", not checked
+		{ 2456354.5, 327.265534219, 81.634934261, -29.9002, -28.2681, 0 }, // +15 d, 0.05355 AU: 2998", not checked
+		{ 2456369.5, 328.383607434, 81.452064822, -11.6919, -18.6664, 0 }, // +30 d, 0.1025 AU: 3464", not checked
+		{ 2456399.5, 336.327443182, 79.655582336, 11.32118, -29.1290, 0 } // +60 d, 0.1775 AU: 5572", not checked
+	},
+	18
+};
+
+static void check_neo_position(const indigocat_orbit_s *orbit, const char *name, const double *reference, const indigocat_observer_s *observer, indigocat_orbit_position_s *position) {
+	indigocat_orbit_motion(orbit, reference[0], observer, position);
+	double error = separation_arcsec(position->ra, position->dec, reference[1], reference[2]);
+	double rate_error = hypot(position->ra_rate - reference[3], position->dec_rate - reference[4]), rate_tolerance = 0.5 + 0.005 * hypot(reference[3], reference[4]);
+	if (error >= reference[5] || rate_error >= rate_tolerance) {
+		fprintf(stderr, "%s %s at JD %.5f: %.3f arcsec from Horizons, tolerance %g, rates %.3f arcsec/hour off, tolerance %.3f\n", name, observer != NULL ? "topocentric" : "geocentric", reference[0], error, reference[5], rate_error, rate_tolerance);
+	}
+	ASSERT_TRUE(error < reference[5]);
+	ASSERT_TRUE(rate_error < rate_tolerance);
+}
+
+static void check_neo(const neo_case *c) {
+	indigocat_orbit_s orbit;
+	ASSERT_TRUE(make_orbit(c->q, c->e, c->i, c->node, c->peri, c->tp, &orbit));
+	for (int k = 0; k < c->count; k++) {
+		const double *geocentric_reference = c->geocentric[k], *topocentric_reference = c->topocentric[k];
+		if (geocentric_reference[5] == 0) {
+			continue;
+		}
+		indigocat_orbit_position_s geocentric, topocentric;
+		check_neo_position(&orbit, c->name, geocentric_reference, NULL, &geocentric);
+		if (c->parallax == 0) {
+			continue;
+		}
+		ASSERT_NEAR(geocentric_reference[0], topocentric_reference[0], 0);
+		check_neo_position(&orbit, c->name, topocentric_reference, &mauna_kea, &topocentric);
+		double cos_dec = cos(geocentric.dec * DEG2RAD);
+		double ra = remainder(topocentric.ra - geocentric.ra, 360) * cos_dec * 3600, dec = (topocentric.dec - geocentric.dec) * 3600;
+		double expected_ra = remainder(topocentric_reference[1] - geocentric_reference[1], 360) * cos_dec * 3600, expected_dec = (topocentric_reference[2] - geocentric_reference[2]) * 3600;
+		ASSERT_TRUE(hypot(ra - expected_ra, dec - expected_dec) < c->parallax);
+	}
+}
+
+// 0.21 AU, the planets move it by 7.5" in 60 days
+static void neo_eros_matches_horizons(void) {
+	check_neo(&eros);
+}
+
+// 0.069 AU, 17" in 60 days; the elements a month before the encounter are 14" off at the closest approach
+static void neo_phaethon_matches_horizons(void) {
+	check_neo(&phaethon);
+}
+
+// 0.013 AU: the elements of the encounter are 64-119" off from 5 to 60 days away; those of 5 or 30 days before it are 130-370" off at the encounter
+static void neo_1994_pc1_close_approach_matches_horizons(void) {
+	check_neo(&pc1);
+}
+
+// 0.0055 AU, inside the sphere of influence of the Earth (0.0062 AU): the elements of the encounter are 77-460" off from 1 to 60 days before it and
+// 200-630" off after it; those of 5 or 30 days before it are 640-1900" off at the encounter
+static void neo_2024_yr4_close_approach_matches_horizons(void) {
+	check_neo(&yr4);
+}
+
+// 0.00023 AU (27 700 km above the surface) and an orbit changed by the encounter: the elements of 0h TDB, 4.6 hours after the closest approach, are
+// 12 degrees off at the closest approach and 0.4-30 degrees off from a day to 60 days away; the parallax of 3 degrees agrees within 12"
+static void neo_duende_grazing_approach_matches_horizons(void) {
+	check_neo(&duende);
+}
+
 // -------------------------------------------------------------------------------- MPC lines
 
 #define VESTA_LINE			"00004    3.25  0.15 K2669  81.19019  151.46856  103.70135    7.14393  0.0902037  0.27161836   2.3613660  0 E2026-U73  7672 113 1821-2026 0.84 M-p 18k MPCORBFIT  4000      (4) Vesta              20261023"
@@ -510,6 +749,11 @@ int main(void) {
 		{ "hyperbolic_matches_horizons", hyperbolic_matches_horizons },
 		{ "topocentric_parallax_matches_horizons", topocentric_parallax_matches_horizons },
 		{ "rates_match_horizons", rates_match_horizons },
+		{ "neo_eros_matches_horizons", neo_eros_matches_horizons },
+		{ "neo_phaethon_matches_horizons", neo_phaethon_matches_horizons },
+		{ "neo_1994_pc1_close_approach_matches_horizons", neo_1994_pc1_close_approach_matches_horizons },
+		{ "neo_2024_yr4_close_approach_matches_horizons", neo_2024_yr4_close_approach_matches_horizons },
+		{ "neo_duende_grazing_approach_matches_horizons", neo_duende_grazing_approach_matches_horizons },
 		{ "mpc_parser_mpcorb_and_comet_lines", mpc_parser_mpcorb_and_comet_lines }
 	};
 	return indigo_run_tests("indigocat two-body orbits", tests, sizeof(tests) / sizeof(tests[0]));
