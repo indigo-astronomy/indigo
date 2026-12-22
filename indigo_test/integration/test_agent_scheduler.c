@@ -11878,36 +11878,36 @@ static void task_defaults_are_validated(void) {
 	REQUIRE(hooks != NULL);
 	ASSERT_EQ_INT(9, hooks->count);
 	ASSERT_STREQ(AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME, hooks->items[8].name);
-	ASSERT_STREQ("Task defaults", hooks->items[8].label);
+	ASSERT_STREQ("Restore defaults task", hooks->items[8].label);
 	ASSERT_STREQ("", indigo_get_text_item_value(hooks->items + 8));
 	indigo_release_property(hooks);
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_defaults("Defaults"));
-	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The defaults 'Defaults' name no task", 5));
-	ASSERT_TRUE(start_refused("Start refused: the defaults 'Defaults' name no task"));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The restore defaults task 'Defaults' names no task", 5));
+	ASSERT_TRUE(start_refused("Start refused: the restore defaults task 'Defaults' names no task"));
 	REQUIRE(set_hooks("", "Park", ""));
-	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The shutdown hook 'Park' and the defaults 'Defaults' name no task", 5));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The shutdown hook 'Park' and the restore defaults task 'Defaults' name no task", 5));
 	REQUIRE(set_hooks("", "", ""));
 	// a step that is not a setter
 	REQUIRE(upload("// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\nd.capture_batch(1, 1);\nd.start();\n"));
-	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The defaults 'Defaults' are invalid: step 'capture_batch' is not allowed", 10));
-	ASSERT_TRUE(wait_message("The task defaults 'Defaults' are invalid: step 'capture_batch' is not allowed; no defaults are used", 1, 5));
-	ASSERT_TRUE(start_refused("Start refused: the defaults 'Defaults' are invalid: step 'capture_batch' is not allowed"));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The restore defaults task 'Defaults' is invalid: step 'capture_batch' is not allowed", 10));
+	ASSERT_TRUE(wait_message("The restore defaults task 'Defaults' is invalid: step 'capture_batch' is not allowed; no defaults are restored", 1, 5));
+	ASSERT_TRUE(start_refused("Start refused: the restore defaults task 'Defaults' is invalid: step 'capture_batch' is not allowed"));
 	ASSERT_EQ_INT(0, count_messages("Scheduler started"));
 	// a script error, which the estimate of the defaults task finds too, and no sequence
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nthrow new Error(\"bad defaults\");\n", INDIGO_ALERT_STATE, NULL));
-	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The defaults 'Defaults' are invalid: Error: bad defaults", 10));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The restore defaults task 'Defaults' is invalid: Error: bad defaults", 10));
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\n", INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The defaults 'Defaults' are invalid: the defaults did not build a sequence", 10));
-	ASSERT_TRUE(start_refused("Start refused: the defaults 'Defaults' are invalid: the defaults did not build a sequence"));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The restore defaults task 'Defaults' is invalid: the defaults did not build a sequence", 10));
+	ASSERT_TRUE(start_refused("Start refused: the restore defaults task 'Defaults' is invalid: the defaults did not build a sequence"));
 	// valid defaults: Ok, the task is "hook defaults", START accepted
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, DEFAULTS_TASK("1"), INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
 	ASSERT_TRUE(wait_task("Defaults", "FLAGS=hook;PRIORITY=hook defaults", 5));
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Defaults", INDIGO_ALERT_STATE, message));
-	ASSERT_STREQ("Task 'Defaults' is the task defaults, clear them first", message);
+	ASSERT_STREQ("Task 'Defaults' is the restore defaults task, clear it first", message);
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#2", INDIGO_ALERT_STATE, message));
-	ASSERT_STREQ("Task 'Defaults' is the task defaults, clear them first", message);
+	ASSERT_STREQ("Task 'Defaults' is the restore defaults task, clear it first", message);
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Defaults'"));
@@ -12031,7 +12031,7 @@ static void task_defaults_are_not_in_the_estimates(void) {
 	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\nif (scheduler_task.estimate) { d.operations += 600; }\nd.start();\n", INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.wait(5);\nd.start();\n", INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The defaults 'Defaults' are invalid: step 'wait' is not allowed", 10));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The restore defaults task 'Defaults' is invalid: step 'wait' is not allowed", 10));
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\nif (scheduler_task.estimate) { d.operations += 300; }\nd.start();\n", INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
 	REQUIRE(set_hooks("", "Est", ""));
@@ -12082,8 +12082,8 @@ static void task_defaults_broken_and_corrected_during_a_run(void) {
 	ASSERT_TRUE(wait_task_state("First", "RUNNING", 15));
 	ASSERT_TRUE(wait_imager_event("SET TDEF=1", 0, 5) >= 0);
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_fits_header(\"TDEF\", \"bad\");\nd.capture_batch(1, 1);\nd.start();\n", INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(wait_message("The task defaults 'Defaults' are invalid: step 'capture_batch' is not allowed; no defaults are used", 1, 10));
-	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The defaults 'Defaults' are invalid: step 'capture_batch' is not allowed", 5));
+	ASSERT_TRUE(wait_message("The restore defaults task 'Defaults' is invalid: step 'capture_batch' is not allowed; no defaults are restored", 1, 10));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The restore defaults task 'Defaults' is invalid: step 'capture_batch' is not allowed", 5));
 	ASSERT_TRUE(wait_task_state("Second", "RUNNING", 20));
 	indigo_usleep(1500000);
 	ASSERT_EQ_INT(1, imager_events("SET TDEF="));
@@ -12091,7 +12091,7 @@ static void task_defaults_broken_and_corrected_during_a_run(void) {
 	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
 	ASSERT_TRUE(wait_message("Task 'Third' completed", 1, 20));
 	ASSERT_EQ_INT(0, count_messages("failed"));
-	ASSERT_EQ_INT(1, count_messages("; no defaults are used"));
+	ASSERT_EQ_INT(1, count_messages("; no defaults are restored"));
 	ASSERT_EQ_INT(1, imager_events("SET TDEF=1"));
 	ASSERT_EQ_INT(1, imager_events("SET TDEF=2"));
 	ASSERT_EQ_INT(2, imager_events("SET TDEF="));
@@ -12108,13 +12108,13 @@ static void task_defaults_missing_or_cleared_during_a_run(void) {
 	ASSERT_TRUE(wait_task_state("First", "RUNNING", 15));
 	ASSERT_TRUE(wait_imager_event("SET TDEF=1", 0, 5) >= 0);
 	REQUIRE(set_defaults("Nothing"));
-	ASSERT_TRUE(wait_message("The task defaults 'Nothing' name no task; no defaults are used", 1, 5));
-	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The defaults 'Nothing' name no task", 5));
+	ASSERT_TRUE(wait_message("The restore defaults task 'Nothing' names no task; no defaults are restored", 1, 5));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The restore defaults task 'Nothing' names no task", 5));
 	ASSERT_TRUE(wait_message("Task 'Second' completed", 1, 20));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
-	ASSERT_EQ_INT(1, count_messages("; no defaults are used"));
+	ASSERT_EQ_INT(1, count_messages("; no defaults are restored"));
 	ASSERT_EQ_INT(1, imager_events("SET TDEF="));
-	ASSERT_TRUE(start_refused("Start refused: the defaults 'Nothing' name no task"));
+	ASSERT_TRUE(start_refused("Start refused: the restore defaults task 'Nothing' names no task"));
 	REQUIRE(set_defaults("Defaults"));
 	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
 	REQUIRE(upload("// @task Third\n// @priority high\n" BODY_WAIT(4)));
@@ -12129,7 +12129,7 @@ static void task_defaults_missing_or_cleared_during_a_run(void) {
 	REQUIRE(set_defaults(""));
 	ASSERT_TRUE(wait_message("Task 'Fourth' completed", 1, 20));
 	ASSERT_EQ_INT(2, imager_events("SET TDEF="));
-	ASSERT_EQ_INT(1, count_messages("; no defaults are used"));
+	ASSERT_EQ_INT(1, count_messages("; no defaults are restored"));
 }
 
 // a disabled defaults task means no defaults: no Alert, no message, START accepted; enabled again it is validated and used
@@ -12150,7 +12150,7 @@ static void task_defaults_disabled(void) {
 	ASSERT_EQ_INT(1, imager_events("SET TDEF=1"));
 }
 
-#define DEFAULTS_UNSUPPORTED_MESSAGE	"The Scripting Agent '" REMOTE_SCRIPTING "' does not support task defaults, update INDIGO on its host; tasks run without defaults"
+#define DEFAULTS_UNSUPPORTED_MESSAGE	"The Scripting Agent '" REMOTE_SCRIPTING "' does not support the restore defaults task, update INDIGO on its host; tasks run without it"
 
 // the stand-in disappears and appears again as another Scripting Agent
 static bool replace_remote_scripting(void) {
@@ -12195,7 +12195,7 @@ static void task_defaults_unsupported_by_the_scripting_agent(void) {
 	ASSERT_EQ_INT(2, count_messages(DEFAULTS_UNSUPPORTED_MESSAGE));
 }
 
-#define DEFAULTS_REASON	"validating the task defaults"
+#define DEFAULTS_REASON	"validating the restore defaults task"
 
 // before the validation is answered a run that gets the defaults is held with the reason, a run without them is not; a lost answer is asked for again and the held run starts with the defaults
 static void task_defaults_hold_the_runs_until_validated(void) {
@@ -12333,7 +12333,7 @@ static void task_defaults_after_an_update_of_the_scripting_agent(void) {
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
 	ASSERT_EQ_INT(0, atomic_load(&remote_runs_with_defaults));
 	atomic_store(&remote_validation_mode, REMOTE_VALIDATION_INVALID);
-	ASSERT_TRUE(wait_message("The task defaults 'Defaults' are invalid: step 'wait' is not allowed; no defaults are used", 1, 25));
+	ASSERT_TRUE(wait_message("The restore defaults task 'Defaults' is invalid: step 'wait' is not allowed; no defaults are restored", 1, 25));
 	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 10));
 	ASSERT_EQ_INT(0, atomic_load(&remote_runs_with_defaults));
 	ASSERT_EQ_INT(1, count_messages(DEFAULTS_UNSUPPORTED_MESSAGE));

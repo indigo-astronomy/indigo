@@ -164,7 +164,7 @@ The scheduler, the equipment and the client can be on different machines, and th
 - **Restarts:** runs, retries and history survive a server restart.
 - **Editing a running task:** the change takes effect only after the current run ends.
 - **FITS headers per task:** `OBSERVER`, `PI_NAME`, `PROPID`, `SCHTASK`, `SCHRUN` and `SCHNIGHT`.
-- **Task defaults:** one stored task of setter steps that every scheduled task starts from, merged into the task's own sequence and checked before the night, so a task that changed the camera mode or the gain does not spoil the next one. Ekos resets nothing between jobs either; N.I.N.A. and Voyager templates set the camera per target in each template instead.
+- **Task defaults:** one stored task of setter steps, shown as the restore defaults task, that every scheduled task starts from, merged into the task's own sequence and checked before the night, so a task that changed the camera mode or the gain does not spoil the next one. Ekos resets nothing between jobs either; N.I.N.A. and Voyager templates set the camera per target in each template instead.
 
 ### 9. Safety handling with hysteresis (level with the best)
 

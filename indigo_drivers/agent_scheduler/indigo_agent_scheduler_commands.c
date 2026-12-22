@@ -533,7 +533,7 @@ static void delete_task(indigo_device *device, indigo_property *request) {
 		return;
 	}
 	if (model.defaults != NULL && *model.defaults && scheduler_task_matches(task, model.defaults)) {
-		reject(device, DELETE_TASK_PROPERTY, "Task '%s' is the task defaults, clear them first", task->header.name);
+		reject(device, DELETE_TASK_PROPERTY, "Task '%s' is the restore defaults task, clear it first", task->header.name);
 		return;
 	}
 	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current == slot) {

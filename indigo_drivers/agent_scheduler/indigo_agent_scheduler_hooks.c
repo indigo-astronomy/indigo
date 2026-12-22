@@ -66,7 +66,7 @@ bool defaults_answered(indigo_device *device) {
 	return configured_defaults(device) != NULL && !PRIVATE_DATA->defaults_validating && !defaults_need_validation(device, scripting_appearance(device));
 }
 
-// the non-empty items of AGENT_SCHEDULER_HOOKS that name no task, as "the <role> hook '<name>', ... and the defaults '<name>' name no task", followed by "; the defaults '<name>' are invalid: <reason>" when the validation of the configured task defaults failed; false with an empty text when there is no problem. An item naming a disabled task names a task
+// the non-empty items of AGENT_SCHEDULER_HOOKS that name no task, as "the <role> hook '<name>', ... and the restore defaults task '<name>' name no task", followed by "; the restore defaults task '<name>' is invalid: <reason>" when the validation of the configured task defaults failed; false with an empty text when there is no problem. An item naming a disabled task names a task
 bool hooks_problems(indigo_device *device, char *text, size_t size) {
 	int unmatched[RUN_KIND_COUNT];
 	int count = 0;
@@ -84,17 +84,17 @@ bool hooks_problems(indigo_device *device, char *text, size_t size) {
 			// the hook items are in the order of the hook run kinds
 			snprintf(text + length, size - length, "%sthe %s hook '%s'", separator, plan_hook_name((run_kind)(RUN_STARTUP_HOOK + unmatched[i])), indigo_get_text_item_value(HOOKS_PROPERTY->items + unmatched[i]));
 		} else {
-			snprintf(text + length, size - length, "%sthe defaults '%s'", separator, indigo_get_text_item_value(HOOKS_PROPERTY->items + unmatched[i]));
+			snprintf(text + length, size - length, "%sthe restore defaults task '%s'", separator, indigo_get_text_item_value(HOOKS_PROPERTY->items + unmatched[i]));
 		}
 	}
 	if (count > 0) {
 		size_t length = strlen(text);
-		snprintf(text + length, size - length, "%s", count == 1 && unmatched[0] < HOOKS_HOOK_COUNT ? " names no task" : " name no task");
+		snprintf(text + length, size - length, "%s", count == 1 ? " names no task" : " name no task");
 	}
 	bool invalid = PRIVATE_DATA->defaults_state == DEFAULTS_INVALID && defaults_answered(device);
 	if (invalid) {
 		size_t length = strlen(text);
-		snprintf(text + length, size - length, "%sthe defaults '%s' are invalid: %s", count > 0 ? "; " : "", indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM), PRIVATE_DATA->defaults_error);
+		snprintf(text + length, size - length, "%sthe restore defaults task '%s' is invalid: %s", count > 0 ? "; " : "", indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM), PRIVATE_DATA->defaults_error);
 	}
 	return count > 0 || invalid;
 }
@@ -143,7 +143,7 @@ bool hold_for_defaults(indigo_device *device, int slot) {
 	if (!defaults_awaited(device, PRIVATE_DATA->tasks + slot)) {
 		return false;
 	}
-	set_reason(device, "validating the task defaults");
+	set_reason(device, "validating the restore defaults task");
 	PRIVATE_DATA->due.dirty = true;
 	return true;
 }

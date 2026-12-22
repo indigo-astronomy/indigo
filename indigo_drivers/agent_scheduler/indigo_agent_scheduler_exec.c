@@ -826,8 +826,8 @@ static void tell_defaults_unsupported(indigo_device *device) {
 	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
 	if (appearance != PRIVATE_DATA->defaults_unsupported_told) {
 		PRIVATE_DATA->defaults_unsupported_told = appearance;
-		INDIGO_DRIVER_ERROR(DRIVER_NAME, "The Scripting Agent '%s' does not support task defaults, update INDIGO on its host; tasks run without defaults", agent_name(device, ROLE_SCRIPTING));
-		indigo_send_message(device, NULL, "The Scripting Agent '%s' does not support task defaults, update INDIGO on its host; tasks run without defaults", agent_name(device, ROLE_SCRIPTING));
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "The Scripting Agent '%s' does not support the restore defaults task, update INDIGO on its host; tasks run without it", agent_name(device, ROLE_SCRIPTING));
+		indigo_send_message(device, NULL, "The Scripting Agent '%s' does not support the restore defaults task, update INDIGO on its host; tasks run without it", agent_name(device, ROLE_SCRIPTING));
 	}
 }
 
@@ -1293,8 +1293,8 @@ static void end_defaults_validation(indigo_device *device, bool result, bool ok,
 		PRIVATE_DATA->defaults_state = DEFAULTS_INVALID;
 		if (changed || previous != DEFAULTS_INVALID || strcmp(message, PRIVATE_DATA->defaults_error)) {
 			INDIGO_COPY_VALUE(PRIVATE_DATA->defaults_error, message);
-			INDIGO_DRIVER_ERROR(DRIVER_NAME, "The task defaults '%s' are invalid: %s; no defaults are used", indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM), message);
-			indigo_send_message(device, NULL, "The task defaults '%s' are invalid: %s; no defaults are used", indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM), message);
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "The restore defaults task '%s' is invalid: %s; no defaults are restored", indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM), message);
+			indigo_send_message(device, NULL, "The restore defaults task '%s' is invalid: %s; no defaults are restored", indigo_get_text_item_value(HOOKS_DEFAULTS_ITEM), message);
 		}
 	}
 	PRIVATE_DATA->hooks_dirty = true;
@@ -1326,8 +1326,8 @@ static void tell_missing_defaults(indigo_device *device) {
 		PRIVATE_DATA->defaults_missing_told[0] = 0;
 	} else if (strcmp(name, PRIVATE_DATA->defaults_missing_told)) {
 		INDIGO_COPY_VALUE(PRIVATE_DATA->defaults_missing_told, name);
-		INDIGO_DRIVER_ERROR(DRIVER_NAME, "The task defaults '%s' name no task; no defaults are used", name);
-		indigo_send_message(device, NULL, "The task defaults '%s' name no task; no defaults are used", name);
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "The restore defaults task '%s' names no task; no defaults are restored", name);
+		indigo_send_message(device, NULL, "The restore defaults task '%s' names no task; no defaults are restored", name);
 	}
 }
 

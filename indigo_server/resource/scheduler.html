@@ -511,7 +511,7 @@
 														</tr>
 														<tr v-for="task in group.tasks" :key="task.id" :class="{ 'scheduler-selected': window.schedulerView.selected == task.id }" @click="window.schedulerView.selected = task.id" @dblclick="window.schedulerEdit(task.id)">
 															<td class="scheduler-nowrap">#{{task.id}}</td>
-															<td class="text-break scheduler-name"><span class="scheduler-task-dot" :style="{ backgroundColor: window.schedulerTaskColor(task.id) }" aria-hidden="true"></span>{{task.NAME}}<span v-if="window.schedulerIsDefaults(task)" class="badge scheduler-badge idle-state ms-1" title="The task defaults, AGENT_SCHEDULER_HOOKS.DEFAULTS">defaults</span></td>
+															<td class="text-break scheduler-name"><span class="scheduler-task-dot" :style="{ backgroundColor: window.schedulerTaskColor(task.id) }" aria-hidden="true"></span>{{task.NAME}}<span v-if="window.schedulerIsDefaults(task)" class="badge scheduler-badge idle-state ms-1" title="The restore defaults task, AGENT_SCHEDULER_HOOKS.DEFAULTS">restore defaults</span></td>
 															<td><span class="badge scheduler-badge" :class="window.schedulerTaskLight(task)">{{task.STATE}}</span></td>
 															<td>{{task.FLAGS}}</td>
 															<td class="scheduler-nowrap">{{task.PRIORITY}}</td>
@@ -1579,7 +1579,7 @@
 			twilight: Object.assign({ label: "Twilight", tip: "The Sun must be below -6°, -12° or -18°; none allows daylight. Default astronomical with a target, otherwise none" }, schedulerChoice([ "none", "civil", "nautical", "astronomical" ])),
 			repeat: Object.assign({ label: "Runs", tip: "Number of successful runs, 1-10000, with an optional pause of 0-100000 minutes between them", parts: [ { placeholder: "1" }, { prefix: "every", placeholder: "minutes" } ] }, schedulerCount("every")),
 			retry: Object.assign({ label: "Retries", tip: "Number of reruns after failures, 0-100, with an optional delay of 0-100000 minutes", parts: [ { placeholder: "0" }, { prefix: "after", placeholder: "minutes" } ] }, schedulerCount("after")),
-			defaults: { label: "Task defaults", tip: "Whether a run starts from the task defaults; default yes. Hooks and the defaults task itself never get them", parts: [ { options: [ "yes", "no" ], empty: "(default) yes" } ], parse: function(value) { return [ value.toLowerCase() ]; }, format: function(parts) { return parts[0]; } },
+			defaults: { label: "Restore defaults", tip: "Whether a run starts with the steps of the restore defaults task; default yes. Hooks and the restore defaults task itself never get them", parts: [ { options: [ "yes", "no" ], empty: "(default) yes" } ], parse: function(value) { return [ value.toLowerCase() ]; }, format: function(parts) { return parts[0]; } },
 			preempted: Object.assign({ label: "When preempted", tip: "What happens to the task when an urgent task, the unsafe hold or its own bad conditions interrupt it" }, schedulerChoice([ "retry", "fail" ])),
 			transparency: Object.assign({ label: "Transparency", tip: "The worst cloud level the task accepts, from AUX_CLOUD; default clear" }, schedulerChoice([ "photometric", "clear", "cirrus", "any" ])),
 			sky: Object.assign({ label: "Sky brightness (mag)", tip: "The minimum sky brightness in mag/arcsec², 0-25", parts: [ { prefix: ">", placeholder: "off" } ] }, schedulerOperator(">")),
@@ -1675,7 +1675,7 @@
 			}
 			delete schedulerView.editor.invalid[field.key];
 			schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, field.key, formatted);
-			/* a hook never gets the task defaults, the key does not go with it */
+			/* a hook never gets the restore defaults task, the key does not go with it */
 			if (field.key == "priority" && formatted == "hook") {
 				schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "defaults", "");
 			}
@@ -1986,7 +1986,7 @@
 			return property.state == "Alert" ? "is-invalid" : "";
 		}
 
-		/* The message of an Alert AGENT_SCHEDULER_HOOKS, such as "The defaults 'Defaults' are invalid: step 'capture_batch' is not allowed"; empty while it is Ok. */
+		/* The message of an Alert AGENT_SCHEDULER_HOOKS, such as "The restore defaults task 'Defaults' is invalid: step 'capture_batch' is not allowed"; empty while it is Ok. */
 		function schedulerHooksNote() {
 			var property = schedulerProperty("AGENT_SCHEDULER_HOOKS");
 			return property != null && property.state == "Alert" ? schedulerView.hooksMessage : "";
@@ -2028,11 +2028,12 @@
 			return [ { key: name, type: "select", property: name, label: label || property.label, tip: tip, value: selected != null ? selected.name : "", options: options, state: schedulerRowState(property), disabled: property.perm == "ro" } ];
 		}
 
-		/* The task defaults are the item DEFAULTS of AGENT_SCHEDULER_HOOKS, edited like a hook. */
+		/* The restore defaults task is the item DEFAULTS of AGENT_SCHEDULER_HOOKS, edited like a hook and shown with them. */
 		var schedulerDefaultsItems = [
-			[ "DEFAULTS", "Task defaults" ]
+			[ "DEFAULTS", "Restore defaults" ]
 		];
 
+		/* Every task is offered once as "NAME (#ID)"; an item that names a task by its name keeps that value for the task, a value that names no task is offered as "VALUE (not found)". */
 		function schedulerHookRows(items, tip) {
 			var property = schedulerProperty("AGENT_SCHEDULER_HOOKS");
 			if (property == null) {
@@ -2041,11 +2042,10 @@
 			var tasks = schedulerTasks().sort(function(a, b) { return Number(a.id) - Number(b.id); });
 			return items.filter(function(hook) { return property.item(hook[0]) != null; }).map(function(hook) {
 				var value = String(property.item(hook[0]).value || "");
-				var options = [ { value: "", label: "(none)" } ].concat(tasks.map(function(task) { return { value: "#" + task.id, label: "#" + task.id + " " + task.NAME }; }));
-				var known = options.find(function(option) { return option.value == value; });
-				if (known == null) {
-					var task = tasks.find(function(task) { return task.NAME.toLowerCase() == value.toLowerCase(); });
-					options.push({ value: value, label: task != null ? value + " (#" + task.id + ")" : value + " (not found)" });
+				var named = value.startsWith("#") ? null : tasks.find(function(task) { return value != "" && task.NAME.toLowerCase() == value.toLowerCase(); });
+				var options = [ { value: "", label: "(none)" } ].concat(tasks.map(function(task) { return { value: task === named ? value : "#" + task.id, label: task.NAME + " (#" + task.id + ")" }; }));
+				if (options.find(function(option) { return option.value == value; }) == null) {
+					options.push({ value: value, label: value + " (not found)" });
 				}
 				return { key: "AGENT_SCHEDULER_HOOKS." + hook[0], type: "hook", property: "AGENT_SCHEDULER_HOOKS", item: hook[0], label: hook[1], tip: tip, value: value, options: options, state: schedulerRowState(property), disabled: property.perm == "ro" };
 			});
@@ -2063,8 +2063,7 @@
 			var sections = [];
 			var used = [];
 			if (tab == "hooks") {
-				sections.push({ title: "Event hooks", rows: schedulerHookRows(schedulerHookItems, "The stored task that runs at this moment; a hook task is never scheduled as an ordinary task") });
-				sections.push({ title: "Task defaults", rows: schedulerHookRows(schedulerDefaultsItems, "The stored task whose setter steps go in front of every scheduled task, so that each task starts from the same equipment state; a task with @defaults no and the hooks run without them"), note: schedulerHooksNote() });
+				sections.push({ title: "Event hooks", rows: schedulerHookRows(schedulerHookItems, "The stored task that runs at this moment; a hook task is never scheduled as an ordinary task").concat(schedulerHookRows(schedulerDefaultsItems, "The stored task whose setter steps go in front of every scheduled task, so that each task starts from the same equipment state; a task with @defaults no and the hooks run without them")), note: schedulerHooksNote() });
 				sections.push({ title: "Hook timing", rows: schedulerSwitchRow("AGENT_SCHEDULER_NIGHT", "Night limit", "How dark it must be for the night of the night hooks; each task keeps its own @twilight").concat(schedulerNumberRows("AGENT_SCHEDULER_SETTINGS", [ "NIGHT_START_OFFSET", "NIGHT_END_OFFSET", "IDLE_HOOK_DELAY", "SAFE_DELAY" ])) });
 				return sections.filter(function(section) { return section.rows.length > 0; });
 			}

@@ -452,32 +452,46 @@ test('a hook change sends the other hooks with the values of the agent', () => {
 	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | -' });
 	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: 'Open', SHUTDOWN: '#2', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '' });
 	const rows = f.js.schedulerSettingSections('hooks')[0].rows;
-	assert.deepEqual(plain(rows[0].options.map(option => option.label)), [ '(none)', '#2 Park', 'Open (not found)' ]);
+	assert.deepEqual(plain(rows[0].options.map(option => option.label)), [ '(none)', 'Park (#2)', 'Open (not found)' ]);
 	f.js.schedulerSetSelect(rows[2], '#2');
 	assert.deepEqual(f.changes.pop().values, { STARTUP: 'Open', SHUTDOWN: '#2', NIGHT_START: '#2', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '' });
 });
 
-test('the task defaults are selected like a hook, marked in the task list and their Alert is shown', () => {
+test('a hook selector labels every task as NAME (#ID) once, whether the item holds its ID or its name', () => {
+	const f = fixture();
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | -', 3: '#3 | Open | HOOK | hook | hook startup | - | - | 0h05 set | - | - | -' });
+	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: 'open', SHUTDOWN: '#2', NIGHT_START: '#9', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '' });
+	const rows = f.js.schedulerSettingSections('hooks')[0].rows;
+	assert.deepEqual(plain(rows[0].options), [ { value: '', label: '(none)' }, { value: '#2', label: 'Park (#2)' }, { value: 'open', label: 'Open (#3)' } ]);
+	assert.equal(rows[0].value, 'open');
+	assert.deepEqual(plain(rows[1].options), [ { value: '', label: '(none)' }, { value: '#2', label: 'Park (#2)' }, { value: '#3', label: 'Open (#3)' } ]);
+	assert.equal(rows[1].value, '#2');
+	assert.deepEqual(plain(rows[2].options.map(option => option.label)), [ '(none)', 'Park (#2)', 'Open (#3)', '#9 (not found)' ]);
+});
+
+test('the restore defaults task is selected like a hook after the event hooks, marked in the task list and its Alert is shown', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Defaults | HOOK | hook | hook defaults | - | - | 1h00 default | - | - | -', 3: '#3 | M31 | PLANNED | no defaults | normal 50 | 0/1 | 0 | 1h00 set | - | - | -' });
 	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: '' });
 	const sections = f.js.schedulerSettingSections('hooks');
-	assert.deepEqual(plain(sections.map(section => section.title)), [ 'Event hooks', 'Task defaults' ]);
-	assert.equal(sections[0].rows.length, 8);
-	const row = sections[1].rows[0];
+	assert.deepEqual(plain(sections.map(section => section.title)), [ 'Event hooks' ]);
+	assert.equal(sections[0].rows.length, 9);
+	const row = sections[0].rows[8];
 	assert.equal(row.item, 'DEFAULTS');
-	assert.equal(row.label, 'Task defaults');
+	assert.equal(row.label, 'Restore defaults');
+	assert.deepEqual(plain(row.options.map(option => option.label)), [ '(none)', 'Defaults (#2)', 'M31 (#3)' ]);
 	assert.equal(f.js.schedulerIsDefaults(f.js.schedulerTask('2')), false);
 	f.js.schedulerSetSelect(row, '#2');
 	assert.deepEqual(f.changes.pop().values, { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: '#2' });
 	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: 'defaults' }, 'Alert', false);
-	f.message('AGENT_SCHEDULER_HOOKS', "The defaults 'defaults' are invalid: step 'capture_batch' is not allowed");
+	f.message('AGENT_SCHEDULER_HOOKS', "The restore defaults task 'defaults' is invalid: step 'capture_batch' is not allowed");
 	assert.equal(f.js.schedulerIsDefaults(f.js.schedulerTask('2')), true);
 	assert.equal(f.js.schedulerIsDefaults(f.js.schedulerTask('3')), false);
-	assert.equal(f.js.schedulerSettingSections('hooks')[1].note, "The defaults 'defaults' are invalid: step 'capture_batch' is not allowed");
-	assert.equal(f.js.schedulerSettingSections('hooks')[1].rows[0].state, 'is-invalid');
+	assert.equal(f.js.schedulerSettingSections('hooks')[0].note, "The restore defaults task 'defaults' is invalid: step 'capture_batch' is not allowed");
+	assert.equal(f.js.schedulerSettingSections('hooks')[0].rows[8].state, 'is-invalid');
+	assert.deepEqual(plain(f.js.schedulerSettingSections('hooks')[0].rows[8].options.map(option => option.label)), [ '(none)', 'Defaults (#2)', 'M31 (#3)' ]);
 	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: '#2' }, 'Ok', false);
-	assert.equal(f.js.schedulerSettingSections('hooks')[1].note, '');
+	assert.equal(f.js.schedulerSettingSections('hooks')[0].note, '');
 	assert.equal(f.js.schedulerIsDefaults(f.js.schedulerTask('2')), true);
 	assert.equal(f.js.schedulerTask('3').FLAGS, 'no defaults');
 });

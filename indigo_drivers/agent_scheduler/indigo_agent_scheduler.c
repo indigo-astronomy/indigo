@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x0300005F
+#define DRIVER_VERSION 0x03000060
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -294,7 +294,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_text_item(HOOKS_RESUME_ITEM, AGENT_SCHEDULER_HOOKS_RESUME_ITEM_NAME, "Resume task", "");
 		indigo_init_text_item(HOOKS_UNSAFE_ITEM, AGENT_SCHEDULER_HOOKS_UNSAFE_ITEM_NAME, "Unsafe task", "");
 		indigo_init_text_item(HOOKS_SAFE_ITEM, AGENT_SCHEDULER_HOOKS_SAFE_ITEM_NAME, "Safe task", "");
-		indigo_init_text_item(HOOKS_DEFAULTS_ITEM, AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME, "Task defaults", "");
+		indigo_init_text_item(HOOKS_DEFAULTS_ITEM, AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME, "Restore defaults task", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_NIGHT
 		NIGHT_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_NIGHT_PROPERTY_NAME, SCHEDULER_GROUP, "Night limit", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 3);
 		if (NIGHT_PROPERTY == NULL) {

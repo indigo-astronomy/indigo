@@ -86,7 +86,7 @@ These need `@target`, except `@twilight`.
 | `@repeat` | `count [every min]` | `1` | Successful runs needed (1–10000), at least `every` minutes from the end of one run to the start of the next |
 | `@retry` | `count [after min]` | `0` | Reruns after failures (0–100), shared by all repeats. `after` is the delay |
 | `@preempted` | `retry\|fail` | `retry` | What an interruption does: an urgent task, the unsafe hold or this task's own `@conditions abort` |
-| `@defaults` | `yes\|no` | `yes` | `no` runs the task without the task defaults. Hooks never get them |
+| `@defaults` | `yes\|no` | `yes` | `no` runs the task without the restore defaults task. Hooks never get it |
 
 ### Measured sky conditions
 
