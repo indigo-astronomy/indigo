@@ -815,7 +815,7 @@ void begin_stop(indigo_device *device, stop_reason reason) {
 
 // the wrapper script of a task, the run number is that of its next run
 static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate) {
-	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate, task->header.rate_unit, run_defaults(device, task, estimate) };
+	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate, task->header.rate_unit, run_defaults(device, task) };
 	return wrapper_script(agent_name(device, ROLE_SCRIPTING), &script_task, token, estimate);
 }
 
@@ -1269,31 +1269,6 @@ static void process_stopping(indigo_device *device) {
 	}
 }
 
-// every estimate includes the task defaults exactly when a run would get them: a task whose estimate does not fit any more, because the defaults became unusable, usable or another text or because the task became a hook or ceases to be one, is estimated again, its property Busy until the estimate arrives, as after an edit. While a validation is not answered nothing changes; a task with a script error waits for its edit or reset, and a task whose estimate is in flight for the pass after the end of that estimate. A changed text is not missed meanwhile, because it is validated, and stale is set, only when no estimate is in flight
-static void update_defaults_estimates(indigo_device *device) {
-	if (configured_defaults(device) != NULL && !defaults_answered(device)) {
-		return;
-	}
-	bool stale = PRIVATE_DATA->defaults_estimates_stale;
-	PRIVATE_DATA->defaults_estimates_stale = false;
-	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
-		int slot = PRIVATE_DATA->slots[i];
-		scheduler_task *task = PRIVATE_DATA->tasks + slot;
-		if (task->script_error || task->estimate_needed || slot == PRIVATE_DATA->estimate_slot) {
-			continue;
-		}
-		bool included = run_defaults(device, task, true) != NULL;
-		if (included == task->estimated_with_defaults && !(included && stale)) {
-			continue;
-		}
-		task->estimate_needed = true;
-		if (task->stored && task->pending_text == NULL && task->property->state != INDIGO_BUSY_STATE) {
-			update_task_property_state(device, slot, INDIGO_BUSY_STATE, NULL);
-		}
-		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
-	}
-}
-
 // the outcome of a validation: valid defaults are used by the next run; invalid ones turn AGENT_SCHEDULER_HOOKS Alert, see check_hooks(), and are told once per change; without an answer the defaults are validated again
 static void end_defaults_validation(indigo_device *device, bool result, bool ok, const char *message, unsigned appearance) {
 	const char *text = configured_defaults(device);
@@ -1365,7 +1340,7 @@ static bool validate_defaults(indigo_device *device, bool ready, unsigned appear
 	if (PRIVATE_DATA->defaults_text == NULL || strcmp(text, PRIVATE_DATA->defaults_text)) {
 		free(PRIVATE_DATA->defaults_text);
 		PRIVATE_DATA->defaults_text = indigo_safe_malloc_copy(strlen(text) + 1, (void *)text);
-		PRIVATE_DATA->defaults_changed = PRIVATE_DATA->defaults_estimates_stale = true;
+		PRIVATE_DATA->defaults_changed = true;
 	}
 	PRIVATE_DATA->defaults_appearance = appearance;
 	PRIVATE_DATA->defaults_validating = true;
@@ -1387,14 +1362,13 @@ static bool validate_defaults(indigo_device *device, bool ready, unsigned appear
 	return true;
 }
 
-// sends the estimate of the first task that needs one, with_defaults false leaves out the tasks that get the task defaults; true when one was sent
-static bool send_estimate(indigo_device *device, bool with_defaults) {
+// sends the estimate of the first task that needs one; true when one was sent
+static bool send_estimate(indigo_device *device) {
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
-		if (task->estimate_needed && task->state != TASK_RUNNING && (with_defaults || !gets_defaults(device, task))) {
+		if (task->estimate_needed && task->state != TASK_RUNNING) {
 			task->estimate_needed = false;
-			task->estimated_with_defaults = run_defaults(device, task, true) != NULL;
 			int token = ++PRIVATE_DATA->token;
 			char *script = task_script(device, task, token, true);
 			pthread_mutex_lock(&observed->mutex);
@@ -1418,7 +1392,6 @@ static bool send_estimate(indigo_device *device, bool with_defaults) {
 static void process_estimation(indigo_device *device) {
 	drop_cleared_defaults(device);
 	tell_missing_defaults(device);
-	update_defaults_estimates(device);
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	pthread_mutex_lock(&observed->mutex);
 	bool ready = observed->scripting_present && observed->sequencer_present;
@@ -1436,7 +1409,6 @@ static void process_estimation(indigo_device *device) {
 			return;
 		}
 		end_defaults_validation(device, result, ok, message, appearance);
-		update_defaults_estimates(device);
 		queue_pass(device, false);
 		return;
 	}
@@ -1451,9 +1423,6 @@ static void process_estimation(indigo_device *device) {
 		double durations[ESTIMATE_SLOW_COUNT];
 		for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
 			durations[i] = OPERATION_DURATIONS_PROPERTY->items[i].number.value;
-		}
-		if (result && ok && !strcmp(message, SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED)) {
-			tell_defaults_unsupported(device);
 		}
 		estimate_outcome outcome = estimate_result(result, ok, counted, values, OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM->number.value, OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM->number.value, durations, &duration);
 		// the task property, Busy while the estimate was pending, shows its outcome: Alert with the script error, Ok otherwise; an edit waiting for the end of a run keeps it Busy, the estimate of the new text follows
@@ -1486,15 +1455,15 @@ static void process_estimation(indigo_device *device) {
 		queue_pass(device, false);
 		return;
 	}
-	// the estimates that include the task defaults come after their validation, unless its last answer was lost: then they are made first, without defaults, so that a Scripting Agent that does not answer the validation does not keep the tasks waiting for an estimate
-	if (ready && send_estimate(device, PRIVATE_DATA->defaults_unanswered)) {
+	// the validation of the task defaults, which runs wait for, comes before the estimates, unless its last answer was lost: then the estimates are made first, so that a Scripting Agent that does not answer the validation does not keep the tasks waiting for an estimate
+	if (ready && PRIVATE_DATA->defaults_unanswered && send_estimate(device)) {
 		return;
 	}
 	if (validate_defaults(device, ready, appearance)) {
 		return;
 	}
 	if (ready) {
-		send_estimate(device, true);
+		send_estimate(device);
 	}
 }
 

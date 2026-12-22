@@ -39,7 +39,7 @@ extern "C" {
 #define SCHEDULER_RESULT_PROPERTY	"SCHEDULER_RESULT"
 // the RESULT of a run the wrapper refused because another sequence was running; the body was not evaluated
 #define SCHEDULER_RESULT_BUSY			"busy"
-// the MESSAGE of an ok RESULT of a run, an estimate or a validation of the task defaults when the Sequencer.js of the Scripting Agent has no prepend_defaults(): the run went on without the defaults
+// the MESSAGE of an ok RESULT of a run or a validation of the task defaults when the Sequencer.js of the Scripting Agent has no prepend_defaults(): the run went on without the defaults
 #define SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED	"defaults unsupported"
 #define SCHEDULER_ESTIMATE_PROPERTY	"SCHEDULER_ESTIMATE"
 
@@ -119,7 +119,7 @@ extern const char *host_suffix(const char *name);
  */
 extern void scripting_view(const char *scripting, const char *name, char *result);
 
-/** The script that runs a task or, in estimation mode, only builds its sequence and reports the counts of estimate(); scripting_agent is the configured Scripting Agent, the result is allocated. With task->defaults the defaults are evaluated first with start() patched to capture their sequence, and the body's start() puts them in front of its sequence through prepend_defaults(), see SCHEDULER.md "Task defaults"; a Sequencer.js without prepend_defaults() runs the body without them and the ok result says SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED.
+/** The script that runs a task or, in estimation mode, only builds its sequence and reports the counts of estimate(); scripting_agent is the configured Scripting Agent, the result is allocated. With task->defaults a run evaluates the defaults first with start() patched to capture their sequence, and the body's start() puts them in front of its sequence through prepend_defaults(), see SCHEDULER.md "Task defaults"; a Sequencer.js without prepend_defaults() runs the body without them and the ok result says SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED. An estimate ignores task->defaults: the steps the defaults allow take no estimated time.
  */
 extern char *wrapper_script(const char *scripting_agent, const scheduler_script_task *task, int token, bool estimate);
 

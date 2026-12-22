@@ -124,12 +124,12 @@ bool gets_defaults(indigo_device *device, scheduler_task *task) {
 	return hook_slot(device, HOOKS_DEFAULTS_ITEM) >= 0 && indigo_scheduler_header_defaults(&task->header) && !is_hook(device, task);
 }
 
-// the defaults a run or an estimate of the task gets, NULL for none, see gets_defaults(). They are the configured text once it passed the validation. Invalid defaults, and DEFAULTS that is empty, names no task or a disabled one, give none; a run is held until the answer, see defaults_awaited(), so a text that is not validated or invalid never reaches a run. A Scripting Agent found without support of the task defaults gets the text in a run, so that its wrapper reports the run without them
-const char *run_defaults(indigo_device *device, scheduler_task *task, bool estimate) {
+// the defaults a run of the task gets, NULL for none; an estimate never gets them, see gets_defaults(). They are the configured text once it passed the validation. Invalid defaults, and DEFAULTS that is empty, names no task or a disabled one, give none; a run is held until the answer, see defaults_awaited(), so a text that is not validated or invalid never reaches a run. A Scripting Agent found without support of the task defaults gets the text in a run, so that its wrapper reports the run without them
+const char *run_defaults(indigo_device *device, scheduler_task *task) {
 	if (!gets_defaults(device, task) || !defaults_answered(device)) {
 		return NULL;
 	}
-	bool given = PRIVATE_DATA->defaults_state == DEFAULTS_VALID || (PRIVATE_DATA->defaults_state == DEFAULTS_UNSUPPORTED && !estimate);
+	bool given = PRIVATE_DATA->defaults_state == DEFAULTS_VALID || PRIVATE_DATA->defaults_state == DEFAULTS_UNSUPPORTED;
 	return given ? configured_defaults(device) : NULL;
 }
 

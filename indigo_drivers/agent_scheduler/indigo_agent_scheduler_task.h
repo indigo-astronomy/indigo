@@ -143,8 +143,6 @@ typedef struct {
 	unsigned long urgent_order;
 	int measured;
 	bool estimate_needed;
-	// the latest estimate was made with the task defaults
-	bool estimated_with_defaults;
 	bool estimated;
 	int estimate;
 	bool script_error;

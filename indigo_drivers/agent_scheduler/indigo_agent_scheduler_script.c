@@ -191,9 +191,11 @@ static char *scripting_literal(const char *scripting_agent) {
 	return json_string(view);
 }
 
-// the script that runs a task or, in estimation mode, only builds its sequence and reports the counts of estimate()
+// the script that runs a task or, in estimation mode, only builds its sequence, without the task defaults, and reports the counts of estimate()
 char *wrapper_script(const char *scripting_agent, const scheduler_script_task *task, int token, bool estimate) {
 	char *scripting = scripting_literal(scripting_agent);
+	// an estimate is made without the task defaults: the steps they allow take no estimated time
+	const char *defaults = estimate ? NULL : task->defaults;
 	char *name = json_string(task->name);
 	char target[256] = "";
 	if (task->has_target) {
@@ -252,25 +254,25 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 		script_line(&script, 3, "}, \"Ok\", \"RO\");");
 		script_line(&script, 2, "};");
 	}
-	// the start() the merge patch replaces is taken before the inner try, so that its finally restores it, the estimate patch in estimation mode
-	if (task->defaults != NULL) {
+	// the start() the merge patch replaces is taken before the inner try, so that its finally restores it
+	if (defaults != NULL) {
 		script_line(&script, 2, "var scheduler_unsupported = false;");
 		script_line(&script, 2, "var scheduler_start_merge = Sequence.prototype.start;");
 	}
-	// the inner try restores start() after the task, a run without defaults has nothing to restore
-	bool restore = task->defaults != NULL || estimate;
+	// the inner try restores start() after the task: the merge patch of a run with defaults or the estimate patch; a run without defaults has nothing to restore
+	bool restore = defaults != NULL || estimate;
 	int depth = restore ? 3 : 2;
 	if (restore) {
 		script_line(&script, 2, "try {");
 	}
-	if (task->defaults != NULL) {
+	if (defaults != NULL) {
 		script_line(&script, 3, "// the task defaults: start() captures their sequence, then the start() of the task puts it in front of its own steps");
 		script_line(&script, 3, "var scheduler_defaults = null;");
 		script_line(&script, 3, "if (typeof Sequence.prototype.prepend_defaults == \"function\") {");
 		script_line(&script, 4, "var scheduler_start_saved = Sequence.prototype.start;");
 		script_line(&script, 4, "Sequence.prototype.start = function() { scheduler_defaults = this; };");
 		script_line(&script, 4, "try {");
-		script_eval(&script, 5, task->defaults, "scheduler_task");
+		script_eval(&script, 5, defaults, "scheduler_task");
 		script_line(&script, 4, "} finally {");
 		script_line(&script, 5, "Sequence.prototype.start = scheduler_start_saved;");
 		script_line(&script, 4, "}");
@@ -289,13 +291,7 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 	script_eval(&script, depth, task->text, "scheduler_task");
 	if (restore) {
 		script_line(&script, 2, "} finally {");
-		// the merge patch wraps the estimate patch and is restored first
-		if (task->defaults != NULL) {
-			script_line(&script, 3, "Sequence.prototype.start = scheduler_start_merge;");
-		}
-		if (estimate) {
-			script_line(&script, 3, "Sequence.prototype.start = scheduler_start;");
-		}
+		script_line(&script, 3, "Sequence.prototype.start = %s;", defaults != NULL ? "scheduler_start_merge" : "scheduler_start");
 		script_line(&script, 2, "}");
 	}
 	// the ok result of a run confirms that the task started its own sequence
@@ -304,7 +300,7 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 		script_line(&script, 3, "throw \"the task did not start a sequence\";");
 		script_line(&script, 2, "}");
 	}
-	script_line(&script, 2, "scheduler_report(\"ok\", %s);", task->defaults != NULL ? "scheduler_unsupported ? \"" SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED "\" : \"\"" : "\"\"");
+	script_line(&script, 2, "scheduler_report(\"ok\", %s);", defaults != NULL ? "scheduler_unsupported ? \"" SCHEDULER_RESULT_DEFAULTS_UNSUPPORTED "\" : \"\"" : "\"\"");
 	script_line(&script, 1, "} catch (error) {");
 	script_line(&script, 2, "scheduler_report(\"error\", String(error));");
 	script_line(&script, 1, "}");

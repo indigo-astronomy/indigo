@@ -8892,9 +8892,6 @@ typedef enum {
 static atomic_int remote_validation_mode = REMOTE_VALIDATION_VALID;
 // the validation scripts, and the run scripts that carry the text of DEFAULTS_TASK()
 static atomic_int remote_validations, remote_runs_with_defaults;
-// the stand-in does not answer the estimate scripts, their answers are lost; the estimate scripts it received with the task defaults and without them
-static atomic_bool remote_estimates_silent;
-static atomic_int remote_estimates_with_defaults, remote_estimates_without_defaults;
 
 static indigo_result remote_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
 	indigo_property *properties[] = { remote_info, remote_run_property, remote_state_property, remote_owner_property };
@@ -8939,12 +8936,7 @@ static indigo_result remote_change(indigo_device *device, indigo_client *client,
 			if (atomic_load(&remote_validation_mode) == REMOTE_VALIDATION_SILENT) {
 				return INDIGO_OK;
 			}
-		} else if (estimate) {
-			atomic_fetch_add(strstr(script, "prepend_defaults") ? &remote_estimates_with_defaults : &remote_estimates_without_defaults, 1);
-			if (atomic_load(&remote_estimates_silent)) {
-				return INDIGO_OK;
-			}
-		} else if (strstr(script, "TDEF")) {
+		} else if (!estimate && strstr(script, "TDEF")) {
 			atomic_fetch_add(&remote_runs_with_defaults, 1);
 		}
 		bool invalid = validation && atomic_load(&remote_validation_mode) == REMOTE_VALIDATION_INVALID;
@@ -12026,58 +12018,30 @@ static void task_defaults_failure_fails_the_run(void) {
 	ASSERT_TRUE(wait_message("Task 'Again' failed: Defaults: step '", 1, 20));
 }
 
-// the estimates include the defaults: a change of the defaults estimates the tasks that get them again, Busy until the estimate arrives; @defaults no and clearing the defaults leave them out
-static void task_defaults_are_in_the_estimates(void) {
+// the estimates are made without the defaults, which would add 300 operations of 1 s to them: setting, editing, invalidating and clearing the defaults or naming the task as a hook estimates no task again and turns none Busy
+static void task_defaults_are_not_in_the_estimates(void) {
 	char states[64];
-	// a frame of 60 s with 1 s overhead: 2 minutes; the defaults add 300 operations of 1 s: 7 minutes
+	// a frame of 60 s with 1 s overhead: 2 minutes
 	REQUIRE(upload("// @task Est\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.capture_batch(1, 60); } else { sequence.wait(1); }\nsequence.start();\n"));
-	REQUIRE(upload("// @task NoDef\n// @defaults no\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.capture_batch(1, 60); } else { sequence.wait(1); }\nsequence.start();\n"));
 	ASSERT_TRUE(wait_task("Est", "DURATION=0h02 estimated", 15));
-	ASSERT_TRUE(wait_task("NoDef", "DURATION=0h02 estimated", 15));
 	REQUIRE(upload("// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\nif (scheduler_task.estimate) { d.operations += 300; }\nd.start();\n"));
-	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_3"));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_2"));
 	take_states("AGENT_SCHEDULER_TASK_1", NULL);
 	REQUIRE(set_defaults("Defaults"));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h07 estimated", 15));
-	ASSERT_TRUE(wait_property_state("AGENT_SCHEDULER_TASK_1", 0, INDIGO_OK_STATE, NULL));
-	take_states("AGENT_SCHEDULER_TASK_1", states);
-	ASSERT_TRUE(strchr(states, 'B') != NULL);
-	ASSERT_TRUE(wait_task("NoDef", "DURATION=0h02 estimated", 1));
-	// an edit of the defaults estimates again
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_3", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\nif (scheduler_task.estimate) { d.operations += 600; }\nd.start();\n", INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h12 estimated", 15));
-	// unusable defaults are not in the estimates, corrected ones are again
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_3", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.wait(5);\nd.start();\n", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\nif (scheduler_task.estimate) { d.operations += 600; }\nd.start();\n", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.wait(5);\nd.start();\n", INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The defaults 'Defaults' are invalid: step 'wait' is not allowed", 10));
-	ASSERT_TRUE(wait_message("The task defaults 'Defaults' are invalid: step 'wait' is not allowed; no defaults are used", 1, 5));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h02 estimated", 15));
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_3", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\nif (scheduler_task.estimate) { d.operations += 300; }\nd.start();\n", INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h07 estimated", 15));
-	// a task named as a hook is estimated without them, and with them again when no hook names it
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Defaults\nvar d = new Sequence(\"Defaults\");\nd.set_gain(1);\nif (scheduler_task.estimate) { d.operations += 300; }\nd.start();\n", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
 	REQUIRE(set_hooks("", "Est", ""));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h02 estimated", 15));
 	REQUIRE(set_hooks("", "", ""));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h07 estimated", 15));
-	// one change names the task as a hook and clears the defaults: the estimate of the hook does not keep them
-	const char *items[] = { AGENT_SCHEDULER_HOOKS_SHUTDOWN_ITEM_NAME, AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME };
-	const char *hook_and_none[] = { "Est", "" }, *none_and_defaults[] = { "", "Defaults" };
-	unsigned before = revision(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
-	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, 2, items, hook_and_none);
-	REQUIRE(wait_hooks_answer(before));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h02 estimated", 15));
-	before = revision(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
-	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, 2, items, none_and_defaults);
-	REQUIRE(wait_hooks_answer(before));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h07 estimated", 15));
-	// cleared, the estimate is without them
 	REQUIRE(set_defaults(""));
-	ASSERT_TRUE(wait_task("Est", "DURATION=0h02 estimated", 15));
-	// without defaults nothing is estimated again
-	take_states("AGENT_SCHEDULER_TASK_1", NULL);
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
 	indigo_usleep(3000000);
 	take_states("AGENT_SCHEDULER_TASK_1", states);
 	ASSERT_TRUE(strchr(states, 'B') == NULL);
-	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+	ASSERT_TRUE(wait_task("Est", "DURATION=0h02 estimated", 1));
 }
 
 // a preempted task and the urgent task both start from the defaults; a change of the defaults during a run takes effect at the next run
@@ -12268,80 +12232,6 @@ static void task_defaults_hold_the_runs_until_validated(void) {
 	atomic_store(&remote_validation_mode, REMOTE_VALIDATION_VALID);
 	ASSERT_TRUE(wait_task_state("Next", "RUNNING", 25));
 	ASSERT_EQ_INT(2, atomic_load(&remote_runs_with_defaults));
-}
-
-static bool wait_count(atomic_int *counter, int count, double timeout) {
-	for (double t = 0; t < timeout; t += 0.01) {
-		if (atomic_load(counter) >= count) {
-			return true;
-		}
-		indigo_usleep(10000);
-	}
-	return false;
-}
-
-// attaches the stand-in with valid defaults and the estimated task Work in slot 2, then edits Work and leaves its new estimate, with the defaults, without an answer
-static bool leave_estimate_in_flight(void) {
-	CHECK(use_remote_scripting(REMOTE_TASK_RESULT));
-	CHECK(upload(DEFAULTS_TASK("1")));
-	CHECK(set_defaults("Defaults"));
-	CHECK(wait_hooks_state(INDIGO_OK_STATE, NULL, 10));
-	CHECK(upload("// @task Work\n" BODY_WAIT(1)));
-	CHECK(wait_count(&remote_estimates_with_defaults, 1, 10));
-	CHECK(wait_estimated("AGENT_SCHEDULER_TASK_1"));
-	CHECK(wait_estimated("AGENT_SCHEDULER_TASK_2"));
-	atomic_store(&remote_estimates_silent, true);
-	int sent = atomic_load(&remote_estimates_with_defaults);
-	// the edit is Ok only after the estimate, which is not waited for
-	indigo_change_text_property_1(&observer, AGENT, "AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "%s", "// @task Work\n" BODY_WAIT(2));
-	CHECK(wait_count(&remote_estimates_with_defaults, sent + 1, 5));
-	CHECK(property_state("AGENT_SCHEDULER_TASK_2") == INDIGO_BUSY_STATE);
-	return true;
-}
-
-// a task that becomes a hook, or whose defaults are cleared, while its estimate is in flight is estimated again after it, Busy also while the second estimate is in flight
-static void task_defaults_changed_during_an_estimate_keep_it_busy(void) {
-	REQUIRE(leave_estimate_in_flight());
-	int with = atomic_load(&remote_estimates_with_defaults), without = atomic_load(&remote_estimates_without_defaults);
-	REQUIRE(set_hooks("", "Work", ""));
-	ASSERT_TRUE(wait_count(&remote_estimates_without_defaults, without + 1, 15));
-	indigo_usleep(1000000);
-	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state("AGENT_SCHEDULER_TASK_2"));
-	// an ordinary task again during the estimate without the defaults
-	REQUIRE(set_hooks("", "", ""));
-	ASSERT_TRUE(wait_count(&remote_estimates_with_defaults, with + 1, 15));
-	indigo_usleep(1000000);
-	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state("AGENT_SCHEDULER_TASK_2"));
-	REQUIRE(set_defaults(""));
-	ASSERT_TRUE(wait_count(&remote_estimates_without_defaults, without + 2, 15));
-	indigo_usleep(1000000);
-	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state("AGENT_SCHEDULER_TASK_2"));
-	// the last estimate fits, no other follows
-	ASSERT_TRUE(wait_estimated("AGENT_SCHEDULER_TASK_2"));
-	indigo_usleep(2000000);
-	ASSERT_EQ_INT(INDIGO_OK_STATE, property_state("AGENT_SCHEDULER_TASK_2"));
-	ASSERT_EQ_INT(with + 1, atomic_load(&remote_estimates_with_defaults));
-	ASSERT_EQ_INT(without + 2, atomic_load(&remote_estimates_without_defaults));
-}
-
-// an edit of the defaults while an estimate that includes the old ones is in flight is not lost: they are validated after that estimate and the task is estimated again with the new text
-static void task_defaults_edited_during_an_estimate(void) {
-	char states[64];
-	REQUIRE(leave_estimate_in_flight());
-	int with = atomic_load(&remote_estimates_with_defaults), validations = atomic_load(&remote_validations);
-	indigo_change_text_property_1(&observer, AGENT, "AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "%s", DEFAULTS_TASK("2"));
-	indigo_usleep(1000000);
-	ASSERT_EQ_INT(validations, atomic_load(&remote_validations));
-	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state("AGENT_SCHEDULER_TASK_2"));
-	take_states("AGENT_SCHEDULER_TASK_2", NULL);
-	atomic_store(&remote_estimates_silent, false);
-	ASSERT_TRUE(wait_count(&remote_estimates_with_defaults, with + 1, 15));
-	ASSERT_EQ_INT(validations + 1, atomic_load(&remote_validations));
-	ASSERT_TRUE(wait_estimated("AGENT_SCHEDULER_TASK_2"));
-	take_states("AGENT_SCHEDULER_TASK_2", states);
-	ASSERT_TRUE(strchr(states, 'B') != NULL);
-	indigo_usleep(2000000);
-	ASSERT_EQ_INT(with + 1, atomic_load(&remote_estimates_with_defaults));
 }
 
 // an urgent task held for the validation does not preempt the running task before it can start
@@ -12815,15 +12705,13 @@ static const indigo_test_case cases[] = {
 	{ "task_defaults_send_a_message", task_defaults_send_a_message },
 	{ "task_defaults_skip_a_missing_property", task_defaults_skip_a_missing_property },
 	{ "task_defaults_failure_fails_the_run", task_defaults_failure_fails_the_run },
-	{ "task_defaults_are_in_the_estimates", task_defaults_are_in_the_estimates },
+	{ "task_defaults_are_not_in_the_estimates", task_defaults_are_not_in_the_estimates },
 	{ "task_defaults_with_preemption_and_a_change_during_a_run", task_defaults_with_preemption_and_a_change_during_a_run },
 	{ "task_defaults_broken_and_corrected_during_a_run", task_defaults_broken_and_corrected_during_a_run },
 	{ "task_defaults_missing_or_cleared_during_a_run", task_defaults_missing_or_cleared_during_a_run },
 	{ "task_defaults_disabled", task_defaults_disabled },
 	{ "task_defaults_unsupported_by_the_scripting_agent", task_defaults_unsupported_by_the_scripting_agent },
 	{ "task_defaults_hold_the_runs_until_validated", task_defaults_hold_the_runs_until_validated },
-	{ "task_defaults_changed_during_an_estimate_keep_it_busy", task_defaults_changed_during_an_estimate_keep_it_busy },
-	{ "task_defaults_edited_during_an_estimate", task_defaults_edited_during_an_estimate },
 	{ "task_defaults_hold_an_urgent_task_without_preempting", task_defaults_hold_an_urgent_task_without_preempting },
 	{ "task_defaults_hold_no_hook", task_defaults_hold_no_hook },
 	{ "task_defaults_after_an_update_of_the_scripting_agent", task_defaults_after_an_update_of_the_scripting_agent },

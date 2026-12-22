@@ -443,8 +443,6 @@ typedef struct {
 	bool defaults_unanswered;
 	// the text changed since the last answer
 	bool defaults_changed;
-	// the text changed since the estimates that include the task defaults were made
-	bool defaults_estimates_stale;
 	char defaults_error[INDIGO_VALUE_SIZE];
 	// the value of DEFAULTS told to name no task while the scheduler runs, empty for none
 	char defaults_missing_told[INDIGO_VALUE_SIZE];
@@ -552,7 +550,7 @@ extern int hook_slot(indigo_device *device, indigo_item *item);
 extern void send_hook_notice(indigo_device *device, const char *role, indigo_item *item);
 extern bool hooks_problems(indigo_device *device, char *text, size_t size);
 extern const char *configured_defaults(indigo_device *device);
-extern const char *run_defaults(indigo_device *device, scheduler_task *task, bool estimate);
+extern const char *run_defaults(indigo_device *device, scheduler_task *task);
 extern bool gets_defaults(indigo_device *device, scheduler_task *task);
 extern bool defaults_answered(indigo_device *device);
 extern bool defaults_need_validation(indigo_device *device, unsigned appearance);

@@ -559,7 +559,7 @@ static char *eval_text(const char *script, const char *start) {
 	return text;
 }
 
-// the task and the defaults are passed as one string literal per line and evaluated as they are: the literals give back the texts byte for byte,
+// the task and the defaults of a run are passed as one string literal per line and evaluated as they are: the literals give back the texts byte for byte,
 // with quotes, backslashes, a carriage return, control characters, line and paragraph separators, an empty line, no final line feed and an empty text
 static void test_wrapper_keeps_the_task_text(void) {
 	const char *texts[] = { "a\xe2\x80\xa8" "b", "var s = \"a\\\\b\";\r\n\n\x01\x7f\ttab \xe2\x80\xa9 end", "line\n", "\n\n", "", "\xc3\xa9t\xc3\xa9\n// \"quoted\" \\\n" };
@@ -570,7 +570,8 @@ static void test_wrapper_keeps_the_task_text(void) {
 			char *body = eval_text(script, "// the task\n");
 			char *defaults = eval_text(script, "// the task defaults");
 			ASSERT_TRUE(body != NULL && !strcmp(body, texts[i]));
-			ASSERT_TRUE(defaults != NULL && !strcmp(defaults, texts[i]));
+			// an estimate is made without the defaults
+			ASSERT_TRUE(estimate ? defaults == NULL : defaults != NULL && !strcmp(defaults, texts[i]));
 			free(body);
 			free(defaults);
 			free(script);
@@ -614,31 +615,12 @@ static void test_wrapper_of_a_task_with_defaults(void) {
 	assert_script(wrapper_defaults_local, wrapper_script("Scripting Agent", &task, 1, false));
 }
 
-// in estimation mode the merge patch wraps the estimate patch, so the estimate counts the merged sequence; the merge patch is restored first, then the estimate patch, both in the finally of the body
+// an estimate is made without the task defaults: the estimate wrapper of a task with defaults is that of the task without them
 static void test_estimate_wrapper_of_a_task_with_defaults(void) {
 	scheduler_script_task task = { "Plain", "await wait(1);\n", false, 0, 0, 1, false, 0, 0, NULL, DEFAULTS_TEXT };
 	char *script = wrapper_script("Scripting Agent", &task, 1, true);
-	const char *estimate_patch = strstr(script, "var scheduler_start = Sequence.prototype.start;\n");
-	const char *merge_taken = strstr(script, "var scheduler_start_merge = Sequence.prototype.start;\n");
-	const char *capture = strstr(script, "Sequence.prototype.start = function() { scheduler_defaults = this; };\n");
-	const char *capture_restore = strstr(script, "Sequence.prototype.start = scheduler_start_saved;\n");
-	const char *merge_patch = strstr(script, "Sequence.prototype.start = function() {\n\t\t\t\t\tthis.prepend_defaults(scheduler_defaults);\n\t\t\t\t\treturn scheduler_start_merge.apply(this, arguments);\n\t\t\t\t};\n");
-	const char *body = strstr(script, "eval(\n\t\t\t\t\t\"await wait(1);\\n\"\n");
-	const char *merge_restore = strstr(script, "} finally {\n\t\t\tSequence.prototype.start = scheduler_start_merge;\n\t\t\tSequence.prototype.start = scheduler_start;\n\t\t}\n");
-	const char *ok = strstr(script, "scheduler_report(\"ok\", scheduler_unsupported ? \"defaults unsupported\" : \"\");\n");
-	ASSERT_TRUE(estimate_patch != NULL && merge_taken != NULL && capture != NULL && capture_restore != NULL && merge_patch != NULL && body != NULL && merge_restore != NULL && ok != NULL);
-	if (estimate_patch && merge_taken && capture && capture_restore && merge_patch && body && merge_restore && ok) {
-		ASSERT_TRUE(estimate_patch < merge_taken);
-		ASSERT_TRUE(merge_taken < capture);
-		ASSERT_TRUE(capture < capture_restore);
-		ASSERT_TRUE(capture_restore < merge_patch);
-		ASSERT_TRUE(merge_patch < body);
-		ASSERT_TRUE(body < merge_restore);
-		ASSERT_TRUE(merge_restore < ok);
-	}
-	// the defaults see the estimate flag of the body
-	ASSERT_TRUE(strstr(script, "var scheduler_task = { name: \"Plain\", run: 1, token: 1, estimate: true };\n") != NULL);
-	free(script);
+	ASSERT_TRUE(strstr(script, "defaults") == NULL);
+	assert_script(estimate_local, script);
 }
 
 // a task without defaults gets a wrapper without any defaults code
