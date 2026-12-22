@@ -561,7 +561,7 @@
 											<table class="table table-sm scheduler-table mb-1">
 												<thead>
 													<tr>
-														<th>Start</th><th>End</th><th>ID</th><th>Name</th><th>Kind</th><th>Priority</th><th>State</th><th>Repeat</th><th>Quality</th><th>Reason</th>
+														<th>Start</th><th>End</th><th>ID</th><th>Name</th><th>Kind</th><th>Priority</th><th>State</th><th>Repeat</th><th>Quality</th><th>Target</th><th>Reason</th>
 													</tr>
 												</thead>
 												<tbody>
@@ -575,10 +575,11 @@
 														<td><span class="badge scheduler-badge" :class="window.schedulerRunLight(row.STATE)">{{row.STATE}}</span></td>
 														<td>{{row.REPEAT}}</td>
 														<td>{{row.QUALITY}}</td>
+														<td class="scheduler-nowrap">{{row.TARGET}}</td>
 														<td>{{row.REASON}}</td>
 													</tr>
 													<tr v-if="window.schedulerRows('AGENT_SCHEDULER_PLAN').length == 0">
-														<td colspan="10" class="text-center scheduler-muted">Nothing is planned for the rest of the night.</td>
+														<td colspan="11" class="text-center scheduler-muted">Nothing is planned for the rest of the night.</td>
 													</tr>
 												</tbody>
 											</table>
@@ -598,7 +599,7 @@
 											<table class="table table-sm scheduler-table mb-1">
 												<thead>
 													<tr>
-														<th>Night</th><th>Start</th><th>End</th><th>ID</th><th>Name</th><th>Kind</th><th>Priority</th><th>State</th><th>Repeat</th><th>Quality</th><th>Reason</th>
+														<th>Night</th><th>Start</th><th>End</th><th>ID</th><th>Name</th><th>Kind</th><th>Priority</th><th>State</th><th>Repeat</th><th>Quality</th><th>Target</th><th>Reason</th>
 													</tr>
 												</thead>
 												<tbody>
@@ -613,10 +614,11 @@
 														<td><span class="badge scheduler-badge" :class="window.schedulerRunLight(row.STATE)">{{row.STATE}}</span></td>
 														<td>{{row.REPEAT}}</td>
 														<td>{{row.QUALITY}}</td>
+														<td class="scheduler-nowrap">{{row.TARGET}}</td>
 														<td>{{row.REASON}}</td>
 													</tr>
 													<tr v-if="window.schedulerHistoryRows().length == 0">
-														<td colspan="11" class="text-center scheduler-muted">No runs.</td>
+														<td colspan="12" class="text-center scheduler-muted">No runs.</td>
 													</tr>
 												</tbody>
 											</table>

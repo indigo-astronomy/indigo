@@ -30,7 +30,7 @@ const vm = require('node:vm');
 const page = readFileSync(join(__dirname, '../../indigo_server/resource/scheduler.html'), 'utf8');
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 const plain = value => JSON.parse(JSON.stringify(value));
-const ROW = 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON';
+const ROW = 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON';
 const TASKS = 'ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | REASON';
 
 function fixture() {
@@ -234,19 +234,35 @@ test('the task list is parsed by the header and grouped by state', () => {
 test('the history is oldest first and filtered by name or run ID', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: ROW, ENTRIES: [
-		'2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #15.1 | M31 | task | normal 50 | SUCCEEDED | 1/2 | 90% | -',
-		'2026-11-20 | 2026-11-20T21:00:00Z | 2026-11-20T21:30:00Z | E1 | - | hold | - | ENDED | - | - | rain',
-		'2026-11-20 | 2026-11-20T21:30:00Z | 2026-11-20T22:00:00Z | #150.1 | M42 | task | normal 50 | FAILED | 0/1 | - | aborted',
-		'2026-11-20 | 2026-11-20T22:00:00Z | 2026-11-20T23:00:00Z | #15.2 | M31 | task | normal 50 | SUCCEEDED | 2/2 | 80% | -'
+		'2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #15.1 | M31 | task | normal 50 | SUCCEEDED | 1/2 | 90% | 00:42:44 +41:16:09 | -',
+		'2026-11-20 | 2026-11-20T21:00:00Z | 2026-11-20T21:30:00Z | E1 | - | hold | - | ENDED | - | - | - | rain',
+		'2026-11-20 | 2026-11-20T21:30:00Z | 2026-11-20T22:00:00Z | #150.1 | M42 | task | normal 50 | FAILED | 0/1 | - | 05:35:17 -05:23:28 | aborted | retry',
+		'2026-11-20 | 2026-11-20T22:00:00Z | 2026-11-20T23:00:00Z | #15.2 | M31 | task | normal 50 | SUCCEEDED | 2/2 | 80% | 00:42:44 +41:16:09 | -'
 	].join('\n') });
 	const ids = () => f.js.schedulerHistoryRows().map(row => row.ID);
 	assert.deepEqual(plain(ids()), [ '#15.1', 'E1', '#150.1', '#15.2' ]);
+	// TARGET comes before REASON, which takes the rest of the row; "-" is no target
+	assert.deepEqual(plain(f.js.schedulerHistoryRows().map(row => [ row.TARGET, row.REASON ])), [ [ '00:42:44 +41:16:09', '' ], [ '', 'rain' ], [ '05:35:17 -05:23:28', 'aborted | retry' ], [ '00:42:44 +41:16:09', '' ] ]);
 	for (const [ filter, expected ] of [ [ '#15', [ '#15.1', '#15.2' ] ], [ '#15.', [ '#15.1', '#15.2' ] ], [ '#15.1', [ '#15.1' ] ], [ '#', [ '#15.1', '#150.1', '#15.2' ] ], [ 'm42', [ '#150.1' ] ], [ 'unsafe', [ 'E1' ] ] ]) {
 		f.view.historyFilter = filter;
 		assert.deepEqual(plain(ids()), expected, filter);
 	}
 	assert.equal(f.js.schedulerRunLight('FAILED'), 'alert-state');
 	assert.equal(f.js.schedulerRunLight(''), 'idle-state');
+});
+
+test('a view of an agent before TARGET has no target, the tables show the column before Reason', () => {
+	const f = fixture();
+	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON', ENTRIES: '2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #15.1 | M31 | task | normal 50 | FAILED | 0/2 | 90% | Error: a | b' });
+	const row = f.js.schedulerHistoryRows()[0];
+	assert.equal(row.TARGET, undefined);
+	assert.equal(row.QUALITY, '90%');
+	assert.equal(row.REASON, 'Error: a | b');
+	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '', ENTRIES: '2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #3.1 | Vesta | task | normal 50 | PLANNED | 0/1 | - | 07:32:24 +28:19:30 | -' });
+	assert.equal(f.js.schedulerRows('AGENT_SCHEDULER_PLAN')[0].TARGET, '07:32:24 +28:19:30');
+	// the night plan and the history table: a Target header and a TARGET cell right before Reason
+	assert.equal((page.match(/<th>Quality<\/th><th>Target<\/th><th>Reason<\/th>/g) || []).length, 2);
+	assert.equal((page.match(/\{\{row\.QUALITY\}\}<\/td>\s*<td class="scheduler-nowrap">\{\{row\.TARGET\}\}<\/td>\s*<td>\{\{row\.REASON\}\}<\/td>/g) || []).length, 2);
 });
 
 test('the history follows its end like a log unless it was scrolled up', () => {
@@ -591,7 +607,7 @@ test('the timeline is a Gantt chart with one lane per task', () => {
 	f.view.timelineWidth = 1000;
 	const night = '2026-12-16 | dusk 2026-12-16T17:00:00Z | dawn 2026-12-17T05:00:00Z | plan end 2026-12-17T06:00:00Z';
 	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: night, ENTRIES: '' });
-	const run = (start, end, id, name, kind, state) => `2026-12-16 | ${start} | ${end} | ${id} | ${name} | ${kind} | normal 50 | ${state} | - | - | -`;
+	const run = (start, end, id, name, kind, state) => `2026-12-16 | ${start} | ${end} | ${id} | ${name} | ${kind} | normal 50 | ${state} | - | - | - | -`;
 	const entries = [
 		run('2026-12-16T22:00:00Z', '2026-12-16T22:20:00Z', '#2.1', 'M31 Andromeda with a very long name for the label', 'task', 'SUCCEEDED'),
 		run('2026-12-16T22:20:00Z', '-', '#2.2', 'M31 Andromeda with a very long name for the label', 'task', 'RUNNING'),

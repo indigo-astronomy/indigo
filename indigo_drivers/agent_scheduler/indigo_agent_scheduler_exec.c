@@ -489,8 +489,8 @@ void forward_pause(indigo_device *device) {
 	indigo_change_switch_property_1(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, PRIVATE_DATA->paused);
 }
 
-// the running record of a run that starts, SCHEDULER_DATA_MODEL.md section 3, with the priority column of the plan and the expected end and quality
-static void begin_run_record(indigo_device *device, scheduler_task *task, run_kind kind) {
+// the running record of a run that starts, SCHEDULER_DATA_MODEL.md section 3, with the priority column of the plan, the expected end and quality and the target given to the run (empty for none)
+static void begin_run_record(indigo_device *device, scheduler_task *task, run_kind kind, const char *target) {
 	scheduler_record *run = &PRIVATE_DATA->records.running;
 	char priority[SCHEDULER_PRIORITY_SIZE], text[SCHEDULER_PRIORITY_SIZE];
 	memset(run, 0, sizeof(*run));
@@ -511,6 +511,7 @@ static void begin_run_record(indigo_device *device, scheduler_task *task, run_ki
 	run->quality = run_quality(device, task, run->start, run->end);
 	scheduler_night_date(run->start, site_longitude(device), run->night, sizeof(run->night));
 	scheduler_record_set_text(run, task->header.name, priority, "");
+	snprintf(run->target, sizeof(run->target), "%s", target);
 	PRIVATE_DATA->records.running_valid = true;
 	scheduler_records_touch(&PRIVATE_DATA->records);
 }
@@ -519,7 +520,7 @@ static void begin_run_record(indigo_device *device, scheduler_task *task, run_ki
 static void add_history(indigo_device *device, scheduler_task *task, run_result result, const char *reason) {
 	scheduler_record *run = &PRIVATE_DATA->records.running;
 	if (!PRIVATE_DATA->records.running_valid) {
-		begin_run_record(device, task, PRIVATE_DATA->kind);
+		begin_run_record(device, task, PRIVATE_DATA->kind, "");
 	}
 	PRIVATE_DATA->records.running_valid = false;
 	scheduler_records_touch(&PRIVATE_DATA->records);
@@ -813,8 +814,8 @@ void begin_stop(indigo_device *device, stop_reason reason) {
 	}
 }
 
-// the wrapper script of a task, the run number is that of its next run
-static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate) {
+// the wrapper script of a task, the run number is that of its next run; target, when not NULL, gets the TARGET column of the position given to the script, empty for none
+static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate, char *target, size_t size) {
 	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1, task->header.has_motion, task->header.ra_rate, task->header.dec_rate, task->header.rate_unit, run_defaults(device, task) };
 	// an orbit gets its position and rates of now, topocentric at a known site
 	if (task->header.has_orbit) {
@@ -825,6 +826,12 @@ static char *task_script(indigo_device *device, scheduler_task *task, int token,
 		pthread_mutex_unlock(&observed->mutex);
 		if (scheduler_orbit_script_target(&task->header, time(NULL), known, latitude, longitude, elevation, &script_task)) {
 			INDIGO_DRIVER_ERROR(DRIVER_NAME, "Task '%s': the motion of its orbit exceeds %d arcsec/s, it is clamped", task->header.name, SCHEDULER_MAX_MOTION_RATE);
+		}
+	}
+	if (target != NULL) {
+		*target = 0;
+		if (script_task.has_target) {
+			scheduler_target_text(script_task.ra, script_task.dec, target, size);
 		}
 	}
 	return wrapper_script(agent_name(device, ROLE_SCRIPTING), &script_task, token, estimate);
@@ -845,7 +852,8 @@ static void tell_defaults_unsupported(indigo_device *device) {
 void start_task(indigo_device *device, int slot, run_kind kind) {
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	int token = ++PRIVATE_DATA->token;
-	char *script = task_script(device, task, token, false);
+	char target[SCHEDULER_TARGET_SIZE];
+	char *script = task_script(device, task, token, false, target, sizeof(target));
 	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
 	PRIVATE_DATA->busy_baseline = PRIVATE_DATA->observed.busy_events;
 	PRIVATE_DATA->finish_baseline = PRIVATE_DATA->observed.finish_events;
@@ -863,7 +871,8 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->run_paused = PRIVATE_DATA->run_pause_start = 0;
 	// every start, of a task or a hook, takes the next run number of the task; it is saved with the status at the end of the run
 	PRIVATE_DATA->run_id = task->next_run++;
-	begin_run_record(device, task, kind);
+	// a hook shows no target, as in the plan
+	begin_run_record(device, task, kind, kind == RUN_TASK ? target : "");
 	apply_context(device, task);
 	set_phase(device, RUN_STARTING);
 	// a run that starts while the scheduler is paused is paused from its start, except a hook exempt from the pause
@@ -1381,7 +1390,7 @@ static bool send_estimate(indigo_device *device) {
 		if (task->estimate_needed && task->state != TASK_RUNNING) {
 			task->estimate_needed = false;
 			int token = ++PRIVATE_DATA->token;
-			char *script = task_script(device, task, token, true);
+			char *script = task_script(device, task, token, true, NULL, 0);
 			pthread_mutex_lock(&observed->mutex);
 			observed->estimate_token = token;
 			observed->estimate_received = false;

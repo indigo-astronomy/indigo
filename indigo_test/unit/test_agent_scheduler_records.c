@@ -138,20 +138,46 @@ static void test_row_golden(void) {
 	char row[SCHEDULER_ROW_SIZE];
 	scheduler_record run = make(12, 1, RECORD_KIND_TASK, "M31", T_NIGHT, T_NIGHT + 2832, RECORD_SUCCEEDED, "");
 	scheduler_record_row(&run, row, sizeof(row));
-	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:47:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | -", row);
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:47:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | - | -", row);
 	scheduler_record hook = make(7, 4, RECORD_KIND_HOOK, "Refocus", T_NIGHT, T_NIGHT + 300, RECORD_FAILED, "the sequence failed");
 	scheduler_record_set_text(&hook, "Refocus", "hook idle", "the sequence failed");
 	scheduler_record_row(&hook, row, sizeof(row));
-	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:05:00Z | #7.4 | Refocus | hook | hook idle | FAILED | - | - | the sequence failed", row);
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:05:00Z | #7.4 | Refocus | hook | hook idle | FAILED | - | - | - | the sequence failed", row);
 	scheduler_record event = make(0, 17, RECORD_KIND_HOLD, "", T_NIGHT, T_NIGHT + 2071, RECORD_ENDED, "unsafe conditions");
 	scheduler_record_row(&event, row, sizeof(row));
-	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:34:31Z | E17 | - | hold | - | ENDED | - | - | unsafe conditions", row);
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:34:31Z | E17 | - | hold | - | ENDED | - | - | - | unsafe conditions", row);
 	char id[32];
 	scheduler_record_id(&run, id, sizeof(id));
 	ASSERT_STREQ("#12.1", id);
 	scheduler_record_id(&event, id, sizeof(id));
 	ASSERT_STREQ("E17", id);
-	ASSERT_STREQ(SCHEDULER_RECORD_HEADER, "NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON");
+	ASSERT_STREQ(SCHEDULER_RECORD_HEADER, "NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON");
+}
+
+// TARGET is the J2000 position in the @target notation rounded to whole seconds, read back as written; "-" is no target
+static void test_target_column(void) {
+	char text[SCHEDULER_TARGET_SIZE], row[SCHEDULER_ROW_SIZE];
+	scheduler_target_text(7 + 32 / 60.0 + 24 / 3600.0, 28 + 19 / 60.0 + 30 / 3600.0, text, sizeof(text));
+	ASSERT_STREQ("07:32:24 +28:19:30", text);
+	scheduler_target_text(5 + 35 / 60.0 + 17.3 / 3600.0, -(5 + 23 / 60.0 + 28 / 3600.0), text, sizeof(text));
+	ASSERT_STREQ("05:35:17 -05:23:28", text);
+	// rounding carries into the minutes and hours, 24 h is 0 h, a Dec rounded to zero has no minus sign
+	scheduler_target_text(23.99999, -0.0001, text, sizeof(text));
+	ASSERT_STREQ("00:00:00 +00:00:00", text);
+	scheduler_target_text(12 + 59.9999 / 60.0, 89.99999, text, sizeof(text));
+	ASSERT_STREQ("13:00:00 +90:00:00", text);
+	scheduler_target_text(0, -90, text, sizeof(text));
+	ASSERT_STREQ("00:00:00 -90:00:00", text);
+	scheduler_record run = make(12, 1, RECORD_KIND_TASK, "M42", T_NIGHT, T_NIGHT + 600, RECORD_SUCCEEDED, "a | b");
+	scheduler_target_text(5 + 35 / 60.0 + 17.3 / 3600.0, -(5 + 23 / 60.0 + 28 / 3600.0), run.target, sizeof(run.target));
+	scheduler_record_row(&run, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #12.1 | M42 | task | normal 50 | SUCCEEDED | 1/3 | 91% | 05:35:17 -05:23:28 | a | b", row);
+	scheduler_record parsed;
+	ASSERT_TRUE(scheduler_record_parse(row, NULL, 0, &parsed));
+	ASSERT_STREQ("05:35:17 -05:23:28", parsed.target);
+	ASSERT_STREQ("a | b", parsed.reason);
+	// a target longer than its field is refused
+	ASSERT_FALSE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #12.1 | M42 | task | - | SUCCEEDED | - | - | 05:35:17.000000000 -05:23:28.000000000 | -", NULL, 0, &parsed));
 }
 
 // a row parsed back gives the same record; the reason is the last column and may contain the separator
@@ -187,14 +213,15 @@ static void test_row_round_trip_with_separator_in_reason(void) {
 	ASSERT_EQ_INT(-1, parsed.quality);
 	ASSERT_EQ_INT(0, parsed.repeat);
 	ASSERT_EQ_INT(RECORD_KIND_STOPPED, parsed.kind);
-	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | urgent | urgent | UNSAFE | 0/1 | 0% | -", NULL, 0, &parsed));
+	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | urgent | urgent | UNSAFE | 0/1 | 0% | - | -", NULL, 0, &parsed));
 	ASSERT_EQ_INT(0, parsed.done);
 	ASSERT_EQ_INT(0, parsed.quality);
 	ASSERT_EQ_INT(RECORD_KIND_URGENT, parsed.kind);
-	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #2147483646.2147483647 | A | task | - | PREEMPTED | 2147483647/2147483647 | 100% | -", NULL, 0, &parsed));
+	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #2147483646.2147483647 | A | task | - | PREEMPTED | 2147483647/2147483647 | 100% | 23:59:59 -89:59:59 | -", NULL, 0, &parsed));
 	ASSERT_EQ_INT(2147483646, parsed.task);
 	ASSERT_EQ_INT(2147483647, parsed.number);
 	ASSERT_EQ_INT(100, parsed.quality);
+	ASSERT_STREQ("23:59:59 -89:59:59", parsed.target);
 }
 
 // line breaks and tabs never reach a row, every field is cut to its size
@@ -221,19 +248,19 @@ static void test_invalid_rows_are_refused(void) {
 	const char *invalid[] = {
 		"",
 		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00 | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | - | - | -",
-		"2026-11-32 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1 | A | task | - | SUCCEEDED | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #0.1 | A | task | - | SUCCEEDED | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #2147483647.1 | A | task | - | SUCCEEDED | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.x | A | task | - | SUCCEEDED | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E0 | - | hold | - | ENDED | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | DONE | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | hold | - | SUCCEEDED | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E1 | - | task | - | ENDED | - | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | 1 | - | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | - | 101% | -",
-		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A name of forty-one bytes, one too long!! | task | - | SUCCEEDED | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00 | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | - | - | - | -",
+		"2026-11-32 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1 | A | task | - | SUCCEEDED | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #0.1 | A | task | - | SUCCEEDED | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #2147483647.1 | A | task | - | SUCCEEDED | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.x | A | task | - | SUCCEEDED | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E0 | - | hold | - | ENDED | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | DONE | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | hold | - | SUCCEEDED | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E1 | - | task | - | ENDED | - | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | 1 | - | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A | task | - | SUCCEEDED | - | 101% | - | -",
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | #1.1 | A name of forty-one bytes, one too long!! | task | - | SUCCEEDED | - | - | - | -",
 	};
 	for (int i = 0; i < (int)(sizeof(invalid) / sizeof(invalid[0])); i++) {
 		scheduler_record record;
@@ -252,13 +279,21 @@ static void test_layout_from_header(void) {
 	for (int i = 0; i < SCHEDULER_RECORD_COLUMNS; i++) {
 		ASSERT_EQ_INT(i, columns[i]);
 	}
-	ASSERT_TRUE(scheduler_record_layout("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FILTER | REASON", columns, &count));
-	ASSERT_EQ_INT(12, count);
-	ASSERT_EQ_INT(11, columns[10]);
+	ASSERT_TRUE(scheduler_record_layout("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | FILTER | REASON", columns, &count));
+	ASSERT_EQ_INT(13, count);
+	ASSERT_EQ_INT(10, columns[10]);
+	ASSERT_EQ_INT(12, columns[11]);
 	scheduler_record record;
-	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.2 | M42 | task | high 50 | SUCCEEDED | 1/1 | 80% | Ha | a | b", columns, count, &record));
+	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.2 | M42 | task | high 50 | SUCCEEDED | 1/1 | 80% | 05:35:17 -05:23:28 | Ha | a | b", columns, count, &record));
 	ASSERT_EQ_INT(5, record.task);
 	ASSERT_EQ_INT(80, record.quality);
+	ASSERT_STREQ("05:35:17 -05:23:28", record.target);
+	ASSERT_STREQ("a | b", record.reason);
+	// the header of the versions before TARGET: no target
+	ASSERT_TRUE(scheduler_record_layout("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON", columns, &count));
+	ASSERT_EQ_INT(-1, columns[10]);
+	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.2 | M42 | task | high 50 | SUCCEEDED | 1/1 | 80% | a | b", columns, count, &record));
+	ASSERT_STREQ("", record.target);
 	ASSERT_STREQ("a | b", record.reason);
 	ASSERT_FALSE(scheduler_record_layout("START | END | ID | STATE | REASON", columns, &count));
 	ASSERT_FALSE(scheduler_record_layout("NIGHT | START | END | ID | STATE | REASON | MORE", columns, &count));
@@ -310,8 +345,8 @@ static void test_store_add_limit_and_text(void) {
 // a KIND the header names but the row does not know is refused; without a KIND column a run is a task and an event a hold
 static void test_unknown_kind_is_refused(void) {
 	scheduler_record record;
-	ASSERT_FALSE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.2 | M42 | survey | high 50 | SUCCEEDED | 1/1 | 80% | -", NULL, 0, &record));
-	ASSERT_FALSE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | E3 | - | - | - | ENDED | - | - | -", NULL, 0, &record));
+	ASSERT_FALSE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.2 | M42 | survey | high 50 | SUCCEEDED | 1/1 | 80% | - | -", NULL, 0, &record));
+	ASSERT_FALSE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | E3 | - | - | - | ENDED | - | - | - | -", NULL, 0, &record));
 	int columns[SCHEDULER_RECORD_COLUMNS], count;
 	ASSERT_TRUE(scheduler_record_layout("NIGHT | START | END | ID | NAME | STATE | REASON", columns, &count));
 	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.2 | M42 | SUCCEEDED | -", columns, count, &record));
@@ -536,7 +571,7 @@ static void test_log_of_an_earlier_version(void) {
 	ASSERT_TRUE(header != NULL);
 	ASSERT_TRUE(strstr(header + 1, "\n# ") == NULL);
 	ASSERT_TRUE(strstr(content, " | 80% | scheduler/%-N/Old | Error: a | b\n") != NULL && strstr(content, " | 80% | scheduler/%-N/Old | Error: a | b\n") < header);
-	ASSERT_TRUE(strstr(header, " | #6.1 | New | task | normal 50 | FAILED | 1/3 | 91% | Error: c | d\n") != NULL);
+	ASSERT_TRUE(strstr(header, " | #6.1 | New | task | normal 50 | FAILED | 1/3 | 91% | - | Error: c | d\n") != NULL);
 	scheduler_records records = { 0 };
 	ASSERT_EQ_INT(4, scheduler_log_read_newest(log_path, &records));
 	ASSERT_STREQ("Old", records.finished[0].name);
@@ -565,6 +600,35 @@ static void test_log_of_an_earlier_version(void) {
 	ASSERT_TRUE(strstr(content, "| SUCC\n# " SCHEDULER_RECORD_HEADER "\n2026-11-12 | ") != NULL);
 	ASSERT_EQ_INT(1, scheduler_log_read_newest(log_path, &records));
 	ASSERT_STREQ("Error: c | d", records.finished[0].reason);
+	scheduler_records_free(&records);
+}
+
+// a log of the versions before TARGET: its rows load without a target, the next row follows the current header line with its target
+static void test_log_without_target(void) {
+	remove(log_path);
+	write_file(log_path, "# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON\n"
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.1 | Old | task | high 50 | SUCCEEDED | 1/1 | 80% | -\n"
+		"2026-11-12 | 2026-11-12T23:10:00Z | 2026-11-12T23:20:00Z | E2 | - | hold | - | ENDED | - | - | unsafe conditions\n", "wb");
+	scheduler_record run = make(6, 1, RECORD_KIND_TASK, "New", T_NIGHT + 1800, T_NIGHT + 2400, RECORD_SUCCEEDED, "");
+	snprintf(run.target, sizeof(run.target), "%s", "07:32:24 +28:19:30");
+	ASSERT_TRUE(scheduler_log_append(log_path, &run));
+	static char content[65536];
+	read_file(log_path, content, sizeof(content));
+	ASSERT_TRUE(strstr(content, "| - | - | unsafe conditions\n# " SCHEDULER_RECORD_HEADER "\n") != NULL);
+	ASSERT_TRUE(strstr(content, " | #6.1 | New | task | normal 50 | SUCCEEDED | 1/3 | 91% | 07:32:24 +28:19:30 | -\n") != NULL);
+	scheduler_records records = { 0 };
+	ASSERT_EQ_INT(3, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Old", records.finished[0].name);
+	ASSERT_STREQ("", records.finished[0].target);
+	ASSERT_EQ_INT(80, records.finished[0].quality);
+	ASSERT_STREQ("", records.finished[1].target);
+	ASSERT_STREQ("unsafe conditions", records.finished[1].reason);
+	ASSERT_STREQ("New", records.finished[2].name);
+	ASSERT_STREQ("07:32:24 +28:19:30", records.finished[2].target);
+	// the history shows the old rows with "-" in TARGET
+	char *text = scheduler_records_text(&records);
+	ASSERT_TRUE(strstr(text, " | #5.1 | Old | task | high 50 | SUCCEEDED | 1/1 | 80% | - | -\n") != NULL);
+	free(text);
 	scheduler_records_free(&records);
 }
 
@@ -604,6 +668,7 @@ int main(void) {
 		{ "iso_time_is_strict", test_iso_time_is_strict },
 		{ "night_date", test_night_date },
 		{ "row_golden", test_row_golden },
+		{ "target_column", test_target_column },
 		{ "row_round_trip_with_separator_in_reason", test_row_round_trip_with_separator_in_reason },
 		{ "row_fields_are_cleaned", test_row_fields_are_cleaned },
 		{ "invalid_rows_are_refused", test_invalid_rows_are_refused },
@@ -615,6 +680,7 @@ int main(void) {
 		{ "log_append_and_read_newest", test_log_append_and_read_newest },
 		{ "log_partial_last_line", test_log_partial_last_line },
 		{ "log_of_an_earlier_version", test_log_of_an_earlier_version },
+		{ "log_without_target", test_log_without_target },
 		{ "log_clear", test_log_clear },
 	};
 	int result = indigo_run_tests("test_agent_scheduler_records", cases, sizeof(cases) / sizeof(cases[0]));

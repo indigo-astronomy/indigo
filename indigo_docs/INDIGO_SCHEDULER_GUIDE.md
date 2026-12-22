@@ -182,7 +182,7 @@ The examples in this guide use `indigo_prop_tool`, which can do everything:
   ```
 
   ```
-  2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
+  2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | -
   ```
 - **Reach a remote server** with `-r host` after the command word, for example `indigo_prop_tool get -r host ...`. Options before the command word are not recognised.
 - **See the result** with `-s`. It prints the state of the property you change: `[OK]` for an accepted upload, `[ALERT]` for a rejected one.
@@ -249,7 +249,7 @@ This walk-through needs only the Scheduler and Scripting Agents. The test task w
    The run is a row, for example:
 
    ```
-   2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
+   2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | -
    ```
 
    The stopped scheduler adds an event row after it, `E1 | - | stopped`, with the state `ACTIVE` until the next `START`.
@@ -581,12 +581,12 @@ When the queue fills the night, `VISIBILITY` only fine-tunes the times. The flip
 The night plan `AGENT_SCHEDULER_PLAN` shows what the scheduler expects to do for the rest of the night. Its `ENTRIES` have one row per planned run, in order:
 
 ```
-2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:00Z | #9.1 | SN 2026abc | urgent | urgent | PLANNED | 0/1 | 78% | -
-2026-11-20 | 2026-11-20T20:44:00Z | 2026-11-20T22:36:00Z | #3.2 | M31 LRGB | task | normal 60 | PLANNED | 1/2 | 85% | -
-2026-11-20 | 2026-11-20T22:36:00Z | 2026-11-21T00:36:00Z | #11.1 | NGC 7000 Ha | task | normal 40 | PLANNED | 0/1 | 91% | -
-2026-11-20 | 2026-11-21T01:10:00Z | 2026-11-21T01:41:00Z | #12.2 | Orion Nebula | task | high 50 | PLANNED | 0/1 | 95% | -
-2026-11-20 | 2026-11-21T01:45:00Z | 2026-11-21T02:45:00Z | #5.1 | M81 | task | normal 50 | PLANNED | 0/1 | 88% | -
-2026-11-20 | 2026-11-21T05:10:00Z | 2026-11-21T05:12:00Z | #6.4 | Morning | hook | hook night end | PLANNED | - | - | -
+2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:00Z | #9.1 | SN 2026abc | urgent | urgent | PLANNED | 0/1 | 78% | 03:12:40 +12:06:11 | -
+2026-11-20 | 2026-11-20T20:44:00Z | 2026-11-20T22:36:00Z | #3.2 | M31 LRGB | task | normal 60 | PLANNED | 1/2 | 85% | 00:42:44 +41:16:09 | -
+2026-11-20 | 2026-11-20T22:36:00Z | 2026-11-21T00:36:00Z | #11.1 | NGC 7000 Ha | task | normal 40 | PLANNED | 0/1 | 91% | 20:58:47 +44:19:48 | -
+2026-11-20 | 2026-11-21T01:10:00Z | 2026-11-21T01:41:00Z | #12.2 | Orion Nebula | task | high 50 | PLANNED | 0/1 | 95% | 05:35:17 -05:23:28 | -
+2026-11-20 | 2026-11-21T01:45:00Z | 2026-11-21T02:45:00Z | #5.1 | M81 | task | normal 50 | PLANNED | 0/1 | 88% | 09:55:33 +69:03:55 | -
+2026-11-20 | 2026-11-21T05:10:00Z | 2026-11-21T05:12:00Z | #6.4 | Morning | hook | hook night end | PLANNED | - | - | - | -
 ```
 
 Each run shows its expected start and end in UTC, the run ID it will get, the task, the priority, the successful runs of the repeat before it and the expected quality. Its `NIGHT` item gives the night, its dusk and dawn and the end of the plan. The night hooks appear at their expected times, such as `Morning` above. A gap between two runs is idle time. With `COMPACT`, nothing can run in the gap. With `VISIBILITY`, the plan waits there for a better time. The plan lists only the planned runs. A task that will not run before the end of the plan is not listed: the task list shows it `UNPLANNED` with the flag `unplanned` and the reason in the last column, for example `#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit`. Disabled tasks, tasks with a script error and unreachable tasks show `DISABLED`, `ERROR` or `UNREACHABLE` there, with their flags.
@@ -1071,14 +1071,14 @@ Every run, including a rerun, executes the whole sequence from the beginning. Fr
 **The history.** `AGENT_SCHEDULER_HISTORY` is a text with one row per finished run or event, the newest `AGENT_SCHEDULER_HISTORY_LENGTH` entries (256 by default), oldest first and newest last:
 
 ```
-2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:04:10Z | #2.5 | Evening | hook | hook night start | SUCCEEDED | - | - | -
-2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:12Z | #9.1 | SN 2026abc | urgent | urgent | SUCCEEDED | 1/1 | 64% | -
-2026-11-20 | 2026-11-20T20:44:12Z | 2026-11-20T22:37:05Z | #3.2 | M31 LRGB | task | normal 60 | SUCCEEDED | 2/2 | 86% | -
-2026-11-20 | 2026-11-20T22:37:05Z | 2026-11-20T23:20:40Z | #11.1 | NGC 7000 Ha | task | normal 40 | UNSAFE | 0/1 | 90% | unsafe conditions
-2026-11-20 | 2026-11-20T23:20:40Z | 2026-11-21T00:02:11Z | E5 | - | hold | - | ENDED | - | - | unsafe conditions
+2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:04:10Z | #2.5 | Evening | hook | hook night start | SUCCEEDED | - | - | - | -
+2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:12Z | #9.1 | SN 2026abc | urgent | urgent | SUCCEEDED | 1/1 | 64% | 03:12:40 +12:06:11 | -
+2026-11-20 | 2026-11-20T20:44:12Z | 2026-11-20T22:37:05Z | #3.2 | M31 LRGB | task | normal 60 | SUCCEEDED | 2/2 | 86% | 00:42:44 +41:16:09 | -
+2026-11-20 | 2026-11-20T22:37:05Z | 2026-11-20T23:20:40Z | #11.1 | NGC 7000 Ha | task | normal 40 | UNSAFE | 0/1 | 90% | 20:58:47 +44:19:48 | unsafe conditions
+2026-11-20 | 2026-11-20T23:20:40Z | 2026-11-21T00:02:11Z | E5 | - | hold | - | ENDED | - | - | - | unsafe conditions
 ```
 
-Each row shows the night, the start and end in UTC, the run ID, the task, the kind, the priority, the result, the successful runs of the repeat, the run quality and the reason. The rows `E<n>` are periods without task work: the unsafe hold (`hold`) and a stopped scheduler (`stopped`). A failed run usually ends with the failure message of the step that failed. The scheduler also writes every row to a log file, from which it reads the history after a restart. The history shows the newest 256 entries, see `AGENT_SCHEDULER_HISTORY_LENGTH`; the log keeps them all.
+Each row shows the night, the start and end in UTC, the run ID, the task, the kind, the priority, the result, the successful runs of the repeat, the run quality, the position of the target (`-` without one) and the reason. The rows `E<n>` are periods without task work: the unsafe hold (`hold`) and a stopped scheduler (`stopped`). A failed run usually ends with the failure message of the step that failed. The scheduler also writes every row to a log file, from which it reads the history after a restart. The history shows the newest 256 entries, see `AGENT_SCHEDULER_HISTORY_LENGTH`; the log keeps them all.
 
 **The timeline.** `AGENT_SCHEDULER_TIMELINE` puts the recent history and the night plan into one table, oldest first. It starts with the runs and events of the history that ended within the last 16 hours. Below the newest finished run come the running run and then the planned runs; an event in progress, such as the unsafe hold, stands where it started. A run has the same row there as in the history or the plan; its state says whether it succeeded, runs or is planned. `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` sets how many hours of history it shows: `-1` for all of the history, `0` for none.
 
@@ -1789,7 +1789,7 @@ The task list `AGENT_SCHEDULER_TASKS`, the night plan `AGENT_SCHEDULER_PLAN`, th
 | View | Rows | Columns |
 |---|---|---|
 | task list | one item per task, named by its task ID | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| REASON` |
-| night plan | `ENTRIES`: the running run, then the planned runs | `NIGHT \| START \| END \| ID \| NAME \| KIND \| PRIORITY \| STATE \| REPEAT \| QUALITY \| REASON` |
+| night plan | `ENTRIES`: the running run, then the planned runs | `NIGHT \| START \| END \| ID \| NAME \| KIND \| PRIORITY \| STATE \| REPEAT \| QUALITY \| TARGET \| REASON` |
 | timeline | `ENTRIES`: the finished runs and events of the window, the active event, the running run and the planned runs, oldest first, in start order: the running run and the planned runs follow below the newest finished run | the row format of the night plan |
 | history | `ENTRIES`: the newest `AGENT_SCHEDULER_HISTORY_LENGTH` finished runs and events, oldest first, newest last | the row format of the night plan |
 
@@ -1856,11 +1856,12 @@ A task waiting to run shows the first of `DISABLED`, `ERROR`, `UNREACHABLE`, `HO
 - **States.** `RUNNING` marks the running task or hook, the first row. `PLANNED` marks a planned run.
 - **Run IDs.** A planned run has the run ID it will get if it is the next run of its task to start. When the plan changes, the number goes to whichever run of the task starts next.
 - **Repeat and quality.** `REPEAT` is the successful runs of the repeat before the run, `QUALITY` the expected quality, see [The history](#the-history).
+- **Target.** `TARGET` is the `@target` of the task, or for an `@orbit` task the geocentric J2000 position of the orbit at the planned start of the run, the position the plan checks the limits with. The running run shows the position it was given, see [The history](#the-history).
 - **Reasons.** The reason of a planned run is `-`, or `meridian flip` for a run that is expected to flip.
 - **Night hooks** have the kind `hook`, `-` as the repeat and `hook night start` or `hook night end` as the priority.
 - **Only planned runs.** Tasks without a run before the end of the plan are not listed. The task list shows such a task `UNPLANNED`, with the reason. Disabled tasks, tasks with a script error and unreachable tasks are not listed either; their reasons are in the task list too. The reason of an unreachable task gives the numbers: `never rises above the horizon`, `culminates at 15.3°, below the minimum altitude 20°` (or `below the task's @altitude 40°`), `never below 50.2°, above the maximum altitude 45°`, or `maximum altitude 30° is not above the task's @altitude 40°`.
 
-**Hook rows.** A running hook of any kind is the first row, for example `2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:07:00Z | #2.5 | Evening | hook | hook night start | RUNNING | - | - | -`. Its end is its start plus its duration. The planned runs follow from its end, but not earlier than a minute from now. A running night hook replaces its planned row. Only the night hooks are forecast. `STARTUP`, `SHUTDOWN`, `IDLE` and `RESUME` show up only while they run.
+**Hook rows.** A running hook of any kind is the first row, for example `2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:07:00Z | #2.5 | Evening | hook | hook night start | RUNNING | - | - | - | -`. Its end is its start plus its duration. The planned runs follow from its end, but not earlier than a minute from now. A running night hook replaces its planned row. Only the night hooks are forecast. `STARTUP`, `SHUTDOWN`, `IDLE` and `RESUME` show up only while they run.
 
 **Time span.** The plan normally lasts until the next sunrise. When the Sun does not set and rise again within the next 48 hours, the plan covers 24 hours. When the scheduler night ends after sunrise, the plan lasts until the scheduler night ends. The scheduler computes the plan again whenever something changes. It also checks the plan every `IDLE_CHECK_INTERVAL` seconds. A `COMPACT` plan is then computed again. A valid `VISIBILITY` plan keeps its times.
 
@@ -1871,7 +1872,7 @@ See also: [The night plan](#the-night-plan).
 `AGENT_SCHEDULER_HISTORY` is a read-only text property. Its item `HEADER` names the columns and its item `ENTRIES` holds the newest finished runs and events, at most `AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH`, 256 by default, one row per record, in the order in which they ended: oldest first, newest last:
 
 ```
-NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON
+NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON
 ```
 
 - `NIGHT` is the date of the evening on which the night began, `START` and `END` are UTC times `YYYY-MM-DDTHH:MM:SSZ`.
@@ -1880,7 +1881,8 @@ NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | R
 - `KIND` is `task`, `urgent` or `hook` for a run, `hold` (the unsafe hold) or `stopped` (from a stop to the next `START`) for an event.
 - `PRIORITY` is shown as in the plan: `normal 50` and the like for a task, `urgent` for an urgent task, and `hook startup`, `hook night end` and so on for a hook.
 - `STATE` is the result of a run, or `ENDED` for an event. `REPEAT` is `<done>/<repeat>`, the successful runs of the repeat count, `-` for a hook. `QUALITY` is the mean altitude of the target relative to its culmination during the run, `-` without `@target`.
-- `REASON` is always the last column and may contain ` | `: split a row at the first ten separators only. An empty column is `-`.
+- `TARGET` is the J2000 position given to the run, in the `@target` notation, for example `07:32:24 +28:19:30`: the `@target` of the task, or for an `@orbit` task the topocentric position computed from the orbit when the run started, which `scheduler_task.ra` and `scheduler_task.dec` got. It is `-` for a hook, an event, a task without a target and the rows of a history log written before the column existed. The log keeps it, so it stays after a restart.
+- `REASON` is always the last column and may contain ` | `: split a row at the first eleven separators only. An empty column is `-`.
 
 The result of a run:
 

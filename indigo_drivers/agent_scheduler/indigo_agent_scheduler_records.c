@@ -51,12 +51,13 @@ enum {
 	COLUMN_STATE,
 	COLUMN_REPEAT,
 	COLUMN_QUALITY,
+	COLUMN_TARGET,
 	COLUMN_REASON
 };
 
-static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "REASON" };
+static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET", "REASON" };
 
-static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 
 const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped" };
 
@@ -168,6 +169,14 @@ static void copy_field(char *field, size_t size, const char *text) {
 	}
 }
 
+void scheduler_target_text(double ra, double dec, char *text, size_t size) {
+	long ra_seconds = lround(fmod(fmod(ra, 24) + 24, 24) * 3600) % 86400;
+	long dec_seconds = lround(fabs(dec) * 3600);
+	char buffer[64];
+	snprintf(buffer, sizeof(buffer), "%02ld:%02ld:%02ld %c%02ld:%02ld:%02ld", ra_seconds / 3600, ra_seconds / 60 % 60, ra_seconds % 60, dec < 0 && dec_seconds > 0 ? '-' : '+', dec_seconds / 3600, dec_seconds / 60 % 60, dec_seconds % 60);
+	snprintf(text, size, "%s", buffer);
+}
+
 void scheduler_record_set_text(scheduler_record *record, const char *name, const char *priority, const char *reason) {
 	copy_field(record->name, sizeof(record->name), name);
 	copy_field(record->priority, sizeof(record->priority), priority);
@@ -185,7 +194,7 @@ void scheduler_record_row(const scheduler_record *record, char *row, size_t size
 	if (record->quality >= 0) {
 		snprintf(quality, sizeof(quality), "%d%%", record->quality);
 	}
-	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, *record->reason ? record->reason : "-");
+	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, *record->target ? record->target : "-", *record->reason ? record->reason : "-");
 }
 
 bool scheduler_record_layout(const char *header, int *columns, int *count) {
@@ -351,6 +360,11 @@ bool scheduler_record_parse(const char *row, const int *columns, int count, sche
 			return false;
 		}
 	}
+	const char *target = values[COLUMN_TARGET];
+	if (strlen(target) >= sizeof(record->target)) {
+		return false;
+	}
+	strcpy(record->target, strcmp(target, "-") ? target : "");
 	const char *reason = values[COLUMN_REASON];
 	if (strlen(reason) >= sizeof(record->reason)) {
 		return false;

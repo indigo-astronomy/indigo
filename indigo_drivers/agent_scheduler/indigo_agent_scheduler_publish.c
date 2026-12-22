@@ -293,7 +293,19 @@ int run_quality(indigo_device *device, scheduler_task *task, time_t start, time_
 	return quality < 0 ? -1 : (int)lround(quality);
 }
 
-// the planned records of a new plan, SCHEDULER_DATA_MODEL.md section 3: every run that is not running, with the run number it gets when it is the next run of its task to start and the expected quality; the running run is the running record
+// the TARGET column of a planned run of a task starting at start: @target, or the geocentric J2000 position of @orbit at the start, the position the target grid of the plan's limits is built from; empty without a target
+static void planned_target(scheduler_task *task, time_t start, char *text, size_t size) {
+	*text = 0;
+	if (task->header.has_orbit) {
+		scheduler_script_task position = { 0 };
+		scheduler_orbit_script_target(&task->header, start, false, 0, 0, 0, &position);
+		scheduler_target_text(position.ra, position.dec, text, size);
+	} else if (task->header.has_target) {
+		scheduler_target_text(task->header.ra, task->header.dec, text, size);
+	}
+}
+
+// the planned records of a new plan, SCHEDULER_DATA_MODEL.md section 3: every run that is not running, with the run number it gets when it is the next run of its task to start, the expected quality and the target; the running run is the running record
 static void plan_records(indigo_device *device, int runs) {
 	double longitude = site_longitude(device);
 	int taken[MAX_TASKS] = { 0 };
@@ -322,6 +334,7 @@ static void plan_records(indigo_device *device, int runs) {
 			record.done = run->run - 1;
 			record.repeat = task->header.repeat;
 			record.quality = run_quality(device, task, run->start, run->end);
+			planned_target(task, run->start, record.target, sizeof(record.target));
 			if (indigo_scheduler_run_flips(&PRIVATE_DATA->sky, task_target(task), &task->header, run->start, PRIVATE_DATA->plan_tasks[run->task].duration, &PRIVATE_DATA->plan_flip)) {
 				reason = "meridian flip";
 			}

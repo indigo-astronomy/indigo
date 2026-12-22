@@ -39,14 +39,16 @@ extern "C" {
 #endif
 
 // the columns of a row, SCHEDULER_DATA_MODEL.md section 4; REASON is always the last one and takes the rest of the line
-#define SCHEDULER_RECORD_COLUMNS			11
-#define SCHEDULER_RECORD_HEADER				"NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON"
-// a row is at most about 750 bytes: the reason of INDIGO_VALUE_SIZE - 1 bytes, the name, the priority, the times and the separators
+#define SCHEDULER_RECORD_COLUMNS			12
+#define SCHEDULER_RECORD_HEADER				"NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON"
+// a row is at most about 770 bytes: the reason of INDIGO_VALUE_SIZE - 1 bytes, the name, the priority, the target, the times and the separators
 #define SCHEDULER_ROW_SIZE						1024
 // "YYYY-MM-DDTHH:MM:SSZ" and "YYYY-MM-DD" with their terminating NUL
 #define SCHEDULER_ISO_SIZE						21
 #define SCHEDULER_DATE_SIZE						11
 #define SCHEDULER_PRIORITY_SIZE				48
+// the TARGET column, "HH:MM:SS +DD:MM:SS" with its terminating NUL and room for a longer text of a hand-edited log file
+#define SCHEDULER_TARGET_SIZE					32
 // AGENT_SCHEDULER_HISTORY_LENGTH: the default and the limits of the count of finished records the history shows; the log file keeps all
 #define SCHEDULER_HISTORY_LENGTH			256
 #define SCHEDULER_HISTORY_LENGTH_MIN	1
@@ -91,6 +93,8 @@ typedef struct {
 	int done, repeat;
 	// the run quality in percent, -1 is "-"
 	int quality;
+	// the J2000 position of the run in the @target notation, see scheduler_target_text(): of @target, or of @orbit at the planned start of a planned run and as given to the run at its start otherwise; empty is "-" (hooks, events, tasks without a target)
+	char target[SCHEDULER_TARGET_SIZE];
 	char reason[INDIGO_VALUE_SIZE];
 } scheduler_record;
 
@@ -141,6 +145,10 @@ extern void scheduler_night_date(time_t time, double longitude, char *text, size
  */
 extern void scheduler_record_id(const scheduler_record *record, char *text, size_t size);
 
+/** The TARGET column of a J2000 position, RA in hours and Dec in degrees, in the @target notation rounded to whole seconds: "07:32:24 +28:19:30".
+ */
+extern void scheduler_target_text(double ra, double dec, char *text, size_t size);
+
 /** Fill the text fields of a record: tabs and line breaks in the name, the priority and the reason become spaces and every field is cut to its size.
  */
 extern void scheduler_record_set_text(scheduler_record *record, const char *name, const char *priority, const char *reason);
@@ -153,7 +161,7 @@ extern void scheduler_record_row(const scheduler_record *record, char *row, size
  */
 extern bool scheduler_record_layout(const char *header, int *columns, int *count);
 
-/** Parse a row of a header with the layout of scheduler_record_layout() (NULL for the current header); false for a row that is not valid. The reason takes the rest of the row, so it may contain " | ".
+/** Parse a row of a header with the layout of scheduler_record_layout() (NULL for the current header); false for a row that is not valid. The reason takes the rest of the row, so it may contain " | ". A column the header does not name is "-", so a row of an older header without TARGET has no target.
  */
 extern bool scheduler_record_parse(const char *row, const int *columns, int count, scheduler_record *record);
 
