@@ -1,0 +1,386 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ac8007f8-c76f-4e90-a1cd-a0932d09ea0e",
+  "revision": 14,
+  "title": "indigo_agent_scripting: the step light of the task defaults stays Busy until the first step of the task",
+  "description": "Finding 6 of the independent design review of the task defaults: prepend_defaults() numbers every default step 0, the step of the first step of the task, and indigo_sequencer_next_ok_handler sets the light of a finished step Ok before the next step sets it Busy, so the light 0 of SEQUENCE_STEP_STATE goes Busy, Ok, Busy for every default step and again for the first step of the task. Keep the light Busy when a default step ends and the next item is the same step; a sequence that ends after its defaults still turns it Ok. Sequences without defaults are unchanged (backwards compatible). Regenerate Sequencer.js.dat, bump the Scripting Agent version, add a sequencer test of the step light updates and document it where Sequencer.md describes the defaults. Target branch: task_defaults.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-22T01:34:50.087282Z",
+  "status": "closed",
+  "branch": "ticket/ac8007f8-c76f-4e90-a1cd-a0932d09ea0e",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "task_defaults"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "2f264ad4-ce01-4c5d-a776-0f2030944124",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bf4d5d48-2767-4e18-8fa7-1d45dbc1f6a6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T01:35:02.862305Z",
+          "last_activity_at": "2026-12-22T01:51:31.531406Z",
+          "ended_at": "2026-12-22T01:51:31.531406Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 988669.101,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T01:35:02.862305Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/ac8007f8-c76f-4e90-a1cd-a0932d09ea0e"
+        },
+        {
+          "at": "2026-12-22T01:51:31.531406Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 988669.101,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "9633eae3-150f-4628-93fb-25f3a8cc304b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d31978ff-1be9-4776-b2c3-db3c39270052",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T01:51:31.531450Z",
+          "last_activity_at": "2026-12-22T01:52:29.027716Z",
+          "ended_at": "2026-12-22T01:52:29.027716Z",
+          "outcome": {
+            "summary": "Reviewed by reading the code; tests were not rerun (relied on recorded evidence for tree 000f1b965997). Checked: next_ok_handler reads index before execute_next increments it, so defaults_step() and next refer to the finished step; every way a default step ends (set, already selected, skip_defaults_step, send_message, set_verbose) goes through next_ok_handler; failure, abort and flip_failure still set Alert; a pause between default steps now leaves light 0 Busy rather than Ok, which matches the intent. A body starting with repeat() (enter_loop at step 0, exit_loop sets Ok), recovery_point or resume_point (Idle) behaves as the same body without defaults. A defaults-only sequence ends Ok because next is null. Sequences without defaults are unchanged because defaults_step() is false. The new test fails without the fix (the trace would be Busy Ok Busy Ok ...). Sequencer.js.dat byte-identical to indigo_hexdump output; version 0x0300001F -> 0x03000020; Sequencer.md wording accurate.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 57496.266,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T01:51:31.531450Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T01:52:29.027716Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed by reading the code; tests were not rerun (relied on recorded evidence for tree 000f1b965997). Checked: next_ok_handler reads index before execute_next increments it, so defaults_step() and next refer to the finished step; every way a default step ends (set, already selected, skip_defaults_step, send_message, set_verbose) goes through next_ok_handler; failure, abort and flip_failure still set Alert; a pause between default steps now leaves light 0 Busy rather than Ok, which matches the intent. A body starting with repeat() (enter_loop at step 0, exit_loop sets Ok), recovery_point or resume_point (Idle) behaves as the same body without defaults. A defaults-only sequence ends Ok because next is null. Sequences without defaults are unchanged because defaults_step() is false. The new test fails without the fix (the trace would be Busy Ok Busy Ok ...). Sequencer.js.dat byte-identical to indigo_hexdump output; version 0x0300001F -> 0x03000020; Sequencer.md wording accurate."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed by reading the code; tests were not rerun (relied on recorded evidence for tree 000f1b965997). Checked: next_ok_handler reads index before execute_next increments it, so defaults_step() and next refer to the finished step; every way a default step ends (set, already selected, skip_defaults_step, send_message, set_verbose) goes through next_ok_handler; failure, abort and flip_failure still set Alert; a pause between default steps now leaves light 0 Busy rather than Ok, which matches the intent. A body starting with repeat() (enter_loop at step 0, exit_loop sets Ok), recovery_point or resume_point (Idle) behaves as the same body without defaults. A defaults-only sequence ends Ok because next is null. Sequences without defaults are unchanged because defaults_step() is false. The new test fails without the fix (the trace would be Busy Ok Busy Ok ...). Sequencer.js.dat byte-identical to indigo_hexdump output; version 0x0300001F -> 0x03000020; Sequencer.md wording accurate.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 57496.266,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4f5bc305-5253-4167-8dd0-20ca33504b78",
+      "event": "ticket/created",
+      "at": "2026-12-22T01:34:50.087623Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4e500d52-80bc-423e-8764-cfb09e4b67df",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T01:34:54.677797Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "77542b1a-0493-4804-adae-ad0ccf3fb655",
+      "event": "task/progress",
+      "at": "2026-12-22T01:35:02.862674Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f264ad4-ce01-4c5d-a776-0f2030944124",
+      "text": "Implementation started on branch ticket/ac8007f8-c76f-4e90-a1cd-a0932d09ea0e"
+    },
+    {
+      "event_id": "58a41555-ad63-42c9-aea3-2669bb3030d1",
+      "event": "ticket/started",
+      "at": "2026-12-22T01:35:02.864354Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/ac8007f8-c76f-4e90-a1cd-a0932d09ea0e",
+      "base": "task_defaults"
+    },
+    {
+      "event_id": "4c5110eb-7018-45d3-bb83-f3f70f5a5b79",
+      "event": "task/progress",
+      "at": "2026-12-22T01:35:03.056954Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f264ad4-ce01-4c5d-a776-0f2030944124",
+      "text": "Keeping step light 0 Busy across the default steps",
+      "attempt_id": "bf4d5d48-2767-4e18-8fa7-1d45dbc1f6a6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8f7c943d-ed88-4831-991d-9fe51b7638e0",
+      "event": "task/progress",
+      "at": "2026-12-22T01:36:51.152437Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f264ad4-ce01-4c5d-a776-0f2030944124",
+      "text": "Running sequencer, scripting and scheduler suites and flow check"
+    },
+    {
+      "event_id": "5f86ab6a-f831-4811-9555-3193c9d3cb44",
+      "event": "task/progress",
+      "at": "2026-12-22T01:36:51.422118Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f264ad4-ce01-4c5d-a776-0f2030944124",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7f827d3e-36e7-413b-92d2-e18514980da4",
+      "event": "task/progress",
+      "at": "2026-12-22T01:36:51.497706Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f264ad4-ce01-4c5d-a776-0f2030944124",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0ca05a63-826c-4966-9330-9d4553572101",
+      "event": "check/passed",
+      "at": "2026-12-22T01:36:51.509860Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f3c7a20cd357383d79588d7709fc9c3dba0e538a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f6501549-5244-409a-9761-77cb08399a33",
+      "event": "task/progress",
+      "at": "2026-12-22T01:51:31.448593Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f264ad4-ce01-4c5d-a776-0f2030944124",
+      "text": "Sequencer 111/111, Scripting Agent 42/42, scheduler 353/353 passed on tree 000f1b96; flow check passed"
+    },
+    {
+      "event_id": "7c0839ba-e33f-4be2-8b7b-85aa41d3ebe3",
+      "event": "task/progress",
+      "at": "2026-12-22T01:51:31.531504Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9633eae3-150f-4628-93fb-25f3a8cc304b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "9583be96-9b0f-4c73-8030-2c745e48719e",
+      "event": "review/started",
+      "at": "2026-12-22T01:51:31.531776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "8bad2892-7989-41a6-98cd-fe117e1ef513",
+      "event": "task/progress",
+      "at": "2026-12-22T01:51:46.316789Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9633eae3-150f-4628-93fb-25f3a8cc304b",
+      "text": "Reviewer started",
+      "attempt_id": "d31978ff-1be9-4776-b2c3-db3c39270052",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ddba4e50-3c56-4293-9371-0d3fe525110e",
+      "event": "task/progress",
+      "at": "2026-12-22T01:52:29.027794Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9633eae3-150f-4628-93fb-25f3a8cc304b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "1a9c5679-3645-4476-8a4f-8fc3f124d86a",
+      "event": "review/passed",
+      "at": "2026-12-22T01:52:29.028241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9633eae3-150f-4628-93fb-25f3a8cc304b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f3c7a20cd357383d79588d7709fc9c3dba0e538a",
+      "returned": 0
+    },
+    {
+      "event_id": "1a518c26-5113-4a72-ae7a-360d13032bba",
+      "event": "ticket/closed",
+      "at": "2026-12-22T01:55:16.001816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T01:55:16.001798Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7770bc80b25f982c821f319cc319d47592a19aef"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "task_defaults",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f3c7a20cd357383d79588d7709fc9c3dba0e538a",
+        "tree": "000f1b965997e49a1d961a7d3ecf87ba9060bf87",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T01:36:51.497177Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/ac8007f8-c76f-4e90-a1cd-a0932d09ea0e/000f1b965997-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed by reading the code; tests were not rerun (relied on recorded evidence for tree 000f1b965997). Checked: next_ok_handler reads index before execute_next increments it, so defaults_step() and next refer to the finished step; every way a default step ends (set, already selected, skip_defaults_step, send_message, set_verbose) goes through next_ok_handler; failure, abort and flip_failure still set Alert; a pause between default steps now leaves light 0 Busy rather than Ok, which matches the intent. A body starting with repeat() (enter_loop at step 0, exit_loop sets Ok), recovery_point or resume_point (Idle) behaves as the same body without defaults. A defaults-only sequence ends Ok because next is null. Sequences without defaults are unchanged because defaults_step() is false. The new test fails without the fix (the trace would be Busy Ok Busy Ok ...). Sequencer.js.dat byte-identical to indigo_hexdump output; version 0x0300001F -> 0x03000020; Sequencer.md wording accurate.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f3c7a20cd357383d79588d7709fc9c3dba0e538a",
+        "tree": "000f1b965997e49a1d961a7d3ecf87ba9060bf87",
+        "at": "2026-12-22T01:52:29.027639Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "7770bc80b25f982c821f319cc319d47592a19aef",
+      "tree": "000f1b965997e49a1d961a7d3ecf87ba9060bf87",
+      "base": "task_defaults",
+      "at": "2026-12-22T01:55:15.834548Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-22T01:34:50.087282Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T01:34:54.677771Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1046165.367,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "78e12863dd2d0be0350e3846b84d2f11cd6158b819e9f53ea9807511aa040bd4"
+  }
+}
