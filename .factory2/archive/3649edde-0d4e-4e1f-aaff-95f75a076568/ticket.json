@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3649edde-0d4e-4e1f-aaff-95f75a076568",
+  "revision": 17,
+  "title": "Scheduler docs: simplify the comet and asteroid examples and explain the restore defaults task",
+  "description": "INDIGO_SCHEDULER_GUIDE.md and SCHEDULER_TASK_RULES_CHEATSHEET.md.\n\n1. Comet and asteroid examples (@orbit and @motion, guide section 'Comets and asteroids' and the cheatsheet example 'Comet with a short window'): remove sequence.unpark(), sequence.enable_tracking(), sequence.set_track_rate(\"SIDEREAL\") and sequence.reset_track_rate_offset(). The Mount Agent slew unparks the mount itself (unpark_before_coordinates()) and slews with ON_COORDINATES_SET TRACK, so the mount tracks after the slew; the scheduler clears MOUNT_TRACK_RATE_OFFSET before and after every run (clear_track_rate_offset() in indigo_agent_scheduler_exec.c). The bodies become slew (or precise_goto), set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit), capture, start. Update the surrounding text to match: 'The body applies the motion' (slew, then set_object_motion), drop the advice to still end the body with reset_track_rate_offset(), and state that the scheduler does not reset MOUNT_TRACK_RATE itself: when another task selects a non-sidereal rate, put set_track_rate(\"SIDEREAL\") in the restore defaults task. Fix the matching cheatsheet lines (the @motion rule that names set_track_rate(\"SIDEREAL\") before set_object_motion, and the example). Leave the stand-alone example in agent_scripting/library/Sequencer.md unchanged: outside the scheduler the unpark, sidereal rate and reset are needed.\n\n2. The restore defaults task: the DEFAULTS item of AGENT_SCHEDULER_HOOKS ('Restore defaults task') and @defaults are mentioned in the header key table, the hook rules, the REASON messages and the cheatsheet, but never explained. Add an explanation in the guide (with the hooks, and referenced from @defaults and from 'Set up everything you rely on'): what the restore defaults task is and why it exists, how to name it, that every task run (not hook runs) starts with its setter steps, which steps are allowed (Sequence.defaults_allowed, check_defaults()), what happens when it is rejected or being validated, @defaults no, that it can also be named as a hook where it runs as a complete sequence, and a short example (e.g. camera mode, gain/offset, frame type, file template, set_track_rate(\"SIDEREAL\")) with the indigo_prop_tool commands. Base every statement on the scheduler sources; add a short line to the cheatsheet pointing to it.\n\nDo not change README.md files or code.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-22T11:01:29.583560Z",
+  "status": "closed",
+  "branch": "ticket/3649edde-0d4e-4e1f-aaff-95f75a076568",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "moving_targets"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "7f68543b-0384-424c-a94f-edf5431c0ba4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f21ef438-979e-4975-ac18-ff0a4e7f1892",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T11:05:27.218735Z",
+          "last_activity_at": "2026-12-22T11:09:34.940539Z",
+          "ended_at": "2026-12-22T11:09:34.940539Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 247721.804,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T11:05:27.218735Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3649edde-0d4e-4e1f-aaff-95f75a076568"
+        },
+        {
+          "at": "2026-12-22T11:09:34.940539Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 247721.804,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "b9c19d7d-9510-4d26-bb82-ef701058aa7d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "629ce104-e123-401e-bebe-47c5798f6f7c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T11:09:34.940602Z",
+          "last_activity_at": "2026-12-22T11:12:01.964817Z",
+          "ended_at": "2026-12-22T11:12:01.964817Z",
+          "outcome": {
+            "summary": "Documentation-only change reviewed against sources, no tests run (none apply; whitespace check recorded). Verified: restore defaults section against indigo_agent_scheduler_hooks.c (gets_defaults, run_defaults, defaults_awaited, hold_for_defaults, hooks_problems, check_hooks), indigo_agent_scheduler_exec.c (end_defaults_validation, tell_missing_defaults, validate_defaults, process_estimation, ESTIMATE_TIMEOUT 10 s, urgent hold), indigo_agent_scheduler_commands.c (Start refused, rename_hooks, delete rejection), indigo_agent_scheduler_select.c (hook flag, 'hook defaults', 'no defaults'), indigo_agent_scheduler_script.c (estimate without defaults, defaults_script), Sequencer.js (defaults_allowed, check_defaults, prepend_defaults, 'Defaults: ' failure and skip messages, label matching in set_switch) and scheduler.html (Restore defaults row, badge). slew()/precise_goto() claims checked against indigo_agent_mount.c unpark_before_coordinates/ON_COORDINATES_SET TRACK and indigo_platesolver.c mount_slew via the Mount Agent; clear_track_rate_offset() in exec.c. Comet/asteroid examples consistent between guide and cheatsheet; Sequencer.md untouched. TOC: script check confirms every ## and ### heading is listed and every #anchor in the guide and the cheatsheet's guide links resolve. Not verified: actual tracking state after an ON_COORDINATES_SET TRACK goto on every mount driver (driver-dependent); the example CCD_MODE label 'RAW 16 1x1' matches ASI-style names but is equipment-specific.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 147024.215,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T11:09:34.940602Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T11:12:01.964817Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Documentation-only change reviewed against sources, no tests run (none apply; whitespace check recorded). Verified: restore defaults section against indigo_agent_scheduler_hooks.c (gets_defaults, run_defaults, defaults_awaited, hold_for_defaults, hooks_problems, check_hooks), indigo_agent_scheduler_exec.c (end_defaults_validation, tell_missing_defaults, validate_defaults, process_estimation, ESTIMATE_TIMEOUT 10 s, urgent hold), indigo_agent_scheduler_commands.c (Start refused, rename_hooks, delete rejection), indigo_agent_scheduler_select.c (hook flag, 'hook defaults', 'no defaults'), indigo_agent_scheduler_script.c (estimate without defaults, defaults_script), Sequencer.js (defaults_allowed, check_defaults, prepend_defaults, 'Defaults: ' failure and skip messages, label matching in set_switch) and scheduler.html (Restore defaults row, badge). slew()/precise_goto() claims checked against indigo_agent_mount.c unpark_before_coordinates/ON_COORDINATES_SET TRACK and indigo_platesolver.c mount_slew via the Mount Agent; clear_track_rate_offset() in exec.c. Comet/asteroid examples consistent between guide and cheatsheet; Sequencer.md untouched. TOC: script check confirms every ## and ### heading is listed and every #anchor in the guide and the cheatsheet's guide links resolve. Not verified: actual tracking state after an ON_COORDINATES_SET TRACK goto on every mount driver (driver-dependent); the example CCD_MODE label 'RAW 16 1x1' matches ASI-style names but is equipment-specific."
+        }
+      ],
+      "result": {
+        "summary": "Documentation-only change reviewed against sources, no tests run (none apply; whitespace check recorded). Verified: restore defaults section against indigo_agent_scheduler_hooks.c (gets_defaults, run_defaults, defaults_awaited, hold_for_defaults, hooks_problems, check_hooks), indigo_agent_scheduler_exec.c (end_defaults_validation, tell_missing_defaults, validate_defaults, process_estimation, ESTIMATE_TIMEOUT 10 s, urgent hold), indigo_agent_scheduler_commands.c (Start refused, rename_hooks, delete rejection), indigo_agent_scheduler_select.c (hook flag, 'hook defaults', 'no defaults'), indigo_agent_scheduler_script.c (estimate without defaults, defaults_script), Sequencer.js (defaults_allowed, check_defaults, prepend_defaults, 'Defaults: ' failure and skip messages, label matching in set_switch) and scheduler.html (Restore defaults row, badge). slew()/precise_goto() claims checked against indigo_agent_mount.c unpark_before_coordinates/ON_COORDINATES_SET TRACK and indigo_platesolver.c mount_slew via the Mount Agent; clear_track_rate_offset() in exec.c. Comet/asteroid examples consistent between guide and cheatsheet; Sequencer.md untouched. TOC: script check confirms every ## and ### heading is listed and every #anchor in the guide and the cheatsheet's guide links resolve. Not verified: actual tracking state after an ON_COORDINATES_SET TRACK goto on every mount driver (driver-dependent); the example CCD_MODE label 'RAW 16 1x1' matches ASI-style names but is equipment-specific.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 147024.215,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "105601db-84be-4274-80cc-ab54b02a4b26",
+      "event": "ticket/created",
+      "at": "2026-12-22T11:01:29.583848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "62dd4e0a-7022-490d-aec6-fa5478dfdd58",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T11:05:16.052045Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "19c49510-0e01-4cbb-96e0-5e827031a1af",
+      "event": "ticket/note",
+      "at": "2026-12-22T11:05:16.131919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner addition: add a table of contents at the beginning of INDIGO_SCHEDULER_GUIDE.md that links every major section (the ## headings, with their ### subsections where it helps navigation). Use GitHub-style anchors and check that every link resolves to an existing heading.",
+      "tokens": null
+    },
+    {
+      "event_id": "ed26739c-c5d7-40c3-bc45-8e2fa60b1eb9",
+      "event": "task/progress",
+      "at": "2026-12-22T11:05:27.219720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7f68543b-0384-424c-a94f-edf5431c0ba4",
+      "text": "Implementation started on branch ticket/3649edde-0d4e-4e1f-aaff-95f75a076568"
+    },
+    {
+      "event_id": "8352c856-013e-4d9e-8d98-297c07479194",
+      "event": "ticket/started",
+      "at": "2026-12-22T11:05:27.222202Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3649edde-0d4e-4e1f-aaff-95f75a076568",
+      "base": "moving_targets"
+    },
+    {
+      "event_id": "10a36d02-0a16-44c9-874b-dfa8237137f6",
+      "event": "task/progress",
+      "at": "2026-12-22T11:05:33.575853Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7f68543b-0384-424c-a94f-edf5431c0ba4",
+      "text": "Implementer launched",
+      "attempt_id": "f21ef438-979e-4975-ac18-ff0a4e7f1892",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "81803e4c-9078-41ee-8ff5-134c0c9da0ad",
+      "event": "task/progress",
+      "at": "2026-12-22T11:05:52.598864Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7f68543b-0384-424c-a94f-edf5431c0ba4",
+      "text": "Reading scheduler sources for the defaults task and the comet examples",
+      "attempt_id": "f21ef438-979e-4975-ac18-ff0a4e7f1892",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "29230fdd-6b0d-4c00-aed8-9a5fe4db4e97",
+      "event": "task/progress",
+      "at": "2026-12-22T11:06:44.916019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7f68543b-0384-424c-a94f-edf5431c0ba4",
+      "text": "Editing the comet and asteroid examples in the guide and the cheatsheet"
+    },
+    {
+      "event_id": "e8beb0c3-74c5-4151-aac4-577de1fc75a5",
+      "event": "task/progress",
+      "at": "2026-12-22T11:08:03.405455Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7f68543b-0384-424c-a94f-edf5431c0ba4",
+      "text": "Writing the restore defaults task section and the table of contents"
+    },
+    {
+      "event_id": "17e2ea9a-a2a8-4422-ac07-081ccac2753c",
+      "event": "task/progress",
+      "at": "2026-12-22T11:09:13.225277Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7f68543b-0384-424c-a94f-edf5431c0ba4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f832ef0f-8e0e-4a95-9ee4-5dfabcb3315a",
+      "event": "task/progress",
+      "at": "2026-12-22T11:09:13.239259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7f68543b-0384-424c-a94f-edf5431c0ba4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8042d14e-5c10-4c59-94b8-2fc9e82a689a",
+      "event": "check/passed",
+      "at": "2026-12-22T11:09:13.243975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3afae411ac23bd5a76f44bec9359eff7ba7c3034",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c2ee0f3f-28aa-40cc-b5c6-de4ca415e869",
+      "event": "task/progress",
+      "at": "2026-12-22T11:09:34.940646Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b9c19d7d-9510-4d26-bb82-ef701058aa7d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ce45b537-8af2-4fec-a984-42763d0c88d1",
+      "event": "review/started",
+      "at": "2026-12-22T11:09:34.940977Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "0ea31dbf-93ae-4f4e-9070-59fa73992d1f",
+      "event": "task/progress",
+      "at": "2026-12-22T11:09:35.049239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b9c19d7d-9510-4d26-bb82-ef701058aa7d",
+      "text": "Reviewer launched",
+      "attempt_id": "629ce104-e123-401e-bebe-47c5798f6f7c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ba5e3d04-448d-4589-aaee-2a6fd9e717f5",
+      "event": "task/progress",
+      "at": "2026-12-22T11:09:52.575160Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b9c19d7d-9510-4d26-bb82-ef701058aa7d",
+      "text": "Reviewing scheduler guide and cheatsheet diff against sources",
+      "attempt_id": "629ce104-e123-401e-bebe-47c5798f6f7c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "807c699b-0b86-449c-b152-3d65b36ad7c3",
+      "event": "task/progress",
+      "at": "2026-12-22T11:12:01.964884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b9c19d7d-9510-4d26-bb82-ef701058aa7d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fe14d5f6-3dfb-4f65-be86-6b6c954e9443",
+      "event": "review/passed",
+      "at": "2026-12-22T11:12:01.965170Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b9c19d7d-9510-4d26-bb82-ef701058aa7d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3afae411ac23bd5a76f44bec9359eff7ba7c3034",
+      "returned": 0
+    },
+    {
+      "event_id": "56aced0b-d0d6-4059-9bc6-0f4616a0be81",
+      "event": "ticket/closed",
+      "at": "2026-12-22T11:14:29.301733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T11:14:29.301710Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7a741d227f57c82bd6a1e85baf9c82819f38bf17"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "moving_targets",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3afae411ac23bd5a76f44bec9359eff7ba7c3034",
+        "tree": "25c3d88f67f558104ede517929d9b269f4554873",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T11:09:13.238843Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3649edde-0d4e-4e1f-aaff-95f75a076568/25c3d88f67f5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Documentation-only change reviewed against sources, no tests run (none apply; whitespace check recorded). Verified: restore defaults section against indigo_agent_scheduler_hooks.c (gets_defaults, run_defaults, defaults_awaited, hold_for_defaults, hooks_problems, check_hooks), indigo_agent_scheduler_exec.c (end_defaults_validation, tell_missing_defaults, validate_defaults, process_estimation, ESTIMATE_TIMEOUT 10 s, urgent hold), indigo_agent_scheduler_commands.c (Start refused, rename_hooks, delete rejection), indigo_agent_scheduler_select.c (hook flag, 'hook defaults', 'no defaults'), indigo_agent_scheduler_script.c (estimate without defaults, defaults_script), Sequencer.js (defaults_allowed, check_defaults, prepend_defaults, 'Defaults: ' failure and skip messages, label matching in set_switch) and scheduler.html (Restore defaults row, badge). slew()/precise_goto() claims checked against indigo_agent_mount.c unpark_before_coordinates/ON_COORDINATES_SET TRACK and indigo_platesolver.c mount_slew via the Mount Agent; clear_track_rate_offset() in exec.c. Comet/asteroid examples consistent between guide and cheatsheet; Sequencer.md untouched. TOC: script check confirms every ## and ### heading is listed and every #anchor in the guide and the cheatsheet's guide links resolve. Not verified: actual tracking state after an ON_COORDINATES_SET TRACK goto on every mount driver (driver-dependent); the example CCD_MODE label 'RAW 16 1x1' matches ASI-style names but is equipment-specific.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3afae411ac23bd5a76f44bec9359eff7ba7c3034",
+        "tree": "25c3d88f67f558104ede517929d9b269f4554873",
+        "at": "2026-12-22T11:12:01.964758Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-22T11:05:16.131718Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner addition: add a table of contents at the beginning of INDIGO_SCHEDULER_GUIDE.md that links every major section (the ## headings, with their ### subsections where it helps navigation). Use GitHub-style anchors and check that every link resolves to an existing heading.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "7a741d227f57c82bd6a1e85baf9c82819f38bf17",
+      "tree": "25c3d88f67f558104ede517929d9b269f4554873",
+      "base": "moving_targets",
+      "at": "2026-12-22T11:14:29.198681Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-22T11:01:29.583560Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T11:05:16.051980Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 394746.019,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 23,
+    "sha256": "ad5e3f4046a89d3242f5dc69ed5c62d61dfa8b331060c6ba86547b29be99f7e6"
+  }
+}
