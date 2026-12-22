@@ -1,0 +1,607 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3adeaf5a-572e-4a8b-a549-775045ec4764",
+  "revision": 25,
+  "title": "indigo_agent_scheduler: show the target coordinates of each run in the night plan, timeline and history",
+  "description": "Requested by the owner on 2026-12-22 after adding @orbit asteroid tasks to a running server: the position and rates the scheduler computes for an @orbit task at the start of a run (task_script() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c, scheduler_orbit_script_target()) are passed to the wrapper script only and are published nowhere. The task text holds only the elements, so nobody can see where a run points. The owner chose a TARGET column in the plan and history rows (other options declined: a run-start message, items in AGENT_SCHEDULER_CURRENT, a position in the web task editor).\n\nScope:\n1. Add a TARGET column to the rows of AGENT_SCHEDULER_PLAN, AGENT_SCHEDULER_TIMELINE and AGENT_SCHEDULER_HISTORY (and their HEADER items): J2000 RA and Dec in the @target notation (e.g. 07:32:24 +28:19:30), or '-' for hooks and tasks without a target. Place it so the REASON column stays last (the page joins the rest of a row into the last column).\n2. Planned entries: @target tasks show @target; @orbit tasks show the position computed from the orbit at the planned start of the run, the same position the plan uses for its limits.\n3. Finished and running entries (timeline, history and the history log file): the position actually given to the run, for @orbit the topocentric position computed in task_script() at the run start; @target tasks show @target. Keep the value with the run record so it survives a server restart.\n4. History log file and restored history: check how indigo_agent_scheduler_history.c / _persist.c write and read rows; old rows without the column must still load (show '-').\n5. indigo_server/resource/scheduler.html: show the new column in the night plan and history views; check the page parses rows by HEADER names (schedulerParseRow) and update indigo_test/unit/test_scheduler_page.js.\n6. Decide with the owner whether the rates of an @orbit run are shown too (e.g. 'RA Dec ra_rate dec_rate unit') or only the position; default: position only.\n7. Tests: unit/integration tests for plan, timeline and history rows of @target, @orbit and hook entries, and for loading an old history file. Update indigo_docs/PROPERTIES.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md and indigo_docs/INDIGO_SCHEDULER_GUIDE.md (row formats, night plan items, history), and tools/scheduler_sandbox.py and the integration runners if they parse the rows. Bump DRIVER_VERSION of indigo_agent_scheduler.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-22T19:32:57.896171Z",
+  "status": "closed",
+  "branch": "ticket/3adeaf5a-572e-4a8b-a549-775045ec4764",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f9786b2f-fcff-405d-906e-40f405bb9936",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T19:36:44.602543Z",
+          "last_activity_at": "2026-12-22T20:04:43.183623Z",
+          "ended_at": "2026-12-22T20:04:43.183623Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1678581.08,
+          "tokens": null
+        },
+        {
+          "attempt_id": "854c03c7-c0dc-4bcd-8e4e-88e4e1cb7206",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-22T20:07:10.363086Z",
+          "last_activity_at": "2026-12-22T20:13:45.664654Z",
+          "ended_at": "2026-12-22T20:13:45.664654Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 395301.568,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T19:36:44.602543Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3adeaf5a-572e-4a8b-a549-775045ec4764"
+        },
+        {
+          "at": "2026-12-22T20:04:43.183623Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-22T20:07:10.363086Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-22T20:13:45.664654Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2073882.648,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "6e3d9a1f-b23f-4ff4-b0d9-53efbac79337",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1b6a28b8-cb1d-486a-b5e1-bb73100c720d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-22T20:04:43.183657Z",
+          "last_activity_at": "2026-12-22T20:07:10.363003Z",
+          "ended_at": "2026-12-22T20:07:10.363003Z",
+          "outcome": {
+            "summary": "1. Stale row format in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:611 (Views paragraph): it still says the plan, the timeline and the history share the row format 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON'. Since SCHEDULER_RECORD_HEADER (indigo_agent_scheduler_records.h:43) now has TARGET before REASON, this authoritative client description is wrong and contradicts sections 1251-1270 of the same file. Fix: insert '| TARGET ' before '| REASON' in that sentence. 2. Stale column list in indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1081, directly below the updated history example: 'Each row shows the night, ..., the successful runs of the repeat, the run quality and the reason.' enumerates every column but omits the new target. Fix: add 'the target position' (e.g. '..., the run quality, the target and the reason'). Code, tests and the other docs were checked and found correct: run target is taken from the same scheduler_script_task given to wrapper_script() in task_script() and stored by start_task() for RUN_TASK only (urgent, retries and preempted reruns all go through start_task, hooks get '-'); clean-shutdown ABORTED rows carry it to the log; scheduler_target_text RA wrap/rounding/negative-zero Dec are correct and unit-tested; old logs without TARGET load via the header layout with '-' and the current header line is appended before new rows; page columns/colspans are consistent; DRIVER_VERSION bumped 0x03000061 -> 0x03000062.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 147179.346,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0fc526ff-6c23-4948-8ad4-c65e8c68c45b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-22T20:13:45.664665Z",
+          "last_activity_at": "2026-12-22T20:13:45.664689Z",
+          "ended_at": "2026-12-22T20:13:45.664689Z",
+          "outcome": {
+            "summary": "Recheck of cbc14a043: only the two documentation lines changed since the previous round (SCHEDULER.md:611 row format now has TARGET, INDIGO_SCHEDULER_GUIDE.md:1081 names the target); both findings are fixed, no code changed. Earlier round reran only the two TARGET integration cases (passed); test_scheduler_page.js not run (no Node.js); configured checks relied on from flow check records.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T20:04:43.183657Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T20:07:10.363003Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. Stale row format in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:611 (Views paragraph): it still says the plan, the timeline and the history share the row format 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON'. Since SCHEDULER_RECORD_HEADER (indigo_agent_scheduler_records.h:43) now has TARGET before REASON, this authoritative client description is wrong and contradicts sections 1251-1270 of the same file. Fix: insert '| TARGET ' before '| REASON' in that sentence. 2. Stale column list in indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1081, directly below the updated history example: 'Each row shows the night, ..., the successful runs of the repeat, the run quality and the reason.' enumerates every column but omits the new target. Fix: add 'the target position' (e.g. '..., the run quality, the target and the reason'). Code, tests and the other docs were checked and found correct: run target is taken from the same scheduler_script_task given to wrapper_script() in task_script() and stored by start_task() for RUN_TASK only (urgent, retries and preempted reruns all go through start_task, hooks get '-'); clean-shutdown ABORTED rows carry it to the log; scheduler_target_text RA wrap/rounding/negative-zero Dec are correct and unit-tested; old logs without TARGET load via the header layout with '-' and the current header line is appended before new rows; page columns/colspans are consistent; DRIVER_VERSION bumped 0x03000061 -> 0x03000062."
+        },
+        {
+          "at": "2026-12-22T20:13:45.664665Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T20:13:45.664689Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of cbc14a043: only the two documentation lines changed since the previous round (SCHEDULER.md:611 row format now has TARGET, INDIGO_SCHEDULER_GUIDE.md:1081 names the target); both findings are fixed, no code changed. Earlier round reran only the two TARGET integration cases (passed); test_scheduler_page.js not run (no Node.js); configured checks relied on from flow check records."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of cbc14a043: only the two documentation lines changed since the previous round (SCHEDULER.md:611 row format now has TARGET, INDIGO_SCHEDULER_GUIDE.md:1081 names the target); both findings are fixed, no code changed. Earlier round reran only the two TARGET integration cases (passed); test_scheduler_page.js not run (no Node.js); configured checks relied on from flow check records.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 147179.37,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4313f263-437f-4c97-b84e-624919ef6c2f",
+      "event": "ticket/created",
+      "at": "2026-12-22T19:32:57.897023Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "74ee3030-dbeb-46cd-8a1e-7713d7aedd34",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T19:36:24.463137Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fefe3a01-5674-47f2-b529-0a45c215cf6f",
+      "event": "task/progress",
+      "at": "2026-12-22T19:36:44.602680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Implementation started on branch ticket/3adeaf5a-572e-4a8b-a549-775045ec4764"
+    },
+    {
+      "event_id": "6498c8ad-af6c-48ec-970c-9a22a8ea888b",
+      "event": "ticket/started",
+      "at": "2026-12-22T19:36:44.603336Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3adeaf5a-572e-4a8b-a549-775045ec4764",
+      "base": "master"
+    },
+    {
+      "event_id": "cd445d1f-d472-4025-9f25-15aa23838acc",
+      "event": "task/progress",
+      "at": "2026-12-22T19:37:09.730509Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Implementer started",
+      "attempt_id": "f9786b2f-fcff-405d-906e-40f405bb9936",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ae2b1979-e75c-402f-96aa-f8ae232b1551",
+      "event": "task/progress",
+      "at": "2026-12-22T19:38:23.950772Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Adding the TARGET column to the scheduler record rows"
+    },
+    {
+      "event_id": "27d84189-88ff-481e-8be7-91b0e3fbcae7",
+      "event": "task/progress",
+      "at": "2026-12-22T19:45:24.534506Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Building and running test_agent_scheduler integration cases for TARGET"
+    },
+    {
+      "event_id": "c128ad7f-80ac-4513-91bf-f1d473ebfb83",
+      "event": "task/progress",
+      "at": "2026-12-22T19:46:38.997711Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Running the full test_agent_scheduler integration suite"
+    },
+    {
+      "event_id": "f7212c86-58d7-4ba8-8e3f-61d9010ca1d0",
+      "event": "task/progress",
+      "at": "2026-12-22T19:58:08.665555Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8d69d2d4-f7c4-4659-aeb4-dda6e15d85ec",
+      "event": "task/progress",
+      "at": "2026-12-22T19:58:08.703298Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5613725d-9225-41b6-bb0d-66b23e5d3240",
+      "event": "task/progress",
+      "at": "2026-12-22T19:58:08.707955Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f1f3b621-573c-4db9-98f0-c2a7691657c6",
+      "event": "task/progress",
+      "at": "2026-12-22T20:04:10.792635Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e449fd54-f066-474a-8d23-846381c994a3",
+      "event": "check/passed",
+      "at": "2026-12-22T20:04:10.797660Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b0c30aba90143cc3a417bbe2c9c3695743c18a19",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f94aba66-1b4a-4f41-a5b1-85868e63797e",
+      "event": "task/progress",
+      "at": "2026-12-22T20:04:43.183723Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6e3d9a1f-b23f-4ff4-b0d9-53efbac79337",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4a1c9bf8-991c-4134-9e41-d4357e858f28",
+      "event": "review/started",
+      "at": "2026-12-22T20:04:43.184291Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "6164ec54-fd84-4922-9e5c-b03e510719b5",
+      "event": "task/progress",
+      "at": "2026-12-22T20:04:55.858774Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6e3d9a1f-b23f-4ff4-b0d9-53efbac79337",
+      "text": "Reviewer started",
+      "attempt_id": "1b6a28b8-cb1d-486a-b5e1-bb73100c720d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "306b9f05-48e9-41b1-8c70-6a8c5f315eb5",
+      "event": "task/progress",
+      "at": "2026-12-22T20:06:17.188114Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6e3d9a1f-b23f-4ff4-b0d9-53efbac79337",
+      "text": "Running the two TARGET integration cases of test_agent_scheduler (changed after the last run)"
+    },
+    {
+      "event_id": "24f468a9-79e5-49ea-8c44-3e501570a4c2",
+      "event": "task/progress",
+      "at": "2026-12-22T20:07:10.363077Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6e3d9a1f-b23f-4ff4-b0d9-53efbac79337",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "efc2fa1b-46ad-422d-a521-4ecd5f90b474",
+      "event": "task/progress",
+      "at": "2026-12-22T20:07:10.363114Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "2b80b323-f924-406f-96b7-7be80b80fa38",
+      "event": "review/changes_requested",
+      "at": "2026-12-22T20:07:10.363718Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6e3d9a1f-b23f-4ff4-b0d9-53efbac79337",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b0c30aba90143cc3a417bbe2c9c3695743c18a19",
+      "returned": 0
+    },
+    {
+      "event_id": "6da826b2-3695-46f5-b130-a351f84f56b9",
+      "event": "task/progress",
+      "at": "2026-12-22T20:07:36.815301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2309e07e-6ac7-4e31-b029-24fccbeb8662",
+      "event": "task/progress",
+      "at": "2026-12-22T20:07:36.853505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6506731d-0f8a-42d5-8124-59fd4e89793a",
+      "event": "task/progress",
+      "at": "2026-12-22T20:07:36.858574Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e98f8bac-673e-41a6-93f5-dc46ca94af77",
+      "event": "task/progress",
+      "at": "2026-12-22T20:13:27.348942Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "90bab510-a857-4a6a-a2f9-626eacf88b42",
+      "event": "check/passed",
+      "at": "2026-12-22T20:13:27.354858Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cbc14a0436ebc0648ff948c5690d1b01cc38268f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5ff154d0-2342-4589-9ac1-0e129151aa8b",
+      "event": "task/progress",
+      "at": "2026-12-22T20:13:42.491164Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "93b3eae6-95d5-4126-989f-77768af99c0f",
+      "text": "Rechecking the two documentation fixes"
+    },
+    {
+      "event_id": "a154e899-2974-49c9-ad6b-814da3893bca",
+      "event": "task/progress",
+      "at": "2026-12-22T20:13:45.664754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6e3d9a1f-b23f-4ff4-b0d9-53efbac79337",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "43a099ee-9736-4609-89ac-7f7b4eff4dda",
+      "event": "review/passed",
+      "at": "2026-12-22T20:13:45.665426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6e3d9a1f-b23f-4ff4-b0d9-53efbac79337",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cbc14a0436ebc0648ff948c5690d1b01cc38268f",
+      "returned": 0
+    },
+    {
+      "event_id": "d2142320-8c3d-43fb-a13b-1adce0a34c69",
+      "event": "ticket/closed",
+      "at": "2026-12-22T22:29:34.206947Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T22:29:34.206890Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "825ec501364da3d30316435a6f1d94b7ed26702b"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b0c30aba90143cc3a417bbe2c9c3695743c18a19",
+        "tree": "69823a802f59f3fa468ac30be9bb2a38d6a47bb7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T19:58:08.702616Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3adeaf5a-572e-4a8b-a549-775045ec4764/69823a802f59-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b0c30aba90143cc3a417bbe2c9c3695743c18a19",
+        "tree": "69823a802f59f3fa468ac30be9bb2a38d6a47bb7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T20:04:10.791942Z",
+        "duration_s": 362.1,
+        "log": "/tmp/factory-flow/3adeaf5a-572e-4a8b-a549-775045ec4764/69823a802f59-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cbc14a0436ebc0648ff948c5690d1b01cc38268f",
+        "tree": "198653c9bc03e4aba19cd711ba2af99619db0a3e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T20:07:36.852630Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3adeaf5a-572e-4a8b-a549-775045ec4764/198653c9bc03-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "cbc14a0436ebc0648ff948c5690d1b01cc38268f",
+        "tree": "198653c9bc03e4aba19cd711ba2af99619db0a3e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T20:13:27.348076Z",
+        "duration_s": 350.5,
+        "log": "/tmp/factory-flow/3adeaf5a-572e-4a8b-a549-775045ec4764/198653c9bc03-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. Stale row format in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:611 (Views paragraph): it still says the plan, the timeline and the history share the row format 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON'. Since SCHEDULER_RECORD_HEADER (indigo_agent_scheduler_records.h:43) now has TARGET before REASON, this authoritative client description is wrong and contradicts sections 1251-1270 of the same file. Fix: insert '| TARGET ' before '| REASON' in that sentence. 2. Stale column list in indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1081, directly below the updated history example: 'Each row shows the night, ..., the successful runs of the repeat, the run quality and the reason.' enumerates every column but omits the new target. Fix: add 'the target position' (e.g. '..., the run quality, the target and the reason'). Code, tests and the other docs were checked and found correct: run target is taken from the same scheduler_script_task given to wrapper_script() in task_script() and stored by start_task() for RUN_TASK only (urgent, retries and preempted reruns all go through start_task, hooks get '-'); clean-shutdown ABORTED rows carry it to the log; scheduler_target_text RA wrap/rounding/negative-zero Dec are correct and unit-tested; old logs without TARGET load via the header layout with '-' and the current header line is appended before new rows; page columns/colspans are consistent; DRIVER_VERSION bumped 0x03000061 -> 0x03000062.",
+        "coverage": "Reran only target_column_names_the_run_positions and orbit_task_gets_position_and_rates_at_run_start of test_agent_scheduler after rebuilding (the binary predated the final test edit); both passed. test_scheduler_page.js not run (no Node.js). Did not rerun unit/whitespace checks (recorded as passed on this tree).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b0c30aba90143cc3a417bbe2c9c3695743c18a19",
+        "tree": "69823a802f59f3fa468ac30be9bb2a38d6a47bb7",
+        "at": "2026-12-22T20:07:10.362974Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of cbc14a043: only the two documentation lines changed since the previous round (SCHEDULER.md:611 row format now has TARGET, INDIGO_SCHEDULER_GUIDE.md:1081 names the target); both findings are fixed, no code changed. Earlier round reran only the two TARGET integration cases (passed); test_scheduler_page.js not run (no Node.js); configured checks relied on from flow check records.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cbc14a0436ebc0648ff948c5690d1b01cc38268f",
+        "tree": "198653c9bc03e4aba19cd711ba2af99619db0a3e",
+        "at": "2026-12-22T20:13:45.664632Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "825ec501364da3d30316435a6f1d94b7ed26702b",
+      "tree": "198653c9bc03e4aba19cd711ba2af99619db0a3e",
+      "base": "master",
+      "at": "2026-12-22T22:29:34.045907Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-22T19:32:57.896171Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T19:36:24.463109Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2221062.018,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 36,
+    "sha256": "2818b8208f2bf9332118db3518d04907a245961e4a29dd25b339627bfab2a432"
+  }
+}
