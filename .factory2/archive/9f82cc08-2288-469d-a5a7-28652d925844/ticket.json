@@ -1,0 +1,886 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9f82cc08-2288-469d-a5a7-28652d925844",
+  "revision": 43,
+  "title": "indigo_agent_scheduler: plan comets and asteroids from orbital elements",
+  "description": "Problem: a moving target (comet, asteroid) is planned at the fixed J2000 position of @target. @motion only passes track rates to the task body. The night plan, the constraints (@altitude, @airmass, @ha, @moon, @seeing), the score, the reachability and the look-ahead all use the fixed position, so the user must keep @window short and edit @target, @motion and @window by hand every night (SCHEDULER.md, Moving targets).\n\nGoal: plan and run moving targets from heliocentric orbital elements.\n\n1. indigocat: a two-body orbit solver. It covers elliptic, parabolic and hyperbolic orbits with one robust solver (universal variables / Stumpff functions) for the near-parabolic case. It computes the geocentric J2000 RA/Dec from the J2000 ecliptic elements and the Earth position (indigocat_earth_heliocentric_coords, VSOP87), with a light-time correction, optional topocentric parallax for close NEOs, and on-sky rates. Unit tests compare it with JPL Horizons positions for an asteroid, a periodic comet and a near-parabolic comet. Check that the frames are consistent: the VSOP87 frame versus J2000 ecliptic elements.\n2. Scheduler header: a new key (e.g. @orbit) that accepts the MPC one-line format (MPCORB / CometEls.txt) and/or explicit elements, and sets has_target. Warn when the element epoch is far from the evaluated time.\n3. Scheduler sky: indigo_scheduler_target_build(), the look-ahead count, the reachability and transit_altitude use the position per grid point instead of the fixed header->ra/dec. Fixed @target tasks keep the existing code path, with bit-identical results.\n4. Run start (indigo_agent_scheduler_exec.c, scheduler_script_task): pass the computed current RA/Dec and rates to scheduler_task, so @motion becomes optional for an orbit task.\n5. Docs: SCHEDULER.md, the Moving targets section and the header-key table.\n\nPerformance budget (measured on the arm64 dev machine): Kepler solve plus rotations 0.23 us, alt/az 0.18 us, Earth VSOP87 13 us (already computed for the Sun; reuse it). Expected cost is about 1-2 ms per moving task per hourly table rebuild, and none per scheduling pass. No cost and no behaviour change without moving targets.\n\nOut of scope: n-body perturbations, non-gravitational comet forces, slewing to an orbit from the mount agent or Sequencer.js.\n\nBranch: work on and close into the local branch moving_targets, not master.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-22T08:08:00.192173Z",
+  "status": "closed",
+  "branch": "ticket/9f82cc08-2288-469d-a5a7-28652d925844",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "moving_targets"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6fbd003a-1ea4-492f-b749-b73be340cbc0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T08:12:05.786868Z",
+          "last_activity_at": "2026-12-22T08:38:01.358493Z",
+          "ended_at": "2026-12-22T08:38:01.358493Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1555571.625,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T08:12:05.786868Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-22T08:38:01.358493Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1555571.625,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "da6ae93f-1391-49b2-b694-e1b0edb6639a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T08:38:39.392599Z",
+          "last_activity_at": "2026-12-22T09:18:47.402249Z",
+          "ended_at": "2026-12-22T09:18:47.402249Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2408009.65,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ec2c898d-3539-4edb-8f08-54b7f5764c2e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-22T09:24:18.748821Z",
+          "last_activity_at": "2026-12-22T09:28:56.497084Z",
+          "ended_at": "2026-12-22T09:28:56.497084Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 277748.263,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T08:38:39.392599Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/9f82cc08-2288-469d-a5a7-28652d925844"
+        },
+        {
+          "at": "2026-12-22T09:18:47.402249Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-22T09:24:18.748821Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-22T09:28:56.497084Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2685757.913,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cd784ec9-1890-48cb-8651-e8a370e9a1e8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-22T09:18:47.402300Z",
+          "last_activity_at": "2026-12-22T09:24:18.748754Z",
+          "ended_at": "2026-12-22T09:24:18.748754Z",
+          "outcome": {
+            "summary": "1. Stale-orbit warning is not repeated after an edit, contrary to the docs. indigo_agent_scheduler_task.c:206-217 (scheduler_task_edit) resets unreachable[0] so an edited task is told again, but it does not reset the new task->orbit_stale. update_orbit_stale() (indigo_agent_scheduler_commands.c:111-125) reports only on a change of the flag, so editing a task whose elements stay stale (other @duration, or another line that is still stale) sends no message. SCHEDULER.md:1378 says the warning is sent 'when the task is uploaded, edited or restored'. Fix: add task->orbit_stale = false; next to task->unreachable[0] = 0; in scheduler_task_edit(), and extend a unit or integration case (edit a stale task, expect the message a second time).\n2. Docs overstate the keyword syntax. SCHEDULER.md:333 (the @orbit row) says the elements are given 'by keyword in any order'. parse_orbit() (indigo_agent_scheduler_header.c:351-352) detects the explicit forms only when the FIRST token is q or a, as design 4.1 specifies, so '@orbit e 0.5 q 1.2 ...' is rejected with the generic expected-message. Fix: say the value starts with q (perihelion form) or a (mean-anomaly form) and the remaining pairs may come in any order.\n3. Misplaced comment. indigo_agent_scheduler_commands.c:109: the existing comment of build_target() ('the target grid, the table of failing points and the reachability of a task') now sits above update_orbit_stale() and its own comment at line 110. Fix: move line 109 back directly above build_target().\n4. License year not updated in modified files. indigo_libs/indigocat/indigocat_earth.c:1 and indigo_libs/indigo/indigocat/indigocat_solar_system.h:1 still say 2022-2025. Repository rule for automatically changed code: extend the year range to include 2026 (2022-2026).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 331346.454,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a79b672d-fa85-4215-a34d-063f7853beaa",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-22T09:28:56.497105Z",
+          "last_activity_at": "2026-12-22T09:29:17.893699Z",
+          "ended_at": "2026-12-22T09:29:17.893699Z",
+          "outcome": {
+            "summary": "Recheck of git diff afeb2a922..HEAD (f83d98014e, tree f1afdecf, worktree clean; whitespace and unit recorded passing at f83d98014e). All 4 round-1 findings are fixed. (1) scheduler_task_edit() now resets orbit_stale. The unit edit test sets it and asserts it is cleared. The integration orbit case edits the task via set_enabled(), which goes through replace_text() and build_target(), and expects exactly 2 warnings. (2) SCHEDULER.md, the guide and the cheatsheet now say the value starts with q or a and the other pairs follow in any order. (3) The build_target() comment is back above it. (4) indigocat_earth.c and indigocat_solar_system.h now say 2022-2026. Integration evidence is accepted as enough: since the last full 354/354 run the product changed only by one flag reset in scheduler_task_edit() and one moved comment; orbit_stale is read only by update_orbit_stale(), and the one integration case that exercises it was rerun alone and passed. No tests rerun by the reviewer. Round-1 coverage limits still apply: no Windows, macOS or x86 build, so bit-identity of the old Earth function is checked on arm64 only, and the interpolation-error figures in the docs were not verified beyond the unit bounds.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 21396.594,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T09:18:47.402300Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T09:24:18.748754Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. Stale-orbit warning is not repeated after an edit, contrary to the docs. indigo_agent_scheduler_task.c:206-217 (scheduler_task_edit) resets unreachable[0] so an edited task is told again, but it does not reset the new task->orbit_stale. update_orbit_stale() (indigo_agent_scheduler_commands.c:111-125) reports only on a change of the flag, so editing a task whose elements stay stale (other @duration, or another line that is still stale) sends no message. SCHEDULER.md:1378 says the warning is sent 'when the task is uploaded, edited or restored'. Fix: add task->orbit_stale = false; next to task->unreachable[0] = 0; in scheduler_task_edit(), and extend a unit or integration case (edit a stale task, expect the message a second time).\n2. Docs overstate the keyword syntax. SCHEDULER.md:333 (the @orbit row) says the elements are given 'by keyword in any order'. parse_orbit() (indigo_agent_scheduler_header.c:351-352) detects the explicit forms only when the FIRST token is q or a, as design 4.1 specifies, so '@orbit e 0.5 q 1.2 ...' is rejected with the generic expected-message. Fix: say the value starts with q (perihelion form) or a (mean-anomaly form) and the remaining pairs may come in any order.\n3. Misplaced comment. indigo_agent_scheduler_commands.c:109: the existing comment of build_target() ('the target grid, the table of failing points and the reachability of a task') now sits above update_orbit_stale() and its own comment at line 110. Fix: move line 109 back directly above build_target().\n4. License year not updated in modified files. indigo_libs/indigocat/indigocat_earth.c:1 and indigo_libs/indigo/indigocat/indigocat_solar_system.h:1 still say 2022-2025. Repository rule for automatically changed code: extend the year range to include 2026 (2022-2026)."
+        },
+        {
+          "at": "2026-12-22T09:28:56.497105Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T09:29:17.893699Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of git diff afeb2a922..HEAD (f83d98014e, tree f1afdecf, worktree clean; whitespace and unit recorded passing at f83d98014e). All 4 round-1 findings are fixed. (1) scheduler_task_edit() now resets orbit_stale. The unit edit test sets it and asserts it is cleared. The integration orbit case edits the task via set_enabled(), which goes through replace_text() and build_target(), and expects exactly 2 warnings. (2) SCHEDULER.md, the guide and the cheatsheet now say the value starts with q or a and the other pairs follow in any order. (3) The build_target() comment is back above it. (4) indigocat_earth.c and indigocat_solar_system.h now say 2022-2026. Integration evidence is accepted as enough: since the last full 354/354 run the product changed only by one flag reset in scheduler_task_edit() and one moved comment; orbit_stale is read only by update_orbit_stale(), and the one integration case that exercises it was rerun alone and passed. No tests rerun by the reviewer. Round-1 coverage limits still apply: no Windows, macOS or x86 build, so bit-identity of the old Earth function is checked on arm64 only, and the interpolation-error figures in the docs were not verified beyond the unit bounds."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of git diff afeb2a922..HEAD (f83d98014e, tree f1afdecf, worktree clean; whitespace and unit recorded passing at f83d98014e). All 4 round-1 findings are fixed. (1) scheduler_task_edit() now resets orbit_stale. The unit edit test sets it and asserts it is cleared. The integration orbit case edits the task via set_enabled(), which goes through replace_text() and build_target(), and expects exactly 2 warnings. (2) SCHEDULER.md, the guide and the cheatsheet now say the value starts with q or a and the other pairs follow in any order. (3) The build_target() comment is back above it. (4) indigocat_earth.c and indigocat_solar_system.h now say 2022-2026. Integration evidence is accepted as enough: since the last full 354/354 run the product changed only by one flag reset in scheduler_task_edit() and one moved comment; orbit_stale is read only by update_orbit_stale(), and the one integration case that exercises it was rerun alone and passed. No tests rerun by the reviewer. Round-1 coverage limits still apply: no Windows, macOS or x86 build, so bit-identity of the old Earth function is checked on arm64 only, and the interpolation-error figures in the docs were not verified beyond the unit bounds.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 352743.048,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b1825ccb-0d4c-4ebd-a580-70b19b57c494",
+      "event": "ticket/created",
+      "at": "2026-12-22T08:08:00.192579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "62cd873c-b276-4680-a206-6b057246122d",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T08:10:54.282928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "1cf80627-e5df-411a-80e5-348ffb399edd",
+      "event": "ticket/note",
+      "at": "2026-12-22T08:10:54.350017Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision 2026-12-22: the MPC one-line element parser (MPCORB / CometEls.txt formats) also goes into indigocat, next to the orbit solver, so other clients (Ain Imager, Sequencer.js, the mount agent) can use it. The scheduler only parses the @orbit header key and calls indigocat; it does no orbit computation itself. New indigocat functions are additions only; the existing libindigocat API stays compatible.",
+      "tokens": null
+    },
+    {
+      "event_id": "d3a679fa-c979-4116-9fc8-b9483c4ab260",
+      "event": "task/progress",
+      "at": "2026-12-22T08:12:05.787070Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "text": "Design started"
+    },
+    {
+      "event_id": "5727c97b-c329-42aa-9a04-114922f79108",
+      "event": "stage/started",
+      "at": "2026-12-22T08:12:05.787494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1"
+    },
+    {
+      "event_id": "2dd4da94-28fa-4673-8f63-dd0df98136b4",
+      "event": "task/progress",
+      "at": "2026-12-22T08:12:38.666729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "text": "Design worker started",
+      "attempt_id": "6fbd003a-1ea4-492f-b749-b73be340cbc0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "753c2271-11b1-400b-ad65-850b39bb27e1",
+      "event": "task/progress",
+      "at": "2026-12-22T08:12:41.233650Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "text": "Reading indigocat frames and API"
+    },
+    {
+      "event_id": "137716c0-3e3a-4639-b34f-be43efd39b9a",
+      "event": "task/progress",
+      "at": "2026-12-22T08:13:32.785866Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "text": "Reading scheduler sky, header, plan and exec code"
+    },
+    {
+      "event_id": "a0f6ac16-897a-4d0f-b62b-859b2a8c6339",
+      "event": "task/progress",
+      "at": "2026-12-22T08:20:00.241169Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "text": "Reading test conventions, then writing design.md"
+    },
+    {
+      "event_id": "b133e5b0-1978-417d-bdc1-da2809842611",
+      "event": "task/progress",
+      "at": "2026-12-22T08:22:52.536154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "text": "design.md written"
+    },
+    {
+      "event_id": "18d509d1-718e-4721-ae3c-9b6323bfac85",
+      "event": "stage/presented",
+      "at": "2026-12-22T08:23:26.374271Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "5216b1d6-4c22-49ef-8494-66ddb1b899d5",
+      "event": "ticket/note",
+      "at": "2026-12-22T08:38:01.281768Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on design.md section 12 (2026-12-22): all proposed answers accepted. Q1 reject @orbit together with @motion. Q2 topocentric only at run start, geocentric on the planning grids. Q3 orbit reachability evaluated over the look-ahead span and flagged unreachable. Q4 epoch warning at 120 days, message only, no FLAGS entry. Q5 no scheduler.html change, @orbit via the Text tab. Q6 the implementer may update indigo_drivers/agent_scheduler/README.md line 44 (scheduler_task fields) for @orbit. Q7 the implementer may query JPL Horizons and download MPCORB.DAT / CometEls.txt lines from minorplanetcenter.net, ONLY to obtain reference data during implementation. Tests must never require network access: store only the element lines and Horizons reference values the test cases need, checked into the repository (e.g. as constants in the test source or a small fixture file under indigo_test/), with a comment naming the source, query parameters and retrieval date.",
+      "tokens": null
+    },
+    {
+      "event_id": "c84efc67-2c6f-4358-8550-2f0daba83421",
+      "event": "task/progress",
+      "at": "2026-12-22T08:38:01.358550Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "a4229831-5292-49f6-ad08-d633f1279998",
+      "event": "stage/approved",
+      "at": "2026-12-22T08:38:01.358808Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "b909949e-c4de-4c4a-b124-6f5bae6fc6a1",
+      "file": "design.md"
+    },
+    {
+      "event_id": "b87cbd5b-5f86-4696-8c1c-add55df57105",
+      "event": "task/progress",
+      "at": "2026-12-22T08:38:39.393232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Implementation started on branch ticket/9f82cc08-2288-469d-a5a7-28652d925844"
+    },
+    {
+      "event_id": "9a4d3c09-ff9d-4574-846b-77958d946a4f",
+      "event": "ticket/started",
+      "at": "2026-12-22T08:38:39.395297Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/9f82cc08-2288-469d-a5a7-28652d925844",
+      "base": "moving_targets"
+    },
+    {
+      "event_id": "33a34914-960e-4495-a38e-16dedde5f293",
+      "event": "task/progress",
+      "at": "2026-12-22T08:39:14.880254Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Implementer started",
+      "attempt_id": "da6ae93f-1391-49b2-b694-e1b0edb6639a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b94a5b11-b3b8-493c-875b-481f8f1fa4aa",
+      "event": "task/progress",
+      "at": "2026-12-22T08:41:12.552945Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Fetching JPL Horizons and MPC reference data into the scratchpad"
+    },
+    {
+      "event_id": "8dd94f79-70e1-45e3-9fc3-78abbeaf6ada",
+      "event": "task/progress",
+      "at": "2026-12-22T08:50:14.230268Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "indigocat orbit solver written; writing test_indigocat_orbit.c with Horizons/MPC fixtures"
+    },
+    {
+      "event_id": "b7d4e653-65e4-428c-92de-746fa7d21433",
+      "event": "task/progress",
+      "at": "2026-12-22T08:53:27.558920Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "indigocat orbit tests pass; implementing the @orbit header key in the scheduler"
+    },
+    {
+      "event_id": "c2855a39-acdf-4c26-8296-8943f9d80969",
+      "event": "task/progress",
+      "at": "2026-12-22T08:56:10.167998Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Running existing scheduler unit tests after the sky/header changes"
+    },
+    {
+      "event_id": "6f11297b-39c3-42b7-8b88-3cf601dae50d",
+      "event": "task/progress",
+      "at": "2026-12-22T09:00:19.341467Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Running the scheduler integration test, orbit and motion cases"
+    },
+    {
+      "event_id": "da0979f9-ce51-46f3-9c6a-0611951f70dc",
+      "event": "task/progress",
+      "at": "2026-12-22T09:03:29.941243Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Project files updated (Xcode, Visual Studio); measuring orbit task performance"
+    },
+    {
+      "event_id": "0f5d9ffd-6d2c-49cd-8522-c6f1b62ad973",
+      "event": "task/progress",
+      "at": "2026-12-22T09:05:49.913455Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Running scheduler.html page test with a scratch @orbit case"
+    },
+    {
+      "event_id": "f2114262-371c-43fd-a6d4-3c2565ed7d29",
+      "event": "task/progress",
+      "at": "2026-12-22T09:06:08.319306Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Docs updated (SCHEDULER.md, guide, cheatsheet); running flow check"
+    },
+    {
+      "event_id": "7a281d2f-f4b6-4cb3-9eb1-e2f0fd8d62f1",
+      "event": "task/progress",
+      "at": "2026-12-22T09:06:08.592635Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fc9f648b-6cf9-419f-bd38-81ac8d762f3e",
+      "event": "task/progress",
+      "at": "2026-12-22T09:06:08.630536Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c7dca68f-4b0d-4f7f-a4cc-5ce85fed6f1e",
+      "event": "task/progress",
+      "at": "2026-12-22T09:06:08.635560Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a747655e-451e-49ed-815d-4d094f7110bb",
+      "event": "task/progress",
+      "at": "2026-12-22T09:08:51.790965Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2a17890b-d435-4357-ba36-9ed48e110f72",
+      "event": "check/passed",
+      "at": "2026-12-22T09:08:51.798957Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "afeb2a9226336e21174fc40be99f78f32fe7cdd4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "22c11956-d614-4054-aaaa-38a69b11ca90",
+      "event": "task/progress",
+      "at": "2026-12-22T09:18:06.835451Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Full scheduler integration test 354/354 PASS; flow check passed; handing back"
+    },
+    {
+      "event_id": "3cc345f2-9ac3-43de-a186-01d62e3ab3d9",
+      "event": "task/progress",
+      "at": "2026-12-22T09:18:47.402372Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b6987760-e65d-4c1a-a0a6-3767f190a1c4",
+      "event": "review/started",
+      "at": "2026-12-22T09:18:47.402859Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "315dd9c5-c3d7-4506-9d09-a351953a7cb7",
+      "event": "task/progress",
+      "at": "2026-12-22T09:19:12.542622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "text": "Reviewer started",
+      "attempt_id": "cd784ec9-1890-48cb-8651-e8a370e9a1e8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cfc557ea-b7e8-4c4b-8a82-405d494c585b",
+      "event": "task/progress",
+      "at": "2026-12-22T09:22:41.057152Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "text": "Probing near-parabolic solver accuracy and MPC parser edge cases in scratchpad"
+    },
+    {
+      "event_id": "09356968-9bd0-4a84-9e7b-6d3606b2576c",
+      "event": "task/progress",
+      "at": "2026-12-22T09:24:18.748817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "1d0bce17-1bce-41d9-8817-52dbe1061974",
+      "event": "task/progress",
+      "at": "2026-12-22T09:24:18.748834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "cb49778a-ecac-4803-ab2a-a34a5f7a6b51",
+      "event": "review/changes_requested",
+      "at": "2026-12-22T09:24:18.749201Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "afeb2a9226336e21174fc40be99f78f32fe7cdd4",
+      "returned": 0
+    },
+    {
+      "event_id": "ef53bb5b-7a99-485d-b555-a322f5c555ab",
+      "event": "task/progress",
+      "at": "2026-12-22T09:25:39.845842Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Review round 1 fixes applied; running flow check and the scheduler task unit test and orbit integration case"
+    },
+    {
+      "event_id": "5b18ca1e-f898-444a-a25e-461332cb5ac5",
+      "event": "task/progress",
+      "at": "2026-12-22T09:25:42.805265Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "77db225b-36fc-4f35-ab1a-39d3a889713c",
+      "event": "task/progress",
+      "at": "2026-12-22T09:25:42.856336Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b9a6b268-5c32-45c0-837e-a5c127e4c2d1",
+      "event": "task/progress",
+      "at": "2026-12-22T09:25:42.861876Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "13316a66-1b1d-4433-8736-3b4bc7710753",
+      "event": "task/progress",
+      "at": "2026-12-22T09:28:22.413512Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "83f43ae4-a241-4cc2-8fa7-374fcb8af094",
+      "event": "check/passed",
+      "at": "2026-12-22T09:28:22.421896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f83d98014e961bbb938fde6d7c7ca1c731627ef2",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "07abddfb-bdd8-4187-abfe-978bf0f4ac8c",
+      "event": "task/progress",
+      "at": "2026-12-22T09:28:42.073275Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "886932fd-7e19-4ee6-a83d-92f1dab92b1c",
+      "text": "Review fixes: flow check passed (931/0), orbit integration case passes"
+    },
+    {
+      "event_id": "4d3507f4-b490-400b-8c14-34ebe5a6f335",
+      "event": "task/progress",
+      "at": "2026-12-22T09:28:56.497145Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5fa1d631-3569-463a-8dbe-1abbe8d464d8",
+      "event": "review/started",
+      "at": "2026-12-22T09:28:56.497445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2cbd4f9c-8375-42f5-a941-adbe68994963",
+      "event": "task/progress",
+      "at": "2026-12-22T09:29:17.893752Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4e2be8ac-aa30-4b9f-85a7-ef5b70daabde",
+      "event": "review/passed",
+      "at": "2026-12-22T09:29:17.894102Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b656c40-f0ee-44fd-b061-7fb89f8506ff",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f83d98014e961bbb938fde6d7c7ca1c731627ef2",
+      "returned": 0
+    },
+    {
+      "event_id": "030f1906-06d2-494b-bdd2-a4b30ded08d2",
+      "event": "ticket/closed",
+      "at": "2026-12-22T09:51:39.962535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T09:51:39.962509Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4e7fd545983eb097ac273b853ccd2b4e5454a881"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full",
+    "base": "moving_targets",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "afeb2a9226336e21174fc40be99f78f32fe7cdd4",
+        "tree": "07b5cfeacfad81c687a27e925f96571653a5886f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T09:06:08.630129Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9f82cc08-2288-469d-a5a7-28652d925844/07b5cfeacfad-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "afeb2a9226336e21174fc40be99f78f32fe7cdd4",
+        "tree": "07b5cfeacfad81c687a27e925f96571653a5886f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T09:08:51.789164Z",
+        "duration_s": 163.2,
+        "log": "/tmp/factory-flow/9f82cc08-2288-469d-a5a7-28652d925844/07b5cfeacfad-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f83d98014e961bbb938fde6d7c7ca1c731627ef2",
+        "tree": "f1afdecf439ed6d102119b90c79205251abb19df",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T09:25:42.855670Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9f82cc08-2288-469d-a5a7-28652d925844/f1afdecf439e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f83d98014e961bbb938fde6d7c7ca1c731627ef2",
+        "tree": "f1afdecf439ed6d102119b90c79205251abb19df",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T09:28:22.411148Z",
+        "duration_s": 159.5,
+        "log": "/tmp/factory-flow/9f82cc08-2288-469d-a5a7-28652d925844/f1afdecf439e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. Stale-orbit warning is not repeated after an edit, contrary to the docs. indigo_agent_scheduler_task.c:206-217 (scheduler_task_edit) resets unreachable[0] so an edited task is told again, but it does not reset the new task->orbit_stale. update_orbit_stale() (indigo_agent_scheduler_commands.c:111-125) reports only on a change of the flag, so editing a task whose elements stay stale (other @duration, or another line that is still stale) sends no message. SCHEDULER.md:1378 says the warning is sent 'when the task is uploaded, edited or restored'. Fix: add task->orbit_stale = false; next to task->unreachable[0] = 0; in scheduler_task_edit(), and extend a unit or integration case (edit a stale task, expect the message a second time).\n2. Docs overstate the keyword syntax. SCHEDULER.md:333 (the @orbit row) says the elements are given 'by keyword in any order'. parse_orbit() (indigo_agent_scheduler_header.c:351-352) detects the explicit forms only when the FIRST token is q or a, as design 4.1 specifies, so '@orbit e 0.5 q 1.2 ...' is rejected with the generic expected-message. Fix: say the value starts with q (perihelion form) or a (mean-anomaly form) and the remaining pairs may come in any order.\n3. Misplaced comment. indigo_agent_scheduler_commands.c:109: the existing comment of build_target() ('the target grid, the table of failing points and the reachability of a task') now sits above update_orbit_stale() and its own comment at line 110. Fix: move line 109 back directly above build_target().\n4. License year not updated in modified files. indigo_libs/indigocat/indigocat_earth.c:1 and indigo_libs/indigo/indigocat/indigocat_solar_system.h:1 still say 2022-2025. Repository rule for automatically changed code: extend the year range to include 2026 (2022-2026).",
+        "coverage": "Read the full diff moving_targets...HEAD at afeb2a922 (tree 07b5cfea, the tree of the recorded whitespace/unit checks; worktree clean). Did not rerun the unit suite, the integration test or flow check. Verified by hand: the universal-variable equation from perihelion (F, F', F'' and the Laguerre n=5 step), the f/g closing, the ellipse and hyperbola bracket bounds and the Stumpff series; the light-time loop (body at t-tau minus observer at t); ecliptic-to-equatorial with 84381.448 arcsec; VSOP87B sign and frame in indigocat_earth_heliocentric_j2000; GMST (Meeus 12.4) with east longitude, the IAU 1976 precession matrix and its transpose; the rate scale; MPCORB column order and packed epoch; the CometEls anchor. Bit-identity of indigocat_earth_heliocentric_coords: same float rounding (literal to double to float) and the same expression shape as indigocat_vsop87_calc_series, so contraction behaves the same; the test compares hex bits at 4 dates on arm64 only, x86/MSVC not run. Fixed-@target paths in sky.c are textually unchanged, apart from the refactored reachability_verdict (same strings and arithmetic) and an unused eq computation in lookahead_count. The lookahead earth[] index bound (s+1 < samples <= SCHEDULER_LOOKAHEAD_ORBIT_SAMPLES) holds for every points <= SCHEDULER_LOOKAHEAD_POINTS. Probes in /tmp/claude-1000/s/192295630323/scratchpad/review: (a) the solver against a long-double classical Kepler/hyperbolic solution for e = 0.99 to 1.01, including 0.999999, 0.99999999, 1.00000001 and 1.000001, |dt| up to 100 years: worst error 8e-8 arcsec; (b) 2,000,000 random mutations of MPCORB/CometEls lines through indigocat_orbit_parse_mpc under ASan+UBSan: no memory or UB error, every accepted line preparable and finite. Judged deviations 1-10 acceptable: 1 is checked bitwise; 2-3 are justified by VSOP87 vs DE441, and the differential parallax check is stronger; 4 is a correctness improvement; 6 leaves only a trivial fmin/fmax clamp untested. Tests would catch a VSOP latitude sign flip (1.2e-4 AU vs 1e-6), a frame error and a broken near-parabolic branch (C/2023 A3 against Horizons, Barker, continuity across e=1). All reference data is inline with source, query and date; no test needs the network. Repo rules checked: tabs, one-line calls, { 0 }, no blank lines in new function bodies, Xcode/vcxproj entries without .factory2, DRIVER_VERSION 0x03000060 -> 0x03000061, no README or PROPERTIES.md change. Not verified: interpolation-error figures in SCHEDULER.md:758 beyond the unit test bounds, Windows/macOS builds, thread-safety of the lazy earth builds (they follow the existing pattern for sky mutation).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "afeb2a9226336e21174fc40be99f78f32fe7cdd4",
+        "tree": "07b5cfeacfad81c687a27e925f96571653a5886f",
+        "at": "2026-12-22T09:24:18.748658Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of git diff afeb2a922..HEAD (f83d98014e, tree f1afdecf, worktree clean; whitespace and unit recorded passing at f83d98014e). All 4 round-1 findings are fixed. (1) scheduler_task_edit() now resets orbit_stale. The unit edit test sets it and asserts it is cleared. The integration orbit case edits the task via set_enabled(), which goes through replace_text() and build_target(), and expects exactly 2 warnings. (2) SCHEDULER.md, the guide and the cheatsheet now say the value starts with q or a and the other pairs follow in any order. (3) The build_target() comment is back above it. (4) indigocat_earth.c and indigocat_solar_system.h now say 2022-2026. Integration evidence is accepted as enough: since the last full 354/354 run the product changed only by one flag reset in scheduler_task_edit() and one moved comment; orbit_stale is read only by update_orbit_stale(), and the one integration case that exercises it was rerun alone and passed. No tests rerun by the reviewer. Round-1 coverage limits still apply: no Windows, macOS or x86 build, so bit-identity of the old Earth function is checked on arm64 only, and the interpolation-error figures in the docs were not verified beyond the unit bounds.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f83d98014e961bbb938fde6d7c7ca1c731627ef2",
+        "tree": "f1afdecf439ed6d102119b90c79205251abb19df",
+        "at": "2026-12-22T09:29:17.893646Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "93183597f2ecda793644900a1ec7cef97d98e1fa779e3c00dace4179bf3c4c26",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-22T08:38:01.355030Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-22T08:10:54.349809Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision 2026-12-22: the MPC one-line element parser (MPCORB / CometEls.txt formats) also goes into indigocat, next to the orbit solver, so other clients (Ain Imager, Sequencer.js, the mount agent) can use it. The scheduler only parses the @orbit header key and calls indigocat; it does no orbit computation itself. New indigocat functions are additions only; the existing libindigocat API stays compatible.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-22T08:38:01.281331Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on design.md section 12 (2026-12-22): all proposed answers accepted. Q1 reject @orbit together with @motion. Q2 topocentric only at run start, geocentric on the planning grids. Q3 orbit reachability evaluated over the look-ahead span and flagged unreachable. Q4 epoch warning at 120 days, message only, no FLAGS entry. Q5 no scheduler.html change, @orbit via the Text tab. Q6 the implementer may update indigo_drivers/agent_scheduler/README.md line 44 (scheduler_task fields) for @orbit. Q7 the implementer may query JPL Horizons and download MPCORB.DAT / CometEls.txt lines from minorplanetcenter.net, ONLY to obtain reference data during implementation. Tests must never require network access: store only the element lines and Horizons reference values the test cases need, checked into the repository (e.g. as constants in the test source or a small fixture file under indigo_test/), with a comment naming the source, query parameters and retrieval date.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-22T08:23:26.373969Z"
+      }
+    ],
+    "landing": {
+      "commit": "4e7fd545983eb097ac273b853ccd2b4e5454a881",
+      "tree": "f1afdecf439ed6d102119b90c79205251abb19df",
+      "base": "moving_targets",
+      "at": "2026-12-22T09:51:39.650655Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-12-22T08:08:00.192173Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T08:10:54.282880Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4594072.586,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 60,
+    "sha256": "20f7f232e7c30ecc5fda6ac295fa5d6347f5855cffb84351cfb6347baada7422"
+  }
+}
