@@ -1,0 +1,499 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c94c71c3-9fa8-45aa-9574-fd9fb687e5ef",
+  "revision": 22,
+  "title": "indigo_agent_scheduler: task estimates no longer include the task defaults",
+  "description": "The independent design review of the task defaults (finding 1) showed that including the defaults in the task estimates is dead machinery: every step allowed in the defaults adds no exposure, slew, focus or other estimated time, and check_defaults() refuses everything that would. So update_defaults_estimates(), estimated_with_defaults, defaults_estimates_stale and the related code in indigo_agent_scheduler_exec.c (around lines 1272-1294 and 1371-1499) never change a duration, while every edit of the defaults re-estimates all tasks and turns them Busy. Its only test fakes a cost (d.operations += 300) to see an effect. Estimate tasks without the defaults and remove that code, its test and the documentation of it in SCHEDULER.md. Keep validation of the defaults, holding runs while validation is pending and everything else about the defaults unchanged. Target branch: task_defaults.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-22T01:03:04.263405Z",
+  "status": "closed",
+  "branch": "ticket/c94c71c3-9fa8-45aa-9574-fd9fb687e5ef",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "task_defaults"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c13938f6-27a2-440d-95ce-f36d6d435a3c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T01:04:06.659147Z",
+          "last_activity_at": "2026-12-22T01:21:27.467155Z",
+          "ended_at": "2026-12-22T01:21:27.467155Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1040808.008,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T01:04:06.659147Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/c94c71c3-9fa8-45aa-9574-fd9fb687e5ef"
+        },
+        {
+          "at": "2026-12-22T01:21:27.467155Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1040808.008,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0c914685-a95d-475f-a638-9f29586c4a71",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T01:21:27.467186Z",
+          "last_activity_at": "2026-12-22T01:25:31.027748Z",
+          "ended_at": "2026-12-22T01:25:31.027748Z",
+          "outcome": {
+            "summary": "Read the full diff task_defaults...HEAD (exec.c, hooks.c, script.c/.h, internal.h, task.h, SCHEDULER.md, integration and unit tests). Verified no remaining reference to update_defaults_estimates, estimated_with_defaults or defaults_estimates_stale; run_defaults() callers (task_script only) and the wrapper ignoring defaults in estimation mode with a single correct restore line; tell_defaults_unsupported still reached from the run result (exec.c:1128) and the validation answer (exec.c:1289), the removed estimate path was unreachable for UNSUPPORTED before; process_estimation ordering: with a lost answer estimates go first, then validate_defaults re-sends because appearance is reset to 0, so neither starves. Grepped agent_scheduler sources, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, Sequencer.md and PROPERTIES.md for stale claims that estimates include defaults: none (SCHEDULER.md:1335 'outside the estimate' still holds because the validation runs with estimate: true). Driver version bumped 0x5E->0x5F. Relied on recorded flow check and the 353/353 integration run; no tests rerun. Behavioural note, not a defect: tasks without defaults are no longer estimated before an answered validation, costing one validation round trip.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 243560.562,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T01:21:27.467186Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T01:25:31.027748Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff task_defaults...HEAD (exec.c, hooks.c, script.c/.h, internal.h, task.h, SCHEDULER.md, integration and unit tests). Verified no remaining reference to update_defaults_estimates, estimated_with_defaults or defaults_estimates_stale; run_defaults() callers (task_script only) and the wrapper ignoring defaults in estimation mode with a single correct restore line; tell_defaults_unsupported still reached from the run result (exec.c:1128) and the validation answer (exec.c:1289), the removed estimate path was unreachable for UNSUPPORTED before; process_estimation ordering: with a lost answer estimates go first, then validate_defaults re-sends because appearance is reset to 0, so neither starves. Grepped agent_scheduler sources, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, Sequencer.md and PROPERTIES.md for stale claims that estimates include defaults: none (SCHEDULER.md:1335 'outside the estimate' still holds because the validation runs with estimate: true). Driver version bumped 0x5E->0x5F. Relied on recorded flow check and the 353/353 integration run; no tests rerun. Behavioural note, not a defect: tasks without defaults are no longer estimated before an answered validation, costing one validation round trip."
+        }
+      ],
+      "result": {
+        "summary": "Read the full diff task_defaults...HEAD (exec.c, hooks.c, script.c/.h, internal.h, task.h, SCHEDULER.md, integration and unit tests). Verified no remaining reference to update_defaults_estimates, estimated_with_defaults or defaults_estimates_stale; run_defaults() callers (task_script only) and the wrapper ignoring defaults in estimation mode with a single correct restore line; tell_defaults_unsupported still reached from the run result (exec.c:1128) and the validation answer (exec.c:1289), the removed estimate path was unreachable for UNSUPPORTED before; process_estimation ordering: with a lost answer estimates go first, then validate_defaults re-sends because appearance is reset to 0, so neither starves. Grepped agent_scheduler sources, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, Sequencer.md and PROPERTIES.md for stale claims that estimates include defaults: none (SCHEDULER.md:1335 'outside the estimate' still holds because the validation runs with estimate: true). Driver version bumped 0x5E->0x5F. Relied on recorded flow check and the 353/353 integration run; no tests rerun. Behavioural note, not a defect: tasks without defaults are no longer estimated before an answered validation, costing one validation round trip.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 243560.562,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "04ac5127-a4e7-4ef0-abf1-74c0f3d0d5f2",
+      "event": "ticket/created",
+      "at": "2026-12-22T01:03:04.263972Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e3f8faed-dde4-48da-8b01-8a2c66c7378d",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T01:03:56.639200Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "accd4c19-7684-407a-9ee6-6ae0a78f05cf",
+      "event": "task/progress",
+      "at": "2026-12-22T01:04:06.659598Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "text": "Implementation started on branch ticket/c94c71c3-9fa8-45aa-9574-fd9fb687e5ef"
+    },
+    {
+      "event_id": "fba97d35-630b-4918-8c16-22a814b787a3",
+      "event": "ticket/started",
+      "at": "2026-12-22T01:04:06.665898Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/c94c71c3-9fa8-45aa-9574-fd9fb687e5ef",
+      "base": "task_defaults"
+    },
+    {
+      "event_id": "fa814bd5-0957-413e-b133-7b4e2705067a",
+      "event": "task/progress",
+      "at": "2026-12-22T01:04:14.119609Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "text": "Removing the defaults from the task estimates",
+      "attempt_id": "c13938f6-27a2-440d-95ce-f36d6d435a3c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c3463701-d5ea-4464-af81-59f538be395b",
+      "event": "task/progress",
+      "at": "2026-12-22T01:06:12.429446Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "text": "Building and running the scheduler integration suite"
+    },
+    {
+      "event_id": "dd45ead2-c7c9-43c7-8823-41e071d8a6e6",
+      "event": "task/progress",
+      "at": "2026-12-22T01:07:38.727881Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a2def6c8-8e89-4cc0-a3f1-7a37115478b8",
+      "event": "task/progress",
+      "at": "2026-12-22T01:07:38.814727Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ccdb2a23-d563-423e-a44f-7412beb7c708",
+      "event": "task/progress",
+      "at": "2026-12-22T01:07:38.821224Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "21876655-d96d-422e-80c3-cb0b6f61c059",
+      "event": "task/progress",
+      "at": "2026-12-22T01:08:23.880461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "ccb4693e-9ca0-4f90-9d44-ae92c31b9bed",
+      "event": "check/failed",
+      "at": "2026-12-22T01:08:23.890169Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "54dfca6a3616f8e6a8cddf772e32e209c6af9392",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "5f97cb62-6f75-4e33-9e1f-e69e53bd0ab1",
+      "event": "task/progress",
+      "at": "2026-12-22T01:21:27.381580Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4b08d9db-1aa9-48b4-99ad-a30e4eec0748",
+      "text": "Flow check passed; test-agent-scheduler 353/353 passed on the final tree"
+    },
+    {
+      "event_id": "208d02c7-dbfb-4c81-8dde-0633383d4543",
+      "event": "task/progress",
+      "at": "2026-12-22T01:21:27.467232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3feff620-52e7-4de4-b2c2-baf99845052b",
+      "event": "review/started",
+      "at": "2026-12-22T01:21:27.467502Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "912f866e-d88f-4a0e-8791-aa613317282d",
+      "event": "task/progress",
+      "at": "2026-12-22T01:21:43.291214Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "text": "Fixed the round-trip unit test for estimates without defaults; rerunning flow check"
+    },
+    {
+      "event_id": "106e1a61-88e2-4d1f-9943-fca6e3a69421",
+      "event": "task/progress",
+      "at": "2026-12-22T01:21:43.502818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fc5da6c0-eb5c-4c1e-ab82-c07b17e3fa42",
+      "event": "task/progress",
+      "at": "2026-12-22T01:21:43.573531Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3ab076a2-8294-4e56-aa76-66677b988115",
+      "event": "task/progress",
+      "at": "2026-12-22T01:21:43.577888Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "48471659-bfa2-483f-baa8-7098220fc6a4",
+      "event": "task/progress",
+      "at": "2026-12-22T01:24:15.215512Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "03095520-37dc-43cb-bf3a-9e17449bfc09",
+      "event": "check/passed",
+      "at": "2026-12-22T01:24:15.223449Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1a6ff942afe614d543aef1659ded9f83b811bc6a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7c838671-a660-4590-9fb6-38e2c9a56f71",
+      "event": "task/progress",
+      "at": "2026-12-22T01:24:32.933816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "text": "Reviewer started",
+      "attempt_id": "0c914685-a95d-475f-a638-9f29586c4a71",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8fac0815-1a55-4c9a-8c0d-c9f7eb558a38",
+      "event": "task/progress",
+      "at": "2026-12-22T01:25:31.027833Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bda1cbef-12fa-4f65-b38b-3b891b1e9c05",
+      "event": "review/passed",
+      "at": "2026-12-22T01:25:31.028297Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2e892a49-6b5a-4e2e-9ed4-8818cb4c7077",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1a6ff942afe614d543aef1659ded9f83b811bc6a",
+      "returned": 0
+    },
+    {
+      "event_id": "cf16c407-0583-4290-8787-31abc23e3619",
+      "event": "ticket/closed",
+      "at": "2026-12-22T01:28:37.724136Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T01:28:37.724111Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "dbeea0cc956ae50f1049163ca83337e3aecf6032"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "task_defaults",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "54dfca6a3616f8e6a8cddf772e32e209c6af9392",
+        "tree": "fc7df31cf2eaec961475b13c8479b1309a40e88f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T01:07:38.810817Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/c94c71c3-9fa8-45aa-9574-fd9fb687e5ef/fc7df31cf2ea-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "54dfca6a3616f8e6a8cddf772e32e209c6af9392",
+        "tree": "fc7df31cf2eaec961475b13c8479b1309a40e88f",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-22T01:08:23.878714Z",
+        "duration_s": 45.1,
+        "log": "/tmp/factory-flow/c94c71c3-9fa8-45aa-9574-fd9fb687e5ef/fc7df31cf2ea-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1a6ff942afe614d543aef1659ded9f83b811bc6a",
+        "tree": "20f0b6dc32fc300bbd613e945b148349ab44e60e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T01:21:43.573161Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/c94c71c3-9fa8-45aa-9574-fd9fb687e5ef/20f0b6dc32fc-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "1a6ff942afe614d543aef1659ded9f83b811bc6a",
+        "tree": "20f0b6dc32fc300bbd613e945b148349ab44e60e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T01:24:15.213614Z",
+        "duration_s": 151.6,
+        "log": "/tmp/factory-flow/c94c71c3-9fa8-45aa-9574-fd9fb687e5ef/20f0b6dc32fc-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff task_defaults...HEAD (exec.c, hooks.c, script.c/.h, internal.h, task.h, SCHEDULER.md, integration and unit tests). Verified no remaining reference to update_defaults_estimates, estimated_with_defaults or defaults_estimates_stale; run_defaults() callers (task_script only) and the wrapper ignoring defaults in estimation mode with a single correct restore line; tell_defaults_unsupported still reached from the run result (exec.c:1128) and the validation answer (exec.c:1289), the removed estimate path was unreachable for UNSUPPORTED before; process_estimation ordering: with a lost answer estimates go first, then validate_defaults re-sends because appearance is reset to 0, so neither starves. Grepped agent_scheduler sources, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, Sequencer.md and PROPERTIES.md for stale claims that estimates include defaults: none (SCHEDULER.md:1335 'outside the estimate' still holds because the validation runs with estimate: true). Driver version bumped 0x5E->0x5F. Relied on recorded flow check and the 353/353 integration run; no tests rerun. Behavioural note, not a defect: tasks without defaults are no longer estimated before an answered validation, costing one validation round trip.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "1a6ff942afe614d543aef1659ded9f83b811bc6a",
+        "tree": "20f0b6dc32fc300bbd613e945b148349ab44e60e",
+        "at": "2026-12-22T01:25:31.027670Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "dbeea0cc956ae50f1049163ca83337e3aecf6032",
+      "tree": "20f0b6dc32fc300bbd613e945b148349ab44e60e",
+      "base": "task_defaults",
+      "at": "2026-12-22T01:28:37.584040Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-22T01:03:04.263405Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T01:03:56.639154Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1284368.57,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 28,
+    "sha256": "dac449ae093dcc2f96a10437d85d0581642c8d49c6cd4dbaa5c36f2279cb786a"
+  }
+}
