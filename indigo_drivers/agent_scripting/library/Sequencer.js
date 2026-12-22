@@ -2357,7 +2357,11 @@ function indigo_sequencer_next_handler() {
 
 function indigo_sequencer_next_ok_handler() {
 	indigo_sequencer.wait_for_timer = null;
-	indigo_sequencer.update_step_state(indigo_sequencer.step, "Ok");
+	// the light of a default step stays Busy when the next item has its step, another default step or the first step of the sequence, see prepend_defaults()
+	var next = indigo_sequencer.sequence != null ? indigo_sequencer.sequence[indigo_sequencer.index + 1] : null;
+	if (!indigo_sequencer.defaults_step() || next == null || next.step != indigo_sequencer.step) {
+		indigo_sequencer.update_step_state(indigo_sequencer.step, "Ok");
+	}
 	indigo_sequencer.execute_next();
 }
 

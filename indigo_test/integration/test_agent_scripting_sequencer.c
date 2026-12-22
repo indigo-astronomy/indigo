@@ -2271,8 +2271,8 @@ static void embedded_library_reload_keeps_running_sequence(void) {
 // MARK: Task defaults
 
 // a device of the script only, 'Defaults Test', used as the imager agent: every change is answered after 50 ms with the state of fakeReply[property] ('Ok' by default, 'none' for no answer);
-// fakeChanges lists the changed properties and the body's own marks in order, stateTrace the SEQUENCE_STATE updates as STEP/PROGRESS/PROGRESS_TOTAL/EXPOSURE/state
-#define DEFAULTS_FIXTURE "fakeReply={}; fakeChanges=[]; stateTrace=[]; " \
+// fakeChanges lists the changed properties and the body's own marks in order, stateTrace the SEQUENCE_STATE updates as STEP/PROGRESS/PROGRESS_TOTAL/EXPOSURE/state, lightTrace the changes of light 0 of SEQUENCE_STEP_STATE
+#define DEFAULTS_FIXTURE "fakeReply={}; fakeChanges=[]; stateTrace=[]; lightTrace=[]; " \
 	"function fakeDefine(name,items,defs,state){indigo_on_define_property('Defaults Test',name,name,items,defs,state||'Ok','RW');} " \
 	"function fakeReset(){fakeChanges=[]; fakeDefine('CCD_FRAME_TYPE',{LIGHT:true,DARK:false},{LIGHT:{label:'Light'},DARK:{label:'Dark'}}); " \
 	"fakeDefine('CCD_MODE',{M1:true,M2:false},{M1:{label:'Mode 1'},M2:{label:'Mode 2'}}); " \
@@ -2284,6 +2284,7 @@ static void embedded_library_reload_keeps_running_sequence(void) {
 	"indigo_change_number_property=function(d,n,items){if(d!=='Defaults Test'){return realNumber.apply(this,arguments);} fakeAnswer(d,n,items);}; " \
 	"indigo_change_text_property=function(d,n,items){if(d!=='Defaults Test'){return realText.apply(this,arguments);} fakeAnswer(d,n,items);}; " \
 	"indigo_update_number_property=function(d,n,items,state){if(n==='SEQUENCE_STATE'&&items.PROGRESS!==undefined){var e=items.STEP+'/'+items.PROGRESS+'/'+items.PROGRESS_TOTAL+'/'+items.EXPOSURE+'/'+state; if(stateTrace[stateTrace.length-1]!==e){stateTrace.push(e);}} return realUpdateNumber.apply(this,arguments);}; " \
+	"var realUpdateLight=indigo_update_light_property; indigo_update_light_property=function(d,n,items){if(n==='SEQUENCE_STEP_STATE'&&items['0']!==undefined&&lightTrace[lightTrace.length-1]!==items['0']){lightTrace.push(items['0']);} return realUpdateLight.apply(this,arguments);}; " \
 	"function fakeDefaults(){var d=new Sequence('defaults'); d.select_camera_mode('Mode 2'); d.select_frame_type('Light'); d.set_gain(20); d.set_offset(5); d.set_fits_header('OBSERVER','me'); return d;} " \
 	"function fakeBody(){var b=new Sequence('body'); b.send_message('body-0'); b.evaluate(\"fakeChanges.push('body')\"); b.select_frame_type('Dark'); return b;}"
 
@@ -2336,6 +2337,22 @@ static void defaults_run_publishes_merged_progress(void) {
 		}
 	}
 	indigo_release_property(lights);
+	ASSERT_TRUE(failure_is(""));
+}
+
+// light 0 turns Busy once for the default steps and the first step of the body, also when a default step is skipped, and Ok when that step ends; a sequence of defaults only ends with it Ok
+static void defaults_keep_light_0_busy(void) {
+	ASSERT_TRUE(defaults_fixture());
+	ASSERT_TRUE(run_js("var b=fakeBody(); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("lightTrace.join(' ')==='Busy Ok' || (function(){throw new Error(lightTrace.join(' '))})()"));
+	ASSERT_TRUE(run_js("lightTrace=[]; fakeReset(); var d=new Sequence('defaults'); d.set_gain(3); d.set_gamma(1); d.set_offset(4); var b=fakeBody(); b.prepend_defaults(d); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(has_message("Defaults: 'CCD_GAMMA' is not present on 'Defaults Test', skipped"));
+	ASSERT_TRUE(check_js("lightTrace.join(' ')==='Busy Ok' || (function(){throw new Error(lightTrace.join(' '))})()"));
+	ASSERT_TRUE(run_js("lightTrace=[]; fakeReset(); var b=new Sequence('body'); b.prepend_defaults(fakeDefaults()); b.start('Defaults Test');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(check_js("lightTrace.join(' ')==='Busy Ok' || (function(){throw new Error(lightTrace.join(' '))})()"));
 	ASSERT_TRUE(failure_is(""));
 }
 
@@ -2625,6 +2642,7 @@ static const indigo_test_case tests[] = {
 	{ "defaults merge builds one sequence", defaults_merge_builds_one_sequence },
 	{ "defaults allowlist", defaults_allowlist },
 	{ "defaults run publishes merged progress", defaults_run_publishes_merged_progress },
+	{ "defaults keep light 0 busy", defaults_keep_light_0_busy },
 	{ "defaults send a message", defaults_send_a_message },
 	{ "defaults set template, rate and devices", defaults_set_template_rate_and_devices },
 	{ "defaults set verbose", defaults_set_verbose },
