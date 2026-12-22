@@ -1,0 +1,610 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9be8d9a4-cced-4b29-8601-276d09c9c64d",
+  "revision": 24,
+  "title": "indigo_agent_scheduler: the task defaults are shown as the Restore defaults task",
+  "description": "The owner chose the name 'Restore defaults task' for what users see as 'Task defaults'. Rename the user-facing text: the label of AGENT_SCHEDULER_HOOKS.DEFAULTS ('Task defaults' -> 'Restore defaults task'), the messages and the REASON of the scheduler (for example 'The task defaults ... are invalid', 'validating the task defaults'), and scheduler.html (the row, the @defaults field label and tips, the badge 'defaults' and its title), with the tests that match them and the user documentation in SCHEDULER.md. Item and key names stay: DEFAULTS, @defaults, the FLAGS values and the Sequencer.js step names, so configurations, tasks and clients stay compatible. In scheduler.html also: (1) show the restore defaults row in the Event hooks section of the Hooks tab instead of its own 'Task defaults' section, with its own tooltip, and keep the Alert note of AGENT_SCHEDULER_HOOKS under that section; (2) every hook selector, the restore defaults one included, labels a task the same way, 'NAME (#ID)', whether the item holds '#ID' or the task's name; today a value '#ID' shows '#ID NAME' and a name shows 'NAME (#ID)', and a name gives a second entry for the same task. Target branch: task_defaults.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-22T02:10:13.105814Z",
+  "status": "closed",
+  "branch": "ticket/9be8d9a4-cced-4b29-8601-276d09c9c64d",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "task_defaults"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "94433344-39a8-4850-8caa-bfd224e2b65a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T02:14:42.578741Z",
+          "last_activity_at": "2026-12-22T02:31:25.143975Z",
+          "ended_at": "2026-12-22T02:31:25.143975Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1002565.234,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a096d37f-ab54-4dd2-8bb5-f19d8dab31ae",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-22T02:32:55.981977Z",
+          "last_activity_at": "2026-12-22T02:35:48.887428Z",
+          "ended_at": "2026-12-22T02:35:48.887428Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 172905.451,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T02:14:42.578741Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/9be8d9a4-cced-4b29-8601-276d09c9c64d"
+        },
+        {
+          "at": "2026-12-22T02:31:25.143975Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-22T02:32:55.981977Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-22T02:35:48.887428Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1175470.685,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "c1aed756-be88-4c29-ae3e-a364bc7e629c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b5cca55c-fbc3-4fce-8e0d-0e6c0c5ee3a5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-22T02:31:25.144013Z",
+          "last_activity_at": "2026-12-22T02:32:55.981876Z",
+          "ended_at": "2026-12-22T02:32:55.981876Z",
+          "outcome": {
+            "summary": "Stale quoted messages in the documentation, the code is correct: (1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:624 still says \"DEFAULTS is named `the defaults '<name>'`, which takes the plural\" right before the new example `The restore defaults task 'Defaults' names no task`; hooks_problems() now names it `the restore defaults task '<name>'` and uses the singular (indigo_agent_scheduler_hooks.c:87,92). The sentence contradicts its own example. (2) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1320 (Validation) still quotes `The defaults 'Defaults' are invalid: step 'capture_batch' is not allowed`; the actual Alert text is `The restore defaults task 'Defaults' is invalid: ...`. (3) indigo_docs/PROPERTIES.md:818 (AGENT_SCHEDULER_HOOKS) still quotes `The defaults '<name>' are invalid: <reason>`, which should be `The restore defaults task '<name>' is invalid: <reason>`.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 90837.863,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e8a184c0-0281-4fa0-a302-018443a00e11",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-22T02:35:48.887457Z",
+          "last_activity_at": "2026-12-22T02:36:04.462071Z",
+          "ended_at": "2026-12-22T02:36:04.462071Z",
+          "outcome": {
+            "summary": "Recheck on tree 3c4fd3b7: only PROPERTIES.md and SCHEDULER.md changed since 36c9c947; the three quoted messages (SCHEDULER.md:624, SCHEDULER.md:1320, PROPERTIES.md:818) now match the code, and no 'the defaults '<name>'' quote remains in the user or scheduler docs. Suites not rerun (doc-only change; flow check passed on this tree). Earlier round coverage applies to the unchanged code, page and tests.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 15574.614,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T02:31:25.144013Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T02:32:55.981876Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Stale quoted messages in the documentation, the code is correct: (1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:624 still says \"DEFAULTS is named `the defaults '<name>'`, which takes the plural\" right before the new example `The restore defaults task 'Defaults' names no task`; hooks_problems() now names it `the restore defaults task '<name>'` and uses the singular (indigo_agent_scheduler_hooks.c:87,92). The sentence contradicts its own example. (2) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1320 (Validation) still quotes `The defaults 'Defaults' are invalid: step 'capture_batch' is not allowed`; the actual Alert text is `The restore defaults task 'Defaults' is invalid: ...`. (3) indigo_docs/PROPERTIES.md:818 (AGENT_SCHEDULER_HOOKS) still quotes `The defaults '<name>' are invalid: <reason>`, which should be `The restore defaults task '<name>' is invalid: <reason>`."
+        },
+        {
+          "at": "2026-12-22T02:35:48.887457Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T02:36:04.462071Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck on tree 3c4fd3b7: only PROPERTIES.md and SCHEDULER.md changed since 36c9c947; the three quoted messages (SCHEDULER.md:624, SCHEDULER.md:1320, PROPERTIES.md:818) now match the code, and no 'the defaults '<name>'' quote remains in the user or scheduler docs. Suites not rerun (doc-only change; flow check passed on this tree). Earlier round coverage applies to the unchanged code, page and tests."
+        }
+      ],
+      "result": {
+        "summary": "Recheck on tree 3c4fd3b7: only PROPERTIES.md and SCHEDULER.md changed since 36c9c947; the three quoted messages (SCHEDULER.md:624, SCHEDULER.md:1320, PROPERTIES.md:818) now match the code, and no 'the defaults '<name>'' quote remains in the user or scheduler docs. Suites not rerun (doc-only change; flow check passed on this tree). Earlier round coverage applies to the unchanged code, page and tests.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 106412.477,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "0e44c128-e4f0-4703-a9a8-f0bd910c0b2e",
+      "event": "ticket/created",
+      "at": "2026-12-22T02:10:13.106119Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "cb2a09fa-cd01-4f28-af1d-f5c9fe04f06f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T02:14:32.852837Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5597086a-41f4-4136-92c1-fe278b5f017a",
+      "event": "task/progress",
+      "at": "2026-12-22T02:14:42.579543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Implementation started on branch ticket/9be8d9a4-cced-4b29-8601-276d09c9c64d"
+    },
+    {
+      "event_id": "a8c65ed3-4087-4953-a44a-2ec6d33b447e",
+      "event": "ticket/started",
+      "at": "2026-12-22T02:14:42.589105Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/9be8d9a4-cced-4b29-8601-276d09c9c64d",
+      "base": "task_defaults"
+    },
+    {
+      "event_id": "17d5e3f1-2925-42f7-a604-07fdfd1950e4",
+      "event": "task/progress",
+      "at": "2026-12-22T02:14:42.916698Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Renaming the task defaults to the Restore defaults task",
+      "attempt_id": "94433344-39a8-4850-8caa-bfd224e2b65a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ebb38862-0e77-4fc4-b7d3-617ece008c39",
+      "event": "task/progress",
+      "at": "2026-12-22T02:16:57.370653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Running test-agent-scheduler and flow check; scheduler page tests 24/24 passed"
+    },
+    {
+      "event_id": "c5721fb9-5f04-4789-b203-f3a090fbed51",
+      "event": "task/progress",
+      "at": "2026-12-22T02:16:58.112884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b2d319a8-4011-441d-8173-24d6aa88b89c",
+      "event": "task/progress",
+      "at": "2026-12-22T02:16:58.190878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "41759e67-2ecd-4feb-bc2e-9d456089a204",
+      "event": "task/progress",
+      "at": "2026-12-22T02:16:58.200916Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d010ba52-02b0-4332-8874-7e036c69fd16",
+      "event": "task/progress",
+      "at": "2026-12-22T02:19:56.062527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "030c2985-15f6-469a-b7fb-90aba8a5d396",
+      "event": "check/passed",
+      "at": "2026-12-22T02:19:56.069272Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "36c9c947e9c32c5fde7987d92446ef650c62d8c7",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "dc586859-5377-4eed-bf83-cde6e263d7d9",
+      "event": "task/progress",
+      "at": "2026-12-22T02:31:25.050530Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "test-agent-scheduler 353/353 and flow check passed on tree 5f0e517c; scheduler page 24/24"
+    },
+    {
+      "event_id": "f5fcacb0-d9f5-4f50-acdc-c0915c04b4ac",
+      "event": "task/progress",
+      "at": "2026-12-22T02:31:25.144064Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c1aed756-be88-4c29-ae3e-a364bc7e629c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a06bd09b-7cc2-43ee-b1da-c0972596e7b2",
+      "event": "review/started",
+      "at": "2026-12-22T02:31:25.144397Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "87d95b7e-6710-43d2-95fe-977d51ae01cd",
+      "event": "task/progress",
+      "at": "2026-12-22T02:31:41.704704Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c1aed756-be88-4c29-ae3e-a364bc7e629c",
+      "text": "Reviewer started",
+      "attempt_id": "b5cca55c-fbc3-4fce-8e0d-0e6c0c5ee3a5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "36329204-235e-492f-b9af-a5d001b75d94",
+      "event": "task/progress",
+      "at": "2026-12-22T02:32:55.981971Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c1aed756-be88-4c29-ae3e-a364bc7e629c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "485d2b12-6496-4fa3-82e4-7954b62fb16c",
+      "event": "task/progress",
+      "at": "2026-12-22T02:32:55.981992Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "3a3f1bc1-6db2-4c2f-a5f0-6ae277b30d78",
+      "event": "review/changes_requested",
+      "at": "2026-12-22T02:32:55.982404Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c1aed756-be88-4c29-ae3e-a364bc7e629c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "36c9c947e9c32c5fde7987d92446ef650c62d8c7",
+      "returned": 0
+    },
+    {
+      "event_id": "e58fcd6f-bcc1-4e2f-874d-a43783153dcf",
+      "event": "task/progress",
+      "at": "2026-12-22T02:33:14.282186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Fixed the three doc quotes from review round 1; rerunning flow check"
+    },
+    {
+      "event_id": "4a39a3c2-6f76-46bc-a15c-25c440079cdf",
+      "event": "task/progress",
+      "at": "2026-12-22T02:33:14.510387Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "02ba8cc5-8fc0-4055-8b70-a82fd9153551",
+      "event": "task/progress",
+      "at": "2026-12-22T02:33:14.582573Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0472a220-ab79-48b8-83cc-17652f12256b",
+      "event": "task/progress",
+      "at": "2026-12-22T02:33:14.588705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0492f31e-77c3-49cf-99e4-15f327324cd5",
+      "event": "task/progress",
+      "at": "2026-12-22T02:35:46.508806Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4fa32362-8ae6-4b1d-b6d6-70b4193c9fd2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "347d6f6f-c19e-4476-a758-40985bd5300b",
+      "event": "check/passed",
+      "at": "2026-12-22T02:35:46.519628Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "45db24dcf960e27b242d0bf4a63017e86411ca29",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "078927b9-a969-4658-aca5-452cccd004db",
+      "event": "task/progress",
+      "at": "2026-12-22T02:35:48.887523Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c1aed756-be88-4c29-ae3e-a364bc7e629c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e490f11a-3ad0-438e-a3db-4568d1d4bfab",
+      "event": "review/started",
+      "at": "2026-12-22T02:35:48.887845Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "05cae600-62e5-4f0b-980d-e1597579273c",
+      "event": "task/progress",
+      "at": "2026-12-22T02:36:04.462132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c1aed756-be88-4c29-ae3e-a364bc7e629c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f24370af-0a0b-415a-9e17-ed95389929ba",
+      "event": "review/passed",
+      "at": "2026-12-22T02:36:04.462482Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c1aed756-be88-4c29-ae3e-a364bc7e629c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "45db24dcf960e27b242d0bf4a63017e86411ca29",
+      "returned": 0
+    },
+    {
+      "event_id": "8951b939-6bad-44da-a2db-5c226a6ff9eb",
+      "event": "ticket/closed",
+      "at": "2026-12-22T06:03:01.217500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T06:03:01.217478Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "93269715a4bcde7655bc5356b83d12e9397fd272"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "task_defaults",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "36c9c947e9c32c5fde7987d92446ef650c62d8c7",
+        "tree": "5f0e517c7130d58ef14aca8d8194c8e0cfc7429f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T02:16:58.190318Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9be8d9a4-cced-4b29-8601-276d09c9c64d/5f0e517c7130-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "36c9c947e9c32c5fde7987d92446ef650c62d8c7",
+        "tree": "5f0e517c7130d58ef14aca8d8194c8e0cfc7429f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T02:19:56.060466Z",
+        "duration_s": 177.9,
+        "log": "/tmp/factory-flow/9be8d9a4-cced-4b29-8601-276d09c9c64d/5f0e517c7130-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "45db24dcf960e27b242d0bf4a63017e86411ca29",
+        "tree": "3c4fd3b76ae1ac5efd5f200443a8c147a34140a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T02:33:14.582113Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9be8d9a4-cced-4b29-8601-276d09c9c64d/3c4fd3b76ae1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "45db24dcf960e27b242d0bf4a63017e86411ca29",
+        "tree": "3c4fd3b76ae1ac5efd5f200443a8c147a34140a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T02:35:46.506489Z",
+        "duration_s": 151.9,
+        "log": "/tmp/factory-flow/9be8d9a4-cced-4b29-8601-276d09c9c64d/3c4fd3b76ae1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Stale quoted messages in the documentation, the code is correct: (1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:624 still says \"DEFAULTS is named `the defaults '<name>'`, which takes the plural\" right before the new example `The restore defaults task 'Defaults' names no task`; hooks_problems() now names it `the restore defaults task '<name>'` and uses the singular (indigo_agent_scheduler_hooks.c:87,92). The sentence contradicts its own example. (2) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1320 (Validation) still quotes `The defaults 'Defaults' are invalid: step 'capture_batch' is not allowed`; the actual Alert text is `The restore defaults task 'Defaults' is invalid: ...`. (3) indigo_docs/PROPERTIES.md:818 (AGENT_SCHEDULER_HOOKS) still quotes `The defaults '<name>' are invalid: <reason>`, which should be `The restore defaults task '<name>' is invalid: <reason>`.",
+        "coverage": "Read the whole diff task_defaults...HEAD (one wip commit). Checked against the sources: every user-facing C string about the defaults (item label, delete refusal, unsupported/invalid/missing messages, REASON, hooks_problems including the names/name grammar), scheduler.html (badge and title, @defaults field label and tip, merged Event hooks section with the Alert note, schedulerHookRows: each task once as NAME (#ID), name values kept case-insensitively, #ID values, unknown values as (not found), empty value, '#' values always treated as IDs like scheduler_task_matches), the new and updated page test and the integration string updates, the version bump 0x0300005F -> 0x03000060. Not rerun: the recorded check and suites. Left as is because the ticket keeps them or they are not quoted messages: the PRIORITY 'hook defaults' and FLAGS 'no defaults', and the script error 'the defaults did not build a sequence' that appears after 'is invalid:'.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "36c9c947e9c32c5fde7987d92446ef650c62d8c7",
+        "tree": "5f0e517c7130d58ef14aca8d8194c8e0cfc7429f",
+        "at": "2026-12-22T02:32:55.981800Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck on tree 3c4fd3b7: only PROPERTIES.md and SCHEDULER.md changed since 36c9c947; the three quoted messages (SCHEDULER.md:624, SCHEDULER.md:1320, PROPERTIES.md:818) now match the code, and no 'the defaults '<name>'' quote remains in the user or scheduler docs. Suites not rerun (doc-only change; flow check passed on this tree). Earlier round coverage applies to the unchanged code, page and tests.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "45db24dcf960e27b242d0bf4a63017e86411ca29",
+        "tree": "3c4fd3b76ae1ac5efd5f200443a8c147a34140a5",
+        "at": "2026-12-22T02:36:04.462009Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "93269715a4bcde7655bc5356b83d12e9397fd272",
+      "tree": "3c4fd3b76ae1ac5efd5f200443a8c147a34140a5",
+      "base": "task_defaults",
+      "at": "2026-12-22T06:03:01.080503Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-22T02:10:13.105814Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T02:14:32.852772Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1281883.162,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 37,
+    "sha256": "3947aad53a1cca877fe365d27aa006a8dec8ecaaadf580d71bc5a9a2b9d67fe7"
+  }
+}
