@@ -48,7 +48,7 @@
 #endif
 
 /* The VSOP87B terms of the Earth in double precision. indigocat_earth_heliocentric_coords() rounds them to float as struct vsop
-   does and keeps its results; indigocat_earth_heliocentric_j2000() uses them as published, the float rounding costs up to 1 arcsec. */
+   does; indigocat_earth_heliocentric_j2000() uses them as published, the float rounding costs up to 1 arcsec. */
 struct earth_vsop {
 	double A;
 	double B;
@@ -2751,9 +2751,9 @@ void indigocat_earth_heliocentric_coords(double JD, heliocentric_coords_s * posi
 	/* get julian ephemeris day */
 	t = (JD - 2451545.0) / 365250.0;
 	earth_series(series_float, t, &position->L, &position->B, &position->R);
-	/* change to degrees in correct quadrant */
+	/* change to degrees in correct quadrant, the latitude keeps the sign of VSOP87B (the Sun is at -B) */
 	position->L = RAD2DEG * position->L;
-	position->B = RAD2DEG * position->B * -1.0;
+	position->B = RAD2DEG * position->B;
 	position->L = indigocat_range_degrees(position->L);
 	/* change to fk5 reference frame */
 	indigocat_vsop87_to_fk5(position, JD);
@@ -2764,7 +2764,7 @@ void indigocat_earth_heliocentric_j2000(double JDE, cartesian_coords_s *position
 	static const double obliquity = 84381.448 / 3600.0 * DEG2RAD;
 	double L, B, R;
 	earth_series(series_double, (JDE - 2451545.0) / 365250.0, &L, &B, &R);
-	/* VSOP87B as published: no change of the latitude sign and no FK5 correction, both belong to the series of date (VSOP87D) */
+	/* VSOP87B as published: no FK5 correction, it belongs to the series of date (VSOP87D) */
 	double x = R * cos(B) * cos(L), y = R * cos(B) * sin(L), z = R * sin(B);
 	position->X = x;
 	position->Y = y * cos(obliquity) - z * sin(obliquity);

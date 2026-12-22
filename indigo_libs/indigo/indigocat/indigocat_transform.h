@@ -1,4 +1,4 @@
-// Copyright (c) 2022-2025 Rumen G. Bogdanovski
+// Copyright (c) 2022-2026 Rumen G. Bogdanovski
 // All rights reserved.
 //
 // THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
@@ -63,6 +63,10 @@ typedef struct {
 } cartesian_coords_s;
 
 INDIGO_EXTERN void indigocat_ecliptical_to_equatorial_coords(lonlat_coords_s * object, double JD, equatorial_coords_s *position);
+/* Ecliptic longitude and latitude of J2000 to RA and Dec of J2000, with the mean obliquity of J2000 (IAU 1976, 23.4392911 deg).
+ * indigocat_ecliptical_to_equatorial_coords() uses the mean obliquity of date instead.
+ */
+INDIGO_EXTERN void indigocat_ecliptical_to_equatorial_j2000(lonlat_coords_s *object, equatorial_coords_s *position);
 INDIGO_EXTERN void indigocat_heliocentric_to_cartesian_coords(heliocentric_coords_s *object, cartesian_coords_s *position);
 
 INDIGO_EXTERN double indigocat_range_degrees(double angle);

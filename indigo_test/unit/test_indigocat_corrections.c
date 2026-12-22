@@ -48,9 +48,9 @@ static void sun_is_geometric_position_without_nutation_and_aberration(void) {
 		heliocentric_coords_s geometric;
 		equatorial_coords_s actual, expected;
 		indigocat_sun_geometric_coords(dates[i], &geometric);
-		/* J2000 like the planets: the geometric longitude and latitude are used unchanged. */
+		/* J2000 like the planets: the geometric longitude and latitude are used unchanged, with the obliquity of J2000. */
 		lonlat_coords_s position = { geometric.L, geometric.B };
-		indigocat_ecliptical_to_equatorial_coords(&position, dates[i], &expected);
+		indigocat_ecliptical_to_equatorial_j2000(&position, &expected);
 		indigocat_sun_equatorial_coords(dates[i], &actual);
 		ASSERT_NEAR(expected.ra, actual.ra, 1e-10);
 		ASSERT_NEAR(expected.dec, actual.dec, 1e-10);
@@ -68,7 +68,11 @@ static double separation_arcsec(double ra1, double dec1, double ra2, double dec2
 }
 
 /* Geocentric astrometric J2000 positions from JPL Horizons (DE441) at the given JD in UT. Before the fix the
-   Sun was 33 to 48 arcsec and the Moon 56 to 64 arcsec away from these positions. */
+   Sun was 33 to 48 arcsec and the Moon 56 to 64 arcsec away from these positions. While the J2000 ecliptic
+   positions were converted with the obliquity of date, the Sun was up to 27.7 arcsec (2058) and the Moon up to
+   26.5 arcsec (2040) away. With the J2000 obliquity the Sun stays within 4.8 arcsec, most of it the Delta T the
+   Sun does not apply to the UT date (2.6 to 2.9 arcsec), and the Moon within 21.4 arcsec, nearly all of it a lag
+   of the Moon of 17 to 20 arcsec in ecliptic longitude at these dates. */
 static const double horizons_sun[][3] = {
 	/* JD (UT), ra, dec */
 	{ 2451099.473, 197.951349919, -7.611193352 },
@@ -89,18 +93,82 @@ static const double horizons_moon[][3] = {
 	{ 2466492.353, 243.451598806, -22.258469867 }
 };
 
-static void sun_matches_horizons_j2000_within_30_arcsec(void) {
+static void sun_matches_horizons_j2000_within_7_arcsec(void) {
 	for (unsigned i = 0; i < sizeof(horizons_sun) / sizeof(horizons_sun[0]); i++) {
 		const double *r = horizons_sun[i];
 		equatorial_coords_s sun;
 		indigocat_sun_equatorial_coords(r[0], &sun);
 		double error = separation_arcsec(sun.ra, sun.dec, r[1], r[2]);
 		printf("Sun at JD %.3f: %.1f arcsec from Horizons\n", r[0], error);
-		ASSERT_TRUE(error < 30.0);
+		ASSERT_TRUE(error < 7.0);
 	}
 }
 
-static void moon_matches_horizons_j2000_within_30_arcsec(void) {
+/* JPL Horizons API (https://ssd.jpl.nasa.gov/api/horizons.api, DE441), retrieved on 2026-12-22 and stored here, the test needs no network.
+   Sun: COMMAND='10' CENTER='500@399' EPHEM_TYPE=VECTORS REF_PLANE=ECLIPTIC REF_SYSTEM=ICRF VEC_TABLE=1 OUT_UNITS=AU-D TIME_TYPE=TT, TLIST = the dates below;
+   the latitude is asin(Z / |XYZ|) of the geometric geocentric Sun above the J2000 ecliptic.
+   Venus and Mars: COMMAND='299' or '499' CENTER='500@399' EPHEM_TYPE=OBSERVER QUANTITIES='1,20' TIME_TYPE=TT ANG_FORMAT=DEG EXTRA_PREC=YES (astrometric
+   RA and Dec, ICRF), TLIST = the dates below; TT because the planet functions evaluate VSOP87 at the given JD without a Delta T conversion. */
+static const double horizons_sun_latitude[][2] = {
+	/* JD (TT), ecliptic latitude in arcsec */
+	{ 2448908.5, -0.702 },
+	{ 2451545.0, 0.857 },
+	{ 2455197.5, 4.591 },
+	{ 2458849.5, 8.654 },
+	{ 2461212.5, -12.548 },
+	{ 2461300.5, -0.720 },
+	{ 2466214.5, 4.825 },
+	{ 2472906.5, -26.451 }
+};
+
+/* Near the inferior conjunctions of Venus (0.27 to 0.29 AU) and the oppositions of Mars (0.39 to 0.68 AU) and at two dates farther away. */
+static const double horizons_venus[][3] = {
+	/* JD (TT), ra, dec */
+	{ 2458319.5, 162.540222983, 8.416370222 },
+	{ 2460169.5, 140.405441745, 7.419649425 },
+	{ 2460692.5, 345.040230331, -6.364782523 },
+	{ 2460757.5, 358.770136937, 8.643592761 },
+	{ 2461337.5, 205.967050662, -17.752222276 },
+	{ 2461455.5, 288.763344316, -20.888902481 }
+};
+
+static const double horizons_mars[][3] = {
+	/* JD (TT), ra, dec */
+	{ 2458319.5, 309.837844962, -24.833247793 },
+	{ 2460169.5, 171.523115482, 4.540841543 },
+	{ 2460692.5, 118.338266184, 25.260076908 },
+	{ 2460757.5, 112.724091622, 24.729529709 },
+	{ 2461337.5, 137.020825016, 17.966693790 },
+	{ 2461455.5, 154.339170430, 15.417378009 }
+};
+
+/* The latitude of the Sun is minus the heliocentric latitude of the Earth: with the sign of the Earth's latitude changed the Sun was off by twice
+   that latitude, 25 arcsec in 2026 and 53 arcsec in 2058. The rest is the FK5 correction of indigocat_vsop87_to_fk5(), below 0.06 arcsec. */
+static void sun_ecliptic_latitude_matches_horizons(void) {
+	for (unsigned i = 0; i < sizeof(horizons_sun_latitude) / sizeof(horizons_sun_latitude[0]); i++) {
+		heliocentric_coords_s sun;
+		indigocat_sun_geometric_coords(horizons_sun_latitude[i][0], &sun);
+		printf("Sun latitude at JD %.1f: %+.3f arcsec, Horizons %+.3f arcsec\n", horizons_sun_latitude[i][0], sun.B * 3600.0, horizons_sun_latitude[i][1]);
+		ASSERT_NEAR(horizons_sun_latitude[i][1], sun.B * 3600.0, 0.1);
+	}
+}
+
+/* The planets are seen from the Earth of indigocat_sun_geometric_coords(): with the sign of the Earth's latitude changed Venus was up to 56 arcsec
+   and Mars up to 35 arcsec off at these dates, with the right sign both stay within 3.2 arcsec. */
+static void venus_and_mars_match_horizons_within_5_arcsec(void) {
+	for (unsigned i = 0; i < sizeof(horizons_venus) / sizeof(horizons_venus[0]); i++) {
+		equatorial_coords_s venus, mars;
+		indigocat_venus_equatorial_coords(horizons_venus[i][0], &venus);
+		indigocat_mars_equatorial_coords(horizons_mars[i][0], &mars);
+		double venus_error = separation_arcsec(venus.ra, venus.dec, horizons_venus[i][1], horizons_venus[i][2]);
+		double mars_error = separation_arcsec(mars.ra, mars.dec, horizons_mars[i][1], horizons_mars[i][2]);
+		printf("JD %.1f: Venus %.2f arcsec, Mars %.2f arcsec from Horizons\n", horizons_venus[i][0], venus_error, mars_error);
+		ASSERT_TRUE(venus_error < 5.0);
+		ASSERT_TRUE(mars_error < 5.0);
+	}
+}
+
+static void moon_matches_horizons_j2000_within_24_arcsec(void) {
 	for (unsigned i = 0; i < sizeof(horizons_moon) / sizeof(horizons_moon[0]); i++) {
 		const double *r = horizons_moon[i];
 		equatorial_coords_s full, coarse;
@@ -109,8 +177,8 @@ static void moon_matches_horizons_j2000_within_30_arcsec(void) {
 		double full_error = separation_arcsec(full.ra, full.dec, r[1], r[2]);
 		double coarse_error = separation_arcsec(coarse.ra, coarse.dec, r[1], r[2]);
 		printf("Moon at JD %.3f: %.1f arcsec (coarse %.1f arcsec) from Horizons\n", r[0], full_error, coarse_error);
-		ASSERT_TRUE(full_error < 30.0);
-		ASSERT_TRUE(coarse_error < 30.0);
+		ASSERT_TRUE(full_error < 24.0);
+		ASSERT_TRUE(coarse_error < 24.0);
 	}
 }
 
@@ -194,13 +262,17 @@ static void coarse_moon_stays_within_5_arcsec_of_full_theory(void) {
    the change must not alter single-threaded results by a single bit. Recaptured when the Sun became a J2000
    position, Delta T after 2000 was replaced by observed values and the Moon started to convert UT to dynamical
    time: the Moon and the Sun change at every date, nutation only in the last bits where Delta T changed (2000,
-   2023 and 2029, below 0.001 arcsec), and the 1993 nutation stays bit-identical. */
+   2023 and 2029, below 0.001 arcsec), and the 1993 nutation stays bit-identical. The Sun was recaptured again when the sign of the
+   Earth's latitude was corrected: it moved by twice its ecliptic latitude, 1.6 to 26.6 arcsec, the Moon and nutation stayed bit-identical.
+   The Sun and the Moon were recaptured once more when their J2000 ecliptic positions were converted with the obliquity of J2000 instead of
+   the obliquity of date: each moved by at most the difference of the two obliquities, 46.8 arcsec per century from J2000 (Sun 0, 3.0, 4.4
+   and 13.8 arcsec, Moon 0, 0.4, 6.7 and 11.4 arcsec at these dates); nutation stayed bit-identical. */
 static const double reference_values[][10] = {
 	/* JD, full Moon ra, dec, coarse Moon ra, dec, Sun ra, dec, nutation longitude, obliquity, ecliptic */
-	{ 0x1.2b42c8p+21, 0x1.bce96be8c22ccp+7, -0x1.5ce4d315256dp+3, 0x1.bce98f213d695p+7, -0x1.5ce4b54155fb1p+3, 0x1.1949c73757b41p+8, -0x1.708a49b753d69p+4, -0x1.faed2369cc071p-9, -0x1.a471c21fa0ca3p-10, 0x1.7707561da841ap+4 },
-	{ 0x1.2af344p+21, 0x1.598b95d375a7p+7, -0x1.44a8e47881d7dp+1, 0x1.598b8bb83125dp+7, -0x1.44b2733d35955p+1, 0x1.26bb801155e94p+8, -0x1.57e54a3ca40f3p+4, 0x1.4823b09956fc3p-8, -0x1.0ee0c05c93041p-11, 0x1.770b0c0d336d6p+4 },
-	{ 0x1.2c4b04p+21, 0x1.1ef958199688fp+5, 0x1.d069e95fed82cp+3, 0x1.1ef87fc34d14cp+5, 0x1.d069778f754a7p+3, 0x1.51955256671bfp+8, -0x1.2c668a8f9b727p+3, -0x1.51b5a32c97e5p-9, 0x1.19afd0a4fd60ep-9, 0x1.76fb016d1f1f8p+4 },
-	{ 0x1.2c9932p+21, 0x1.ce8bca3a02714p+7, -0x1.578cd0bda6408p+4, 0x1.ce8bbab5027d1p+7, -0x1.578cd4192579bp+4, 0x1.18cd0c450f57ap+8, -0x1.711518c85a9bcp+4, 0x1.3cf0e6f6e850ap-8, -0x1.878d21e75b541p-12, 0x1.76f75b73698f6p+4 }
+	{ 0x1.2b42c8p+21, 0x1.bce96be8c1da9p+7, -0x1.5ce4d3153dd4p+3, 0x1.bce98f213d172p+7, -0x1.5ce4b5416e62p+3, 0x1.1949c4b24cb32p+8, -0x1.70886eab012c9p+4, -0x1.faed2369cc071p-9, -0x1.a471c21fa0ca3p-10, 0x1.7707561da841ap+4 },
+	{ 0x1.2af344p+21, 0x1.598b9b0b58439p+7, -0x1.44aca089ad8aap+1, 0x1.598b90f03b142p+7, -0x1.44b62f50fa2e4p+1, 0x1.26bb8f24d82c5p+8, -0x1.57ea7c091017p+4, 0x1.4823b09956fc3p-8, -0x1.0ee0c05c93041p-11, 0x1.770b0c0d336d6p+4 },
+	{ 0x1.2c4b04p+21, 0x1.1ef80d00ae095p+5, 0x1.d0785cd0ded7ep+3, 0x1.1ef734aa484f8p+5, 0x1.d077eaf6f8052p+3, 0x1.519542c9e0108p+8, -0x1.2c61b103e8c42p+3, -0x1.51b5a32c97e5p-9, 0x1.19afd0a4fd60ep-9, 0x1.76fb016d1f1f8p+4 },
+	{ 0x1.2c9932p+21, 0x1.ce8b4c630308fp+7, -0x1.579947fe9b138p+4, 0x1.ce8b3cddec7a1p+7, -0x1.57994b58bfb22p+4, 0x1.18ccf96c51585p+8, -0x1.710698ecf5701p+4, 0x1.3cf0e6f6e850ap-8, -0x1.878d21e75b541p-12, 0x1.76f75b73698f6p+4 }
 };
 
 static void moon_sun_and_nutation_match_captured_values_bit_for_bit(void) {
@@ -320,8 +392,10 @@ int main(void) {
 	const indigo_test_case tests[] = {
 		{ "nutation_does_not_retain_previous_date_accumulators", nutation_does_not_retain_previous_date_accumulators },
 		{ "sun_is_geometric_position_without_nutation_and_aberration", sun_is_geometric_position_without_nutation_and_aberration },
-		{ "sun_matches_horizons_j2000_within_30_arcsec", sun_matches_horizons_j2000_within_30_arcsec },
-		{ "moon_matches_horizons_j2000_within_30_arcsec", moon_matches_horizons_j2000_within_30_arcsec },
+		{ "sun_matches_horizons_j2000_within_7_arcsec", sun_matches_horizons_j2000_within_7_arcsec },
+		{ "sun_ecliptic_latitude_matches_horizons", sun_ecliptic_latitude_matches_horizons },
+		{ "venus_and_mars_match_horizons_within_5_arcsec", venus_and_mars_match_horizons_within_5_arcsec },
+		{ "moon_matches_horizons_j2000_within_24_arcsec", moon_matches_horizons_j2000_within_24_arcsec },
 		{ "delta_t_matches_observed_values_and_stays_bounded", delta_t_matches_observed_values_and_stays_bounded },
 		{ "delta_t_table_is_interpolated_around_the_right_entries", delta_t_table_is_interpolated_around_the_right_entries },
 		{ "coarse_moon_stays_within_5_arcsec_of_full_theory", coarse_moon_stays_within_5_arcsec_of_full_theory },

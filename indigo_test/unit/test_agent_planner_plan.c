@@ -671,7 +671,7 @@ static void reason_texts(void) {
 		{ "// @twilight nautical\n// @moon_illumination 50\n// @window 20:00 06:00\n// @duration 30\n", "moon too bright", false },
 		{ "// @twilight nautical\n// @moon_illumination 50\n// @duration 240\n", "moon too bright before the end of the run", false },
 		{ "// @target 12:00:00 -60:00:00\n// @duration 30\n", "unreachable: culminates at ", true },
-		{ "// @executions 2 every 1440\n// @twilight nautical\n// @duration 30\n", "no time left before 2026-11-29T06:18:07Z", false }
+		{ "// @executions 2 every 1440\n// @twilight nautical\n// @duration 30\n", "no time left before 2026-11-29T06:18:06Z", false }
 	};
 	char reason[INDIGO_VALUE_SIZE];
 	for (int i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {

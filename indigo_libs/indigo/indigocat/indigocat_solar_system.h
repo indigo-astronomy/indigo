@@ -40,7 +40,7 @@ INDIGO_EXTERN void indigocat_venus_heliocentric_coords(double JD, heliocentric_c
 INDIGO_EXTERN void indigocat_earth_heliocentric_coords(double JD, heliocentric_coords_s *position);
 
 /* Heliocentric position of the Earth from the VSOP87B series as published, J2000 equatorial (mean obliquity 84381.448 arcsec), in AU, at JDE (TT).
- * Unlike indigocat_earth_heliocentric_coords() it keeps the latitude sign of VSOP87B and applies no FK5 correction.
+ * Unlike indigocat_earth_heliocentric_coords() it applies no FK5 correction and uses the VSOP87B terms in double precision.
  */
 INDIGO_EXTERN void indigocat_earth_heliocentric_j2000(double JDE, cartesian_coords_s *position);
 

@@ -1,4 +1,4 @@
-// Copyright (c) 2022-2025 Rumen G. Bogdanovski
+// Copyright (c) 2022-2026 Rumen G. Bogdanovski
 // All rights reserved.
 //
 // THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
@@ -58,6 +58,17 @@ void indigocat_ecliptical_to_equatorial_coords(lonlat_coords_s * object, double 
 	declination = sin(latitude) * cos(nutation.ecliptic) + cos(latitude) * sin(nutation.ecliptic) * sin(longitude);
 	declination = asin(declination);
 
+	position->ra = indigocat_range_degrees(RAD2DEG * ra);
+	position->dec = RAD2DEG * declination;
+}
+
+/* J2000 ecliptic to J2000 equator with the mean obliquity of J2000, 84381.448 arcsec = 23.4392911 deg (IAU 1976) */
+void indigocat_ecliptical_to_equatorial_j2000(lonlat_coords_s *object, equatorial_coords_s *position) {
+	static const double obliquity = 84381.448 / 3600.0 * DEG2RAD;
+	double longitude = DEG2RAD * object->lon;
+	double latitude = DEG2RAD * object->lat;
+	double ra = atan2(sin(longitude) * cos(obliquity) - tan(latitude) * sin(obliquity), cos(longitude));
+	double declination = asin(sin(latitude) * cos(obliquity) + cos(latitude) * sin(obliquity) * sin(longitude));
 	position->ra = indigocat_range_degrees(RAD2DEG * ra);
 	position->dec = RAD2DEG * declination;
 }

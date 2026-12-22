@@ -37,7 +37,6 @@
 // geocentric positions, in which the error of the Earth cancels.
 
 #include <math.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -83,27 +82,26 @@ static void earth_j2000_matches_horizons_vectors(void) {
 	}
 }
 
-// indigocat_earth_heliocentric_coords() keeps its results bit for bit, captured before the VSOP87 terms of the Earth were stored in double precision
-static void existing_earth_unchanged(void) {
-	static const struct {
-		double jd;
-		uint64_t L, B, R;
-	} captured[] = {
-		{ 2451545.0, 0x4059182e235793f2ULL, 0x3f2c1f249b4804c0ULL, 0x3fef776b803a2351ULL },
-		{ 2448908.5, 0x40340217d0ea5ff5ULL, 0xbf287f63f648d621ULL, 0x3fefec688c26ed95ULL },
-		{ 2461212.5, 0x4070d4c5b2b2a33aULL, 0xbf6c61ab98e5233fULL, 0x3ff0423e24f79cbaULL },
-		{ 2466214.5, 0x40640ea146edc4a9ULL, 0x3f55954ca97efa79ULL, 0x3fefb48d00dd07fbULL }
-	};
-	for (unsigned i = 0; i < sizeof(captured) / sizeof(captured[0]); i++) {
-		heliocentric_coords_s position;
-		uint64_t L, B, R;
-		indigocat_earth_heliocentric_coords(captured[i].jd, &position);
-		memcpy(&L, &position.L, sizeof(L));
-		memcpy(&B, &position.B, sizeof(B));
-		memcpy(&R, &position.R, sizeof(R));
-		ASSERT_TRUE(L == captured[i].L);
-		ASSERT_TRUE(B == captured[i].B);
-		ASSERT_TRUE(R == captured[i].R);
+// indigocat_earth_heliocentric_coords() is the same VSOP87B Earth as indigocat_earth_heliocentric_j2000(), with the same sign of the latitude.
+// It differs only by the FK5 correction (latitude below 0.06", longitude -0.09") and by the float rounding of its terms, which moves the longitude
+// by up to 1" in 2026 and 2" in 2060 (mostly the rate of the L1 terms) and the radius by up to 2e-7 AU. With the sign of the latitude changed, as
+// it was before, the latitudes differed by twice the latitude, 25" in 2026.
+static void existing_earth_agrees_with_j2000_earth(void) {
+	const double obliquity = 84381.448 / 3600.0 * DEG2RAD;
+	const double dates[] = { 2451545.0, 2448908.5, 2461212.5, 2462295.3, 2466214.5, 2472906.5 };
+	for (unsigned i = 0; i < sizeof(dates) / sizeof(dates[0]); i++) {
+		heliocentric_coords_s old;
+		cartesian_coords_s earth;
+		indigocat_earth_heliocentric_coords(dates[i], &old);
+		indigocat_earth_heliocentric_j2000(dates[i], &earth);
+		double y = earth.Y * cos(obliquity) + earth.Z * sin(obliquity);
+		double z = -earth.Y * sin(obliquity) + earth.Z * cos(obliquity);
+		double R = length3(earth.X, y, z);
+		double B = asin(z / R) * RAD2DEG;
+		double dL = remainder(old.L - atan2(y, earth.X) * RAD2DEG, 360.0);
+		ASSERT_NEAR(B * 3600.0, old.B * 3600.0, 0.1);
+		ASSERT_NEAR(0.0, dL * 3600.0, 2.5);
+		ASSERT_NEAR(R, old.R, 3e-7);
 	}
 }
 
@@ -500,7 +498,7 @@ static void mpc_parser_mpcorb_and_comet_lines(void) {
 int main(void) {
 	const indigo_test_case tests[] = {
 		{ "earth_j2000_matches_horizons_vectors", earth_j2000_matches_horizons_vectors },
-		{ "existing_earth_unchanged", existing_earth_unchanged },
+		{ "existing_earth_agrees_with_j2000_earth", existing_earth_agrees_with_j2000_earth },
 		{ "kepler_solver_round_trip", kepler_solver_round_trip },
 		{ "parabolic_matches_barker", parabolic_matches_barker },
 		{ "mean_anomaly_conversion", mean_anomaly_conversion },

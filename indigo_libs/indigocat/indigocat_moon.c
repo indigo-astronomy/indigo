@@ -1,4 +1,4 @@
-// Copyright (c) 2022-2025 Rumen G. Bogdanovski
+// Copyright (c) 2022-2026 Rumen G. Bogdanovski
 // All rights reserved.
 //
 // THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
@@ -39131,9 +39131,10 @@ static double sum_series_elp36 (double *t, const double *pre)
 void indigocat_moon_equatorial_coords_prec(double JD, equatorial_coords_s * position, double precision) {
 	lonlat_coords_s ecl;
 
-	/* JD is UT, ELP2000/82 is evaluated in dynamical time */
+	/* JD is UT, ELP2000/82 is evaluated in dynamical time; Laskar's precession in indigocat_moon_geocentric_coords()
+	   refers it to the J2000 ecliptic, so it is converted with the obliquity of J2000 */
 	indigocat_moon_ecliptical_coords(indigocat_jd_to_jde(JD), &ecl, precision);
-	indigocat_ecliptical_to_equatorial_coords(&ecl, JD, position);
+	indigocat_ecliptical_to_equatorial_j2000(&ecl, position);
 }
 
 void indigocat_moon_ecliptical_coords(double JD, lonlat_coords_s * position, double precision) {

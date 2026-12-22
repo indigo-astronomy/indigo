@@ -1,4 +1,4 @@
-// Copyright (c) 2022-2025 Rumen G. Bogdanovski
+// Copyright (c) 2022-2026 Rumen G. Bogdanovski
 // All rights reserved.
 //
 // THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
@@ -33,7 +33,8 @@ void indigocat_sun_geometric_coords(double JD, heliocentric_coords_s * position)
 	position->B *= -1.0;
 }
 
-/* J2000 position like the planets: neither nutation nor aberration is applied */
+/* J2000 position like the planets: neither nutation nor aberration is applied, and the J2000 ecliptic position is
+   converted with the obliquity of J2000 */
 void indigocat_sun_equatorial_coords(double JD, equatorial_coords_s * position) {
 	heliocentric_coords_s sol;
 	lonlat_coords_s LB;
@@ -43,5 +44,5 @@ void indigocat_sun_equatorial_coords(double JD, equatorial_coords_s * position) 
 	/* transform to equatorial */
 	LB.lat = sol.B;
 	LB.lon = sol.L;
-	indigocat_ecliptical_to_equatorial_coords(&LB, JD, position);
+	indigocat_ecliptical_to_equatorial_j2000(&LB, position);
 }
