@@ -1,6 +1,6 @@
 # INDIGO Scheduler Agent Task Rules Cheatsheet
 
-Revision: 18.12.2026
+Revision: 22.12.2026
 
 Author: **Rumen G. Bogdanovski**
 
@@ -87,7 +87,7 @@ These need `@target` or `@orbit`, except `@twilight`.
 | `@repeat` | `count [every min]` | `1` | Successful runs needed (1–10000), at least `every` minutes from the end of one run to the start of the next |
 | `@retry` | `count [after min]` | `0` | Reruns after failures (0–100), shared by all repeats. `after` is the delay |
 | `@preempted` | `retry\|fail` | `retry` | What an interruption does: an urgent task, the unsafe hold or this task's own `@conditions abort` |
-| `@defaults` | `yes\|no` | `yes` | `no` runs the task without the restore defaults task. Hooks never get it |
+| `@defaults` | `yes\|no` | `yes` | `no` runs the task without the [restore defaults task](INDIGO_SCHEDULER_GUIDE.md#the-restore-defaults-task). Hooks never get it |
 
 ### Measured sky conditions
 
@@ -161,8 +161,10 @@ Most surprises come from one key changing what another means.
 
 ### `@motion` needs the body and a short `@window`
 
-- The scheduler only passes the rates; the body applies them after its slew: `set_track_rate("SIDEREAL")`, then `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)`. Without that step the target is tracked at the sidereal rate.
-- Prefer `@orbit`, which needs neither of these: the plan follows the orbit and the run gets the rates.
+- The scheduler only passes the rates; the body applies them after its slew with `set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)`. Without that step the target is tracked at the selected track rate.
+- `slew()` and `precise_goto()` unpark the mount and leave it tracking, so the body needs no `unpark()` or `enable_tracking()`, and no `reset_track_rate_offset()`, see below.
+- The scheduler does not reset `MOUNT_TRACK_RATE`. If another task selects a non-sidereal rate, put `set_track_rate("SIDEREAL")` in the [restore defaults task](INDIGO_SCHEDULER_GUIDE.md#the-restore-defaults-task).
+- Prefer `@orbit`, which needs no fixed `@target` and no nightly edits: the plan follows the orbit and the run gets the position and the rates. The body is the same.
 - Every constraint and the plan use the fixed `@target`, not the moving position. Keep `@window` short around the time `@target` was computed for, and update `@target`, `@motion` and `@window` every night.
 - The scheduler sets `MOUNT_TRACK_RATE_OFFSET` of the Mount Agent to 0 before and after every run of a task or hook, whatever ended it (done, failed, preempted, aborted, unsafe). A mount without the property is skipped without error, but `set_object_motion()` fails on it.
 
@@ -268,13 +270,9 @@ A one-off urgent task with `retry` stays in the list; with `fail` it leaves the 
 // @duration 45
 
 var sequence = new Sequence(scheduler_task.name);
-sequence.unpark();
-sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
-sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
 sequence.capture_batch("C2025A1", 30, 60);
-sequence.reset_track_rate_offset();
 sequence.start();
 ```
 
@@ -306,7 +304,7 @@ sequence.start();
 - **Altitude:** `@altitude > 15` does nothing while `MIN_ALTITUDE` is 20.
 - **Daylight:** a task without `@target` and without `@twilight` can run in daylight.
 - **Body:** the body also runs for the duration estimate, where `sequence.start()` executes nothing. Anything done outside sequence steps, such as setting a property directly, would happen during the estimate too. Put every action in a sequence step.
-- **Body:** settings carry over between tasks. Set filter, binning and so on in every task.
+- **Body:** settings carry over between tasks. Set filter, binning and so on in every task, or put the setters every task needs, such as the camera mode, gain, offset, frame type and track rate, in the [restore defaults task](INDIGO_SCHEDULER_GUIDE.md#the-restore-defaults-task) (`AGENT_SCHEDULER_HOOKS.DEFAULTS`). Its steps run at the start of every task run, not of hook runs; only setters are allowed.
 - **Body:** do not change the meridian flip in a task. Set it once in the `STARTUP` hook.
 - **Waits:** do not use `wait_until()`, `wait_until_solar_altitude_below()` or `wait_until_target_altitude_above()` in a task. Their length is unknown, so the duration cannot be estimated. A task that waits for its own time also defeats the scheduler, which decides when a task runs. Use `@window`, `@twilight` and `@altitude` instead.
 - **Checkpoints:** avoid `break_at()`, `break_at_ha()`, `break_if_…()` and `resume_point()` in a task. A run that ends at an unpredictable point makes the estimated and measured durations wrong, and the plan relies on them. Put the limits in the header and size the sequence to fit.

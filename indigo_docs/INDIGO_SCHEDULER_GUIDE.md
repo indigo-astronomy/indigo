@@ -1,10 +1,71 @@
 # INDIGO Scheduler Agent - User Guide
 
-Revision: 03.12.2026 (draft)
+Revision: 22.12.2026 (draft)
 
 Author: **Rumen G. Bogdanovski**
 
 e-mail: *rumenastro@gmail.com*
+
+**Contents**
+
+- [Quick start](#quick-start)
+  - [Introduction](#introduction)
+  - [Features](#features)
+  - [What you need](#what-you-need)
+  - [Loading the agents](#loading-the-agents)
+  - [How to talk to the scheduler](#how-to-talk-to-the-scheduler)
+  - [The web page](#the-web-page)
+  - [A first task in five minutes](#a-first-task-in-five-minutes)
+- [Concepts](#concepts)
+  - [Tasks](#tasks)
+  - [Constraints](#constraints)
+  - [Task duration](#task-duration)
+  - [Priorities](#priorities)
+  - [How the next task is chosen](#how-the-next-task-is-chosen)
+  - [Choosing a strategy](#choosing-a-strategy)
+  - [Two nights compared](#two-nights-compared)
+  - [The night plan](#the-night-plan)
+  - [Hooks and the night](#hooks-and-the-night)
+    - [The restore defaults task](#the-restore-defaults-task)
+    - [Unsafe conditions](#unsafe-conditions)
+    - [Sky conditions](#sky-conditions)
+  - [Meridian flips](#meridian-flips)
+  - [Comets and asteroids](#comets-and-asteroids)
+  - [Where the data goes](#where-the-data-goes)
+  - [Urgent tasks](#urgent-tasks)
+  - [Repeats, retries and the history](#repeats-retries-and-the-history)
+  - [Starting, stopping and restarting](#starting-stopping-and-restarting)
+  - [More examples](#more-examples)
+- [Reference](#reference)
+  - [Agents the scheduler depends on](#agents-the-scheduler-depends-on)
+  - [Header syntax](#header-syntax)
+  - [Header keys](#header-keys)
+  - [Constraint rules](#constraint-rules)
+  - [Duration rules](#duration-rules)
+  - [Score rules](#score-rules)
+  - [Strategy rules](#strategy-rules)
+  - [Meridian flip rules](#meridian-flip-rules)
+  - [Hook rules](#hook-rules)
+  - [Night rules](#night-rules)
+  - [Safety rules](#safety-rules)
+  - [Sky condition rules](#sky-condition-rules)
+  - [Urgent task rules](#urgent-task-rules)
+  - [Data rules](#data-rules)
+  - [Rules for the body](#rules-for-the-body)
+  - [Managing tasks](#managing-tasks)
+  - [Settings](#settings)
+  - [Scheduler state](#scheduler-state)
+  - [Views](#views)
+  - [The task list](#the-task-list)
+  - [Night plan items](#night-plan-items)
+  - [The history](#the-history)
+  - [Messages](#messages)
+  - [Reasons](#reasons)
+  - [What happens when the server restarts](#what-happens-when-the-server-restarts)
+  - [Troubleshooting](#troubleshooting)
+  - [Property reference](#property-reference)
+- [Appendix](#appendix)
+  - [Trying the scheduler by hand](#trying-the-scheduler-by-hand)
 
 ## Quick start
 
@@ -47,6 +108,7 @@ See also: [Sequencer.js](../indigo_drivers/agent_scripting/library/Sequencer.md)
 **Equipment and the night**
 
 - Hooks prepare and put away the equipment: `STARTUP` and `SHUTDOWN` for the session, `NIGHT_START` and `NIGHT_END` for every scheduler night with work, `IDLE` after `IDLE_HOOK_DELAY` minutes without a task start, and `RESUME` before the next task after `IDLE` or `NIGHT_END`. See [Hooks and the night](#hooks-and-the-night).
+- The restore defaults task puts the camera and mount settings that every task relies on back to known values before each task. See [The restore defaults task](#the-restore-defaults-task).
 - Weather and safety: the unsafe hold aborts the running task and runs the `UNSAFE` hook. When the conditions have been safe for `SAFE_DELAY` minutes, the hold ends and, during a scheduler night with work, the `SAFE` hook runs. It needs the Auxiliary Agent. See [Unsafe conditions](#unsafe-conditions).
 
 **Data**
@@ -679,6 +741,64 @@ A session then runs like this:
 
 `enable_cooler()` waits for the temperature, and the start offset gives it that time. `dome_open()` and `dome_close()` need a dome selected in the Mount Agent. Leave them out if you have no dome. Keep hook tasks short and safe to repeat, because `RESUME` may run several times a night.
 
+#### The restore defaults task
+
+A setting made by one task stays for the next one, see [Rules for the body](#rules-for-the-body). The restore defaults task puts the settings that every task relies on back to known values before each task. It is an ordinary stored task whose body builds a sequence of setter steps and calls `start()`. Name it in the item `DEFAULTS` of `AGENT_SCHEDULER_HOOKS`, labelled "Restore defaults task", by its name or its task ID, like a hook. On the web page it is the row `Restore defaults` after the event hooks, and the task list of the page marks it with the badge `restore defaults`. In `AGENT_SCHEDULER_TASKS` it has the flag `hook` and the priority `hook defaults`.
+
+The task does not run by itself. Its steps are put in front of the steps of every task run, as the first steps of the same sequence. Every task then starts from the settings they make, whatever the task before it left behind. Settings they do not make still carry over. The steps of the body come after them, so the body can still change any of these settings.
+
+**Example: the same camera settings for every task.** As `defaults.task`:
+
+```js
+// @task Defaults
+// @priority hook
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.select_camera_mode("RAW 16 1x1");
+sequence.select_frame_type("Light");
+sequence.reset_frame();
+sequence.set_gain(100);
+sequence.set_offset(10);
+sequence.set_file_template("%o_%F_%C_%E_%3S");
+sequence.set_track_rate("SIDEREAL");
+sequence.start();
+```
+
+Upload it and name it:
+
+```
+indigo_prop_tool set_script "Scheduler Agent.AGENT_SCHEDULER_ADD_TASK.TASK=defaults.task"
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HOOKS.DEFAULTS=Defaults"
+```
+
+`@priority hook` keeps the task from running as an ordinary task before you name it, as for a hook task. Set the camera mode before the frame: in many drivers a change of `CCD_MODE` resets `CCD_FRAME`. To remove the restore defaults task, set the item to an empty value: `indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HOOKS.DEFAULTS="`.
+
+**Which runs get it.**
+
+- Every run of an ordinary or urgent task: the first run, the repeats, the retries and a run after an interruption.
+- Not a task with `@defaults no`. The task list shows such a task with the flag `no defaults`.
+- Not a hook run. A hook that takes images must set the camera settings it needs itself.
+- Not the restore defaults task itself. It can also be named as a hook, for example `STARTUP`, where it runs as a complete sequence.
+- Not the duration estimate: its steps take no estimated time, so a change of the restore defaults task estimates no task again.
+- Not a task run by hand outside the scheduler.
+
+**Allowed steps.** Only setters and `send_message()`, as `check_defaults()` of `Sequencer.js` accepts them; the list is `Sequence.defaults_allowed`. These are the selection of the devices in the agents, the camera mode, the frame type, the image format, `set_frame()` and `reset_frame()`, gain, offset, gamma, the program, aperture, shutter and ISO of a DSLR, `enable_dithering()` and `disable_dithering()`, `enable_filter_offsets()` and `disable_filter_offsets()`, the file name template, the track rate, the solver filter, the FITS headers and `enable_verbose()`/`disable_verbose()`. Captures, waits, slews, focusing, the filter, the cooler, loops, tracking, the track rate offset, the meridian flip, the folders and the object name are refused. The exact list is in [Task defaults](../indigo_drivers/agent_scripting/library/Sequencer.md#task-defaults) of the Sequencer manual.
+
+**The check.** When `DEFAULTS` is set, when its task is edited or renamed and when the Scripting Agent appears, the scheduler has the Scripting Agent check the task. The check builds its sequence and runs no step. Until the answer arrives, a task run that gets the restore defaults task waits, and `REASON` is `validating the restore defaults task`. Hooks and tasks with `@defaults no` do not wait, but no lower task starts before the waiting one. A check without an answer in 10 seconds is sent again. The answer decides:
+
+| `DEFAULTS` | Task runs | `AGENT_SCHEDULER_HOOKS` | `START` of a stopped scheduler | Message |
+|---|---|---|---|---|
+| names a valid task | start with its steps | Ok | accepted | none |
+| names an invalid task: a script error, no sequence built or a step that is not allowed | run without it | Alert, `The restore defaults task 'Defaults' is invalid: step 'capture_batch' is not allowed` | refused, `Start refused: the restore defaults task 'Defaults' is invalid: ...` | `The restore defaults task 'Defaults' is invalid: ...; no defaults are restored` |
+| names no task | run without it | Alert, `The restore defaults task 'Defaults' names no task` | refused | while the scheduler runs, `The restore defaults task 'Defaults' names no task; no defaults are restored` |
+| names a disabled task, or is empty | run without it | Ok | accepted | none |
+
+Each message is sent once per change. An invalid restore defaults task never marks the other tasks with a script error. A Scripting Agent of an older INDIGO without support for it runs the tasks without it and says `The Scripting Agent '<name>' does not support the restore defaults task, update INDIGO on its host; tasks run without it`; `START` is not refused then.
+
+**Failures.** A step of the restore defaults task that fails ends the task run as a failure, with a message that starts with `Defaults: `. `@retry` and `@preempted` apply as to any failure. A setting whose property the equipment does not have, for example `CCD_MODE` on a camera without modes, is skipped with the message `Defaults: '<property>' is not present on '<device>', skipped`.
+
+**Changes.** An edit takes effect at the next task run; a running task is not affected. A rename updates `DEFAULTS` like a hook item. While `DEFAULTS` names the task, it cannot be deleted: `AGENT_SCHEDULER_DELETE_TASK` turns Alert with `Task 'Defaults' is the restore defaults task, clear it first`.
+
 #### Unsafe conditions
 
 The safety needs the Auxiliary Agent (`indigo_agent_auxiliary`) named in `AGENT_SCHEDULER_AGENTS`, by default the one on the same server as the Scheduler Agent. The scheduler can follow a safety signal, for example from a weather station or a cloud sensor. It reads the light `AGENT_AUX_SAFETY` of the Auxiliary Agent: item `SAFE` Ok means safe, Alert means unsafe, Idle means no information. The scheduler only reads the light.
@@ -797,13 +917,9 @@ A comet or an asteroid moves against the stars, so the mount must track it a lit
 // @duration   45
 
 var sequence = new Sequence(scheduler_task.name);
-sequence.unpark();
-sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
-sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
 sequence.capture_batch("12P", 30, 60);
-sequence.reset_track_rate_offset();
 sequence.start();
 ```
 
@@ -827,21 +943,19 @@ Elements get old: the planets pull the real orbit away from them. When their epo
 // @duration   45
 
 var sequence = new Sequence(scheduler_task.name);
-sequence.unpark();
-sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
-sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
 sequence.capture_batch("C2025A1", 30, 60);
-sequence.reset_track_rate_offset();
 sequence.start();
 ```
 
-**The body applies the motion.** The scheduler gives the rates to the body as written, as `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, with their unit as `scheduler_task.rate_unit`, and does nothing else with them. Slew to the target first, then select the sidereal rate, then call `set_object_motion()` with these three: it converts the rates for the declination the mount points at. For a solver-assisted precise goto use `precise_goto(5, scheduler_task.ra, scheduler_task.dec)` instead of `slew()`, 5 is the exposure in seconds; it slews by itself, so do not use both. A body that does not call it tracks at the sidereal rate. `@motion` needs `@target`.
+**The body applies the motion.** The scheduler gives the rates to the body as written, as `scheduler_task.ra_rate` and `scheduler_task.dec_rate`, with their unit as `scheduler_task.rate_unit`, and does nothing else with them. Slew to the target first, then call `set_object_motion()` with these three: it converts the rates for the declination the mount points at. For a solver-assisted precise goto use `precise_goto(5, scheduler_task.ra, scheduler_task.dec)` instead of `slew()`, 5 is the exposure in seconds; it slews by itself, so do not use both. Both slew through the Mount Agent, which unparks the mount when it is parked and leaves it tracking after the slew, so the body needs no `unpark()` or `enable_tracking()`. A body that does not call `set_object_motion()` tracks at the selected track rate. `@motion` needs `@target`.
+
+**The track rate.** `set_object_motion()` sets an offset that the mount adds to the selected track rate, and some mounts accept it only with the sidereal rate. The scheduler does not reset `MOUNT_TRACK_RATE` itself. When another task selects a non-sidereal rate, for example the lunar or the solar rate, put `set_track_rate("SIDEREAL")` in the [restore defaults task](#the-restore-defaults-task), so that every task starts at the sidereal rate.
 
 **With an ephemeris, the plan uses `@target` as it is.** The night plan, the altitude, airmass, hour angle, Moon and seeing limits and the slew all use the fixed `@target`; the scheduler does not move it by `@motion`. A fast target leaves that position soon: at 1 arcmin per minute it moves 1° in an hour. Keep the `@window` of a fast target short, an hour or two around the time `@target` is for, and edit `@target`, `@motion` and `@window` from a new ephemeris for every night.
 
-**The offset is cleared between runs.** The scheduler sets the track rate offset of the mount (`MOUNT_TRACK_RATE_OFFSET` of the Mount Agent) to 0 before every task or hook starts and after it ends, also when it fails, is interrupted by an urgent task, the weather or its sky conditions, or is aborted. So the next target never drifts with the motion of the comet. A mount without a track rate offset is left alone; that is no error, but a task that calls `set_object_motion()` fails on it. Still end the body with `reset_track_rate_offset()`, so that it also leaves the mount clean when you run it by hand.
+**The offset is cleared between runs.** The scheduler sets the track rate offset of the mount (`MOUNT_TRACK_RATE_OFFSET` of the Mount Agent) to 0 before every task or hook starts and after it ends, also when it fails, is interrupted by an urgent task, the weather or its sky conditions, or is aborted. So the next target never drifts with the motion of the comet. A mount without a track rate offset is left alone; that is no error, but a task that calls `set_object_motion()` fails on it. The body therefore needs no `reset_track_rate_offset()`.
 
 Details: [Header keys](#header-keys), [Tracking moving objects](../indigo_drivers/agent_scripting/library/Sequencer.md#tracking-moving-objects) in the Sequencer manual.
 
@@ -1150,7 +1264,7 @@ See also: [Tasks](#tasks).
 | `@retry` | `count`, optionally `after minutes` | Number of reruns after failures, 0–100, with an optional delay of 0–100000 minutes | `0` |
 | `@preempted` | `retry` or `fail` | What happens to this task when an urgent task, the unsafe hold or its own `@conditions abort` interrupts it | `retry` |
 | `@enabled` | `yes` or `no` | A disabled task is kept but never selected. Edit the task to change it; it is the only way to enable or disable a task | `yes` |
-| `@defaults` | `yes` or `no` | Whether a run starts with the restore defaults task, the setter steps of the task named by `DEFAULTS` ("Restore defaults task") of `AGENT_SCHEDULER_HOOKS`. Not for hooks | `yes` |
+| `@defaults` | `yes` or `no` | Whether a run starts with the [restore defaults task](#the-restore-defaults-task), the setter steps of the task named by `DEFAULTS` ("Restore defaults task") of `AGENT_SCHEDULER_HOOKS`. Not for hooks | `yes` |
 | `@folder` | `name` or `none` | The folder for the frames of this task, 1–40 bytes, inside the project folder with `PROJECT`. Several tasks may share it. `none` gives the task no folder at all | set by `FOLDER` |
 | `@observer` | text | The observer, written as the FITS header `OBSERVER`, 1–56 characters. A quote counts as two | no header |
 | `@pi` | text | The principal investigator, written as the FITS header `PI_NAME`. Same rules as `@observer` | no header |
@@ -1328,7 +1442,7 @@ A hook aborted by the unsafe hold is not a failure. Its history entry has the re
 
 - It takes no level, and the header does not name the hook role.
 - These keys are header errors with it, because a hook never uses them: `@repeat`, `@retry`, `@window`, `@altitude`, `@airmass`, `@ha`, `@moon`, `@illumination`, `@twilight`, `@preempted` and `@defaults`.
-- Tasks get the restore defaults task, hooks do not: a hook that takes images must set the camera settings it needs. The task named by `DEFAULTS` can itself be named as a hook, where it runs as a complete sequence.
+- Tasks get the [restore defaults task](#the-restore-defaults-task), hooks do not: a hook that takes images must set the camera settings it needs. The task named by `DEFAULTS` can itself be named as a hook, where it runs as a complete sequence.
 - `@enabled`, `@duration`, `@target` and the data keys stay valid. `@enabled no` disables the hook task, see **Disabled hook tasks** above. `@duration` places a night hook in the night plan. Of the data keys, a hook run uses only `@folder <name>`, and `@project` for the project folder above it when `PROJECT` is on.
 - A task submitted through `AGENT_SCHEDULER_URGENT_TASK` cannot be a hook.
 
@@ -1460,7 +1574,7 @@ See also: [Where the data goes](#where-the-data-goes).
 ### Rules for the body
 
 - **Build, then start.** The body runs once on every upload and edit, to estimate the duration. In that pass `sequence.start()` executes nothing; it only adds up the times of the steps. Code outside sequence steps still runs in that pass, so up to `sequence.start()` the body must only build the sequence. It must not change properties, start timers or send messages itself. Everything that acts on the equipment belongs in sequence steps.
-- **Set up everything you rely on.** The scheduler does not reset the agents between tasks. A setting made by one task stays for the next one. Set the filter, the binning and other options in every task. The scheduler resets only the object name, the folder and the FITS keywords it sets itself, and the track rate offset of the mount, see [Comets and asteroids](#comets-and-asteroids).
+- **Set up everything you rely on.** The scheduler does not reset the agents between tasks. A setting made by one task stays for the next one. Set the filter, the binning and other options in every task, or put the setters that every task needs in the [restore defaults task](#the-restore-defaults-task). The scheduler resets only the object name, the folder and the FITS keywords it sets itself, and the track rate offset of the mount, see [Comets and asteroids](#comets-and-asteroids).
 - **Leave the meridian flip alone.** Set it once, in the `STARTUP` hook. The night plan assumes that it holds for the whole night.
 - **End the sequence in the right state.** A sequence that ends Ok counts as a success. One that ends Alert counts as a failure.
 - **No waits, no checkpoints.** Do not use `wait_until()`, `wait_until_solar_altitude_below()` or `wait_until_target_altitude_above()`, and avoid `break_at()`, `break_at_ha()`, `break_if_…()` and `resume_point()`. Put the limits in the header and size the sequence to fit. See [Constraints](#constraints).
@@ -1536,7 +1650,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_DELETE_TASK.NAME=M31 LRGB"
 
 `NAME` may also be the task ID, for example `#3`. A running task is aborted first. The history records the run as `ABORTED`, with the reason `deleted`. The history entries of a deleted task are kept.
 
-A task named in an item of `AGENT_SCHEDULER_HOOKS` is not deleted: the request turns Alert with a message such as `Task 'Startup' is the startup hook, clear the hook first`. Set the hook item to an empty value or to another task first. A task with `@priority hook` that no hook item names can be deleted. See [Hooks](#hooks).
+A task named in an item of `AGENT_SCHEDULER_HOOKS` is not deleted: the request turns Alert with a message such as `Task 'Startup' is the startup hook, clear the hook first`. Set the hook item to an empty value or to another task first. A task with `@priority hook` that no hook item names can be deleted. See [Hook rules](#hook-rules).
 
 **Upload limits.** At most 1024 tasks, counting hook tasks and pending urgent tasks. A client that connects receives the text of every stored task, so a full table of large tasks makes the connection slower. At most 16 KiB of text per task. Task names of at most 40 bytes, unique among all tasks, not starting with `#`. The body must not be empty.
 
@@ -1870,7 +1984,7 @@ The reason column of a task whose constraints do not hold now, or of an `UNPLANN
 | `<task> starts at HH:MM UTC, as planned` | `REASON` only. The tasks wait for their constraints, or with `VISIBILITY` a task could run now but the plan waits for a better time: the night plan starts the named task at the given time. Follows the plan when it changes |
 | `no task can run tonight` | `REASON` only. The tasks wait for their constraints and the night plan has no task run |
 | `estimating the task duration` | `REASON` only. The estimate of a task waiting to run has not finished yet. No other task starts before it, except an urgent one |
-| `validating the restore defaults task` | `REASON` only. The task to run next starts with the steps of the restore defaults task, which the Scripting Agent has not checked yet |
+| `validating the restore defaults task` | `REASON` only. The task to run next starts with the steps of the [restore defaults task](#the-restore-defaults-task), which the Scripting Agent has not checked yet |
 | `no task is ready`, `no tasks`, `all tasks finished` | Nothing to run |
 | `another sequence is running` | A sequence started by hand occupies the Scripting Agent |
 | `loading Sequencer.js`, `waiting for the Scripting Agent` | The scheduler is preparing the Scripting Agent |
@@ -1950,7 +2064,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | `FOCUS`, `PRECISE_GOTO`, `SLEW`, `SYNC_CENTER`, `PARK`, `HOME`, `DOME_SLEW`, `DOME_PARK`, `DOME_OPEN`, `DOME_CLOSE`, `CALIBRATE_GUIDING`, `COOLER`, `FILTER_CHANGE`, `ROTATOR_GOTO`, `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` | Average durations of the slow steps and the overheads for the duration estimate, see [Settings](#settings) |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER`, `PROJECT` | What the scheduler sets on the Imager Agent for a run |
 | `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent subfolder of the task folders, relative to the folder of the Imager Agent; empty for none |
-| `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | Hook tasks, by name or `#<id>` |
+| `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE`, `DEFAULTS` | Hook tasks and, in `DEFAULTS`, the [restore defaults task](#the-restore-defaults-task), by name or `#<id>` |
 | `AGENT_SCHEDULER_NIGHT` | switch | `CIVIL`, `NAUTICAL`, `ASTRONOMICAL` | The night limit of the scheduler night |
 | `AGENT_SCHEDULER_STRATEGY` | switch | `COMPACT`, `VISIBILITY` | How the next task is chosen |
 | `AGENT_SCHEDULER_SAFETY_MISSING` | switch | `SAFE`, `UNSAFE` | How missing safety information counts |
