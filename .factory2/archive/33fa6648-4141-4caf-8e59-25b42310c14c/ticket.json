@@ -1,0 +1,697 @@
+{
+  "schema_version": 1,
+  "ticket_id": "33fa6648-4141-4caf-8e59-25b42310c14c",
+  "revision": 33,
+  "title": "indigocat: accuracy tests of the orbit solver for near-Earth objects",
+  "description": "Owner request (2026-12-22): add several tests with 4-5 near-Earth objects (NEOs) for the two-body orbit solver in indigocat (indigocat_orbit.c, added by ticket 9f82cc08), and report how accurate it is for them.\n\nScope:\n- Choose 4-5 NEOs that cover different regimes. For example: an Apollo or Aten asteroid at a moderate distance (about 0.05-0.3 au), a close approach (about 0.01-0.05 au), a very close approach (inside about 0.005 au, e.g. Apophis 2029 is already covered), and a well-observed object with a recent orbit (e.g. Bennu, Eros, Phaethon or 2024 YR4). The implementer proposes the final list with its reasons.\n- For each object, compare the geocentric and topocentric astrometric J2000 RA/Dec and the rates from indigocat_orbit_astrometric() / indigocat_orbit_motion() with JPL Horizons. Use one set of MPC or Horizons osculating elements, at the epoch and at increasing offsets from it (e.g. 0, +-5, +-15, +-30, +-60 days), and include the date of the closest approach.\n- Reference data is stored in the test source with its source, query parameters and retrieval date. Tests never use the network. Network access to JPL Horizons and minorplanetcenter.net is allowed only to obtain this reference data, as for 9f82cc08.\n- Tolerances are set from the measured errors with a margin, so the tests guard against regressions. Where two-body propagation is known to fail, for example inside the Earth's sphere of influence during a very close approach, document it and do not assert a meaningless tolerance.\n- Deliverable for the owner: an accuracy table (object, distance, offset from the epoch, error in arcsec, rate error) and a short conclusion on how far from the epoch, and how close to the Earth, the @orbit planning and pointing remain usable. Put the table in a ticket note. Add a short accuracy statement to the Moving targets section of SCHEDULER.md and to INDIGO_SCHEDULER_GUIDE.md only if it adds information that the docs do not already have.\n\nNo change to the solver itself. A defect found in the solver is reported to the coordinator, not fixed here.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-22T11:13:18.301837Z",
+  "status": "closed",
+  "branch": "ticket/33fa6648-4141-4caf-8e59-25b42310c14c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ec2dc4d5-6f5d-4c9e-9a80-d2dc5d4fe303",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T11:30:48.630896Z",
+          "last_activity_at": "2026-12-22T11:50:26.579673Z",
+          "ended_at": "2026-12-22T11:50:26.579673Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1177948.777,
+          "tokens": null
+        },
+        {
+          "attempt_id": "da58d379-5373-44ef-a1ff-8e24ca56e0f8",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-22T11:52:21.391443Z",
+          "last_activity_at": "2026-12-22T11:55:40.386017Z",
+          "ended_at": "2026-12-22T11:55:40.386017Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 198994.574,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T11:30:48.630896Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/33fa6648-4141-4caf-8e59-25b42310c14c"
+        },
+        {
+          "at": "2026-12-22T11:50:26.579673Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-22T11:52:21.391443Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-22T11:55:40.386017Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1376943.351,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "979b7430-1cbe-4bb6-bddd-e2ac32af1539",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-22T11:50:26.579727Z",
+          "last_activity_at": "2026-12-22T11:52:21.391376Z",
+          "ended_at": "2026-12-22T11:52:21.391376Z",
+          "outcome": {
+            "summary": "1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1571 claims the unit tests cover 'five near-Earth asteroids from 0.21 to 0.00023 AU up to 60 days from the epoch of their elements'. Evidence: in indigo_test/unit/test_indigocat_orbit.c only Eros and Phaethon have checked rows away from the epoch; pc1, yr4 and duende assert only the rows within 0.2 d of the epoch (all others have tolerance 0 and are skipped in check_neo), and the 0.00023 AU closest-approach row of Duende is unchecked (the closest checked Duende row is the epoch at 0.00078 AU). Impact: the test inventory overstates coverage. Fix: e.g. 'five near-Earth asteroids from 0.21 to 0.0008 AU, Eros and Phaethon up to 60 days from the epoch of their elements, the three close approaches at the encounter'. 2) Accuracy numbers not supported by the measurements: SCHEDULER.md:1380 says Eros 'stays within 7\"' up to 60 days, but the +60 d row measures 7.4\" (ticket note, test_indigocat_orbit.c Eros +60 d row); the test comment at test_indigocat_orbit.c:622 ('7\" in 60 days') has the same rounding down; use 7.5\" or 8\". SCHEDULER.md:1380 'The topocentric parallax ... matches Horizons within 0.7\"' reads as general, but Duende's 3 degree parallax differs by 12\" (ticket note, Duende test comment); qualify it (e.g. 'within 0.7\" down to 0.0055 AU, 12\" of 3 degrees for Duende at 0.0008 AU'). indigo_docs/INDIGO_SCHEDULER_GUIDE.md:930 says a pass inside 0.006 AU is 'tens of arcminutes or more' off unless the epoch is within hours, but the measured 2024 YR4 (0.0055 AU) is 1-3.5' a day away and 4.5-10.5' 5-60 days away with encounter elements (SCHEDULER.md:1380 states this); only elements from before the encounter reach 11-31', and only Duende degrees. Fix: e.g. 'several arcminutes to tens of arcminutes, degrees for a grazing pass, unless ...'.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 114811.649,
+          "tokens": null
+        },
+        {
+          "attempt_id": "777c61b9-4c15-4621-8582-ffd731e8055c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-22T11:55:40.386031Z",
+          "last_activity_at": "2026-12-22T11:55:56.969831Z",
+          "ended_at": "2026-12-22T11:55:56.969831Z",
+          "outcome": {
+            "summary": "Recheck of the diff cbf0019f5..86cb74da1 (tree bd9361c5): both round-1 findings fixed and checked against the ticket note: SCHEDULER.md test inventory now 0.21-0.0008 AU with Eros/Phaethon to 60 d and the close approaches at the encounter; Eros 7.5\" (measured 7.4\") in doc and test comment; parallax qualified to 0.0055 AU with Duende 12\" of 3 deg; guide now 'several to tens of arcminutes, degrees for a grazing pass'. Unrequested corrections verified: rates 0.4 % (measured max 0.36 %), epoch agreement 0.25\" (PC1 0.21\"), PC1 64-119\" (64.8-118.8\"). Only comments and docs changed; no test data or logic change. git diff --check clean, merge-tree with master clean, worktree clean. Not rerun: unit suite and flow check (passed on bd9361c5); Horizons values not re-fetched; mutation sensitivity not reproduced.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 16583.8,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T11:50:26.579727Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T11:52:21.391376Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1571 claims the unit tests cover 'five near-Earth asteroids from 0.21 to 0.00023 AU up to 60 days from the epoch of their elements'. Evidence: in indigo_test/unit/test_indigocat_orbit.c only Eros and Phaethon have checked rows away from the epoch; pc1, yr4 and duende assert only the rows within 0.2 d of the epoch (all others have tolerance 0 and are skipped in check_neo), and the 0.00023 AU closest-approach row of Duende is unchecked (the closest checked Duende row is the epoch at 0.00078 AU). Impact: the test inventory overstates coverage. Fix: e.g. 'five near-Earth asteroids from 0.21 to 0.0008 AU, Eros and Phaethon up to 60 days from the epoch of their elements, the three close approaches at the encounter'. 2) Accuracy numbers not supported by the measurements: SCHEDULER.md:1380 says Eros 'stays within 7\"' up to 60 days, but the +60 d row measures 7.4\" (ticket note, test_indigocat_orbit.c Eros +60 d row); the test comment at test_indigocat_orbit.c:622 ('7\" in 60 days') has the same rounding down; use 7.5\" or 8\". SCHEDULER.md:1380 'The topocentric parallax ... matches Horizons within 0.7\"' reads as general, but Duende's 3 degree parallax differs by 12\" (ticket note, Duende test comment); qualify it (e.g. 'within 0.7\" down to 0.0055 AU, 12\" of 3 degrees for Duende at 0.0008 AU'). indigo_docs/INDIGO_SCHEDULER_GUIDE.md:930 says a pass inside 0.006 AU is 'tens of arcminutes or more' off unless the epoch is within hours, but the measured 2024 YR4 (0.0055 AU) is 1-3.5' a day away and 4.5-10.5' 5-60 days away with encounter elements (SCHEDULER.md:1380 states this); only elements from before the encounter reach 11-31', and only Duende degrees. Fix: e.g. 'several arcminutes to tens of arcminutes, degrees for a grazing pass, unless ...'."
+        },
+        {
+          "at": "2026-12-22T11:55:40.386031Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T11:55:56.969831Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the diff cbf0019f5..86cb74da1 (tree bd9361c5): both round-1 findings fixed and checked against the ticket note: SCHEDULER.md test inventory now 0.21-0.0008 AU with Eros/Phaethon to 60 d and the close approaches at the encounter; Eros 7.5\" (measured 7.4\") in doc and test comment; parallax qualified to 0.0055 AU with Duende 12\" of 3 deg; guide now 'several to tens of arcminutes, degrees for a grazing pass'. Unrequested corrections verified: rates 0.4 % (measured max 0.36 %), epoch agreement 0.25\" (PC1 0.21\"), PC1 64-119\" (64.8-118.8\"). Only comments and docs changed; no test data or logic change. git diff --check clean, merge-tree with master clean, worktree clean. Not rerun: unit suite and flow check (passed on bd9361c5); Horizons values not re-fetched; mutation sensitivity not reproduced."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of the diff cbf0019f5..86cb74da1 (tree bd9361c5): both round-1 findings fixed and checked against the ticket note: SCHEDULER.md test inventory now 0.21-0.0008 AU with Eros/Phaethon to 60 d and the close approaches at the encounter; Eros 7.5\" (measured 7.4\") in doc and test comment; parallax qualified to 0.0055 AU with Duende 12\" of 3 deg; guide now 'several to tens of arcminutes, degrees for a grazing pass'. Unrequested corrections verified: rates 0.4 % (measured max 0.36 %), epoch agreement 0.25\" (PC1 0.21\"), PC1 64-119\" (64.8-118.8\"). Only comments and docs changed; no test data or logic change. git diff --check clean, merge-tree with master clean, worktree clean. Not rerun: unit suite and flow check (passed on bd9361c5); Horizons values not re-fetched; mutation sensitivity not reproduced.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 131395.449,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e176e24b-6263-49ae-a9dd-59e65151a5dc",
+      "event": "ticket/created",
+      "at": "2026-12-22T11:13:18.302212Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "fe13aae7-2168-4245-a2e4-32f8fc373091",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T11:30:39.980245Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f2bb7804-e80a-4568-a0a4-eb5b4d66b289",
+      "event": "ticket/note",
+      "at": "2026-12-22T11:30:40.044976Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-22: values confirmed; start authorized; network access to JPL Horizons and minorplanetcenter.net allowed only to fetch reference data for the tests.",
+      "tokens": null
+    },
+    {
+      "event_id": "c2a08eb0-ceba-41ef-af6b-5c8caddc4f8f",
+      "event": "task/progress",
+      "at": "2026-12-22T11:30:48.631447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Implementation started on branch ticket/33fa6648-4141-4caf-8e59-25b42310c14c"
+    },
+    {
+      "event_id": "c5698c64-e772-4101-86c3-5f31f4cd23fe",
+      "event": "ticket/started",
+      "at": "2026-12-22T11:30:48.633716Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/33fa6648-4141-4caf-8e59-25b42310c14c",
+      "base": "master"
+    },
+    {
+      "event_id": "6e5cc594-6492-4f48-a635-efa2cd887fa7",
+      "event": "task/progress",
+      "at": "2026-12-22T11:31:07.319310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Implementer started",
+      "attempt_id": "ec2dc4d5-6f5d-4c9e-9a80-d2dc5d4fe303",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5e70b9bc-e763-4e7c-af9d-065ba894122d",
+      "event": "task/progress",
+      "at": "2026-12-22T11:31:46.946170Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Fetching close-approach data from JPL SBDB to choose the NEOs"
+    },
+    {
+      "event_id": "4077cb8f-e79b-4b8a-8cdf-4f452e953cbe",
+      "event": "task/progress",
+      "at": "2026-12-22T11:33:21.153066Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Measuring solver errors against Horizons with a scratch program"
+    },
+    {
+      "event_id": "2675e0ef-7d33-489f-871d-8c580fe0df01",
+      "event": "task/progress",
+      "at": "2026-12-22T11:35:14.350095Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Checking that the error at the epoch is the VSOP87 Earth error (Horizons Earth vectors)"
+    },
+    {
+      "event_id": "0c2c4bd9-5cd2-4171-826c-49e2377580ca",
+      "event": "task/progress",
+      "at": "2026-12-22T11:36:27.684443Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Writing the NEO test cases into test_indigocat_orbit.c"
+    },
+    {
+      "event_id": "5f47dc9c-84c7-403a-831a-0bf340f81012",
+      "event": "task/progress",
+      "at": "2026-12-22T11:37:45.218676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Running test_indigocat_orbit built from worktree sources"
+    },
+    {
+      "event_id": "1b68f65b-3eff-4fa4-adf4-654e18a8421a",
+      "event": "task/progress",
+      "at": "2026-12-22T11:44:29.950886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4ba0b207-af14-4ad2-b0e3-324f454f381e",
+      "event": "task/progress",
+      "at": "2026-12-22T11:44:29.965962Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d4e4360e-c5a6-40ea-9e1a-f656bc06de1b",
+      "event": "task/progress",
+      "at": "2026-12-22T11:44:29.970967Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "2f057d12-db9c-4342-9cbd-a03c29ace800",
+      "event": "task/progress",
+      "at": "2026-12-22T11:47:58.626953Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e659ea6f-472b-4559-a7c6-d5acce95f5fa",
+      "event": "check/passed",
+      "at": "2026-12-22T11:47:58.642993Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cbf0019f5447378d41e84a5754cdced6a4c0b300",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "39a2f508-7841-41be-a306-3ad0894ae9e1",
+      "event": "ticket/note",
+      "at": "2026-12-22T11:49:43.344765Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "NEO accuracy of the indigocat two-body solver (indigocat_orbit_motion), measured 2026-12-22 against JPL Horizons (DE441 + JPL small-body solutions 433 #659, 3200 #1070, 7482 #344, 2024 YR4 #80, 367943 #83). One Horizons osculating element set per object (heliocentric, J2000 ecliptic, 0h TDB on the day of the closest approach): Eros 2019-01-15.0, Phaethon 2017-12-17.0, 1994 PC1 2022-01-19.0, 2024 YR4 2024-12-25.0, Duende 2013-02-16.0. Astrometric J2000 RA/Dec, geocentric and topocentric (Mauna Kea 204.5278 E, 19.8261 N, 4200 m, as for Apophis); rate error = |(dRA*cosD, dDec) - Horizons| (Horizons rates are in the true-of-date frame). \"Checked\" = asserted by the new unit tests.\n\nChoice: Eros = moderate distance (0.21 AU), large and very well observed; Phaethon = 0.069 AU, well observed (8332 obs, orbit 2026-12-21); 1994 PC1 = close approach 0.013 AU; 2024 YR4 = very close (0.0055 AU, inside the Earth's sphere of influence 0.0062 AU) with a recent orbit (2024-2026, JWST); Duende = grazing approach 0.00023 AU (27 700 km above the surface) that changed its orbit. Apophis 2029 (0.0067 AU, 1.7 d before CA) was already covered.\n\n| Object | Offset d | Delta AU | Geo err \" | Topo err \" | Rate err \"/h (of the rate) | Checked |\n|---|---|---|---|---|---|---|\n| 433 Eros (H 10.4, ~17 km) | -60.00 | 0.35284 | 3.3 | - | 0.11 (32) | yes |\n| 433 Eros (H 10.4, ~17 km) | -30.00 | 0.24847 | 1.6 | - | 0.18 (55) | yes |\n| 433 Eros (H 10.4, ~17 km) | -15.00 | 0.21926 | 0.5 | - | 0.28 (104) | yes |\n| 433 Eros (H 10.4, ~17 km) | -5.00 | 0.20990 | 0.3 | - | 0.32 (133) | yes |\n| 433 Eros (H 10.4, ~17 km) | +0.00 | 0.20861 | 0.4 | - | 0.33 (143) | yes |\n| 433 Eros (H 10.4, ~17 km) | +5.00 | 0.20967 | 0.3 | - | 0.33 (150) | yes |\n| 433 Eros (H 10.4, ~17 km) | +15.00 | 0.21881 | 0.2 | - | 0.31 (153) | yes |\n| 433 Eros (H 10.4, ~17 km) | +30.00 | 0.24913 | 2.0 | - | 0.27 (142) | yes |\n| 433 Eros (H 10.4, ~17 km) | +60.00 | 0.35500 | 7.4 | - | 0.21 (118) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | -60",
+      "tokens": null
+    },
+    {
+      "event_id": "8ae50668-44e4-4ae5-ad91-38095056a459",
+      "event": "ticket/note",
+      "at": "2026-12-22T11:49:51.647343Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Correction to the supplementary lines of the previous note: Phaethon elements -30 d are within 2.4\" for the first 25 days (0.1-0.3\" for 15 days); 2024 YR4 elements -5 d are 780-1260\" after the encounter; Duende elements -30 d or -5 d are 37-63 degrees at the encounter rows (closest approach and epoch) and 27-41 degrees afterwards.",
+      "tokens": null
+    },
+    {
+      "event_id": "a92ff52b-ca91-4b96-8156-48cf6c44f405",
+      "event": "task/progress",
+      "at": "2026-12-22T11:49:55.146669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Implementation done: 5 NEO tests, docs, accuracy note; flow check passed"
+    },
+    {
+      "event_id": "49dfe7f1-3e30-4f91-b05b-6eb676aefa00",
+      "event": "task/progress",
+      "at": "2026-12-22T11:50:26.579778Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8979488c-fcdb-4ef0-86d4-696ed180a301",
+      "event": "review/started",
+      "at": "2026-12-22T11:50:26.580191Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "36cc08e0-65fa-4a4a-a917-3575a7dc3768",
+      "event": "task/progress",
+      "at": "2026-12-22T11:50:40.508219Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "text": "Reviewer started",
+      "attempt_id": "979b7430-1cbe-4bb6-bddd-e2ac32af1539",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "66340de6-32c9-4b8e-a3ba-d6e7ac98ce0a",
+      "event": "task/progress",
+      "at": "2026-12-22T11:52:21.391439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "87d20804-abba-4398-b02e-0338d58443e9",
+      "event": "task/progress",
+      "at": "2026-12-22T11:52:21.391456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "ba31663c-b60d-4d46-8baf-ab6fa80cb371",
+      "event": "review/changes_requested",
+      "at": "2026-12-22T11:52:21.391793Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "cbf0019f5447378d41e84a5754cdced6a4c0b300",
+      "returned": 0
+    },
+    {
+      "event_id": "369db0e3-4731-4cd7-9885-0382e039a898",
+      "event": "task/progress",
+      "at": "2026-12-22T11:52:44.618995Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Fixing review round 1 findings in the doc claims and a test comment"
+    },
+    {
+      "event_id": "0a27ede6-dba8-41bb-873c-ef1e1526537c",
+      "event": "task/progress",
+      "at": "2026-12-22T11:53:02.542823Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bb5bb547-eae8-48d6-8e0c-30245aa8fa4d",
+      "event": "task/progress",
+      "at": "2026-12-22T11:53:02.566684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "86eb2d69-51a9-4b41-89d2-3c4d6fbd453b",
+      "event": "task/progress",
+      "at": "2026-12-22T11:53:02.570960Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "1c89f683-2ef2-4f93-812d-504497980c7a",
+      "event": "task/progress",
+      "at": "2026-12-22T11:55:29.573652Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7f6fa17d-c684-4a22-ac11-744a99336492",
+      "event": "check/passed",
+      "at": "2026-12-22T11:55:29.580604Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "86cb74da1f62d7265be6b700ac3db71b9d38e0f5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5967f801-b805-46d9-b9b2-918206e84b41",
+      "event": "task/progress",
+      "at": "2026-12-22T11:55:31.967670Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9b70e73d-ed9b-4f6e-9172-b56e79cf5198",
+      "text": "Review fixes done; flow check passed on tree bd9361c5"
+    },
+    {
+      "event_id": "efe519da-81f2-4943-b7f1-dd2b7a6fb340",
+      "event": "task/progress",
+      "at": "2026-12-22T11:55:40.386065Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4c6d4f99-6509-41c0-9348-9050536203e0",
+      "event": "review/started",
+      "at": "2026-12-22T11:55:40.386322Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "7b2436cd-9048-4c4d-89b8-fb23b5ede993",
+      "event": "task/progress",
+      "at": "2026-12-22T11:55:49.213948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "text": "Recheck review started"
+    },
+    {
+      "event_id": "aa04e6a9-2c27-4332-8e8b-87500d8bce93",
+      "event": "task/progress",
+      "at": "2026-12-22T11:55:56.969885Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b2a894ca-75fc-49d1-90d3-a1d3ef9d72e8",
+      "event": "review/passed",
+      "at": "2026-12-22T11:55:56.970233Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aba167a-6e83-41e1-9a30-c1bbd81c1d9d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "86cb74da1f62d7265be6b700ac3db71b9d38e0f5",
+      "returned": 0
+    },
+    {
+      "event_id": "d9daa0bf-ff51-4a52-8cd9-cce5d2aaa8db",
+      "event": "ticket/closed",
+      "at": "2026-12-22T12:14:00.231518Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T12:14:00.231476Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "aa8608d0c6647cfdf0f9fb24f65bee3e63bfcf96"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cbf0019f5447378d41e84a5754cdced6a4c0b300",
+        "tree": "4444fa240a7006a5fa1e20c6b673e95250b234da",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T11:44:29.965628Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/33fa6648-4141-4caf-8e59-25b42310c14c/4444fa240a70-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "cbf0019f5447378d41e84a5754cdced6a4c0b300",
+        "tree": "4444fa240a7006a5fa1e20c6b673e95250b234da",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T11:47:58.621095Z",
+        "duration_s": 208.7,
+        "log": "/tmp/factory-flow/33fa6648-4141-4caf-8e59-25b42310c14c/4444fa240a70-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "86cb74da1f62d7265be6b700ac3db71b9d38e0f5",
+        "tree": "bd9361c5faae55f2bf5a405c0aa01da0dd9cc792",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T11:53:02.566234Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/33fa6648-4141-4caf-8e59-25b42310c14c/bd9361c5faae-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "86cb74da1f62d7265be6b700ac3db71b9d38e0f5",
+        "tree": "bd9361c5faae55f2bf5a405c0aa01da0dd9cc792",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T11:55:29.571282Z",
+        "duration_s": 147.0,
+        "log": "/tmp/factory-flow/33fa6648-4141-4caf-8e59-25b42310c14c/bd9361c5faae-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1571 claims the unit tests cover 'five near-Earth asteroids from 0.21 to 0.00023 AU up to 60 days from the epoch of their elements'. Evidence: in indigo_test/unit/test_indigocat_orbit.c only Eros and Phaethon have checked rows away from the epoch; pc1, yr4 and duende assert only the rows within 0.2 d of the epoch (all others have tolerance 0 and are skipped in check_neo), and the 0.00023 AU closest-approach row of Duende is unchecked (the closest checked Duende row is the epoch at 0.00078 AU). Impact: the test inventory overstates coverage. Fix: e.g. 'five near-Earth asteroids from 0.21 to 0.0008 AU, Eros and Phaethon up to 60 days from the epoch of their elements, the three close approaches at the encounter'. 2) Accuracy numbers not supported by the measurements: SCHEDULER.md:1380 says Eros 'stays within 7\"' up to 60 days, but the +60 d row measures 7.4\" (ticket note, test_indigocat_orbit.c Eros +60 d row); the test comment at test_indigocat_orbit.c:622 ('7\" in 60 days') has the same rounding down; use 7.5\" or 8\". SCHEDULER.md:1380 'The topocentric parallax ... matches Horizons within 0.7\"' reads as general, but Duende's 3 degree parallax differs by 12\" (ticket note, Duende test comment); qualify it (e.g. 'within 0.7\" down to 0.0055 AU, 12\" of 3 degrees for Duende at 0.0008 AU'). indigo_docs/INDIGO_SCHEDULER_GUIDE.md:930 says a pass inside 0.006 AU is 'tens of arcminutes or more' off unless the epoch is within hours, but the measured 2024 YR4 (0.0055 AU) is 1-3.5' a day away and 4.5-10.5' 5-60 days away with encounter elements (SCHEDULER.md:1380 states this); only elements from before the encounter reach 11-31', and only Duende degrees. Fix: e.g. 'several arcminutes to tens of arcminutes, degrees for a grazing pass, unless ...'.",
+        "coverage": "Read the full diff (test_indigocat_orbit.c +244, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md) against the ticket note's table. Verified: no solver/indigo_libs change; tolerances follow max(1, ceil(1.5x+0.5)) for all checked rows; reference data provenance (Horizons query parameters, object records, retrieval date 2026-12-22, cad.api) in the file header; no network in tests; epoch JDs match the stated dates; worktree clean; git diff --check clean; git merge-tree master HEAD merges cleanly (73c525163 does not conflict). Stored-but-unchecked rows (tolerance 0, comment 'not checked') are explicitly labelled and match the ticket's instruction not to assert tolerances where two-body propagation fails; accepted. Rate and parallax tolerances (0.5\"/h+0.5 %, 0.02-18\") have 2.5-3x margin over the measured values in deterministic double arithmetic; not judged fragile. Not run: unit suite and flow check (passed on tree 4444fa24), the claimed mutation sensitivity, and the Horizons values themselves (not re-fetched).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cbf0019f5447378d41e84a5754cdced6a4c0b300",
+        "tree": "4444fa240a7006a5fa1e20c6b673e95250b234da",
+        "at": "2026-12-22T11:52:21.391323Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of the diff cbf0019f5..86cb74da1 (tree bd9361c5): both round-1 findings fixed and checked against the ticket note: SCHEDULER.md test inventory now 0.21-0.0008 AU with Eros/Phaethon to 60 d and the close approaches at the encounter; Eros 7.5\" (measured 7.4\") in doc and test comment; parallax qualified to 0.0055 AU with Duende 12\" of 3 deg; guide now 'several to tens of arcminutes, degrees for a grazing pass'. Unrequested corrections verified: rates 0.4 % (measured max 0.36 %), epoch agreement 0.25\" (PC1 0.21\"), PC1 64-119\" (64.8-118.8\"). Only comments and docs changed; no test data or logic change. git diff --check clean, merge-tree with master clean, worktree clean. Not rerun: unit suite and flow check (passed on bd9361c5); Horizons values not re-fetched; mutation sensitivity not reproduced.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "86cb74da1f62d7265be6b700ac3db71b9d38e0f5",
+        "tree": "bd9361c5faae55f2bf5a405c0aa01da0dd9cc792",
+        "at": "2026-12-22T11:55:56.969801Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-22T11:30:40.044746Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-22: values confirmed; start authorized; network access to JPL Horizons and minorplanetcenter.net allowed only to fetch reference data for the tests.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-22T11:49:43.344363Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "NEO accuracy of the indigocat two-body solver (indigocat_orbit_motion), measured 2026-12-22 against JPL Horizons (DE441 + JPL small-body solutions 433 #659, 3200 #1070, 7482 #344, 2024 YR4 #80, 367943 #83). One Horizons osculating element set per object (heliocentric, J2000 ecliptic, 0h TDB on the day of the closest approach): Eros 2019-01-15.0, Phaethon 2017-12-17.0, 1994 PC1 2022-01-19.0, 2024 YR4 2024-12-25.0, Duende 2013-02-16.0. Astrometric J2000 RA/Dec, geocentric and topocentric (Mauna Kea 204.5278 E, 19.8261 N, 4200 m, as for Apophis); rate error = |(dRA*cosD, dDec) - Horizons| (Horizons rates are in the true-of-date frame). \"Checked\" = asserted by the new unit tests.\n\nChoice: Eros = moderate distance (0.21 AU), large and very well observed; Phaethon = 0.069 AU, well observed (8332 obs, orbit 2026-12-21); 1994 PC1 = close approach 0.013 AU; 2024 YR4 = very close (0.0055 AU, inside the Earth's sphere of influence 0.0062 AU) with a recent orbit (2024-2026, JWST); Duende = grazing approach 0.00023 AU (27 700 km above the surface) that changed its orbit. Apophis 2029 (0.0067 AU, 1.7 d before CA) was already covered.\n\n| Object | Offset d | Delta AU | Geo err \" | Topo err \" | Rate err \"/h (of the rate) | Checked |\n|---|---|---|---|---|---|---|\n| 433 Eros (H 10.4, ~17 km) | -60.00 | 0.35284 | 3.3 | - | 0.11 (32) | yes |\n| 433 Eros (H 10.4, ~17 km) | -30.00 | 0.24847 | 1.6 | - | 0.18 (55) | yes |\n| 433 Eros (H 10.4, ~17 km) | -15.00 | 0.21926 | 0.5 | - | 0.28 (104) | yes |\n| 433 Eros (H 10.4, ~17 km) | -5.00 | 0.20990 | 0.3 | - | 0.32 (133) | yes |\n| 433 Eros (H 10.4, ~17 km) | +0.00 | 0.20861 | 0.4 | - | 0.33 (143) | yes |\n| 433 Eros (H 10.4, ~17 km) | +5.00 | 0.20967 | 0.3 | - | 0.33 (150) | yes |\n| 433 Eros (H 10.4, ~17 km) | +15.00 | 0.21881 | 0.2 | - | 0.31 (153) | yes |\n| 433 Eros (H 10.4, ~17 km) | +30.00 | 0.24913 | 2.0 | - | 0.27 (142) | yes |\n| 433 Eros (H 10.4, ~17 km) | +60.00 | 0.35500 | 7.4 | - | 0.21 (118) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | -60.00 | 1.21059 | 5.0 | 5.0 | 0.06 (31) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | -30.00 | 0.58187 | 5.6 | 5.6 | 0.04 (20) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | -15.00 | 0.28916 | 4.9 | 4.9 | 0.28 (126) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | -5.00 | 0.11471 | 2.4 | 2.4 | 2.05 (835) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | -0.04 | 0.06894 | 0.9 | 0.9 | 0.68 (2296) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | +0.00 | 0.06894 | 0.8 | 0.9 | 0.64 (2296) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | +5.00 | 0.11540 | 2.1 | 2.1 | 0.75 (824) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | +15.00 | 0.28736 | 4.9 | 4.9 | 0.22 (156) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | +30.00 | 0.62425 | 4.7 | 4.7 | 0.10 (65) | yes |\n| 3200 Phaethon (H 14.4, ~5 km) | +60.00 | 1.54841 | 16.6 | 16.6 | 0.14 (207) | yes |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | -60.00 | 0.62691 | 118.8 | 118.8 | 0.10 (46) | no |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | -30.00 | 0.32980 | 111.5 | 111.5 | 0.07 (24) | no |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | -15.00 | 0.16767 | 104.0 | 104.0 | 0.13 (46) | no |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | -5.00 | 0.05694 | 79.4 | 79.4 | 1.07 (397) | no |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | -0.09 | 0.01325 | 2.3 | 2.2 | 7.43 (7328) | yes |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | +0.00 | 0.01329 | 2.7 | 2.7 | 6.74 (7284) | yes |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | +5.00 | 0.05892 | 64.8 | 64.9 | 1.08 (370) | no |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | +15.00 | 0.16941 | 87.4 | 87.4 | 0.15 (44) | no |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | +30.00 | 0.32741 | 94.7 | 94.8 | 0.06 (22) | no |\n| 7482 (1994 PC1) (H 16.6, ~1 km) | +60.00 | 0.57057 | 112.0 | 112.0 | 0.10 (33) | no |\n| 2024 YR4 (H 23.9, ~60 m) | -60.00 | 0.47796 | 458.2 | 458.2 | 0.29 (54) | no |\n| 2024 YR4 (H 23.9, ~60 m) | -30.00 | 0.24892 | 359.7 | 359.8 | 0.14 (40) | no |\n| 2024 YR4 (H 23.9, ~60 m) | -15.00 | 0.12262 | 337.7 | 337.8 | 0.07 (7) | no |\n| 2024 YR4 (H 23.9, ~60 m) | -5.00 | 0.04170 | 273.3 | 273.4 | 0.92 (214) | no |\n| 2024 YR4 (H 23.9, ~60 m) | -1.00 | 0.01100 | 76.9 | 76.7 | 9.98 (3127) | no |\n| 2024 YR4 (H 23.9, ~60 m) | +0.00 | 0.00576 | 13.3 | 13.3 | 21.82 (11406) | yes |\n| 2024 YR4 (H 23.9, ~60 m) | +0.20 | 0.00554 | 15.2 | 15.1 | 12.24 (12322) | yes |\n| 2024 YR4 (H 23.9, ~60 m) | +1.00 | 0.00843 | 206.1 | 205.5 | 14.11 (5318) | no |\n| 2024 YR4 (H 23.9, ~60 m) | +5.00 | 0.03850 | 557.2 | 556.5 | 1.07 (262) | no |\n| 2024 YR4 (H 23.9, ~60 m) | +15.00 | 0.11934 | 627.5 | 627.3 | 0.07 (37) | no |\n| 2024 YR4 (H 23.9, ~60 m) | +30.00 | 0.25278 | 606.5 | 606.4 | 0.13 (14) | no |\n| 2024 YR4 (H 23.9, ~60 m) | +60.00 | 0.59718 | 490.0 | 490.0 | 0.21 (23) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | -60.00 | 0.19973 | 106241.6 | 106238.5 | 115.70 (73) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | -30.00 | 0.10440 | 101201.9 | 101188.4 | 48.11 (36) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | -15.00 | 0.05261 | 97229.6 | 97200.1 | 23.28 (19) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | -5.00 | 0.01732 | 95349.4 | 95260.3 | 53.28 (32) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | -1.00 | 0.00303 | 93633.2 | 93117.0 | 1785.24 (964) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | -0.19 | 0.00023 | 44128.6 | 43746.8 | 46226.46 (170498) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | +0.00 | 0.00078 | 100.5 | 100.6 | 7.63 (14433) | yes |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | +1.00 | 0.00441 | 1532.1 | 1460.3 | 42.43 (454) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | +5.00 | 0.01866 | 2620.2 | 2594.5 | 3.55 (24) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | +15.00 | 0.05357 | 3007.7 | 2998.0 | 1.17 (4) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | +30.00 | 0.10256 | 3468.8 | 3464.1 | 1.63 (2) | no |\n| 367943 Duende 2012 DA14 (H 24.2, ~40 m) | +60.00 | 0.17750 | 5573.9 | 5572.3 | 4.83 (23) | no |\n\nSupplementary (not in the tests): elements from BEFORE the encounter, error at the closest approach / epoch rows:\n- Phaethon, elements 2017-11-17.0 (-30 d): 0.1-0.3\" for 30 days, 14\" at the closest approach, 12-21\" after it.\n- 1994 PC1, elements -30 d: 351-369\" at the encounter, 224-271\" afterwards; elements -5 d: 131-144\" at the encounter, 215-264\" afterwards.\n- 2024 YR4, elements -30 d: 1480-1869\" at the encounter; elements -5 d: 645-919\" at the encounter, ~1000\" afterwards.\n- Duende, elements -30 d or -5 d: 44-63 degrees at the encounter, ~27-41 degrees afterwards.\n\nError budget at the epoch: replacing the VSOP87 Earth by the Horizons Earth (|dEarth| = 4.0e-7 AU at all five epochs) the geocentric error at the epoch drops to 0.01\" (Eros), 0.15\" (Phaethon), 0.21\" (PC1), 0.15\" (YR4), 0.91\" (Duende): the error at the epoch is the VSOP87 Earth, not the solver. The topocentric minus geocentric parallax agrees with Horizons within 0.006\" (Phaethon), 0.08\" (PC1), 0.7\" (YR4, parallax up to 25'); for Duende 12\" of 3.1 degrees at the epoch. No solver defect found.\n\nConclusion:\n- Farther than ~0.05 AU from the Earth: elements up to 60 days from their epoch give < 20\" (Eros <= 7.4\" at 0.21-0.36 AU, Phaethon <= 17\" at 0.07-1.5 AU, < 1\" at the epoch); rates within 0.36 % of the motion. Planning and pointing are fine without plate solving in any normal field.\n- 0.01-0.05 AU (1994 PC1 at 0.013 AU): 2-3\" with elements osculating at the encounter, but 1-2' at 5-60 days from it and 2-6' with elements from 5-30 days before it. Pointing still lands in a typical field (> 15'); planning is fine; rates within ~0.1 %.\n- Inside ~0.006 AU (2024 YR4, 0.0055 AU): only elements osculating within hours of the observation work (13-15\", limited by VSOP87); 1-3.5' a day away, 4.5-10.5' at 5-60 days, 11-31' with elements from 5-30 days before the encounter. Pointing becomes marginal for small fields; @target/@motion from an ephemeris for the night is the safe choice.\n- Inside ~0.001 AU (Duende): 100\" at the epoch hour itself, degrees otherwise. Two-body heliocentric elements are not usable for pointing; use an ephemeris.\n\nTests added (indigo_test/unit/test_indigocat_orbit.c): neo_eros_matches_horizons, neo_phaethon_matches_horizons, neo_1994_pc1_close_approach_matches_horizons, neo_2024_yr4_close_approach_matches_horizons, neo_duende_grazing_approach_matches_horizons. Position tolerance per row = max(1\", ceil(1.5 x measured + 0.5\")); rows outside the valid range are stored with tolerance 0 (documented, not checked); rates <= 0.5\"/h + 0.5 % of the motion; parallax tolerance 0.02\" (Phaethon), 0.06\" (PC1), 0.2\" (YR4), 18\" (Duende). Mutation check: a 3.6\" RA change of one Phaethon row and a 100\"/h rate change of one YR4 row both fail. flow check (whitespace, unit) passed on tree 4444fa24.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-22T11:49:51.647007Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Correction to the supplementary lines of the previous note: Phaethon elements -30 d are within 2.4\" for the first 25 days (0.1-0.3\" for 15 days); 2024 YR4 elements -5 d are 780-1260\" after the encounter; Duende elements -30 d or -5 d are 37-63 degrees at the encounter rows (closest approach and epoch) and 27-41 degrees afterwards.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "aa8608d0c6647cfdf0f9fb24f65bee3e63bfcf96",
+      "tree": "bd9361c5faae55f2bf5a405c0aa01da0dd9cc792",
+      "base": "master",
+      "at": "2026-12-22T12:13:59.925716Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-22T11:13:18.301837Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T11:30:39.980200Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1508338.8,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 46,
+    "sha256": "1c9f43b79a8762e3e5e4ce9f841b89bf85ac82c38cf5b1f0b795fa1004000432"
+  }
+}
