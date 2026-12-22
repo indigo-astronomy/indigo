@@ -1,0 +1,773 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e853c518-9241-4b55-8d35-0c8244b15eb6",
+  "revision": 45,
+  "title": "indigocat: sign error in the heliocentric latitude of the Earth",
+  "description": "Found while designing ticket 9f82cc08-2288-469d-a5a7-28652d925844 (orbit solver; design.md section 3.1). This ticket is independent of 9f82cc08 and does not block it.\n\nindigocat_earth_heliocentric_coords() negates the VSOP87 latitude B (indigo_libs/indigocat/indigocat_earth.c (line 2756 on moving_targets), 'position->B = RAD2DEG * position->B * -1.0'). indigocat_sun.c:33 then negates it again ('position->B *= -1.0') to get the geometric Sun. The tables look like VSOP87B (J2000 ecliptic). By Meeus, the heliocentric latitude of the Earth is B, and the geocentric latitude of the Sun is -B. The double negation therefore appears to return -B for the Earth and +B for the Sun. That is about 25 arcsec in 2026, which is within the 30 arcsec tolerance of the existing Sun test. indigocat_earth.c also applies indigocat_vsop87_to_fk5() afterwards; check that this step is consistent with the B sign as well.\n\nNot yet proven. Ticket 9f82cc08 adds a separate J2000 Earth function whose test compares it with JPL Horizons Earth vectors (stored reference data, no network in tests). That result settles which sign is correct. 9f82cc08 leaves the existing function unchanged.\n\nTo do: confirm the sign against stored reference data (Horizons Sun/Earth positions), fix indigocat_earth_heliocentric_coords() and indigocat_sun.c consistently, tighten the Sun test tolerance so the error cannot pass again, and check the other callers of the Earth function (planet geocentric positions use the Earth vector too). libindigocat is used by external clients (e.g. Ain Imager), so keep the API signatures unchanged; only the values change.\n\nRe-registered from ticket fd8f2ba7-72f1-49e6-972b-bc3f12ba0ced on 2026-12-22 so that it targets the branch moving_targets (owner decision): the fix goes on top of the reworked indigocat_earth.c there and must update the test existing_earth_unchanged in indigo_test/unit/test_indigocat_orbit.c, which pins the old (wrong) values. Priority, severity and profile were already confirmed by the owner on fd8f2ba7.",
+  "type": "bug",
+  "discovered_at": "2026-12-22T08:38:57Z",
+  "created_at": "2026-12-22T10:24:26.693840Z",
+  "status": "closed",
+  "branch": "ticket/e853c518-9241-4b55-8d35-0c8244b15eb6",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "moving_targets"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "34bc8f7d-88ac-4e9a-b6b7-d08710dbbef5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T10:24:51.530493Z",
+          "last_activity_at": "2026-12-22T11:00:30.447544Z",
+          "ended_at": "2026-12-22T11:00:30.447544Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2138917.051,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T10:24:51.530493Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/e853c518-9241-4b55-8d35-0c8244b15eb6"
+        },
+        {
+          "at": "2026-12-22T11:00:30.447544Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2138917.051,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "14110857-3f8a-4d28-beee-b7bd7f1385c3",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "864ed22e-95b8-432e-8b29-efd49fbda41d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-22T11:00:30.447583Z",
+          "last_activity_at": "2026-12-22T11:03:28.660082Z",
+          "ended_at": "2026-12-22T11:03:28.660082Z",
+          "outcome": {
+            "summary": "Read the full diff moving_targets...HEAD (2c8394f7a4, clean worktree) and all callers of indigocat_earth_heliocentric_coords, indigocat_sun_geometric_coords, indigocat_sun_equatorial_coords, indigocat_moon_equatorial_coords(_prec/_coarse) and indigocat_ecliptical_to_equatorial_coords: the seven planets via sun_geometric_coords + heliocentric_to_cartesian (J2000 obliquity 0.397777156, consistent with the new 84381.448 constant), indigocat_get_ss_data, scheduler sky/night, planner sky and scripting solar_altitude (all treat the result as J2000 and precess to date; no frame mixing). Sign: VSOP87B B kept, Sun at (L+180, -B); Meeus 32.3 delta_B flips sign under L+180, so the FK5 step stays antipodally consistent. Moon: ELP82B W1 rate 1732559343.73604\"/cy is the sidereal rate and the Laskar P/Q rotation gives the J2000 ecliptic, so the J2000 obliquity is right. New export uses INDIGO_EXTERN like the rest of indigocat (indigo.def lists no indigocat symbols). Tests: the new tolerances exclude the old values (latitude 0.1\" vs >=1.4\" flip, Venus/Mars 5\" vs up to 56\", Sun 7\" vs 27.7\", Moon 24\" vs 26.0\" - the Moon margin rests on one date). Reference data stored with source, query and retrieval date; no network. Bit-for-bit recapture and planner 06:18:06Z accepted on the implementer's stated independent computation; existing_earth_unchanged replaced by a tolerance comparison against the Horizons-checked J2000 Earth, while bit identity of the float path remains pinned through the Sun values of the bit-for-bit test. Limits: no tests rerun (unit and whitespace passed at 2c8394f7a4); Horizons numbers not re-queried (no network); the pre-existing use of Meeus' FK5 correction (with its -1.397T term meant for VSOP87D) on VSOP87B was not changed and is below 0.1\"; Moon longitude lag cause not identified.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 178212.499,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T11:00:30.447583Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-22T11:03:28.660082Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff moving_targets...HEAD (2c8394f7a4, clean worktree) and all callers of indigocat_earth_heliocentric_coords, indigocat_sun_geometric_coords, indigocat_sun_equatorial_coords, indigocat_moon_equatorial_coords(_prec/_coarse) and indigocat_ecliptical_to_equatorial_coords: the seven planets via sun_geometric_coords + heliocentric_to_cartesian (J2000 obliquity 0.397777156, consistent with the new 84381.448 constant), indigocat_get_ss_data, scheduler sky/night, planner sky and scripting solar_altitude (all treat the result as J2000 and precess to date; no frame mixing). Sign: VSOP87B B kept, Sun at (L+180, -B); Meeus 32.3 delta_B flips sign under L+180, so the FK5 step stays antipodally consistent. Moon: ELP82B W1 rate 1732559343.73604\"/cy is the sidereal rate and the Laskar P/Q rotation gives the J2000 ecliptic, so the J2000 obliquity is right. New export uses INDIGO_EXTERN like the rest of indigocat (indigo.def lists no indigocat symbols). Tests: the new tolerances exclude the old values (latitude 0.1\" vs >=1.4\" flip, Venus/Mars 5\" vs up to 56\", Sun 7\" vs 27.7\", Moon 24\" vs 26.0\" - the Moon margin rests on one date). Reference data stored with source, query and retrieval date; no network. Bit-for-bit recapture and planner 06:18:06Z accepted on the implementer's stated independent computation; existing_earth_unchanged replaced by a tolerance comparison against the Horizons-checked J2000 Earth, while bit identity of the float path remains pinned through the Sun values of the bit-for-bit test. Limits: no tests rerun (unit and whitespace passed at 2c8394f7a4); Horizons numbers not re-queried (no network); the pre-existing use of Meeus' FK5 correction (with its -1.397T term meant for VSOP87D) on VSOP87B was not changed and is below 0.1\"; Moon longitude lag cause not identified."
+        }
+      ],
+      "result": {
+        "summary": "Read the full diff moving_targets...HEAD (2c8394f7a4, clean worktree) and all callers of indigocat_earth_heliocentric_coords, indigocat_sun_geometric_coords, indigocat_sun_equatorial_coords, indigocat_moon_equatorial_coords(_prec/_coarse) and indigocat_ecliptical_to_equatorial_coords: the seven planets via sun_geometric_coords + heliocentric_to_cartesian (J2000 obliquity 0.397777156, consistent with the new 84381.448 constant), indigocat_get_ss_data, scheduler sky/night, planner sky and scripting solar_altitude (all treat the result as J2000 and precess to date; no frame mixing). Sign: VSOP87B B kept, Sun at (L+180, -B); Meeus 32.3 delta_B flips sign under L+180, so the FK5 step stays antipodally consistent. Moon: ELP82B W1 rate 1732559343.73604\"/cy is the sidereal rate and the Laskar P/Q rotation gives the J2000 ecliptic, so the J2000 obliquity is right. New export uses INDIGO_EXTERN like the rest of indigocat (indigo.def lists no indigocat symbols). Tests: the new tolerances exclude the old values (latitude 0.1\" vs >=1.4\" flip, Venus/Mars 5\" vs up to 56\", Sun 7\" vs 27.7\", Moon 24\" vs 26.0\" - the Moon margin rests on one date). Reference data stored with source, query and retrieval date; no network. Bit-for-bit recapture and planner 06:18:06Z accepted on the implementer's stated independent computation; existing_earth_unchanged replaced by a tolerance comparison against the Horizons-checked J2000 Earth, while bit identity of the float path remains pinned through the Sun values of the bit-for-bit test. Limits: no tests rerun (unit and whitespace passed at 2c8394f7a4); Horizons numbers not re-queried (no network); the pre-existing use of Meeus' FK5 correction (with its -1.397T term meant for VSOP87D) on VSOP87B was not changed and is below 0.1\"; Moon longitude lag cause not identified.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 178212.499,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b90746e0-7e82-475f-b9de-3c21fe9d6b4c",
+      "event": "ticket/created",
+      "at": "2026-12-22T10:24:26.694123Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4be9e0a4-ec85-4bd5-8215-086c894fc4f1",
+      "event": "ticket/note",
+      "at": "2026-12-22T10:24:37.065537Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Evidence from ticket 9f82cc08 (test earth_j2000_matches_horizons_vectors, Horizons reference retrieved 2026-12-22): JPL Horizons ecliptic latitude of the Earth vs VSOP87B B without negation: JD 2461212.5 +12.548\" vs +12.511\"; JD 2466214.5 -4.825\" vs -4.793\"; JD 2451545.0 -0.857\" vs -0.818\". The un-negated VSOP87B latitude has the correct sign; the negation in indigocat_earth_heliocentric_coords() (indigocat_earth.c) is wrong, about 25\" in 2026 (dz -1.235e-4 AU at JD 2461212.5). Ticket 9f82cc08 adds indigocat_earth_heliocentric_j2000() with the correct sign and double-precision Earth tables, and leaves the old function bit-identical. (Copied from fd8f2ba7.) Impact analysis given to the owner on 2026-12-22: the Sun latitude error is about +-25\" in 2026 and grows about 1\"/year. Planets inherit it through the Sun vector, about 25\"/distance(au): Venus up to about 90\", Mars and Mercury 40-60\", Jupiter and Saturn 3-6\". The Moon and the new orbit code are not affected. Users: scheduler and planner twilight (about 2 s), scripting solar_altitude(), the server sky map /data/stars.json (indigocat_get_ss_data), tools/scheduler_sandbox.py. Fix: remove the negation in indigocat_earth.c and keep the one in indigocat_sun.c (check that indigocat_vsop87_to_fk5() stays consistent), tighten the Sun test tolerance in indigo_test/unit/test_indigocat_corrections.c, and update existing_earth_unchanged in test_indigocat_orbit.c to the corrected values.",
+      "tokens": null
+    },
+    {
+      "event_id": "4467418b-2e29-4c81-b9bf-29fdf1a533d4",
+      "event": "ticket/confirmed",
+      "at": "2026-12-22T10:24:37.133180Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "836c2f44-de1d-4beb-8d49-0c6bc37076ef",
+      "event": "task/progress",
+      "at": "2026-12-22T10:24:51.530982Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Implementation started on branch ticket/e853c518-9241-4b55-8d35-0c8244b15eb6"
+    },
+    {
+      "event_id": "0fbdc20d-0a84-4749-aafd-2052e03a7bb4",
+      "event": "ticket/started",
+      "at": "2026-12-22T10:24:51.533050Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/e853c518-9241-4b55-8d35-0c8244b15eb6",
+      "base": "moving_targets"
+    },
+    {
+      "event_id": "43909578-a4cf-4bea-b478-0eb0d10585cf",
+      "event": "task/progress",
+      "at": "2026-12-22T10:25:12.262711Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Implementer started",
+      "attempt_id": "34bc8f7d-88ac-4e9a-b6b7-d08710dbbef5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "af0d4155-6911-4d7f-86b6-29f6e0e0bbf9",
+      "event": "task/progress",
+      "at": "2026-12-22T10:26:00.357916Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Baseline: building the library and running unit tests in the worktree"
+    },
+    {
+      "event_id": "9822c7fb-de84-4270-8ea6-de97f750a282",
+      "event": "task/progress",
+      "at": "2026-12-22T10:26:48.589109Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Retrieving Sun, Venus and Mars reference values from JPL Horizons"
+    },
+    {
+      "event_id": "754434f0-bfb8-408b-9b53-15f2ac8b7094",
+      "event": "task/progress",
+      "at": "2026-12-22T10:28:46.600360Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Writing the reproducing tests: Sun latitude, Venus and Mars, old vs J2000 Earth"
+    },
+    {
+      "event_id": "12d8a04b-1fa7-44ca-b937-3cc97223b5bd",
+      "event": "task/progress",
+      "at": "2026-12-22T10:29:21.819198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Running the two indigocat unit tests on the unfixed code (reproduction)"
+    },
+    {
+      "event_id": "0bbdbc5e-649d-4405-b559-fa2d9b456bed",
+      "event": "task/progress",
+      "at": "2026-12-22T10:29:54.262297Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Reproduced: 3 tests fail on the unfixed code; removing the latitude negation"
+    },
+    {
+      "event_id": "0821f8c1-05d3-48e3-8edb-5a308d213387",
+      "event": "task/progress",
+      "at": "2026-12-22T10:30:32.589459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Fix in place, indigocat tests pass; running flow check"
+    },
+    {
+      "event_id": "a29b3b89-cd0a-4e70-9ae4-9f3da7552e48",
+      "event": "task/progress",
+      "at": "2026-12-22T10:30:32.855587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f8452ece-a060-4165-8be5-eeda6bbbbcdd",
+      "event": "task/progress",
+      "at": "2026-12-22T10:30:32.927542Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b231ab64-b83f-4ef6-a073-3b17212af84a",
+      "event": "task/progress",
+      "at": "2026-12-22T10:30:32.932733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "72d99b25-55c0-4105-89c0-05044447331a",
+      "event": "task/progress",
+      "at": "2026-12-22T10:32:15.350733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "c59e70fc-e29e-4af1-b498-103ae3f8fc68",
+      "event": "check/failed",
+      "at": "2026-12-22T10:32:15.359666Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "66c87dde41a89279318f9e21e7da127ef431b76f",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "75b268c8-4004-47ba-a732-b82804a4386b",
+      "event": "task/progress",
+      "at": "2026-12-22T10:33:21.961769Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Planner reason_texts sunrise moved 2 s (Sun latitude); updated, rerunning flow check"
+    },
+    {
+      "event_id": "b1a3e1a9-a212-4a16-83f1-9ede1ada489d",
+      "event": "task/progress",
+      "at": "2026-12-22T10:33:22.153279Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "85058a3c-ce84-467d-93cc-1784af8fbd72",
+      "event": "task/progress",
+      "at": "2026-12-22T10:33:22.229842Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "397e9511-ed0f-4795-ab6c-d94a44354d0b",
+      "event": "task/progress",
+      "at": "2026-12-22T10:33:22.236629Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f37df1f0-1bff-4fea-80d6-d953ac0f54b8",
+      "event": "task/progress",
+      "at": "2026-12-22T10:35:51.381907Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "486f7543-f2d3-4502-bc58-2fec9fce404a",
+      "event": "check/passed",
+      "at": "2026-12-22T10:35:51.389276Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a54e943155d6e62557501cdd5a3828a5158e5c5d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "747e50c7-2d2b-4a7d-b510-fe7cdbe4cf1a",
+      "event": "ticket/note",
+      "at": "2026-12-22T10:36:08.618715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and result (implementer). New/changed tests, run on the unfixed code (633316fd2 + tests only): FAIL sun_ecliptic_latitude_matches_horizons (JD 2448908.5: Sun latitude +0.673\" vs Horizons -0.702\", tolerance 0.1\"; wrong sign at every date, 2026-06-21 +12.47\" vs -12.55\", 2058-06-27 +26.37\" vs -26.45\"), FAIL venus_and_mars_match_horizons_within_5_arcsec (Venus 15.4/38.7/31.6/16.4/56.5/11.0\", Mars 35.5/4.6/30.9/4.5/10.4/16.8\" at JD 2458319.5, 2460169.5, 2460692.5, 2460757.5, 2461337.5, 2461455.5), FAIL existing_earth_agrees_with_j2000_earth (latitude of the old function differs from the J2000 Earth by twice the latitude). Fix: indigocat_earth.c no longer negates B; indigocat_sun.c keeps its -B. After the fix: Sun latitude within 0.02\" of Horizons at all 8 dates (1992-2058), Venus 0.8-2.3\", Mars 0.1-3.2\", all three tests pass; moon_sun_and_nutation_match_captured_values_bit_for_bit recaptured (only Sun RA/Dec changed, by 1.6-26.6\" = twice the Sun latitude; Moon and nutation bit-identical); test_agent_planner_plan reason_texts: sunrise 2026-11-29 Bratislava 06:18:07Z -> 06:18:05Z, an independent computation of the sunrise crossing with the old and new Sun gives -2.0 s. flow check (whitespace, unit) passed on tree bf5ee2f6343d. indigocat_vsop87_to_fk5(): Meeus eq. 32.3 is a small frame rotation for heliocentric L, B with the true latitude; Earth (L, B) and Sun (L+180, -B) are antipodal and the formulas keep that only with the true sign of B, so the corrected sign is the consistent one (correction below 0.1\"). Remaining finding, not changed (scope): indigocat_sun_equatorial_coords() converts the J2000 ecliptic Sun with the obliquity of date (nutation.ecliptic), not the J2000 obliquity; that is -12\" in 2026, -27\" in 2058. It nearly cancelled the sign error, so the Sun RA/Dec against Horizons does not improve with this fix alone (2026-06-21 TT: 12.7\" before, 12.4\" after; 2058: 25.6\" -> 27.4\"); with the J2000 obliquity it would be within 2\" at all tested dates (the",
+      "tokens": null
+    },
+    {
+      "event_id": "48a65c8f-1b7a-46c3-a1d5-d73f9cc18c1f",
+      "event": "question/asked",
+      "at": "2026-12-22T10:36:45.787771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Scope: the implementer found a second defect. indigocat_ecliptical_to_equatorial_coords() (indigocat_transform.c:45) converts with the obliquity of date including nutation (nutation.ecliptic), but indigocat_sun_equatorial_coords() feeds it a J2000 ecliptic position. The Sun RA/Dec is therefore off by about -12\" in 2026 and -27\" in 2058, which almost cancels the sign error, so the Sun RA/Dec does not improve with the sign fix alone (2026-06-21 12.7\" -> 12.4\"). With the J2000 obliquity the Sun is within 2\" at every tested date. The Moon goes through the same conversion (indigocat_moon.c:39136), whether its ELP output frame is J2000 or of date must be checked. Fix the obliquity in this ticket (and check the Moon), or in a separate ticket?"
+    },
+    {
+      "event_id": "b68c570a-3338-4285-8a6d-b9af0d134cfc",
+      "event": "question/answered",
+      "at": "2026-12-22T10:47:17.432368Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision 2026-12-22: fix the obliquity in this ticket. indigocat_sun_equatorial_coords() and the Moon (indigocat_moon_equatorial_coords_prec(); its ELP output is already rotated to the J2000 ecliptic by the P/Q rotation in indigocat_moon_geocentric_coords()) convert their J2000 ecliptic positions with the fixed J2000 obliquity 23.4392911 deg instead of the obliquity of date. Keep the public indigocat_ecliptical_to_equatorial_coords() unchanged for external users; add a J2000 conversion. Tighten the Sun and Moon Horizons tests from 30\" to a few arcsec, recapture the bit-for-bit reference values, and update scheduler/planner expectations only where exactly explained. Expected effect: Sun and Moon within about 2\" of Horizons, and no nutation call (Sun about -19%, coarse Moon about -12% time)."
+    },
+    {
+      "event_id": "52d66875-5c04-49a6-aad0-edd5b9b101a3",
+      "event": "task/progress",
+      "at": "2026-12-22T10:47:30.956549Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Implementing the J2000 obliquity for the Sun and Moon (owner decision)"
+    },
+    {
+      "event_id": "208515cb-ee22-4bd5-a38a-8110d084f884",
+      "event": "task/progress",
+      "at": "2026-12-22T10:51:44.717751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Reproduced with tightened Sun/Moon tolerances; adding the J2000 ecliptic conversion"
+    },
+    {
+      "event_id": "7d35730e-b410-4412-aea0-b538dbfc18be",
+      "event": "task/progress",
+      "at": "2026-12-22T10:55:25.783854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "J2000 obliquity in place, indigocat tests pass; running flow check"
+    },
+    {
+      "event_id": "e46de421-23a8-423a-af41-0535635071a2",
+      "event": "task/progress",
+      "at": "2026-12-22T10:55:26.007802Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6db27d27-5ae1-4baf-8963-57fe0e0493f1",
+      "event": "task/progress",
+      "at": "2026-12-22T10:55:26.078438Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ce408987-66a5-4d03-8d4f-d0a1559ad4fd",
+      "event": "task/progress",
+      "at": "2026-12-22T10:55:26.082989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "be94ec31-7413-4959-b206-6a74ab32b9c9",
+      "event": "task/progress",
+      "at": "2026-12-22T10:56:54.234105Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "b7b37f68-34bb-4370-8a57-e5125da99bdd",
+      "event": "check/failed",
+      "at": "2026-12-22T10:56:54.242035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ab17d458a9c68110a10d7cdbd049a7ad44cf1c04",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "77fe6161-f7de-4ff4-b9ff-25f657a1b490",
+      "event": "task/progress",
+      "at": "2026-12-22T10:57:18.235481Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Planner sunrise moved +0.93 s with the J2000 obliquity (06:18:06Z); rerunning flow check"
+    },
+    {
+      "event_id": "9b691290-7009-4fb7-8ece-fad56a632bcb",
+      "event": "task/progress",
+      "at": "2026-12-22T10:57:18.384507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "508d9997-5576-4768-b1c5-629983ee4b6a",
+      "event": "task/progress",
+      "at": "2026-12-22T10:57:18.454465Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "51a46b56-ca1c-4307-8ea4-cfc4d6a82557",
+      "event": "task/progress",
+      "at": "2026-12-22T10:57:18.460816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bb63f23c-9aac-4b5b-b7f2-be01e6cb7028",
+      "event": "task/progress",
+      "at": "2026-12-22T10:59:45.222376Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5db28626-5f57-4e93-9813-3887675c8b13",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c6e43939-48db-4726-8bc6-476557f3c22e",
+      "event": "check/passed",
+      "at": "2026-12-22T10:59:45.231026Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2c8394f7a4161bccec50eb6ca2ba9fa04b77805c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2c7d8a36-0e5b-47d6-8b73-ad72f3e3666e",
+      "event": "ticket/note",
+      "at": "2026-12-22T11:00:00.281195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "J2000 obliquity (owner decision), implementer. Moon frame confirmed: indigocat_moon_geocentric_coords() applies the ELP2000-82B rotation with Laskar's P/Q series (P1 0.10180391e-4 ... Q5 -0.320334e-14) after the longitude with precession W1 (1732559343.73604\"/cy), which refers the Moon to the inertial mean ecliptic and equinox of J2000, as in Chapront's ELP82B program. Change: new exported indigocat_ecliptical_to_equatorial_j2000() (indigocat_transform.c/.h, obliquity 84381.448\" = 23.4392911 deg, IAU 1976); indigocat_sun_equatorial_coords() and indigocat_moon_equatorial_coords_prec() use it; indigocat_ecliptical_to_equatorial_coords() unchanged. Reproduction: Sun test tightened to 7\" and Moon test to 24\" (renamed sun_matches_horizons_j2000_within_7_arcsec, moon_matches_horizons_j2000_within_24_arcsec) failed on the previous code: Sun 2.6/2.8/6.9/9.4/7.1/27.7\", Moon 2040-12-03 26.0\" (coarse 26.5\"). After: Sun 2.6/2.7/3.6/3.6/4.3/4.7\" (the rest is mostly the Delta T the Sun does not apply to the UT date; with JDE it is 0.03-1.97\"), Moon 16.6-20.1\", coarse 17.2-21.4\"; coarse_moon_stays_within_5_arcsec_of_full_theory still 3.57\" max. Bit-for-bit values recaptured: Sun moved 0/3.0/4.4/13.8\", Moon 0/0.4/6.7/11.4\" (bounded by the obliquity difference, 46.8\"/century), nutation bit-identical. Planner reason_texts sunrise 06:18:05Z -> 06:18:06Z: an independent crossing of -0.833 deg gives +0.93 s (net -1.1 s against the original 06:18:07Z). Performance (this host, -O2, 200000 calls, every call recomputing nutation): Sun 31.4 -> 22.6 us, coarse Moon 37.6 -> 28.3 us; with the nutation cache hit (1-minute steps) unchanged, Sun 13.1 us, coarse Moon 22.8 us. flow check (whitespace, unit) passed on tree d6dd23557160. Remaining finding, not changed: the Moon lags Horizons by 16.6-20.1\" in ecliptic longitude at all six test dates (latitude within 0.8\"); best fit is a time offset of +27 to +32 s; not caused by the obliquity or by Delta T; the six dates are all within 30 deg of new Moo",
+      "tokens": null
+    },
+    {
+      "event_id": "5d5bc372-9052-4b01-822c-5a09330d67ba",
+      "event": "task/progress",
+      "at": "2026-12-22T11:00:30.447620Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14110857-3f8a-4d28-beee-b7bd7f1385c3",
+      "text": "Review started"
+    },
+    {
+      "event_id": "343057d7-6ac0-4e6f-adb8-e2eca459cdfd",
+      "event": "review/started",
+      "at": "2026-12-22T11:00:30.447866Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "63f81ce1-78c2-4154-aac4-5373a8496e6c",
+      "event": "task/progress",
+      "at": "2026-12-22T11:00:54.855347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14110857-3f8a-4d28-beee-b7bd7f1385c3",
+      "text": "Reviewer started",
+      "attempt_id": "864ed22e-95b8-432e-8b29-efd49fbda41d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5bd7c89f-bac1-4d97-880d-a1b4ff9db57c",
+      "event": "task/progress",
+      "at": "2026-12-22T11:03:28.660147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14110857-3f8a-4d28-beee-b7bd7f1385c3",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5bffd44a-e9c6-4583-b058-4630b396a6b8",
+      "event": "review/passed",
+      "at": "2026-12-22T11:03:28.660567Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "14110857-3f8a-4d28-beee-b7bd7f1385c3",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "2c8394f7a4161bccec50eb6ca2ba9fa04b77805c",
+      "returned": 0
+    },
+    {
+      "event_id": "b67c623c-5994-4b90-be76-a2410bfdb2f3",
+      "event": "ticket/closed",
+      "at": "2026-12-22T11:04:02.130427Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-22T11:04:02.130401Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "74f71de2c8abffe1f8de97be7c65d47029dcb288"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "moving_targets",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "66c87dde41a89279318f9e21e7da127ef431b76f",
+        "tree": "03adebe21cf6853e5a6ab99e08067c54af310517",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T10:30:32.927141Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/e853c518-9241-4b55-8d35-0c8244b15eb6/03adebe21cf6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "66c87dde41a89279318f9e21e7da127ef431b76f",
+        "tree": "03adebe21cf6853e5a6ab99e08067c54af310517",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-22T10:32:15.344212Z",
+        "duration_s": 102.4,
+        "log": "/tmp/factory-flow/e853c518-9241-4b55-8d35-0c8244b15eb6/03adebe21cf6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a54e943155d6e62557501cdd5a3828a5158e5c5d",
+        "tree": "bf5ee2f6343d0aabf50243344d70918509568fff",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T10:33:22.229385Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/e853c518-9241-4b55-8d35-0c8244b15eb6/bf5ee2f6343d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a54e943155d6e62557501cdd5a3828a5158e5c5d",
+        "tree": "bf5ee2f6343d0aabf50243344d70918509568fff",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T10:35:51.377870Z",
+        "duration_s": 149.1,
+        "log": "/tmp/factory-flow/e853c518-9241-4b55-8d35-0c8244b15eb6/bf5ee2f6343d-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ab17d458a9c68110a10d7cdbd049a7ad44cf1c04",
+        "tree": "122b488a5ff4e6b044f62ed24b210cdc3431d1c2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T10:55:26.077987Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/e853c518-9241-4b55-8d35-0c8244b15eb6/122b488a5ff4-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ab17d458a9c68110a10d7cdbd049a7ad44cf1c04",
+        "tree": "122b488a5ff4e6b044f62ed24b210cdc3431d1c2",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-22T10:56:54.232099Z",
+        "duration_s": 88.1,
+        "log": "/tmp/factory-flow/e853c518-9241-4b55-8d35-0c8244b15eb6/122b488a5ff4-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2c8394f7a4161bccec50eb6ca2ba9fa04b77805c",
+        "tree": "d6dd235571606c8ba8f514dff2ca7d7f47062bdd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T10:57:18.454010Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/e853c518-9241-4b55-8d35-0c8244b15eb6/d6dd23557160-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "2c8394f7a4161bccec50eb6ca2ba9fa04b77805c",
+        "tree": "d6dd235571606c8ba8f514dff2ca7d7f47062bdd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-22T10:59:45.220238Z",
+        "duration_s": 146.8,
+        "log": "/tmp/factory-flow/e853c518-9241-4b55-8d35-0c8244b15eb6/d6dd23557160-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff moving_targets...HEAD (2c8394f7a4, clean worktree) and all callers of indigocat_earth_heliocentric_coords, indigocat_sun_geometric_coords, indigocat_sun_equatorial_coords, indigocat_moon_equatorial_coords(_prec/_coarse) and indigocat_ecliptical_to_equatorial_coords: the seven planets via sun_geometric_coords + heliocentric_to_cartesian (J2000 obliquity 0.397777156, consistent with the new 84381.448 constant), indigocat_get_ss_data, scheduler sky/night, planner sky and scripting solar_altitude (all treat the result as J2000 and precess to date; no frame mixing). Sign: VSOP87B B kept, Sun at (L+180, -B); Meeus 32.3 delta_B flips sign under L+180, so the FK5 step stays antipodally consistent. Moon: ELP82B W1 rate 1732559343.73604\"/cy is the sidereal rate and the Laskar P/Q rotation gives the J2000 ecliptic, so the J2000 obliquity is right. New export uses INDIGO_EXTERN like the rest of indigocat (indigo.def lists no indigocat symbols). Tests: the new tolerances exclude the old values (latitude 0.1\" vs >=1.4\" flip, Venus/Mars 5\" vs up to 56\", Sun 7\" vs 27.7\", Moon 24\" vs 26.0\" - the Moon margin rests on one date). Reference data stored with source, query and retrieval date; no network. Bit-for-bit recapture and planner 06:18:06Z accepted on the implementer's stated independent computation; existing_earth_unchanged replaced by a tolerance comparison against the Horizons-checked J2000 Earth, while bit identity of the float path remains pinned through the Sun values of the bit-for-bit test. Limits: no tests rerun (unit and whitespace passed at 2c8394f7a4); Horizons numbers not re-queried (no network); the pre-existing use of Meeus' FK5 correction (with its -1.397T term meant for VSOP87D) on VSOP87B was not changed and is below 0.1\"; Moon longitude lag cause not identified.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "2c8394f7a4161bccec50eb6ca2ba9fa04b77805c",
+        "tree": "d6dd235571606c8ba8f514dff2ca7d7f47062bdd",
+        "at": "2026-12-22T11:03:28.660010Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-22T10:24:37.065312Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Evidence from ticket 9f82cc08 (test earth_j2000_matches_horizons_vectors, Horizons reference retrieved 2026-12-22): JPL Horizons ecliptic latitude of the Earth vs VSOP87B B without negation: JD 2461212.5 +12.548\" vs +12.511\"; JD 2466214.5 -4.825\" vs -4.793\"; JD 2451545.0 -0.857\" vs -0.818\". The un-negated VSOP87B latitude has the correct sign; the negation in indigocat_earth_heliocentric_coords() (indigocat_earth.c) is wrong, about 25\" in 2026 (dz -1.235e-4 AU at JD 2461212.5). Ticket 9f82cc08 adds indigocat_earth_heliocentric_j2000() with the correct sign and double-precision Earth tables, and leaves the old function bit-identical. (Copied from fd8f2ba7.) Impact analysis given to the owner on 2026-12-22: the Sun latitude error is about +-25\" in 2026 and grows about 1\"/year. Planets inherit it through the Sun vector, about 25\"/distance(au): Venus up to about 90\", Mars and Mercury 40-60\", Jupiter and Saturn 3-6\". The Moon and the new orbit code are not affected. Users: scheduler and planner twilight (about 2 s), scripting solar_altitude(), the server sky map /data/stars.json (indigocat_get_ss_data), tools/scheduler_sandbox.py. Fix: remove the negation in indigocat_earth.c and keep the one in indigocat_sun.c (check that indigocat_vsop87_to_fk5() stays consistent), tighten the Sun test tolerance in indigo_test/unit/test_indigocat_corrections.c, and update existing_earth_unchanged in test_indigocat_orbit.c to the corrected values.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-22T10:36:08.618483Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and result (implementer). New/changed tests, run on the unfixed code (633316fd2 + tests only): FAIL sun_ecliptic_latitude_matches_horizons (JD 2448908.5: Sun latitude +0.673\" vs Horizons -0.702\", tolerance 0.1\"; wrong sign at every date, 2026-06-21 +12.47\" vs -12.55\", 2058-06-27 +26.37\" vs -26.45\"), FAIL venus_and_mars_match_horizons_within_5_arcsec (Venus 15.4/38.7/31.6/16.4/56.5/11.0\", Mars 35.5/4.6/30.9/4.5/10.4/16.8\" at JD 2458319.5, 2460169.5, 2460692.5, 2460757.5, 2461337.5, 2461455.5), FAIL existing_earth_agrees_with_j2000_earth (latitude of the old function differs from the J2000 Earth by twice the latitude). Fix: indigocat_earth.c no longer negates B; indigocat_sun.c keeps its -B. After the fix: Sun latitude within 0.02\" of Horizons at all 8 dates (1992-2058), Venus 0.8-2.3\", Mars 0.1-3.2\", all three tests pass; moon_sun_and_nutation_match_captured_values_bit_for_bit recaptured (only Sun RA/Dec changed, by 1.6-26.6\" = twice the Sun latitude; Moon and nutation bit-identical); test_agent_planner_plan reason_texts: sunrise 2026-11-29 Bratislava 06:18:07Z -> 06:18:05Z, an independent computation of the sunrise crossing with the old and new Sun gives -2.0 s. flow check (whitespace, unit) passed on tree bf5ee2f6343d. indigocat_vsop87_to_fk5(): Meeus eq. 32.3 is a small frame rotation for heliocentric L, B with the true latitude; Earth (L, B) and Sun (L+180, -B) are antipodal and the formulas keep that only with the true sign of B, so the corrected sign is the consistent one (correction below 0.1\"). Remaining finding, not changed (scope): indigocat_sun_equatorial_coords() converts the J2000 ecliptic Sun with the obliquity of date (nutation.ecliptic), not the J2000 obliquity; that is -12\" in 2026, -27\" in 2058. It nearly cancelled the sign error, so the Sun RA/Dec against Horizons does not improve with this fix alone (2026-06-21 TT: 12.7\" before, 12.4\" after; 2058: 25.6\" -> 27.4\"); with the J2000 obliquity it would be within 2\" at all tested dates (the rest is the float rounding of the L1 rate). The 30\" Sun RA/Dec test is therefore left unchanged; the new latitude test is what catches the sign error.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-22T11:00:00.280924Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "J2000 obliquity (owner decision), implementer. Moon frame confirmed: indigocat_moon_geocentric_coords() applies the ELP2000-82B rotation with Laskar's P/Q series (P1 0.10180391e-4 ... Q5 -0.320334e-14) after the longitude with precession W1 (1732559343.73604\"/cy), which refers the Moon to the inertial mean ecliptic and equinox of J2000, as in Chapront's ELP82B program. Change: new exported indigocat_ecliptical_to_equatorial_j2000() (indigocat_transform.c/.h, obliquity 84381.448\" = 23.4392911 deg, IAU 1976); indigocat_sun_equatorial_coords() and indigocat_moon_equatorial_coords_prec() use it; indigocat_ecliptical_to_equatorial_coords() unchanged. Reproduction: Sun test tightened to 7\" and Moon test to 24\" (renamed sun_matches_horizons_j2000_within_7_arcsec, moon_matches_horizons_j2000_within_24_arcsec) failed on the previous code: Sun 2.6/2.8/6.9/9.4/7.1/27.7\", Moon 2040-12-03 26.0\" (coarse 26.5\"). After: Sun 2.6/2.7/3.6/3.6/4.3/4.7\" (the rest is mostly the Delta T the Sun does not apply to the UT date; with JDE it is 0.03-1.97\"), Moon 16.6-20.1\", coarse 17.2-21.4\"; coarse_moon_stays_within_5_arcsec_of_full_theory still 3.57\" max. Bit-for-bit values recaptured: Sun moved 0/3.0/4.4/13.8\", Moon 0/0.4/6.7/11.4\" (bounded by the obliquity difference, 46.8\"/century), nutation bit-identical. Planner reason_texts sunrise 06:18:05Z -> 06:18:06Z: an independent crossing of -0.833 deg gives +0.93 s (net -1.1 s against the original 06:18:07Z). Performance (this host, -O2, 200000 calls, every call recomputing nutation): Sun 31.4 -> 22.6 us, coarse Moon 37.6 -> 28.3 us; with the nutation cache hit (1-minute steps) unchanged, Sun 13.1 us, coarse Moon 22.8 us. flow check (whitespace, unit) passed on tree d6dd23557160. Remaining finding, not changed: the Moon lags Horizons by 16.6-20.1\" in ecliptic longitude at all six test dates (latitude within 0.8\"); best fit is a time offset of +27 to +32 s; not caused by the obliquity or by Delta T; the six dates are all within 30 deg of new Moon, so a constant offset cannot be told from a phase-dependent one with this data.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Scope: the implementer found a second defect. indigocat_ecliptical_to_equatorial_coords() (indigocat_transform.c:45) converts with the obliquity of date including nutation (nutation.ecliptic), but indigocat_sun_equatorial_coords() feeds it a J2000 ecliptic position. The Sun RA/Dec is therefore off by about -12\" in 2026 and -27\" in 2058, which almost cancels the sign error, so the Sun RA/Dec does not improve with the sign fix alone (2026-06-21 12.7\" -> 12.4\"). With the J2000 obliquity the Sun is within 2\" at every tested date. The Moon goes through the same conversion (indigocat_moon.c:39136), whether its ELP output frame is J2000 or of date must be checked. Fix the obliquity in this ticket (and check the Moon), or in a separate ticket?",
+        "at": "2026-12-22T10:36:45.787448Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner decision 2026-12-22: fix the obliquity in this ticket. indigocat_sun_equatorial_coords() and the Moon (indigocat_moon_equatorial_coords_prec(); its ELP output is already rotated to the J2000 ecliptic by the P/Q rotation in indigocat_moon_geocentric_coords()) convert their J2000 ecliptic positions with the fixed J2000 obliquity 23.4392911 deg instead of the obliquity of date. Keep the public indigocat_ecliptical_to_equatorial_coords() unchanged for external users; add a J2000 conversion. Tighten the Sun and Moon Horizons tests from 30\" to a few arcsec, recapture the bit-for-bit reference values, and update scheduler/planner expectations only where exactly explained. Expected effect: Sun and Moon within about 2\" of Horizons, and no nutation call (Sun about -19%, coarse Moon about -12% time).",
+        "answered_at": "2026-12-22T10:47:17.432024Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "74f71de2c8abffe1f8de97be7c65d47029dcb288",
+      "tree": "d6dd235571606c8ba8f514dff2ca7d7f47062bdd",
+      "base": "moving_targets",
+      "at": "2026-12-22T11:04:01.852811Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-22T10:24:26.693840Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-22T10:24:37.133159Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2317129.55,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 51,
+    "sha256": "4dcbd67a7ff9e518474e51a47ffc75ea5b7f2d9fda93857a9a5e277056141314"
+  }
+}
