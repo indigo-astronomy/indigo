@@ -272,9 +272,9 @@ DSLR specific:
 | Method | Description |
 |---|---|
 | `capture_batch(count, exposure)` | Capture a batch of `count` frames of `exposure` seconds each. |
-| `capture_batch(name_template, count, exposure)` | As above, but also set the file name template for this batch. |
+| `capture_batch(name_template, count, exposure)` | As above, but also set the file name template. Not recommended: the template stays set after the batch and changes the file names of every later capture; set it with `set_file_template()` and use `capture_batch(count, exposure)`. |
 | `capture_stream(count, exposure)` | Capture `count` frames in streaming mode, `exposure` seconds each. |
-| `capture_stream(name_template, count, exposure)` | As above with a file name template. |
+| `capture_stream(name_template, count, exposure)` | As above with a file name template. Not recommended, for the same reason; set the template with `set_file_template()` and use `capture_stream(count, exposure)`. |
 | `start_preview(exposure)` | Start a continuous preview with the given `exposure`. |
 | `stop_preview()` | Stop the preview. |
 

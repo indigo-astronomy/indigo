@@ -272,7 +272,7 @@ A one-off urgent task with `retry` stays in the list; with `fail` it leaves the 
 var sequence = new Sequence(scheduler_task.name);
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
-sequence.capture_batch("C2025A1", 30, 60);
+sequence.capture_batch(30, 60);
 sequence.start();
 ```
 
@@ -305,6 +305,7 @@ sequence.start();
 - **Daylight:** a task without `@target` and without `@twilight` can run in daylight.
 - **Body:** the body also runs for the duration estimate, where `sequence.start()` executes nothing. Anything done outside sequence steps, such as setting a property directly, would happen during the estimate too. Put every action in a sequence step.
 - **Body:** settings carry over between tasks. Set filter, binning and so on in every task, or put the setters every task needs, such as the camera mode, gain, offset, frame type and track rate, in the [restore defaults task](INDIGO_SCHEDULER_GUIDE.md#the-restore-defaults-task) (`AGENT_SCHEDULER_HOOKS.DEFAULTS`). Its steps run at the start of every task run, not of hook runs; only setters are allowed.
+- **Body:** use `capture_batch(count, exposure)` and `capture_stream(count, exposure)`; the forms with a name template are not recommended, the template stays set for the following tasks. Set it once with `set_file_template()` in the [restore defaults task](INDIGO_SCHEDULER_GUIDE.md#the-restore-defaults-task); `%o` stands for the task name.
 - **Body:** do not change the meridian flip in a task. Set it once in the `STARTUP` hook.
 - **Waits:** do not use `wait_until()`, `wait_until_solar_altitude_below()` or `wait_until_target_altitude_above()` in a task. Their length is unknown, so the duration cannot be estimated. A task that waits for its own time also defeats the scheduler, which decides when a task runs. Use `@window`, `@twilight` and `@altitude` instead.
 - **Checkpoints:** avoid `break_at()`, `break_at_ha()`, `break_if_…()` and `resume_point()` in a task. A run that ends at an unpredictable point makes the estimated and measured durations wrong, and the plan relies on them. Put the limits in the header and size the sequence to fit.

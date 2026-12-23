@@ -1365,7 +1365,7 @@ sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
-sequence.capture_batch("12P", 30, 60);
+sequence.capture_batch(30, 60);
 sequence.reset_track_rate_offset();
 sequence.start();
 ```
@@ -1398,7 +1398,7 @@ sequence.enable_tracking();
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_track_rate("SIDEREAL");
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
-sequence.capture_batch("C2025A1", 30, 60);
+sequence.capture_batch(30, 60);
 sequence.reset_track_rate_offset();
 sequence.start();
 ```

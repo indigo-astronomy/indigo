@@ -920,7 +920,7 @@ A comet or an asteroid moves against the stars, so the mount must track it a lit
 var sequence = new Sequence(scheduler_task.name);
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
-sequence.capture_batch("12P", 30, 60);
+sequence.capture_batch(30, 60);
 sequence.start();
 ```
 
@@ -946,7 +946,7 @@ Elements get old: the planets pull the real orbit away from them. When their epo
 var sequence = new Sequence(scheduler_task.name);
 sequence.slew(scheduler_task.ra, scheduler_task.dec);
 sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);
-sequence.capture_batch("C2025A1", 30, 60);
+sequence.capture_batch(30, 60);
 sequence.start();
 ```
 
@@ -1577,6 +1577,7 @@ See also: [Where the data goes](#where-the-data-goes).
 
 - **Build, then start.** The body runs once on every upload and edit, to estimate the duration. In that pass `sequence.start()` executes nothing; it only adds up the times of the steps. Code outside sequence steps still runs in that pass, so up to `sequence.start()` the body must only build the sequence. It must not change properties, start timers or send messages itself. Everything that acts on the equipment belongs in sequence steps.
 - **Set up everything you rely on.** The scheduler does not reset the agents between tasks. A setting made by one task stays for the next one. Set the filter, the binning and other options in every task, or put the setters that every task needs in the [restore defaults task](#the-restore-defaults-task). The scheduler resets only the object name, the folder and the FITS keywords it sets itself, and the track rate offset of the mount, see [Comets and asteroids](#comets-and-asteroids).
+- **Capture without a name template.** Use `capture_batch(count, exposure)` and `capture_stream(count, exposure)`. The forms with a name template are not recommended: the template stays set for the following tasks, and the scheduler does not put it back. Set the template once with `set_file_template()`, for example in the [restore defaults task](#the-restore-defaults-task). The scheduler sets the object name to the task name, so `%o` in the template names the task.
 - **Leave the meridian flip alone.** Set it once, in the `STARTUP` hook. The night plan assumes that it holds for the whole night.
 - **End the sequence in the right state.** A sequence that ends Ok counts as a success. One that ends Alert counts as a failure.
 - **No waits, no checkpoints.** Do not use `wait_until()`, `wait_until_solar_altitude_below()` or `wait_until_target_altitude_above()`, and avoid `break_at()`, `break_at_ha()`, `break_if_…()` and `resume_point()`. Put the limits in the header and size the sequence to fit. See [Constraints](#constraints).
