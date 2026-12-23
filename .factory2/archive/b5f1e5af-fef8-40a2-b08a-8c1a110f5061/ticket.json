@@ -1,0 +1,526 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b5f1e5af-fef8-40a2-b08a-8c1a110f5061",
+  "revision": 18,
+  "title": "indigo_agent_scripting: allow enable_tracking() and disable_tracking() in the task defaults",
+  "description": "The restore defaults task of the Scheduler Agent should accept enable_tracking() and disable_tracking(). Sequence.check_defaults() in indigo_drivers/agent_scripting/library/Sequencer.js matches the steps against Sequence.defaults_allowed by function name, and both steps execute start_mount_process(\"TRACK_ON\"/\"TRACK_OFF\"), which is shared with SLEW, PARK, UNPARK, HOME and the dome processes. Allow exactly the two tracking steps (match the full execute text), keep every other start_mount_process step rejected with the existing reason, and update the comment above defaults_allowed. Rebuild whatever embeds Sequencer.js and bump the agent version as the repository convention requires. Update the documents that list the allowed defaults steps or say tracking is rejected (agent_scripting/library/Sequencer.md check_defaults(), INDIGO_SCHEDULER_GUIDE.md restore defaults task, SCHEDULER.md, SCHEDULER_TASK_RULES_CHEATSHEET.md as applicable). Extend the sequencer/scheduler tests: check_defaults() accepts enable_tracking() and disable_tracking(), still rejects park(), unpark(), home(), slew() and the dome steps, and a run with such defaults executes the tracking step.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-23T22:33:37.455500Z",
+  "status": "closed",
+  "branch": "ticket/b5f1e5af-fef8-40a2-b08a-8c1a110f5061",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f2301231-ff61-415f-a4fd-7527720eb4a9",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-23T22:33:48.278349Z",
+          "last_activity_at": "2026-12-23T22:44:33.871213Z",
+          "ended_at": "2026-12-23T22:44:33.871213Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 645592.864,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f2c31f12-ebc7-4cbe-a7e0-ed2ab9fc58c7",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-23T22:47:00.316156Z",
+          "last_activity_at": "2026-12-23T22:55:25.864497Z",
+          "ended_at": "2026-12-23T22:55:25.864497Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 505548.341,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T22:33:48.278349Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/b5f1e5af-fef8-40a2-b08a-8c1a110f5061"
+        },
+        {
+          "at": "2026-12-23T22:44:33.871213Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-23T22:47:00.316156Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-23T22:55:25.864497Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1151141.205,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "5f91b568-401b-47d8-9ab3-c8ac52bb9e7f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "34929f83-e5a6-43f6-8067-d28065da912a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-23T22:44:33.871270Z",
+          "last_activity_at": "2026-12-23T22:47:00.316065Z",
+          "ended_at": "2026-12-23T22:47:00.316065Z",
+          "outcome": {
+            "summary": "Inaccurate rejection reason for the dome steps. indigo_drivers/agent_scripting/library/Sequencer.md:157 says the internal step start_mount_process() 'also runs slew(), park(), unpark(), home() and the dome steps, which stay rejected as step 'start_mount_process' is not allowed', and indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1323 says 'the park, unpark and homing of the mount and the dome steps are refused, step 'start_mount_process' is not allowed'. The comment at indigo_drivers/agent_scripting/library/Sequencer.js:685 has the same wording. That holds only for dome_park(), dome_unpark(), dome_open() and dome_close() (Sequencer.js:531-549). dome_slew() builds set_dome_goto() and dome_slew() (Sequencer.js:525-529), does not use start_mount_process(), and is rejected as step 'dome_slew' is not allowed; the test defaults_allowlist expects exactly that (['dome_slew',...] in the rejected list of indigo_test/integration/test_agent_scripting_sequencer.c:2335). Fix: name the four dome steps, for example 'dome_park(), dome_unpark(), dome_open() and dome_close()' in Sequencer.md and the Sequencer.js comment, and 'the dome park, unpark, open and close' in SCHEDULER.md. If the comment changes, regenerate Sequencer.js.dat with build/bin/indigo_hexdump. INDIGO_SCHEDULER_GUIDE.md:786 only says the dome steps are refused and is correct.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 146444.795,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cb219f85-3040-41c0-8f7d-dd7296afb9de",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-23T22:55:25.864509Z",
+          "last_activity_at": "2026-12-23T22:55:25.864532Z",
+          "ended_at": "2026-12-23T22:55:25.864532Z",
+          "outcome": {
+            "summary": "Recheck at tree f7a596fb4d95 (commit ca760cf24). The one finding from round 1 is fixed: Sequencer.js:685 (comment), Sequencer.md:157 and SCHEDULER.md:1323 now name dome_park(), dome_unpark(), dome_open() and dome_close() (in SCHEDULER.md: the park, unpark, opening and closing of the dome) as the steps rejected as step 'start_mount_process' is not allowed. dome_slew() is no longer included. Nothing else changed since round 1. Sequencer.js.dat is byte-identical to a fresh build/bin/indigo_hexdump of the current Sequencer.js. The recorded flow check log for this tree shows test_agent_scripting_sequencer 112/112 passed; I did not rerun it. The parked-mount 3-minute behavior was verified from indigo_agent_mount.c tracking_on_process and the generated parked guard, not by running it.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T22:44:33.871270Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-23T22:47:00.316065Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Inaccurate rejection reason for the dome steps. indigo_drivers/agent_scripting/library/Sequencer.md:157 says the internal step start_mount_process() 'also runs slew(), park(), unpark(), home() and the dome steps, which stay rejected as step 'start_mount_process' is not allowed', and indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1323 says 'the park, unpark and homing of the mount and the dome steps are refused, step 'start_mount_process' is not allowed'. The comment at indigo_drivers/agent_scripting/library/Sequencer.js:685 has the same wording. That holds only for dome_park(), dome_unpark(), dome_open() and dome_close() (Sequencer.js:531-549). dome_slew() builds set_dome_goto() and dome_slew() (Sequencer.js:525-529), does not use start_mount_process(), and is rejected as step 'dome_slew' is not allowed; the test defaults_allowlist expects exactly that (['dome_slew',...] in the rejected list of indigo_test/integration/test_agent_scripting_sequencer.c:2335). Fix: name the four dome steps, for example 'dome_park(), dome_unpark(), dome_open() and dome_close()' in Sequencer.md and the Sequencer.js comment, and 'the dome park, unpark, open and close' in SCHEDULER.md. If the comment changes, regenerate Sequencer.js.dat with build/bin/indigo_hexdump. INDIGO_SCHEDULER_GUIDE.md:786 only says the dome steps are refused and is correct."
+        },
+        {
+          "at": "2026-12-23T22:55:25.864509Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-23T22:55:25.864532Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck at tree f7a596fb4d95 (commit ca760cf24). The one finding from round 1 is fixed: Sequencer.js:685 (comment), Sequencer.md:157 and SCHEDULER.md:1323 now name dome_park(), dome_unpark(), dome_open() and dome_close() (in SCHEDULER.md: the park, unpark, opening and closing of the dome) as the steps rejected as step 'start_mount_process' is not allowed. dome_slew() is no longer included. Nothing else changed since round 1. Sequencer.js.dat is byte-identical to a fresh build/bin/indigo_hexdump of the current Sequencer.js. The recorded flow check log for this tree shows test_agent_scripting_sequencer 112/112 passed; I did not rerun it. The parked-mount 3-minute behavior was verified from indigo_agent_mount.c tracking_on_process and the generated parked guard, not by running it."
+        }
+      ],
+      "result": {
+        "summary": "Recheck at tree f7a596fb4d95 (commit ca760cf24). The one finding from round 1 is fixed: Sequencer.js:685 (comment), Sequencer.md:157 and SCHEDULER.md:1323 now name dome_park(), dome_unpark(), dome_open() and dome_close() (in SCHEDULER.md: the park, unpark, opening and closing of the dome) as the steps rejected as step 'start_mount_process' is not allowed. dome_slew() is no longer included. Nothing else changed since round 1. Sequencer.js.dat is byte-identical to a fresh build/bin/indigo_hexdump of the current Sequencer.js. The recorded flow check log for this tree shows test_agent_scripting_sequencer 112/112 passed; I did not rerun it. The parked-mount 3-minute behavior was verified from indigo_agent_mount.c tracking_on_process and the generated parked guard, not by running it.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 146444.818,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c2c43fda-76b0-45c5-bfb5-b3dbd6607615",
+      "event": "ticket/created",
+      "at": "2026-12-23T22:33:37.456331Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "fc53046f-5f35-47f0-87de-975d997eaa81",
+      "event": "ticket/confirmed",
+      "at": "2026-12-23T22:33:37.596621Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f991c0a1-b76b-4193-b46d-3cdeca19218c",
+      "event": "task/progress",
+      "at": "2026-12-23T22:33:48.278544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Implementation started on branch ticket/b5f1e5af-fef8-40a2-b08a-8c1a110f5061"
+    },
+    {
+      "event_id": "21194f81-b690-4e4f-8c52-f51747fe15f5",
+      "event": "ticket/started",
+      "at": "2026-12-23T22:33:48.281229Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/b5f1e5af-fef8-40a2-b08a-8c1a110f5061",
+      "base": "master"
+    },
+    {
+      "event_id": "2d9abc70-ece0-4112-b832-60f202f5ab16",
+      "event": "task/progress",
+      "at": "2026-12-23T22:35:22.170490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Coordinator restored the changes of the withdrawn ticket; building and running test_agent_scripting_sequencer",
+      "attempt_id": "f2301231-ff61-415f-a4fd-7527720eb4a9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0dcebda9-f3a4-49a6-b5f6-a2a0d83a8a0a",
+      "event": "task/progress",
+      "at": "2026-12-23T22:44:27.134132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7a84bf6d-6fef-455f-b861-8bb349fd9ab2",
+      "event": "task/progress",
+      "at": "2026-12-23T22:44:27.171212Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "be437160-fd28-419a-a450-8cc74b5405ad",
+      "event": "check/passed",
+      "at": "2026-12-23T22:44:27.176165Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b861e285d5654a3487e9ff3fcdc01ef87723388b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "5198acec-1f6f-4ed9-915c-a587237eb053",
+      "event": "task/progress",
+      "at": "2026-12-23T22:44:33.871351Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f91b568-401b-47d8-9ab3-c8ac52bb9e7f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3e06b067-2b26-401b-a5bf-c6939e76d97f",
+      "event": "review/started",
+      "at": "2026-12-23T22:44:33.872000Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "22fa520e-e39e-4d9c-9af2-91dc3a24cd91",
+      "event": "task/progress",
+      "at": "2026-12-23T22:44:51.359846Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f91b568-401b-47d8-9ab3-c8ac52bb9e7f",
+      "text": "Reviewer launched",
+      "attempt_id": "34929f83-e5a6-43f6-8067-d28065da912a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3f1ad6c8-f439-470f-bcbd-979dd0251508",
+      "event": "task/progress",
+      "at": "2026-12-23T22:47:00.316146Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f91b568-401b-47d8-9ab3-c8ac52bb9e7f",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "c4c1ea32-0729-4abc-92fe-2a17c2ec7542",
+      "event": "task/progress",
+      "at": "2026-12-23T22:47:00.316186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "743fca49-e497-4711-86bb-ad3ca0c9529d",
+      "event": "review/changes_requested",
+      "at": "2026-12-23T22:47:00.316805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f91b568-401b-47d8-9ab3-c8ac52bb9e7f",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b861e285d5654a3487e9ff3fcdc01ef87723388b",
+      "returned": 0
+    },
+    {
+      "event_id": "d759929c-57a4-40f1-b246-513f959dc938",
+      "event": "task/progress",
+      "at": "2026-12-23T22:48:19.948244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Check command-1 started: git diff --check master...HEAD"
+    },
+    {
+      "event_id": "b145d25c-5dde-4d2c-a5bb-6d896b9edfe0",
+      "event": "task/progress",
+      "at": "2026-12-23T22:48:19.986020Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "5e3b7b8c-70fe-4417-8dc2-2281547b3b8c",
+      "event": "task/progress",
+      "at": "2026-12-23T22:48:19.991239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Check command-2 started: cd indigo_test && timeout 3000 build/integration/test_agent_scripting_sequencer"
+    },
+    {
+      "event_id": "705193ad-369b-464b-b197-d4e382b9ead5",
+      "event": "task/progress",
+      "at": "2026-12-23T22:54:56.500290Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e59ff9db-aa5b-4a9b-a72e-9d7c815afce3",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "aa055935-87e7-4922-ae9e-56278c4c727c",
+      "event": "check/passed",
+      "at": "2026-12-23T22:54:56.507837Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ca760cf24133e405bb806f9cffcac6501caef30f",
+      "checks": "command-1 passed, command-2 passed"
+    },
+    {
+      "event_id": "422c114f-e0dd-4e94-abf8-2f5aaead0f9b",
+      "event": "task/progress",
+      "at": "2026-12-23T22:55:25.864595Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f91b568-401b-47d8-9ab3-c8ac52bb9e7f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "aa7a30f5-ea94-4bdc-a23f-394c83282b5b",
+      "event": "review/passed",
+      "at": "2026-12-23T22:55:25.865244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5f91b568-401b-47d8-9ab3-c8ac52bb9e7f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ca760cf24133e405bb806f9cffcac6501caef30f",
+      "returned": 0
+    },
+    {
+      "event_id": "4edcf2dd-48d4-4306-84ec-d72e0dc30918",
+      "event": "ticket/closed",
+      "at": "2026-12-23T22:58:17.990384Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-23T22:58:17.990349Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "fca25d7fefb696f5d0dc728a2dde76abf0443bd2"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b861e285d5654a3487e9ff3fcdc01ef87723388b",
+        "tree": "667198764cb99e45bf05cf9d2049f773b73aef05",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T22:44:27.170529Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b5f1e5af-fef8-40a2-b08a-8c1a110f5061/667198764cb9-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "git diff --check master...HEAD",
+        "commit": "ca760cf24133e405bb806f9cffcac6501caef30f",
+        "tree": "f7a596fb4d95d60a5d1b20ce63497da55edd9722",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T22:48:19.985167Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b5f1e5af-fef8-40a2-b08a-8c1a110f5061/f7a596fb4d95-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "cd indigo_test && timeout 3000 build/integration/test_agent_scripting_sequencer",
+        "commit": "ca760cf24133e405bb806f9cffcac6501caef30f",
+        "tree": "f7a596fb4d95d60a5d1b20ce63497da55edd9722",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T22:54:56.498908Z",
+        "duration_s": 396.5,
+        "log": "/tmp/factory-flow/b5f1e5af-fef8-40a2-b08a-8c1a110f5061/f7a596fb4d95-command-2.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Inaccurate rejection reason for the dome steps. indigo_drivers/agent_scripting/library/Sequencer.md:157 says the internal step start_mount_process() 'also runs slew(), park(), unpark(), home() and the dome steps, which stay rejected as step 'start_mount_process' is not allowed', and indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1323 says 'the park, unpark and homing of the mount and the dome steps are refused, step 'start_mount_process' is not allowed'. The comment at indigo_drivers/agent_scripting/library/Sequencer.js:685 has the same wording. That holds only for dome_park(), dome_unpark(), dome_open() and dome_close() (Sequencer.js:531-549). dome_slew() builds set_dome_goto() and dome_slew() (Sequencer.js:525-529), does not use start_mount_process(), and is rejected as step 'dome_slew' is not allowed; the test defaults_allowlist expects exactly that (['dome_slew',...] in the rejected list of indigo_test/integration/test_agent_scripting_sequencer.c:2335). Fix: name the four dome steps, for example 'dome_park(), dome_unpark(), dome_open() and dome_close()' in Sequencer.md and the Sequencer.js comment, and 'the dome park, unpark, open and close' in SCHEDULER.md. If the comment changes, regenerate Sequencer.js.dat with build/bin/indigo_hexdump. INDIGO_SCHEDULER_GUIDE.md:786 only says the dome steps are refused and is correct.",
+        "coverage": "Verified: the code change (Sequencer.js:684-693) matches the full execute text only for TRACK_ON/TRACK_OFF, and every other start_mount_process step (slew, park, unpark, home, the four dome processes, enable_tracking followed by park) is still rejected with the unchanged reason, which the extended defaults_allowlist checks. Sequencer.js.dat is byte-identical to a fresh indigo_hexdump of Sequencer.js. DRIVER_VERSION went from 0x03000020 to 0x03000021. The new simulator_defaults_tracking test turns tracking off first, then checks that enable_tracking()/disable_tracking() as prepended defaults pass check_defaults(), change MOUNT_TRACKING before the body runs and leave no failure. The parked-mount claim matches the code: the generated parked guard refuses MOUNT_TRACKING; tracking_on_process in indigo_agent_mount.c:768-790 waits up to 180000 x 1 ms for the MOUNT_STATE tracking light, which does not change for a mount that publishes MOUNT_STATE, so AGENT_START_PROCESS goes Alert after about 3 minutes. I did not run it. I searched scheduler.html, PROPERTIES.md, SCHEDULER_DATA_MODEL.md and SCHEDULER_COMPARISON.md and found no other list of allowed steps; the scheduler.html tooltip 'setter steps' was already approximate. I reran no tests: the coordinator reported 112/112 for test_agent_scripting_sequencer on this tree, but that run is not recorded in the ticket's checks or notes.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b861e285d5654a3487e9ff3fcdc01ef87723388b",
+        "tree": "667198764cb99e45bf05cf9d2049f773b73aef05",
+        "at": "2026-12-23T22:47:00.316037Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck at tree f7a596fb4d95 (commit ca760cf24). The one finding from round 1 is fixed: Sequencer.js:685 (comment), Sequencer.md:157 and SCHEDULER.md:1323 now name dome_park(), dome_unpark(), dome_open() and dome_close() (in SCHEDULER.md: the park, unpark, opening and closing of the dome) as the steps rejected as step 'start_mount_process' is not allowed. dome_slew() is no longer included. Nothing else changed since round 1. Sequencer.js.dat is byte-identical to a fresh build/bin/indigo_hexdump of the current Sequencer.js. The recorded flow check log for this tree shows test_agent_scripting_sequencer 112/112 passed; I did not rerun it. The parked-mount 3-minute behavior was verified from indigo_agent_mount.c tracking_on_process and the generated parked guard, not by running it.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ca760cf24133e405bb806f9cffcac6501caef30f",
+        "tree": "f7a596fb4d95d60a5d1b20ce63497da55edd9722",
+        "at": "2026-12-23T22:55:25.864476Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "fca25d7fefb696f5d0dc728a2dde76abf0443bd2",
+      "tree": "f7a596fb4d95d60a5d1b20ce63497da55edd9722",
+      "base": "master",
+      "at": "2026-12-23T22:58:17.878330Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-23T22:33:37.455500Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-23T22:33:37.596578Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1297586.023,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 29,
+    "sha256": "bf0054c96e1d2064daa7f20dbfc03e0de2fda1c6c34fc6df76320ea594fc6a09"
+  }
+}
