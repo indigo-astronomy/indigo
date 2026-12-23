@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d9daeb21-1104-4b69-a852-c3bc17a94f3f",
+  "revision": 21,
+  "title": "indigo_docs: drop the file name template from the scheduler capture_batch examples and mark the template forms as not recommended",
+  "description": "Owner request of 2026-12-23: in the scheduler documentation replace every call of the form sequence.capture_batch(\"12P\", 30, 60) by sequence.set_object_name(\"12P\") followed by sequence.capture_batch(30, 60), because the three-argument form changes the file name template (set_local_mode(null, template, null) in indigo_drivers/agent_scripting/library/Sequencer.js), which is not a good idea in a task. Occurrences: indigo_docs/INDIGO_SCHEDULER_GUIDE.md:923 and :949, indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1368 and :1401, indigo_docs/SCHEDULER_TASK_RULES_CHEATSHEET.md:275. Keep the surrounding text consistent (e.g. any sentence describing these examples). Out of scope unless the owner extends it: the examples in indigo_drivers/agent_scripting/library/Sequencer.md and the integration runners (run_scheduler_*.py, run_planner_*.py), which use a template on purpose. Documentation only; no code change.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-23T00:32:28.108471Z",
+  "status": "closed",
+  "branch": "ticket/d9daeb21-1104-4b69-a852-c3bc17a94f3f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a25d15bb-0d42-48d5-bdc4-7e8ad813eb74",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d18739fb-62c7-42d2-b5db-313b0ee8d11f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-23T00:34:52.226597Z",
+          "last_activity_at": "2026-12-23T00:35:35.108685Z",
+          "ended_at": "2026-12-23T00:35:35.108685Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 42882.088,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T00:34:52.226597Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/d9daeb21-1104-4b69-a852-c3bc17a94f3f"
+        },
+        {
+          "at": "2026-12-23T00:35:35.108685Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 42882.088,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "75ab26be-ba8e-445b-aa49-3d485d6a9295",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "65f4cfb4-0324-40a4-a82b-173de5437ab7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-23T00:35:35.108720Z",
+          "last_activity_at": "2026-12-23T00:36:08.230055Z",
+          "ended_at": "2026-12-23T00:36:08.230055Z",
+          "outcome": {
+            "summary": "Read the full diff (3 files, 5 lines). Verified the two-argument capture_batch(count, exposure) form in indigo_drivers/agent_scripting/library/Sequencer.js:387-409 (no set_local_mode/template step is emitted). grep over indigo_docs/*SCHEDULER*.md and indigo_drivers/agent_scheduler/doc/*.md finds no remaining capture_batch(\"...\") or capture_stream(\"...\"); remaining 12P/C2025A1 strings are only MPC designations in @task/@orbit lines. Read the prose around all five examples: none mentions the removed name argument or a file name template. No files outside the ticket scope changed. Documentation only; no tests apply; relied on the recorded whitespace check.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 33121.335,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e3aaa1a1-78df-4f38-97b6-412a5f59f551",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-23T00:41:36.360370Z",
+          "last_activity_at": "2026-12-23T00:41:36.360394Z",
+          "ended_at": "2026-12-23T00:41:36.360394Z",
+          "outcome": {
+            "summary": "Re-reviewed the whole diff against master on tree e4bf10b01c23 (4 files: INDIGO_SCHEDULER_GUIDE.md, SCHEDULER_TASK_RULES_CHEATSHEET.md, agent_scheduler/doc/SCHEDULER.md, agent_scripting/library/Sequencer.md). Reason verified: Sequencer.js:387-431 pushes set_local_mode(null, template, null) only for the three-argument string form; set_file_template() (Sequencer.js:370, 2185) calls the same set_local_mode(null, template, null); the scheduler restores only DIR, SUBDIR and OBJECT (guide 'What is put back' ~1004; no PREFIX handling in indigo_drivers/agent_scheduler/*.c), so the template persists. set_file_template is in Sequence.defaults_allowed (Sequencer.js:682) and the guide's allowed-steps list. %o expands to CCD_LOCAL_MODE.OBJECT (CCD_DRIVER_SAVED_IMAGES.md:45), which the scheduler sets to the task name. Anchors #the-restore-defaults-task (guide line 745) resolve from the guide and from the cheatsheet (same directory). Style matches neighbouring bullets and table rows. Five capture_batch examples unchanged since the first round; no other occurrences. Documentation only; relied on the recorded whitespace check.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T00:35:35.108720Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-23T00:36:08.230055Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff (3 files, 5 lines). Verified the two-argument capture_batch(count, exposure) form in indigo_drivers/agent_scripting/library/Sequencer.js:387-409 (no set_local_mode/template step is emitted). grep over indigo_docs/*SCHEDULER*.md and indigo_drivers/agent_scheduler/doc/*.md finds no remaining capture_batch(\"...\") or capture_stream(\"...\"); remaining 12P/C2025A1 strings are only MPC designations in @task/@orbit lines. Read the prose around all five examples: none mentions the removed name argument or a file name template. No files outside the ticket scope changed. Documentation only; no tests apply; relied on the recorded whitespace check."
+        },
+        {
+          "at": "2026-12-23T00:41:36.360370Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-23T00:41:36.360394Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-reviewed the whole diff against master on tree e4bf10b01c23 (4 files: INDIGO_SCHEDULER_GUIDE.md, SCHEDULER_TASK_RULES_CHEATSHEET.md, agent_scheduler/doc/SCHEDULER.md, agent_scripting/library/Sequencer.md). Reason verified: Sequencer.js:387-431 pushes set_local_mode(null, template, null) only for the three-argument string form; set_file_template() (Sequencer.js:370, 2185) calls the same set_local_mode(null, template, null); the scheduler restores only DIR, SUBDIR and OBJECT (guide 'What is put back' ~1004; no PREFIX handling in indigo_drivers/agent_scheduler/*.c), so the template persists. set_file_template is in Sequence.defaults_allowed (Sequencer.js:682) and the guide's allowed-steps list. %o expands to CCD_LOCAL_MODE.OBJECT (CCD_DRIVER_SAVED_IMAGES.md:45), which the scheduler sets to the task name. Anchors #the-restore-defaults-task (guide line 745) resolve from the guide and from the cheatsheet (same directory). Style matches neighbouring bullets and table rows. Five capture_batch examples unchanged since the first round; no other occurrences. Documentation only; relied on the recorded whitespace check."
+        }
+      ],
+      "result": {
+        "summary": "Re-reviewed the whole diff against master on tree e4bf10b01c23 (4 files: INDIGO_SCHEDULER_GUIDE.md, SCHEDULER_TASK_RULES_CHEATSHEET.md, agent_scheduler/doc/SCHEDULER.md, agent_scripting/library/Sequencer.md). Reason verified: Sequencer.js:387-431 pushes set_local_mode(null, template, null) only for the three-argument string form; set_file_template() (Sequencer.js:370, 2185) calls the same set_local_mode(null, template, null); the scheduler restores only DIR, SUBDIR and OBJECT (guide 'What is put back' ~1004; no PREFIX handling in indigo_drivers/agent_scheduler/*.c), so the template persists. set_file_template is in Sequence.defaults_allowed (Sequencer.js:682) and the guide's allowed-steps list. %o expands to CCD_LOCAL_MODE.OBJECT (CCD_DRIVER_SAVED_IMAGES.md:45), which the scheduler sets to the task name. Anchors #the-restore-defaults-task (guide line 745) resolve from the guide and from the cheatsheet (same directory). Style matches neighbouring bullets and table rows. Five capture_batch examples unchanged since the first round; no other occurrences. Documentation only; relied on the recorded whitespace check.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 33121.359,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "07f4af27-1ca8-47a2-a4d5-6fc2f1c69b59",
+      "event": "ticket/created",
+      "at": "2026-12-23T00:32:28.109211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "5def51c8-b52d-4684-a073-06af587b1314",
+      "event": "ticket/confirmed",
+      "at": "2026-12-23T00:34:41.658147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "0f0fda98-ce4c-4db5-af08-9b1b365b951d",
+      "event": "ticket/note",
+      "at": "2026-12-23T00:34:41.775267Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision 2026-12-23: drop set_object_name(); the scheduler already sets the object name to the task name (OBJECT setting). Replace each sequence.capture_batch(\"NAME\", 30, 60) by sequence.capture_batch(30, 60) only, and adjust any surrounding text that mentions the name argument.",
+      "tokens": null
+    },
+    {
+      "event_id": "4b96f629-72f9-4f65-b7d6-a7ad91f76884",
+      "event": "task/progress",
+      "at": "2026-12-23T00:34:52.226729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a25d15bb-0d42-48d5-bdc4-7e8ad813eb74",
+      "text": "Implementation started on branch ticket/d9daeb21-1104-4b69-a852-c3bc17a94f3f"
+    },
+    {
+      "event_id": "7c730cb1-df60-49a1-a41e-e6aee3b3f60e",
+      "event": "ticket/started",
+      "at": "2026-12-23T00:34:52.227315Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/d9daeb21-1104-4b69-a852-c3bc17a94f3f",
+      "base": "master"
+    },
+    {
+      "event_id": "82186752-01fe-4b47-8d79-d22a69631637",
+      "event": "task/progress",
+      "at": "2026-12-23T00:35:06.540584Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a25d15bb-0d42-48d5-bdc4-7e8ad813eb74",
+      "text": "Implementer started",
+      "attempt_id": "d18739fb-62c7-42d2-b5db-313b0ee8d11f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7b8f7827-ba55-4494-bca6-0d46f6bcf018",
+      "event": "task/progress",
+      "at": "2026-12-23T00:35:18.275958Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a25d15bb-0d42-48d5-bdc4-7e8ad813eb74",
+      "text": "Replacing the named capture_batch calls in the scheduler documents"
+    },
+    {
+      "event_id": "e13d0dba-c7cd-4c59-882c-883467c8c846",
+      "event": "task/progress",
+      "at": "2026-12-23T00:35:22.615106Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a25d15bb-0d42-48d5-bdc4-7e8ad813eb74",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "86af8a69-431a-4423-b088-53898d51caca",
+      "event": "task/progress",
+      "at": "2026-12-23T00:35:22.636644Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a25d15bb-0d42-48d5-bdc4-7e8ad813eb74",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "454824f2-abc7-40cd-9079-e272ab2a643f",
+      "event": "check/passed",
+      "at": "2026-12-23T00:35:22.641700Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a0a6db165743196e31aa522d5cbeaec272105b95",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e18e69d3-f003-4af2-9d5d-61f8764b21c8",
+      "event": "task/progress",
+      "at": "2026-12-23T00:35:35.108786Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "75ab26be-ba8e-445b-aa49-3d485d6a9295",
+      "text": "Review started"
+    },
+    {
+      "event_id": "9aac00ce-3b52-4a25-8f7a-76ab3f7a643b",
+      "event": "review/started",
+      "at": "2026-12-23T00:35:35.109325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "419c1099-cf7e-4f4b-b014-4d77ec733625",
+      "event": "task/progress",
+      "at": "2026-12-23T00:35:48.285726Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "75ab26be-ba8e-445b-aa49-3d485d6a9295",
+      "text": "Reviewer started",
+      "attempt_id": "65f4cfb4-0324-40a4-a82b-173de5437ab7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a5086acf-d5a6-4df6-b488-74bdba2e0540",
+      "event": "task/progress",
+      "at": "2026-12-23T00:36:08.230128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "75ab26be-ba8e-445b-aa49-3d485d6a9295",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "20718abe-da07-4002-b38c-8f95bc0cd195",
+      "event": "review/passed",
+      "at": "2026-12-23T00:36:08.230710Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "75ab26be-ba8e-445b-aa49-3d485d6a9295",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a0a6db165743196e31aa522d5cbeaec272105b95",
+      "returned": 0
+    },
+    {
+      "event_id": "4fad73bf-a681-431f-9853-98c5598afa72",
+      "event": "ticket/note",
+      "at": "2026-12-23T00:40:15.468324Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner addition 2026-12-23: also state that the three-parameter form (name_template, count, exposure) of capture_batch() and capture_stream() is not recommended. Reason, from the source: it sets the file name template (CCD_LOCAL_MODE prefix via set_local_mode(null, template, null)), which stays set after the batch and is not restored by the scheduler after a run, so it changes the file names of every later capture and task. Places: indigo_drivers/agent_scripting/library/Sequencer.md Capture table (the two name_template rows), and a bullet in 'Rules for the body' of indigo_docs/INDIGO_SCHEDULER_GUIDE.md (use the two-argument forms; set the template once with set_file_template(), e.g. in the restore defaults task; the scheduler sets the object name to the task name, so %o names the task). Mirror briefly in indigo_docs/SCHEDULER_TASK_RULES_CHEATSHEET.md if it has a matching rules section.",
+      "tokens": null
+    },
+    {
+      "event_id": "12cf5eea-786f-45ad-8f3c-58722e915295",
+      "event": "task/progress",
+      "at": "2026-12-23T00:40:46.601316Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Documenting that the name-template capture forms are not recommended"
+    },
+    {
+      "event_id": "b4ab7769-b33f-4698-b7c8-b7c6fd5046bb",
+      "event": "task/progress",
+      "at": "2026-12-23T00:40:51.017373Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e8fe55f4-e28d-44cb-b77a-4caf43f93a45",
+      "event": "task/progress",
+      "at": "2026-12-23T00:40:51.039442Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "05db9b4c-a9f8-483a-b5b8-5f3616cb403b",
+      "event": "check/passed",
+      "at": "2026-12-23T00:40:51.044978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "057c9ff0fd325a286d56ff6d11c56354ddf53ac7",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "afae980f-f48e-4a8f-9cb0-306707c954a2",
+      "event": "task/progress",
+      "at": "2026-12-23T00:41:36.360458Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "75ab26be-ba8e-445b-aa49-3d485d6a9295",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "dff668a2-d853-466b-a408-e00b4b6a94f2",
+      "event": "review/passed",
+      "at": "2026-12-23T00:41:36.361136Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "75ab26be-ba8e-445b-aa49-3d485d6a9295",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "057c9ff0fd325a286d56ff6d11c56354ddf53ac7",
+      "returned": 0
+    },
+    {
+      "event_id": "9f7fbd1c-100c-40d2-b268-ef6a9ae8a21a",
+      "event": "ticket/title_changed",
+      "at": "2026-12-23T00:43:50.788767Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_docs: set the object name instead of a file name template in the capture_batch examples of the scheduler documents",
+      "title": "indigo_docs: drop the file name template from the scheduler capture_batch examples and mark the template forms as not recommended"
+    },
+    {
+      "event_id": "e66485b7-35c6-49ab-8da2-76f3cab5a9db",
+      "event": "ticket/closed",
+      "at": "2026-12-23T00:43:56.281965Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-23T00:43:56.281927Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5e1e0851b757d8b6b1b584ae2e56150e1e9ac6e3"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a0a6db165743196e31aa522d5cbeaec272105b95",
+        "tree": "98138a2ab160c209d308a0cd9375707bf10da735",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T00:35:22.635980Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/d9daeb21-1104-4b69-a852-c3bc17a94f3f/98138a2ab160-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "057c9ff0fd325a286d56ff6d11c56354ddf53ac7",
+        "tree": "e4bf10b01c237bf3321ab480b3c6f4635e1b5de7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T00:40:51.038625Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/d9daeb21-1104-4b69-a852-c3bc17a94f3f/e4bf10b01c23-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff (3 files, 5 lines). Verified the two-argument capture_batch(count, exposure) form in indigo_drivers/agent_scripting/library/Sequencer.js:387-409 (no set_local_mode/template step is emitted). grep over indigo_docs/*SCHEDULER*.md and indigo_drivers/agent_scheduler/doc/*.md finds no remaining capture_batch(\"...\") or capture_stream(\"...\"); remaining 12P/C2025A1 strings are only MPC designations in @task/@orbit lines. Read the prose around all five examples: none mentions the removed name argument or a file name template. No files outside the ticket scope changed. Documentation only; no tests apply; relied on the recorded whitespace check.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a0a6db165743196e31aa522d5cbeaec272105b95",
+        "tree": "98138a2ab160c209d308a0cd9375707bf10da735",
+        "at": "2026-12-23T00:36:08.230029Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-reviewed the whole diff against master on tree e4bf10b01c23 (4 files: INDIGO_SCHEDULER_GUIDE.md, SCHEDULER_TASK_RULES_CHEATSHEET.md, agent_scheduler/doc/SCHEDULER.md, agent_scripting/library/Sequencer.md). Reason verified: Sequencer.js:387-431 pushes set_local_mode(null, template, null) only for the three-argument string form; set_file_template() (Sequencer.js:370, 2185) calls the same set_local_mode(null, template, null); the scheduler restores only DIR, SUBDIR and OBJECT (guide 'What is put back' ~1004; no PREFIX handling in indigo_drivers/agent_scheduler/*.c), so the template persists. set_file_template is in Sequence.defaults_allowed (Sequencer.js:682) and the guide's allowed-steps list. %o expands to CCD_LOCAL_MODE.OBJECT (CCD_DRIVER_SAVED_IMAGES.md:45), which the scheduler sets to the task name. Anchors #the-restore-defaults-task (guide line 745) resolve from the guide and from the cheatsheet (same directory). Style matches neighbouring bullets and table rows. Five capture_batch examples unchanged since the first round; no other occurrences. Documentation only; relied on the recorded whitespace check.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "057c9ff0fd325a286d56ff6d11c56354ddf53ac7",
+        "tree": "e4bf10b01c237bf3321ab480b3c6f4635e1b5de7",
+        "at": "2026-12-23T00:41:36.360346Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-23T00:34:41.774666Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision 2026-12-23: drop set_object_name(); the scheduler already sets the object name to the task name (OBJECT setting). Replace each sequence.capture_batch(\"NAME\", 30, 60) by sequence.capture_batch(30, 60) only, and adjust any surrounding text that mentions the name argument.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-23T00:40:15.467556Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner addition 2026-12-23: also state that the three-parameter form (name_template, count, exposure) of capture_batch() and capture_stream() is not recommended. Reason, from the source: it sets the file name template (CCD_LOCAL_MODE prefix via set_local_mode(null, template, null)), which stays set after the batch and is not restored by the scheduler after a run, so it changes the file names of every later capture and task. Places: indigo_drivers/agent_scripting/library/Sequencer.md Capture table (the two name_template rows), and a bullet in 'Rules for the body' of indigo_docs/INDIGO_SCHEDULER_GUIDE.md (use the two-argument forms; set the template once with set_file_template(), e.g. in the restore defaults task; the scheduler sets the object name to the task name, so %o names the task). Mirror briefly in indigo_docs/SCHEDULER_TASK_RULES_CHEATSHEET.md if it has a matching rules section.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5e1e0851b757d8b6b1b584ae2e56150e1e9ac6e3",
+      "tree": "e4bf10b01c237bf3321ab480b3c6f4635e1b5de7",
+      "base": "master",
+      "at": "2026-12-23T00:43:56.194868Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-23T00:32:28.108471Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-23T00:34:41.658080Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 76003.447,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 29,
+    "sha256": "ae1480f55764a7d2deb97cd1deb36d515e931e3de8a8e495b0c795fc1f1cef5d"
+  }
+}
