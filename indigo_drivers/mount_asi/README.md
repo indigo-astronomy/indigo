@@ -32,3 +32,4 @@ Driver is developed and tested with:
 ## Testing
 
 - 2026-10-15 03:06 3.0.0.33 mac arm64 simulator 31/31 OK
+- 2026-12-24 11:04 3.0.0.36 linux x64 simulator 39/39 OK

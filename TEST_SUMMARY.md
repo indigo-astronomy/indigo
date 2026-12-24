@@ -367,6 +367,7 @@
 |  | 2026-09-27 22:39 | 3.0.0.11 | mac arm64 | fake SDK | 20 / 20 | ✅ OK |
 |  | 2026-09-30 19:17 | 3.0.0.11 | linux arm64 | GPUSB Guider | 10 / 10 | ✅ OK |
 | mount_asi | 2026-10-15 03:06 | 3.0.0.33 | mac arm64 | simulator | 31 / 31 | ✅ OK |
+|  | 2026-12-24 11:04 | 3.0.0.36 | linux x64 | simulator | 39 / 39 | ✅ OK |
 | mount_ioptron | 2026-09-23 14:52 | 3.0.0.53 | mac arm64 | MountSim 2.3 (iOptron CEM25) | 8 / 8 | ✅ OK |
 |  | 2026-09-23 14:54 | 3.0.0.53 | mac arm64 | MountSim 2.3 (iOptron CEM40) | 8 / 8 | ✅ OK |
 |  | 2026-09-23 14:56 | 3.0.0.53 | mac arm64 | MountSim 2.3 (iOptron GEM45) | 8 / 8 | ✅ OK |
