@@ -1,0 +1,827 @@
+{
+  "schema_version": 1,
+  "ticket_id": "02ac68ee-eecb-4955-b25c-589c058272c3",
+  "revision": 37,
+  "title": "indigo_mount_asi: keep a pending MOUNT_TRACKING request from being overwritten by the position poll",
+  "description": "The owner explicitly authorized changing indigo_drivers/mount_asi for this ticket (2026-12-24), overriding the off-limits rule for this driver only; mxhd, ccd_apogee and system_ascol stay off limits. Defect: position_timer_callback syncs the MOUNT_TRACKING items from :GU# (indigo_mount_asi.c around 810-819) also while a client request is pending (BUSY). mount_tracking_callback (around 1315-1324) reads MOUNT_TRACKING_ON_ITEM->sw.value when it runs, so a poll between change_property and the handler makes the handler send the mount's current state instead of the requested one (a requested ON becomes :Td#) and the property ends OK. Fix: (1) the poll skips the item sync while MOUNT_TRACKING is BUSY; (2) change_property stores the requested value in the private data before queuing and mount_tracking_callback sends that value, so the request wins even in the window between the poll's check and BUSY being set. Change only what is needed, bump DRIVER_VERSION (0x03000023 -> 0x03000024). Add a regression test in indigo_test/integration/test_mount_asi_simulator.c that makes a poll run between the request and its handler (e.g. hold the device queue with a command whose reply the lx200 simulator's asi profile drops) and checks that the requested state reaches the mount (:Te# vs :Td#) and ends in the property; show it fails before the fix. Run python3 tools/run_driver_test.py mount_asi --no-record in full. Do not modify README.md files.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-24T01:38:48.888670Z",
+  "status": "closed",
+  "branch": "ticket/02ac68ee-eecb-4955-b25c-589c058272c3",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ea22cf2c-08fb-4d2a-bb4c-17e321e3645b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-24T01:39:00.982384Z",
+          "last_activity_at": "2026-12-24T01:48:53.364541Z",
+          "ended_at": "2026-12-24T01:48:53.364541Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 592382.157,
+          "tokens": null
+        },
+        {
+          "attempt_id": "26e52f43-c149-49ee-b358-e947a5f42fba",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T01:51:23.670361Z",
+          "last_activity_at": "2026-12-24T02:00:33.376214Z",
+          "ended_at": "2026-12-24T02:00:33.376214Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 549705.853,
+          "tokens": null
+        },
+        {
+          "attempt_id": "406dc574-5e81-44bf-97af-8acfa7154d2c",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T02:00:33.376320Z",
+          "last_activity_at": "2026-12-24T02:07:52.792920Z",
+          "ended_at": "2026-12-24T02:07:52.792920Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 439416.6,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T01:39:00.982384Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/02ac68ee-eecb-4955-b25c-589c058272c3"
+        },
+        {
+          "at": "2026-12-24T01:48:53.364541Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-24T01:51:23.670361Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-24T02:00:33.376214Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-24T02:00:33.376320Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-24T02:07:52.792920Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1581504.61,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "24a78986-310d-4388-ae52-0caf6bd991f5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-24T01:48:53.364606Z",
+          "last_activity_at": "2026-12-24T01:51:23.670280Z",
+          "ended_at": "2026-12-24T01:51:23.670280Z",
+          "outcome": {
+            "summary": "1) indigo_drivers/mount_asi/indigo_mount_asi.c:1110 with :812 - a MOUNT_TRACKING request whose handler is cancelled leaves the property BUSY across a reconnect, and with the new BUSY skip the poll then never syncs the tracking items again (before this change it still did). Reachable: a CONNECTION disconnect is queued (NORMAL) first, a MOUNT_TRACKING change arrives while the property is still defined, change_property sets BUSY and queues mount_tracking_callback, then mount_connect_callback's indigo_cancel_pending_handlers(device) drops it. MOUNT_TRACKING state is not reset on disconnect or in asi_init_mount (MOUNT_PARK is, around :998), so after reconnect MOUNT_TRACKING is BUSY and the poll's sync and the end-of-goto tracking start (:850) are both skipped until the next client request. Fix: settle a BUSY MOUNT_TRACKING on disconnect after the cancel, or reset its state in asi_init_mount (e.g. OK, the poll then syncs the items). 2) indigo_mount_asi.c:1606-1607 - tracking_request is read back from MOUNT_TRACKING_ON_ITEM after indigo_property_copy_values, so a poll that passed its BUSY check before change_property and writes the items (indigo_set_switch at :816/:821) between the copy and the read still stores the mount's state as the request. That is the window the ticket's fix (2) is meant to close; the window is now a few instructions instead of seconds but not closed. Fix: take the requested value from the incoming property (the client's items) rather than from the device items, or note the remaining limitation explicitly. Verified otherwise: the parked branch returns without copying or BUSY, so the poll keeps syncing; tracking_request is read only by mount_tracking_callback, which is queued only right after it is set, so park/home/goto-end writers of the items cannot make it stale; the goto-end start skips on BUSY before and after its round trip and does not need tracking_request. The test is deterministic: indigo_timer.c dequeue_runnable_task_locked picks the highe",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 150305.674,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f08c1cf4-1e42-4506-83b9-26750db67296",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-24T02:00:33.376225Z",
+          "last_activity_at": "2026-12-24T02:00:33.376248Z",
+          "ended_at": "2026-12-24T02:00:33.376248Z",
+          "outcome": {
+            "summary": "indigo_drivers/mount_asi/indigo_mount_asi.c:1609-1615 - the derivation diverges from indigo_property_copy_values (indigo_libs/indigo_bus.c:2206) for a request with no items. copy_values clears a one-of-many switch only when other->count > 0, so an empty newSwitchVector (the XML parser passes one with count 0 to change_property, indigo_xml.c:394-396) leaves the items unchanged, while tracking_request is set to false. mount_tracking_callback then sets OFF and sends :Td#, stopping a tracking mount. On master the same request resent the current state, so this is a regression introduced by the change. Fix: when property->count == 0 keep the current state, e.g. initialise tracking_request to MOUNT_TRACKING_ON_ITEM->sw.value when the request has no items and to false otherwise. The other cases match copy_values: only OFF named gives ON false; both named gives the request's ON value; ON=false gives false (copy also leaves ON false); an unknown item name clears both, and the derivation gives false. Prior findings resolved: asi_init_mount resets MOUNT_TRACKING to OK (indigo_mount_asi.c:999-1001). That cannot clobber a legitimate request: MOUNT_TRACKING is deleted on disconnect and defined again only by indigo_mount_change_property at the end of mount_connect_callback, after asi_init_mount, so no request can be accepted or queued during connect, and the disconnect cancels every handler queued before it. The new test tracking_request_cancelled_by_a_disconnect_is_not_left_busy is deterministic. The disconnect and the OFF request are both NORMAL priority and queued in FIFO order behind the held :GTa#. The test asserts no :Td#, the OK state and items synced ON after the reconnect. The reworded test comments are accurate. whitespace and command-1 (38/38) are recorded on tree d630628059e2; I did not rerun tests.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        },
+        {
+          "attempt_id": "792b5234-b69e-4d6c-b96e-647462a7a6d4",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T02:07:52.792931Z",
+          "last_activity_at": "2026-12-24T02:07:52.792954Z",
+          "ended_at": "2026-12-24T02:07:52.792954Z",
+          "outcome": {
+            "summary": "Re-reviewed the full diff on tree 4e5c2b056831. The tracking_request derivation (indigo_mount_asi.c:1609-1617) now equals what indigo_property_copy_values (indigo_bus.c:2197-2242) leaves in MOUNT_TRACKING_ON_ITEM for every request shape. A request without items keeps the current ON value, as the copy does not clear. In a request with items, a missing ON is false (only OFF=true, only OFF=false, unknown names), because the copy clears every item first; a named ON gives its value, and a repeated ON gives the last one, as in the copy. All earlier findings are resolved: the disconnect BUSY reset, the request read before the copy, and the empty request. Not covered: the race window between the poll's BUSY check and the request cannot be tested deterministically, and for a request without items the kept value is the device item, which a concurrent poll may change; that matches what the copy publishes. Not rerun: 39/39 (command-1) and whitespace, both recorded on this tree; I read the new test instead. Simulator only, no hardware.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T01:48:53.364606Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T01:51:23.670280Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) indigo_drivers/mount_asi/indigo_mount_asi.c:1110 with :812 - a MOUNT_TRACKING request whose handler is cancelled leaves the property BUSY across a reconnect, and with the new BUSY skip the poll then never syncs the tracking items again (before this change it still did). Reachable: a CONNECTION disconnect is queued (NORMAL) first, a MOUNT_TRACKING change arrives while the property is still defined, change_property sets BUSY and queues mount_tracking_callback, then mount_connect_callback's indigo_cancel_pending_handlers(device) drops it. MOUNT_TRACKING state is not reset on disconnect or in asi_init_mount (MOUNT_PARK is, around :998), so after reconnect MOUNT_TRACKING is BUSY and the poll's sync and the end-of-goto tracking start (:850) are both skipped until the next client request. Fix: settle a BUSY MOUNT_TRACKING on disconnect after the cancel, or reset its state in asi_init_mount (e.g. OK, the poll then syncs the items). 2) indigo_mount_asi.c:1606-1607 - tracking_request is read back from MOUNT_TRACKING_ON_ITEM after indigo_property_copy_values, so a poll that passed its BUSY check before change_property and writes the items (indigo_set_switch at :816/:821) between the copy and the read still stores the mount's state as the request. That is the window the ticket's fix (2) is meant to close; the window is now a few instructions instead of seconds but not closed. Fix: take the requested value from the incoming property (the client's items) rather than from the device items, or note the remaining limitation explicitly. Verified otherwise: the parked branch returns without copying or BUSY, so the poll keeps syncing; tracking_request is read only by mount_tracking_callback, which is queued only right after it is set, so park/home/goto-end writers of the items cannot make it stale; the goto-end start skips on BUSY before and after its round trip and does not need tracking_request. The test is deterministic: indigo_timer.c dequeue_runnable_task_locked picks the highe"
+        },
+        {
+          "at": "2026-12-24T02:00:33.376225Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T02:00:33.376248Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_drivers/mount_asi/indigo_mount_asi.c:1609-1615 - the derivation diverges from indigo_property_copy_values (indigo_libs/indigo_bus.c:2206) for a request with no items. copy_values clears a one-of-many switch only when other->count > 0, so an empty newSwitchVector (the XML parser passes one with count 0 to change_property, indigo_xml.c:394-396) leaves the items unchanged, while tracking_request is set to false. mount_tracking_callback then sets OFF and sends :Td#, stopping a tracking mount. On master the same request resent the current state, so this is a regression introduced by the change. Fix: when property->count == 0 keep the current state, e.g. initialise tracking_request to MOUNT_TRACKING_ON_ITEM->sw.value when the request has no items and to false otherwise. The other cases match copy_values: only OFF named gives ON false; both named gives the request's ON value; ON=false gives false (copy also leaves ON false); an unknown item name clears both, and the derivation gives false. Prior findings resolved: asi_init_mount resets MOUNT_TRACKING to OK (indigo_mount_asi.c:999-1001). That cannot clobber a legitimate request: MOUNT_TRACKING is deleted on disconnect and defined again only by indigo_mount_change_property at the end of mount_connect_callback, after asi_init_mount, so no request can be accepted or queued during connect, and the disconnect cancels every handler queued before it. The new test tracking_request_cancelled_by_a_disconnect_is_not_left_busy is deterministic. The disconnect and the OFF request are both NORMAL priority and queued in FIFO order behind the held :GTa#. The test asserts no :Td#, the OK state and items synced ON after the reconnect. The reworded test comments are accurate. whitespace and command-1 (38/38) are recorded on tree d630628059e2; I did not rerun tests."
+        },
+        {
+          "at": "2026-12-24T02:07:52.792931Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T02:07:52.792954Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-reviewed the full diff on tree 4e5c2b056831. The tracking_request derivation (indigo_mount_asi.c:1609-1617) now equals what indigo_property_copy_values (indigo_bus.c:2197-2242) leaves in MOUNT_TRACKING_ON_ITEM for every request shape. A request without items keeps the current ON value, as the copy does not clear. In a request with items, a missing ON is false (only OFF=true, only OFF=false, unknown names), because the copy clears every item first; a named ON gives its value, and a repeated ON gives the last one, as in the copy. All earlier findings are resolved: the disconnect BUSY reset, the request read before the copy, and the empty request. Not covered: the race window between the poll's BUSY check and the request cannot be tested deterministically, and for a request without items the kept value is the device item, which a concurrent poll may change; that matches what the copy publishes. Not rerun: 39/39 (command-1) and whitespace, both recorded on this tree; I read the new test instead. Simulator only, no hardware."
+        }
+      ],
+      "result": {
+        "summary": "Re-reviewed the full diff on tree 4e5c2b056831. The tracking_request derivation (indigo_mount_asi.c:1609-1617) now equals what indigo_property_copy_values (indigo_bus.c:2197-2242) leaves in MOUNT_TRACKING_ON_ITEM for every request shape. A request without items keeps the current ON value, as the copy does not clear. In a request with items, a missing ON is false (only OFF=true, only OFF=false, unknown names), because the copy clears every item first; a named ON gives its value, and a repeated ON gives the last one, as in the copy. All earlier findings are resolved: the disconnect BUSY reset, the request read before the copy, and the empty request. Not covered: the race window between the poll's BUSY check and the request cannot be tested deterministically, and for a request without items the kept value is the device item, which a concurrent poll may change; that matches what the copy publishes. Not rerun: 39/39 (command-1) and whitespace, both recorded on this tree; I read the new test instead. Simulator only, no hardware.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 150305.72,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "38291846-3620-4dfe-af24-4d8f9eac35b5",
+      "event": "ticket/created",
+      "at": "2026-12-24T01:38:48.889299Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4507adc8-c5cd-4b9e-9a31-c2bc431ceb58",
+      "event": "ticket/confirmed",
+      "at": "2026-12-24T01:38:49.030407Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "6ec33dec-c03e-4170-9531-b4ffe885e623",
+      "event": "task/progress",
+      "at": "2026-12-24T01:39:00.982588Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Implementation started on branch ticket/02ac68ee-eecb-4955-b25c-589c058272c3"
+    },
+    {
+      "event_id": "04e428f6-44c8-461f-8d78-06837faacb5a",
+      "event": "ticket/started",
+      "at": "2026-12-24T01:39:00.983555Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/02ac68ee-eecb-4955-b25c-589c058272c3",
+      "base": "master"
+    },
+    {
+      "event_id": "29bcbc7e-58ba-4408-bc70-ccc9343b4376",
+      "event": "task/progress",
+      "at": "2026-12-24T01:39:20.189556Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Implementer launched",
+      "attempt_id": "ea22cf2c-08fb-4d2a-bb4c-17e321e3645b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d496c5a5-81b5-4a60-b4e9-01cf99a8fb69",
+      "event": "task/progress",
+      "at": "2026-12-24T01:41:01.924338Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Reproducing on the unfixed driver: tracking_request_queued_behind_a_poll_is_not_overwritten"
+    },
+    {
+      "event_id": "c2674948-e206-4da5-a389-c553fb4cc30e",
+      "event": "task/progress",
+      "at": "2026-12-24T01:42:55.593535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Running new test on the fixed driver"
+    },
+    {
+      "event_id": "79109fd5-2396-4ab2-9077-4596ed0e4b5c",
+      "event": "task/progress",
+      "at": "2026-12-24T01:43:14.394847Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_asi --no-record"
+    },
+    {
+      "event_id": "f0e37042-6df7-4a67-a26a-bd8d5b2c2f28",
+      "event": "ticket/note",
+      "at": "2026-12-24T01:46:26.160015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and fix. New test tracking_request_queued_behind_a_poll_is_not_overwritten (indigo_test/integration/test_mount_asi_simulator.c): tracking off, the device queue is held by an X_MERIDIAN_LIMIT write whose :GTa# the simulator drops (3 s read timeout), MOUNT_TRACKING ON is requested meanwhile; the due position poll (priority TIME) runs before the NORMAL tracking handler. Before the fix (unchanged driver 0x03000023, test run with INDIGO_TEST_CASE_FILTER): FAIL, wire after the mark '... GR GD GU Gps Gm GC GL GG GAT Td' - the poll's :GU# turned the items OFF and the handler sent :Td#. After the fix: PASS, GTa -> GU -> Te, one :Te#, no :Td#, property OK with ON, still ON after a fresh poll. Fix (DRIVER_VERSION 0x03000024): position_timer_callback skips the MOUNT_TRACKING item sync while the property is BUSY; mount_change_property stores the requested ON/OFF in PRIVATE_DATA->tracking_request before queuing; mount_tracking_callback restores the items from it (covers a poll that passed the BUSY check just before change_property set BUSY) and sends that value. The end-of-goto tracking start (goto_track, started, its BUSY re-check) is unchanged. Simulator unchanged. The before run used the genuine pre-fix driver, so no temporary revert was needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "8ecccc90-5149-48a4-81f5-c10c5783d01d",
+      "event": "task/progress",
+      "at": "2026-12-24T01:48:19.152634Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ddc58311-04a2-44c5-bb66-2c4d509aee8d",
+      "event": "check/passed",
+      "at": "2026-12-24T01:48:19.158029Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "35ea81203bc501f2541c3aeefa8f535996f76698",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3c4f35b7-4c50-4910-ba36-d184b6ba53cd",
+      "event": "task/progress",
+      "at": "2026-12-24T01:48:30.996959Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d32e44e0-e2c3-47f5-bac8-92a7fc69ac63",
+      "event": "task/progress",
+      "at": "2026-12-24T01:48:31.011062Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d22a70e3-e233-4aa5-9175-7b5eff269e47",
+      "event": "check/passed",
+      "at": "2026-12-24T01:48:31.016068Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "35ea81203bc501f2541c3aeefa8f535996f76698",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7556f96d-31b1-4c9d-b0f7-4e19596651c2",
+      "event": "task/progress",
+      "at": "2026-12-24T01:48:53.364698Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "bf0f7b12-d612-421c-9ee7-20e0f111b374",
+      "event": "review/started",
+      "at": "2026-12-24T01:48:53.365416Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "40864c0b-ee44-4794-87c9-d17cdf2a6eba",
+      "event": "task/progress",
+      "at": "2026-12-24T01:49:11.658234Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "text": "Reviewer launched",
+      "attempt_id": "24a78986-310d-4388-ae52-0caf6bd991f5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "02e66378-7beb-4a3b-bb19-a8e04fae9278",
+      "event": "task/progress",
+      "at": "2026-12-24T01:51:23.670353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "7be55b46-494e-4862-9f25-65c4ba96c65a",
+      "event": "task/progress",
+      "at": "2026-12-24T01:51:23.670391Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "fcffbca2-ca81-4adc-ad9c-2f3d742530e1",
+      "event": "review/changes_requested",
+      "at": "2026-12-24T01:51:23.670999Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "35ea81203bc501f2541c3aeefa8f535996f76698",
+      "returned": 0
+    },
+    {
+      "event_id": "7fa8c7b0-6c3e-4203-baa1-1fe654a40097",
+      "event": "task/progress",
+      "at": "2026-12-24T01:53:27.180288Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Reproducing finding 1 with the asi_init_mount reset temporarily removed"
+    },
+    {
+      "event_id": "90aef6a7-0727-4124-98a6-cd4cdde8f2fd",
+      "event": "task/progress",
+      "at": "2026-12-24T01:53:27.303562Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Reproducing finding 1 with the asi_init_mount reset temporarily removed"
+    },
+    {
+      "event_id": "f3178794-c938-4a75-b6c0-e7d14e7a0299",
+      "event": "task/progress",
+      "at": "2026-12-24T01:53:51.934987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_asi --no-record"
+    },
+    {
+      "event_id": "8f64149a-4df2-4c30-a675-dbf62547d48b",
+      "event": "task/progress",
+      "at": "2026-12-24T01:59:12.294168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "2c9f20bc-5275-45a0-b5cd-61990471f53a",
+      "event": "check/passed",
+      "at": "2026-12-24T01:59:12.301449Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "20c2491adcedfe91c70a688fd217681790154307",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "0bbedcd4-0d59-41a7-967c-253501bc585a",
+      "event": "task/progress",
+      "at": "2026-12-24T01:59:28.844901Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dd231f0b-5cd7-4164-bfc7-6991ef9b3f94",
+      "event": "task/progress",
+      "at": "2026-12-24T01:59:28.859406Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "17ad619c-3dd5-4364-8f57-16a60557be68",
+      "event": "check/passed",
+      "at": "2026-12-24T01:59:28.864730Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "20c2491adcedfe91c70a688fd217681790154307",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "36a8b816-945d-4ef6-9bc9-97b10de82737",
+      "event": "ticket/note",
+      "at": "2026-12-24T01:59:29.020309Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 1 fixes. (1) A MOUNT_TRACKING request cancelled by indigo_cancel_pending_handlers on disconnect left the property BUSY after a reconnect, so the poll never synced the items again and the end-of-goto tracking start was skipped: asi_init_mount now sets MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE next to the MOUNT_PARK reset. Regression test tracking_request_cancelled_by_a_disconnect_is_not_left_busy: tracking ON, queue held by a dropped :GTa#, disconnect queued, then MOUNT_TRACKING OFF queued behind it (cancelled, never sent); after reconnect and two polls the property must be OK and ON (poll synced the mount's tracking). With the reset temporarily removed (local edit, restored from a copy and verified with cmp, no TEMP marker left): FAIL 'expected 1, got 2' (BUSY) on the state check; with it: PASS. (2) tracking_request is now taken from the incoming request before indigo_property_copy_values: the ON item's value if the request names it, otherwise false, which matches the one-of-many copy (it clears unnamed items). This race (poll writing the items between copy and read, bus thread vs queue thread) cannot be forced deterministically from the client side, so it has no dedicated test; the existing tracking tests cover the derived value for ON and OFF requests. Also updated two stale test comments that called the poll overwrite 'a known driver defect' (abort_while_idle_keeps_position_and_tracking, tracking_rates_and_motion). Full suite: python3 tools/run_driver_test.py mount_asi --no-record 38/38 OK (flow check --command, tree d630628059e2); plain flow check passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "d2ca36f0-1057-4974-b88f-30129edaf3b3",
+      "event": "task/progress",
+      "at": "2026-12-24T02:00:33.376311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "240aa69c-be1a-4989-915d-9dd9b944a64e",
+      "event": "task/progress",
+      "at": "2026-12-24T02:00:33.376347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "15b95e0b-25a3-41f8-ad9c-70f2b182ea3e",
+      "event": "review/changes_requested",
+      "at": "2026-12-24T02:00:33.377028Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "20c2491adcedfe91c70a688fd217681790154307",
+      "returned": 0
+    },
+    {
+      "event_id": "909ac1a7-8aba-427d-9f0e-d40dd8fa4a04",
+      "event": "task/progress",
+      "at": "2026-12-24T02:01:18.873936Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Reproducing the zero-item finding with the previous derivation temporarily restored"
+    },
+    {
+      "event_id": "58fda4af-2342-41ca-a488-2c36275ee8d5",
+      "event": "task/progress",
+      "at": "2026-12-24T02:01:43.026153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_asi --no-record"
+    },
+    {
+      "event_id": "2c2bd0a5-e9a9-4490-82a2-256453e8cdb8",
+      "event": "task/progress",
+      "at": "2026-12-24T02:07:05.907500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "e1d7616f-92c3-4d07-8fec-0e05b959e2f3",
+      "event": "check/passed",
+      "at": "2026-12-24T02:07:05.915651Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4456d5cb32461e3654a53489c86ae7d2eb46c2c9",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c539e631-bd01-444a-9de0-e5bca391697d",
+      "event": "task/progress",
+      "at": "2026-12-24T02:07:14.604642Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "90644f38-7710-4797-8dfb-bf9be68949e0",
+      "event": "task/progress",
+      "at": "2026-12-24T02:07:14.619566Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "af2b0da1-4145-47e6-a989-553f889f9464",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a3d1c36c-c19a-4261-be75-2229e0c415e4",
+      "event": "check/passed",
+      "at": "2026-12-24T02:07:14.625367Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4456d5cb32461e3654a53489c86ae7d2eb46c2c9",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "78c473e7-845f-410f-908a-5abb34b65b72",
+      "event": "ticket/note",
+      "at": "2026-12-24T02:07:20.764595Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 2 fix. A MOUNT_TRACKING request without items (count 0) leaves the items unchanged in indigo_property_copy_values (the one-of-many clear runs only for other->count > 0), but the derivation gave tracking_request = false and the handler sent :Td#. Now tracking_request starts from MOUNT_TRACKING_ON_ITEM->sw.value when property->count == 0 and from false otherwise, then takes the ON item's value if the request names it. Regression test tracking_request_without_items_keeps_tracking: tracking ON, then indigo_change_switch_property(..., 0, NULL, NULL); expects the property OK, exactly one :Te#, no :Td#, ON after a fresh poll. With the previous derivation temporarily restored (local edit, restored from a copy, verified with cmp, no marker left): FAIL 'expected 1, got 0' on the :Te# count (a :Td# went out); with the fix: PASS. Full suite python3 tools/run_driver_test.py mount_asi --no-record 39/39 OK (flow check --command, tree 4e5c2b056831); plain flow check (whitespace) passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "eeeeb70e-f91a-4b1b-9521-9be41bcef345",
+      "event": "task/progress",
+      "at": "2026-12-24T02:07:52.793022Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "22ba2847-c68a-4cae-9e71-19bacff66499",
+      "event": "review/passed",
+      "at": "2026-12-24T02:07:52.793748Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "04720f6f-140a-45c8-95fc-4c038520b84a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4456d5cb32461e3654a53489c86ae7d2eb46c2c9",
+      "returned": 0
+    },
+    {
+      "event_id": "da8e6b32-6af6-4745-8853-6215b24b5c60",
+      "event": "ticket/closed",
+      "at": "2026-12-24T06:45:37.751792Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-24T06:45:37.751765Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ef28e1a6a4c3126aeed3535320068c49e82dad22"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_asi --no-record",
+        "commit": "35ea81203bc501f2541c3aeefa8f535996f76698",
+        "tree": "85d829a60783c5a11fa72fedbd1d2c85f50a0047",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T01:48:19.149612Z",
+        "duration_s": 304.8,
+        "log": "/tmp/factory-flow/02ac68ee-eecb-4955-b25c-589c058272c3/85d829a60783-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "35ea81203bc501f2541c3aeefa8f535996f76698",
+        "tree": "85d829a60783c5a11fa72fedbd1d2c85f50a0047",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T01:48:31.010361Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/02ac68ee-eecb-4955-b25c-589c058272c3/85d829a60783-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_asi --no-record",
+        "commit": "20c2491adcedfe91c70a688fd217681790154307",
+        "tree": "d630628059e2bc7a313076395d89752d3a5965a3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T01:59:12.292949Z",
+        "duration_s": 320.4,
+        "log": "/tmp/factory-flow/02ac68ee-eecb-4955-b25c-589c058272c3/d630628059e2-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "20c2491adcedfe91c70a688fd217681790154307",
+        "tree": "d630628059e2bc7a313076395d89752d3a5965a3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T01:59:28.858500Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/02ac68ee-eecb-4955-b25c-589c058272c3/d630628059e2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_asi --no-record",
+        "commit": "4456d5cb32461e3654a53489c86ae7d2eb46c2c9",
+        "tree": "4e5c2b0568315c8f1c97a80cc6d225c0b5578be5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T02:07:05.906169Z",
+        "duration_s": 322.9,
+        "log": "/tmp/factory-flow/02ac68ee-eecb-4955-b25c-589c058272c3/4e5c2b056831-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4456d5cb32461e3654a53489c86ae7d2eb46c2c9",
+        "tree": "4e5c2b0568315c8f1c97a80cc6d225c0b5578be5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T02:07:14.618505Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/02ac68ee-eecb-4955-b25c-589c058272c3/4e5c2b056831-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) indigo_drivers/mount_asi/indigo_mount_asi.c:1110 with :812 - a MOUNT_TRACKING request whose handler is cancelled leaves the property BUSY across a reconnect, and with the new BUSY skip the poll then never syncs the tracking items again (before this change it still did). Reachable: a CONNECTION disconnect is queued (NORMAL) first, a MOUNT_TRACKING change arrives while the property is still defined, change_property sets BUSY and queues mount_tracking_callback, then mount_connect_callback's indigo_cancel_pending_handlers(device) drops it. MOUNT_TRACKING state is not reset on disconnect or in asi_init_mount (MOUNT_PARK is, around :998), so after reconnect MOUNT_TRACKING is BUSY and the poll's sync and the end-of-goto tracking start (:850) are both skipped until the next client request. Fix: settle a BUSY MOUNT_TRACKING on disconnect after the cancel, or reset its state in asi_init_mount (e.g. OK, the poll then syncs the items). 2) indigo_mount_asi.c:1606-1607 - tracking_request is read back from MOUNT_TRACKING_ON_ITEM after indigo_property_copy_values, so a poll that passed its BUSY check before change_property and writes the items (indigo_set_switch at :816/:821) between the copy and the read still stores the mount's state as the request. That is the window the ticket's fix (2) is meant to close; the window is now a few instructions instead of seconds but not closed. Fix: take the requested value from the incoming property (the client's items) rather than from the device items, or note the remaining limitation explicitly. Verified otherwise: the parked branch returns without copying or BUSY, so the poll keeps syncing; tracking_request is read only by mount_tracking_callback, which is queued only right after it is set, so park/home/goto-end writers of the items cannot make it stale; the goto-end start skips on BUSY before and after its round trip and does not need tracking_request. The test is deterministic: indigo_timer.c dequeue_runnable_task_locked picks the highest priority among due tasks, the poll (indigo_execute_handler_in, INDIGO_TASK_PRIORITY_TIME) is due within 1 s while the dropped :GTa# blocks the queue for 3 s, so it always runs before the NORMAL tracking handler; the order GTa, GU, Te with one Te and no Td proves it (the meridian handler only sends GTa/STa). The test covers fix (1) only; fix (2) is not deterministically testable, acceptable. Empty if-branch with a comment is valid under the formatting rules (braces present) and avoids reindenting the sync; a preference, not a defect. Version 0x03000023 -> 0x03000024, no README.md changed, whitespace and the 37/37 run recorded on 35ea81203; I did not rerun tests.",
+        "coverage": "",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "35ea81203bc501f2541c3aeefa8f535996f76698",
+        "tree": "85d829a60783c5a11fa72fedbd1d2c85f50a0047",
+        "at": "2026-12-24T01:51:23.670254Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_drivers/mount_asi/indigo_mount_asi.c:1609-1615 - the derivation diverges from indigo_property_copy_values (indigo_libs/indigo_bus.c:2206) for a request with no items. copy_values clears a one-of-many switch only when other->count > 0, so an empty newSwitchVector (the XML parser passes one with count 0 to change_property, indigo_xml.c:394-396) leaves the items unchanged, while tracking_request is set to false. mount_tracking_callback then sets OFF and sends :Td#, stopping a tracking mount. On master the same request resent the current state, so this is a regression introduced by the change. Fix: when property->count == 0 keep the current state, e.g. initialise tracking_request to MOUNT_TRACKING_ON_ITEM->sw.value when the request has no items and to false otherwise. The other cases match copy_values: only OFF named gives ON false; both named gives the request's ON value; ON=false gives false (copy also leaves ON false); an unknown item name clears both, and the derivation gives false. Prior findings resolved: asi_init_mount resets MOUNT_TRACKING to OK (indigo_mount_asi.c:999-1001). That cannot clobber a legitimate request: MOUNT_TRACKING is deleted on disconnect and defined again only by indigo_mount_change_property at the end of mount_connect_callback, after asi_init_mount, so no request can be accepted or queued during connect, and the disconnect cancels every handler queued before it. The new test tracking_request_cancelled_by_a_disconnect_is_not_left_busy is deterministic. The disconnect and the OFF request are both NORMAL priority and queued in FIFO order behind the held :GTa#. The test asserts no :Td#, the OK state and items synced ON after the reconnect. The reworded test comments are accurate. whitespace and command-1 (38/38) are recorded on tree d630628059e2; I did not rerun tests.",
+        "coverage": "",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "20c2491adcedfe91c70a688fd217681790154307",
+        "tree": "d630628059e2bc7a313076395d89752d3a5965a3",
+        "at": "2026-12-24T02:00:33.376192Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-reviewed the full diff on tree 4e5c2b056831. The tracking_request derivation (indigo_mount_asi.c:1609-1617) now equals what indigo_property_copy_values (indigo_bus.c:2197-2242) leaves in MOUNT_TRACKING_ON_ITEM for every request shape. A request without items keeps the current ON value, as the copy does not clear. In a request with items, a missing ON is false (only OFF=true, only OFF=false, unknown names), because the copy clears every item first; a named ON gives its value, and a repeated ON gives the last one, as in the copy. All earlier findings are resolved: the disconnect BUSY reset, the request read before the copy, and the empty request. Not covered: the race window between the poll's BUSY check and the request cannot be tested deterministically, and for a request without items the kept value is the device item, which a concurrent poll may change; that matches what the copy publishes. Not rerun: 39/39 (command-1) and whitespace, both recorded on this tree; I read the new test instead. Simulator only, no hardware.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "4456d5cb32461e3654a53489c86ae7d2eb46c2c9",
+        "tree": "4e5c2b0568315c8f1c97a80cc6d225c0b5578be5",
+        "at": "2026-12-24T02:07:52.792898Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-24T01:46:26.159498Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and fix. New test tracking_request_queued_behind_a_poll_is_not_overwritten (indigo_test/integration/test_mount_asi_simulator.c): tracking off, the device queue is held by an X_MERIDIAN_LIMIT write whose :GTa# the simulator drops (3 s read timeout), MOUNT_TRACKING ON is requested meanwhile; the due position poll (priority TIME) runs before the NORMAL tracking handler. Before the fix (unchanged driver 0x03000023, test run with INDIGO_TEST_CASE_FILTER): FAIL, wire after the mark '... GR GD GU Gps Gm GC GL GG GAT Td' - the poll's :GU# turned the items OFF and the handler sent :Td#. After the fix: PASS, GTa -> GU -> Te, one :Te#, no :Td#, property OK with ON, still ON after a fresh poll. Fix (DRIVER_VERSION 0x03000024): position_timer_callback skips the MOUNT_TRACKING item sync while the property is BUSY; mount_change_property stores the requested ON/OFF in PRIVATE_DATA->tracking_request before queuing; mount_tracking_callback restores the items from it (covers a poll that passed the BUSY check just before change_property set BUSY) and sends that value. The end-of-goto tracking start (goto_track, started, its BUSY re-check) is unchanged. Simulator unchanged. The before run used the genuine pre-fix driver, so no temporary revert was needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T01:59:29.019668Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 1 fixes. (1) A MOUNT_TRACKING request cancelled by indigo_cancel_pending_handlers on disconnect left the property BUSY after a reconnect, so the poll never synced the items again and the end-of-goto tracking start was skipped: asi_init_mount now sets MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE next to the MOUNT_PARK reset. Regression test tracking_request_cancelled_by_a_disconnect_is_not_left_busy: tracking ON, queue held by a dropped :GTa#, disconnect queued, then MOUNT_TRACKING OFF queued behind it (cancelled, never sent); after reconnect and two polls the property must be OK and ON (poll synced the mount's tracking). With the reset temporarily removed (local edit, restored from a copy and verified with cmp, no TEMP marker left): FAIL 'expected 1, got 2' (BUSY) on the state check; with it: PASS. (2) tracking_request is now taken from the incoming request before indigo_property_copy_values: the ON item's value if the request names it, otherwise false, which matches the one-of-many copy (it clears unnamed items). This race (poll writing the items between copy and read, bus thread vs queue thread) cannot be forced deterministically from the client side, so it has no dedicated test; the existing tracking tests cover the derived value for ON and OFF requests. Also updated two stale test comments that called the poll overwrite 'a known driver defect' (abort_while_idle_keeps_position_and_tracking, tracking_rates_and_motion). Full suite: python3 tools/run_driver_test.py mount_asi --no-record 38/38 OK (flow check --command, tree d630628059e2); plain flow check passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T02:07:20.763903Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 2 fix. A MOUNT_TRACKING request without items (count 0) leaves the items unchanged in indigo_property_copy_values (the one-of-many clear runs only for other->count > 0), but the derivation gave tracking_request = false and the handler sent :Td#. Now tracking_request starts from MOUNT_TRACKING_ON_ITEM->sw.value when property->count == 0 and from false otherwise, then takes the ON item's value if the request names it. Regression test tracking_request_without_items_keeps_tracking: tracking ON, then indigo_change_switch_property(..., 0, NULL, NULL); expects the property OK, exactly one :Te#, no :Td#, ON after a fresh poll. With the previous derivation temporarily restored (local edit, restored from a copy, verified with cmp, no marker left): FAIL 'expected 1, got 0' on the :Te# count (a :Td# went out); with the fix: PASS. Full suite python3 tools/run_driver_test.py mount_asi --no-record 39/39 OK (flow check --command, tree 4e5c2b056831); plain flow check (whitespace) passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ef28e1a6a4c3126aeed3535320068c49e82dad22",
+      "tree": "4e5c2b0568315c8f1c97a80cc6d225c0b5578be5",
+      "base": "master",
+      "at": "2026-12-24T06:45:37.642198Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-24T01:38:48.888670Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-24T01:38:49.030361Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1731810.33,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 52,
+    "sha256": "fddabd77b66132af4ac383d4cb77043970cdefab24e26156fd08a79bc718ca81"
+  }
+}
