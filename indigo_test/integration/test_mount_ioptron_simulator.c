@@ -2001,6 +2001,182 @@ cleanup:
 	io_close(&fixture);
 }
 
+// A TRACK goto ends tracking. The mount starts without tracking and the rate command before the slew fails, which
+// skips the :ST1# sent with it. SYNC does not start tracking. Protocols 2.5 and 3.x track after the slew by themselves,
+// the driver sends nothing more; the earlier protocols get :ST1# once the slew ends. A goto that starts tracking keeps
+// it on without a second :ST1#, and a refused tracking-on turns MOUNT_TRACKING ALERT while the goto itself ends OK.
+static void check_goto_starts_tracking(int index) {
+	const ioptron_dialect *d = dialects + index;
+	bool firmware_tracks = index == I0205 || index == I0300;
+	io_fixture fixture = { 0 };
+	external_serial_simulator *simulator = &fixture.simulator;
+	SERIAL_CHECK_TRUE(io_open_mount(&fixture, d->protocol, NULL, NULL));
+	SERIAL_CHECK_TRUE(wait_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true));
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(io_sync(6.0, 10.0, INDIGO_OK_STATE));
+	indigo_usleep(1500000);
+	SERIAL_CHECK_EQ_INT(0, event_count(simulator, "ST1"));
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+	SERIAL_CHECK_TRUE(inject(simulator, d->goto_rate, "0", 1));
+	SERIAL_CHECK_TRUE(io_goto(6.0, 12.0, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+	SERIAL_CHECK_TRUE(wait_light(MOUNT_STATE_TRACKING_ITEM_NAME, INDIGO_OK_STATE));
+	indigo_usleep(1500000);
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	char commands[512][32];
+	int count = read_commands(simulator, commands, 512);
+	int slew = command_index(commands, count, d->goto_command, 0);
+	SERIAL_CHECK_TRUE(slew >= 0);
+	if (firmware_tracks) {
+		SERIAL_CHECK_EQ_INT(0, event_count(simulator, "ST1"));
+	} else {
+		SERIAL_CHECK_EQ_INT(1, event_count(simulator, "ST1"));
+		SERIAL_CHECK_TRUE(command_index(commands, count, "ST1", slew) > slew);
+	}
+	// A goto from tracking ON stays ON, only the :ST1# sent with the rate before the slew is added.
+	int enables = event_count(simulator, "ST1");
+	SERIAL_CHECK_TRUE(io_goto(6.0, 14.0, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	indigo_usleep(1500000);
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+	SERIAL_CHECK_EQ_INT(enables + 1, event_count(simulator, "ST1"));
+	if (!firmware_tracks) {
+		// The tracking-on after the slew is refused: MOUNT_TRACKING ALERT with a message, the goto keeps its OK.
+		SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(inject(simulator, d->goto_rate, "0", 1));
+		SERIAL_CHECK_TRUE(inject(simulator, "ST1", "0", 1));
+		int messages = atomic_load(&mount_messages);
+		enables = event_count(simulator, "ST1");
+		SERIAL_CHECK_TRUE(io_goto(6.0, 16.0, INDIGO_BUSY_STATE));
+		SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE));
+		SERIAL_CHECK_TRUE(wait_mount_message(messages, "Failed to start tracking after the slew"));
+		SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+		SERIAL_CHECK_EQ_INT(enables + 1, event_count(simulator, "ST1"));
+		indigo_usleep(1500000);
+		SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)->state);
+		SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+		SERIAL_CHECK_EQ_INT(enables + 1, event_count(simulator, "ST1"));
+	}
+	SERIAL_CHECK_EQ_INT(0, protocol_violations(simulator));
+cleanup:
+	io_close(&fixture);
+}
+
+static void ioptron_goto_starts_tracking_8407(void) { check_goto_starts_tracking(I8407); }
+static void ioptron_goto_starts_tracking_0100(void) { check_goto_starts_tracking(I0100); }
+static void ioptron_goto_starts_tracking_0200(void) { check_goto_starts_tracking(I0200); }
+static void ioptron_goto_starts_tracking_0205(void) { check_goto_starts_tracking(I0205); }
+static void ioptron_goto_starts_tracking_0300(void) { check_goto_starts_tracking(I0300); }
+
+// A MOUNT_TRACKING request copied while the after-slew :ST1# waits for its reply owns the property: the dropped reply
+// (1 s timeout) neither sends the failure message nor overwrites the request (with ALERT, or with the OFF the tracking
+// mirror then publishes), and the request completes ON/OK.
+static void ioptron_goto_tracking_failure_keeps_pending_request(void) {
+	const ioptron_dialect *d = dialects + I8407;
+	io_fixture fixture = { 0 };
+	external_serial_simulator *simulator = &fixture.simulator;
+	SERIAL_CHECK_TRUE(io_open_mount(&fixture, d->protocol, NULL, NULL));
+	SERIAL_CHECK_TRUE(wait_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true));
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(io_sync(6.0, 10.0, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(inject(simulator, d->goto_rate, "0", 1));
+	SERIAL_CHECK_TRUE(inject(simulator, "ST1", "DROP", 1));
+	unsigned int alerts = property_state_revision(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE);
+	SERIAL_CHECK_TRUE(io_goto(6.0, 12.0, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "ST1", 0));
+	int messages = atomic_load(&mount_messages);
+	unsigned int revision = property_revision(MOUNT_TRACKING_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(indigo_change_switch_property_1(&simulator_test_client, ioptron_mount.device_name, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true) == INDIGO_OK);
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_OK_STATE, revision));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "ST1", 1));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	indigo_usleep(1500000);
+	SERIAL_CHECK_TRUE(switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+	SERIAL_CHECK_EQ_INT(alerts, property_state_revision(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE));
+	pthread_mutex_lock(&message_mutex);
+	bool failure_message = atomic_load(&mount_messages) > messages && strstr(last_mount_message, "Failed to start tracking") != NULL;
+	pthread_mutex_unlock(&message_mutex);
+	SERIAL_CHECK_TRUE(!failure_message);
+	SERIAL_CHECK_EQ_INT(2, event_count(simulator, "ST1"));
+	SERIAL_CHECK_EQ_INT(0, protocol_violations(simulator));
+cleanup:
+	io_close(&fixture);
+}
+
+// HC8406 has no tracking command and no tracking report (MOUNT_TRACKING hidden); selecting the guide speed (:RG#)
+// turns its tracking on. A TRACK goto ends with :RG#, a SYNC sends none; the RA readback of the stopped mount drifts,
+// the tracking one holds. The centering speed selected for a move before the goto is selected again by the next move.
+static void ioptron_goto_starts_tracking_8406(void) {
+	const ioptron_dialect *d = dialects + I8406;
+	io_fixture fixture = { 0 };
+	external_serial_simulator *simulator = &fixture.simulator;
+	SERIAL_CHECK_TRUE(io_open_mount(&fixture, d->protocol, NULL, NULL));
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_SLEW_RATE_PROPERTY_NAME, MOUNT_SLEW_RATE_CENTERING_ITEM_NAME, true, INDIGO_OK_STATE));
+	int stops = event_count(simulator, d->stop_dec);
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_NORTH_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, d->move_north, 0));
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_NORTH_ITEM_NAME, false, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, d->stop_dec, stops));
+	int centering = event_count(simulator, d->rate_centering);
+	SERIAL_CHECK_TRUE(centering >= 1);
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(io_sync(6.0, 10.0, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(!number_stays(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME, 0.0003, 3000));
+	SERIAL_CHECK_EQ_INT(0, event_count(simulator, "RG"));
+	SERIAL_CHECK_TRUE(io_goto(6.0, 12.0, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, "RG", 0));
+	char commands[512][32];
+	int count = read_commands(simulator, commands, 512);
+	int slew = command_index(commands, count, d->goto_command, 0);
+	SERIAL_CHECK_TRUE(slew >= 0);
+	SERIAL_CHECK_TRUE(command_index(commands, count, "RG", slew) > slew);
+	SERIAL_CHECK_TRUE(number_stays(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME, 0.0003, 3000));
+	SERIAL_CHECK_EQ_INT(1, event_count(simulator, "RG"));
+	int moves = event_count(simulator, d->move_north);
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_NORTH_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, d->move_north, moves));
+	SERIAL_CHECK_EQ_INT(centering + 1, event_count(simulator, d->rate_centering));
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_NORTH_ITEM_NAME, false, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(0, protocol_violations(simulator));
+cleanup:
+	io_close(&fixture);
+}
+
+// An HC8406 TRACK goto that ends while an arrow motion is BUSY sends no :RG#, which would switch the running motion to
+// guide speed. The motion runs at guide speed here, slow enough for the goto to end at its target; its own :RG# is the
+// only one sent.
+static void ioptron_goto_during_motion_skips_guide_select_8406(void) {
+	const ioptron_dialect *d = dialects + I8406;
+	io_fixture fixture = { 0 };
+	external_serial_simulator *simulator = &fixture.simulator;
+	SERIAL_CHECK_TRUE(io_open_mount(&fixture, d->protocol, NULL, NULL));
+	SERIAL_CHECK_TRUE(io_number(&ioptron_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(io_sync(6.0, 10.0, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_SLEW_RATE_PROPERTY_NAME, MOUNT_SLEW_RATE_GUIDE_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_NORTH_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, d->move_north, 0));
+	int selects = event_count(simulator, "RG");
+	SERIAL_CHECK_TRUE(selects >= 1);
+	SERIAL_CHECK_TRUE(io_goto(6.0, 12.0, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	indigo_usleep(1500000);
+	SERIAL_CHECK_EQ_INT(INDIGO_BUSY_STATE, find_cached_property(MOUNT_MOTION_DEC_PROPERTY_NAME)->state);
+	SERIAL_CHECK_EQ_INT(selects, event_count(simulator, "RG"));
+	int stops = event_count(simulator, d->stop_dec);
+	SERIAL_CHECK_TRUE(io_switch(&ioptron_mount, MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_NORTH_ITEM_NAME, false, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_event(simulator, d->stop_dec, stops));
+	SERIAL_CHECK_EQ_INT(selects, event_count(simulator, "RG"));
+	SERIAL_CHECK_EQ_INT(0, protocol_violations(simulator));
+cleanup:
+	io_close(&fixture);
+}
+
 // Short or malformed status replies must not change the published mount state.
 static void check_status_poll_failures(int index, const char *command, const char *reply) {
 	const ioptron_dialect *d = dialects + index;
@@ -3321,6 +3497,14 @@ int main(int argc, char **argv) {
 		{ "ioptron_option_command_failures_recover", ioptron_option_command_failures_recover },
 		{ "ioptron_pec_training_workflow", ioptron_pec_training_workflow },
 		{ "ioptron_tracking_state_follows_mount_status", ioptron_tracking_state_follows_mount_status },
+		{ "ioptron_goto_starts_tracking_8406", ioptron_goto_starts_tracking_8406 },
+		{ "ioptron_goto_starts_tracking_8407", ioptron_goto_starts_tracking_8407 },
+		{ "ioptron_goto_starts_tracking_0100", ioptron_goto_starts_tracking_0100 },
+		{ "ioptron_goto_starts_tracking_0200", ioptron_goto_starts_tracking_0200 },
+		{ "ioptron_goto_starts_tracking_0205", ioptron_goto_starts_tracking_0205 },
+		{ "ioptron_goto_starts_tracking_0300", ioptron_goto_starts_tracking_0300 },
+		{ "ioptron_goto_tracking_failure_keeps_pending_request", ioptron_goto_tracking_failure_keeps_pending_request },
+		{ "ioptron_goto_during_motion_skips_guide_select_8406", ioptron_goto_during_motion_skips_guide_select_8406 },
 		{ "ioptron_status_poll_failures_8407", ioptron_status_poll_failures_8407 },
 		{ "ioptron_status_poll_failures_0200", ioptron_status_poll_failures_0200 },
 		{ "ioptron_status_poll_failures_0205", ioptron_status_poll_failures_0205 },
