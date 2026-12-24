@@ -25,7 +25,7 @@
  \file indigo_mount_asi.c
  */
 
-#define DRIVER_VERSION 0x03000023
+#define DRIVER_VERSION 0x03000024
 #define DRIVER_NAME	"indigo_mount_asi"
 
 #include <stdlib.h>
@@ -118,6 +118,8 @@ typedef struct {
 	double park_deadline;
 	// a TRACK goto is under way: tracking is started when it ends if the mount does not track
 	bool goto_track;
+	// the state a pending MOUNT_TRACKING request asks for, the position poll may change the items meanwhile
+	bool tracking_request;
 } asi_private_data;
 
 // e1 to e13 of the ZWO protocol
@@ -807,7 +809,9 @@ static void position_timer_callback(indigo_device *device) {
 		}
 		if (success && (success = asi_command(device, ":GU#", response, sizeof(response) - 1, 0))) {
 			MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = strchr(response, 'N') ? INDIGO_OK_STATE : INDIGO_BUSY_STATE;
-			if (strchr(response, 'n')) {
+			if (MOUNT_TRACKING_PROPERTY->state == INDIGO_BUSY_STATE) {
+				// a pending MOUNT_TRACKING request is published by its own handler
+			} else if (strchr(response, 'n')) {
 				if (MOUNT_TRACKING_ON_ITEM->sw.value) {
 					indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_OFF_ITEM, true);
 					indigo_update_property(device, MOUNT_TRACKING_PROPERTY, NULL);
@@ -992,6 +996,9 @@ static void asi_init_mount(indigo_device *device) {
 	PRIVATE_DATA->park_stage = 0;
 	MOUNT_PARK_PROPERTY->hidden = PRIVATE_DATA->firmware < 0x010109;
 	MOUNT_PARK_PROPERTY->state = INDIGO_OK_STATE;
+	// a MOUNT_TRACKING request cancelled by a disconnect must not leave the property BUSY: the poll
+	// syncs the tracking items and the end of a TRACK goto starts tracking only when it is not BUSY
+	MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE;
 	if (!MOUNT_PARK_PROPERTY->hidden && asi_command(device, ":Gps#", response, sizeof(response) - 1, 0)) {
 		PRIVATE_DATA->parked = *response == '2';
 		PRIVATE_DATA->parking = *response == '1';
@@ -1315,7 +1322,9 @@ static void mount_set_utc_time_callback(indigo_device *device) {
 static void mount_tracking_callback(indigo_device *device) {
 	// an explicit tracking request made during a TRACK goto takes precedence over the goto
 	PRIVATE_DATA->goto_track = false;
-	if (asi_set_tracking(device, MOUNT_TRACKING_ON_ITEM->sw.value)) {
+	// the request, not items a position poll may have changed before the BUSY state was set
+	indigo_set_switch(MOUNT_TRACKING_PROPERTY, PRIVATE_DATA->tracking_request ? MOUNT_TRACKING_ON_ITEM : MOUNT_TRACKING_OFF_ITEM, true);
+	if (asi_set_tracking(device, PRIVATE_DATA->tracking_request)) {
 		MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE;
 	} else {
 		MOUNT_TRACKING_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -1596,6 +1605,15 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client 
 			MOUNT_TRACKING_PROPERTY->state = INDIGO_ALERT_STATE;
 			indigo_update_property(device, MOUNT_TRACKING_PROPERTY, "Mount is parked");
 			return INDIGO_OK;
+		}
+		// taken from the request: the position poll may change the items before BUSY is set; the copy
+		// of a one-of-many switch clears the items a request with items does not name, so a missing ON
+		// is OFF, and keeps them for a request without items
+		PRIVATE_DATA->tracking_request = property->count == 0 && MOUNT_TRACKING_ON_ITEM->sw.value;
+		for (int i = 0; i < property->count; i++) {
+			if (!strcmp(property->items[i].name, MOUNT_TRACKING_ON_ITEM_NAME)) {
+				PRIVATE_DATA->tracking_request = property->items[i].sw.value;
+			}
 		}
 		indigo_property_copy_values(MOUNT_TRACKING_PROPERTY, property, false);
 		MOUNT_TRACKING_PROPERTY->state = INDIGO_BUSY_STATE;
