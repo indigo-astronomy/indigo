@@ -1,0 +1,753 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9e27568e-e806-4f25-b9a7-9337db9aa91a",
+  "revision": 38,
+  "title": "indigo_mount_ioptron: start tracking at the end of a TRACK goto when the mount does not track",
+  "description": "In indigo_drivers/mount_ioptron (source of truth indigo_mount_ioptron.driver) tracking-on (:ST1#) is sent before the goto inside ioptron_set_tracking_rate(..., true), and it is skipped when the rate command fails (short-circuit around line 936) while the goto proceeds with a warning; HC8406 never sends a tracking-on and has no tracking report (MOUNT_TRACKING hidden). Make a TRACK goto end tracking also when the rate command failed, and check the HC8406 protocol for a tracking-on command; if it has one, send it at the end of a TRACK goto, otherwise document the limitation in the ticket. Keep the existing before-goto :ST1# unless the protocol shows it is wrong. MOUNT_ON_COORDINATES_SET.TRACK is defined as 'Slew to target and track' (indigo_docs/PROPERTIES.md:237, indigo_libs/indigo_mount_driver.c:260); the Mount Agent slews with TRACK and never sends MOUNT_TRACKING itself. A TRACK goto must therefore leave the mount tracking also when tracking was OFF before it. Required behaviour: when a TRACK goto completes (the driver detects the end of the slew) and the mount does not report tracking, the driver sends its existing tracking-on command (the one the MOUNT_TRACKING ON handler uses, with the selected MOUNT_TRACK_RATE) and publishes MOUNT_TRACKING ON/OK; if the command fails, MOUNT_TRACKING goes ALERT with a message and the goto itself keeps its result. Sending tracking-on before the goto instead is acceptable only where the protocol documentation says the mount needs it (e.g. it refuses a goto while not tracking) and the mount keeps tracking after the slew. SYNC and SLEW behaviour, park/home (which end with tracking off), abort, and a pending MOUNT_TRACKING request (BUSY) are not changed; a goto that fails or is aborted does not turn tracking on. Check the manufacturer protocol documentation in the driver directory for each model; model the firmware behaviour faithfully in the simulator (if a firmware already tracks after goto, model that, and the driver fix must still be harmless). Bump the driver version, extend the driver's simulator test with goto-from-tracking-OFF ends tracking ON, goto-from-ON stays ON, failed tracking-on gives ALERT, SYNC does not start tracking, and keep the existing suite passing. Update indigo_docs/PROPERTIES.md only if a property changes. Do not modify README.md files.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-23T23:11:30.797534Z",
+  "status": "closed",
+  "branch": "ticket/9e27568e-e806-4f25-b9a7-9337db9aa91a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "304f50b6-34c6-419b-b815-39118ea5f105",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-23T23:12:18.304626Z",
+          "last_activity_at": "2026-12-23T23:48:24.219661Z",
+          "ended_at": "2026-12-23T23:48:24.219661Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2165915.035,
+          "tokens": null
+        },
+        {
+          "attempt_id": "dbcf4593-599e-456b-9ceb-ffdf99e2e39e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-23T23:50:39.586699Z",
+          "last_activity_at": "2026-12-24T00:29:21.675582Z",
+          "ended_at": "2026-12-24T00:29:21.675582Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2322088.883,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T23:12:18.304626Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/9e27568e-e806-4f25-b9a7-9337db9aa91a"
+        },
+        {
+          "at": "2026-12-23T23:48:24.219661Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-23T23:50:39.586699Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-24T00:29:21.675582Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4488003.918,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "b4df1b44-9a13-4210-93f0-32514a4b5f11",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d8559252-944e-4bd2-b3e3-5e3f33c61090",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-23T23:48:24.219695Z",
+          "last_activity_at": "2026-12-23T23:50:39.586602Z",
+          "ended_at": "2026-12-23T23:50:39.586602Z",
+          "outcome": {
+            "summary": "indigo_mount_ioptron.driver:1717-1723 (ioptron_track_after_goto, regenerated in indigo_mount_ioptron.c): MOUNT_TRACKING BUSY is checked only before the :ST1# round trip. change_property (INDIGO_COPY_VALUES_PROCESS_CHANGE) runs on the bus thread, copies the client's values and sets BUSY while the poll on the device queue waits for the reply. When :ST1# then fails, the code sets MOUNT_TRACKING_PROPERTY->state (and the TRACKING light) to ALERT unconditionally and returns the message, which the poll publishes. That overwrites the BUSY of a pending client request, publishes ALERT with 'Failed to start tracking after the slew' over the values the client asked for, and reopens the BUSY guard, so a second request can be queued before the first handler runs. This is the same defect the nexstar sibling was sent back for. Fix: check again after the round trip and, if MOUNT_TRACKING is BUSY now, return NULL and leave it alone (the queued handler owns it). The success path is already safe because the mirror below skips a BUSY property. Everything else checked out: the generated .c/.h/_main.c are byte-identical to unchanged indigo_generator output from the .driver; the version went 73 -> 74; no README.md changed; formatting follows the rules; the abort, SYNC, failed/short goto and park/home paths do not start tracking (goto_target_valid is cleared or never set); the serial transactions run on the device queue like the other poll commands; the simulator's track_after_slew limited to 2.5/3.x matches the PDFs (only V2.5/V3.x say so; V1.0/V2.0/1.4/8406 say nothing; 8406 :RG# 'If tracking is stopped, turn tracking on' is modelled at simulator line 1394); the tests cover OFF->ON, ON stays ON with no extra :ST1#, refused tracking-on giving ALERT with the goto still OK, SYNC sends no :ST1#/:RG#, and the 8406 slew-rate re-selection.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 135366.907,
+          "tokens": null
+        },
+        {
+          "attempt_id": "9f65ca20-9ae0-4b3f-8490-c221a0b3e247",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T00:29:21.675593Z",
+          "last_activity_at": "2026-12-24T00:29:21.675616Z",
+          "ended_at": "2026-12-24T00:29:21.675616Z",
+          "outcome": {
+            "summary": "Re-review on tree 74f6b2f7. The earlier race is fixed: after a failed :ST1#, ioptron_track_after_goto() checks MOUNT_TRACKING BUSY again and leaves a request copied during the round trip to its queued handler (.driver ~1727). The success path is safe: it only sets PRIVATE_DATA->tracking, and the tracking mirror skips a BUSY property. The owner's answer is implemented: on HC8406, :RG# is skipped while MOUNT_MOTION_RA/DEC is BUSY, and last_slew_rate is left alone then. Otherwise -1 is set before :RG#, so a motion request copied meanwhile re-selects its speed. New tests ioptron_goto_tracking_failure_keeps_pending_request (DROP of the :ST1# reply plus an ON request during the wait: no ALERT, no failure message, ends ON/OK, two :ST1#) and ioptron_goto_during_motion_skips_guide_select_8406 cover both changes. The generated .c/.h/_main.c are byte-identical to unchanged indigo_generator output. No README.md changed; the version is still 74 (>73). Relied on the recorded 160/160 run and the whitespace check; reran no tests. Hardware behaviour of :RG# on HC8406 remains unverified.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T23:48:24.219695Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-23T23:50:39.586602Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_mount_ioptron.driver:1717-1723 (ioptron_track_after_goto, regenerated in indigo_mount_ioptron.c): MOUNT_TRACKING BUSY is checked only before the :ST1# round trip. change_property (INDIGO_COPY_VALUES_PROCESS_CHANGE) runs on the bus thread, copies the client's values and sets BUSY while the poll on the device queue waits for the reply. When :ST1# then fails, the code sets MOUNT_TRACKING_PROPERTY->state (and the TRACKING light) to ALERT unconditionally and returns the message, which the poll publishes. That overwrites the BUSY of a pending client request, publishes ALERT with 'Failed to start tracking after the slew' over the values the client asked for, and reopens the BUSY guard, so a second request can be queued before the first handler runs. This is the same defect the nexstar sibling was sent back for. Fix: check again after the round trip and, if MOUNT_TRACKING is BUSY now, return NULL and leave it alone (the queued handler owns it). The success path is already safe because the mirror below skips a BUSY property. Everything else checked out: the generated .c/.h/_main.c are byte-identical to unchanged indigo_generator output from the .driver; the version went 73 -> 74; no README.md changed; formatting follows the rules; the abort, SYNC, failed/short goto and park/home paths do not start tracking (goto_target_valid is cleared or never set); the serial transactions run on the device queue like the other poll commands; the simulator's track_after_slew limited to 2.5/3.x matches the PDFs (only V2.5/V3.x say so; V1.0/V2.0/1.4/8406 say nothing; 8406 :RG# 'If tracking is stopped, turn tracking on' is modelled at simulator line 1394); the tests cover OFF->ON, ON stays ON with no extra :ST1#, refused tracking-on giving ALERT with the goto still OK, SYNC sends no :ST1#/:RG#, and the 8406 slew-rate re-selection."
+        },
+        {
+          "at": "2026-12-24T00:29:21.675593Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T00:29:21.675616Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review on tree 74f6b2f7. The earlier race is fixed: after a failed :ST1#, ioptron_track_after_goto() checks MOUNT_TRACKING BUSY again and leaves a request copied during the round trip to its queued handler (.driver ~1727). The success path is safe: it only sets PRIVATE_DATA->tracking, and the tracking mirror skips a BUSY property. The owner's answer is implemented: on HC8406, :RG# is skipped while MOUNT_MOTION_RA/DEC is BUSY, and last_slew_rate is left alone then. Otherwise -1 is set before :RG#, so a motion request copied meanwhile re-selects its speed. New tests ioptron_goto_tracking_failure_keeps_pending_request (DROP of the :ST1# reply plus an ON request during the wait: no ALERT, no failure message, ends ON/OK, two :ST1#) and ioptron_goto_during_motion_skips_guide_select_8406 cover both changes. The generated .c/.h/_main.c are byte-identical to unchanged indigo_generator output. No README.md changed; the version is still 74 (>73). Relied on the recorded 160/160 run and the whitespace check; reran no tests. Hardware behaviour of :RG# on HC8406 remains unverified."
+        }
+      ],
+      "result": {
+        "summary": "Re-review on tree 74f6b2f7. The earlier race is fixed: after a failed :ST1#, ioptron_track_after_goto() checks MOUNT_TRACKING BUSY again and leaves a request copied during the round trip to its queued handler (.driver ~1727). The success path is safe: it only sets PRIVATE_DATA->tracking, and the tracking mirror skips a BUSY property. The owner's answer is implemented: on HC8406, :RG# is skipped while MOUNT_MOTION_RA/DEC is BUSY, and last_slew_rate is left alone then. Otherwise -1 is set before :RG#, so a motion request copied meanwhile re-selects its speed. New tests ioptron_goto_tracking_failure_keeps_pending_request (DROP of the :ST1# reply plus an ON request during the wait: no ALERT, no failure message, ends ON/OK, two :ST1#) and ioptron_goto_during_motion_skips_guide_select_8406 cover both changes. The generated .c/.h/_main.c are byte-identical to unchanged indigo_generator output. No README.md changed; the version is still 74 (>73). Relied on the recorded 160/160 run and the whitespace check; reran no tests. Hardware behaviour of :RG# on HC8406 remains unverified.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 135366.93,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "1039f43d-b358-4748-8c38-8de436864327",
+      "event": "ticket/created",
+      "at": "2026-12-23T23:11:30.798316Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "25e972aa-2550-4bad-a080-b24950cfc018",
+      "event": "ticket/confirmed",
+      "at": "2026-12-23T23:12:04.245850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5f53a427-cc91-49c3-bcaa-95318ff8c199",
+      "event": "task/progress",
+      "at": "2026-12-23T23:12:18.304778Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Implementation started on branch ticket/9e27568e-e806-4f25-b9a7-9337db9aa91a"
+    },
+    {
+      "event_id": "13b77d05-2465-42b5-9de2-885f74e1895e",
+      "event": "ticket/started",
+      "at": "2026-12-23T23:12:18.305786Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/9e27568e-e806-4f25-b9a7-9337db9aa91a",
+      "base": "master"
+    },
+    {
+      "event_id": "8cb337df-8f51-4499-aaec-faf5cd1bdbc8",
+      "event": "task/progress",
+      "at": "2026-12-23T23:13:25.074303Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Implementer launched",
+      "attempt_id": "304f50b6-34c6-419b-b815-39118ea5f105",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "db9ee7d1-b469-4bca-8001-a186ba5cb227",
+      "event": "task/progress",
+      "at": "2026-12-23T23:15:15.308544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Reading protocol docs; planning end-of-goto tracking and simulator auto-track per dialect"
+    },
+    {
+      "event_id": "fd063d59-9a8c-4c22-9314-64c3c6752714",
+      "event": "task/progress",
+      "at": "2026-12-23T23:17:25.055649Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Reproducing: new goto-tracking cases against the unchanged driver"
+    },
+    {
+      "event_id": "8f214e29-4d06-4544-9b91-f24c124bfa87",
+      "event": "task/progress",
+      "at": "2026-12-23T23:21:18.607653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Running full simulator suite: tools/run_driver_test.py mount_ioptron --no-record"
+    },
+    {
+      "event_id": "7c5ea764-e069-46d2-b8f2-4c0c0ddc8463",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:22:31.123640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Protocol docs: V2.5 (:MS#) and V3.0/3.01/3.10 (:MS1#/:MS2#) state that tracking is enabled automatically after the slew regardless of its former state. V1.0, V2.0 and HC8407 V1.4 document :ST0#/:ST1# but say nothing about tracking after :MS#. HC8406 (GOTONOVA V1.01) has no :ST command and no tracking query; its only documented tracking-on is ':RG# Selects guide. If tracking is stopped, turn tracking on' (no reply). Decision: keep the existing :ST1# before the goto; when a TRACK goto of the driver (goto_target_valid) ends OK and the mount does not report tracking, send :ST1# (ioptron_set_tracking, same as the MOUNT_TRACKING ON handler; rate set before the goto); success publishes MOUNT_TRACKING ON/OK, failure ALERT with 'Failed to start tracking after the slew' while the goto stays OK. On HC8406 send :RG# at the end of a TRACK goto and invalidate the cached slew rate so the next move re-selects its speed; a write failure only gives a message (MOUNT_TRACKING stays hidden, no way to confirm). Skipped when MOUNT_TRACKING is BUSY, park/home BUSY or parked; SYNC, HC slews, failed/aborted/short gotos untouched. Simulator: track_after_slew now only for 2.5/3.x (documented); the older dialects keep their tracking state through a slew. Version 73 -> 74.",
+      "tokens": null
+    },
+    {
+      "event_id": "6087b134-93fc-4cfe-97da-9d7d345c79b0",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:22:31.238640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: with the simulator change and the new cases ioptron_goto_starts_tracking_{8406,8407,0100,0200,0205,0300} (mount untracked, rate command injected to fail, SYNC first) the unchanged driver (version 73) failed 8406 (no :RG# after the slew), 8407, 0100, 0200 (MOUNT_TRACKING stays OFF after the TRACK goto); 0205/0300 passed (firmware tracks). With the fix all 6 pass.",
+      "tokens": null
+    },
+    {
+      "event_id": "206a172a-e989-4a2c-819d-c48cd156a287",
+      "event": "task/progress",
+      "at": "2026-12-23T23:34:37.457525Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8b081468-b3ac-4cf0-b531-a903b12b85be",
+      "event": "task/progress",
+      "at": "2026-12-23T23:34:37.478928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "caa9c03b-8a0f-4432-9356-3fc2dce69c32",
+      "event": "check/passed",
+      "at": "2026-12-23T23:34:37.483696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "35a2cd407dfac3dc967e29c7ed031d314e1e7f40",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "9a5a7bc8-80b3-43ea-a8a2-36488b9f3d45",
+      "event": "task/progress",
+      "at": "2026-12-23T23:34:42.364189Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_ioptron --no-record"
+    },
+    {
+      "event_id": "d79e0229-f23b-40ae-b580-425c8d1b5271",
+      "event": "task/progress",
+      "at": "2026-12-23T23:47:50.278987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "f27fcf5f-78ba-4a27-93a5-07d9868012a2",
+      "event": "check/passed",
+      "at": "2026-12-23T23:47:50.289783Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "35a2cd407dfac3dc967e29c7ed031d314e1e7f40",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "42f740a1-7bb5-4527-8840-268a08020c82",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:48:01.694907Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Result after the fix: python3 tools/run_driver_test.py mount_ioptron --no-record, 158/158 OK (simulator, linux x64, version 3.0.0.74), recorded with flow check --command on tree 452d3fbb; README.md/TEST_SUMMARY.md not recorded (owner instruction not to modify README files). Plain flow check (whitespace) passed. PROPERTIES.md unchanged: no property added or removed. Not tested: the 2.5/3.x refusal path of the after-slew :ST1# (the documented firmware tracks after the slew, so the driver sends nothing) and hardware behaviour of :RG# on HC8406.",
+      "tokens": null
+    },
+    {
+      "event_id": "b8bd84e1-630a-488e-a923-f17c45276cee",
+      "event": "task/progress",
+      "at": "2026-12-23T23:48:24.219758Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b4df1b44-9a13-4210-93f0-32514a4b5f11",
+      "text": "Review started"
+    },
+    {
+      "event_id": "10fd3a62-b081-4be2-a2c3-1ae5b2ee9067",
+      "event": "review/started",
+      "at": "2026-12-23T23:48:24.220321Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b210a9e1-9131-4054-b78e-ff49d6642333",
+      "event": "task/progress",
+      "at": "2026-12-23T23:48:42.149381Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b4df1b44-9a13-4210-93f0-32514a4b5f11",
+      "text": "Reviewer launched",
+      "attempt_id": "d8559252-944e-4bd2-b3e3-5e3f33c61090",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8c7f0c0c-a7eb-43bd-a412-c8013027e98b",
+      "event": "task/progress",
+      "at": "2026-12-23T23:50:06.273476Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b4df1b44-9a13-4210-93f0-32514a4b5f11",
+      "text": "Regenerating the driver into a temp dir to compare with the checked-in output"
+    },
+    {
+      "event_id": "6048e721-3d11-4bca-a290-e3d54c45c839",
+      "event": "task/progress",
+      "at": "2026-12-23T23:50:39.586676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b4df1b44-9a13-4210-93f0-32514a4b5f11",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "7bb37c79-aa55-45ed-bfaa-010a9233569d",
+      "event": "question/asked",
+      "at": "2026-12-23T23:50:39.586693Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "HC8406: :RG# at the end of every TRACK goto is the only documented tracking-on, but it is unverified on hardware. Clearing last_slew_rate makes the next arrow move re-select its speed and MOUNT_SLEW_RATE stays unchanged, so nothing visible changes afterwards. However, if an arrow motion (MOUNT_MOTION_RA/DEC BUSY) is running when the goto ends, :RG# would silently switch it to guide speed. Accept this, or skip :RG# while MOUNT_MOTION_RA/DEC is BUSY?"
+    },
+    {
+      "event_id": "61f48432-d167-4d3d-97c1-28eacd49478a",
+      "event": "task/progress",
+      "at": "2026-12-23T23:50:39.586726Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "bd245db6-e8d0-4ba1-a5aa-2226f6d875b4",
+      "event": "review/changes_requested",
+      "at": "2026-12-23T23:50:39.587351Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b4df1b44-9a13-4210-93f0-32514a4b5f11",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "35a2cd407dfac3dc967e29c7ed031d314e1e7f40",
+      "returned": 0
+    },
+    {
+      "event_id": "2cd12556-c4c2-4cd5-af70-779df2f209a5",
+      "event": "task/progress",
+      "at": "2026-12-23T23:51:30.140826Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Fixing review finding: keep a MOUNT_TRACKING request copied during the after-slew :ST1#"
+    },
+    {
+      "event_id": "7d099531-e1af-45a4-b76d-0c99c76c3d26",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:54:51.827462Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 1 fix: ioptron_track_after_goto() now rechecks MOUNT_TRACKING BUSY after a failed :ST1# and returns without touching the property, so a client request copied during the round trip keeps ownership. Regression test ioptron_goto_tracking_failure_keeps_pending_request (8407): :ST1# reply dropped (DROP, 1 s driver read timeout; the simulator's DELAY rule always continues with the normal successful reply, so DROP provides the failing round trip), MOUNT_TRACKING ON sent once the :ST1# is on the wire. Against the round-1 driver it failed: the failure message was sent and the tracking mirror then published OFF/OK over the request. With the fix it passes; the request completes ON/OK with a second :ST1#. HC8406 :RG# unchanged pending the owner's answer.",
+      "tokens": null
+    },
+    {
+      "event_id": "cbd2f3eb-5a4d-4fc1-bd01-509592dbe90e",
+      "event": "task/progress",
+      "at": "2026-12-23T23:54:51.954114Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Running full simulator suite after the review fix"
+    },
+    {
+      "event_id": "46350833-40bc-4578-9ffd-f9abae2439d1",
+      "event": "task/progress",
+      "at": "2026-12-23T23:54:56.409731Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_ioptron --no-record"
+    },
+    {
+      "event_id": "7895e85a-a8cd-4d5a-b442-f8b1784e22cc",
+      "event": "question/answered",
+      "at": "2026-12-24T00:05:54.979943Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-24): skip :RG# at the end of a TRACK goto while MOUNT_MOTION_RA or MOUNT_MOTION_DEC is BUSY, so a running arrow motion is not switched to guide speed."
+    },
+    {
+      "event_id": "f3316eac-5836-411b-b2c8-bfc6ab0cd673",
+      "event": "task/progress",
+      "at": "2026-12-24T00:06:15.282281Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Implementing owner answer: no :RG# after an HC8406 TRACK goto while an arrow motion is BUSY"
+    },
+    {
+      "event_id": "23d3879b-9c51-470f-91b4-d661056532f8",
+      "event": "ticket/note",
+      "at": "2026-12-24T00:15:02.304685Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner answer implemented: on HC8406 ioptron_track_after_goto() skips :RG# while MOUNT_MOTION_RA or MOUNT_MOTION_DEC is BUSY (the cached slew rate is then left as is). Regression test ioptron_goto_during_motion_skips_guide_select_8406: arrow motion north at guide speed (its own :RG#), TRACK goto ends OK while the motion is BUSY, no further :RG#. Against the previous driver it failed (expected 1 :RG#, got 2); with the fix it passes. Filtered runs goto_ (17) and 8406 (16 cases) all pass.",
+      "tokens": null
+    },
+    {
+      "event_id": "4f527ac6-3dad-43e8-9ec3-122898cbbf0c",
+      "event": "task/progress",
+      "at": "2026-12-24T00:15:02.431934Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Running full simulator suite on the final tree via flow check --command"
+    },
+    {
+      "event_id": "ba947792-e041-4308-ad9a-da28353369de",
+      "event": "task/progress",
+      "at": "2026-12-24T00:15:06.636763Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_ioptron --no-record"
+    },
+    {
+      "event_id": "6f705150-97b3-493e-8bb2-bd72f69075ae",
+      "event": "task/progress",
+      "at": "2026-12-24T00:28:26.302794Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "a7feddde-f8c0-4c2e-aaf6-edeb735c25f2",
+      "event": "check/passed",
+      "at": "2026-12-24T00:28:26.311193Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "eebf14aecf080b5ab6ff05bf020b1c45cdc6c3ac",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3d3bcc88-8e65-40c3-869d-84ee6fbac1a1",
+      "event": "task/progress",
+      "at": "2026-12-24T00:28:37.157474Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2e25e523-eba5-4f31-81d6-199711fe95f1",
+      "event": "task/progress",
+      "at": "2026-12-24T00:28:37.179519Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de5a666c-8389-4f0e-9d02-175882a46bf2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4cff650f-ce0a-4a35-8ec7-00263d127a0b",
+      "event": "check/passed",
+      "at": "2026-12-24T00:28:37.185963Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "eebf14aecf080b5ab6ff05bf020b1c45cdc6c3ac",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "44f71dbc-01c3-4f99-b5ee-477b40c76993",
+      "event": "ticket/note",
+      "at": "2026-12-24T00:28:41.023979Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Final tree 74f6b2f7: python3 tools/run_driver_test.py mount_ioptron --no-record 160/160 OK (simulator, linux x64, 3.0.0.74), recorded with flow check --command; plain flow check (whitespace) passed on the same tree. README.md/TEST_SUMMARY.md not recorded.",
+      "tokens": null
+    },
+    {
+      "event_id": "55f9129d-751a-4812-be72-04f996c29252",
+      "event": "task/progress",
+      "at": "2026-12-24T00:29:21.675679Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b4df1b44-9a13-4210-93f0-32514a4b5f11",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fc2f6b55-0f9d-4ec5-ac7b-2b1ff6fa478a",
+      "event": "review/passed",
+      "at": "2026-12-24T00:29:21.676409Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b4df1b44-9a13-4210-93f0-32514a4b5f11",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "eebf14aecf080b5ab6ff05bf020b1c45cdc6c3ac",
+      "returned": 0
+    },
+    {
+      "event_id": "751a6ffb-22a5-4a39-991d-14db56dee39e",
+      "event": "ticket/closed",
+      "at": "2026-12-24T01:35:20.413124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-24T01:35:20.413094Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "d03b5a3282648a46f93b0ee51449b20500df2d0d"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "35a2cd407dfac3dc967e29c7ed031d314e1e7f40",
+        "tree": "452d3fbb5772bef9d92fa9d73548786ebe19df23",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:34:37.478236Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9e27568e-e806-4f25-b9a7-9337db9aa91a/452d3fbb5772-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_ioptron --no-record",
+        "commit": "35a2cd407dfac3dc967e29c7ed031d314e1e7f40",
+        "tree": "452d3fbb5772bef9d92fa9d73548786ebe19df23",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:47:50.276562Z",
+        "duration_s": 787.9,
+        "log": "/tmp/factory-flow/9e27568e-e806-4f25-b9a7-9337db9aa91a/452d3fbb5772-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_ioptron --no-record",
+        "commit": "eebf14aecf080b5ab6ff05bf020b1c45cdc6c3ac",
+        "tree": "74f6b2f706ae2082199877ebd9046d7a88d4e1cd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:28:26.300928Z",
+        "duration_s": 799.7,
+        "log": "/tmp/factory-flow/9e27568e-e806-4f25-b9a7-9337db9aa91a/74f6b2f706ae-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "eebf14aecf080b5ab6ff05bf020b1c45cdc6c3ac",
+        "tree": "74f6b2f706ae2082199877ebd9046d7a88d4e1cd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:28:37.178518Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9e27568e-e806-4f25-b9a7-9337db9aa91a/74f6b2f706ae-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_mount_ioptron.driver:1717-1723 (ioptron_track_after_goto, regenerated in indigo_mount_ioptron.c): MOUNT_TRACKING BUSY is checked only before the :ST1# round trip. change_property (INDIGO_COPY_VALUES_PROCESS_CHANGE) runs on the bus thread, copies the client's values and sets BUSY while the poll on the device queue waits for the reply. When :ST1# then fails, the code sets MOUNT_TRACKING_PROPERTY->state (and the TRACKING light) to ALERT unconditionally and returns the message, which the poll publishes. That overwrites the BUSY of a pending client request, publishes ALERT with 'Failed to start tracking after the slew' over the values the client asked for, and reopens the BUSY guard, so a second request can be queued before the first handler runs. This is the same defect the nexstar sibling was sent back for. Fix: check again after the round trip and, if MOUNT_TRACKING is BUSY now, return NULL and leave it alone (the queued handler owns it). The success path is already safe because the mirror below skips a BUSY property. Everything else checked out: the generated .c/.h/_main.c are byte-identical to unchanged indigo_generator output from the .driver; the version went 73 -> 74; no README.md changed; formatting follows the rules; the abort, SYNC, failed/short goto and park/home paths do not start tracking (goto_target_valid is cleared or never set); the serial transactions run on the device queue like the other poll commands; the simulator's track_after_slew limited to 2.5/3.x matches the PDFs (only V2.5/V3.x say so; V1.0/V2.0/1.4/8406 say nothing; 8406 :RG# 'If tracking is stopped, turn tracking on' is modelled at simulator line 1394); the tests cover OFF->ON, ON stays ON with no extra :ST1#, refused tracking-on giving ALERT with the goto still OK, SYNC sends no :ST1#/:RG#, and the 8406 slew-rate re-selection.",
+        "coverage": "Read the full diff, the surrounding poll, goto, abort and tracking handlers, and the indigo_bus.h change macros. Regenerated into a scratch dir and compared with cmp. Checked the protocol PDFs with pdftotext. No tests rerun; relied on the recorded command-1 run (158/158) on 35a2cd407d. Race not demonstrated by a test; found by reading the code.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "35a2cd407dfac3dc967e29c7ed031d314e1e7f40",
+        "tree": "452d3fbb5772bef9d92fa9d73548786ebe19df23",
+        "at": "2026-12-23T23:50:39.586577Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review on tree 74f6b2f7. The earlier race is fixed: after a failed :ST1#, ioptron_track_after_goto() checks MOUNT_TRACKING BUSY again and leaves a request copied during the round trip to its queued handler (.driver ~1727). The success path is safe: it only sets PRIVATE_DATA->tracking, and the tracking mirror skips a BUSY property. The owner's answer is implemented: on HC8406, :RG# is skipped while MOUNT_MOTION_RA/DEC is BUSY, and last_slew_rate is left alone then. Otherwise -1 is set before :RG#, so a motion request copied meanwhile re-selects its speed. New tests ioptron_goto_tracking_failure_keeps_pending_request (DROP of the :ST1# reply plus an ON request during the wait: no ALERT, no failure message, ends ON/OK, two :ST1#) and ioptron_goto_during_motion_skips_guide_select_8406 cover both changes. The generated .c/.h/_main.c are byte-identical to unchanged indigo_generator output. No README.md changed; the version is still 74 (>73). Relied on the recorded 160/160 run and the whitespace check; reran no tests. Hardware behaviour of :RG# on HC8406 remains unverified.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "eebf14aecf080b5ab6ff05bf020b1c45cdc6c3ac",
+        "tree": "74f6b2f706ae2082199877ebd9046d7a88d4e1cd",
+        "at": "2026-12-24T00:29:21.675561Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-23T23:22:31.123121Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Protocol docs: V2.5 (:MS#) and V3.0/3.01/3.10 (:MS1#/:MS2#) state that tracking is enabled automatically after the slew regardless of its former state. V1.0, V2.0 and HC8407 V1.4 document :ST0#/:ST1# but say nothing about tracking after :MS#. HC8406 (GOTONOVA V1.01) has no :ST command and no tracking query; its only documented tracking-on is ':RG# Selects guide. If tracking is stopped, turn tracking on' (no reply). Decision: keep the existing :ST1# before the goto; when a TRACK goto of the driver (goto_target_valid) ends OK and the mount does not report tracking, send :ST1# (ioptron_set_tracking, same as the MOUNT_TRACKING ON handler; rate set before the goto); success publishes MOUNT_TRACKING ON/OK, failure ALERT with 'Failed to start tracking after the slew' while the goto stays OK. On HC8406 send :RG# at the end of a TRACK goto and invalidate the cached slew rate so the next move re-selects its speed; a write failure only gives a message (MOUNT_TRACKING stays hidden, no way to confirm). Skipped when MOUNT_TRACKING is BUSY, park/home BUSY or parked; SYNC, HC slews, failed/aborted/short gotos untouched. Simulator: track_after_slew now only for 2.5/3.x (documented); the older dialects keep their tracking state through a slew. Version 73 -> 74.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-23T23:22:31.238118Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: with the simulator change and the new cases ioptron_goto_starts_tracking_{8406,8407,0100,0200,0205,0300} (mount untracked, rate command injected to fail, SYNC first) the unchanged driver (version 73) failed 8406 (no :RG# after the slew), 8407, 0100, 0200 (MOUNT_TRACKING stays OFF after the TRACK goto); 0205/0300 passed (firmware tracks). With the fix all 6 pass.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-23T23:48:01.694363Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Result after the fix: python3 tools/run_driver_test.py mount_ioptron --no-record, 158/158 OK (simulator, linux x64, version 3.0.0.74), recorded with flow check --command on tree 452d3fbb; README.md/TEST_SUMMARY.md not recorded (owner instruction not to modify README files). Plain flow check (whitespace) passed. PROPERTIES.md unchanged: no property added or removed. Not tested: the 2.5/3.x refusal path of the after-slew :ST1# (the documented firmware tracks after the slew, so the driver sends nothing) and hardware behaviour of :RG# on HC8406.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-23T23:54:51.826824Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 1 fix: ioptron_track_after_goto() now rechecks MOUNT_TRACKING BUSY after a failed :ST1# and returns without touching the property, so a client request copied during the round trip keeps ownership. Regression test ioptron_goto_tracking_failure_keeps_pending_request (8407): :ST1# reply dropped (DROP, 1 s driver read timeout; the simulator's DELAY rule always continues with the normal successful reply, so DROP provides the failing round trip), MOUNT_TRACKING ON sent once the :ST1# is on the wire. Against the round-1 driver it failed: the failure message was sent and the tracking mirror then published OFF/OK over the request. With the fix it passes; the request completes ON/OK with a second :ST1#. HC8406 :RG# unchanged pending the owner's answer.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T00:15:02.304049Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner answer implemented: on HC8406 ioptron_track_after_goto() skips :RG# while MOUNT_MOTION_RA or MOUNT_MOTION_DEC is BUSY (the cached slew rate is then left as is). Regression test ioptron_goto_during_motion_skips_guide_select_8406: arrow motion north at guide speed (its own :RG#), TRACK goto ends OK while the motion is BUSY, no further :RG#. Against the previous driver it failed (expected 1 :RG#, got 2); with the fix it passes. Filtered runs goto_ (17) and 8406 (16 cases) all pass.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T00:28:41.023322Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Final tree 74f6b2f7: python3 tools/run_driver_test.py mount_ioptron --no-record 160/160 OK (simulator, linux x64, 3.0.0.74), recorded with flow check --command; plain flow check (whitespace) passed on the same tree. README.md/TEST_SUMMARY.md not recorded.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "HC8406: :RG# at the end of every TRACK goto is the only documented tracking-on, but it is unverified on hardware. Clearing last_slew_rate makes the next arrow move re-select its speed and MOUNT_SLEW_RATE stays unchanged, so nothing visible changes afterwards. However, if an arrow motion (MOUNT_MOTION_RA/DEC BUSY) is running when the goto ends, :RG# would silently switch it to guide speed. Accept this, or skip :RG# while MOUNT_MOTION_RA/DEC is BUSY?",
+        "at": "2026-12-23T23:50:39.586682Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner (2026-12-24): skip :RG# at the end of a TRACK goto while MOUNT_MOTION_RA or MOUNT_MOTION_DEC is BUSY, so a running arrow motion is not switched to guide speed.",
+        "answered_at": "2026-12-24T00:05:54.979186Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "d03b5a3282648a46f93b0ee51449b20500df2d0d",
+      "tree": "74f6b2f706ae2082199877ebd9046d7a88d4e1cd",
+      "base": "master",
+      "at": "2026-12-24T01:35:20.277997Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-23T23:11:30.797534Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-23T23:12:04.245740Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4623370.848,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 50,
+    "sha256": "d81b8285922a5f67d02702b5e228ca5f41317139fbd4bbabddc60529b63e9e91"
+  }
+}
