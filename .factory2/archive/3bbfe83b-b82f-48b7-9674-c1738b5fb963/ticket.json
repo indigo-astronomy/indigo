@@ -1,0 +1,686 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3bbfe83b-b82f-48b7-9674-c1738b5fb963",
+  "revision": 33,
+  "title": "indigo_mount_nexstar: start tracking at the end of a TRACK goto when the mount does not track",
+  "description": "In indigo_drivers/mount_nexstar (source of truth indigo_mount_nexstar.driver, protocol through externals/libnexstar) the goto only calls tc_goto_rade_p; tc_set_tracking_mode is used only by the MOUNT_TRACKING / X_TRACKING_MODE handlers and park. After park or tracking off, a goto leaves tracking up to the hand controller. The tracking poll currently only flips OFF to ON. Use the tracking mode the MOUNT_TRACKING ON handler uses (X_TRACKING_MODE / mount type). Hand controllers below 2.3 cannot read tracking: decide and document the behaviour there (e.g. send tracking-on after every TRACK goto when tracking state is unreadable and the HC supports setting it). MOUNT_ON_COORDINATES_SET.TRACK is defined as 'Slew to target and track' (indigo_docs/PROPERTIES.md:237, indigo_libs/indigo_mount_driver.c:260); the Mount Agent slews with TRACK and never sends MOUNT_TRACKING itself. A TRACK goto must therefore leave the mount tracking also when tracking was OFF before it. Required behaviour: when a TRACK goto completes (the driver detects the end of the slew) and the mount does not report tracking, the driver sends its existing tracking-on command (the one the MOUNT_TRACKING ON handler uses, with the selected MOUNT_TRACK_RATE) and publishes MOUNT_TRACKING ON/OK; if the command fails, MOUNT_TRACKING goes ALERT with a message and the goto itself keeps its result. Sending tracking-on before the goto instead is acceptable only where the protocol documentation says the mount needs it (e.g. it refuses a goto while not tracking) and the mount keeps tracking after the slew. SYNC and SLEW behaviour, park/home (which end with tracking off), abort, and a pending MOUNT_TRACKING request (BUSY) are not changed; a goto that fails or is aborted does not turn tracking on. Check the manufacturer protocol documentation in the driver directory for each model; model the firmware behaviour faithfully in the simulator (if a firmware already tracks after goto, model that, and the driver fix must still be harmless). Bump the driver version, extend the driver's simulator test with goto-from-tracking-OFF ends tracking ON, goto-from-ON stays ON, failed tracking-on gives ALERT, SYNC does not start tracking, and keep the existing suite passing. Update indigo_docs/PROPERTIES.md only if a property changes. Do not modify README.md files.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-23T23:11:30.555408Z",
+  "status": "closed",
+  "branch": "ticket/3bbfe83b-b82f-48b7-9674-c1738b5fb963",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "83b95325-1d8d-4d5f-a33b-260464b8ab2f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-23T23:11:53.397439Z",
+          "last_activity_at": "2026-12-23T23:31:21.863319Z",
+          "ended_at": "2026-12-23T23:31:21.863319Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1168465.88,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e2c27ebf-a048-4c86-af3d-e73ed01ced87",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-23T23:32:58.636734Z",
+          "last_activity_at": "2026-12-23T23:40:46.923431Z",
+          "ended_at": "2026-12-23T23:40:46.923431Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 468286.697,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T23:11:53.397439Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3bbfe83b-b82f-48b7-9674-c1738b5fb963"
+        },
+        {
+          "at": "2026-12-23T23:31:21.863319Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-23T23:32:58.636734Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-23T23:40:46.923431Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1636752.577,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "11cf26d5-dda6-4d5a-ab0c-8ea7e805d4e5",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8d24648a-74f7-4234-994f-80b9c174d25c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-23T23:31:21.863360Z",
+          "last_activity_at": "2026-12-23T23:32:58.636650Z",
+          "ended_at": "2026-12-23T23:32:58.636650Z",
+          "outcome": {
+            "summary": "indigo_mount_nexstar.driver:671-684 (nexstar_track_after_goto): MOUNT_TRACKING and X_TRACKING_MODE BUSY are checked only before the t/T round trips, not after them. Handlers run on the device queue, but change_property copies the request and sets BUSY on the client thread. So a MOUNT_TRACKING or X_TRACKING_MODE request that arrives while the poll is in tc_get_tracking_mode/tc_set_tracking_mode gets overwritten: the helper sets MOUNT_TRACKING ON/OK (or ALERT) and X_TRACKING_MODE OK, and the poll publishes them (lines 485-487) before the queued handler runs. That publishes a false completion of a pending request, which the ticket says must stay unchanged. The existing poll code at lines 381-401 re-checks state != BUSY after its round trip for exactly this reason ('A request copied during the round trip owns the property'). Fix: after nexstar_set_tracking returns, re-check MOUNT_TRACKING_PROPERTY->state (and X_TRACKING_MODE_PROPERTY->state for its own assignment) and leave the item, the state and the message alone while it is BUSY.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 96773.29,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5f2cac2e-60e7-455b-9376-2847ef3ad23c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-23T23:40:46.923443Z",
+          "last_activity_at": "2026-12-23T23:40:46.923466Z",
+          "ended_at": "2026-12-23T23:40:46.923466Z",
+          "outcome": {
+            "summary": "Re-review of tree c0e3e54e9e3b (HEAD 540532f37). The previous finding is fixed: nexstar_track_after_goto re-checks MOUNT_TRACKING and X_TRACKING_MODE BUSY after the t read and after the T command, and leaves a BUSY property's item, state and message alone. X_TRACKING_MODE goes OK after a successful T only when it is not BUSY. The regenerated .c/.h/_main.c are byte-identical to the unchanged generator's output (temp dir). git diff --check is clean. No README.md changed. MIGRATION_STATUS.md: only the Sim count changed (49, the 4 new cases), Comment untouched. New test nexstar_tracking_request_survives_track_goto uses the existing simulator 'delay' control and wait_for_control_consumed, so the OFF request lands inside the delayed T round trip deterministically. It asserts no non-BUSY ON publication, a single 54 02 then 54 00, and a final OFF/OK. Recorded flow check log: 49/49 PASS. Tests not rerun by the reviewer; the pre-fix failure of the new test is the implementer's report.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T23:31:21.863360Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-23T23:32:58.636650Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_mount_nexstar.driver:671-684 (nexstar_track_after_goto): MOUNT_TRACKING and X_TRACKING_MODE BUSY are checked only before the t/T round trips, not after them. Handlers run on the device queue, but change_property copies the request and sets BUSY on the client thread. So a MOUNT_TRACKING or X_TRACKING_MODE request that arrives while the poll is in tc_get_tracking_mode/tc_set_tracking_mode gets overwritten: the helper sets MOUNT_TRACKING ON/OK (or ALERT) and X_TRACKING_MODE OK, and the poll publishes them (lines 485-487) before the queued handler runs. That publishes a false completion of a pending request, which the ticket says must stay unchanged. The existing poll code at lines 381-401 re-checks state != BUSY after its round trip for exactly this reason ('A request copied during the round trip owns the property'). Fix: after nexstar_set_tracking returns, re-check MOUNT_TRACKING_PROPERTY->state (and X_TRACKING_MODE_PROPERTY->state for its own assignment) and leave the item, the state and the message alone while it is BUSY."
+        },
+        {
+          "at": "2026-12-23T23:40:46.923443Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-23T23:40:46.923466Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of tree c0e3e54e9e3b (HEAD 540532f37). The previous finding is fixed: nexstar_track_after_goto re-checks MOUNT_TRACKING and X_TRACKING_MODE BUSY after the t read and after the T command, and leaves a BUSY property's item, state and message alone. X_TRACKING_MODE goes OK after a successful T only when it is not BUSY. The regenerated .c/.h/_main.c are byte-identical to the unchanged generator's output (temp dir). git diff --check is clean. No README.md changed. MIGRATION_STATUS.md: only the Sim count changed (49, the 4 new cases), Comment untouched. New test nexstar_tracking_request_survives_track_goto uses the existing simulator 'delay' control and wait_for_control_consumed, so the OFF request lands inside the delayed T round trip deterministically. It asserts no non-BUSY ON publication, a single 54 02 then 54 00, and a final OFF/OK. Recorded flow check log: 49/49 PASS. Tests not rerun by the reviewer; the pre-fix failure of the new test is the implementer's report."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of tree c0e3e54e9e3b (HEAD 540532f37). The previous finding is fixed: nexstar_track_after_goto re-checks MOUNT_TRACKING and X_TRACKING_MODE BUSY after the t read and after the T command, and leaves a BUSY property's item, state and message alone. X_TRACKING_MODE goes OK after a successful T only when it is not BUSY. The regenerated .c/.h/_main.c are byte-identical to the unchanged generator's output (temp dir). git diff --check is clean. No README.md changed. MIGRATION_STATUS.md: only the Sim count changed (49, the 4 new cases), Comment untouched. New test nexstar_tracking_request_survives_track_goto uses the existing simulator 'delay' control and wait_for_control_consumed, so the OFF request lands inside the delayed T round trip deterministically. It asserts no non-BUSY ON publication, a single 54 02 then 54 00, and a final OFF/OK. Recorded flow check log: 49/49 PASS. Tests not rerun by the reviewer; the pre-fix failure of the new test is the implementer's report.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 96773.313,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "0fe39919-d766-471e-ab03-77bddcd5160a",
+      "event": "ticket/created",
+      "at": "2026-12-23T23:11:30.556017Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "de078830-b549-497c-ad6f-862d50fb6d47",
+      "event": "ticket/confirmed",
+      "at": "2026-12-23T23:11:42.139044Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f614c2fb-8146-4e68-8b44-790dda8f46ed",
+      "event": "task/progress",
+      "at": "2026-12-23T23:11:53.397548Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Implementation started on branch ticket/3bbfe83b-b82f-48b7-9674-c1738b5fb963"
+    },
+    {
+      "event_id": "1721cde7-c865-4d63-b802-da8274625cfd",
+      "event": "ticket/started",
+      "at": "2026-12-23T23:11:53.398167Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3bbfe83b-b82f-48b7-9674-c1738b5fb963",
+      "base": "master"
+    },
+    {
+      "event_id": "8c61a3fe-d880-4c97-b2f1-6970958b2920",
+      "event": "task/progress",
+      "at": "2026-12-23T23:13:24.803451Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Implementer launched",
+      "attempt_id": "83b95325-1d8d-4d5f-a33b-260464b8ab2f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "459ac38c-c0c9-4be4-abc2-a2e2e6569789",
+      "event": "task/progress",
+      "at": "2026-12-23T23:15:47.020405Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Building baseline library, driver and nexstar simulator test"
+    },
+    {
+      "event_id": "9a73e3fa-bf8c-422d-9402-e91acb468980",
+      "event": "task/progress",
+      "at": "2026-12-23T23:18:32.034805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Reproducing: new TRACK goto cases against the unchanged driver"
+    },
+    {
+      "event_id": "b944d759-61fa-4373-8154-8e4810c65a9c",
+      "event": "task/progress",
+      "at": "2026-12-23T23:20:39.764489Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Running full mount_nexstar simulator suite via run_driver_test.py --no-record"
+    },
+    {
+      "event_id": "96931c97-4b2e-4132-a96a-72f0935c56bb",
+      "event": "task/progress",
+      "at": "2026-12-23T23:20:40.018028Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_nexstar --no-record"
+    },
+    {
+      "event_id": "116b8d2d-83ce-41e5-9d05-14c8d9c0963b",
+      "event": "task/progress",
+      "at": "2026-12-23T23:25:33.952785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "1780d6c6-b6ad-495e-97e3-ec2f37504b0b",
+      "event": "check/passed",
+      "at": "2026-12-23T23:25:33.957331Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6b73c98500903416452e5c9f4be13e46092c773f",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "8335bb7f-9a3e-4e49-b53e-97f1e9970dbb",
+      "event": "task/progress",
+      "at": "2026-12-23T23:25:56.662204Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4fce3005-cf5d-43f0-b5d5-9690f1b19312",
+      "event": "task/progress",
+      "at": "2026-12-23T23:25:56.675629Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3a2ae270-288c-45ad-9515-5dca9a990e80",
+      "event": "check/passed",
+      "at": "2026-12-23T23:25:56.680807Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "46faa46a762602af29973965a762322083234818",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "3a17c06d-8f34-43e1-9487-9d3560b3cdc2",
+      "event": "task/progress",
+      "at": "2026-12-23T23:25:56.835611Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Rerunning full mount_nexstar simulator suite on the final tree"
+    },
+    {
+      "event_id": "ca84678e-7768-42c9-b966-08d9a35122a2",
+      "event": "task/progress",
+      "at": "2026-12-23T23:25:57.014561Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_nexstar --no-record"
+    },
+    {
+      "event_id": "ba14f353-01bc-41a4-8e83-1fa37c177f20",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:26:07.045772Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementation decisions (indigo_mount_nexstar 3.0.0.56, version 55 -> 56). Protocol docs in the driver directory: skywatcher.pdf says 'The execution of GOTO RA/DEC commands will enable tracking if it is stopped'; celestron.pdf documents no such rule (only t 2.3+, T 1.6+, precise goto r 1.6+). Driver: when the status poll completes a TRACK goto that reached its target (OK), nexstar_track_after_goto() reads tracking (t); if it reports OFF or cannot be read, it sends the MOUNT_TRACKING ON command (nexstar_set_tracking with the X_TRACKING_MODE EQ/AA selection, EQ on true-EQ models; the driver has no MOUNT_TRACK_RATE, it is hidden) and publishes MOUNT_TRACKING ON/OK; on failure MOUNT_TRACKING ALERT with 'Tracking could not be started after the GOTO', the goto keeps OK. Skipped while MOUNT_TRACKING or X_TRACKING_MODE is BUSY (the pending request owns tracking). Not done for SYNC, park/home, abort, timed-out goto or a goto ending short of the target. Per HC: >= 2.3 (and StarSense) read then send only when off; 1.6-2.2 cannot read, so every TRACK goto sends T (note: Celestron EQ via libnexstar needs tc_get_location, 2.3+, so on Celestron < 2.3 only AA succeeds, the same limitation as the MOUNT_TRACKING ON handler; ALERT otherwise); < 1.6 the precise goto itself is unsupported. X_TRACKING_MODE AUTO without a detected mode fails like the ON handler ('Tracking mode is not set') -> ALERT. Sky-Watcher: controller already tracks after goto, the driver reads t and sends nothing (harmless). Simulator: Sky-Watcher dialect R/r enable tracking when off (EQ, alt-az for model >= 128); Celestron unchanged. externals/libnexstar not modified. Reproduction: new cases nexstar_track_goto_starts_tracking and nexstar_track_goto_without_tracking_readback failed on the unchanged driver (tracking stayed OFF after the goto); nexstar_skywatcher_goto_tracks_by_itself passed before and after. After the fix all three pass; full run_driver_test.py mount_nexstar --no-record 48/48 (46 simulator + 2 deadl",
+      "tokens": null
+    },
+    {
+      "event_id": "534d8df0-0bf7-401c-a466-1b56039af3b2",
+      "event": "task/progress",
+      "at": "2026-12-23T23:30:49.247104Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "de1dcfc0-cda7-480a-b9b9-8c962bdd946a",
+      "event": "check/passed",
+      "at": "2026-12-23T23:30:49.261633Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "46faa46a762602af29973965a762322083234818",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c87abcca-d8eb-4e2f-8b0d-5f56db48c3e6",
+      "event": "task/progress",
+      "at": "2026-12-23T23:31:21.863429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "11cf26d5-dda6-4d5a-ab0c-8ea7e805d4e5",
+      "text": "Review started"
+    },
+    {
+      "event_id": "cb11a451-b689-4df3-8be3-9bc5fd186995",
+      "event": "review/started",
+      "at": "2026-12-23T23:31:21.864021Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b476f910-e9b5-47bf-bb0a-0e3758cec1ac",
+      "event": "task/progress",
+      "at": "2026-12-23T23:31:37.932487Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "11cf26d5-dda6-4d5a-ab0c-8ea7e805d4e5",
+      "text": "Reviewer launched",
+      "attempt_id": "8d24648a-74f7-4234-994f-80b9c174d25c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ef12a6a9-c34a-478c-aa07-17c9e2ec5d27",
+      "event": "task/progress",
+      "at": "2026-12-23T23:32:58.636725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "11cf26d5-dda6-4d5a-ab0c-8ea7e805d4e5",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "db2ccdb3-7b36-4344-9747-1d23c559336c",
+      "event": "task/progress",
+      "at": "2026-12-23T23:32:58.636764Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "ccda1207-f8b7-4e86-8e78-8e7d71504e6a",
+      "event": "review/changes_requested",
+      "at": "2026-12-23T23:32:58.637409Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "11cf26d5-dda6-4d5a-ab0c-8ea7e805d4e5",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "46faa46a762602af29973965a762322083234818",
+      "returned": 0
+    },
+    {
+      "event_id": "cbd06544-f277-49a0-a41e-3c7551c75d9f",
+      "event": "task/progress",
+      "at": "2026-12-23T23:34:08.703430Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Review fix: re-check BUSY after round trips; reproducing with new race case"
+    },
+    {
+      "event_id": "f332c7c6-12f6-4799-9356-0b13cbc5b9a6",
+      "event": "task/progress",
+      "at": "2026-12-23T23:35:01.483666Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Running full mount_nexstar suite and plain check after review fix"
+    },
+    {
+      "event_id": "3e1f498b-d5b1-45eb-8f48-f30eed263d75",
+      "event": "task/progress",
+      "at": "2026-12-23T23:35:01.756498Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c08fe5e2-e40f-4b95-8ec0-4368e6c28bdd",
+      "event": "task/progress",
+      "at": "2026-12-23T23:35:01.779263Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c9c633b5-72a6-4c6c-916e-a98e127d7f5e",
+      "event": "check/passed",
+      "at": "2026-12-23T23:35:01.785721Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "540532f37b17955cba7cfc6d87d7a0aa479ebe39",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "35188cfd-e3ce-49dd-abd8-a7bab1270430",
+      "event": "task/progress",
+      "at": "2026-12-23T23:35:01.995546Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_nexstar --no-record"
+    },
+    {
+      "event_id": "eafc397a-0605-42f2-9e8c-0026605be788",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:35:06.905691Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 1 fix: nexstar_track_after_goto() now re-checks MOUNT_TRACKING and X_TRACKING_MODE for BUSY after the t round trip and after the T round trip; a property that became BUSY (request copied by change_property during the round trip) keeps its item, state and message, its queued handler applies the request. X_TRACKING_MODE is set OK only when not BUSY. Regression case nexstar_tracking_request_survives_track_goto: the T sent at the end of a TRACK goto is answered 500 ms late (simulator 'delay T'); a MOUNT_TRACKING OFF request is sent once T has arrived; asserts no non-BUSY MOUNT_TRACKING publication with ON, one T 02 then the handler's T 00, final OFF/OK, goto OK at the target. Before the fix it failed (expected 0 ON results, got 1) in 3/3 runs; after the fix it passed 3/3. Sim count in MIGRATION_STATUS.md now 49 / 12.",
+      "tokens": null
+    },
+    {
+      "event_id": "e647bd6a-d5da-47ff-912f-6e07489a396f",
+      "event": "task/progress",
+      "at": "2026-12-23T23:39:59.929128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9c4091de-b82e-42bd-8f5c-e9ff0935012b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "3d8bfde9-00c6-4d8a-bf41-d295d38be82a",
+      "event": "check/passed",
+      "at": "2026-12-23T23:39:59.947468Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "540532f37b17955cba7cfc6d87d7a0aa479ebe39",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "2c01485b-8ef5-46e3-9aca-e29c41f2fad8",
+      "event": "task/progress",
+      "at": "2026-12-23T23:40:46.923528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "11cf26d5-dda6-4d5a-ab0c-8ea7e805d4e5",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3232757c-481f-486f-8ed1-fa47f233215b",
+      "event": "review/passed",
+      "at": "2026-12-23T23:40:46.924198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "11cf26d5-dda6-4d5a-ab0c-8ea7e805d4e5",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "540532f37b17955cba7cfc6d87d7a0aa479ebe39",
+      "returned": 0
+    },
+    {
+      "event_id": "a65be59a-2bb0-459a-9d39-1e6e2a7200e7",
+      "event": "ticket/closed",
+      "at": "2026-12-24T01:35:19.498077Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-24T01:35:19.498048Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4f533aea4e2cd35d4a82994166590181db57ea32"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_nexstar --no-record",
+        "commit": "6b73c98500903416452e5c9f4be13e46092c773f",
+        "tree": "d08b799e087bc551b30de5f1ebb5014730439101",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:25:33.952074Z",
+        "duration_s": 293.9,
+        "log": "/tmp/factory-flow/3bbfe83b-b82f-48b7-9674-c1738b5fb963/d08b799e087b-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "46faa46a762602af29973965a762322083234818",
+        "tree": "13cda6488a580fd7fa14fc8c3f4a91996eae65c2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:25:56.674929Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3bbfe83b-b82f-48b7-9674-c1738b5fb963/13cda6488a58-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_nexstar --no-record",
+        "commit": "46faa46a762602af29973965a762322083234818",
+        "tree": "13cda6488a580fd7fa14fc8c3f4a91996eae65c2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:30:49.243449Z",
+        "duration_s": 292.2,
+        "log": "/tmp/factory-flow/3bbfe83b-b82f-48b7-9674-c1738b5fb963/13cda6488a58-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "540532f37b17955cba7cfc6d87d7a0aa479ebe39",
+        "tree": "c0e3e54e9e3bf4f261756ff19acdcf7004415d61",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:35:01.778096Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3bbfe83b-b82f-48b7-9674-c1738b5fb963/c0e3e54e9e3b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_nexstar --no-record",
+        "commit": "540532f37b17955cba7cfc6d87d7a0aa479ebe39",
+        "tree": "c0e3e54e9e3bf4f261756ff19acdcf7004415d61",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:39:59.924140Z",
+        "duration_s": 297.9,
+        "log": "/tmp/factory-flow/3bbfe83b-b82f-48b7-9674-c1738b5fb963/c0e3e54e9e3b-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_mount_nexstar.driver:671-684 (nexstar_track_after_goto): MOUNT_TRACKING and X_TRACKING_MODE BUSY are checked only before the t/T round trips, not after them. Handlers run on the device queue, but change_property copies the request and sets BUSY on the client thread. So a MOUNT_TRACKING or X_TRACKING_MODE request that arrives while the poll is in tc_get_tracking_mode/tc_set_tracking_mode gets overwritten: the helper sets MOUNT_TRACKING ON/OK (or ALERT) and X_TRACKING_MODE OK, and the poll publishes them (lines 485-487) before the queued handler runs. That publishes a false completion of a pending request, which the ticket says must stay unchanged. The existing poll code at lines 381-401 re-checks state != BUSY after its round trip for exactly this reason ('A request copied during the round trip owns the property'). Fix: after nexstar_set_tracking returns, re-check MOUNT_TRACKING_PROPERTY->state (and X_TRACKING_MODE_PROPERTY->state for its own assignment) and leave the item, the state and the message alone while it is BUSY.",
+        "coverage": "Verified: the regenerated .c/.h/_main.c are byte-identical to the unchanged generator's output from the .driver (temp dir). The .driver formatting is fine. The serial mutex is released before the helper, and the helper's calls lock it themselves (no double lock). The helper is reached only from the OK-on-target goto branch, so not from SYNC, timeout, short stop, abort, or park/home, which use tc_goto_azalt_p without goto_active. Simulator Sky-Watcher goto-enables-tracking matches skywatcher.pdf p.? ('The execution of GOTO RA/DEC commands will enable tracking if it is stopped'); celestron.pdf has no such rule. Modes 1=AA, 2=EQ, AZ models 128+ match the PDF. Tests cover OFF->ON, ON stays ON with no T, SYNC, abort, short stop, refused T -> ALERT + message with the goto OK, recovery, Sky-Watcher, and HC 2.2 sending T on every goto without t. MIGRATION_STATUS.md: only the Sim/HW count changed (45->48, matches the 3 new cases), Comment column untouched. No README.md changed. Tests not rerun: command-1 passed on the current tree 46faa46a7. The BUSY race is from code reading, not reproduced.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "46faa46a762602af29973965a762322083234818",
+        "tree": "13cda6488a580fd7fa14fc8c3f4a91996eae65c2",
+        "at": "2026-12-23T23:32:58.636624Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review of tree c0e3e54e9e3b (HEAD 540532f37). The previous finding is fixed: nexstar_track_after_goto re-checks MOUNT_TRACKING and X_TRACKING_MODE BUSY after the t read and after the T command, and leaves a BUSY property's item, state and message alone. X_TRACKING_MODE goes OK after a successful T only when it is not BUSY. The regenerated .c/.h/_main.c are byte-identical to the unchanged generator's output (temp dir). git diff --check is clean. No README.md changed. MIGRATION_STATUS.md: only the Sim count changed (49, the 4 new cases), Comment untouched. New test nexstar_tracking_request_survives_track_goto uses the existing simulator 'delay' control and wait_for_control_consumed, so the OFF request lands inside the delayed T round trip deterministically. It asserts no non-BUSY ON publication, a single 54 02 then 54 00, and a final OFF/OK. Recorded flow check log: 49/49 PASS. Tests not rerun by the reviewer; the pre-fix failure of the new test is the implementer's report.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "540532f37b17955cba7cfc6d87d7a0aa479ebe39",
+        "tree": "c0e3e54e9e3bf4f261756ff19acdcf7004415d61",
+        "at": "2026-12-23T23:40:46.923411Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-23T23:26:07.045232Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementation decisions (indigo_mount_nexstar 3.0.0.56, version 55 -> 56). Protocol docs in the driver directory: skywatcher.pdf says 'The execution of GOTO RA/DEC commands will enable tracking if it is stopped'; celestron.pdf documents no such rule (only t 2.3+, T 1.6+, precise goto r 1.6+). Driver: when the status poll completes a TRACK goto that reached its target (OK), nexstar_track_after_goto() reads tracking (t); if it reports OFF or cannot be read, it sends the MOUNT_TRACKING ON command (nexstar_set_tracking with the X_TRACKING_MODE EQ/AA selection, EQ on true-EQ models; the driver has no MOUNT_TRACK_RATE, it is hidden) and publishes MOUNT_TRACKING ON/OK; on failure MOUNT_TRACKING ALERT with 'Tracking could not be started after the GOTO', the goto keeps OK. Skipped while MOUNT_TRACKING or X_TRACKING_MODE is BUSY (the pending request owns tracking). Not done for SYNC, park/home, abort, timed-out goto or a goto ending short of the target. Per HC: >= 2.3 (and StarSense) read then send only when off; 1.6-2.2 cannot read, so every TRACK goto sends T (note: Celestron EQ via libnexstar needs tc_get_location, 2.3+, so on Celestron < 2.3 only AA succeeds, the same limitation as the MOUNT_TRACKING ON handler; ALERT otherwise); < 1.6 the precise goto itself is unsupported. X_TRACKING_MODE AUTO without a detected mode fails like the ON handler ('Tracking mode is not set') -> ALERT. Sky-Watcher: controller already tracks after goto, the driver reads t and sends nothing (harmless). Simulator: Sky-Watcher dialect R/r enable tracking when off (EQ, alt-az for model >= 128); Celestron unchanged. externals/libnexstar not modified. Reproduction: new cases nexstar_track_goto_starts_tracking and nexstar_track_goto_without_tracking_readback failed on the unchanged driver (tracking stayed OFF after the goto); nexstar_skywatcher_goto_tracks_by_itself passed before and after. After the fix all three pass; full run_driver_test.py mount_nexstar --no-record 48/48 (46 simulator + 2 deadline). MIGRATION_STATUS.md Sim count 45 -> 48. README not recorded (--no-record) because README changes need owner approval.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-23T23:35:06.905050Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 1 fix: nexstar_track_after_goto() now re-checks MOUNT_TRACKING and X_TRACKING_MODE for BUSY after the t round trip and after the T round trip; a property that became BUSY (request copied by change_property during the round trip) keeps its item, state and message, its queued handler applies the request. X_TRACKING_MODE is set OK only when not BUSY. Regression case nexstar_tracking_request_survives_track_goto: the T sent at the end of a TRACK goto is answered 500 ms late (simulator 'delay T'); a MOUNT_TRACKING OFF request is sent once T has arrived; asserts no non-BUSY MOUNT_TRACKING publication with ON, one T 02 then the handler's T 00, final OFF/OK, goto OK at the target. Before the fix it failed (expected 0 ON results, got 1) in 3/3 runs; after the fix it passed 3/3. Sim count in MIGRATION_STATUS.md now 49 / 12.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "4f533aea4e2cd35d4a82994166590181db57ea32",
+      "tree": "c0e3e54e9e3bf4f261756ff19acdcf7004415d61",
+      "base": "master",
+      "at": "2026-12-24T01:35:19.380804Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-23T23:11:30.555408Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-23T23:11:42.138999Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1733525.89,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 44,
+    "sha256": "a52251d7f93f55cc57bfac763338dff07f3dd1e30ab0eb9345ebc5278cd47656"
+  }
+}
