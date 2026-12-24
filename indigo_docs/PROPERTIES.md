@@ -1683,6 +1683,18 @@ Driver-specific use of existing properties: `GUIDER_GUIDE_DEC`, `GUIDER_GUIDE_RA
 
 Source: `indigo_drivers/mount_nexstaraux/indigo_mount_nexstaraux.c`.
 
+### mount_nyx
+
+Custom properties: `X_MOUNT_MODE`, `X_MERIDIAN_LIMIT`.
+
+Driver-specific use of existing properties: `GEOGRAPHIC_COORDINATES`, `GUIDER_GUIDE_DEC`, `GUIDER_GUIDE_RA`, `MOUNT_ABORT_MOTION`, `MOUNT_EPOCH`, `MOUNT_EQUATORIAL_COORDINATES`, `MOUNT_GUIDE_RATE`, `MOUNT_HOME`, `MOUNT_INFO`, `MOUNT_MOTION_DEC`, `MOUNT_MOTION_RA`, `MOUNT_ON_COORDINATES_SET`, `MOUNT_PARK`, `MOUNT_PARK_SET`, `MOUNT_SET_HOST_TIME`, `MOUNT_SIDE_OF_PIER`, `MOUNT_SLEW_RATE`, `MOUNT_TRACKING`, `MOUNT_TRACK_RATE`, `UTC_TIME`.
+
+`X_MOUNT_MODE` is a read-only switch property with the items `EQUATORIAL` and `ALTAZ`, the mode the mount runs in (`:GXEM#`); it is changed with the software of the manufacturer. `X_MERIDIAN_LIMIT` has the items `EAST` and `WEST`, the meridian limits in minutes of time, -180 to 180, integer (`:GXE9#`, `:GXEA#`, `:SXE9,n#`, `:SXEA,n#`). They are written to the mount and read back; the property shows what the mount holds, with ALERT when it did not take the requested limits.
+
+`MOUNT_EPOCH` is 0 by default, the mount takes and reports coordinates of the current epoch. `MOUNT_GUIDE_RATE` has one rate for both axes, a request is rounded to 25, 50 or 100 %. `MOUNT_TRACK_RATE` offers sidereal, solar, lunar and King. `MOUNT_PARK`, `MOUNT_HOME`, `MOUNT_TRACKING` and `MOUNT_TRACK_RATE` follow changes made outside INDIGO. `MOUNT_HOME` and `MOUNT_PARK_SET` have one item. `UTC_TIME` accepts UTC offsets with 30 and 45 minutes, such as `5.75`. The guide pulses are limited to 3000 ms and refused while the mount is parked or slews. `MOUNT_EQUATORIAL_COORDINATES` is ALERT, with the reason in a message, while a mount with firmware 2 reports a fault in `:GU#`; `MOUNT_EQUATORIAL_COORDINATES`, `MOUNT_PARK` and `MOUNT_HOME` end in ALERT when the mount stops making progress or slews for more than 15 minutes (not while a meridian flip waits at home, firmware 1 only), `MOUNT_ABORT_MOTION` when the mount still slews 5 s after it.
+
+Source: `indigo_drivers/mount_nyx/indigo_mount_nyx.driver`; generated output in `indigo_drivers/mount_nyx/indigo_mount_nyx.c`.
+
 ### mount_pmc8
 
 Custom properties: `CONNECTION_MODE`, `MOUNT_TYPE` (`AUTO`, `G11`, `TITAN`, `EXOS-2`, `iEXOS-100`).

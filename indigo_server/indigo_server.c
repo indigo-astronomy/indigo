@@ -177,6 +177,7 @@
 #include "ccd_svb2/indigo_ccd_svb2.h"
 #include "rotator_optec/indigo_rotator_optec.h"
 #include "mount_starbook/indigo_mount_starbook.h"
+#include "mount_nyx/indigo_mount_nyx.h"
 #include "ccd_playerone/indigo_ccd_playerone.h"
 #include "focuser_prodigy/indigo_focuser_prodigy.h"
 #include "agent_config/indigo_agent_config.h"
@@ -351,6 +352,7 @@ driver_entry_point static_drivers[] = {
 	indigo_mount_lx200,
 	indigo_mount_nexstar,
 	indigo_mount_nexstaraux,
+	indigo_mount_nyx,
 	indigo_mount_pmc8,
 	indigo_mount_rainbow,
 	indigo_mount_simulator,

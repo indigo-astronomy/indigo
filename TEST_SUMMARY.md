@@ -415,6 +415,7 @@
 |  | 2026-10-06 23:08 | 3.0.0.25 | mac arm64 | NexStar SE 4/5 | 37 / 37 | ✅ OK |
 |  | 2026-10-06 23:32 | 3.0.0.25 | linux arm64 | NexStar SE 4/5 | 37 / 37 | ✅ OK |
 |  | 2026-11-23 16:01 | 3.0.0.29 | mac arm64 | simulator | 71 / 71 | ✅ OK |
+| mount_nyx | 2026-12-24 22:20 | 3.0.0.1 | linux arm64 | simulator | 108 / 108 | ✅ OK |
 | mount_pmc8 | 2026-09-24 23:45 | 3.0.0.12 | mac arm64 | iEXOS-100 | 38 / 38 | ✅ OK |
 |  | 2026-09-26 21:30 | 3.0.0.14 | linux arm64 | simulator | 19 / 19 | ✅ OK |
 |  | 2026-09-27 00:26 | 3.0.0.15 | linux x64 | simulator | 21 / 21 | ✅ OK |

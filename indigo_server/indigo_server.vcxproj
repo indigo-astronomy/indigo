@@ -383,6 +383,9 @@
     <ProjectReference Include="..\indigo_drivers\mount_lx200\indigo_mount_lx200.vcxproj">
       <Project>{7c84806a-6f8a-49ac-b9ed-476d4b36eb58}</Project>
     </ProjectReference>
+    <ProjectReference Include="..\indigo_drivers\mount_nyx\indigo_mount_nyx.vcxproj">
+      <Project>{c8816877-0eee-4fdc-a57e-40ff25ceb26b}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\indigo_drivers\mount_rainbow\indigo_mount_rainbow.vcxproj">
       <Project>{76dac9b0-19cb-4986-8af2-ca5c52bf3622}</Project>
     </ProjectReference>

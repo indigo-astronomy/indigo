@@ -218,6 +218,7 @@ INTEGRATION_TESTS = $(INTEGRATION_BUILD)/test_additional_instances \
 	$(INTEGRATION_BUILD)/test_mount_nexstar_deadline \
 	$(INTEGRATION_BUILD)/test_mount_nexstaraux_simulator \
 	$(INTEGRATION_BUILD)/test_mount_pmc8_simulator \
+	$(INTEGRATION_BUILD)/test_mount_nyx_simulator \
 	$(INTEGRATION_BUILD)/test_mount_rainbow_simulator \
 	$(INTEGRATION_BUILD)/test_mount_simulator \
 	$(INTEGRATION_BUILD)/test_mount_starbook_simulator \
@@ -315,6 +316,8 @@ MOUNT_LX200_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_lx200.a $(TES
 MOUNT_NEXSTAR_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_nexstar.a $(TEST_LDFLAGS) ../indigo_drivers/mount_nexstar/externals/libnexstar/build/lib/libnexstar.a -lindigocat
 MOUNT_NEXSTARAUX_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_nexstaraux.a $(TEST_LDFLAGS) -lindigocat
 MOUNT_PMC8_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_pmc8.a $(TEST_LDFLAGS) -lindigocat
+MOUNT_NYX_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_nyx.a $(TEST_LDFLAGS) -lindigocat
+MOUNT_NYX_TEST_CFLAGS = $(TEST_CFLAGS) -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -Wno-unused-parameter -Wno-sign-compare -DMOUNT_NYX_SIMULATOR_EXECUTABLE='"$(abspath $(INTEGRATION_BUILD)/mount_nyx_simulator)"'
 MOUNT_RAINBOW_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_rainbow.a $(TEST_LDFLAGS) -lindigocat
 MOUNT_RAINBOW_TEST_CFLAGS = $(TEST_CFLAGS) -DMOUNT_RAINBOW_SIMULATOR_EXECUTABLE='"$(abspath $(INTEGRATION_BUILD)/mount_rainbow_simulator)"' -DRAINBOW_REFERENCE_TRACE_PATH='"$(abspath fixtures/mount_rainbow/original_reference_trace.txt)"'
 MOUNT_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_simulator.a $(TEST_LDFLAGS) -lindigocat
@@ -457,6 +460,7 @@ endif
 # driver's recorded run: tools/run_driver_test.py selects a driver's tests from
 # INTEGRATION_TESTS and this list.
 OPT_IN_DRIVER_TESTS = $(INTEGRATION_BUILD)/test_aux_dragonfly_simulator \
+	$(INTEGRATION_BUILD)/test_mount_nyx_transport \
 	$(INTEGRATION_BUILD)/test_mount_synscan_simulator \
 	$(INTEGRATION_BUILD)/test_dome_dragonfly_simulator \
 	$(INTEGRATION_BUILD)/test_focuser_askar_wifi_simulator \
@@ -1200,6 +1204,42 @@ $(INTEGRATION_BUILD)/mount_pmc8_simulator: ../indigo_drivers/mount_pmc8/mount_pm
 
 $(INTEGRATION_BUILD)/test_mount_pmc8_simulator: integration/test_mount_pmc8_simulator.c integration/mount_coordinates_test_common.h integration/serial_simulator_test_common.h integration/simulator_test_common.h integration/abort_queue_test_common.h test_runner.h $(INTEGRATION_BUILD)/mount_pmc8_simulator $(BUILD_DRIVERS)/indigo_mount_pmc8.a | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(MOUNT_PMC8_SIMULATOR_TEST_LDFLAGS)
+
+$(INTEGRATION_BUILD)/mount_nyx_simulator: ../indigo_drivers/mount_nyx/mount_nyx_simulator/mount_nyx_simulator.c simulator_common/serial_simulator_common.h simulator_common/serial_motion.h | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -Wall -Wextra -Werror -o $@ $< -lm
+
+MOUNT_NYX_TEST_HEADERS = integration/mount_nyx_test_common.h integration/parallel_case_runner.h integration/serial_simulator_test_common.h integration/simulator_test_common.h test_runner.h
+
+$(INTEGRATION_BUILD)/test_mount_nyx_simulator: integration/test_mount_nyx_simulator.c integration/mount_coordinates_test_common.h $(MOUNT_NYX_TEST_HEADERS) $(INTEGRATION_BUILD)/mount_nyx_simulator $(BUILD_DRIVERS)/indigo_mount_nyx.a | $(INTEGRATION_BUILD)
+	$(CC) $(MOUNT_NYX_TEST_CFLAGS) -o $@ $< $(MOUNT_NYX_TEST_LDFLAGS)
+
+$(INTEGRATION_BUILD)/test_mount_nyx_transport: integration/test_mount_nyx_transport.c $(MOUNT_NYX_TEST_HEADERS) $(INTEGRATION_BUILD)/mount_nyx_simulator $(BUILD_DRIVERS)/indigo_mount_nyx.a | $(INTEGRATION_BUILD)
+	$(CC) $(MOUNT_NYX_TEST_CFLAGS) -o $@ $< $(MOUNT_NYX_TEST_LDFLAGS)
+
+MOUNT_NYX_SANITIZE_CFLAGS = $(filter-out -arch arm64 x86_64,$(MOUNT_NYX_TEST_CFLAGS)) -Wno-unknown-pragmas $(SANITIZE_ARCH) -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
+MOUNT_NYX_SANITIZE_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TEST_LDFLAGS)) $(SANITIZE_ARCH) -fsanitize=address,undefined -lindigocat
+
+$(INTEGRATION_BUILD)/test_mount_nyx_simulator_sanitize: integration/test_mount_nyx_simulator.c integration/mount_coordinates_test_common.h $(MOUNT_NYX_TEST_HEADERS) ../indigo_drivers/mount_nyx/indigo_mount_nyx.c ../indigo_drivers/mount_nyx/indigo_mount_nyx.h $(INTEGRATION_BUILD)/mount_nyx_simulator | $(INTEGRATION_BUILD)
+	$(CC) $(MOUNT_NYX_SANITIZE_CFLAGS) -o $@ $< ../indigo_drivers/mount_nyx/indigo_mount_nyx.c $(MOUNT_NYX_SANITIZE_LDFLAGS)
+
+$(INTEGRATION_BUILD)/test_mount_nyx_transport_sanitize: integration/test_mount_nyx_transport.c $(MOUNT_NYX_TEST_HEADERS) ../indigo_drivers/mount_nyx/indigo_mount_nyx.c ../indigo_drivers/mount_nyx/indigo_mount_nyx.h $(INTEGRATION_BUILD)/mount_nyx_simulator | $(INTEGRATION_BUILD)
+	$(CC) $(MOUNT_NYX_SANITIZE_CFLAGS) -o $@ $< ../indigo_drivers/mount_nyx/indigo_mount_nyx.c $(MOUNT_NYX_SANITIZE_LDFLAGS)
+
+.PHONY: test-mount-nyx-simulator test-mount-nyx-simulator-sanitize test-mount-nyx-tcp benchmark-mount-nyx-guide
+test-mount-nyx-simulator: $(INTEGRATION_BUILD)/test_mount_nyx_simulator
+	$(INTEGRATION_BUILD)/test_mount_nyx_simulator
+
+test-mount-nyx-simulator-sanitize: $(INTEGRATION_BUILD)/test_mount_nyx_simulator_sanitize
+	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $(INTEGRATION_BUILD)/test_mount_nyx_simulator_sanitize
+
+# Opt-in: nyx:// URLs on loopback sockets, the default port 9998 has to be free.
+test-mount-nyx-tcp: $(INTEGRATION_BUILD)/test_mount_nyx_transport $(INTEGRATION_BUILD)/test_mount_nyx_transport_sanitize
+	$(INTEGRATION_BUILD)/test_mount_nyx_transport
+	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $(INTEGRATION_BUILD)/test_mount_nyx_transport_sanitize
+
+# Guide pulse statistics on an otherwise idle host, the ordinary run of the suite takes a few samples only.
+benchmark-mount-nyx-guide: $(INTEGRATION_BUILD)/test_mount_nyx_simulator
+	NYX_GUIDE_TIMING=1 INDIGO_TEST_JOBS=1 INDIGO_TEST_CASE_FILTER=guider_timing $(INTEGRATION_BUILD)/test_mount_nyx_simulator
 
 $(INTEGRATION_BUILD)/mount_rainbow_simulator: ../indigo_drivers/mount_rainbow/mount_rainbow_simulator/mount_rainbow_simulator.c simulator_common/serial_simulator_common.h simulator_common/serial_motion.h | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< -lm
@@ -3958,6 +3998,17 @@ MOUNT_LX200_HW_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_lx200.a $(TEST_LDFLA
 
 $(TEST_BUILD)/hardware/test_mount_lx200_hw: hardware/test_mount_lx200_hw.c hardware/hardware_device_record.h hardware/hardware_test_common.h test_runner.h $(BUILD_DRIVERS)/indigo_mount_lx200.a | $(TEST_BUILD)/hardware
 	$(CC) $(TEST_CFLAGS) $< -o $@ $(MOUNT_LX200_HW_TEST_LDFLAGS)
+
+# A physically connected PegasusAstro NYX mount is opt-in and excluded from normal integration tests. MOUNT_NYX_HW_PORT
+# names its serial port or nyx:// URL. THE MOUNT MOVES up to 20 degrees from where it points; MOUNT_NYX_HW_PARK=1 adds home
+# and park, MOUNT_NYX_HW_PARK_SET=1 overwrites the stored park position. Read the preconditions at the beginning of
+# hardware/test_mount_nyx_hw.c first.
+.PHONY: test-mount-nyx-hw
+test-mount-nyx-hw: check-lib $(TEST_BUILD)/hardware/test_mount_nyx_hw
+	$(TEST_BUILD)/hardware/test_mount_nyx_hw --run $(if $(filter 1,$(HW_DEBUG)),--debug)
+
+$(TEST_BUILD)/hardware/test_mount_nyx_hw: hardware/test_mount_nyx_hw.c hardware/hardware_device_record.h hardware/hardware_test_common.h test_runner.h $(BUILD_DRIVERS)/indigo_mount_nyx.a | $(TEST_BUILD)/hardware
+	$(CC) $(TEST_CFLAGS) -Wall -Wno-unused-function $< -o $@ $(MOUNT_NYX_TEST_LDFLAGS)
 
 # A physically connected Celestron mount reached over the NexStar AUX protocol is opt-in and
 # excluded from normal integration tests. The mount is reached over the network;

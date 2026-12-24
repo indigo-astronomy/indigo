@@ -1178,6 +1178,10 @@
 		4EB89A7BD5412181EB8C1B18 /* indigo_md5.c in Sources */ = {isa = PBXBuildFile; fileRef = 5913653628CFB42000ABB99B /* indigo_md5.c */; };
 		03AB6C826B2A189EA6EBC4D1 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9DBC34701DCB26E500588DB9 /* Cocoa.framework */; };
 		822701CAD30AB5027DE7EA47 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9DBC34721DCB26F200588DB9 /* IOKit.framework */; };
+		C0DE20261224000000000020 /* indigo_mount_nyx.h in Headers */ = {isa = PBXBuildFile; fileRef = C0DE20261224000000000002 /* indigo_mount_nyx.h */; };
+		C0DE20261224000000000021 /* indigo_mount_nyx.h in Headers */ = {isa = PBXBuildFile; fileRef = C0DE20261224000000000002 /* indigo_mount_nyx.h */; };
+		C0DE20261224000000000022 /* indigo_mount_nyx.c in Sources */ = {isa = PBXBuildFile; fileRef = C0DE20261224000000000003 /* indigo_mount_nyx.c */; };
+		C0DE20261224000000000023 /* indigo_mount_nyx.c in Sources */ = {isa = PBXBuildFile; fileRef = C0DE20261224000000000003 /* indigo_mount_nyx.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXBuildRule section */
@@ -6149,6 +6153,17 @@
 		4A889B725AD0F73BFF106F3E /* INDIGO_FILES_GUIDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = INDIGO_FILES_GUIDE.md; sourceTree = "<group>"; };
 		3A96D72D89CFA318EF088440 /* test_indigo_files_tool.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_indigo_files_tool.c; sourceTree = "<group>"; };
 		044062C1DB174DD2DDBA05F8 /* indigo_files */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = indigo_files; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0DE20261224000000000001 /* README.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		C0DE20261224000000000002 /* indigo_mount_nyx.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = indigo_mount_nyx.h; sourceTree = "<group>"; };
+		C0DE20261224000000000003 /* indigo_mount_nyx.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_mount_nyx.c; sourceTree = "<group>"; };
+		C0DE20261224000000000004 /* indigo_mount_nyx_main.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_mount_nyx_main.c; sourceTree = "<group>"; };
+		C0DE20261224000000000005 /* indigo_mount_nyx.driver */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = indigo_mount_nyx.driver; sourceTree = "<group>"; };
+		C0DE20261224000000000006 /* 99-indigo_mount_nyx.rules */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "99-indigo_mount_nyx.rules"; sourceTree = "<group>"; };
+		C0DE20261224000000000007 /* mount_nyx_simulator.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = mount_nyx_simulator.c; sourceTree = "<group>"; };
+		C0DE20261224000000000008 /* test_mount_nyx_simulator.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = test_mount_nyx_simulator.c; sourceTree = "<group>"; };
+		C0DE20261224000000000009 /* test_mount_nyx_transport.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = test_mount_nyx_transport.c; sourceTree = "<group>"; };
+		C0DE20261224000000000010 /* mount_nyx_test_common.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = mount_nyx_test_common.h; sourceTree = "<group>"; };
+		C0DE20261224000000000011 /* test_mount_nyx_hw.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = test_mount_nyx_hw.c; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11863,6 +11878,7 @@
 				9D214E063061403C0050FA96 /* mount_mxhd */,
 				599A63A11DE3733200ABC827 /* mount_nexstar */,
 				599AD89B2552F64A0008D481 /* mount_nexstaraux */,
+				C0DE20261224000000000030 /* mount_nyx */,
 				595567CF24BA00DA00DF303D /* mount_pmc8 */,
 				59E5A29423C1238400E8BBBF /* mount_rainbow */,
 				59D7076B1DC52BED00DEF566 /* mount_simulator */,
@@ -14420,6 +14436,28 @@
 			name = libjpeg;
 			sourceTree = "<group>";
 		};
+		C0DE20261224000000000030 /* mount_nyx */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE20261224000000000001 /* README.md */,
+				C0DE20261224000000000002 /* indigo_mount_nyx.h */,
+				C0DE20261224000000000003 /* indigo_mount_nyx.c */,
+				C0DE20261224000000000004 /* indigo_mount_nyx_main.c */,
+				C0DE20261224000000000005 /* indigo_mount_nyx.driver */,
+				C0DE20261224000000000006 /* 99-indigo_mount_nyx.rules */,
+				C0DE20261224000000000031 /* mount_nyx_simulator */,
+			);
+			path = mount_nyx;
+			sourceTree = "<group>";
+		};
+		C0DE20261224000000000031 /* mount_nyx_simulator */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE20261224000000000007 /* mount_nyx_simulator.c */,
+			);
+			path = mount_nyx_simulator;
+			sourceTree = "<group>";
+		};
 		59E5A29423C1238400E8BBBF /* mount_rainbow */ = {
 			isa = PBXGroup;
 			children = (
@@ -14842,6 +14880,9 @@
 				173AB632933D9A9B625CD9D5 /* test_mount_asi_simulator.c */,
 				5984A377303CCB6600D581D2 /* test_mount_nexstar_simulator.c */,
 				5984A379303CCCED00D581D2 /* test_mount_nexstaraux_simulator.c */,
+				C0DE20261224000000000010 /* mount_nyx_test_common.h */,
+				C0DE20261224000000000008 /* test_mount_nyx_simulator.c */,
+				C0DE20261224000000000009 /* test_mount_nyx_transport.c */,
 				5984A37C303CCDDA00D581D2 /* test_mount_pmc8_simulator.c */,
 				5984A37E303CCF0400D581D2 /* test_mount_rainbow_simulator.c */,
 				59FA7BF9301D3F5A00A35CFB /* test_mount_simulator.c */,
@@ -15392,6 +15433,7 @@
 				C0DE20260926120000000001 /* hardware_device_record.h */,
 				C0DE20260921230000000001 /* hardware_test_common.h */,
 				C0DE20260922190000000001 /* powerbox_hotplug_test_common.h */,
+				C0DE20261224000000000011 /* test_mount_nyx_hw.c */,
 				59E4ADBA30600C0A002B1629 /* test_mount_synscan_hw.c */,
 				31394FFC665B4AD088017127 /* test_aux_rpio_hw.c */,
 				BCDEADDC1DF78BAA8791C854 /* test_ccd_libcamera_hw.c */,
@@ -17545,6 +17587,7 @@
 				7F7FA94C60385B2573B021CA /* indigo_bahtinov.h in Headers */,
 				5942F5032F4644EE004A5B54 /* indigo_session.h in Headers */,
 				598A1C62259BA94A00C0B34C /* indigo_avi.h in Headers */,
+				C0DE20261224000000000021 /* indigo_mount_nyx.h in Headers */,
 				598A1C63259BA94A00C0B34C /* indigo_mount_pmc8.h in Headers */,
 				598A1C64259BA94A00C0B34C /* toupcam.h in Headers */,
 				598A1C65259BA94A00C0B34C /* indigo_ao_sx.h in Headers */,
@@ -17744,6 +17787,7 @@
 				5911B6CA22630FE900D6B9EC /* indigo_raw_utils.h in Headers */,
 				21A98FA6CC02C16FAA9A7E17 /* indigo_bahtinov.h in Headers */,
 				5979C87125473AE0005395BE /* indigo_avi.h in Headers */,
+				C0DE20261224000000000020 /* indigo_mount_nyx.h in Headers */,
 				595567D624BA00DA00DF303D /* indigo_mount_pmc8.h in Headers */,
 				59D2B9FA294A332E002F0F90 /* indigo_mount_asi.h in Headers */,
 				59111D16285F53D500E57194 /* indigocat_vsop87.h in Headers */,
@@ -18581,6 +18625,7 @@
 				59118C3E2996EB440004BEC8 /* indigo_ccd_ogma.c in Sources */,
 				59111CED285F504200E57194 /* indigocat_vsop87.c in Sources */,
 				594F347F278E173A002F1B21 /* indigocat_star.c in Sources */,
+				C0DE20261224000000000023 /* indigo_mount_nyx.c in Sources */,
 				598A1C00259BA94A00C0B34C /* indigo_mount_pmc8.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -18905,6 +18950,7 @@
 				9D73E61A21FF37F9003CEC15 /* libuvc_ctrl_gen.c in Sources */,
 				594F347E278E1739002F1B21 /* indigocat_star.c in Sources */,
 				59111D0B285F524800E57194 /* indigocat_ss.c in Sources */,
+				C0DE20261224000000000022 /* indigo_mount_nyx.c in Sources */,
 				595567D924BA00DA00DF303D /* indigo_mount_pmc8.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
