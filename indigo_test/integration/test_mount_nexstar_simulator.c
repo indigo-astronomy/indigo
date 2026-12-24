@@ -2528,6 +2528,192 @@ cleanup:
 	stop_external_serial_simulator(&simulator);
 }
 
+static bool tracking_is(bool on, indigo_property_state state) {
+	return wait_for_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, on ? MOUNT_TRACKING_ON_ITEM_NAME : MOUNT_TRACKING_OFF_ITEM_NAME, true) && wait_for_property_state(MOUNT_TRACKING_PROPERTY_NAME, state);
+}
+
+// MOUNT_ON_COORDINATES_SET.TRACK slews to the target and tracks. A Celestron controller keeps its tracking mode through
+// a GOTO, so a GOTO completed while it does not track starts the tracking the MOUNT_TRACKING ON request uses (EQ north
+// on this equatorial model); one completed while it tracks sends no tracking command. SYNC, an aborted GOTO and one
+// that ends short of the target leave tracking off. A refused tracking command ends MOUNT_TRACKING ALERT with a
+// message and the GOTO keeps its OK.
+static void nexstar_track_goto_starts_tracking(void) {
+	const char *arguments[] = { "--dialect", "celestron", "--tracking-mode", "0", NULL };
+	external_serial_simulator simulator = { 0 };
+	bool driver_started = false;
+	SERIAL_CHECK_TRUE(start_external_serial_simulator_with_args(&simulator, MOUNT_NEXSTAR_SIMULATOR_EXECUTABLE, arguments));
+	SERIAL_CHECK_TRUE(start_serial_driver(&nexstar_mount, simulator.port));
+	driver_started = true;
+	SERIAL_CHECK_TRUE(tracking_is(false, INDIGO_OK_STATE));
+	// SYNC does not start tracking.
+	clear_simulator_events(&simulator);
+	SERIAL_CHECK_TRUE(sync_to(&simulator, 3, 20));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(0, count_simulator_events(&simulator, "54"));
+	SERIAL_CHECK_TRUE(tracking_is(false, INDIGO_OK_STATE));
+	// A GOTO from tracking OFF ends tracking.
+	clear_simulator_events(&simulator);
+	SERIAL_CHECK_TRUE(goto_and_arrive(5, 35));
+	SERIAL_CHECK_TRUE(tracking_is(true, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(1, count_simulator_events(&simulator, "54"));
+	SERIAL_CHECK_EQ_INT(1, count_simulator_events(&simulator, "54 02"));
+	// A GOTO from tracking ON stays tracking and sends no tracking command.
+	clear_simulator_events(&simulator);
+	SERIAL_CHECK_TRUE(goto_and_arrive(7, 40));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(0, count_simulator_events(&simulator, "54"));
+	SERIAL_CHECK_TRUE(tracking_is(true, INDIGO_OK_STATE));
+	// An aborted GOTO does not start tracking.
+	SERIAL_CHECK_TRUE(select_mount_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+	clear_simulator_events(&simulator);
+	SERIAL_CHECK_TRUE(set_simulator_control(&simulator, "slow", "r"));
+	unsigned int revision = property_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(request_coordinates(9, 50));
+	SERIAL_CHECK_TRUE(wait_for_property_state_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_BUSY_STATE, revision));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	revision = property_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(select_mount_switch(MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(0, count_simulator_events(&simulator, "54"));
+	SERIAL_CHECK_TRUE(tracking_is(false, INDIGO_OK_STATE));
+	// A GOTO the controller ends short of the target does not start tracking.
+	SERIAL_CHECK_TRUE(set_simulator_control(&simulator, "stall", "r"));
+	revision = property_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(request_coordinates(11, 45));
+	SERIAL_CHECK_TRUE(wait_for_property_state_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_BUSY_STATE, revision));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	revision = property_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(set_simulator_control(&simulator, "halt", "L"));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, revision));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(0, count_simulator_events(&simulator, "54"));
+	SERIAL_CHECK_TRUE(tracking_is(false, INDIGO_OK_STATE));
+	// A refused tracking command: MOUNT_TRACKING ALERT with a message, the GOTO itself completes OK.
+	record_messages();
+	clear_simulator_events(&simulator);
+	SERIAL_CHECK_TRUE(set_simulator_control(&simulator, "drop", "T"));
+	SERIAL_CHECK_TRUE(goto_and_arrive(10, -15));
+	SERIAL_CHECK_TRUE(tracking_is(false, INDIGO_ALERT_STATE));
+	SERIAL_CHECK_EQ_INT(1, count_simulator_events(&simulator, "54 02"));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	printf("    messages: %s", recorded_messages);
+	SERIAL_CHECK_TRUE(strstr(recorded_messages, "Tracking could not be started") != NULL);
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)->state);
+	SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+	// The next GOTO starts tracking.
+	clear_simulator_events(&simulator);
+	SERIAL_CHECK_TRUE(goto_and_arrive(3, 20));
+	SERIAL_CHECK_TRUE(tracking_is(true, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(1, count_simulator_events(&simulator, "54 02"));
+cleanup:
+	stop_recording_messages();
+	if (driver_started) {
+		stop_serial_driver(&nexstar_mount);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
+// Counts the MOUNT_TRACKING publications that show tracking ON with a result state (not BUSY).
+static atomic_int tracking_on_results;
+
+static indigo_result watch_tracking_on(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->device, NEXSTAR_MOUNT_DEVICE_NAME) && !strcmp(property->name, MOUNT_TRACKING_PROPERTY_NAME) && property->state != INDIGO_BUSY_STATE) {
+		for (int i = 0; i < property->count; i++) {
+			if (!strcmp(property->items[i].name, MOUNT_TRACKING_ON_ITEM_NAME) && property->items[i].sw.value) {
+				atomic_fetch_add(&tracking_on_results, 1);
+			}
+		}
+	}
+	return simulator_client_update_property(client, device, property, message);
+}
+
+// A MOUNT_TRACKING request copied while the end of a GOTO starts tracking owns the property: the poll publishes neither
+// the tracking it started nor its state, the queued handler applies the request.
+static void nexstar_tracking_request_survives_track_goto(void) {
+	const char *arguments[] = { "--dialect", "celestron", "--tracking-mode", "0", NULL };
+	external_serial_simulator simulator = { 0 };
+	bool driver_started = false;
+	SERIAL_CHECK_TRUE(start_external_serial_simulator_with_args(&simulator, MOUNT_NEXSTAR_SIMULATOR_EXECUTABLE, arguments));
+	SERIAL_CHECK_TRUE(start_serial_driver(&nexstar_mount, simulator.port));
+	driver_started = true;
+	SERIAL_CHECK_TRUE(tracking_is(false, INDIGO_OK_STATE));
+	clear_simulator_events(&simulator);
+	// The tracking command the GOTO end sends is answered late; the request for OFF is copied during that round trip.
+	SERIAL_CHECK_TRUE(set_simulator_control(&simulator, "delay", "T"));
+	unsigned int revision = property_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(request_coordinates(5, 35));
+	SERIAL_CHECK_TRUE(wait_for_control_consumed(&simulator));
+	atomic_store(&tracking_on_results, 0);
+	simulator_test_client.update_property = watch_tracking_on;
+	unsigned int tracking_revision = property_revision(MOUNT_TRACKING_PROPERTY_NAME);
+	SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, nexstar_mount.device_name, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true));
+	SERIAL_CHECK_TRUE(wait_for_property_state_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision));
+	SERIAL_CHECK_TRUE(wait_for_property_state_after(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_OK_STATE, tracking_revision));
+	SERIAL_CHECK_TRUE(wait_for_simulator_event_count(&simulator, "54 00", 1));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(1, count_simulator_events(&simulator, "54 02"));
+	SERIAL_CHECK_EQ_INT(0, atomic_load(&tracking_on_results));
+	SERIAL_CHECK_TRUE(tracking_is(false, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(coordinates_are(5, 35, 0.01));
+cleanup:
+	simulator_test_client.update_property = simulator_client_update_property;
+	if (driver_started) {
+		stop_serial_driver(&nexstar_mount);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
+// A Sky-Watcher controller starts tracking by itself when it executes a GOTO RA/DEC: MOUNT_TRACKING ends ON and the
+// driver sends no tracking command.
+static void nexstar_skywatcher_goto_tracks_by_itself(void) {
+	const char *arguments[] = { "--dialect", "skywatcher", "--tracking-mode", "0", NULL };
+	external_serial_simulator simulator = { 0 };
+	bool driver_started = false;
+	SERIAL_CHECK_TRUE(start_external_serial_simulator_with_args(&simulator, MOUNT_NEXSTAR_SIMULATOR_EXECUTABLE, arguments));
+	SERIAL_CHECK_TRUE(start_serial_driver(&nexstar_mount, simulator.port));
+	driver_started = true;
+	SERIAL_CHECK_TRUE(tracking_is(false, INDIGO_OK_STATE));
+	clear_simulator_events(&simulator);
+	SERIAL_CHECK_TRUE(goto_and_arrive(0.1, 10));
+	SERIAL_CHECK_TRUE(tracking_is(true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(0, count_simulator_events(&simulator, "54"));
+cleanup:
+	if (driver_started) {
+		stop_serial_driver(&nexstar_mount);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
+// A NexStar hand controller below 2.3 cannot report tracking ('t' needs 2.3, 'T' 1.6): every TRACK GOTO sends the
+// tracking of the selected mode, here Alt/Az, and MOUNT_TRACKING ends ON; the tracking mode is never read.
+static void nexstar_track_goto_without_tracking_readback(void) {
+	const char *arguments[] = { "--dialect", "celestron", "--hc-type", "nexstar", "--firmware", "2.2", "--model-id", "12", "--tracking-mode", "0", NULL };
+	external_serial_simulator simulator = { 0 };
+	bool driver_started = false;
+	SERIAL_CHECK_TRUE(start_external_serial_simulator_with_args(&simulator, MOUNT_NEXSTAR_SIMULATOR_EXECUTABLE, arguments));
+	SERIAL_CHECK_TRUE(start_serial_driver(&nexstar_mount, simulator.port));
+	driver_started = true;
+	SERIAL_CHECK_TRUE(context.connected && context.last_connection_state == INDIGO_OK_STATE);
+	// The tracking state cannot be read.
+	SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+	SERIAL_CHECK_TRUE(select_mount_switch(X_TRACKING_MODE_PROPERTY_NAME, TRACKING_AA_ITEM_NAME));
+	for (int i = 0; i < 2; i++) {
+		clear_simulator_events(&simulator);
+		SERIAL_CHECK_TRUE(goto_and_arrive(5 + i, 35));
+		SERIAL_CHECK_TRUE(tracking_is(true, INDIGO_OK_STATE));
+		SERIAL_CHECK_EQ_INT(1, count_simulator_events(&simulator, "54"));
+		SERIAL_CHECK_EQ_INT(1, count_simulator_events(&simulator, "54 01"));
+		SERIAL_CHECK_EQ_INT(0, count_simulator_events(&simulator, "74"));
+	}
+cleanup:
+	if (driver_started) {
+		stop_serial_driver(&nexstar_mount);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
 #ifdef MOUNT_NEXSTAR_TIMING_BENCHMARK
 
 #define TIMING_SAMPLE_COUNT 4
@@ -2698,7 +2884,11 @@ int main(void) {
 		{ "nexstar_guider_only_session_and_shutdown_guard", nexstar_guider_only_session_and_shutdown_guard },
 		{ "nexstar_gps_refuses_without_accessory", nexstar_gps_refuses_without_accessory },
 		{ "nexstar_goto_during_guide_pulse", nexstar_goto_during_guide_pulse },
-		{ "nexstar_location_request_survives_poll", nexstar_location_request_survives_poll }
+		{ "nexstar_location_request_survives_poll", nexstar_location_request_survives_poll },
+		{ "nexstar_track_goto_starts_tracking", nexstar_track_goto_starts_tracking },
+		{ "nexstar_tracking_request_survives_track_goto", nexstar_tracking_request_survives_track_goto },
+		{ "nexstar_skywatcher_goto_tracks_by_itself", nexstar_skywatcher_goto_tracks_by_itself },
+		{ "nexstar_track_goto_without_tracking_readback", nexstar_track_goto_without_tracking_readback }
 #endif
 	};
 	return indigo_run_tests("NexStar mount serial simulator integration tests", tests, ARRAY_SIZE(tests));

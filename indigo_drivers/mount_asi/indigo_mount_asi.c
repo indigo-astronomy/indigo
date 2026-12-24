@@ -25,7 +25,7 @@
  \file indigo_mount_asi.c
  */
 
-#define DRIVER_VERSION 0x03000022
+#define DRIVER_VERSION 0x03000024
 #define DRIVER_NAME	"indigo_mount_asi"
 
 #include <stdlib.h>
@@ -116,6 +116,10 @@ typedef struct {
 	int park_stage;
 	bool park_moved;
 	double park_deadline;
+	// a TRACK goto is under way: tracking is started when it ends if the mount does not track
+	bool goto_track;
+	// the state a pending MOUNT_TRACKING request asks for, the position poll may change the items meanwhile
+	bool tracking_request;
 } asi_private_data;
 
 // e1 to e13 of the ZWO protocol
@@ -805,7 +809,9 @@ static void position_timer_callback(indigo_device *device) {
 		}
 		if (success && (success = asi_command(device, ":GU#", response, sizeof(response) - 1, 0))) {
 			MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = strchr(response, 'N') ? INDIGO_OK_STATE : INDIGO_BUSY_STATE;
-			if (strchr(response, 'n')) {
+			if (MOUNT_TRACKING_PROPERTY->state == INDIGO_BUSY_STATE) {
+				// a pending MOUNT_TRACKING request is published by its own handler
+			} else if (strchr(response, 'n')) {
 				if (MOUNT_TRACKING_ON_ITEM->sw.value) {
 					indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_OFF_ITEM, true);
 					indigo_update_property(device, MOUNT_TRACKING_PROPERTY, NULL);
@@ -835,6 +841,25 @@ static void position_timer_callback(indigo_device *device) {
 				// A parked AM5 reports neither N (stopped or tracking) nor a slew in :GU#, so a missing N is no slew.
 				if (PRIVATE_DATA->parked) {
 					MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_OK_STATE;
+				}
+			}
+			// TRACK is slew and track: the protocol does not say that :MS# starts tracking, so it
+			// is started at the end of the goto unless a MOUNT_TRACKING request is pending
+			if (PRIVATE_DATA->goto_track && MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state == INDIGO_OK_STATE) {
+				PRIVATE_DATA->goto_track = false;
+				if (strchr(response, 'n') && MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE) {
+					bool started = asi_set_tracking_rate(device) && asi_set_tracking(device, true);
+					// a MOUNT_TRACKING request that arrived during the round trip is published by its own handler
+					if (MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE) {
+						if (started) {
+							indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_ON_ITEM, true);
+							MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE;
+							indigo_update_property(device, MOUNT_TRACKING_PROPERTY, NULL);
+						} else {
+							MOUNT_TRACKING_PROPERTY->state = INDIGO_ALERT_STATE;
+							indigo_update_property(device, MOUNT_TRACKING_PROPERTY, "Failed to start tracking after goto");
+						}
+					}
 				}
 			}
 		}
@@ -971,6 +996,9 @@ static void asi_init_mount(indigo_device *device) {
 	PRIVATE_DATA->park_stage = 0;
 	MOUNT_PARK_PROPERTY->hidden = PRIVATE_DATA->firmware < 0x010109;
 	MOUNT_PARK_PROPERTY->state = INDIGO_OK_STATE;
+	// a MOUNT_TRACKING request cancelled by a disconnect must not leave the property BUSY: the poll
+	// syncs the tracking items and the end of a TRACK goto starts tracking only when it is not BUSY
+	MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE;
 	if (!MOUNT_PARK_PROPERTY->hidden && asi_command(device, ":Gps#", response, sizeof(response) - 1, 0)) {
 		PRIVATE_DATA->parked = *response == '2';
 		PRIVATE_DATA->parking = *response == '1';
@@ -1084,6 +1112,7 @@ static void mount_connect_callback(indigo_device *device) {
 	} else {
 		indigo_cancel_pending_handlers(device);
 		PRIVATE_DATA->park_stage = 0;
+		PRIVATE_DATA->goto_track = false;
 		if (--PRIVATE_DATA->device_count <= 0) {
 			asi_stop(device);
 			asi_close(device->master_device);
@@ -1101,6 +1130,7 @@ static void mount_connect_callback(indigo_device *device) {
 static void mount_home_callback(indigo_device *device) {
 	if (MOUNT_HOME_ITEM->sw.value) {
 		MOUNT_HOME_ITEM->sw.value = false;
+		PRIVATE_DATA->goto_track = false;
 		if (!asi_home(device)) {
 			MOUNT_HOME_PROPERTY->state = INDIGO_ALERT_STATE;
 			indigo_update_property(device, MOUNT_HOME_PROPERTY, NULL);
@@ -1113,6 +1143,7 @@ static void mount_home_callback(indigo_device *device) {
 
 static void mount_park_callback(indigo_device *device) {
 	if (MOUNT_PARK_PARKED_ITEM->sw.value) {
+		PRIVATE_DATA->goto_track = false;
 		if (PRIVATE_DATA->parked) {
 			MOUNT_PARK_PROPERTY->state = INDIGO_OK_STATE;
 		} else if (asi_park(device)) {
@@ -1178,6 +1209,7 @@ static void mount_eq_coords_callback(indigo_device *device) {
 
 	MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_BUSY_STATE;
 	indigo_update_property(device, MOUNT_EQUATORIAL_COORDINATES_PROPERTY, NULL);
+	PRIVATE_DATA->goto_track = false;
 
 	double ra = MOUNT_EQUATORIAL_COORDINATES_RA_ITEM->number.target;
 	double dec = MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.target;
@@ -1186,6 +1218,7 @@ static void mount_eq_coords_callback(indigo_device *device) {
 		if (asi_set_tracking_rate(device) && asi_slew(device, ra, dec, &error_code)) {
 			indigo_usleep(500000); // wait for the mount to start slewing to get correct state in the position timer
 			MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_BUSY_STATE;
+			PRIVATE_DATA->goto_track = true;
 		} else {
 			strcpy(message, asi_error_string(error_code));
 			if (*message == '\0') strcpy(message, "Slew failed");
@@ -1211,6 +1244,7 @@ static void mount_abort_callback(indigo_device *device) {
 	if (MOUNT_ABORT_MOTION_ITEM->sw.value) {
 		MOUNT_ABORT_MOTION_ITEM->sw.value = false;
 		if (asi_stop(device)) {
+			PRIVATE_DATA->goto_track = false;
 			// properties will be handled in position timer when the mount stops; a park the stop
 			// interrupted is over, and its :hP# is never sent
 			if (PRIVATE_DATA->park_stage != 0) {
@@ -1286,7 +1320,11 @@ static void mount_set_utc_time_callback(indigo_device *device) {
 }
 
 static void mount_tracking_callback(indigo_device *device) {
-	if (asi_set_tracking(device, MOUNT_TRACKING_ON_ITEM->sw.value)) {
+	// an explicit tracking request made during a TRACK goto takes precedence over the goto
+	PRIVATE_DATA->goto_track = false;
+	// the request, not items a position poll may have changed before the BUSY state was set
+	indigo_set_switch(MOUNT_TRACKING_PROPERTY, PRIVATE_DATA->tracking_request ? MOUNT_TRACKING_ON_ITEM : MOUNT_TRACKING_OFF_ITEM, true);
+	if (asi_set_tracking(device, PRIVATE_DATA->tracking_request)) {
 		MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE;
 	} else {
 		MOUNT_TRACKING_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -1567,6 +1605,15 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client 
 			MOUNT_TRACKING_PROPERTY->state = INDIGO_ALERT_STATE;
 			indigo_update_property(device, MOUNT_TRACKING_PROPERTY, "Mount is parked");
 			return INDIGO_OK;
+		}
+		// taken from the request: the position poll may change the items before BUSY is set; the copy
+		// of a one-of-many switch clears the items a request with items does not name, so a missing ON
+		// is OFF, and keeps them for a request without items
+		PRIVATE_DATA->tracking_request = property->count == 0 && MOUNT_TRACKING_ON_ITEM->sw.value;
+		for (int i = 0; i < property->count; i++) {
+			if (!strcmp(property->items[i].name, MOUNT_TRACKING_ON_ITEM_NAME)) {
+				PRIVATE_DATA->tracking_request = property->items[i].sw.value;
+			}
 		}
 		indigo_property_copy_values(MOUNT_TRACKING_PROPERTY, property, false);
 		MOUNT_TRACKING_PROPERTY->state = INDIGO_BUSY_STATE;

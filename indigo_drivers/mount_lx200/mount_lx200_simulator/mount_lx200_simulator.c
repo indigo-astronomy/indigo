@@ -117,6 +117,9 @@ typedef struct {
 	// until the test ends it, so a case can look at the polls made during it. The default stops
 	// at once, so existing cases keep their meaning.
 	bool stop_ramp;
+	// Firmware that keeps the tracking it had when a goto ends instead of tracking the target, which a driver has to
+	// switch on itself. The protocol documents of most profiles do not say what their firmware does.
+	bool goto_no_tracking;
 	simulator_model model;
 } simulator_options;
 
@@ -263,6 +266,7 @@ static void usage(const char *name) {
 	printf("  --touptek-parked        ToupTek SH20 started parked, tracking at the lunar rate, buzzer low, guide rate 0.3, meridian flip offset -05\n");
 	printf("  --touptek-park-stalls   ToupTek SH20 that takes :MP1# but never starts the park\n");
 	printf("  --stop-ramp             A :Q# during a slew lets the axes coast on, still slewing, until the halt control\n");
+	printf("  --goto-no-tracking      A goto ends with the tracking it started with instead of tracking the target\n");
 	printf("  --ready-file <path>     Write INDIGO_SIMULATOR_PORT after PTY setup\n");
 	printf("  --tcp                   Serve an opt-in localhost TCP transport\n");
 	printf("  --trace                 Log protocol requests and replies\n");
@@ -342,6 +346,8 @@ static bool parse_args(int argc, char *argv[]) {
 			options.touptek_park_stalls = true;
 		} else if (!strcmp(argv[i], "--stop-ramp")) {
 			options.stop_ramp = true;
+		} else if (!strcmp(argv[i], "--goto-no-tracking")) {
+			options.goto_no_tracking = true;
 		} else if (!strcmp(argv[i], "--unaligned")) {
 			options.unaligned = true;
 		} else if (!strcmp(argv[i], "--park-fails")) {
@@ -1162,7 +1168,7 @@ static bool touptek_dispatch(const char *command) {
 		serial_motion_start(&dec_motion, state.target_dec_as, 162000);
 		state.at_home = false;
 		state.slewing = true;
-		state.tracking = true;
+		state.tracking = state.tracking || !options.goto_no_tracking;
 		state.parked = false;
 		write_response("1#");
 	} else if (!strcmp(command, "CM")) {
@@ -1691,13 +1697,20 @@ static void handle_command(const char *command) {
 		serial_motion_start(&dec_motion, state.target_dec_as, 162000);
 		state.at_home = false;
 		state.slewing = true;
-		state.tracking = true;
+		// After the slew a 10micron tracks the target (Mount Command Protocol 2.13.2, :MS#) and so does a TeenAstro,
+		// whose :MS# turns tracking on at the end (PROTOCOL.md, :GXI#). A GTO servo controller keeps the rate :RTn#
+		// selected, :RT9# being the zero rate, and an Autostar in the Land alignment :AL# selected does not track. The
+		// documents of the other profiles do not say; they track after a goto unless --goto-no-tracking is given.
+		if (!options.goto_no_tracking && options.model != MODEL_AP && options.model != MODEL_MEADE) {
+			state.tracking = true;
+		}
 		state.parked = false;
 		if (model_is_oat()) {
 			// The firmware stops the tracking motor for the length of the goto and starts it
 			// again when the slew ends, so :GX# reports no tracking while the mount is moving.
+			// With --goto-no-tracking it restarts only a tracker that ran before the goto.
+			state.oat_tracking_resume = state.tracking;
 			state.tracking = false;
-			state.oat_tracking_resume = true;
 		}
 		write_response("0");
 	} else if (!strcmp(command, "D")) {

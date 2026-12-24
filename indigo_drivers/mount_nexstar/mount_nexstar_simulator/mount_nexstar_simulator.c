@@ -501,6 +501,15 @@ static void start_motion(uint32_t target_ra, uint32_t target_dec) {
 	state.slewing = true;
 }
 
+// The Sky-Watcher application notes: "The execution of GOTO RA/DEC commands will enable tracking if it is stopped",
+// in the tracking of the mount type (models from 128 on are alt-az). The Celestron protocol documents no such rule,
+// a Celestron controller keeps its tracking mode through a GOTO.
+static void start_tracking_for_goto(void) {
+	if (options.dialect == DIALECT_SKYWATCHER && state.tracking_mode == 0) {
+		state.tracking_mode = options.model_id >= 128 ? 1 : 2;
+	}
+}
+
 static uint32_t read_hex32(const uint8_t *text) {
 	uint32_t value = 0;
 	for (int i = 0; i < 8; i++) {
@@ -699,10 +708,12 @@ static void handle_command(const uint8_t *command, size_t length) {
 			break;
 		case 'r':
 			start_motion(read_hex32(command + 1), read_hex32(command + 10));
+			start_tracking_for_goto();
 			write_empty_reply();
 			break;
 		case 'R':
 			start_motion(read_hex16(command + 1), read_hex16(command + 6));
+			start_tracking_for_goto();
 			write_empty_reply();
 			break;
 		case 'b':

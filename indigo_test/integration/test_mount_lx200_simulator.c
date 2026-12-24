@@ -6897,11 +6897,214 @@ static void lx200_sync_result_carries_the_reported_position(void) {
 	check_lx200_sync_result("gemini double precision", &gemini, start_gemini_device(&gemini, &lx200_mount, double_precision, NULL));
 }
 
+// MOUNT_ON_COORDINATES_SET.TRACK slews to the target and tracks it, and the Mount Agent never switches MOUNT_TRACKING
+// on by itself. A goto from tracking off has to end tracking on also with firmware that keeps the tracking it had,
+// which --goto-no-tracking models: the driver switches it on as MOUNT_TRACKING ON does. A goto from tracking on sends
+// nothing more, a sync starts no tracking, and a refused tracking command ends MOUNT_TRACKING ALERT while the goto
+// keeps its OK. The tracking commands of Meade, 10micron, Gemini, StarGO and Astro-Physics have no reply, so their
+// refusal cannot be seen by the driver and is not tested. A NYX switches tracking on before the goto as well.
+static void check_goto_tracking(int index, const char *refusal) {
+	const lx_profile *profile = profiles + index;
+	const char *command = profile->tracking_command != NULL ? profile->tracking_command : "192:";
+	bool nyx = !strcmp(profile->model, "nyx");
+	// The command that opens every status poll, a NYX reads its position with :GRH#.
+	const char *position = nyx ? "GRH" : "GR";
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	const char *arguments[] = { "--model", profile->model, "--goto-no-tracking", NULL };
+	SERIAL_CHECK_TRUE(start_profile_with_args(&simulator, arguments, index == 6 ? profile->type : NULL));
+	online = true;
+	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_OK_STATE));
+	// A sync moves nothing and starts no tracking.
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_SYNC_ITEM_NAME, true, INDIGO_OK_STATE));
+	int before = prefixed_event_count(&simulator, command);
+	SERIAL_CHECK_TRUE(lx_coordinates(6.0, 10.0, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_position_polls(&simulator, position, 2));
+	assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true);
+	SERIAL_CHECK_EQ_INT(before, prefixed_event_count(&simulator, command));
+	// A goto from tracking off ends tracking, with one tracking command.
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_coordinates(6.25, 12.5, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(before + 1, prefixed_event_count(&simulator, command));
+	// The mount itself tracks: the next polls keep the switch on.
+	SERIAL_CHECK_TRUE(wait_position_polls(&simulator, position, 2));
+	assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true);
+	// A goto from tracking on stays on and sends no tracking command. A GTO servo controller that tracks is given the
+	// selected rate :RT2# before the goto, as before, which is its rate and not a tracking request.
+	before = prefixed_event_count(&simulator, command);
+	SERIAL_CHECK_TRUE(lx_coordinates(6.5, 15.0, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_position_polls(&simulator, position, 2));
+	assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true);
+	if (index != 6) {
+		SERIAL_CHECK_EQ_INT(before, prefixed_event_count(&simulator, command));
+	}
+	if (refusal != NULL) {
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_OK_STATE));
+		char rules[64];
+		// The NYX tracking command before the goto is refused too.
+		if (nyx) {
+			snprintf(rules, sizeof(rules), "%s\t%s\n%s\t%s", command, refusal, command, refusal);
+		} else {
+			snprintf(rules, sizeof(rules), "%s\t%s", command, refusal);
+		}
+		SERIAL_CHECK_TRUE(send_control(&simulator, rules));
+		*lx_last_message = 0;
+		before = prefixed_event_count(&simulator, command);
+		SERIAL_CHECK_TRUE(lx_coordinates(6.75, 17.5, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE));
+		assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true);
+		SERIAL_CHECK_TRUE(strstr(lx_last_message, "Tracking could not be started") != NULL);
+		SERIAL_CHECK_EQ_INT(before + (nyx ? 2 : 1), prefixed_event_count(&simulator, command));
+		// The goto kept its result, and the next polls neither retry nor clear the ALERT.
+		SERIAL_CHECK_TRUE(wait_position_polls(&simulator, position, 2));
+		SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)->state);
+		SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+		SERIAL_CHECK_EQ_INT(before + (nyx ? 2 : 1), prefixed_event_count(&simulator, command));
+		// MOUNT_TRACKING ON then works as before.
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+	}
+cleanup:
+	if (online) {
+		stop_serial_driver(&lx200_mount);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
+static void lx200_goto_tracking_meade(void) {
+	check_goto_tracking(0, NULL);
+}
+
+static void lx200_goto_tracking_onstep(void) {
+	check_goto_tracking(1, "0#");
+}
+
+static void lx200_goto_tracking_10micron(void) {
+	check_goto_tracking(2, NULL);
+}
+
+static void lx200_goto_tracking_gemini(void) {
+	check_goto_tracking(3, NULL);
+}
+
+static void lx200_goto_tracking_stargo(void) {
+	check_goto_tracking(4, NULL);
+}
+
+static void lx200_goto_tracking_ap(void) {
+	check_goto_tracking(6, NULL);
+}
+
+static void lx200_goto_tracking_zwo(void) {
+	check_goto_tracking(8, "0#");
+}
+
+static void lx200_goto_tracking_nyx(void) {
+	check_goto_tracking(9, "0#");
+}
+
+static void lx200_goto_tracking_oat(void) {
+	check_goto_tracking(10, "0#");
+}
+
+static void lx200_goto_tracking_teenastro(void) {
+	check_goto_tracking(11, "0#");
+}
+
+static void lx200_goto_tracking_touptek(void) {
+	check_goto_tracking(14, "0");
+}
+
+// A MOUNT_TRACKING request made while the tracking command that ends a TRACK goto waits for its reply (here one that
+// never comes, the read timeout of the driver) is pending: the end of the goto publishes neither its result nor its
+// failure over it, and the request's own handler completes it.
+static void check_tracking_request_during_goto_tracking_start(int index) {
+	const lx_profile *profile = profiles + index;
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	const char *arguments[] = { "--model", profile->model, "--goto-no-tracking", NULL };
+	SERIAL_CHECK_TRUE(start_profile_with_args(&simulator, arguments, NULL));
+	online = true;
+	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	int before = event_count(&simulator, profile->tracking_command, NULL);
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, profile->tracking_command, "DROP"));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(request_mount_coordinates(6.25, 12.5));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, profile->tracking_command, before));
+	unsigned int revision = property_revision(MOUNT_TRACKING_PROPERTY_NAME);
+	unsigned int alert_revision = property_state_revision(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE);
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_OK_STATE, revision));
+	SERIAL_CHECK_TRUE(wait_for_mount_coordinates_state(INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(alert_revision, property_state_revision(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "Tracking could not be started") == NULL);
+	SERIAL_CHECK_EQ_INT(before + 2, event_count(&simulator, profile->tracking_command, NULL));
+	assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true);
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+cleanup:
+	if (online) {
+		stop_serial_driver(&lx200_mount);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
+static void lx200_tracking_request_during_goto_tracking_start_onstep(void) {
+	check_tracking_request_during_goto_tracking_start(1);
+}
+
+static void lx200_tracking_request_during_goto_tracking_start_zwo(void) {
+	check_tracking_request_during_goto_tracking_start(8);
+}
+
+// A 10micron tracks the target after a goto by itself (Mount Command Protocol 2.13.2, :MS#): the goto from tracking
+// off ends tracking on without a tracking command from the driver.
+static void lx200_goto_tracking_by_the_firmware(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_profile(&simulator, "10mic", NULL));
+	online = true;
+	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	int before = event_count(&simulator, "AP", NULL);
+	SERIAL_CHECK_TRUE(lx_coordinates(6.25, 12.5, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true));
+	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+	SERIAL_CHECK_EQ_INT(before, event_count(&simulator, "AP", NULL));
+cleanup:
+	if (online) {
+		stop_serial_driver(&lx200_mount);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
 int main(int argc, char **argv) {
 	setbuf(stdout, NULL);
 	simulator_test_client.update_property = timed_client_update;
 	simulator_test_client.send_message = lx_record_message;
 	const indigo_test_case tests[] = {
+		{ "lx200_goto_tracking_meade", lx200_goto_tracking_meade },
+		{ "lx200_goto_tracking_onstep", lx200_goto_tracking_onstep },
+		{ "lx200_goto_tracking_10micron", lx200_goto_tracking_10micron },
+		{ "lx200_goto_tracking_gemini", lx200_goto_tracking_gemini },
+		{ "lx200_goto_tracking_stargo", lx200_goto_tracking_stargo },
+		{ "lx200_goto_tracking_ap", lx200_goto_tracking_ap },
+		{ "lx200_goto_tracking_zwo", lx200_goto_tracking_zwo },
+		{ "lx200_goto_tracking_nyx", lx200_goto_tracking_nyx },
+		{ "lx200_goto_tracking_oat", lx200_goto_tracking_oat },
+		{ "lx200_goto_tracking_teenastro", lx200_goto_tracking_teenastro },
+		{ "lx200_goto_tracking_touptek", lx200_goto_tracking_touptek },
+		{ "lx200_goto_tracking_by_the_firmware", lx200_goto_tracking_by_the_firmware },
+		{ "lx200_tracking_request_during_goto_tracking_start_onstep", lx200_tracking_request_during_goto_tracking_start_onstep },
+		{ "lx200_tracking_request_during_goto_tracking_start_zwo", lx200_tracking_request_during_goto_tracking_start_zwo },
 		{ "lx200_guider_transport_failure_and_recovery", lx200_guider_transport_failure_and_recovery },
 		{ "lx200_classic_profile_rates_and_recovery", lx200_classic_profile_rates_and_recovery },
 		{ "lx200_classic_timed_guiding", lx200_classic_timed_guiding },

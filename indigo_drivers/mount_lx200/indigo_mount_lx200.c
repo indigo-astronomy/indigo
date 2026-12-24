@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000063
+#define DRIVER_VERSION       0x03000064
 #define DRIVER_NAME          "indigo_mount_lx200"
 #define DRIVER_LABEL         "LX200 Mount"
 #define MOUNT_DEVICE_NAME    "Mount LX200"
@@ -485,6 +485,9 @@ typedef struct {
 	char gemini_direction_ns, gemini_direction_we;
 	double gemini_park_deadline;
 	bool goto_issued;
+	// A MOUNT_ON_COORDINATES_SET.TRACK goto was sent and has not ended: when it ends and the mount does not report
+	// tracking, the poll switches the tracking on. Cleared by an abort, a failure, park, home and a tracking request.
+	bool goto_tracks;
 	// An abort stopped a slew and the axes may still decelerate: the slew the controller reports until they stand is
 	// that stop, not a new slew. See meade_update_mount_state().
 	bool stopping;
@@ -4256,7 +4259,7 @@ static void meade_init_mount(indigo_device *device) {
 	AP_PARK_POSITION_PROPERTY->hidden = true;
 	PRIVATE_DATA->use_dst_commands = false;
 	PRIVATE_DATA->slewing = PRIVATE_DATA->tracking = PRIVATE_DATA->parking = PRIVATE_DATA->parked = PRIVATE_DATA->homing = PRIVATE_DATA->homed = false;
-	PRIVATE_DATA->goto_issued = PRIVATE_DATA->stopping = false;
+	PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_tracks = PRIVATE_DATA->stopping = false;
 	PRIVATE_DATA->coordinate_read_failed = false;
 	PRIVATE_DATA->last_position_valid = false;
 	PRIVATE_DATA->position_failures = 0;
@@ -4475,15 +4478,18 @@ static void meade_update_mount_state(indigo_device *device) {
 	// ALERT would be kept after the BUSY and turn the completion of a correct GOTO into ALERT. A readback that keeps
 	// failing, or one failing while the coordinates are not BUSY, is an ALERT.
 	bool retry_readback = PRIVATE_DATA->coordinate_read_failed && MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state == INDIGO_BUSY_STATE && PRIVATE_DATA->position_failures <= POSITION_READ_RETRIES;
+	// Whether this poll saw a MOUNT_ON_COORDINATES_SET.TRACK goto end at its target.
+	bool goto_tracks_ended = false;
 	if (PRIVATE_DATA->coordinate_read_failed && !retry_readback) {
 		MOUNT_STATE_SLEW_ITEM->light.value = INDIGO_ALERT_STATE;
 		MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_ALERT_STATE;
+		PRIVATE_DATA->goto_tracks = false;
 	} else if (PRIVATE_DATA->stalled) {
 		// The position is readable and the axis is not moving, which is what the branch
 		// below reads as an arrival. A stalled mount has not arrived anywhere.
 		MOUNT_STATE_SLEW_ITEM->light.value = INDIGO_ALERT_STATE;
 		MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_ALERT_STATE;
-		PRIVATE_DATA->goto_issued = false;
+		PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_tracks = false;
 	} else if (retry_readback) {
 		MOUNT_STATE_SLEW_ITEM->light.value = INDIGO_BUSY_STATE;
 	} else if (PRIVATE_DATA->slewing && PRIVATE_DATA->stopping) {
@@ -4501,9 +4507,29 @@ static void meade_update_mount_state(indigo_device *device) {
 		// The coordinates were read, so the position is valid again after a failed readback.
 		// The ALERT of a refused or aborted GOTO stays until the next request: it was published
 		// right after BUSY, and indigo_update_coordinates() publishes this OK as ALERT until then, the SLEW light with it.
-		PRIVATE_DATA->goto_issued = PRIVATE_DATA->stopping = false;
+		goto_tracks_ended = PRIVATE_DATA->goto_tracks;
+		PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_tracks = PRIVATE_DATA->stopping = false;
 		MOUNT_STATE_SLEW_ITEM->light.value = INDIGO_IDLE_STATE;
 		MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_OK_STATE;
+	}
+	// MOUNT_ON_COORDINATES_SET.TRACK slews to the target and tracks it. A mount that did not start tracking by itself
+	// at the end of the slew is switched on as MOUNT_TRACKING ON switches it, at the selected MOUNT_TRACK_RATE; a
+	// failure leaves the goto its result and MOUNT_TRACKING the ALERT. A client request copied into MOUNT_TRACKING
+	// while the command ran is pending (BUSY): its handler publishes the result, so the switch is left to it.
+	const char *tracking_message = NULL;
+	if (goto_tracks_ended && !PRIVATE_DATA->tracking && !MOUNT_TRACKING_PROPERTY->hidden && MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE) {
+		bool started = meade_set_tracking(device, true);
+		PRIVATE_DATA->tracking = started;
+		if (MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE) {
+			if (started) {
+				indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_ON_ITEM, true);
+				MOUNT_TRACKING_PROPERTY->state = MOUNT_STATE_TRACKING_ITEM->light.value = INDIGO_OK_STATE;
+			} else {
+				indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_OFF_ITEM, true);
+				MOUNT_TRACKING_PROPERTY->state = MOUNT_STATE_TRACKING_ITEM->light.value = INDIGO_ALERT_STATE;
+				tracking_message = "Tracking could not be started at the end of the goto";
+			}
+		}
 	}
 	if (MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE) { // to avoid race never change tracking state if BUSY
 		if (PRIVATE_DATA->tracking && !MOUNT_TRACKING_ON_ITEM->sw.value) {
@@ -4567,7 +4593,7 @@ static void meade_update_mount_state(indigo_device *device) {
 		indigo_timetoisogm(time(NULL) - PRIVATE_DATA->time_difference, MOUNT_UTC_ITEM->text.value, INDIGO_VALUE_SIZE);
 		MOUNT_UTC_TIME_PROPERTY->state = INDIGO_OK_STATE;
 	}
-	indigo_update_property(device, MOUNT_TRACKING_PROPERTY, NULL);
+	indigo_update_property(device, MOUNT_TRACKING_PROPERTY, tracking_message);
 	indigo_update_property(device, MOUNT_PARK_PROPERTY, NULL);
 	indigo_update_property(device, MOUNT_HOME_PROPERTY, NULL);
 	indigo_update_property(device, MOUNT_SIDE_OF_PIER_PROPERTY, NULL);
@@ -4820,7 +4846,7 @@ static void mount_connection_handler(indigo_device *device) {
 		// The stop ended every motion, so the next session starts without one: no direction
 		// left selected and no axis the next manual motion would stop first.
 		PRIVATE_DATA->lastMotionNS = PRIVATE_DATA->lastMotionWE = 0;
-		PRIVATE_DATA->classicGoto = PRIVATE_DATA->goto_issued = false;
+		PRIVATE_DATA->classicGoto = PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_tracks = false;
 		PRIVATE_DATA->zwo_park_stage = 0;
 		PRIVATE_DATA->touptek_park_pending = PRIVATE_DATA->touptek_home_pending = false;
 		MOUNT_MOTION_NORTH_ITEM->sw.value = MOUNT_MOTION_SOUTH_ITEM->sw.value = false;
@@ -5249,7 +5275,8 @@ static void mount_park_handler(indigo_device *device) {
 			MOUNT_PARK_PARKED_ITEM->sw.value = false;
 		}
 		if (meade_park(device)) {
-			PRIVATE_DATA->stopping = false;
+			// A park ends with the tracking off, also when it overtook a goto.
+			PRIVATE_DATA->stopping = PRIVATE_DATA->goto_tracks = false;
 			if (MOUNT_TYPE_AP_ITEM->sw.value) {
 				if (PRIVATE_DATA->ap_parking) {
 					// A firmware park position is reached through a slew, :GOS# tells when it is parked.
@@ -5323,7 +5350,8 @@ static void mount_home_handler(indigo_device *device) {
 		indigo_set_switch(MOUNT_HOME_PROPERTY, MOUNT_HOME_ITEM, false);
 	}
 	if (search ? touptek_find_home(device) : meade_home(device)) {
-		PRIVATE_DATA->stopping = false;
+		// A home slew ends with the tracking the mount leaves, also when it overtook a goto.
+		PRIVATE_DATA->stopping = PRIVATE_DATA->goto_tracks = false;
 	} else {
 		// A search that did not start leaves the home state the mount last reported.
 		if (search) {
@@ -5389,7 +5417,7 @@ static void mount_equatorial_coordinates_handler(indigo_device *device) {
 		}
 		if (meade_set_tracking_rate(device) && meade_slew(device, ra, dec)) {
 			indigo_usleep(500000); // wait for the mount to start slewing to get correct state in the position timer
-			PRIVATE_DATA->goto_issued = true;
+			PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_tracks = true;
 			PRIVATE_DATA->stopping = false;
 			PRIVATE_DATA->classicGoto = meade_host_timed_guiding(device);
 			MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_BUSY_STATE;
@@ -5470,6 +5498,7 @@ static void mount_abort_motion_handler(indigo_device *device) {
 			// An aborted goto did not reach its target, so it ends as a failed request.
 			// The values are the last position read; the polls publish the position the
 			// mount stopped at and keep the ALERT until the next request.
+			PRIVATE_DATA->goto_tracks = false;
 			if (MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state == INDIGO_BUSY_STATE) {
 				PRIVATE_DATA->goto_issued = false;
 				MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -5612,6 +5641,8 @@ static void mount_tracking_handler(indigo_device *device) {
 	// request and this handler, the target keeps the request. On failure the switch shows the tracking the mount
 	// last reported.
 	bool on = indigo_get_switch_target(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_ON_ITEM_NAME);
+	// A tracking request made while a TRACK goto runs is what the client wants at its end.
+	PRIVATE_DATA->goto_tracks = false;
 	if (meade_set_tracking(device, on)) {
 		indigo_apply_switch_targets(MOUNT_TRACKING_PROPERTY);
 		MOUNT_STATE_TRACKING_ITEM->light.value = on ? INDIGO_OK_STATE : INDIGO_IDLE_STATE;

@@ -678,15 +678,19 @@ Sequence.prototype.estimate = function() {
 
 // the steps task defaults may build, by the name of the function of indigo_sequencer they execute: the device selections and the setters of the agents,
 // with the internal steps of enable_dithering(), disable_dithering(), enable_filter_offsets() and disable_filter_offsets(), and send_message() and set_verbose(), which change no equipment; select_filter() and the cooler are left out, both are slow,
-// so are the folders and the object name, which the Scheduler Agent sets for every run, the agent selections, which it overrides, and tracking and the track rate offset, which belong to the slew of the task
+// so are the folders and the object name, which the Scheduler Agent sets for every run, the agent selections, which it overrides, and the track rate offset, which the Scheduler Agent clears around every run
 Sequence.defaults_allowed = [ "select_imager_camera", "select_filter_wheel", "select_focuser", "select_rotator", "select_mount", "select_dome", "select_gps", "select_guider_camera", "select_guider", "select_camera_mode", "select_frame_type", "select_image_format", "set_frame", "reset_frame", "set_gain", "set_offset", "set_gamma", "select_program", "select_aperture", "select_shutter", "select_iso", "set_imager_feature", "set_imager_dithering", "set_guider_dithering", "set_file_template", "set_track_rate", "set_solver_filter", "set_fits_header", "remove_fits_header", "send_message", "set_verbose" ];
+
+// the steps task defaults may build by their whole execute text, for functions of indigo_sequencer that also run steps the defaults refuse: enable_tracking() and disable_tracking(),
+// start_mount_process() also runs the slew, park, unpark and home steps and dome_park(), dome_unpark(), dome_open() and dome_close()
+Sequence.defaults_allowed_steps = [ 'start_mount_process("TRACK_ON")', 'start_mount_process("TRACK_OFF")' ];
 
 // null when the sequence can serve as task defaults, otherwise the reason; a step is named by the last of its internal steps, a loop by repeat
 Sequence.prototype.check_defaults = function() {
 	for (var i = 0; i < this.sequence.length; i++) {
 		var execute = this.sequence[i].execute;
 		var name = execute.substring(0, execute.indexOf("("));
-		if (Sequence.defaults_allowed.indexOf(name) < 0) {
+		if (Sequence.defaults_allowed.indexOf(name) < 0 && Sequence.defaults_allowed_steps.indexOf(execute) < 0) {
 			var j = i;
 			while (j + 1 < this.sequence.length && this.sequence[j + 1].step == this.sequence[i].step) {
 				j++;

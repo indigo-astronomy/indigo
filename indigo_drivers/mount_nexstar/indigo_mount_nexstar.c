@@ -47,7 +47,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000037
+#define DRIVER_VERSION       0x03000038
 #define DRIVER_NAME          "indigo_mount_nexstar"
 #define DRIVER_LABEL         "Nexstar Mount"
 #define MOUNT_DEVICE_NAME    "Mount Nexstar"
@@ -141,6 +141,7 @@ static void mount_motion_dec_handler(indigo_device *device);
 static void mount_motion_ra_handler(indigo_device *device);
 static void mount_park_handler(indigo_device *device);
 static void mount_park_finalizer(indigo_device *device);
+static const char *nexstar_track_after_goto(indigo_device *device);
 static indigo_result gps_attach(indigo_device *device);
 static indigo_result gps_change_property(indigo_device *device, indigo_client *client, indigo_property *property);
 static indigo_result gps_detach(indigo_device *device);
@@ -467,6 +468,7 @@ static void nexstar_update_position(indigo_device *device) {
 	pthread_mutex_unlock(&PRIVATE_DATA->serial_mutex);
 	if (!PRIVATE_DATA->guiding_in_progress || goto_timed_out) {
 		const char *message = NULL;
+		const char *tracking_message = NULL;
 		// A request copied but not handled yet owns the BUSY state, a poll in flight must not complete it.
 		bool request_pending = MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state == INDIGO_BUSY_STATE && !PRIVATE_DATA->goto_active && !PRIVATE_DATA->coordinates_busy;
 		if (position_valid) {
@@ -503,6 +505,7 @@ static void nexstar_update_position(indigo_device *device) {
 				message = "Mount stopped short of the target";
 			} else {
 				MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_OK_STATE;
+				tracking_message = nexstar_track_after_goto(device);
 			}
 		} else {
 			PRIVATE_DATA->coordinates_busy = false;
@@ -528,7 +531,7 @@ static void nexstar_update_position(indigo_device *device) {
 			}
 		}
 		indigo_update_property(device, MOUNT_UTC_TIME_PROPERTY, NULL);
-		indigo_update_property(device, MOUNT_TRACKING_PROPERTY, NULL);
+		indigo_update_property(device, MOUNT_TRACKING_PROPERTY, tracking_message);
 		if (!X_TRACKING_MODE_PROPERTY->hidden) {
 			indigo_update_property(device, X_TRACKING_MODE_PROPERTY, NULL);
 		}
@@ -706,6 +709,36 @@ static int nexstar_get_tracking_mode(indigo_device *device) {
 	int tracking_mode = tc_get_tracking_mode(PRIVATE_DATA->dev_id);
 	pthread_mutex_unlock(&PRIVATE_DATA->serial_mutex);
 	return tracking_mode;
+}
+
+// MOUNT_ON_COORDINATES_SET.TRACK slews to the target and tracks. Only the Sky-Watcher protocol says a GOTO RA/DEC
+// starts tracking when it is stopped, so a GOTO that reached its target starts the tracking a MOUNT_TRACKING ON
+// request uses when the controller does not report tracking. A hand controller below 2.3 cannot report it ('t'),
+// there every GOTO sends it ('T', 1.6 and later). A pending tracking request owns the tracking. Returns the message
+// of a refused tracking command, which ends MOUNT_TRACKING ALERT; the GOTO keeps its result. A request copied during
+// a round trip owns its property, so the states are checked again after each of them.
+static const char *nexstar_track_after_goto(indigo_device *device) {
+	if (MOUNT_TRACKING_PROPERTY->state == INDIGO_BUSY_STATE || X_TRACKING_MODE_PROPERTY->state == INDIGO_BUSY_STATE) {
+		return NULL;
+	}
+	int tracking_mode = nexstar_get_tracking_mode(device);
+	if (tracking_mode > TC_TRACK_OFF || MOUNT_TRACKING_PROPERTY->state == INDIGO_BUSY_STATE || X_TRACKING_MODE_PROPERTY->state == INDIGO_BUSY_STATE) {
+		return NULL;
+	}
+	bool started = nexstar_set_tracking(device, true, TRACKING_EQ_ITEM->sw.value, TRACKING_AA_ITEM->sw.value);
+	if (started && X_TRACKING_MODE_PROPERTY->state != INDIGO_BUSY_STATE) {
+		X_TRACKING_MODE_PROPERTY->state = INDIGO_OK_STATE;
+	}
+	if (MOUNT_TRACKING_PROPERTY->state == INDIGO_BUSY_STATE) {
+		return NULL;
+	}
+	if (!started) {
+		MOUNT_TRACKING_PROPERTY->state = INDIGO_ALERT_STATE;
+		return "Tracking could not be started after the GOTO";
+	}
+	indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_ON_ITEM, true);
+	MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE;
+	return NULL;
 }
 
 static bool nexstar_set_st4_guiding_rate(indigo_device *device) {

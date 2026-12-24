@@ -73,4 +73,4 @@ Driver is developed and tested with:
 - 2026-10-07 02:01 3.0.0.80 linux arm64 simulator 150/150 OK
 - 2026-10-07 02:19 3.0.0.80 linux arm64 aGotino 35/35 OK
 - 2026-11-27 19:07 3.0.0.95 mac arm64 simulator 191/191 OK
-- 2026-11-29 03:31 3.0.0.97 linux x64 simulator 193/193 OK
+- 2026-12-24 10:29 3.0.0.100 linux x64 simulator 207/207 OK

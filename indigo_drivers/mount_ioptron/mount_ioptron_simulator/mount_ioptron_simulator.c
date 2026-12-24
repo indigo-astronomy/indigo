@@ -1129,7 +1129,9 @@ static bool handle_motion(const char *command) {
 		if (accepted) {
 			stop_slew();
 			start_slew(target_ra_mas, target_dec_mas);
-			state.track_after_slew = true;
+			// Protocols 2.5 and 3.x enable tracking after the slew regardless of its former state; the earlier
+			// protocols do not document it, their slew leaves the tracking state alone.
+			state.track_after_slew = is(D0205 | D0300);
 		}
 		if (is(D8406)) {
 			write_response(accepted ? "0" : "1Object is below horizon        #");

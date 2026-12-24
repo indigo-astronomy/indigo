@@ -1,0 +1,805 @@
+{
+  "schema_version": 1,
+  "ticket_id": "084f8ef5-ad63-4c0a-8b3e-6426785da98f",
+  "revision": 43,
+  "title": "indigo_mount_lx200: start tracking at the end of a TRACK goto when the mount does not track",
+  "description": "In indigo_drivers/mount_lx200 (source of truth indigo_mount_lx200.driver) only the Pegasus NYX model turns tracking on at a goto (meade_slew, NYX branch); every other model with a tracking command and a tracking report relies on the firmware: Meade/Autostar, 10Micron, Gemini, StarGO, AP, OnStep, ZWO AM, OAT, TeenAstro, ToupTek SH20. Fix them all; models without a tracking report or command (StarGO2, aGotino, ESP32Go, LX200 Classic, Generic: MOUNT_TRACKING hidden) are left alone and listed in the ticket. For AP keep the existing reason why no rate is sent while tracking is off and use its tracking-on command only at the end of the goto. Take care that the Meade tracking-on commands :AA#/:AP# also select the alignment mode; use exactly what the MOUNT_TRACKING ON handler sends for the mount's mode. Keep NYX behaviour or unify it with the new rule if equivalent. MOUNT_ON_COORDINATES_SET.TRACK is defined as 'Slew to target and track' (indigo_docs/PROPERTIES.md:237, indigo_libs/indigo_mount_driver.c:260); the Mount Agent slews with TRACK and never sends MOUNT_TRACKING itself. A TRACK goto must therefore leave the mount tracking also when tracking was OFF before it. Required behaviour: when a TRACK goto completes (the driver detects the end of the slew) and the mount does not report tracking, the driver sends its existing tracking-on command (the one the MOUNT_TRACKING ON handler uses, with the selected MOUNT_TRACK_RATE) and publishes MOUNT_TRACKING ON/OK; if the command fails, MOUNT_TRACKING goes ALERT with a message and the goto itself keeps its result. Sending tracking-on before the goto instead is acceptable only where the protocol documentation says the mount needs it (e.g. it refuses a goto while not tracking) and the mount keeps tracking after the slew. SYNC and SLEW behaviour, park/home (which end with tracking off), abort, and a pending MOUNT_TRACKING request (BUSY) are not changed; a goto that fails or is aborted does not turn tracking on. Check the manufacturer protocol documentation in the driver directory for each model; model the firmware behaviour faithfully in the simulator (if a firmware already tracks after goto, model that, and the driver fix must still be harmless). Bump the driver version, extend the driver's simulator test with goto-from-tracking-OFF ends tracking ON, goto-from-ON stays ON, failed tracking-on gives ALERT, SYNC does not start tracking, and keep the existing suite passing. Update indigo_docs/PROPERTIES.md only if a property changes. Do not modify README.md files.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-23T23:11:30.432550Z",
+  "status": "closed",
+  "branch": "ticket/084f8ef5-ad63-4c0a-8b3e-6426785da98f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "00c25974-a1de-4a16-9a25-5c67ec9b5d18",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-23T23:11:41.948419Z",
+          "last_activity_at": "2026-12-24T00:09:38.559982Z",
+          "ended_at": "2026-12-24T00:09:38.559982Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3476611.563,
+          "tokens": null
+        },
+        {
+          "attempt_id": "9a13190a-2d95-4313-918b-16dd4eea2e65",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T00:12:15.719571Z",
+          "last_activity_at": "2026-12-24T01:25:21.150438Z",
+          "ended_at": "2026-12-24T01:25:21.150438Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4385430.867,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T23:11:41.948419Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/084f8ef5-ad63-4c0a-8b3e-6426785da98f"
+        },
+        {
+          "at": "2026-12-24T00:09:38.559982Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-24T00:12:15.719571Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-24T01:25:21.150438Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 7862042.43,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ef1c309f-1a97-412d-ae78-7da1c28857c9",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-24T00:09:38.560073Z",
+          "last_activity_at": "2026-12-24T00:12:15.719490Z",
+          "ended_at": "2026-12-24T00:12:15.719490Z",
+          "outcome": {
+            "summary": "Race on MOUNT_TRACKING after the serial round trip (indigo_drivers/mount_lx200/indigo_mount_lx200.driver:4204-4214, generated .c:4519-4529). The BUSY state of MOUNT_TRACKING is checked only before meade_set_tracking(device, true). meade_update_mount_state() runs on the device queue (on_timer), while the MOUNT_TRACKING change branch (INDIGO_COPY_VALUES_PROCESS_CHANGE, indigo_bus.h:974) runs on the client thread: it copies the request values, sets BUSY, publishes and queues mount_tracking_handler. A request that arrives during the :AA#/:AP#/:RTn#/:Te#/:X122#/gemini 192 round trip is then overwritten: the success branch does indigo_set_switch(ON) and state = OK, the failure branch indigo_set_switch(OFF) and state = ALERT, and indigo_update_property(MOUNT_TRACKING) at line 4277 publishes OK/ALERT with the poll's switch values while the client's request is still pending. The later handler restores the target, but the client sees a premature non-BUSY completion with the wrong value. This is the defect the nexstar and ioptron siblings were returned for. Fix: after meade_set_tracking() returns, update PRIVATE_DATA->tracking as needed, but change the MOUNT_TRACKING switch, its state and the message only if MOUNT_TRACKING_PROPERTY->state is still not BUSY. If it became BUSY, leave the property to the queued handler, which runs next and sends the client's choice.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 157159.417,
+          "tokens": null
+        },
+        {
+          "attempt_id": "6745a9ec-a076-405b-930e-2d2fca1a0ced",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T01:25:21.150450Z",
+          "last_activity_at": "2026-12-24T01:25:21.150473Z",
+          "ended_at": "2026-12-24T01:25:21.150473Z",
+          "outcome": {
+            "summary": "Re-review on tree 979399a5. The earlier race finding is fixed: after meade_set_tracking() at the end of a TRACK goto, PRIVATE_DATA->tracking takes the result, and the switch, state, light and message change only if MOUNT_TRACKING is still not BUSY. The mirror block that follows already skips a BUSY property. The new onstep and zwo regression cases drop the end-of-goto :Te# reply and send a MOUNT_TRACKING ON request during the read timeout. They check: no ALERT revision, no failure message, two tracking commands, final ON/OK. Regenerated .c/.h/_main.c are byte-identical to the unchanged generator output. 207 cases in the file, MIGRATION_STATUS 210/35 consistent (+14, with the pre-existing 3-case offset). git diff --check is clean. The simulator is unchanged in this round. Note: ticket 49e1711b carries a copy of this simulator change; the semantic overlap of --goto-no-tracking and --zwo-goto-no-tracking must be resolved when asi lands. I did not rerun the suite; I relied on the recorded 207/0/0 flow check on this tree.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:09:38.560073Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T00:12:15.719490Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Race on MOUNT_TRACKING after the serial round trip (indigo_drivers/mount_lx200/indigo_mount_lx200.driver:4204-4214, generated .c:4519-4529). The BUSY state of MOUNT_TRACKING is checked only before meade_set_tracking(device, true). meade_update_mount_state() runs on the device queue (on_timer), while the MOUNT_TRACKING change branch (INDIGO_COPY_VALUES_PROCESS_CHANGE, indigo_bus.h:974) runs on the client thread: it copies the request values, sets BUSY, publishes and queues mount_tracking_handler. A request that arrives during the :AA#/:AP#/:RTn#/:Te#/:X122#/gemini 192 round trip is then overwritten: the success branch does indigo_set_switch(ON) and state = OK, the failure branch indigo_set_switch(OFF) and state = ALERT, and indigo_update_property(MOUNT_TRACKING) at line 4277 publishes OK/ALERT with the poll's switch values while the client's request is still pending. The later handler restores the target, but the client sees a premature non-BUSY completion with the wrong value. This is the defect the nexstar and ioptron siblings were returned for. Fix: after meade_set_tracking() returns, update PRIVATE_DATA->tracking as needed, but change the MOUNT_TRACKING switch, its state and the message only if MOUNT_TRACKING_PROPERTY->state is still not BUSY. If it became BUSY, leave the property to the queued handler, which runs next and sends the client's choice."
+        },
+        {
+          "at": "2026-12-24T01:25:21.150450Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T01:25:21.150473Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review on tree 979399a5. The earlier race finding is fixed: after meade_set_tracking() at the end of a TRACK goto, PRIVATE_DATA->tracking takes the result, and the switch, state, light and message change only if MOUNT_TRACKING is still not BUSY. The mirror block that follows already skips a BUSY property. The new onstep and zwo regression cases drop the end-of-goto :Te# reply and send a MOUNT_TRACKING ON request during the read timeout. They check: no ALERT revision, no failure message, two tracking commands, final ON/OK. Regenerated .c/.h/_main.c are byte-identical to the unchanged generator output. 207 cases in the file, MIGRATION_STATUS 210/35 consistent (+14, with the pre-existing 3-case offset). git diff --check is clean. The simulator is unchanged in this round. Note: ticket 49e1711b carries a copy of this simulator change; the semantic overlap of --goto-no-tracking and --zwo-goto-no-tracking must be resolved when asi lands. I did not rerun the suite; I relied on the recorded 207/0/0 flow check on this tree."
+        }
+      ],
+      "result": {
+        "summary": "Re-review on tree 979399a5. The earlier race finding is fixed: after meade_set_tracking() at the end of a TRACK goto, PRIVATE_DATA->tracking takes the result, and the switch, state, light and message change only if MOUNT_TRACKING is still not BUSY. The mirror block that follows already skips a BUSY property. The new onstep and zwo regression cases drop the end-of-goto :Te# reply and send a MOUNT_TRACKING ON request during the read timeout. They check: no ALERT revision, no failure message, two tracking commands, final ON/OK. Regenerated .c/.h/_main.c are byte-identical to the unchanged generator output. 207 cases in the file, MIGRATION_STATUS 210/35 consistent (+14, with the pre-existing 3-case offset). git diff --check is clean. The simulator is unchanged in this round. Note: ticket 49e1711b carries a copy of this simulator change; the semantic overlap of --goto-no-tracking and --zwo-goto-no-tracking must be resolved when asi lands. I did not rerun the suite; I relied on the recorded 207/0/0 flow check on this tree.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 157159.44,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "dfae6076-b2ce-4d0d-8e71-aa6fcac107b8",
+      "event": "ticket/created",
+      "at": "2026-12-23T23:11:30.433172Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "22481e83-a5a2-4c0e-ad9a-dcbda0bcd769",
+      "event": "ticket/confirmed",
+      "at": "2026-12-23T23:11:31.060921Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "86740ec4-f30a-4d16-9c40-4a7ed8c65722",
+      "event": "task/progress",
+      "at": "2026-12-23T23:11:41.948548Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Implementation started on branch ticket/084f8ef5-ad63-4c0a-8b3e-6426785da98f"
+    },
+    {
+      "event_id": "1bc8ff22-f9d7-4904-bfd8-bf874a5c6b78",
+      "event": "ticket/started",
+      "at": "2026-12-23T23:11:41.949429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/084f8ef5-ad63-4c0a-8b3e-6426785da98f",
+      "base": "master"
+    },
+    {
+      "event_id": "0738d043-8fd7-4486-8829-d17a2900d94c",
+      "event": "task/progress",
+      "at": "2026-12-23T23:13:24.573485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Implementer launched",
+      "attempt_id": "00c25974-a1de-4a16-9a25-5c67ec9b5d18",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2ae81e13-d594-4d6c-90b3-bc35ff6a7f9e",
+      "event": "task/progress",
+      "at": "2026-12-23T23:18:09.817321Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Implementing tracking-on at the end of a TRACK goto in indigo_mount_lx200.driver"
+    },
+    {
+      "event_id": "5f58e642-b630-4f37-954a-8a4b32779d4b",
+      "event": "task/progress",
+      "at": "2026-12-23T23:22:13.892392Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Reproducing: new goto-tracking cases against the original driver"
+    },
+    {
+      "event_id": "87e258f0-18c2-4a12-b932-f894145ee425",
+      "event": "task/progress",
+      "at": "2026-12-23T23:26:03.758665Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Running the new goto-tracking cases against the fixed driver"
+    },
+    {
+      "event_id": "bb510407-5dd8-4b77-92e3-a36e5556a324",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:31:32.516544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Design: new private flag goto_tracks, set only when a MOUNT_ON_COORDINATES_SET.TRACK goto is accepted (meade_slew OK). meade_update_mount_state() detects the end of that goto in its existing arrival branch (the one that publishes the coordinates OK and clears goto_issued); if the poll does not report tracking, MOUNT_TRACKING is visible and not BUSY, it calls meade_set_tracking(device, true) - exactly the MOUNT_TRACKING ON handler command, with the selected rate - and publishes MOUNT_TRACKING ON/OK; on failure OFF/ALERT with the message 'Tracking could not be started at the end of the goto', the coordinates keep their OK. The flag is cleared by abort, stall, readback ALERT, park, home, disconnect/connect init and by any MOUNT_TRACKING request made while the goto runs (the client choice wins). goto_issued is not reused because hand-controller slews also set it. Meade: meade_set_tracking sends :AA#/:AP# for the alignment reported at connect (and fails, giving ALERT, for an unknown alignment), same as the ON handler. AP: no rate is sent before the goto while tracking is off (unchanged meade_set_tracking_rate reason); the :RTn# rate is sent only at the end. NYX: the existing tracking-on before the goto is kept; the new rule then finds the mount tracking and sends nothing more. Left alone (MOUNT_TRACKING hidden, no tracking command/report): LX200 Classic, StarGO2, aGotino, ESP32Go, Generic. Driver version 99 -> 100 (0x03000063 -> 0x03000064).",
+      "tokens": null
+    },
+    {
+      "event_id": "49f1cff7-0b2e-42d3-93db-200c50f0615f",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:31:32.637970Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Protocol documents (indigo_drivers/mount_lx200): 10micron 2.13.2 :MS# 'After slewing to the target position, the mount will track the object' (and :MA# will not track). TeenAstro: PROTOCOL.md :GXI# note, :MS# turns tracking on at the end. OAT: firmware stops the tracker during the slew and restarts it (PROTOCOL.md). Meade 2010.10, AP GTO (D, G, GTOCP4), Gemini L4/L5, OnStep/OnStepX, NYX-101, ZWO, StarGO and ToupTek documents say nothing about tracking after :MS#; none says a goto is refused while not tracking, so no tracking-on before the goto was added. Simulator model: new --goto-no-tracking option (goto keeps the tracking it had, OAT resumes only a tracker that ran); default now keeps the tracking for AP (rate model, :RT9# zero rate, no document says a slew changes the rate) and Meade (Land alignment :AL# does not track); 10micron, TeenAstro and the undocumented profiles still track after a goto by default. Not covered: refusal of the tracking command for Meade, 10micron, Gemini, StarGO and AP, whose tracking commands have no reply and can only fail on a transport error.",
+      "tokens": null
+    },
+    {
+      "event_id": "feafc7ca-852e-4fac-a041-0a27bcf131c8",
+      "event": "task/progress",
+      "at": "2026-12-23T23:34:44.312299Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b2dcb565-cca2-4c50-b6d2-d66220d90013",
+      "event": "task/progress",
+      "at": "2026-12-23T23:34:44.349848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "619299d9-a604-4de0-887c-012b904deda7",
+      "event": "check/passed",
+      "at": "2026-12-23T23:34:44.354741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ec68514f18480341696fd37a84e96811e6c76db1",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c9c04193-ece6-4d6e-85ca-6e830ac6af56",
+      "event": "task/progress",
+      "at": "2026-12-23T23:34:50.802570Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Running the full LX200 simulator suite through flow check --command"
+    },
+    {
+      "event_id": "70fbd2b1-a499-4df1-bee3-5bfed37ebedd",
+      "event": "task/progress",
+      "at": "2026-12-23T23:34:50.989475Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check command-1 started: make -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator && cd indigo_test &&"
+    },
+    {
+      "event_id": "197fbf71-c0e5-4fcd-b08c-3da5b248776c",
+      "event": "task/progress",
+      "at": "2026-12-24T00:08:49.856256Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "d3408bde-cc6f-4cb0-a6f5-6be2c7fb8f47",
+      "event": "check/passed",
+      "at": "2026-12-24T00:08:49.870837Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ec68514f18480341696fd37a84e96811e6c76db1",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "d743b30a-08ce-4c0d-870a-b6ad40b723d7",
+      "event": "ticket/note",
+      "at": "2026-12-24T00:09:06.669271Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (original driver, version 99, new cases with --goto-no-tracking): 11 of 12 new cases failed - MOUNT_TRACKING stayed OFF after a TRACK goto for Meade, OnStep, 10micron, Gemini, StarGO, AP, ZWO, OAT, TeenAstro, ToupTek; the NYX case failed later (the pre-goto :Te# already worked for NYX); lx200_goto_tracking_by_the_firmware passed. After the fix (version 100): the 12 new cases pass, and the full test_mount_lx200_simulator suite passed 205/205 (0 failed, 0 skipped) through flow check --command on tree 007ddb81. MIGRATION_STATUS.md mount_lx200 Sim count 196 -> 208. The mount_asi simulator test was not run: the shared simulator change only affects the ap and meade profiles and the opt-in --goto-no-tracking option, not the asi profile.",
+      "tokens": null
+    },
+    {
+      "event_id": "a1c9c32f-4f99-48ac-b5e0-b0b39087ed5a",
+      "event": "task/progress",
+      "at": "2026-12-24T00:09:38.560171Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "text": "Review started"
+    },
+    {
+      "event_id": "0ebbfa99-22fa-4520-ae1f-e5339c2e4218",
+      "event": "review/started",
+      "at": "2026-12-24T00:09:38.560962Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2d2475c8-7594-4445-be2a-e6f815e770ab",
+      "event": "task/progress",
+      "at": "2026-12-24T00:09:59.646471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "text": "Reviewer launched",
+      "attempt_id": "ef1c309f-1a97-412d-ae78-7da1c28857c9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0a422a7b-97fb-4429-a3bc-34fbc1820ede",
+      "event": "task/progress",
+      "at": "2026-12-24T00:11:38.914529Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "text": "Regenerating lx200 driver in a temp dir to compare with checked-in output"
+    },
+    {
+      "event_id": "492f2ac3-4fe9-4bd4-a832-71ebdf6289f3",
+      "event": "task/progress",
+      "at": "2026-12-24T00:11:39.039904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "text": "Regenerating lx200 driver in a temp dir to compare with checked-in output"
+    },
+    {
+      "event_id": "8e1918b8-d8f6-4058-8799-6998a7fc82d8",
+      "event": "task/progress",
+      "at": "2026-12-24T00:12:15.719563Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "b148f22e-627c-4891-8444-5a56aa60afaf",
+      "event": "task/progress",
+      "at": "2026-12-24T00:12:15.719599Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "8d8a44a1-918f-4919-b31a-1e515ea77107",
+      "event": "review/changes_requested",
+      "at": "2026-12-24T00:12:15.720258Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ec68514f18480341696fd37a84e96811e6c76db1",
+      "returned": 0
+    },
+    {
+      "event_id": "083330eb-6406-4496-ae69-a7cd78f88867",
+      "event": "ticket/note",
+      "at": "2026-12-24T00:13:24.868884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review fix: the end-of-goto tracking-on in meade_update_mount_state() now rechecks MOUNT_TRACKING after meade_set_tracking() returns. PRIVATE_DATA->tracking always takes the result, but the switch, state, light and the ALERT message change only if MOUNT_TRACKING is still not BUSY; a client request copied by INDIGO_COPY_VALUES_PROCESS_CHANGE during the round trip is left to its own handler, which publishes the result (same fix as the nexstar and ioptron tickets). No regression test: mount_lx200_simulator has no control that delays a reply (its fault rules only replace or drop a reply, an injected DROP only makes the command fail after the driver's read timeout without the mount tracking, and the request would have to arrive inside that window), so the window cannot be hit deterministically without adding a new simulator feature, which is outside the ticket scope. The change is a guard on an already tested path; the existing goto-tracking cases cover the non-BUSY outcomes.",
+      "tokens": null
+    },
+    {
+      "event_id": "fa902d6e-a144-422a-b479-54a19e783407",
+      "event": "ticket/note",
+      "at": "2026-12-24T00:13:24.995184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Simulator option contract for other tickets (e.g. 49e1711b, mount_asi): --goto-no-tracking makes :MS# in mount_lx200_simulator leave state.tracking as it was for every profile, including zwo and asi (and the ToupTek :MS#); OAT then restarts only a tracker that ran before the goto. Without the option the asi/zwo profiles still track after a goto, as before. The option name and these semantics stay stable so the asi ticket can drop its own --zwo-goto-no-tracking and use this one after this ticket lands.",
+      "tokens": null
+    },
+    {
+      "event_id": "bcad5cb5-7bd7-400c-b2f5-7d529bbcda67",
+      "event": "task/progress",
+      "at": "2026-12-24T00:13:30.334814Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Review fix done; rerunning the full LX200 simulator suite"
+    },
+    {
+      "event_id": "187ad11e-b90c-4f96-9fec-9eff5d39f9ae",
+      "event": "task/progress",
+      "at": "2026-12-24T00:13:30.586120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check command-1 started: make -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator && cd indigo_test &&"
+    },
+    {
+      "event_id": "24cacf4e-dd38-4504-9806-2288b4b3fb82",
+      "event": "task/progress",
+      "at": "2026-12-24T00:47:38.721525Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "32d403d2-8841-4c54-bd8d-d4a512d5d64b",
+      "event": "check/passed",
+      "at": "2026-12-24T00:47:38.739242Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b846eda8788822e7fb4569a46ebd1bcd158f62bd",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "17c11d58-02d7-4d96-af6f-6c5a4af15d73",
+      "event": "task/progress",
+      "at": "2026-12-24T00:47:49.066417Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ba478cb2-9523-4699-92be-cd5448b8960f",
+      "event": "task/progress",
+      "at": "2026-12-24T00:47:49.104577Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5da64e0b-044e-454e-9b72-48623b3c3520",
+      "event": "check/passed",
+      "at": "2026-12-24T00:47:49.110319Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b846eda8788822e7fb4569a46ebd1bcd158f62bd",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1e6469b6-a731-41c7-811b-6ab6b86acc6e",
+      "event": "task/progress",
+      "at": "2026-12-24T00:48:56.008088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Reproducing the MOUNT_TRACKING race without the BUSY re-check"
+    },
+    {
+      "event_id": "4e2f43d9-0499-43cc-a571-35be39b676a6",
+      "event": "task/progress",
+      "at": "2026-12-24T00:50:09.232738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Race regression tests added; rerunning the full LX200 simulator suite"
+    },
+    {
+      "event_id": "9e875d46-b8ab-49bb-a341-9810b9c6eacc",
+      "event": "task/progress",
+      "at": "2026-12-24T00:50:09.478274Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check command-1 started: make -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator && cd indigo_test &&"
+    },
+    {
+      "event_id": "8452cc64-34c9-4eed-a111-de49c6c5b006",
+      "event": "task/progress",
+      "at": "2026-12-24T01:24:27.996382Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "429ac543-652b-4d58-a5da-53324c206bd0",
+      "event": "check/passed",
+      "at": "2026-12-24T01:24:28.015324Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "74a6653cac0dcf14482dc1e38bcc416f45be52e3",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "fce20a24-77c2-4901-8b74-d76ebe821753",
+      "event": "task/progress",
+      "at": "2026-12-24T01:24:46.680591Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f5017e44-fe04-4746-9aba-ef0a46c0f4a9",
+      "event": "task/progress",
+      "at": "2026-12-24T01:24:46.719441Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c31ec670-59c6-4835-956f-d55497417537",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "76875866-565b-4854-9ca6-066df05d1fed",
+      "event": "check/passed",
+      "at": "2026-12-24T01:24:46.725355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "74a6653cac0dcf14482dc1e38bcc416f45be52e3",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8ab211d2-94df-4229-9e04-49e2bf2925a1",
+      "event": "ticket/note",
+      "at": "2026-12-24T01:24:46.869020Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Update to the review-fix note: a regression test for the MOUNT_TRACKING race was added after all, modelled on the asi ticket 49e1711b. lx200_tracking_request_during_goto_tracking_start_onstep and _zwo (--goto-no-tracking) DROP the reply to the :Te# that ends a TRACK goto, so the poll waits out the driver read timeout; a MOUNT_TRACKING ON request is sent during that wait. They check that no ALERT and no 'Tracking could not be started' message is published over the pending request, that two :Te# were sent, and that MOUNT_TRACKING ends ON/OK. Without the BUSY re-check (temporarily removed) both fail: an ALERT publication over the pending request. With it both pass. mount_lx200_simulator.c was not changed for this (the existing DROP fault rule suffices). Full test_mount_lx200_simulator: 207 passed, 0 failed, 0 skipped (flow check --command, tree 979399a5). MIGRATION_STATUS.md mount_lx200 Sim count 208 -> 210.",
+      "tokens": null
+    },
+    {
+      "event_id": "c26dbd54-06f0-4678-8857-fc0f0b232330",
+      "event": "task/progress",
+      "at": "2026-12-24T01:25:21.150536Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "90fac92d-8385-4e31-a6a2-3676f1dc6c1f",
+      "event": "review/passed",
+      "at": "2026-12-24T01:25:21.151257Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "40f42a84-8541-474e-92b4-99f9383b9381",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "74a6653cac0dcf14482dc1e38bcc416f45be52e3",
+      "returned": 0
+    },
+    {
+      "event_id": "ccc16213-0091-4a74-8b07-1fab9edf7168",
+      "event": "ticket/closed",
+      "at": "2026-12-24T01:35:17.433565Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-24T01:35:17.433513Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "d42b6d72dc06f04e0cc5e3a0aa03ad6c5c2bc9d5"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ec68514f18480341696fd37a84e96811e6c76db1",
+        "tree": "007ddb81dd138cf87ca9d1cfae7da8b1c7aff061",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:34:44.349101Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/084f8ef5-ad63-4c0a-8b3e-6426785da98f/007ddb81dd13-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator && cd indigo_test && ./build/integration/test_mount_lx200_simulator",
+        "commit": "ec68514f18480341696fd37a84e96811e6c76db1",
+        "tree": "007ddb81dd138cf87ca9d1cfae7da8b1c7aff061",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:08:49.852518Z",
+        "duration_s": 2038.9,
+        "log": "/tmp/factory-flow/084f8ef5-ad63-4c0a-8b3e-6426785da98f/007ddb81dd13-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator && cd indigo_test && ./build/integration/test_mount_lx200_simulator",
+        "commit": "b846eda8788822e7fb4569a46ebd1bcd158f62bd",
+        "tree": "665fb408b95d345f4d23e027074f0005f699bd2f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:47:38.716687Z",
+        "duration_s": 2048.1,
+        "log": "/tmp/factory-flow/084f8ef5-ad63-4c0a-8b3e-6426785da98f/665fb408b95d-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b846eda8788822e7fb4569a46ebd1bcd158f62bd",
+        "tree": "665fb408b95d345f4d23e027074f0005f699bd2f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:47:49.103604Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/084f8ef5-ad63-4c0a-8b3e-6426785da98f/665fb408b95d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator && cd indigo_test && ./build/integration/test_mount_lx200_simulator",
+        "commit": "74a6653cac0dcf14482dc1e38bcc416f45be52e3",
+        "tree": "979399a5ef0566675120d3c7869e70ed58a33f42",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T01:24:27.991202Z",
+        "duration_s": 2058.5,
+        "log": "/tmp/factory-flow/084f8ef5-ad63-4c0a-8b3e-6426785da98f/979399a5ef05-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "74a6653cac0dcf14482dc1e38bcc416f45be52e3",
+        "tree": "979399a5ef0566675120d3c7869e70ed58a33f42",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T01:24:46.718400Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/084f8ef5-ad63-4c0a-8b3e-6426785da98f/979399a5ef05-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Race on MOUNT_TRACKING after the serial round trip (indigo_drivers/mount_lx200/indigo_mount_lx200.driver:4204-4214, generated .c:4519-4529). The BUSY state of MOUNT_TRACKING is checked only before meade_set_tracking(device, true). meade_update_mount_state() runs on the device queue (on_timer), while the MOUNT_TRACKING change branch (INDIGO_COPY_VALUES_PROCESS_CHANGE, indigo_bus.h:974) runs on the client thread: it copies the request values, sets BUSY, publishes and queues mount_tracking_handler. A request that arrives during the :AA#/:AP#/:RTn#/:Te#/:X122#/gemini 192 round trip is then overwritten: the success branch does indigo_set_switch(ON) and state = OK, the failure branch indigo_set_switch(OFF) and state = ALERT, and indigo_update_property(MOUNT_TRACKING) at line 4277 publishes OK/ALERT with the poll's switch values while the client's request is still pending. The later handler restores the target, but the client sees a premature non-BUSY completion with the wrong value. This is the defect the nexstar and ioptron siblings were returned for. Fix: after meade_set_tracking() returns, update PRIVATE_DATA->tracking as needed, but change the MOUNT_TRACKING switch, its state and the message only if MOUNT_TRACKING_PROPERTY->state is still not BUSY. If it became BUSY, leave the property to the queued handler, which runs next and sends the client's choice.",
+        "coverage": "Verified: the regenerated .c/.h/_main.c are byte-identical to the unchanged generator output (temp dir). Version 99 to 100. No README.md changed. The .driver formatting is fine. Meade tracking-on uses the alignment from connect and returns false (ALERT) for an unknown alignment, so a wrong mode is never sent. The 10micron :GW# path is the existing ON handler path (it sends :AP# if :GW# fails; this is pre-existing and 10micron firmware tracks after :MS# anyway). AP: meade_set_tracking_rate still skips the rate while tracking is OFF, and :RTn# is sent only at the end of the goto. Test cases 193 to 205 in test_mount_lx200_simulator.c: +12, consistent with MIGRATION_STATUS 196 to 208, whose 3-case offset predates this ticket. The simulator AP/Meade default (:RT9# zero rate, :AL# Land) is plausible; the asi/zwo default is unchanged. Note: ticket 49e1711b edits the same :MS# line in mount_lx200_simulator.c with --zwo-goto-no-tracking, so a textual conflict is certain. The two options overlap semantically: --goto-no-tracking already covers the zwo/asi profiles through model_is_zwo(). On merge, keep one. Full suite not rerun; relied on the recorded command-1 check on tree 007ddb81.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ec68514f18480341696fd37a84e96811e6c76db1",
+        "tree": "007ddb81dd138cf87ca9d1cfae7da8b1c7aff061",
+        "at": "2026-12-24T00:12:15.719465Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review on tree 979399a5. The earlier race finding is fixed: after meade_set_tracking() at the end of a TRACK goto, PRIVATE_DATA->tracking takes the result, and the switch, state, light and message change only if MOUNT_TRACKING is still not BUSY. The mirror block that follows already skips a BUSY property. The new onstep and zwo regression cases drop the end-of-goto :Te# reply and send a MOUNT_TRACKING ON request during the read timeout. They check: no ALERT revision, no failure message, two tracking commands, final ON/OK. Regenerated .c/.h/_main.c are byte-identical to the unchanged generator output. 207 cases in the file, MIGRATION_STATUS 210/35 consistent (+14, with the pre-existing 3-case offset). git diff --check is clean. The simulator is unchanged in this round. Note: ticket 49e1711b carries a copy of this simulator change; the semantic overlap of --goto-no-tracking and --zwo-goto-no-tracking must be resolved when asi lands. I did not rerun the suite; I relied on the recorded 207/0/0 flow check on this tree.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "74a6653cac0dcf14482dc1e38bcc416f45be52e3",
+        "tree": "979399a5ef0566675120d3c7869e70ed58a33f42",
+        "at": "2026-12-24T01:25:21.150417Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-23T23:31:32.516016Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Design: new private flag goto_tracks, set only when a MOUNT_ON_COORDINATES_SET.TRACK goto is accepted (meade_slew OK). meade_update_mount_state() detects the end of that goto in its existing arrival branch (the one that publishes the coordinates OK and clears goto_issued); if the poll does not report tracking, MOUNT_TRACKING is visible and not BUSY, it calls meade_set_tracking(device, true) - exactly the MOUNT_TRACKING ON handler command, with the selected rate - and publishes MOUNT_TRACKING ON/OK; on failure OFF/ALERT with the message 'Tracking could not be started at the end of the goto', the coordinates keep their OK. The flag is cleared by abort, stall, readback ALERT, park, home, disconnect/connect init and by any MOUNT_TRACKING request made while the goto runs (the client choice wins). goto_issued is not reused because hand-controller slews also set it. Meade: meade_set_tracking sends :AA#/:AP# for the alignment reported at connect (and fails, giving ALERT, for an unknown alignment), same as the ON handler. AP: no rate is sent before the goto while tracking is off (unchanged meade_set_tracking_rate reason); the :RTn# rate is sent only at the end. NYX: the existing tracking-on before the goto is kept; the new rule then finds the mount tracking and sends nothing more. Left alone (MOUNT_TRACKING hidden, no tracking command/report): LX200 Classic, StarGO2, aGotino, ESP32Go, Generic. Driver version 99 -> 100 (0x03000063 -> 0x03000064).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-23T23:31:32.637429Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Protocol documents (indigo_drivers/mount_lx200): 10micron 2.13.2 :MS# 'After slewing to the target position, the mount will track the object' (and :MA# will not track). TeenAstro: PROTOCOL.md :GXI# note, :MS# turns tracking on at the end. OAT: firmware stops the tracker during the slew and restarts it (PROTOCOL.md). Meade 2010.10, AP GTO (D, G, GTOCP4), Gemini L4/L5, OnStep/OnStepX, NYX-101, ZWO, StarGO and ToupTek documents say nothing about tracking after :MS#; none says a goto is refused while not tracking, so no tracking-on before the goto was added. Simulator model: new --goto-no-tracking option (goto keeps the tracking it had, OAT resumes only a tracker that ran); default now keeps the tracking for AP (rate model, :RT9# zero rate, no document says a slew changes the rate) and Meade (Land alignment :AL# does not track); 10micron, TeenAstro and the undocumented profiles still track after a goto by default. Not covered: refusal of the tracking command for Meade, 10micron, Gemini, StarGO and AP, whose tracking commands have no reply and can only fail on a transport error.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T00:09:06.668706Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (original driver, version 99, new cases with --goto-no-tracking): 11 of 12 new cases failed - MOUNT_TRACKING stayed OFF after a TRACK goto for Meade, OnStep, 10micron, Gemini, StarGO, AP, ZWO, OAT, TeenAstro, ToupTek; the NYX case failed later (the pre-goto :Te# already worked for NYX); lx200_goto_tracking_by_the_firmware passed. After the fix (version 100): the 12 new cases pass, and the full test_mount_lx200_simulator suite passed 205/205 (0 failed, 0 skipped) through flow check --command on tree 007ddb81. MIGRATION_STATUS.md mount_lx200 Sim count 196 -> 208. The mount_asi simulator test was not run: the shared simulator change only affects the ap and meade profiles and the opt-in --goto-no-tracking option, not the asi profile.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T00:13:24.868268Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review fix: the end-of-goto tracking-on in meade_update_mount_state() now rechecks MOUNT_TRACKING after meade_set_tracking() returns. PRIVATE_DATA->tracking always takes the result, but the switch, state, light and the ALERT message change only if MOUNT_TRACKING is still not BUSY; a client request copied by INDIGO_COPY_VALUES_PROCESS_CHANGE during the round trip is left to its own handler, which publishes the result (same fix as the nexstar and ioptron tickets). No regression test: mount_lx200_simulator has no control that delays a reply (its fault rules only replace or drop a reply, an injected DROP only makes the command fail after the driver's read timeout without the mount tracking, and the request would have to arrive inside that window), so the window cannot be hit deterministically without adding a new simulator feature, which is outside the ticket scope. The change is a guard on an already tested path; the existing goto-tracking cases cover the non-BUSY outcomes.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T00:13:24.994551Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Simulator option contract for other tickets (e.g. 49e1711b, mount_asi): --goto-no-tracking makes :MS# in mount_lx200_simulator leave state.tracking as it was for every profile, including zwo and asi (and the ToupTek :MS#); OAT then restarts only a tracker that ran before the goto. Without the option the asi/zwo profiles still track after a goto, as before. The option name and these semantics stay stable so the asi ticket can drop its own --zwo-goto-no-tracking and use this one after this ticket lands.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T01:24:46.868337Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Update to the review-fix note: a regression test for the MOUNT_TRACKING race was added after all, modelled on the asi ticket 49e1711b. lx200_tracking_request_during_goto_tracking_start_onstep and _zwo (--goto-no-tracking) DROP the reply to the :Te# that ends a TRACK goto, so the poll waits out the driver read timeout; a MOUNT_TRACKING ON request is sent during that wait. They check that no ALERT and no 'Tracking could not be started' message is published over the pending request, that two :Te# were sent, and that MOUNT_TRACKING ends ON/OK. Without the BUSY re-check (temporarily removed) both fail: an ALERT publication over the pending request. With it both pass. mount_lx200_simulator.c was not changed for this (the existing DROP fault rule suffices). Full test_mount_lx200_simulator: 207 passed, 0 failed, 0 skipped (flow check --command, tree 979399a5). MIGRATION_STATUS.md mount_lx200 Sim count 208 -> 210.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "d42b6d72dc06f04e0cc5e3a0aa03ad6c5c2bc9d5",
+      "tree": "979399a5ef0566675120d3c7869e70ed58a33f42",
+      "base": "master",
+      "at": "2026-12-24T01:35:17.311998Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-23T23:11:30.432550Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-23T23:11:31.060888Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 8019201.87,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 54,
+    "sha256": "8d10bb3b1fad26bb36c92564fa95d335921b50b3c9c7ccb80b73fdb80a690871"
+  }
+}

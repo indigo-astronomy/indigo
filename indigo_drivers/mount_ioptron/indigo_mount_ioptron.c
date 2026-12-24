@@ -34,7 +34,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000049
+#define DRIVER_VERSION       0x0300004A
 #define DRIVER_NAME          "indigo_mount_ioptron"
 #define DRIVER_LABEL         "iOptron Mount"
 #define MOUNT_DEVICE_NAME    "iOptron Mount"
@@ -1758,13 +1758,50 @@ static void ioptron_update_slew_light(indigo_device *device, unsigned published)
 	}
 }
 
+// A TRACK goto ends tracking, also when tracking was off before it or its rate command failed. Protocols 2.5 and 3.x
+// start tracking after the slew by themselves, the earlier ones do not document it, so tracking is started when the
+// mount does not report it. HC8406 has neither a tracking command nor a tracking report, selecting the guide speed
+// (:RG#) turns its tracking on; it is not sent while an arrow motion runs. A pending MOUNT_TRACKING request, also one
+// copied while :ST1# is on the wire, and a park or homing are left alone. Returns the message for MOUNT_TRACKING on
+// failure.
+static const char *ioptron_track_after_goto(indigo_device *device) {
+	if (MOUNT_TRACKING_PROPERTY->state == INDIGO_BUSY_STATE || MOUNT_PARK_PROPERTY->state == INDIGO_BUSY_STATE || MOUNT_HOME_PROPERTY->state == INDIGO_BUSY_STATE || PRIVATE_DATA->parked) {
+		return NULL;
+	}
+	if (PRIVATE_DATA->protocol == HC_8406) {
+		if (MOUNT_MOTION_RA_PROPERTY->state == INDIGO_BUSY_STATE || MOUNT_MOTION_DEC_PROPERTY->state == INDIGO_BUSY_STATE) {
+			// :RG# would switch the running arrow motion to guide speed
+			return NULL;
+		}
+		PRIVATE_DATA->last_slew_rate = -1;
+		if (!ioptron_no_reply_command(device, ":RG#")) {
+			indigo_send_message(device, ALERT_PROPERTY, "Failed to start tracking after the slew");
+		}
+		return NULL;
+	}
+	if (PRIVATE_DATA->tracking) {
+		return NULL;
+	}
+	if (ioptron_set_tracking(device, true)) {
+		// the tracking mirror below publishes ON
+		PRIVATE_DATA->tracking = true;
+		return NULL;
+	}
+	if (MOUNT_TRACKING_PROPERTY->state == INDIGO_BUSY_STATE) {
+		// a MOUNT_TRACKING request copied during the round trip owns the property, its handler publishes the result
+		return NULL;
+	}
+	MOUNT_TRACKING_PROPERTY->state = MOUNT_STATE_TRACKING_ITEM->light.value = INDIGO_ALERT_STATE;
+	return "Failed to start tracking after the slew";
+}
+
 static void ioptron_update_mount_state(indigo_device *device) {
 	indigo_property *polled[] = { MOUNT_STATE_PROPERTY, MOUNT_TRACKING_PROPERTY, MOUNT_PARK_PROPERTY, MOUNT_HOME_PROPERTY, MOUNT_SIDE_OF_PIER_PROPERTY };
 	unsigned fingerprints[5];
 	for (int i = 0; i < 5; i++) {
 		fingerprints[i] = ioptron_fingerprint(polled[i]);
 	}
-	const char *coordinates_message = NULL, *park_message = NULL, *home_message = NULL;
+	const char *coordinates_message = NULL, *tracking_message = NULL, *park_message = NULL, *home_message = NULL;
 	bool coordinates_read = ioptron_read_position(device);
 	if (coordinates_read) {
 		PRIVATE_DATA->position_failures = 0;
@@ -1810,6 +1847,10 @@ static void ioptron_update_mount_state(indigo_device *device) {
 					coordinates_message = "Slew ended short of the target";
 				} else {
 					MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_OK_STATE;
+					if (PRIVATE_DATA->goto_target_valid) {
+						// only a TRACK goto of the driver has a target, not a SYNC or a slew of the hand controller
+						tracking_message = ioptron_track_after_goto(device);
+					}
 				}
 			}
 			if (MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state != INDIGO_BUSY_STATE) {
@@ -1893,7 +1934,7 @@ static void ioptron_update_mount_state(indigo_device *device) {
 	}
 	// Changes are published once, an unchanged property is not republished by every poll. MOUNT_STATE follows the
 	// coordinates, its SLEW light shows the state indigo_update_coordinates() publishes.
-	const char *messages[] = { NULL, NULL, park_message, home_message, NULL };
+	const char *messages[] = { NULL, tracking_message, park_message, home_message, NULL };
 	for (int i = 1; i < 5; i++) {
 		if (messages[i] != NULL) {
 			indigo_update_property(device, polled[i], "%s", messages[i]);

@@ -1,0 +1,732 @@
+{
+  "schema_version": 1,
+  "ticket_id": "49e1711b-375b-4139-bf41-59448620c62c",
+  "revision": 40,
+  "title": "indigo_mount_asi: start tracking at the end of a TRACK goto when the mount does not track",
+  "description": "The owner explicitly authorized changing indigo_drivers/mount_asi for this ticket (2026-12-24), overriding the off-limits rule for this driver only; mxhd, ccd_apogee and system_ascol stay off limits. The driver is hand-written (no .driver), DRIVER_VERSION in indigo_mount_asi.c. The TRACK branch (around indigo_mount_asi.c:1185) sends asi_set_tracking_rate and asi_slew (:Sr/:Sd/:MS#); asi_set_tracking (:Te#) is never called at a goto; tracking is polled with :GU#. Test: indigo_test/integration/test_mount_asi_simulator.c and its simulator. MOUNT_ON_COORDINATES_SET.TRACK is defined as 'Slew to target and track' (indigo_docs/PROPERTIES.md:237, indigo_libs/indigo_mount_driver.c:260); the Mount Agent slews with TRACK and never sends MOUNT_TRACKING itself. A TRACK goto must therefore leave the mount tracking also when tracking was OFF before it. Required behaviour: when a TRACK goto completes (the driver detects the end of the slew) and the mount does not report tracking, the driver sends its existing tracking-on command (the one the MOUNT_TRACKING ON handler uses, with the selected MOUNT_TRACK_RATE) and publishes MOUNT_TRACKING ON/OK; if the command fails, MOUNT_TRACKING goes ALERT with a message and the goto itself keeps its result. Sending tracking-on before the goto instead is acceptable only where the protocol documentation says the mount needs it (e.g. it refuses a goto while not tracking) and the mount keeps tracking after the slew. SYNC and SLEW behaviour, park/home (which end with tracking off), abort, and a pending MOUNT_TRACKING request (BUSY) are not changed; a goto that fails or is aborted does not turn tracking on. Check the manufacturer protocol documentation in the driver directory for each model; model the firmware behaviour faithfully in the simulator (if a firmware already tracks after goto, model that, and the driver fix must still be harmless). Bump the driver version, extend the driver's simulator test with goto-from-tracking-OFF ends tracking ON, goto-from-ON stays ON, failed tracking-on gives ALERT, SYNC does not start tracking, and keep the existing suite passing. Update indigo_docs/PROPERTIES.md only if a property changes. Do not modify README.md files.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-23T23:11:30.676082Z",
+  "status": "closed",
+  "branch": "ticket/49e1711b-375b-4139-bf41-59448620c62c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0faee8fc-d9bc-4097-b7be-0e679457209c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-23T23:12:03.693352Z",
+          "last_activity_at": "2026-12-23T23:29:55.335826Z",
+          "ended_at": "2026-12-23T23:29:55.335826Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1071642.474,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T23:12:03.693352Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/49e1711b-375b-4139-bf41-59448620c62c"
+        },
+        {
+          "at": "2026-12-23T23:29:55.335826Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1071642.474,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "543046f9-89e3-4423-b4f5-b52acd6ad71a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-23T23:29:55.335862Z",
+          "last_activity_at": "2026-12-23T23:56:27.328727Z",
+          "ended_at": "2026-12-23T23:56:27.328727Z",
+          "outcome": {
+            "summary": "No findings. Read the full diff and the surrounding timer and handler code. The position timer runs on the device handler queue, so it cannot race the eq_coords, abort or tracking handlers. A BUSY MOUNT_TRACKING is left alone. SYNC and a failed :MS# never set the flag. The simulator default is unchanged for every profile: the only change is ZWO/ASI with --zwo-goto-no-tracking. DRIVER_VERSION 0x03000022 -> 0x03000023. No README changed. Relied on the recorded command-1 (mount_asi 35/35) and whitespace checks at b02aedb628. Ran tools/run_driver_test.py mount_lx200 --no-record in the worktree: it stopped at my 1500 s timeout with 172 PASS and 0 FAIL, including all lx200_zwo_* cases; the rest of that suite was not run. Not tested: that park, home, disconnect and an explicit MOUNT_TRACKING during a goto clear the flag (read only). Limits that come from the existing detection: the end of the goto is the first poll that shows N after the 500 ms wait, and a poll after a transport error leaves the flag set. Whether the ZWO firmware itself tracks after :MS# is still unverified on hardware.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1591992.865,
+          "tokens": null
+        },
+        {
+          "attempt_id": "bfd576d3-066f-4b95-a7c7-7fed165577e3",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T00:54:42.500645Z",
+          "last_activity_at": "2026-12-24T00:54:42.500670Z",
+          "ended_at": "2026-12-24T00:54:42.500670Z",
+          "outcome": {
+            "summary": "Re-review of tree 95df74931f4d, no findings. Race fix (indigo_mount_asi.c:846-858): the :Te# result is kept in 'started', and switch, state and message are published only if MOUNT_TRACKING is still not BUSY. A request that arrives during the round trip is completed by its own handler, which also clears goto_track. A window of a few instructions between that check and the update remains; it is the same unsynchronized client-thread pattern the driver uses everywhere and is acceptable. The new test tracking_request_during_goto_tracking_start_is_not_overwritten drops the :Te# reply, sends MOUNT_TRACKING ON during the read timeout, and asserts no ALERT, no failure message, two :Te# and ON/OK. It uses existing helpers. The shared mount_lx200_simulator.c is byte-identical to worktree 084f8ef5. In the ASI/ZWO profile, :MS# still sets tracking=true by default: the AP/Meade and OAT changes do not apply to it, and --goto-no-tracking is model-independent. The ticket must land after 084f8ef5. The mount_asi diff is still limited to the goto_track flag and its clears, the end-of-goto block and the version bump 0x03000022 -> 0x03000023. No README changed. command-1 (mount_asi 36/36) and whitespace passed on 95df74931f4d. I did not rerun them. The earlier lx200 run on the previous simulator (172 PASS, 0 FAIL, stopped at my 1500 s timeout) does not cover the current simulator; that file is verified by ticket 084f8ef5. Pre-existing and out of scope, on master: the :GU# poll (indigo_mount_asi.c ~806-816) rewrites MOUNT_TRACKING items while a request is BUSY. If a poll queued before the handler runs between change_property and mount_tracking_callback, the handler then sends the poll's value instead of the request's, e.g. :Td# for a requested ON. This change does not introduce or widen it.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T23:29:55.335862Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-23T23:56:27.328727Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "No findings. Read the full diff and the surrounding timer and handler code. The position timer runs on the device handler queue, so it cannot race the eq_coords, abort or tracking handlers. A BUSY MOUNT_TRACKING is left alone. SYNC and a failed :MS# never set the flag. The simulator default is unchanged for every profile: the only change is ZWO/ASI with --zwo-goto-no-tracking. DRIVER_VERSION 0x03000022 -> 0x03000023. No README changed. Relied on the recorded command-1 (mount_asi 35/35) and whitespace checks at b02aedb628. Ran tools/run_driver_test.py mount_lx200 --no-record in the worktree: it stopped at my 1500 s timeout with 172 PASS and 0 FAIL, including all lx200_zwo_* cases; the rest of that suite was not run. Not tested: that park, home, disconnect and an explicit MOUNT_TRACKING during a goto clear the flag (read only). Limits that come from the existing detection: the end of the goto is the first poll that shows N after the 500 ms wait, and a poll after a transport error leaves the flag set. Whether the ZWO firmware itself tracks after :MS# is still unverified on hardware."
+        },
+        {
+          "at": "2026-12-24T00:54:42.500645Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T00:54:42.500670Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of tree 95df74931f4d, no findings. Race fix (indigo_mount_asi.c:846-858): the :Te# result is kept in 'started', and switch, state and message are published only if MOUNT_TRACKING is still not BUSY. A request that arrives during the round trip is completed by its own handler, which also clears goto_track. A window of a few instructions between that check and the update remains; it is the same unsynchronized client-thread pattern the driver uses everywhere and is acceptable. The new test tracking_request_during_goto_tracking_start_is_not_overwritten drops the :Te# reply, sends MOUNT_TRACKING ON during the read timeout, and asserts no ALERT, no failure message, two :Te# and ON/OK. It uses existing helpers. The shared mount_lx200_simulator.c is byte-identical to worktree 084f8ef5. In the ASI/ZWO profile, :MS# still sets tracking=true by default: the AP/Meade and OAT changes do not apply to it, and --goto-no-tracking is model-independent. The ticket must land after 084f8ef5. The mount_asi diff is still limited to the goto_track flag and its clears, the end-of-goto block and the version bump 0x03000022 -> 0x03000023. No README changed. command-1 (mount_asi 36/36) and whitespace passed on 95df74931f4d. I did not rerun them. The earlier lx200 run on the previous simulator (172 PASS, 0 FAIL, stopped at my 1500 s timeout) does not cover the current simulator; that file is verified by ticket 084f8ef5. Pre-existing and out of scope, on master: the :GU# poll (indigo_mount_asi.c ~806-816) rewrites MOUNT_TRACKING items while a request is BUSY. If a poll queued before the handler runs between change_property and mount_tracking_callback, the handler then sends the poll's value instead of the request's, e.g. :Td# for a requested ON. This change does not introduce or widen it."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of tree 95df74931f4d, no findings. Race fix (indigo_mount_asi.c:846-858): the :Te# result is kept in 'started', and switch, state and message are published only if MOUNT_TRACKING is still not BUSY. A request that arrives during the round trip is completed by its own handler, which also clears goto_track. A window of a few instructions between that check and the update remains; it is the same unsynchronized client-thread pattern the driver uses everywhere and is acceptable. The new test tracking_request_during_goto_tracking_start_is_not_overwritten drops the :Te# reply, sends MOUNT_TRACKING ON during the read timeout, and asserts no ALERT, no failure message, two :Te# and ON/OK. It uses existing helpers. The shared mount_lx200_simulator.c is byte-identical to worktree 084f8ef5. In the ASI/ZWO profile, :MS# still sets tracking=true by default: the AP/Meade and OAT changes do not apply to it, and --goto-no-tracking is model-independent. The ticket must land after 084f8ef5. The mount_asi diff is still limited to the goto_track flag and its clears, the end-of-goto block and the version bump 0x03000022 -> 0x03000023. No README changed. command-1 (mount_asi 36/36) and whitespace passed on 95df74931f4d. I did not rerun them. The earlier lx200 run on the previous simulator (172 PASS, 0 FAIL, stopped at my 1500 s timeout) does not cover the current simulator; that file is verified by ticket 084f8ef5. Pre-existing and out of scope, on master: the :GU# poll (indigo_mount_asi.c ~806-816) rewrites MOUNT_TRACKING items while a request is BUSY. If a poll queued before the handler runs between change_property and mount_tracking_callback, the handler then sends the poll's value instead of the request's, e.g. :Td# for a requested ON. This change does not introduce or widen it.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1591992.89,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "0f9a6901-635a-4e2d-afbc-797365e666b4",
+      "event": "ticket/created",
+      "at": "2026-12-23T23:11:30.676776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b06b9463-3c19-4e06-b061-3317118de62e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-23T23:11:53.589732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d6186f32-d817-4c6e-b284-2ffb3820c9f7",
+      "event": "task/progress",
+      "at": "2026-12-23T23:12:03.693506Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Implementation started on branch ticket/49e1711b-375b-4139-bf41-59448620c62c"
+    },
+    {
+      "event_id": "843fa953-f887-4aab-9ab6-263933b0a60f",
+      "event": "ticket/started",
+      "at": "2026-12-23T23:12:03.694131Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/49e1711b-375b-4139-bf41-59448620c62c",
+      "base": "master"
+    },
+    {
+      "event_id": "976ee1c0-4ab3-480d-9cda-ef81df423696",
+      "event": "task/progress",
+      "at": "2026-12-23T23:13:24.816632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Implementer launched",
+      "attempt_id": "0faee8fc-d9bc-4097-b7be-0e679457209c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "84946f2b-c725-4b58-a77f-b96beee8f1a1",
+      "event": "task/progress",
+      "at": "2026-12-23T23:15:15.278465Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Implementing goto-end tracking start in indigo_mount_asi.c"
+    },
+    {
+      "event_id": "faa36398-d14a-46fa-9a8e-84af0ec65d92",
+      "event": "task/progress",
+      "at": "2026-12-23T23:17:03.047484Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Building indigo_libs in the worktree"
+    },
+    {
+      "event_id": "3dea3a04-1565-48f8-a7a3-c842138f2b19",
+      "event": "task/progress",
+      "at": "2026-12-23T23:23:19.037760Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Reproducing with the pre-fix driver: new goto-tracking cases only"
+    },
+    {
+      "event_id": "fa2b9f47-14c7-450b-b8af-36342760b50e",
+      "event": "task/progress",
+      "at": "2026-12-23T23:24:31.091573Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_asi --no-record"
+    },
+    {
+      "event_id": "da94501e-cf64-43cd-9145-6d696b65b70a",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:27:40.890211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementation decisions: (1) ZWO protocol documents 1.8, 2.0, 2.1, final and unofficial_extended describe :MS# (GOTO, 1 or e<n>#), :Te#/:Td# and :GU# (n = not tracking) but say nothing about whether a goto starts tracking; :Td# fails during a goto. So the fix starts tracking at the end of the goto, not before it. (2) Driver: a goto_track flag is set when a TRACK goto is accepted; the position timer, when :GU# shows the slew ended (coordinates OK) and the mount reports n, sends asi_set_tracking_rate + :Te# (same command as MOUNT_TRACKING ON) and publishes MOUNT_TRACKING ON/OK, or ALERT 'Failed to start tracking after goto'; the goto result is unchanged. The flag is cleared by a new coordinates request, a successful abort, park, home, disconnect and by an explicit MOUNT_TRACKING request (the user's choice wins); a BUSY MOUNT_TRACKING at goto end is left alone. DRIVER_VERSION 0x03000022 -> 0x03000023. (3) Simulator (shared mount_lx200_simulator): the default ZWO model keeps tracking after :MS# as before (unverified); new option --zwo-goto-no-tracking models a mount whose :MS# leaves tracking as it was. Default behaviour of every profile unchanged. (4) README record not written (coordinator instruction: no README changes); final run used --no-record.",
+      "tokens": null
+    },
+    {
+      "event_id": "27198339-efe9-4e54-85dd-3a796a54f055",
+      "event": "ticket/note",
+      "at": "2026-12-23T23:27:41.004485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: with the pre-fix indigo_mount_asi.c and the new tests, INDIGO_TEST_CASE_FILTER runs gave FAIL track_goto_from_tracking_off_starts_tracking (MOUNT_TRACKING never ON after the goto) and FAIL track_goto_tracking_refusal_is_reported (no :Te#, no ALERT); track_goto_on_a_tracking_mount_sends_no_tracking_command and sync_and_aborted_goto_do_not_start_tracking passed. With the fix: tools/run_driver_test.py mount_asi 35/35 OK (31 existing + 4 new).",
+      "tokens": null
+    },
+    {
+      "event_id": "34a0e045-8255-4b60-87ed-067e9b9cd46d",
+      "event": "task/progress",
+      "at": "2026-12-23T23:29:21.737310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "7b7a8ff8-0c8d-47b3-aeda-a9f4f0710017",
+      "event": "check/passed",
+      "at": "2026-12-23T23:29:21.750437Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b02aedb62809974f011c4408d8f9a53117ba15d2",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "6cdf35c4-3529-4ec8-a0b7-ce5536a7bb23",
+      "event": "task/progress",
+      "at": "2026-12-23T23:29:28.910019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d4e3394a-3dc3-4f20-baf5-f0b1278b1489",
+      "event": "task/progress",
+      "at": "2026-12-23T23:29:28.924041Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "815431c2-d96f-43fa-b110-3f17e27c26c0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c8c9119c-1488-4f62-aec1-7cd4968ac904",
+      "event": "check/passed",
+      "at": "2026-12-23T23:29:28.929089Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b02aedb62809974f011c4408d8f9a53117ba15d2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "79418016-bc46-436b-aaef-949ca31020a7",
+      "event": "task/progress",
+      "at": "2026-12-23T23:29:55.335927Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1c7d1c6f-e8ff-414c-92c3-7701e7c9a7e3",
+      "event": "review/started",
+      "at": "2026-12-23T23:29:55.336506Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f6beb412-f4e2-4c48-84eb-a27153a49b01",
+      "event": "task/progress",
+      "at": "2026-12-23T23:30:10.724169Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "text": "Reviewer launched",
+      "attempt_id": "543046f9-89e3-4423-b4f5-b52acd6ad71a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a9b7d42e-4fef-48f1-94a8-0e96d435c229",
+      "event": "task/progress",
+      "at": "2026-12-23T23:30:53.701655Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "text": "Running lx200 simulator suite: run_driver_test.py mount_lx200 --no-record"
+    },
+    {
+      "event_id": "5bb7cc7e-11c3-4b71-807e-ac612d185cdc",
+      "event": "task/progress",
+      "at": "2026-12-23T23:56:27.328799Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6878af6a-2da5-4399-ba11-56c2bc71e1ee",
+      "event": "review/passed",
+      "at": "2026-12-23T23:56:27.329421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b02aedb62809974f011c4408d8f9a53117ba15d2",
+      "returned": 0
+    },
+    {
+      "event_id": "5ebab705-28c3-4846-aef8-efe27f714419",
+      "event": "task/progress",
+      "at": "2026-12-24T00:13:51.343771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Reproducing the MOUNT_TRACKING race with the pre-fix timer block"
+    },
+    {
+      "event_id": "6fb0b638-f1bb-4971-9195-602bd9df5a72",
+      "event": "task/progress",
+      "at": "2026-12-24T00:14:16.998444Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Recording full mount_asi simulator run through flow check"
+    },
+    {
+      "event_id": "35860593-4afc-4a4a-ba8d-fb639dda1cf6",
+      "event": "task/progress",
+      "at": "2026-12-24T00:14:17.251378Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_asi --no-record"
+    },
+    {
+      "event_id": "14b3e88d-cceb-4f89-836b-b4bc74c8b9f5",
+      "event": "ticket/note",
+      "at": "2026-12-24T00:14:23.208819Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Follow-up fix (coordinator finding): MOUNT_TRACKING change_property copies values and sets BUSY on the client thread while position_timer_callback runs on the device queue, so a request arriving during the goto-end :Te# round trip was overwritten by ON/OK or ALERT. Now the result of the round trip is published only if MOUNT_TRACKING is still not BUSY; otherwise the pending request's handler publishes it. Regression test tracking_request_during_goto_tracking_start_is_not_overwritten: the simulator has no reply delay, but a DROP rule on Te makes the driver wait its 3 s read timeout, which opens the window; the test sends MOUNT_TRACKING ON in that window and checks no ALERT publication and no 'Failed to start tracking after goto' after the request, two Te in total, final ON/OK. Reproduced: with the first fix but without the second BUSY check it FAILs (ALERT published over the pending request); with the check it passes. The pre-existing poll-side overwrite of a pending MOUNT_TRACKING request (the :GU# n/N switch sync, noted as a known defect in the test file) is unchanged and out of scope.",
+      "tokens": null
+    },
+    {
+      "event_id": "fc5836cb-3176-4a17-8789-0792bf9d39ee",
+      "event": "task/progress",
+      "at": "2026-12-24T00:19:17.019023Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "92750726-285e-4d06-a6cf-b2b905c368be",
+      "event": "check/passed",
+      "at": "2026-12-24T00:19:17.031825Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6ab968d7b5d47f3ec41c7fd6e91e3458e1a3d4fb",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "dddb2b4e-9ac0-4471-9ac9-991af160de2b",
+      "event": "task/progress",
+      "at": "2026-12-24T00:19:24.977618Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "599ab4c4-b30f-4155-ad8f-a0db26163641",
+      "event": "task/progress",
+      "at": "2026-12-24T00:19:24.992075Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e4f78bbd-1140-4927-ab51-691a30446b4a",
+      "event": "check/passed",
+      "at": "2026-12-24T00:19:24.997371Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6ab968d7b5d47f3ec41c7fd6e91e3458e1a3d4fb",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "4974edec-c84f-4dfc-86a8-1eafaf6d04da",
+      "event": "task/progress",
+      "at": "2026-12-24T00:48:24.275814Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Switched to the lx200 ticket simulator (--goto-no-tracking); recording full mount_asi run"
+    },
+    {
+      "event_id": "c28b1214-c8d1-4e49-9b7e-a76b270a7934",
+      "event": "task/progress",
+      "at": "2026-12-24T00:48:29.546134Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: python3 tools/run_driver_test.py mount_asi --no-record"
+    },
+    {
+      "event_id": "f59ab87f-8062-4901-9091-df8a48b3e148",
+      "event": "ticket/note",
+      "at": "2026-12-24T00:48:34.029129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Simulator: indigo_drivers/mount_lx200/mount_lx200_simulator/mount_lx200_simulator.c is taken unchanged (byte for byte) from the worktree of ticket 084f8ef5-ad63-4c0a-8b3e-6426785da98f, which adds --goto-no-tracking (:MS# leaves tracking unchanged for every profile; without it zwo/asi still track after a goto). This ticket must land after 084f8ef5. The earlier --zwo-goto-no-tracking option of this ticket is gone; test_mount_asi_simulator.c now uses --goto-no-tracking. If 084f8ef5 changes the file again it is to be copied again.",
+      "tokens": null
+    },
+    {
+      "event_id": "f291ace2-203d-481a-b23d-b2294c21a3f8",
+      "event": "task/progress",
+      "at": "2026-12-24T00:53:29.498364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "67254598-c51d-4e88-9a0f-da277e87aa83",
+      "event": "check/passed",
+      "at": "2026-12-24T00:53:29.505424Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "539514ed05715e93ff65787589dc79203f8d4807",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "62ea5f52-af0a-4d7b-b6bf-e3dfa2d01394",
+      "event": "task/progress",
+      "at": "2026-12-24T00:53:38.556909Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "031cb5d8-0e9c-4ea1-b278-82a99f6326a4",
+      "event": "task/progress",
+      "at": "2026-12-24T00:53:38.571008Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "02f56680-e106-4f1d-867e-d5eabdc208c5",
+      "event": "check/passed",
+      "at": "2026-12-24T00:53:38.577313Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "539514ed05715e93ff65787589dc79203f8d4807",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "4d080a9b-1803-4b67-bd5f-bba72bf88796",
+      "event": "task/progress",
+      "at": "2026-12-24T00:54:42.336125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "text": "Re-reviewing tree 95df74931f4d: race fix, new test, shared simulator copy"
+    },
+    {
+      "event_id": "e599f77b-a596-475e-bba5-c76de644d818",
+      "event": "task/progress",
+      "at": "2026-12-24T00:54:42.500732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8eb22dc4-e5bc-43cd-b053-20cd7c992baf",
+      "event": "review/passed",
+      "at": "2026-12-24T00:54:42.501415Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e3d251a2-3225-4954-9930-47084830bd43",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "539514ed05715e93ff65787589dc79203f8d4807",
+      "returned": 0
+    },
+    {
+      "event_id": "f40c6b93-cb73-4534-a457-e5d5680fc8f9",
+      "event": "ticket/closed",
+      "at": "2026-12-24T01:35:18.365020Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-24T01:35:18.364974Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "22c720aa930c9206312a163b586fa8aa6c638685"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_asi --no-record",
+        "commit": "b02aedb62809974f011c4408d8f9a53117ba15d2",
+        "tree": "827568ce291f731295ceaee9763936be3ca9f341",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:29:21.734905Z",
+        "duration_s": 290.6,
+        "log": "/tmp/factory-flow/49e1711b-375b-4139-bf41-59448620c62c/827568ce291f-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b02aedb62809974f011c4408d8f9a53117ba15d2",
+        "tree": "827568ce291f731295ceaee9763936be3ca9f341",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-23T23:29:28.923270Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/49e1711b-375b-4139-bf41-59448620c62c/827568ce291f-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_asi --no-record",
+        "commit": "6ab968d7b5d47f3ec41c7fd6e91e3458e1a3d4fb",
+        "tree": "f052d5082a13c2d05c18b259052fd089c0c40d06",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:19:17.016138Z",
+        "duration_s": 299.8,
+        "log": "/tmp/factory-flow/49e1711b-375b-4139-bf41-59448620c62c/f052d5082a13-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6ab968d7b5d47f3ec41c7fd6e91e3458e1a3d4fb",
+        "tree": "f052d5082a13c2d05c18b259052fd089c0c40d06",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:19:24.991170Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/49e1711b-375b-4139-bf41-59448620c62c/f052d5082a13-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py mount_asi --no-record",
+        "commit": "539514ed05715e93ff65787589dc79203f8d4807",
+        "tree": "95df74931f4da0392e803d4d244fc6f954ef21b1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:53:29.497084Z",
+        "duration_s": 300.0,
+        "log": "/tmp/factory-flow/49e1711b-375b-4139-bf41-59448620c62c/95df74931f4d-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "539514ed05715e93ff65787589dc79203f8d4807",
+        "tree": "95df74931f4da0392e803d4d244fc6f954ef21b1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T00:53:38.569862Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/49e1711b-375b-4139-bf41-59448620c62c/95df74931f4d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "No findings. Read the full diff and the surrounding timer and handler code. The position timer runs on the device handler queue, so it cannot race the eq_coords, abort or tracking handlers. A BUSY MOUNT_TRACKING is left alone. SYNC and a failed :MS# never set the flag. The simulator default is unchanged for every profile: the only change is ZWO/ASI with --zwo-goto-no-tracking. DRIVER_VERSION 0x03000022 -> 0x03000023. No README changed. Relied on the recorded command-1 (mount_asi 35/35) and whitespace checks at b02aedb628. Ran tools/run_driver_test.py mount_lx200 --no-record in the worktree: it stopped at my 1500 s timeout with 172 PASS and 0 FAIL, including all lx200_zwo_* cases; the rest of that suite was not run. Not tested: that park, home, disconnect and an explicit MOUNT_TRACKING during a goto clear the flag (read only). Limits that come from the existing detection: the end of the goto is the first poll that shows N after the 500 ms wait, and a poll after a transport error leaves the flag set. Whether the ZWO firmware itself tracks after :MS# is still unverified on hardware.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b02aedb62809974f011c4408d8f9a53117ba15d2",
+        "tree": "827568ce291f731295ceaee9763936be3ca9f341",
+        "at": "2026-12-23T23:56:27.328702Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review of tree 95df74931f4d, no findings. Race fix (indigo_mount_asi.c:846-858): the :Te# result is kept in 'started', and switch, state and message are published only if MOUNT_TRACKING is still not BUSY. A request that arrives during the round trip is completed by its own handler, which also clears goto_track. A window of a few instructions between that check and the update remains; it is the same unsynchronized client-thread pattern the driver uses everywhere and is acceptable. The new test tracking_request_during_goto_tracking_start_is_not_overwritten drops the :Te# reply, sends MOUNT_TRACKING ON during the read timeout, and asserts no ALERT, no failure message, two :Te# and ON/OK. It uses existing helpers. The shared mount_lx200_simulator.c is byte-identical to worktree 084f8ef5. In the ASI/ZWO profile, :MS# still sets tracking=true by default: the AP/Meade and OAT changes do not apply to it, and --goto-no-tracking is model-independent. The ticket must land after 084f8ef5. The mount_asi diff is still limited to the goto_track flag and its clears, the end-of-goto block and the version bump 0x03000022 -> 0x03000023. No README changed. command-1 (mount_asi 36/36) and whitespace passed on 95df74931f4d. I did not rerun them. The earlier lx200 run on the previous simulator (172 PASS, 0 FAIL, stopped at my 1500 s timeout) does not cover the current simulator; that file is verified by ticket 084f8ef5. Pre-existing and out of scope, on master: the :GU# poll (indigo_mount_asi.c ~806-816) rewrites MOUNT_TRACKING items while a request is BUSY. If a poll queued before the handler runs between change_property and mount_tracking_callback, the handler then sends the poll's value instead of the request's, e.g. :Td# for a requested ON. This change does not introduce or widen it.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "539514ed05715e93ff65787589dc79203f8d4807",
+        "tree": "95df74931f4da0392e803d4d244fc6f954ef21b1",
+        "at": "2026-12-24T00:54:42.500621Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-23T23:27:40.889685Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementation decisions: (1) ZWO protocol documents 1.8, 2.0, 2.1, final and unofficial_extended describe :MS# (GOTO, 1 or e<n>#), :Te#/:Td# and :GU# (n = not tracking) but say nothing about whether a goto starts tracking; :Td# fails during a goto. So the fix starts tracking at the end of the goto, not before it. (2) Driver: a goto_track flag is set when a TRACK goto is accepted; the position timer, when :GU# shows the slew ended (coordinates OK) and the mount reports n, sends asi_set_tracking_rate + :Te# (same command as MOUNT_TRACKING ON) and publishes MOUNT_TRACKING ON/OK, or ALERT 'Failed to start tracking after goto'; the goto result is unchanged. The flag is cleared by a new coordinates request, a successful abort, park, home, disconnect and by an explicit MOUNT_TRACKING request (the user's choice wins); a BUSY MOUNT_TRACKING at goto end is left alone. DRIVER_VERSION 0x03000022 -> 0x03000023. (3) Simulator (shared mount_lx200_simulator): the default ZWO model keeps tracking after :MS# as before (unverified); new option --zwo-goto-no-tracking models a mount whose :MS# leaves tracking as it was. Default behaviour of every profile unchanged. (4) README record not written (coordinator instruction: no README changes); final run used --no-record.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-23T23:27:41.003955Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: with the pre-fix indigo_mount_asi.c and the new tests, INDIGO_TEST_CASE_FILTER runs gave FAIL track_goto_from_tracking_off_starts_tracking (MOUNT_TRACKING never ON after the goto) and FAIL track_goto_tracking_refusal_is_reported (no :Te#, no ALERT); track_goto_on_a_tracking_mount_sends_no_tracking_command and sync_and_aborted_goto_do_not_start_tracking passed. With the fix: tools/run_driver_test.py mount_asi 35/35 OK (31 existing + 4 new).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T00:14:23.208200Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Follow-up fix (coordinator finding): MOUNT_TRACKING change_property copies values and sets BUSY on the client thread while position_timer_callback runs on the device queue, so a request arriving during the goto-end :Te# round trip was overwritten by ON/OK or ALERT. Now the result of the round trip is published only if MOUNT_TRACKING is still not BUSY; otherwise the pending request's handler publishes it. Regression test tracking_request_during_goto_tracking_start_is_not_overwritten: the simulator has no reply delay, but a DROP rule on Te makes the driver wait its 3 s read timeout, which opens the window; the test sends MOUNT_TRACKING ON in that window and checks no ALERT publication and no 'Failed to start tracking after goto' after the request, two Te in total, final ON/OK. Reproduced: with the first fix but without the second BUSY check it FAILs (ALERT published over the pending request); with the check it passes. The pre-existing poll-side overwrite of a pending MOUNT_TRACKING request (the :GU# n/N switch sync, noted as a known defect in the test file) is unchanged and out of scope.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T00:48:34.028482Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Simulator: indigo_drivers/mount_lx200/mount_lx200_simulator/mount_lx200_simulator.c is taken unchanged (byte for byte) from the worktree of ticket 084f8ef5-ad63-4c0a-8b3e-6426785da98f, which adds --goto-no-tracking (:MS# leaves tracking unchanged for every profile; without it zwo/asi still track after a goto). This ticket must land after 084f8ef5. The earlier --zwo-goto-no-tracking option of this ticket is gone; test_mount_asi_simulator.c now uses --goto-no-tracking. If 084f8ef5 changes the file again it is to be copied again.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "22c720aa930c9206312a163b586fa8aa6c638685",
+      "tree": "95df74931f4da0392e803d4d244fc6f954ef21b1",
+      "base": "master",
+      "at": "2026-12-24T01:35:18.248067Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-23T23:11:30.676082Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-23T23:11:53.589701Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2663635.364,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 48,
+    "sha256": "9a2f80389435cf30231d1109473d17e6475a3e1b97ce3bddbee2d796ac42bb8b"
+  }
+}

@@ -742,8 +742,7 @@ static void abort_while_idle_keeps_position_and_tracking(void) {
 	SERIAL_CHECK_TRUE(start_asi_simulator(&simulator, "asi"));
 	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
 	online = true;
-	// The controller tracks after a GOTO; a tracking request could race the driver's poll (a known
-	// driver defect), so the GOTO is the deterministic way to a tracking mount.
+	// The controller tracks after a GOTO.
 	SERIAL_CHECK_TRUE(asi_coordinates(8, 30, INDIGO_BUSY_STATE));
 	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true));
@@ -810,8 +809,8 @@ static void tracking_rates_and_motion(void) {
 	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
 	online = true;
 	int mark = 0;
-	// Only the request's completion is checked: which of :Te#/:Td# goes out depends on whether a
-	// poll overwrites the pending request first (a known driver defect).
+	// Only the request's completion is checked; tracking_request_queued_behind_a_poll_is_not_overwritten
+	// checks the command that goes out.
 	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
 	const char *rates[] = { MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME };
 	const char *rate_commands[] = { "TL", "TS", "TQ" };
@@ -1236,6 +1235,263 @@ cleanup:
 	stop_external_serial_simulator(&simulator);
 }
 
+// -------------------------------------------------------------------------------- tracking after a TRACK goto
+
+// TRACK is slew and track. With a mount whose :MS# does not start tracking, a goto made with
+// tracking off ends with :Te# and MOUNT_TRACKING ON/OK; the next goto, made while tracking, sends
+// no :Te# and tracking stays on.
+static void track_goto_from_tracking_off_starts_tracking(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_asi_simulator_with_option(&simulator, "--goto-no-tracking"));
+	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(pin_epoch());
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	int mark = event_mark(&simulator);
+	SERIAL_CHECK_TRUE(asi_coordinates(8, 30, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true));
+	static const char *goto_then_track[] = { "MS", "Te" };
+	SERIAL_CHECK_TRUE(wait_in_order_since(&simulator, mark, goto_then_track, ARRAY_SIZE(goto_then_track)));
+	SERIAL_CHECK_EQ_INT(1, settled_count_since(&simulator, mark, "Te"));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+	// The mount itself reports tracking on the following polls.
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	// A goto from tracking on keeps tracking and sends no :Te#.
+	mark = event_mark(&simulator);
+	SERIAL_CHECK_TRUE(asi_coordinates(9, 40, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_EQ_INT(1, count_since(&simulator, mark, "MS"));
+	SERIAL_CHECK_EQ_INT(0, count_since(&simulator, mark, "Te"));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+cleanup:
+	if (online) { stop_serial_driver(&asi_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// With a mount that starts tracking with :MS# (the simulator's default) the driver sends no :Te#,
+// whether the goto starts from tracking off or on.
+static void track_goto_on_a_tracking_mount_sends_no_tracking_command(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_asi_simulator(&simulator, "asi"));
+	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(pin_epoch());
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	int mark = event_mark(&simulator);
+	for (int i = 0; i < 2; i++) {
+		SERIAL_CHECK_TRUE(asi_coordinates(8 + i, 30 + 10 * i, INDIGO_BUSY_STATE));
+		SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+		SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+		SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	}
+	SERIAL_CHECK_EQ_INT(2, count_since(&simulator, mark, "MS"));
+	SERIAL_CHECK_EQ_INT(0, count_since(&simulator, mark, "Te"));
+cleanup:
+	if (online) { stop_serial_driver(&asi_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// A refused :Te# at the end of the goto turns MOUNT_TRACKING ALERT with a message; the goto
+// keeps its OK result and the next goto tries again.
+static void track_goto_tracking_refusal_is_reported(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_asi_simulator_with_option(&simulator, "--goto-no-tracking"));
+	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(pin_epoch());
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	clear_messages();
+	int mark = event_mark(&simulator);
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "Te", "0"));
+	SERIAL_CHECK_TRUE(asi_coordinates(8, 30, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(wait_for_message("Failed to start tracking after goto"));
+	SERIAL_CHECK_EQ_INT(1, settled_count_since(&simulator, mark, "Te"));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)->state);
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+	SERIAL_CHECK_TRUE(fabs(coordinate(MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME) - 30) < 1 / 3600.0);
+	// The next goto starts tracking.
+	mark = event_mark(&simulator);
+	SERIAL_CHECK_TRUE(asi_coordinates(9, 40, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(1, settled_count_since(&simulator, mark, "Te"));
+cleanup:
+	if (online) { stop_serial_driver(&asi_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// A MOUNT_TRACKING request made while the :Te# that ends the goto is waiting for its reply (here
+// a reply that never comes, 3 s) stays BUSY: the goto's tracking start publishes neither its
+// result nor its failure over it, and the request's own handler completes it.
+static void tracking_request_during_goto_tracking_start_is_not_overwritten(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_asi_simulator_with_option(&simulator, "--goto-no-tracking"));
+	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(pin_epoch());
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	clear_messages();
+	int mark = event_mark(&simulator);
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "Te", "DROP"));
+	SERIAL_CHECK_TRUE(asi_coordinates(8, 30, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_command_since(&simulator, mark, "Te"));
+	unsigned int revision = property_revision(MOUNT_TRACKING_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_OK_STATE, revision));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(property_state_revision(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE) <= revision);
+	pthread_mutex_lock(&asi_message_mutex);
+	bool failure_reported = strstr(asi_messages, "Failed to start tracking after goto") != NULL;
+	pthread_mutex_unlock(&asi_message_mutex);
+	SERIAL_CHECK_TRUE(!failure_reported);
+	SERIAL_CHECK_EQ_INT(2, settled_count_since(&simulator, mark, "Te"));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+cleanup:
+	if (online) { stop_serial_driver(&asi_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// A MOUNT_TRACKING request queued behind a busy handler (here a meridian limit write whose :GTa#
+// gets no reply, 3 s) is not overwritten by the position poll that runs first: the poll still
+// reads tracking off, yet the request's handler sends :Te# and the property ends ON.
+static void tracking_request_queued_behind_a_poll_is_not_overwritten(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_asi_simulator(&simulator, "asi"));
+	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+	int mark = event_mark(&simulator);
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "GTa", "DROP"));
+	SERIAL_CHECK_TRUE(set_number(&asi_mount, ASI_MERIDIAN_LIMIT_PROPERTY_NAME, "LIMIT", 10));
+	SERIAL_CHECK_TRUE(wait_command_since(&simulator, mark, "GTa"));
+	unsigned int revision = property_revision(MOUNT_TRACKING_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_OK_STATE, revision));
+	// the poll ran between the request and its handler and read tracking off
+	static const char *order[] = { "GTa", "GU", "Te" };
+	SERIAL_CHECK_TRUE(in_order_since(&simulator, mark, order, ARRAY_SIZE(order)));
+	SERIAL_CHECK_EQ_INT(1, count_since(&simulator, mark, "Te"));
+	SERIAL_CHECK_EQ_INT(0, count_since(&simulator, mark, "Td"));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+cleanup:
+	if (online) { stop_serial_driver(&asi_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// A MOUNT_TRACKING OFF request queued behind a disconnect (the queue held by a :GTa# without
+// reply) is cancelled with the session and never sent, so the mount keeps tracking. After a
+// reconnect the property is not BUSY and the poll turns the items, left OFF by the request, ON.
+static void tracking_request_cancelled_by_a_disconnect_is_not_left_busy(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_asi_simulator(&simulator, "asi"));
+	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	int mark = event_mark(&simulator);
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "GTa", "DROP"));
+	SERIAL_CHECK_TRUE(set_number(&asi_mount, ASI_MERIDIAN_LIMIT_PROPERTY_NAME, "LIMIT", 10));
+	SERIAL_CHECK_TRUE(wait_command_since(&simulator, mark, "GTa"));
+	SERIAL_CHECK_TRUE(set_switch(&asi_mount, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME));
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_simulator_connection_state(false));
+	SERIAL_CHECK_TRUE(connect_serial_device(&asi_mount, simulator.port));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_EQ_INT(0, count_since(&simulator, mark, "Td"));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+cleanup:
+	if (online) { stop_serial_driver(&asi_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// A MOUNT_TRACKING request without items keeps the current state: a tracking mount gets no :Td#
+// and stays ON.
+static void tracking_request_without_items_keeps_tracking(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_asi_simulator(&simulator, "asi"));
+	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	int mark = event_mark(&simulator);
+	unsigned int revision = property_revision(MOUNT_TRACKING_PROPERTY_NAME);
+	SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_switch_property(&simulator_test_client, asi_mount.device_name, MOUNT_TRACKING_PROPERTY_NAME, 0, NULL, NULL));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_OK_STATE, revision));
+	SERIAL_CHECK_EQ_INT(1, settled_count_since(&simulator, mark, "Te"));
+	SERIAL_CHECK_EQ_INT(0, count_since(&simulator, mark, "Td"));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, find_cached_property(MOUNT_TRACKING_PROPERTY_NAME)->state);
+cleanup:
+	if (online) { stop_serial_driver(&asi_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// SYNC and an aborted TRACK goto leave tracking off: neither sends :Te#.
+static void sync_and_aborted_goto_do_not_start_tracking(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_asi_simulator_with_option(&simulator, "--goto-no-tracking"));
+	SERIAL_CHECK_TRUE(start_serial_driver(&asi_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(pin_epoch());
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	int mark = event_mark(&simulator);
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_SYNC_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(asi_coordinates(0, -80, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_EQ_INT(1, count_since(&simulator, mark, "CM"));
+	SERIAL_CHECK_EQ_INT(0, count_since(&simulator, mark, "Te"));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+	// A long TRACK goto aborted while it runs ends standing still and not tracking.
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(asi_coordinates(12, 80, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(asi_switch(&asi_mount, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(wait_for_fresh_poll(&simulator));
+	SERIAL_CHECK_TRUE(fabs(coordinate(MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME) - 80) > 1);
+	SERIAL_CHECK_EQ_INT(0, count_since(&simulator, mark, "Te"));
+	SERIAL_CHECK_TRUE(cached_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
+cleanup:
+	if (online) { stop_serial_driver(&asi_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
 // -------------------------------------------------------------------------------- site and time
 
 // The site goes out as LX200 west-positive longitude, a fresh driver reads it back as INDIGO
@@ -1588,6 +1844,14 @@ int main(void) {
 		{ "park_refusals_set_position_and_abort", park_refusals_set_position_and_abort },
 		{ "parked_status_without_stop_keeps_coordinates_ok", parked_status_without_stop_keeps_coordinates_ok },
 		{ "park_is_refused_in_altaz_mode", park_is_refused_in_altaz_mode },
+		{ "track_goto_from_tracking_off_starts_tracking", track_goto_from_tracking_off_starts_tracking },
+		{ "track_goto_on_a_tracking_mount_sends_no_tracking_command", track_goto_on_a_tracking_mount_sends_no_tracking_command },
+		{ "track_goto_tracking_refusal_is_reported", track_goto_tracking_refusal_is_reported },
+		{ "tracking_request_during_goto_tracking_start_is_not_overwritten", tracking_request_during_goto_tracking_start_is_not_overwritten },
+		{ "tracking_request_queued_behind_a_poll_is_not_overwritten", tracking_request_queued_behind_a_poll_is_not_overwritten },
+		{ "tracking_request_cancelled_by_a_disconnect_is_not_left_busy", tracking_request_cancelled_by_a_disconnect_is_not_left_busy },
+		{ "tracking_request_without_items_keeps_tracking", tracking_request_without_items_keeps_tracking },
+		{ "sync_and_aborted_goto_do_not_start_tracking", sync_and_aborted_goto_do_not_start_tracking },
 		{ "site_is_written_and_read_back", site_is_written_and_read_back },
 		{ "host_time_sets_the_controller_clock", host_time_sets_the_controller_clock },
 		{ "guide_rate_buzzer_and_max_slew_speed", guide_rate_buzzer_and_max_slew_speed },
