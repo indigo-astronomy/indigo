@@ -329,6 +329,8 @@ the dialect from the product name; a mount that does not answer `:GVP#` is probe
 | Tracking status | `:GXI#` (see section 12)‡ ✓; `:GXJT#` → `1#`/`0#` | — | `:GX#` (see section 12) ✓; `:GIT#` → `1#`/`0#` | `:GU#` (see section 12) ✓ | — |
 | Compensation | `:T0#` off, `:T1#` RA only, `:T2#` both axes, `:Tr#` refraction, `:Tn#` none → `0`/`1` | — | — | — | — |
 
+Tracking after a goto: `MOUNT_ON_COORDINATES_SET.TRACK` slews to the target and tracks it. When such a goto ends at its target and the status poll does not report tracking, the driver sends the tracking-on command of the `MOUNT_TRACKING` ON handler above, at the selected `MOUNT_TRACK_RATE` (the alignment the mount reported for Meade, the selected `:RTn#` for Astro-Physics), and publishes `MOUNT_TRACKING` ON; a refused command leaves it OFF with ALERT and the goto keeps its result. A sync, park, home, an aborted or failed goto and a tracking request made during the goto start no tracking. A NYX-101 is also switched on before the goto. The 10micron document says the mount tracks the target after `:MS#`, and a TeenAstro turns tracking on at the end of `:MS#`; the Autostar, AP GTO, Gemini, OnStep, NYX, StarGO, ZWO and ToupTek documents do not say. Profiles without a tracking switch (LX200 Classic, StarGO2, aGotino, ESP32Go, Generic) are not switched on.
+
 ## 8. Park and home
 
 | Function | LX200 Classic | Autostar / LX200GPS | Gemini L4/L5 | 10micron | AP GTO |
