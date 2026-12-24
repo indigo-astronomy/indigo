@@ -61,9 +61,9 @@
 |  | 2026-11-01 21:08 | 3.0.0.27 | mac arm64 | simulator | 159 / 159 | ✅ OK |
 | agent_scheduler | 2026-11-13 02:27 | 3.0.0.5 | linux arm64 | simulator | 43 / 43 | ✅ OK |
 |  | 2026-12-05 17:05 | 3.0.0.72 | linux x64 | simulator | 292 / 292 | ✅ OK |
-| agent_scripting | 2026-09-24 12:56 | 3.0.0.13 | linux x64 | simulator | 60 / 60 | ✅ OK |
-|  | 2026-11-13 00:36 | 3.0.0.17 | linux arm64 | simulator | 238 / 236 | ❌ Failed |
+| agent_scripting | 2026-11-13 00:36 | 3.0.0.17 | linux arm64 | simulator | 238 / 236 | ❌ Failed |
 |  | 2026-11-28 21:19 | 3.0.0.23 | mac arm64 | simulator | 272 / 272 | ✅ OK |
+|  | 2026-12-24 11:28 | 3.0.0.33 | linux x64 | simulator | 304 / 304 | ✅ OK |
 | ao_sx | 2026-09-20 23:43 | 3.0.0.13 | mac arm64 | SX AO-L | 16 / 16 | ✅ OK |
 |  | 2026-09-27 21:22 | 3.0.0.15 | mac arm64 | simulator | 11 / 11 | ✅ OK |
 |  | 2026-09-30 18:14 | 3.0.0.15 | linux arm64 | StarlightXpress AO | 16 / 16 | ✅ OK |
