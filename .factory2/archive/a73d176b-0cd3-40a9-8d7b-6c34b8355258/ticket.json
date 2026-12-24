@@ -1,0 +1,1577 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a73d176b-0cd3-40a9-8d7b-6c34b8355258",
+  "revision": 87,
+  "title": "indigo_mount_nyx: PegasusAstro NYX mount driver added",
+  "description": "Add a separate generated driver indigo_drivers/mount_nyx for the PegasusAstro NYX mounts (NYX-88, NYX-101, NYX-101Pro, NYX-120), with a mount and a guider device, a host-side simulator and tests. Requested by the owner.\n\nSources (outside the repository, reference only)\n- /home/rumen/evanglos/mount_nyx: hand-written example driver whose features are to be kept.\n- /home/rumen/evanglos/serial-commands.md: serial command reference of firmware 2.\n- indigo_drivers/mount_lx200/NYX101.pdf and PROTOCOL.md: protocol of firmware 1 and the differences seen on a NYX-101 with 1.32.1.\n/home/rumen/evanglos/guider_nyx (guide pulses passed to the Erebus application) is not part of this ticket.\n\nFeatures to keep from the example\n- Serial port at 115200 8N1 and nyx://host[:port] URLs; USB match patterns 303A:9010, 303A:9012, 303A:9015 and 0403:6015 with product NYX; udev rules; identification by :GVP#; vendor, model and firmware in MOUNT_INFO; additional instances.\n- Goto and sync with the refusal reason as message, abort, manual motion, slew rates, tracking, the four track rates, park, unpark, set park position, home, side of pier, site, UTC time and offset including 30 and 45 minute zones, set host time, host time sent at connect when the mount reports its clock as not set, JNow epoch default, one guide rate for both axes (25, 50 or 100 %).\n- X_MOUNT_MODE (read only, equatorial or alt/az) and X_MERIDIAN_LIMIT (EAST, WEST).\n- Park, home and tracking changes made outside INDIGO are followed from :GU#.\n- Loss of the serial port disconnects both devices with ALERT.\n- Guider with pulses up to 3000 ms.\n\nDefects of the example not to be carried over (found by reading the source, not reproduced)\n- :TQ#, :TS#, :TL# and :TK# have no reply on firmware 2 but answer 0/1 on firmware 1. The example always waits for 1, so a rate change fails, and so does every goto when the mount was connected with tracking off.\n- The default TCP port 9999 is not served by firmware 2 (9998 and 9997); firmware 1 serves 9996 to 9999. Use a default that works with both: 9998.\n- MOUNT_ABORT_MOTION stays BUSY after a manual motion is aborted, because the motion properties are never released.\n- The slew rate comments give firmware 1 speeds; firmware 2 uses other speeds for the same presets.\n\nRequirements\n- mount_nyx.driver is the source of truth, processed by the unchanged indigo_generator; follow indigo_drivers/AGENTS.md, DRIVER_GENERATOR_MIGRATION.md and the root rules. A needed generator change goes back to the owner first.\n- Host-side simulator indigo_drivers/mount_nyx/mount_nyx_simulator/mount_nyx_simulator.c based on simulator_common (serial_motion.h), covering firmware 1 and firmware 2 behaviour, the models, equatorial and alt/az mode, and fault injection.\n- indigo_test/integration/test_mount_nyx_simulator.c covering the mount and guider class standards of DRIVER_TESTING_RULES.md, the features above, a regression test for each defect above, transport loss, reconnect, shared connection, and guide pulse timing.\n- Registration in the makefiles, indigo_server, Windows solution and project files, Xcode project, PROPERTIES.md and MIGRATION_STATUS.md. New driver README.md with the prescribed chapters.\n- mount_lx200 keeps its NYX support unchanged.\n- Hardware suite indigo_test/hardware/test_mount_nyx_hw.c for a real mount (requested by the owner), modelled on test_mount_lx200_hw.c: opt-in make target, port or nyx:// URL through hw_port(\"MOUNT_NYX_HW_PORT\"), runnable with python3 tools/run_driver_test.py mount_nyx --hw --port PORT, usable over USB and network, with firmware 1 and 2 and all models. It covers the applicable mount and guider class standards, keeps motion small and reachable, stops motion on failure, and restores the settings it changes (site, time offset, guide rate, meridian limits, tracking, park state). It never overwrites the stored park position or the WiFi settings by default; any case that stores something in the mount that cannot be read back and restored needs a separate opt-in variable. The header of the source gives the person running it the preconditions, the safety notes and the command.\n- The hardware suite is run later by a user with a mount, at the owner's request. In this ticket it is only built and, as far as its transport allows, tried against mount_nyx_simulator; no hardware validation may be claimed. The later run is recorded as a manual reservation of this ticket.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-24T12:09:18.889318Z",
+  "status": "closed",
+  "branch": "ticket/a73d176b-0cd3-40a9-8d7b-6c34b8355258",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "de07d12f-6d4d-4e23-b0bf-d4ec9a50a19e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-24T12:13:15.191226Z",
+          "last_activity_at": "2026-12-24T15:31:52.620385Z",
+          "ended_at": "2026-12-24T15:31:52.620385Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 11917429.159,
+          "tokens": null
+        },
+        {
+          "attempt_id": "92dd4cda-f9f7-4648-b7f5-2ddcb6b2dcf2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T15:38:22.295053Z",
+          "last_activity_at": "2026-12-24T16:48:28.433046Z",
+          "ended_at": "2026-12-24T16:48:28.433046Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4206137.993,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cfa69379-6983-4d49-a2dd-aef52c5bc39d",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T17:05:42.626308Z",
+          "last_activity_at": "2026-12-24T17:51:23.130719Z",
+          "ended_at": "2026-12-24T17:51:23.130719Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2740504.411,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ada47028-2ba7-4c23-8744-7b6e60c18200",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T18:05:04.623997Z",
+          "last_activity_at": "2026-12-24T19:49:42.301286Z",
+          "ended_at": "2026-12-24T19:49:42.301286Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 6277677.289,
+          "tokens": null
+        },
+        {
+          "attempt_id": "bc0ea13b-b753-4432-bae1-f3ab00126d48",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T19:58:05.918371Z",
+          "last_activity_at": "2026-12-24T20:33:40.575997Z",
+          "ended_at": "2026-12-24T20:33:40.575997Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2134657.626,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T12:13:15.191226Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/a73d176b-0cd3-40a9-8d7b-6c34b8355258"
+        },
+        {
+          "at": "2026-12-24T15:31:52.620385Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-24T15:38:22.295053Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-24T16:48:28.433046Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-24T17:05:42.626308Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-24T17:51:23.130719Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-24T18:05:04.623997Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-24T19:49:42.301286Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-24T19:58:05.918371Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-24T20:33:40.575997Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 27276406.478,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 5
+        }
+      }
+    },
+    {
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f983ad6c-9290-40cc-833b-4b65f6bfec4c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-24T15:31:52.620419Z",
+          "last_activity_at": "2026-12-24T15:38:22.294988Z",
+          "ended_at": "2026-12-24T15:38:22.294988Z",
+          "outcome": {
+            "summary": "1. Slews have no time limit. indigo_drivers/mount_nyx/indigo_mount_nyx.driver:640-648 (nyx_follow_slew), 680-710 (nyx_follow_park), 713-737 (nyx_follow_home): START_TIMEOUT covers only an operation that never starts; once :GU# reports motion the property stays BUSY for as long as the mount reports it. DRIVER_TESTING_RULES.md:613 requires that \"a slew that never completes is abandoned within a bounded time with ALERT\", and the root AGENTS.md requires a defined timeout; the disclosure \"a slew may last long\" justifies a generous limit, not none. The test stalled_goto_stays_busy (test_mount_nyx_simulator.c:433) pins only the BUSY half for 4 s. The same applies to the flag \"stopping\" set by the abort (driver:1103): while it is set a mount that keeps slewing is not shown, without any limit, so a lost :Q# (it has no reply) leaves \"aborted\" with OK while the mount moves on. Correction: end goto, park and home with ALERT and a message after a generous limit, or when the position has not changed for a defined time while :GU# still reports motion; show BUSY again when the mount still slews some seconds after an abort; add a test for each.\n\n2. Hardware suite: the below-horizon case can drive the mount far below the horizon. indigo_test/hardware/test_mount_nyx_hw.c:585-592 sends a goto to DEC -89 (or +89) and waits for ALERT with hw_wait_state(), which ignores BUSY and returns only after SHORT_TIMEOUT = 15 s. If the mount accepts the target it slews towards the opposite pole for up to 15 s before the failed case stops it. That is possible with valid settings: the horizon limit can be -30 (serial-commands.md, :ShsDD#, -30 to 30), the case runs from latitude 20, and between 20 and about 30 degrees the target is above such a limit. It contradicts the header, which promises small moves. Correction: wait for BUSY or ALERT and abort at once on BUSY; also choose a target or skip the case so that it is below any limit the mount can hold (|latitude| > 31).\n\n3. Hardware suite: the clearan",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 389674.569,
+          "tokens": null
+        },
+        {
+          "attempt_id": "987fdf45-46eb-4acc-ba05-51460b1c4c28",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-24T16:48:28.433066Z",
+          "last_activity_at": "2026-12-24T17:05:42.626245Z",
+          "ended_at": "2026-12-24T17:05:42.626245Z",
+          "outcome": {
+            "summary": "Findings 1, 3, 5 of the first round are fixed only in part, 2, 4 and 6 are fixed. Remaining:\n\n1. SAFETY, hardware suite: a start at home can turn the right ascension axis far outside the promised 20 degrees, and the suite then reports 16.0 degrees and passes. indigo_test/hardware/test_mount_nyx_hw.c:341-345 replaces the hour angle the mount reports at home by +-90 \"whatever right ascension the mount reports\". The targets are then absolute hour angles computed with the sidereal time of the driver, while the mount uses its own. If the two differ, the difference becomes real motion of the axis. For a start away from home it cancels out. Causes: the mount did not take the host time (nyx_reads_the_clock fails, but the following cases still run and move), a run with INDIGO_TEST_CASE_FILTER that skips that case, or a wrong sign of the longitude or UTC offset in a first run on real hardware, which reading the values back does not show. Reproduced against a copy of the simulator whose sidereal time is 60 degrees off: 25/25 cases pass, exit 0, \"The gotos ended up to 16.0 deg from the position at the start\", true travel of the hour angle axis 60.8 degrees (5.0 without the error). Correction: at home compare the reported hour angle with +-90 and refuse to move when it differs by more than a few degrees; and do not start any motion when the clock case failed or did not run.\n\n2. Driver: a goto, park or home requested right after a slew was given up is not watched, so it can stay BUSY without a limit again. indigo_mount_nyx.driver:794 clears \"abandoned\" only when a poll sees the mount without a slew. The goto handler (about line 1196), the park handler and the home handler reset stopping and stop_failed but not abandoned. If the mount has stopped and the client retries before the next poll (up to 1 s, what an automatic retry does), :GU# never shows an idle mount in between and nyx_watch_slew returns NULL at line 808 for the whole new slew. Reproduced with a probe on the simulator:",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1034193.179,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d4df555a-d8aa-42ec-b56d-85b190c6a65e",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-24T17:51:23.130735Z",
+          "last_activity_at": "2026-12-24T18:05:04.623935Z",
+          "ended_at": "2026-12-24T18:05:04.623935Z",
+          "outcome": {
+            "summary": "The three findings of the second round are fixed; my own reproductions of all three now pass. One new finding, plus one wrong message in the same function.\n\n1. SAFETY, hardware suite: when the connection is lost while the mount moves, the suite does not stop it and does not say so, and after Ctrl-C it even claims \"The mount was stopped\". indigo_test/hardware/test_mount_nyx_hw.c: stop_motion() does nothing and prints nothing when the mount device is not connected; stop_on_signal() ignores the result of stop_motion() and restore_settings() and always prints \"The mount was stopped\"; restore_settings() returns without a \"NOT RESTORED\" line when it can not connect. Reproduced over TCP through a proxy that drops the connection during a goto and refuses new ones, as with a lost WiFi: no :Q# reached the simulator and the mount went on to its target; after Ctrl-C the output ends with \"The mount was stopped\", exit 130; without Ctrl-C the run ends with exit 1 and no hint that the mount may still move or that settings may not be restored. With the opt-in home and park cases that motion can be long. Correction: stop_motion() tries to reconnect and to abort, reports whether the stop was sent, and prints THE MOUNT MAY STILL MOVE, switch it off when it was not; the signal handler and the end of the run say only what succeeded; restore_settings() says that nothing could be restored, and lists the values found, when it can not connect. Say in the header that a lost connection leaves the mount moving.\n\n2. Same function, wrong message: Ctrl-C before the mount was unparked ends with \"it was parked and is not parked now\", although it is still parked (reproduced with --parked and Ctrl-C during the clock check). Correction: use the park state at that moment.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 821493.2,
+          "tokens": null
+        },
+        {
+          "attempt_id": "74a563cb-1501-4ee0-97db-423e1cd420dc",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-24T19:49:42.301302Z",
+          "last_activity_at": "2026-12-24T19:58:05.918310Z",
+          "ended_at": "2026-12-24T19:58:05.918310Z",
+          "outcome": {
+            "summary": "indigo_test/hardware/test_mount_nyx_hw.c:436 and 176-190: after a connection lost during motion the suite tells the user to cut the power, and when the mount comes back within 60 s it reports that the mount stands and goes on with the next cases, which move the mount again without asking. Reproduced on the simulator: power cut 3 s into the park, on again 10 s later with the mount believing to be at home. The next case sent a goto announced as 0.0 deg from the start that drove the axes 34.9 deg in HA and 70 deg in DEC. plan.away (line 585) is still set, so the 20 deg guard (line 632) does not refuse it. Required: once the connection was lost with motion requested, or a stop needed a reconnect, run no further moving cases and do not park again at the end, even if the stop was confirmed; say why and count them as failed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 503617.008,
+          "tokens": null
+        },
+        {
+          "attempt_id": "7af4cb0c-a380-4d0c-999e-e51782d16bdb",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-24T20:33:40.576088Z",
+          "last_activity_at": "2026-12-24T20:46:31.631479Z",
+          "ended_at": "2026-12-24T20:46:31.631479Z",
+          "outcome": {
+            "summary": "Diff 9bb45a968..fe057203b: only the hardware suite and the test record changed. Power cut with the simulator restarted at home with its state lost: in a park (off 10 s and 0.5 s), a goto, a home and a manual/goto part of the whole run: after the loss only :Q# reached the mount. Port kept open over the restart: off 8 s ends the run, 3 s in a goto is stopped by the range guard, 3 s in a park is not noticed (accepted limit). Latch read for all paths that start motion. One lost reply about every 9 s over two whole runs does not end the run, two in a row do. Simulator suite 108/108. Hardware suite on the simulator with both opt-ins, firmware 1.32.1: 29 passed, settings restored, 16 deg travel. No real mount, no serial power cut.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 771055.391,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T15:31:52.620419Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T15:38:22.294988Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. Slews have no time limit. indigo_drivers/mount_nyx/indigo_mount_nyx.driver:640-648 (nyx_follow_slew), 680-710 (nyx_follow_park), 713-737 (nyx_follow_home): START_TIMEOUT covers only an operation that never starts; once :GU# reports motion the property stays BUSY for as long as the mount reports it. DRIVER_TESTING_RULES.md:613 requires that \"a slew that never completes is abandoned within a bounded time with ALERT\", and the root AGENTS.md requires a defined timeout; the disclosure \"a slew may last long\" justifies a generous limit, not none. The test stalled_goto_stays_busy (test_mount_nyx_simulator.c:433) pins only the BUSY half for 4 s. The same applies to the flag \"stopping\" set by the abort (driver:1103): while it is set a mount that keeps slewing is not shown, without any limit, so a lost :Q# (it has no reply) leaves \"aborted\" with OK while the mount moves on. Correction: end goto, park and home with ALERT and a message after a generous limit, or when the position has not changed for a defined time while :GU# still reports motion; show BUSY again when the mount still slews some seconds after an abort; add a test for each.\n\n2. Hardware suite: the below-horizon case can drive the mount far below the horizon. indigo_test/hardware/test_mount_nyx_hw.c:585-592 sends a goto to DEC -89 (or +89) and waits for ALERT with hw_wait_state(), which ignores BUSY and returns only after SHORT_TIMEOUT = 15 s. If the mount accepts the target it slews towards the opposite pole for up to 15 s before the failed case stops it. That is possible with valid settings: the horizon limit can be -30 (serial-commands.md, :ShsDD#, -30 to 30), the case runs from latitude 20, and between 20 and about 30 degrees the target is above such a limit. It contradicts the header, which promises small moves. Correction: wait for BUSY or ALERT and abort at once on BUSY; also choose a target or skip the case so that it is below any limit the mount can hold (|latitude| > 31).\n\n3. Hardware suite: the clearan"
+        },
+        {
+          "at": "2026-12-24T16:48:28.433066Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T17:05:42.626245Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Findings 1, 3, 5 of the first round are fixed only in part, 2, 4 and 6 are fixed. Remaining:\n\n1. SAFETY, hardware suite: a start at home can turn the right ascension axis far outside the promised 20 degrees, and the suite then reports 16.0 degrees and passes. indigo_test/hardware/test_mount_nyx_hw.c:341-345 replaces the hour angle the mount reports at home by +-90 \"whatever right ascension the mount reports\". The targets are then absolute hour angles computed with the sidereal time of the driver, while the mount uses its own. If the two differ, the difference becomes real motion of the axis. For a start away from home it cancels out. Causes: the mount did not take the host time (nyx_reads_the_clock fails, but the following cases still run and move), a run with INDIGO_TEST_CASE_FILTER that skips that case, or a wrong sign of the longitude or UTC offset in a first run on real hardware, which reading the values back does not show. Reproduced against a copy of the simulator whose sidereal time is 60 degrees off: 25/25 cases pass, exit 0, \"The gotos ended up to 16.0 deg from the position at the start\", true travel of the hour angle axis 60.8 degrees (5.0 without the error). Correction: at home compare the reported hour angle with +-90 and refuse to move when it differs by more than a few degrees; and do not start any motion when the clock case failed or did not run.\n\n2. Driver: a goto, park or home requested right after a slew was given up is not watched, so it can stay BUSY without a limit again. indigo_mount_nyx.driver:794 clears \"abandoned\" only when a poll sees the mount without a slew. The goto handler (about line 1196), the park handler and the home handler reset stopping and stop_failed but not abandoned. If the mount has stopped and the client retries before the next poll (up to 1 s, what an automatic retry does), :GU# never shows an idle mount in between and nyx_watch_slew returns NULL at line 808 for the whole new slew. Reproduced with a probe on the simulator:"
+        },
+        {
+          "at": "2026-12-24T17:51:23.130735Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T18:05:04.623935Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "The three findings of the second round are fixed; my own reproductions of all three now pass. One new finding, plus one wrong message in the same function.\n\n1. SAFETY, hardware suite: when the connection is lost while the mount moves, the suite does not stop it and does not say so, and after Ctrl-C it even claims \"The mount was stopped\". indigo_test/hardware/test_mount_nyx_hw.c: stop_motion() does nothing and prints nothing when the mount device is not connected; stop_on_signal() ignores the result of stop_motion() and restore_settings() and always prints \"The mount was stopped\"; restore_settings() returns without a \"NOT RESTORED\" line when it can not connect. Reproduced over TCP through a proxy that drops the connection during a goto and refuses new ones, as with a lost WiFi: no :Q# reached the simulator and the mount went on to its target; after Ctrl-C the output ends with \"The mount was stopped\", exit 130; without Ctrl-C the run ends with exit 1 and no hint that the mount may still move or that settings may not be restored. With the opt-in home and park cases that motion can be long. Correction: stop_motion() tries to reconnect and to abort, reports whether the stop was sent, and prints THE MOUNT MAY STILL MOVE, switch it off when it was not; the signal handler and the end of the run say only what succeeded; restore_settings() says that nothing could be restored, and lists the values found, when it can not connect. Say in the header that a lost connection leaves the mount moving.\n\n2. Same function, wrong message: Ctrl-C before the mount was unparked ends with \"it was parked and is not parked now\", although it is still parked (reproduced with --parked and Ctrl-C during the clock check). Correction: use the park state at that moment."
+        },
+        {
+          "at": "2026-12-24T19:49:42.301302Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T19:58:05.918310Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_test/hardware/test_mount_nyx_hw.c:436 and 176-190: after a connection lost during motion the suite tells the user to cut the power, and when the mount comes back within 60 s it reports that the mount stands and goes on with the next cases, which move the mount again without asking. Reproduced on the simulator: power cut 3 s into the park, on again 10 s later with the mount believing to be at home. The next case sent a goto announced as 0.0 deg from the start that drove the axes 34.9 deg in HA and 70 deg in DEC. plan.away (line 585) is still set, so the 20 deg guard (line 632) does not refuse it. Required: once the connection was lost with motion requested, or a stop needed a reconnect, run no further moving cases and do not park again at the end, even if the stop was confirmed; say why and count them as failed."
+        },
+        {
+          "at": "2026-12-24T20:33:40.576088Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-24T20:46:31.631479Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Diff 9bb45a968..fe057203b: only the hardware suite and the test record changed. Power cut with the simulator restarted at home with its state lost: in a park (off 10 s and 0.5 s), a goto, a home and a manual/goto part of the whole run: after the loss only :Q# reached the mount. Port kept open over the restart: off 8 s ends the run, 3 s in a goto is stopped by the range guard, 3 s in a park is not noticed (accepted limit). Latch read for all paths that start motion. One lost reply about every 9 s over two whole runs does not end the run, two in a row do. Simulator suite 108/108. Hardware suite on the simulator with both opt-ins, firmware 1.32.1: 29 passed, settings restored, 16 deg travel. No real mount, no serial power cut."
+        }
+      ],
+      "result": {
+        "summary": "Diff 9bb45a968..fe057203b: only the hardware suite and the test record changed. Power cut with the simulator restarted at home with its state lost: in a park (off 10 s and 0.5 s), a goto, a home and a manual/goto part of the whole run: after the loss only :Q# reached the mount. Port kept open over the restart: off 8 s ends the run, 3 s in a goto is stopped by the range guard, 3 s in a park is not noticed (accepted limit). Latch read for all paths that start motion. One lost reply about every 9 s over two whole runs does not end the run, two in a row do. Simulator suite 108/108. Hardware suite on the simulator with both opt-ins, firmware 1.32.1: 29 passed, settings restored, 16 deg travel. No real mount, no serial power cut.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3520033.347,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 5
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "9dc22052-ff61-46c7-809b-8f249dc81769",
+      "event": "ticket/created",
+      "at": "2026-12-24T12:09:18.889729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2fb48003-4db8-403a-962e-0b6c532327a0",
+      "event": "ticket/description_changed",
+      "at": "2026-12-24T12:11:00.889028Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Add a separate generated driver indigo_drivers/mount_nyx for the PegasusAstro NYX mounts (NYX-88, NYX-101, NYX-101Pro, NYX-120), with a mount and a guider device, a host-side simulator and tests. Requested by the owner.\n\nSources (outside the repository, reference only)\n- /home/rumen/evanglos/mount_nyx: hand-written example driver whose features are to be kept.\n- /home/rumen/evanglos/serial-commands.md: serial command reference of firmware 2.\n- indigo_drivers/mount_lx200/NYX101.pdf and PROTOCOL.md: protocol of firmware 1 and the differences seen on a NYX-101 with 1.32.1.\n/home/rumen/evanglos/guider_nyx (guide pulses passed to the Erebus application) is not part of this ticket.\n\nFeatures to keep from the example\n- Serial port at 115200 8N1 and nyx://host[:port] URLs; USB match patterns 303A:9010, 303A:9012, 303A:9015 and 0403:6015 with product NYX; udev rules; identification by :GVP#; vendor, model and firmware in MOUNT_INFO; additional instances.\n- Goto and sync with the refusal reason as message, abort, manual motion, slew rates, tracking, the four track rates, park, unpark, set park position, home, side of pier, site, UTC time and offset including 30 and 45 minute zones, set host time, host time sent at connect when the mount reports its clock as not set, JNow epoch default, one guide rate for both axes (25, 50 or 100 %).\n- X_MOUNT_MODE (read only, equatorial or alt/az) and X_MERIDIAN_LIMIT (EAST, WEST).\n- Park, home and tracking changes made outside INDIGO are followed from :GU#.\n- Loss of the serial port disconnects both devices with ALERT.\n- Guider with pulses up to 3000 ms.\n\nDefects of the example not to be carried over (found by reading the source, not reproduced)\n- :TQ#, :TS#, :TL# and :TK# have no reply on firmware 2 but answer 0/1 on firmware 1. The example always waits for 1, so a rate change fails, and so does every goto when the mount was connected with tracking off.\n- The default TCP port 9999 is not served by firmware 2 (9998 and 9997); firmware 1 serves 9996 to 9999. Use a default that works with both: 9998.\n- MOUNT_ABORT_MOTION stays BUSY after a manual motion is aborted, because the motion properties are never released.\n- The slew rate comments give firmware 1 speeds; firmware 2 uses other speeds for the same presets.\n\nRequirements\n- mount_nyx.driver is the source of truth, processed by the unchanged indigo_generator; follow indigo_drivers/AGENTS.md, DRIVER_GENERATOR_MIGRATION.md and the root rules. A needed generator change goes back to the owner first.\n- Host-side simulator indigo_drivers/mount_nyx/mount_nyx_simulator/mount_nyx_simulator.c based on simulator_common (serial_motion.h), covering firmware 1 and firmware 2 behaviour, the models, equatorial and alt/az mode, and fault injection.\n- indigo_test/integration/test_mount_nyx_simulator.c covering the mount and guider class standards of DRIVER_TESTING_RULES.md, the features above, a regression test for each defect above, transport loss, reconnect, shared connection, and guide pulse timing.\n- Registration in the makefiles, indigo_server, Windows solution and project files, Xcode project, PROPERTIES.md and MIGRATION_STATUS.md. New driver README.md with the prescribed chapters.\n- mount_lx200 keeps its NYX support unchanged.\n- Simulator validation only; no hardware run is part of this ticket, and none may be claimed.",
+      "description": "Add a separate generated driver indigo_drivers/mount_nyx for the PegasusAstro NYX mounts (NYX-88, NYX-101, NYX-101Pro, NYX-120), with a mount and a guider device, a host-side simulator and tests. Requested by the owner.\n\nSources (outside the repository, reference only)\n- /home/rumen/evanglos/mount_nyx: hand-written example driver whose features are to be kept.\n- /home/rumen/evanglos/serial-commands.md: serial command reference of firmware 2.\n- indigo_drivers/mount_lx200/NYX101.pdf and PROTOCOL.md: protocol of firmware 1 and the differences seen on a NYX-101 with 1.32.1.\n/home/rumen/evanglos/guider_nyx (guide pulses passed to the Erebus application) is not part of this ticket.\n\nFeatures to keep from the example\n- Serial port at 115200 8N1 and nyx://host[:port] URLs; USB match patterns 303A:9010, 303A:9012, 303A:9015 and 0403:6015 with product NYX; udev rules; identification by :GVP#; vendor, model and firmware in MOUNT_INFO; additional instances.\n- Goto and sync with the refusal reason as message, abort, manual motion, slew rates, tracking, the four track rates, park, unpark, set park position, home, side of pier, site, UTC time and offset including 30 and 45 minute zones, set host time, host time sent at connect when the mount reports its clock as not set, JNow epoch default, one guide rate for both axes (25, 50 or 100 %).\n- X_MOUNT_MODE (read only, equatorial or alt/az) and X_MERIDIAN_LIMIT (EAST, WEST).\n- Park, home and tracking changes made outside INDIGO are followed from :GU#.\n- Loss of the serial port disconnects both devices with ALERT.\n- Guider with pulses up to 3000 ms.\n\nDefects of the example not to be carried over (found by reading the source, not reproduced)\n- :TQ#, :TS#, :TL# and :TK# have no reply on firmware 2 but answer 0/1 on firmware 1. The example always waits for 1, so a rate change fails, and so does every goto when the mount was connected with tracking off.\n- The default TCP port 9999 is not served by firmware 2 (9998 and 9997); firmware 1 serves 9996 to 9999. Use a default that works with both: 9998.\n- MOUNT_ABORT_MOTION stays BUSY after a manual motion is aborted, because the motion properties are never released.\n- The slew rate comments give firmware 1 speeds; firmware 2 uses other speeds for the same presets.\n\nRequirements\n- mount_nyx.driver is the source of truth, processed by the unchanged indigo_generator; follow indigo_drivers/AGENTS.md, DRIVER_GENERATOR_MIGRATION.md and the root rules. A needed generator change goes back to the owner first.\n- Host-side simulator indigo_drivers/mount_nyx/mount_nyx_simulator/mount_nyx_simulator.c based on simulator_common (serial_motion.h), covering firmware 1 and firmware 2 behaviour, the models, equatorial and alt/az mode, and fault injection.\n- indigo_test/integration/test_mount_nyx_simulator.c covering the mount and guider class standards of DRIVER_TESTING_RULES.md, the features above, a regression test for each defect above, transport loss, reconnect, shared connection, and guide pulse timing.\n- Registration in the makefiles, indigo_server, Windows solution and project files, Xcode project, PROPERTIES.md and MIGRATION_STATUS.md. New driver README.md with the prescribed chapters.\n- mount_lx200 keeps its NYX support unchanged.\n- Hardware suite indigo_test/hardware/test_mount_nyx_hw.c for a real mount (requested by the owner), modelled on test_mount_lx200_hw.c: opt-in make target, port or nyx:// URL through hw_port(\"MOUNT_NYX_HW_PORT\"), runnable with python3 tools/run_driver_test.py mount_nyx --hw --port PORT, usable over USB and network, with firmware 1 and 2 and all models. It covers the applicable mount and guider class standards, keeps motion small and reachable, stops motion on failure, and restores the settings it changes (site, time offset, guide rate, meridian limits, tracking, park state). It never overwrites the stored park position or the WiFi settings by default; any case that stores something in the mount that cannot be read back and restored needs a separate opt-in variable. The header of the source gives the person running it the preconditions, the safety notes and the command.\n- The hardware suite is run later by a user with a mount, at the owner's request. In this ticket it is only built and, as far as its transport allows, tried against mount_nyx_simulator; no hardware validation may be claimed. The later run is recorded as a manual reservation of this ticket."
+    },
+    {
+      "event_id": "64e0a086-94ea-4f56-93dd-d39d0bf8f41f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-24T12:13:03.835974Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "4f835108-7e70-4210-960b-861fd43e29cc",
+      "event": "task/progress",
+      "at": "2026-12-24T12:13:15.191638Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Implementation started on branch ticket/a73d176b-0cd3-40a9-8d7b-6c34b8355258"
+    },
+    {
+      "event_id": "bd6de9e0-de94-4755-95b1-40cbd32d227d",
+      "event": "ticket/started",
+      "at": "2026-12-24T12:13:15.194340Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/a73d176b-0cd3-40a9-8d7b-6c34b8355258",
+      "base": "master"
+    },
+    {
+      "event_id": "6c5db5a4-6530-4f5a-9607-001fd67f9111",
+      "event": "task/progress",
+      "at": "2026-12-24T12:16:11.481394Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Implementer started: protocol documents and example driver audited, reading the test models",
+      "attempt_id": "de07d12f-6d4d-4e23-b0bf-d4ec9a50a19e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "73acff9e-b75c-482b-b41f-1c7a6922e3de",
+      "event": "ticket/note",
+      "at": "2026-12-24T12:43:07.321135Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "AUDIT AND PLAN (before coding)\n\nSources read: example indigo_mount_nyx.c (all), serial-commands.md (firmware 2), NYX101.pdf 1.0 (firmware 1), mount_lx200/PROTOCOL.md and its NYX footnote (NYX-101 1.32.1), NYX branches of mount_lx200 and its simulator.\n\nCommand set taken over from the example: :GVP#, :GVN#, :GXEM#, :GXE9#/:GXEA#, :SXE9/:SXEA, :GU#, :GX90#, :GX89#, :GC#/:GL#/:GG#, :SG/:SC/:SL (offset first), :Gt#/:Gg#, :St/:Sg, :GT#, :GRH#/:GDH#, :Gm#, :Sr/:Sd, :MS#, :CM#, :Te#/:Td#, :TQ#/:TS#/:TL#/:TK#, :R0#-:R2# (guide rate), :R3#/:R4#/:R6#/:R9# (move presets), :Mn/s/e/w#, :Qn/s/e/w#, :Q#, :Mg<d>nnnn#, :hP#, :hR#, :hQ#, :hC#.\n\nWeak points of the example (source audit; the first four are the ones in the ticket):\n1. nyx_set_tracking_rate() waits 3 s for '1' after :TQ/:TS/:TL/:TK#, firmware 2 answers nothing. With tracking off :GT# is 0, lastTrackRate stays 0 and every goto sends the rate first and fails.\n2. NYX_TCP_PORT 9999, not served by firmware 2.\n3. MOUNT_ABORT_MOTION waits for motion properties that stay BUSY until the client releases them.\n4. Speeds in the slew rate comment are those of firmware 1.\n5. MOUNT_SET_HOST_TIME stays BUSY after a failed clock write.\n6. A refused MOUNT_TRACKING / MOUNT_TRACK_RATE keeps showing the requested value.\n7. Guide pulse command failures are ignored: the pulse completes OK.\n8. The 1 s status poll overwrites a pending UTC_TIME request (values are copied into the polled items).\n9. A second coordinates request during a goto and a change of a BUSY property are accepted.\n10. The site is read with minute precision (:Gt#/:Gg#), so a site written with seconds reads back rounded at reconnect. :GtH#/:GgH# exist on both firmwares; the firmware 1 document prints the :GgH# format as HH:MM:SS.SSSS, parsed as sexagesimal either way.\n11. A guider connected alone accepts a device that is not a NYX.\n12. A home request while parked shows no ALERT; a refused goto/park shows no controller reason beyond :MS#.\n\nPlan\n- indigo_mount_nyx.driver: mount +",
+      "tokens": null
+    },
+    {
+      "event_id": "88100c1b-a05a-4a5c-b090-09f4bbb8cd4d",
+      "event": "task/progress",
+      "at": "2026-12-24T12:43:07.409384Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Audit and plan recorded, writing mount_nyx_simulator"
+    },
+    {
+      "event_id": "39e6217d-dac3-479f-b23e-0dccaccf28b2",
+      "event": "ticket/note",
+      "at": "2026-12-24T12:49:54.731877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "DEFECTS OF THE EXAMPLE REPRODUCED (example built outside the repository, unchanged, run against mount_nyx_simulator; firmware 2.1.1 and 1.32.1, connected with tracking off and on)\n1. Track rate: firmware 2, LUNAR ends ALERT after 3.2-3.4 s (missing reply); goto after a connect with tracking off ends ALERT after 3.2 s without :MS#. Firmware 1: both OK.\n3. Abort of a manual motion: MOUNT_ABORT_MOTION and MOUNT_MOTION_DEC still BUSY after 8 s, both firmwares, 4 of 4 sessions.\n5. MOUNT_SET_HOST_TIME with a refused :SL#: still BUSY after 6 s, 4 of 4.\n6. Refused :Te#/:Td#: MOUNT_TRACKING ALERT but showing the refused value, 4 of 4.\n2 (default port 9999) and 4 (speeds in a comment) are facts of the source against serial-commands.md, not reproduced on a mount. 7-12 of the audit are source audit only.",
+      "tokens": null
+    },
+    {
+      "event_id": "26a260cd-34c9-4f76-a4d3-cedc8d35576b",
+      "event": "task/progress",
+      "at": "2026-12-24T12:49:54.801738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Simulator works, example defects reproduced, writing indigo_mount_nyx.driver"
+    },
+    {
+      "event_id": "9228f853-295b-4ed6-ab8a-e958dfb81697",
+      "event": "task/progress",
+      "at": "2026-12-24T13:08:25.961959Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Driver written and built, simulator suite written, building and running it"
+    },
+    {
+      "event_id": "ae54d690-2efd-434b-b1df-b77df13a1514",
+      "event": "task/progress",
+      "at": "2026-12-24T13:30:22.922039Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Simulator suite passes also with sanitizers, hardware suite written and tried against the simulator, registering the driver"
+    },
+    {
+      "event_id": "46f865f5-4ffb-4b70-814e-ecc44c99fe3c",
+      "event": "task/progress",
+      "at": "2026-12-24T13:41:59.970589Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Hardware suite passes against simulators of both firmware versions, measuring guide pulse timing and running the full suites on the final tree"
+    },
+    {
+      "event_id": "2d4ad426-03c9-4f22-947c-8a0b8fce7198",
+      "event": "task/progress",
+      "at": "2026-12-24T15:21:33.185586Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Full suites pass with and without sanitizers, making the recorded simulator run"
+    },
+    {
+      "event_id": "e09c0961-e438-4e40-b0a1-764aec9f3c0c",
+      "event": "ticket/note",
+      "at": "2026-12-24T15:28:28.773771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Scenario-to-test mapping (DRIVER_TESTING_RULES.md). S = indigo_test/integration/test_mount_nyx_simulator.c (89 cases, PTY simulator), T = test_mount_nyx_transport.c (7 cases, loopback TCP, opt-in), H = indigo_test/hardware/test_mount_nyx_hw.c (29 cases, not yet run on hardware).\n\nMount standard\n- Identity and coordinates: S info_and_property_inventory, model_nyx_88/120/101_pro, coordinate_encoding, goto_converts_epoch, malformed_initial_settings; H nyx_reports_identity, nyx_publishes_the_property_contract.\n- Detection and connection: S connection_sequence, connect_publishes_device_state (both firmwares), starts_at_home, parked_at_connect, other_product_refused, silent_device_refused, first_replies_lost, unusable_state_refused, clock_set_at_connect (both firmwares), clock_before_2001_is_not_set, refused_clock_at_connect, settings_survive_reconnect, additional_instance_has_its_own_mount; T other_product_over_tcp, nothing_listens; H nyx_recovers_from_an_unusable_port, nyx_reinitializes.\n- GOTO and SYNC: S goto_*, stalled_goto_stays_busy, sync_position, side_of_pier; H nyx_goes_to_a_nearby_target, nyx_goes_to_a_target_after_connect, nyx_refuses_a_target_below_the_horizon, nyx_syncs_to_its_own_position, nyx_reports_the_side_of_pier.\n- Manual motion, ownership and abort: S manual_motion_*, disconnect_stops_manual_motion, manual_motion_released_when_client_detaches, abort_*, disconnect_stops_goto, defect_abort_manual_motion; H nyx_moves_both_axes, nyx_aborts_a_goto, nyx_aborts_manual_motion.\n- Tracking and rates: S tracking_changed_elsewhere, tracking_holds_the_sky, track_rate_*, defect_track_rate_*, defect_goto_with_tracking_off*, defect_refused_tracking_shows_mount_state; H nyx_tracks_the_sky, nyx_selects_the_tracking_rates.\n- Park and home: S park_and_unpark, parked_at_connect, park_failures, abort_park_and_home, park_and_home_made_elsewhere, home_slew (both firmwares), park_position_is_set; H nyx_goes_home, nyx_parks_and_unparks, nyx_aborts_a_park, nyx_stores_the_park_",
+      "tokens": null
+    },
+    {
+      "event_id": "0d2f48e0-89f3-4d0b-b09f-d7ff4dfa265f",
+      "event": "ticket/note",
+      "at": "2026-12-24T15:28:28.832470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Results on the final tree (non-interactive simulator mode, linux arm64, driver 3.0.0.1)\n- Recorded run, python3 tools/run_driver_test.py mount_nyx: 96/96 (89 simulator + 7 network cases).\n- Before it: simulator suite 89/89 twice, 89/89 with ASan and UBSan; network suite 7/7 normal and 7/7 with ASan and UBSan.\n- Regenerating the driver with the unchanged generator gives identical files.\n- Hardware suite: 0 cases executed on hardware. Tried against the simulator only: firmware 1.32.1 with MOUNT_NYX_HW_PARK=1 28/28; firmware 2.1.1 with both opt-in variables 29/29; over loopback TCP, alt-az, southern site 25/25; through tools/run_driver_test.py mount_nyx --hw --port PTY --no-record 25/25. The 29/29 and TCP runs were made before the last change of the suite (stop on a signal, pulse duration limit); the driver did not change after them. Ctrl-C during a goto: motion stopped, no further motion command, exit 130.\nAfter-fix evidence for the example defects reproduced earlier: the defect_* cases of both suites pass with the new driver (rate commands without a reply on firmware 2, abort of a manual motion, refused host time, refused tracking, default TCP port 9998, and the others).\nDefects of the new driver found by the suites and fixed: 24:00:00 or 360*00:00 sent after rounding, a silent end of park or home when the mount stops answering, a closed TCP connection not noticed by an idle guider, a pulse sent before a queued goto.",
+      "tokens": null
+    },
+    {
+      "event_id": "16db4984-5704-4e32-8c23-af5739da8f3b",
+      "event": "task/progress",
+      "at": "2026-12-24T15:28:29.037025Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dcf6823e-77dd-4bca-8a5f-10da3f3b860c",
+      "event": "task/progress",
+      "at": "2026-12-24T15:28:29.077444Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1048d54c-6007-4333-8da2-0e6bfa964900",
+      "event": "task/progress",
+      "at": "2026-12-24T15:28:29.082098Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "fbe627af-0257-4e29-9254-4d4f5ca4c123",
+      "event": "task/progress",
+      "at": "2026-12-24T15:31:20.249364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "4949f27c-ce76-4fe1-a7d1-b79c36ecb0d3",
+      "event": "check/passed",
+      "at": "2026-12-24T15:31:20.256260Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c454d86f919b12bbe1f2d6df25d309c7c450b9d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b7b2526f-c45b-44bb-9325-bfd159dc087a",
+      "event": "task/progress",
+      "at": "2026-12-24T15:31:27.583471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Implementation finished, recorded simulator run 96/96, whitespace and unit checks passed"
+    },
+    {
+      "event_id": "f8a574f7-4ce2-446c-b7b9-d29836b6fa9c",
+      "event": "task/progress",
+      "at": "2026-12-24T15:31:52.620466Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review started"
+    },
+    {
+      "event_id": "76635ea3-0126-4dc5-b581-28ee8aa2429d",
+      "event": "review/started",
+      "at": "2026-12-24T15:31:52.620752Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b6f3ca9e-f628-4c9c-957a-78ffdb5cfdd7",
+      "event": "task/progress",
+      "at": "2026-12-24T15:32:16.616236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Reviewing: reading protocol sources, then the driver",
+      "attempt_id": "f983ad6c-9290-40cc-833b-4b65f6bfec4c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "aa40cccf-80a4-4a07-aff2-318c48352626",
+      "event": "task/progress",
+      "at": "2026-12-24T15:35:48.542005Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Driver, simulator and integration tests read; reading the hardware suite"
+    },
+    {
+      "event_id": "0a57c1d7-186e-415b-82da-7c4938a0b71c",
+      "event": "task/progress",
+      "at": "2026-12-24T15:38:22.295048Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "25d5fdae-dafe-4e73-8c1b-199977bdd79c",
+      "event": "task/progress",
+      "at": "2026-12-24T15:38:22.295067Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "fd0e7c23-6835-4fc1-8b7d-015838b4e60e",
+      "event": "review/changes_requested",
+      "at": "2026-12-24T15:38:22.295412Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "3c454d86f919b12bbe1f2d6df25d309c7c450b9d",
+      "returned": 0
+    },
+    {
+      "event_id": "9764c7ca-bce9-44bd-9cf5-6f843a3c7729",
+      "event": "task/progress",
+      "at": "2026-12-24T15:39:10.438171Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Second round: reading the review findings, reproducing the driver defects first"
+    },
+    {
+      "event_id": "0b8f5342-38e5-481e-b92a-295813886b97",
+      "event": "task/progress",
+      "at": "2026-12-24T15:43:46.823374Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Reproducing findings 1, 4 and 5 with new failing tests on the unchanged driver"
+    },
+    {
+      "event_id": "3357ca40-63d0-4565-9e04-cb2f54c5a4d3",
+      "event": "task/progress",
+      "at": "2026-12-24T16:00:11.917338Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Findings 1, 4 and 5 reproduced and fixed in the driver, full simulator suite running; bounding the travel of the hardware suite (findings 2 and 3)"
+    },
+    {
+      "event_id": "b396e27a-4fe3-494f-ae09-f6fe96b9e47a",
+      "event": "task/progress",
+      "at": "2026-12-24T16:06:27.828453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Simulator suite 97/97 with the driver fixes; measuring the travel of the hardware suite from several starts and latitudes"
+    },
+    {
+      "event_id": "fe61d205-eedb-4f12-9194-49ccdc9b072e",
+      "event": "task/progress",
+      "at": "2026-12-24T16:15:12.565003Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Hardware suite: a below-horizon or parked goto that is not refused within 0.3 s is stopped; now the documents"
+    },
+    {
+      "event_id": "72e86eb9-d88c-4901-8cd4-fd8fcc22a41d",
+      "event": "task/progress",
+      "at": "2026-12-24T16:15:41.851033Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Final tree: hardware suite against simulators of firmware 1, 2 and over TCP, all opt-in cases, then the travel matrix"
+    },
+    {
+      "event_id": "335a0380-0789-4e5d-8bfe-7f20d98ea6c8",
+      "event": "task/progress",
+      "at": "2026-12-24T16:26:54.098092Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Hardware suite against simulators: firmware 1 29/29, firmware 2 29/29, TCP alt-az southern 29/29, travel at most 16 deg per axis in 14 starts; now sanitizer and network suites"
+    },
+    {
+      "event_id": "21e53d17-4acc-49b0-b26e-76a8677b2c31",
+      "event": "task/progress",
+      "at": "2026-12-24T16:37:42.486950Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Sanitizer suite 97/97, network suite 7/7 normal and sanitized; now the recorded run"
+    },
+    {
+      "event_id": "dec25e6f-eb70-4e5c-8586-8a31085a8b77",
+      "event": "ticket/note",
+      "at": "2026-12-24T16:45:22.453368Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Second round: the six findings of the review (non-interactive simulator mode, linux arm64, driver 3.0.0.1, nothing executed on hardware)\n\n1. Slews without a time limit. Before the fix stalled_goto_is_abandoned, stalled_park_and_home_are_abandoned, slow_slew_is_followed_within_a_limit, lost_stop_is_reported and ignored_stop_shows_the_slew fail. Now a goto, park or home is given up with ALERT, a message and :Q# when the reported position did not move by 0.5 deg within 60 s, or after 900 s. A mount that still slews 5 s after an abort gets :Q# again, MOUNT_ABORT_MOTION is ALERT and the slew is shown BUSY until it ends. All five cases pass.\n2. Hardware suite, target below the horizon: DEC -89 (89 in the south), the case is skipped closer than 31.5 deg to the equator. A goto that is not refused within 0.3 s is aborted; the bus does not publish an unchanged BUSY, so acceptance can not be told from a request without a reply yet. Checked with a modified simulator that accepts every target: the case fails and :Q# follows :MS# after 0.30 s.\n3. Hardware suite, travel: work position and targets are chosen once relative to the start, one function sends every goto and refuses a target outside 18 deg (20 are promised in the header). Measured from the simulator logs for 14 starts (latitude -33 to 60, equatorial and alt-az, at home, parked, both sides of the meridian): at most 16.0 deg per axis. At latitude 10 from home no safe targets exist, the suite refuses and moves nothing. The opt-in home and park cases move farther, the header says so.\n4. Return to sidereal outside INDIGO, firmware 1: before the fix tracking_changed_elsewhere_firmware_1 fails (firmware 2 passes). No rate letter without r or t is sidereal on both now, both pass. That firmware 1 reports sidereal without a letter is taken from the other letters, it is not documented as observed on hardware.\n5. Faults reported by the mount: before the fix reported_faults and fault_at_connect fail. With firmware 2 a fault is publis",
+      "tokens": null
+    },
+    {
+      "event_id": "e71be042-48bd-4bfd-888e-80490f2272f8",
+      "event": "task/progress",
+      "at": "2026-12-24T16:45:22.621459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5357517f-e9f4-483f-956e-36d2f596f7ce",
+      "event": "task/progress",
+      "at": "2026-12-24T16:45:22.661759Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5ad9bbbd-3b92-43fe-a51c-072eb7468c9b",
+      "event": "task/progress",
+      "at": "2026-12-24T16:45:22.666408Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "faa6c36a-067f-4fa0-80d6-2138864a56fa",
+      "event": "task/progress",
+      "at": "2026-12-24T16:48:06.208503Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "41eb9454-b27d-40f4-9cf2-40dd4e80b1bc",
+      "event": "check/passed",
+      "at": "2026-12-24T16:48:06.216058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e7eae7aece24807799be4823d7252d5c0dd5ed6d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e7c1ca65-5a34-4240-8aba-8c947a3efa6e",
+      "event": "task/progress",
+      "at": "2026-12-24T16:48:10.005528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Six findings fixed, recorded run 104/104, check passed, note added; ready for the review"
+    },
+    {
+      "event_id": "a89bdf3f-917c-4d17-87e7-439a24a0e17f",
+      "event": "task/progress",
+      "at": "2026-12-24T16:48:28.433103Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5da21323-e85e-4e13-b660-5ece3211e24d",
+      "event": "review/started",
+      "at": "2026-12-24T16:48:28.433377Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "d730bc82-8640-459e-98bb-f0cc78d9c0e6",
+      "event": "task/progress",
+      "at": "2026-12-24T16:48:45.202083Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Second review: reading the fixes",
+      "attempt_id": "987fdf45-46eb-4acc-ba05-51460b1c4c28",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "b784967e-a24e-404c-bde9-c5ef14b60895",
+      "event": "task/progress",
+      "at": "2026-12-24T16:50:37.815602Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Running the simulator suite once without a record"
+    },
+    {
+      "event_id": "fadeb807-8806-4804-b72d-6509f0e88740",
+      "event": "task/progress",
+      "at": "2026-12-24T17:05:42.626302Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "e55bbc5c-f44b-4fa3-a1eb-85dcc562bf0b",
+      "event": "task/progress",
+      "at": "2026-12-24T17:05:42.626320Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "13122788-3ce6-438e-9734-0f8c37730c9c",
+      "event": "review/changes_requested",
+      "at": "2026-12-24T17:05:42.626686Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "e7eae7aece24807799be4823d7252d5c0dd5ed6d",
+      "returned": 0
+    },
+    {
+      "event_id": "afb3a8a8-914f-4dc0-a3c6-23fe6d0cf17b",
+      "event": "task/progress",
+      "at": "2026-12-24T17:06:18.120292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Round 3 started: reading the second review and the firmware 1 home states"
+    },
+    {
+      "event_id": "a370d374-b97e-4ed4-84e9-6dc0a44887cc",
+      "event": "task/progress",
+      "at": "2026-12-24T17:08:57.914425Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Round 3: tests for retry after an abandoned slew, faults outlasting a slew, flip waiting at home; running them on the unfixed driver"
+    },
+    {
+      "event_id": "7a4b124e-d0e7-4c8b-9980-f32d37b89d1d",
+      "event": "task/progress",
+      "at": "2026-12-24T17:18:00.000728Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Driver findings 2 and 3 and the flip waiting at home fixed, four cases pass; now the clock and site precondition of the hardware suite"
+    },
+    {
+      "event_id": "161b8d12-a13c-462c-9e3e-ae2aeab26ad8",
+      "event": "task/progress",
+      "at": "2026-12-24T17:27:46.588747Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Hardware suite: nothing moves with a sidereal time 60 deg off, from home, away from home, filtered or with the opt-in cases; a mount that goes elsewhere is stopped at 20.5 deg. Final runs start"
+    },
+    {
+      "event_id": "d8e09f96-8042-4173-bf8f-a42e277dc236",
+      "event": "task/progress",
+      "at": "2026-12-24T17:39:49.060630Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Hardware suite against simulators 29/29 on firmware 1, 2 and TCP; sanitizer 101/101, network 7/7 twice; recorded run started"
+    },
+    {
+      "event_id": "f7e4f509-4169-4ff2-96f8-5c619a0d10fe",
+      "event": "ticket/note",
+      "at": "2026-12-24T17:48:12.469808Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Third round: the three findings of the second review and the wait at home of firmware 1 (non-interactive simulator mode, linux arm64, driver 3.0.0.1, nothing executed on hardware)\n\n1. SAFETY, hardware suite. Every function that starts a motion (goto, the requests that have to be refused, manual motion, guide pulse, home, park, unpark, tracking on) first asks motion_allowed(), so neither the order of the cases nor a filter matters.\n- Before the first motion the suite sets the clock of the mount, checks it and the site, reads the sidereal time of the mount itself (:GS#, over the port while the driver is disconnected) and compares it with that of the driver; more than 1 deg, no reply, a failed clock or site case, or a clock or site changed later means no motion.\n- The hour angle reported at home is used as it is and has to be within 3 deg of +-90. This matters away from home too: there the difference cancels out of the travel, but not out of the altitudes and the side of the meridian.\n- During a goto the reported position is checked every 10 ms: more than 20 deg from the start (a goto that comes back from home or park may only come nearer) or the other side of the pier stops the mount. A goto from outside the range that no home or park explains is not sent.\nProved with the new simulator option --sidereal-error, travel computed from the protocol log of the simulator:\n  60 deg off, at home, parked at home with both opt-in variables, and at hour angle 60 deg, all cases: no motion command at all (:MS#, :M*#, :Mg#, :hC#, :hP#, :hR#, :Te#); the same with a filter for only the guide, manual motion, home, park or shared connection case\n  2 deg off: refused; 0.5 and -0.5 deg off: passes, 16.0 deg at most\n  :SL# refused, :GS# without a reply, site 0/0, a UTC offset case that failed: no motion command\n  each layer on its own, with the others removed in a scratch copy: the home check refuses; the check before the goto refuses; a simulator that slews 60 deg beside the target is sto",
+      "tokens": null
+    },
+    {
+      "event_id": "c10a0054-d237-4f0c-af47-96aed3823348",
+      "event": "task/progress",
+      "at": "2026-12-24T17:48:12.645784Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "453cd1c3-edaa-41e7-9a90-037fc7e10099",
+      "event": "task/progress",
+      "at": "2026-12-24T17:48:12.669580Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5094b684-e92e-4f08-bc5a-b4612a58a346",
+      "event": "task/progress",
+      "at": "2026-12-24T17:48:12.674116Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9b0ea3a9-7487-4f8c-9663-67eff873f94d",
+      "event": "task/progress",
+      "at": "2026-12-24T17:50:57.420978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "93186c2a-00fe-4ad7-a456-b69e523bfd14",
+      "event": "check/passed",
+      "at": "2026-12-24T17:50:57.428324Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "43cdf759850b1b9b7f8ab5f4815deb62db9ce0a5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "9abf4d14-f3fc-420e-aa41-ccc56ea21ed7",
+      "event": "task/progress",
+      "at": "2026-12-24T17:50:57.659471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Round 3 done: recorded run 108/108, check passed, note added; ready for the review"
+    },
+    {
+      "event_id": "6ee95a40-41d3-4478-b7c5-2911ffb2166a",
+      "event": "task/progress",
+      "at": "2026-12-24T17:51:23.130777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c3a1a2ba-9b66-4a69-b254-fca8faa28f56",
+      "event": "review/started",
+      "at": "2026-12-24T17:51:23.131151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "4a27756b-ad3f-4d3d-b93d-803c35a4f1a7",
+      "event": "task/progress",
+      "at": "2026-12-24T17:51:28.741428Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Third review: reading the fixes",
+      "attempt_id": "d4df555a-d8aa-42ec-b56d-85b190c6a65e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "bf496366-35d3-4848-95d2-2c8f00bf22bb",
+      "event": "task/progress",
+      "at": "2026-12-24T18:05:04.623993Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "89041a72-78d2-473a-88ac-4e0316d49c23",
+      "event": "task/progress",
+      "at": "2026-12-24T18:05:04.624010Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "77f46030-704b-48ab-9375-db49c26a1d96",
+      "event": "review/changes_requested",
+      "at": "2026-12-24T18:05:04.624409Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "43cdf759850b1b9b7f8ab5f4815deb62db9ce0a5",
+      "returned": 0
+    },
+    {
+      "event_id": "1ffc1db3-7a69-4470-a978-a95e3745018c",
+      "event": "task/progress",
+      "at": "2026-12-24T18:05:34.406861Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Round 4 started: lost connection in the hardware suite"
+    },
+    {
+      "event_id": "b0d8209f-73f8-4ea8-b0ca-e5fe41ab88be",
+      "event": "task/progress",
+      "at": "2026-12-24T18:14:09.232661Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "stop_motion reconnects, confirms and reports; now a matrix of lost connections: goto, manual, home, park over TCP, pty and a silent link, with and without Ctrl-C"
+    },
+    {
+      "event_id": "d5a94139-7f67-41e1-ac50-c4fa464935a2",
+      "event": "task/progress",
+      "at": "2026-12-24T18:41:27.488499Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Round 4: repeating the 40 connection-loss runs and the hardware suite against the simulator with the final suite"
+    },
+    {
+      "event_id": "ef98acb8-6da9-4e0e-8b9f-41a18930bced",
+      "event": "task/progress",
+      "at": "2026-12-24T19:20:40.868024Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Recorded run 106/108: a check of the declination in two simulator cases ignored the precession and fails at some hours of the day; test corrected, running the simulator suite at shifted hours"
+    },
+    {
+      "event_id": "e770521b-b346-4267-b4a8-fa3fa8e133dd",
+      "event": "ticket/note",
+      "at": "2026-12-24T19:46:29.067940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Fourth round: the two findings of the third review, and a test that depended on the hour (non-interactive simulator mode, linux arm64, driver 3.0.0.1, nothing executed on hardware). Driver and simulator are unchanged.\n\n1. SAFETY, hardware suite, lost connection.\n- stop_motion() tries for 60 s to connect again and to abort. It returns true only when no operation runs and the position stands over several polls. Otherwise it says THE MOUNT WAS NOT STOPPED, IT MAY STILL MOVE: CUT ITS POWER.\n- The signal handler and the end of the run report what the stop and the restore returned, nothing else. When the mount can not be reached the original values are listed as NOT RESTORED.\n- After a stop that was not confirmed every further case is NOT RUN and counts as failed, and motion_allowed() refuses.\n- The waits for the mount, home and park included, end when the connection is lost; before, home and park waited up to 600 s.\n- The header says that a lost connection leaves the mount moving and that the tester must be able to cut its power at any time.\n2. The last lines tell the park state read at that moment. \"This run has not moved the mount\" when no motion was requested.\n3. Found by the recorded run (106/108): connect_publishes_device_state, for both firmwares, compared the J2000 declination on the bus with the one of the date within 0.1 deg. The precession is up to 0.15 deg * cos(RA), and RA follows the clock, so the case failed at some hours: with a shifted clock the old check fails at +0 and +12 h and passes at +6 and +18 h. A defect of the test, not of the driver. It converts the epoch now, tolerance 0.001 deg.\n\nLost connection, 44 runs of the final suite through a proxy, each with and without Ctrl-C, the protocol log of the simulator checked for :Q#\n- closed and back after 5 s; goto, manual motion, home, park; TCP and PTY (16 runs): :Q# 5.2 to 5.5 s after the loss, the simulator stands, settings restored\n- closed for good, the same (16 runs): no :Q# possible, \"not stopped\" ",
+      "tokens": null
+    },
+    {
+      "event_id": "5888e3b1-e3db-4fc7-84c7-fd44de671b68",
+      "event": "task/progress",
+      "at": "2026-12-24T19:46:29.251724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "46cf70f3-9a53-4fc9-86fe-40c55f653178",
+      "event": "task/progress",
+      "at": "2026-12-24T19:46:29.290182Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a5164343-f784-4f92-a7c6-ff0090220b9d",
+      "event": "task/progress",
+      "at": "2026-12-24T19:46:29.295422Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f3de5627-75ae-4f0c-917a-3307c9d03145",
+      "event": "task/progress",
+      "at": "2026-12-24T19:49:14.162242Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "04c1f791-8eab-4936-8699-8551bb5e4318",
+      "event": "check/passed",
+      "at": "2026-12-24T19:49:14.169549Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9bb45a968a4357b467f1b0299b00b415d4e05575",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "653f2e6e-01ff-4d7b-9789-1bf661381b49",
+      "event": "task/progress",
+      "at": "2026-12-24T19:49:21.658874Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Round 4 done: lost connection and park state in the hardware suite, hour-dependent test corrected, 108/108, flow check passed"
+    },
+    {
+      "event_id": "0d9a6c98-49e4-42ba-b41b-79e2bec31049",
+      "event": "task/progress",
+      "at": "2026-12-24T19:49:42.301338Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8f394fd2-ce40-45b5-b11b-ce6a3a24d485",
+      "event": "review/started",
+      "at": "2026-12-24T19:49:42.301702Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "d8f5d75d-8712-4885-a2e1-c801fe3c248d",
+      "event": "task/progress",
+      "at": "2026-12-24T19:49:47.269784Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Fourth review: lost connection fixes",
+      "attempt_id": "74a563cb-1501-4ee0-97db-423e1cd420dc",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "996f748d-0926-4034-9fcd-054d5f927795",
+      "event": "task/progress",
+      "at": "2026-12-24T19:58:05.918366Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "3ef09639-c11b-4378-9d29-137cb47f053e",
+      "event": "task/progress",
+      "at": "2026-12-24T19:58:05.918383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "86f2ccd8-5143-488f-ba71-753e3a7b5a10",
+      "event": "review/changes_requested",
+      "at": "2026-12-24T19:58:05.918834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "9bb45a968a4357b467f1b0299b00b415d4e05575",
+      "returned": 0
+    },
+    {
+      "event_id": "14d3527f-9cd3-4f78-b239-a5f5bf523c30",
+      "event": "task/progress",
+      "at": "2026-12-24T19:58:35.191652Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Round 5: a lost connection ends the run of the hardware suite"
+    },
+    {
+      "event_id": "874c4a61-6e9a-45c4-8e29-dac562e4030e",
+      "event": "ticket/note",
+      "at": "2026-12-24T20:30:33.533887Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Fifth round: the finding of the fourth review (non-interactive simulator mode, linux arm64, driver 3.0.0.1, nothing executed on hardware). Only indigo_test/hardware/test_mount_nyx_hw.c changed, driver and simulator did not.\n\nSAFETY: a lost connection ends the run of the hardware suite, also when it comes back.\n- One latch, ended, set by end_run() and never cleared. motion_allowed() and the CASE macro read it: every case that is left is NOT RUN with the reason and counts as failed.\n- It is set in the callback of the client, before the harness sees the update, so a loss counts also when it is over before a case looks. The driver ends a requested disconnection OK and a lost or failed connection ALERT, for the mount and the guider. The one connection a case wants to be refused is excepted.\n- It is set as well when a stop needs a new connection or is not confirmed, and in two cases the driver does not see as a loss: no poll for 6.5 s (a mount switched off behind a USB port that stays; one lost reply is up to about 5.8 s), and a mount more than 1 deg from where it was when the suite closed the connection for a moment.\n- After that only :Q# and settings that move nothing: no park, unpark, home or tracking on. What is not put back for that reason is listed as NOT RESTORED with its original value. This holds before the first motion as well.\n- No travel or distance is printed from a position without a connection, and no travel summary after a loss.\n- The header says so. The end of the run tells to make sure that the mount knows where it points.\n\nPower cut during the operation, simulator killed and started again at home with its state lost, its protocol log checked. After every loss only :Q# and in one run :R1# (guide rate), no motion command and no tracking on:\n- final binary: goto, park (the case of the review), home, manual motion, guiding over TCP with 10 s off; power cut while the mount is asked for its sidereal time, 1 s off, PTY that stays open; park with 5 s off and go",
+      "tokens": null
+    },
+    {
+      "event_id": "a0024b1d-3945-42de-a754-e5297b1bf9f1",
+      "event": "task/progress",
+      "at": "2026-12-24T20:30:33.707219Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ec0e8340-4650-4ee4-b43d-fa210ff9acf9",
+      "event": "task/progress",
+      "at": "2026-12-24T20:30:33.746127Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "393a2385-3e74-4a78-8a7e-1e537cda3da6",
+      "event": "task/progress",
+      "at": "2026-12-24T20:30:33.752012Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "1c68a8c7-f909-45cc-ad32-32b6d27a5786",
+      "event": "task/progress",
+      "at": "2026-12-24T20:33:20.595782Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b8417bf5-0c7a-45e9-8089-2a92e8aca5bd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c5188524-2d4e-4a11-92ef-fea5f458b06d",
+      "event": "check/passed",
+      "at": "2026-12-24T20:33:20.606625Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fe057203bbdaa828805e3a23473d0b82894e40e0",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e06a60ff-254b-41f5-ae6c-a3d13ea6714d",
+      "event": "task/progress",
+      "at": "2026-12-24T20:33:40.576188Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review started"
+    },
+    {
+      "event_id": "bd43cfa8-a74f-4246-8dbc-7b906e62707a",
+      "event": "review/started",
+      "at": "2026-12-24T20:33:40.576946Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "45c9f0b3-7490-4218-9c15-9228634e783d",
+      "event": "task/progress",
+      "at": "2026-12-24T20:33:45.843329Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Fifth review: latch after a lost connection"
+    },
+    {
+      "event_id": "98251316-5afd-4fb1-b881-db27bb075b4b",
+      "event": "task/progress",
+      "at": "2026-12-24T20:46:31.631543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "66ef21a4-2f91-4494-a63d-3fba9071d4d9",
+      "event": "review/passed",
+      "at": "2026-12-24T20:46:31.632104Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e4c1109b-c4e2-41af-a4cf-2a1f9caaf790",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "fe057203bbdaa828805e3a23473d0b82894e40e0",
+      "returned": 0
+    },
+    {
+      "event_id": "bdc07911-ee23-4245-95f6-c92f44eebc18",
+      "event": "reservation/added",
+      "at": "2026-12-24T20:51:32.973151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reservation_id": "aea33a29-261c-4f53-97cb-26ad6c822e22",
+      "kind": "manual",
+      "title": "indigo_mount_nyx: run the hardware suite on a real NYX mount"
+    },
+    {
+      "event_id": "200947e6-3ed8-425e-a3b6-bcca2fee6274",
+      "event": "ticket/note",
+      "at": "2026-12-24T20:51:45.552605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "The owner wants no follow-up ticket for the run on a real mount; reservation aea33a29-261c-4f53-97cb-26ad6c822e22 was created by mistake and deleted.",
+      "tokens": null
+    },
+    {
+      "event_id": "8ad2b80e-1f27-4f32-afb4-376fbb0bc784",
+      "event": "ticket/closed",
+      "at": "2026-12-24T20:51:45.886543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-24T20:51:45.886526Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "41e93fbdb1c4c5f332099951fd994e259a28f458"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3c454d86f919b12bbe1f2d6df25d309c7c450b9d",
+        "tree": "8e699f37258f516a75c4af6bdc391a6989c03b91",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T15:28:29.076769Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/8e699f37258f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3c454d86f919b12bbe1f2d6df25d309c7c450b9d",
+        "tree": "8e699f37258f516a75c4af6bdc391a6989c03b91",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T15:31:20.248128Z",
+        "duration_s": 171.2,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/8e699f37258f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e7eae7aece24807799be4823d7252d5c0dd5ed6d",
+        "tree": "290f5e8b6de63a76724521aa522640739b7d578e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T16:45:22.661250Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/290f5e8b6de6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e7eae7aece24807799be4823d7252d5c0dd5ed6d",
+        "tree": "290f5e8b6de63a76724521aa522640739b7d578e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T16:48:06.206088Z",
+        "duration_s": 163.5,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/290f5e8b6de6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "43cdf759850b1b9b7f8ab5f4815deb62db9ce0a5",
+        "tree": "220716db960aca73edc95fd8d28531970cc530ef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T17:48:12.669004Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/220716db960a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "43cdf759850b1b9b7f8ab5f4815deb62db9ce0a5",
+        "tree": "220716db960aca73edc95fd8d28531970cc530ef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T17:50:57.416694Z",
+        "duration_s": 164.7,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/220716db960a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9bb45a968a4357b467f1b0299b00b415d4e05575",
+        "tree": "bb7a32f9750c0ff4691c721591a3d35c4cceea13",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T19:46:29.289503Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/bb7a32f9750c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "9bb45a968a4357b467f1b0299b00b415d4e05575",
+        "tree": "bb7a32f9750c0ff4691c721591a3d35c4cceea13",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T19:49:14.159298Z",
+        "duration_s": 164.9,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/bb7a32f9750c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fe057203bbdaa828805e3a23473d0b82894e40e0",
+        "tree": "0b42bc769d88fad074b9a1e60fd4b911d5347803",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T20:30:33.745329Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/0b42bc769d88-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "fe057203bbdaa828805e3a23473d0b82894e40e0",
+        "tree": "0b42bc769d88fad074b9a1e60fd4b911d5347803",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-24T20:33:20.592797Z",
+        "duration_s": 166.8,
+        "log": "/tmp/factory-flow/a73d176b-0cd3-40a9-8d7b-6c34b8355258/0b42bc769d88-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. Slews have no time limit. indigo_drivers/mount_nyx/indigo_mount_nyx.driver:640-648 (nyx_follow_slew), 680-710 (nyx_follow_park), 713-737 (nyx_follow_home): START_TIMEOUT covers only an operation that never starts; once :GU# reports motion the property stays BUSY for as long as the mount reports it. DRIVER_TESTING_RULES.md:613 requires that \"a slew that never completes is abandoned within a bounded time with ALERT\", and the root AGENTS.md requires a defined timeout; the disclosure \"a slew may last long\" justifies a generous limit, not none. The test stalled_goto_stays_busy (test_mount_nyx_simulator.c:433) pins only the BUSY half for 4 s. The same applies to the flag \"stopping\" set by the abort (driver:1103): while it is set a mount that keeps slewing is not shown, without any limit, so a lost :Q# (it has no reply) leaves \"aborted\" with OK while the mount moves on. Correction: end goto, park and home with ALERT and a message after a generous limit, or when the position has not changed for a defined time while :GU# still reports motion; show BUSY again when the mount still slews some seconds after an abort; add a test for each.\n\n2. Hardware suite: the below-horizon case can drive the mount far below the horizon. indigo_test/hardware/test_mount_nyx_hw.c:585-592 sends a goto to DEC -89 (or +89) and waits for ALERT with hw_wait_state(), which ignores BUSY and returns only after SHORT_TIMEOUT = 15 s. If the mount accepts the target it slews towards the opposite pole for up to 15 s before the failed case stops it. That is possible with valid settings: the horizon limit can be -30 (serial-commands.md, :ShsDD#, -30 to 30), the case runs from latitude 20, and between 20 and about 30 degrees the target is above such a limit. It contradicts the header, which promises small moves. Correction: wait for BUSY or ALERT and abort at once on BUSY; also choose a target or skip the case so that it is below any limit the mount can hold (|latitude| > 31).\n\n3. Hardware suite: the clearance the user is told to keep is too small. test_mount_nyx_hw.c:26-27 says nothing may be hit when the mount moves \"up to 20 degrees from where it points now, in both axes\". The targets add up: started at home (DEC 90, the recommended start) the suite goes to 75, 79, 83, 75 and then 14 degrees further to 61, 29 degrees from the start; with the hour angle near the meridian it reaches 53, 37 degrees from the start (replayed from step_dec, step_ra and go_to_work_position). Lines 44-45 limit only one step. A start below 25 degrees altitude goes further still, also in RA. Correction: keep the whole run inside the stated range (for example return to the work position after each goto and choose smaller offsets), or state the real total travel for each start in the precondition.\n\n4. Return to sidereal is not followed on firmware 1. Driver:407 sets reported_rate = 0 for firmware 1 when no rate letter is present, so after an outside change from solar, lunar or King back to sidereal MOUNT_TRACK_RATE keeps the old rate and the next goto takes it as known. The ticket note says \":GU# does not tell it\", but the firmware 1 document lists letters for lunar, solar and King only, and mount_lx200 (indigo_mount_lx200.driver:3600-3620, \"nothing = sidereal\", checked on NYX-101 1.32.1) reads the absence as sidereal. PROPERTIES.md:1694 says MOUNT_TRACK_RATE follows outside changes without an exception. tracking_changed_elsewhere runs on firmware 2 only. Correction: take no letter (without r or t) as sidereal on firmware 1 as well, and run the test on both firmwares.\n\n5. Faults reported by the mount are hidden. The error character of :GU# is stored at driver:393 and used only at driver:839-843 to extend the message of a failed slew. A motor fault, end switch or limit stop while tracking, idle or moving by the arrows gives no ALERT and no message; tracking only turns OFF with OK. DRIVER_TESTING_RULES.md:620 requires \"Faults the controller reports (stall, motor fault, limit stop) publish ALERT and clear on the next clean status\", and the mapping does not list it as not applicable. Correction: publish the fault once when it appears (ALERT on the affected property and the reason as message), clear it on the next clean status, and test it while tracking.\n\n6. README.md:53 understates the guide pulse delay on firmware 1. It says only that the end of a pulse may be reported up to about 0.4 s late. The recorded measurement shows that the command itself is sent up to 357 ms after the request, so the correction starts late, which matters more for guiding than the reported end. Correction: state that a pulse may also start up to about 0.4 s late while the mount device is connected.",
+        "coverage": "Read completely: the .driver file, the simulator, both integration sources and their header, the hardware suite, README, udev rules, the registration diff. The generated .c was read from about line 1020 to the end against the .driver; its top part only skimmed. Compared with both protocol documents, the example driver, mount_lx200 and mount_ioptron. Accepted disclosures: second goto refused while one runs; the 50 ms pause itself on firmware 1; Windows, macOS and indigo_server not built. No suite, build or check was run by the reviewer; findings come from the source, finding 3 also from a replay of the target arithmetic. Not covered: behaviour of a real mount, the hardware suite in execution, Windows and macOS builds.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3c454d86f919b12bbe1f2d6df25d309c7c450b9d",
+        "tree": "8e699f37258f516a75c4af6bdc391a6989c03b91",
+        "at": "2026-12-24T15:38:22.294929Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Findings 1, 3, 5 of the first round are fixed only in part, 2, 4 and 6 are fixed. Remaining:\n\n1. SAFETY, hardware suite: a start at home can turn the right ascension axis far outside the promised 20 degrees, and the suite then reports 16.0 degrees and passes. indigo_test/hardware/test_mount_nyx_hw.c:341-345 replaces the hour angle the mount reports at home by +-90 \"whatever right ascension the mount reports\". The targets are then absolute hour angles computed with the sidereal time of the driver, while the mount uses its own. If the two differ, the difference becomes real motion of the axis. For a start away from home it cancels out. Causes: the mount did not take the host time (nyx_reads_the_clock fails, but the following cases still run and move), a run with INDIGO_TEST_CASE_FILTER that skips that case, or a wrong sign of the longitude or UTC offset in a first run on real hardware, which reading the values back does not show. Reproduced against a copy of the simulator whose sidereal time is 60 degrees off: 25/25 cases pass, exit 0, \"The gotos ended up to 16.0 deg from the position at the start\", true travel of the hour angle axis 60.8 degrees (5.0 without the error). Correction: at home compare the reported hour angle with +-90 and refuse to move when it differs by more than a few degrees; and do not start any motion when the clock case failed or did not run.\n\n2. Driver: a goto, park or home requested right after a slew was given up is not watched, so it can stay BUSY without a limit again. indigo_mount_nyx.driver:794 clears \"abandoned\" only when a poll sees the mount without a slew. The goto handler (about line 1196), the park handler and the home handler reset stopping and stop_failed but not abandoned. If the mount has stopped and the client retries before the next poll (up to 1 s, what an automatic retry does), :GU# never shows an idle mount in between and nyx_watch_slew returns NULL at line 808 for the whole new slew. Reproduced with a probe on the simulator: retry 0.6 s after the ALERT with the mount stalled, still BUSY after 65 s and after 2065 s with no second :Q#; the same probe with a retry after 2.5 s ends ALERT. Correction: clear abandoned where the three handlers reset stopping; add this case to stalled_goto_is_abandoned.\n\n3. Driver: a fault that is still reported disappears after a slew that is not a goto of the driver. nyx_follow_slew sets the coordinates to OK when a home, a park or a slew made elsewhere ends, and nyx_follow_fault (line 833) returns because the code equals shown_error, which only the goto handler resets (line 1177). README.md:57 promises the error \"until the mount reports that it is gone\". Reproduced on the simulator: fault 2 gives ALERT, MOUNT_HOME, then MOUNT_EQUATORIAL_COORDINATES stays OK while :GU# still reports the fault. Correction: forget shown_error when a slew starts or ends, and test home or park with a fault that stays.",
+        "coverage": "Read: the whole diff 3c454d86f..e7eae7aec and the parts of the generated .c skipped in the first round (low level code, connection, attach, dispatch). The unchanged generator reproduces .c, .h and _main.c byte for byte. Ran once: run_driver_test.py mount_nyx --no-record, 104/104. Hardware suite against a patched copy of the simulator that measures the true axis travel: home with firmware 2, hour angle 40 with firmware 1, alt-az; travel at most 16 degrees with a correct clock; Ctrl-C during a goto stops the mount and exits 130; a simulator that accepts the target below the horizon is stopped after 0.3 s, 1.8 degrees further. The 0.3 s rule instead of an abort on BUSY is accepted: the framework publishes BUSY when the request is queued. Not covered: a real mount, the opt-in home and park cases, the network transport of the hardware suite, sanitizer builds, Windows and macOS.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e7eae7aece24807799be4823d7252d5c0dd5ed6d",
+        "tree": "290f5e8b6de63a76724521aa522640739b7d578e",
+        "at": "2026-12-24T17:05:42.626179Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "The three findings of the second round are fixed; my own reproductions of all three now pass. One new finding, plus one wrong message in the same function.\n\n1. SAFETY, hardware suite: when the connection is lost while the mount moves, the suite does not stop it and does not say so, and after Ctrl-C it even claims \"The mount was stopped\". indigo_test/hardware/test_mount_nyx_hw.c: stop_motion() does nothing and prints nothing when the mount device is not connected; stop_on_signal() ignores the result of stop_motion() and restore_settings() and always prints \"The mount was stopped\"; restore_settings() returns without a \"NOT RESTORED\" line when it can not connect. Reproduced over TCP through a proxy that drops the connection during a goto and refuses new ones, as with a lost WiFi: no :Q# reached the simulator and the mount went on to its target; after Ctrl-C the output ends with \"The mount was stopped\", exit 130; without Ctrl-C the run ends with exit 1 and no hint that the mount may still move or that settings may not be restored. With the opt-in home and park cases that motion can be long. Correction: stop_motion() tries to reconnect and to abort, reports whether the stop was sent, and prints THE MOUNT MAY STILL MOVE, switch it off when it was not; the signal handler and the end of the run say only what succeeded; restore_settings() says that nothing could be restored, and lists the values found, when it can not connect. Say in the header that a lost connection leaves the mount moving.\n\n2. Same function, wrong message: Ctrl-C before the mount was unparked ends with \"it was parked and is not parked now\", although it is still parked (reproduced with --parked and Ctrl-C during the clock check). Correction: use the park state at that moment.",
+        "coverage": "Read: the whole diff e7eae7aec..43cdf7598. The unchanged generator reproduces .c, .h and _main.c byte for byte. Ran once: run_driver_test.py mount_nyx --no-record, 108/108. Hardware suite against my own patched simulator with its own sidereal error and travel measurement: 60 degrees off at home, parked, away from home and with a filter for one case, both opt-ins set, no motion command and no travel; correct clock with both opt-ins 29/29 from home with firmware 1 and 2, parked, and over loopback TCP with a southern site, all settings restored; a simulator that slews beside the target is stopped 22.7 degrees from the start at 5 deg/s; Ctrl-C at three moments of the sidereal time check and a mount that vanishes there: no motion, settings unchanged. Driver probes: waiting at home with a lost abort, a disconnect, a silent mount and a lost port; a lasting fault does not flicker and is told once after a goto; retry after an abandoned slew; fault after home. Not covered: a real mount, sanitizer builds, Windows and macOS.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "43cdf759850b1b9b7f8ab5f4815deb62db9ce0a5",
+        "tree": "220716db960aca73edc95fd8d28531970cc530ef",
+        "at": "2026-12-24T18:05:04.623824Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_test/hardware/test_mount_nyx_hw.c:436 and 176-190: after a connection lost during motion the suite tells the user to cut the power, and when the mount comes back within 60 s it reports that the mount stands and goes on with the next cases, which move the mount again without asking. Reproduced on the simulator: power cut 3 s into the park, on again 10 s later with the mount believing to be at home. The next case sent a goto announced as 0.0 deg from the start that drove the axes 34.9 deg in HA and 70 deg in DEC. plan.away (line 585) is still set, so the 20 deg guard (line 632) does not refuse it. Required: once the connection was lost with motion requested, or a stop needed a reconnect, run no further moving cases and do not park again at the end, even if the stop was confirmed; say why and count them as failed.",
+        "coverage": "Diff 43cdf7598..9bb45a968: driver, simulator, generator and libs unchanged. Lost connection in a goto and in a home, for good and back after 6 s, with and without Ctrl-C; TCP silent 12 s in a goto with and without Ctrl-C; power cut in a park and in a goto; early Ctrl-C with a parked mount. Simulator suite 108/108. Hardware suite on the simulator with both opt-ins, firmware 2.1.1: 29 passed, settings restored. No real mount.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "9bb45a968a4357b467f1b0299b00b415d4e05575",
+        "tree": "bb7a32f9750c0ff4691c721591a3d35c4cceea13",
+        "at": "2026-12-24T19:58:05.918239Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Diff 9bb45a968..fe057203b: only the hardware suite and the test record changed. Power cut with the simulator restarted at home with its state lost: in a park (off 10 s and 0.5 s), a goto, a home and a manual/goto part of the whole run: after the loss only :Q# reached the mount. Port kept open over the restart: off 8 s ends the run, 3 s in a goto is stopped by the range guard, 3 s in a park is not noticed (accepted limit). Latch read for all paths that start motion. One lost reply about every 9 s over two whole runs does not end the run, two in a row do. Simulator suite 108/108. Hardware suite on the simulator with both opt-ins, firmware 1.32.1: 29 passed, settings restored, 16 deg travel. No real mount, no serial power cut.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "fe057203bbdaa828805e3a23473d0b82894e40e0",
+        "tree": "0b42bc769d88fad074b9a1e60fd4b911d5347803",
+        "at": "2026-12-24T20:46:31.631428Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-24T12:43:07.320331Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "AUDIT AND PLAN (before coding)\n\nSources read: example indigo_mount_nyx.c (all), serial-commands.md (firmware 2), NYX101.pdf 1.0 (firmware 1), mount_lx200/PROTOCOL.md and its NYX footnote (NYX-101 1.32.1), NYX branches of mount_lx200 and its simulator.\n\nCommand set taken over from the example: :GVP#, :GVN#, :GXEM#, :GXE9#/:GXEA#, :SXE9/:SXEA, :GU#, :GX90#, :GX89#, :GC#/:GL#/:GG#, :SG/:SC/:SL (offset first), :Gt#/:Gg#, :St/:Sg, :GT#, :GRH#/:GDH#, :Gm#, :Sr/:Sd, :MS#, :CM#, :Te#/:Td#, :TQ#/:TS#/:TL#/:TK#, :R0#-:R2# (guide rate), :R3#/:R4#/:R6#/:R9# (move presets), :Mn/s/e/w#, :Qn/s/e/w#, :Q#, :Mg<d>nnnn#, :hP#, :hR#, :hQ#, :hC#.\n\nWeak points of the example (source audit; the first four are the ones in the ticket):\n1. nyx_set_tracking_rate() waits 3 s for '1' after :TQ/:TS/:TL/:TK#, firmware 2 answers nothing. With tracking off :GT# is 0, lastTrackRate stays 0 and every goto sends the rate first and fails.\n2. NYX_TCP_PORT 9999, not served by firmware 2.\n3. MOUNT_ABORT_MOTION waits for motion properties that stay BUSY until the client releases them.\n4. Speeds in the slew rate comment are those of firmware 1.\n5. MOUNT_SET_HOST_TIME stays BUSY after a failed clock write.\n6. A refused MOUNT_TRACKING / MOUNT_TRACK_RATE keeps showing the requested value.\n7. Guide pulse command failures are ignored: the pulse completes OK.\n8. The 1 s status poll overwrites a pending UTC_TIME request (values are copied into the polled items).\n9. A second coordinates request during a goto and a change of a BUSY property are accepted.\n10. The site is read with minute precision (:Gt#/:Gg#), so a site written with seconds reads back rounded at reconnect. :GtH#/:GgH# exist on both firmwares; the firmware 1 document prints the :GgH# format as HH:MM:SS.SSSS, parsed as sexagesimal either way.\n11. A guider connected alone accepts a device that is not a NYX.\n12. A home request while parked shows no ALERT; a refused goto/park shows no controller reason beyond :MS#.\n\nPlan\n- indigo_mount_nyx.driver: mount + guider, generator unchanged, one transactional nyx_open() that identifies the mount by :GVP#, so mount and guider are refused alike on another device. Reply kinds explicit in three helpers (none, one digit, text with validated '#'). Rate commands: reply expected only on firmware 1 (major version of :GVN#); firmware 2 confirmed by :GT# when it carries information.\n- Abort, motion, park, home, polls: standard INDIGO 3 pattern (mount_ioptron), completion from :GU#. Lost port as in mount_ioptron/mount_lx200, plus the example's port watch so an idle mount disconnects at once.\n- UTC offsets of 30/45 minutes: indigo_mount_set_utc_target() takes whole hours only, so the driver keeps the request (time and offset in minutes) itself in on_change_request.\n- Simulator with --firmware 1/2 behaviour, --model, --altaz, --state options, fault injection through the control file, optional TCP listener for the opt-in transport suite.\n- Suites: integration/test_mount_nyx_simulator.c (parallel cases), integration/test_mount_nyx_transport.c (loopback TCP, OPT_IN_DRIVER_TESTS), hardware/test_mount_nyx_hw.c, sanitizer target, guide pulse timing measurement.\n- The example is built outside the repository and run against the same simulator to reproduce defects 1-5.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T12:49:54.731484Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "DEFECTS OF THE EXAMPLE REPRODUCED (example built outside the repository, unchanged, run against mount_nyx_simulator; firmware 2.1.1 and 1.32.1, connected with tracking off and on)\n1. Track rate: firmware 2, LUNAR ends ALERT after 3.2-3.4 s (missing reply); goto after a connect with tracking off ends ALERT after 3.2 s without :MS#. Firmware 1: both OK.\n3. Abort of a manual motion: MOUNT_ABORT_MOTION and MOUNT_MOTION_DEC still BUSY after 8 s, both firmwares, 4 of 4 sessions.\n5. MOUNT_SET_HOST_TIME with a refused :SL#: still BUSY after 6 s, 4 of 4.\n6. Refused :Te#/:Td#: MOUNT_TRACKING ALERT but showing the refused value, 4 of 4.\n2 (default port 9999) and 4 (speeds in a comment) are facts of the source against serial-commands.md, not reproduced on a mount. 7-12 of the audit are source audit only.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T15:28:28.773508Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Scenario-to-test mapping (DRIVER_TESTING_RULES.md). S = indigo_test/integration/test_mount_nyx_simulator.c (89 cases, PTY simulator), T = test_mount_nyx_transport.c (7 cases, loopback TCP, opt-in), H = indigo_test/hardware/test_mount_nyx_hw.c (29 cases, not yet run on hardware).\n\nMount standard\n- Identity and coordinates: S info_and_property_inventory, model_nyx_88/120/101_pro, coordinate_encoding, goto_converts_epoch, malformed_initial_settings; H nyx_reports_identity, nyx_publishes_the_property_contract.\n- Detection and connection: S connection_sequence, connect_publishes_device_state (both firmwares), starts_at_home, parked_at_connect, other_product_refused, silent_device_refused, first_replies_lost, unusable_state_refused, clock_set_at_connect (both firmwares), clock_before_2001_is_not_set, refused_clock_at_connect, settings_survive_reconnect, additional_instance_has_its_own_mount; T other_product_over_tcp, nothing_listens; H nyx_recovers_from_an_unusable_port, nyx_reinitializes.\n- GOTO and SYNC: S goto_*, stalled_goto_stays_busy, sync_position, side_of_pier; H nyx_goes_to_a_nearby_target, nyx_goes_to_a_target_after_connect, nyx_refuses_a_target_below_the_horizon, nyx_syncs_to_its_own_position, nyx_reports_the_side_of_pier.\n- Manual motion, ownership and abort: S manual_motion_*, disconnect_stops_manual_motion, manual_motion_released_when_client_detaches, abort_*, disconnect_stops_goto, defect_abort_manual_motion; H nyx_moves_both_axes, nyx_aborts_a_goto, nyx_aborts_manual_motion.\n- Tracking and rates: S tracking_changed_elsewhere, tracking_holds_the_sky, track_rate_*, defect_track_rate_*, defect_goto_with_tracking_off*, defect_refused_tracking_shows_mount_state; H nyx_tracks_the_sky, nyx_selects_the_tracking_rates.\n- Park and home: S park_and_unpark, parked_at_connect, park_failures, abort_park_and_home, park_and_home_made_elsewhere, home_slew (both firmwares), park_position_is_set; H nyx_goes_home, nyx_parks_and_unparks, nyx_aborts_a_park, nyx_stores_the_park_position (own opt-in variable).\n- Time, location, options: S site_is_written_and_read_back, defect_site_keeps_seconds, utc_and_offsets (both firmwares), host_time, defect_refused_host_time, meridian_limits, guide_rate, configuration_is_restored; H nyx_reads_the_clock, nyx_keeps_utc_offsets, nyx_keeps_the_site, nyx_sets_the_guide_rate, nyx_sets_the_meridian_limits.\n- Requests versus polls: S tracking_requests_survive_polls, defect_utc_request_survives_poll, abort_queued_requests, guider_refuses_pulse_before_queued_goto.\n- Polling and transport loss: S faulted_poll_replies, split_and_late_replies, silence_during_goto, lost_port_*; T connection_closed_by_the_mount, connection_of_idle_guider_closed.\n- Transports and logical siblings: S guider_shares_the_connection, guider_alone (both firmwares); T session_over_tcp (both firmwares), defect_default_port; H nyx_shares_the_connection.\nGuider standard\n- Directions, units, completion: S guider_alone, guider_moves_the_mount, guider_after_parked_mount; H nyx_guides_in_all_directions. Replacement and axes: S guider_replacement_and_axes; H nyx_guides_both_axes_and_replaces_a_pulse. Guide rate: S guide_rate. Shared work: S guider_shares_the_connection, guider_refuses_pulse_before_queued_goto; H nyx_refuses_pulses_while_slewing. Timing: S guider_timing_* (make benchmark-mount-nyx-guide); H nyx_measures_pulse_durations.\n\nNot applicable or open\n- A goto the controller keeps reporting as running stays BUSY without an own time limit (a slew at the lowest rate may last long); abort ends it. A goto that never starts, ends short or whose state cannot be read any more ends ALERT within a bounded time.\n- A return to the sidereal rate made outside INDIGO is not seen on firmware 1, :GU# does not tell it.\n- A zero pulse sends nothing and does not stop a running pulse, the protocol has no stop for one pulse. The mount times the pulse, so a disconnect sends no stop for it (3 s at most).\n- MOUNT_STATE is not exposed. Windows and macOS builds are not verified. No case was run on hardware.\n\nGuide pulse timing on the simulator (make benchmark-mount-nyx-guide, all four directions, 20/50/100/200/500 ms, n = 220 per workload, warm-up round discarded). The mount times the pulse from the duration in the command. Endpoints: command received by the simulator, and first OK of the property seen by the client, on one monotonic clock.\n- guider alone: request to command mean 0.14, max 3.05 ms; command to OK minus duration min -2.49, mean 0.73, median 0.07, p95 4.33, p99 4.64, max 4.69, sd 1.21 ms\n- firmware 2, mount polled: request to command mean 0.14, max 5.39 ms; command to OK minus duration min -3.76, mean 0.59, median 0.07, p95 2.64, p99 4.37, max 4.63, sd 0.99 ms\n- firmware 1, mount polled: request to command mean 3.32, max 356.56 ms; command to OK minus duration min -0.06, mean 57.68, median 0.41, p95 354.09, p99 359.75, max 363.34, sd 129.10 ms. The 50 ms pause after every command, taken over from the example, makes a poll last about 0.35 s and a pulse that starts or ends during it waits. Documented in README.md.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T15:28:28.832256Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Results on the final tree (non-interactive simulator mode, linux arm64, driver 3.0.0.1)\n- Recorded run, python3 tools/run_driver_test.py mount_nyx: 96/96 (89 simulator + 7 network cases).\n- Before it: simulator suite 89/89 twice, 89/89 with ASan and UBSan; network suite 7/7 normal and 7/7 with ASan and UBSan.\n- Regenerating the driver with the unchanged generator gives identical files.\n- Hardware suite: 0 cases executed on hardware. Tried against the simulator only: firmware 1.32.1 with MOUNT_NYX_HW_PARK=1 28/28; firmware 2.1.1 with both opt-in variables 29/29; over loopback TCP, alt-az, southern site 25/25; through tools/run_driver_test.py mount_nyx --hw --port PTY --no-record 25/25. The 29/29 and TCP runs were made before the last change of the suite (stop on a signal, pulse duration limit); the driver did not change after them. Ctrl-C during a goto: motion stopped, no further motion command, exit 130.\nAfter-fix evidence for the example defects reproduced earlier: the defect_* cases of both suites pass with the new driver (rate commands without a reply on firmware 2, abort of a manual motion, refused host time, refused tracking, default TCP port 9998, and the others).\nDefects of the new driver found by the suites and fixed: 24:00:00 or 360*00:00 sent after rounding, a silent end of park or home when the mount stops answering, a closed TCP connection not noticed by an idle guider, a pulse sent before a queued goto.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T16:45:22.453051Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Second round: the six findings of the review (non-interactive simulator mode, linux arm64, driver 3.0.0.1, nothing executed on hardware)\n\n1. Slews without a time limit. Before the fix stalled_goto_is_abandoned, stalled_park_and_home_are_abandoned, slow_slew_is_followed_within_a_limit, lost_stop_is_reported and ignored_stop_shows_the_slew fail. Now a goto, park or home is given up with ALERT, a message and :Q# when the reported position did not move by 0.5 deg within 60 s, or after 900 s. A mount that still slews 5 s after an abort gets :Q# again, MOUNT_ABORT_MOTION is ALERT and the slew is shown BUSY until it ends. All five cases pass.\n2. Hardware suite, target below the horizon: DEC -89 (89 in the south), the case is skipped closer than 31.5 deg to the equator. A goto that is not refused within 0.3 s is aborted; the bus does not publish an unchanged BUSY, so acceptance can not be told from a request without a reply yet. Checked with a modified simulator that accepts every target: the case fails and :Q# follows :MS# after 0.30 s.\n3. Hardware suite, travel: work position and targets are chosen once relative to the start, one function sends every goto and refuses a target outside 18 deg (20 are promised in the header). Measured from the simulator logs for 14 starts (latitude -33 to 60, equatorial and alt-az, at home, parked, both sides of the meridian): at most 16.0 deg per axis. At latitude 10 from home no safe targets exist, the suite refuses and moves nothing. The opt-in home and park cases move farther, the header says so.\n4. Return to sidereal outside INDIGO, firmware 1: before the fix tracking_changed_elsewhere_firmware_1 fails (firmware 2 passes). No rate letter without r or t is sidereal on both now, both pass. That firmware 1 reports sidereal without a letter is taken from the other letters, it is not documented as observed on hardware.\n5. Faults reported by the mount: before the fix reported_faults and fault_at_connect fail. With firmware 2 a fault is published once as ALERT of MOUNT_EQUATORIAL_COORDINATES with its reason and cleared by the next state without it. Code 9 (date and time not set) is no fault, the driver sets the clock at connect. The error codes of firmware 1 are not documented, they are only logged (error_code_is_not_explained_firmware_1).\n6. README: with firmware 1 a pulse may also start up to about 0.4 s late while the mount device is connected.\n\nResults on the final tree\n- Recorded run, python3 tools/run_driver_test.py mount_nyx: 104/104 (97 simulator + 7 network cases)\n- Simulator suite again with ASan and UBSan 97/97; network suite 7/7 and 7/7 with ASan and UBSan.\n- Regenerating the driver with the unchanged generator gives identical files.\n- Hardware suite, 0 cases executed on hardware. Against the simulator with both opt-in variables: firmware 1.32.1 29/29, firmware 2.1.1 29/29, loopback TCP with firmware 2, alt-az and a southern site 29/29. Ctrl-C during a goto: :Q# sent, no further motion command, exit 130.\nThis replaces the totals of the first round.\n\nTo confirm on a real mount: the slowdown after :Q# takes less than 5 s; the home search moves at least 0.5 deg per minute; the hour angle reported at the home position; the state letters of firmware 1 for sidereal tracking.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T17:48:12.469469Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Third round: the three findings of the second review and the wait at home of firmware 1 (non-interactive simulator mode, linux arm64, driver 3.0.0.1, nothing executed on hardware)\n\n1. SAFETY, hardware suite. Every function that starts a motion (goto, the requests that have to be refused, manual motion, guide pulse, home, park, unpark, tracking on) first asks motion_allowed(), so neither the order of the cases nor a filter matters.\n- Before the first motion the suite sets the clock of the mount, checks it and the site, reads the sidereal time of the mount itself (:GS#, over the port while the driver is disconnected) and compares it with that of the driver; more than 1 deg, no reply, a failed clock or site case, or a clock or site changed later means no motion.\n- The hour angle reported at home is used as it is and has to be within 3 deg of +-90. This matters away from home too: there the difference cancels out of the travel, but not out of the altitudes and the side of the meridian.\n- During a goto the reported position is checked every 10 ms: more than 20 deg from the start (a goto that comes back from home or park may only come nearer) or the other side of the pier stops the mount. A goto from outside the range that no home or park explains is not sent.\nProved with the new simulator option --sidereal-error, travel computed from the protocol log of the simulator:\n  60 deg off, at home, parked at home with both opt-in variables, and at hour angle 60 deg, all cases: no motion command at all (:MS#, :M*#, :Mg#, :hC#, :hP#, :hR#, :Te#); the same with a filter for only the guide, manual motion, home, park or shared connection case\n  2 deg off: refused; 0.5 and -0.5 deg off: passes, 16.0 deg at most\n  :SL# refused, :GS# without a reply, site 0/0, a UTC offset case that failed: no motion command\n  each layer on its own, with the others removed in a scratch copy: the home check refuses; the check before the goto refuses; a simulator that slews 60 deg beside the target is stopped at 20.5 deg\n  with these checks removed the same start travels 60 deg and the cases pass\n\n2. A slew requested right after another one was given up had no limits. retry_after_an_abandoned_slew fails on the unfixed driver for goto, park and home (each tried on its own) and passes now; the three handlers clear the flag.\n\n3. A fault that lasts disappeared after a home, a park or a slew started elsewhere. fault_outlasts_a_slew fails on the unfixed driver (after the home) and passes for all three now: a fault is told again whenever the coordinates are OK while the mount still reports it. The same rule fixes a fault that appeared while the position could not be read (fault_outlasts_a_lost_position, fails on the unfixed driver).\n\n4. Waiting at home. NYX101.pdf (firmware 1) documents w \"waiting at home\" and u \"Pause at home\" in :GU#; the reference of firmware 2 says that a NYX does not pause there. w suspends the limits on firmware 1 until the flip goes on, u is taken for the setting and not used. flip_waiting_at_home_firmware_1 fails on the unfixed driver (slew given up after 60 s) and passes now, with 65 s and one hour of waiting, the limits after it and an abort. That N is missing in :GU# while it waits is an assumption, the code takes w for a running goto also when N is there (not tested). The driver can only abort such a flip, not continue it.\n\nResults on the final tree\n- Recorded run, python3 tools/run_driver_test.py mount_nyx: 108/108 (101 simulator + 7 network cases).\n- Simulator suite with ASan and UBSan 101/101; network suite 7/7 and 7/7 with ASan and UBSan.\n- Regenerating the driver with the unchanged generator gives identical files.\n- Hardware suite, 0 cases executed on hardware. Against the simulator with both opt-in variables: firmware 1.32.1 29/29, firmware 2.1.1 29/29, loopback TCP with firmware 2, alt-az and a southern site 29/29. Travel without home and park at most 16.0, 16.0 and 18.0 deg. 14 other starts pass within 16.0 deg, latitude 10 from home is refused. Ctrl-C during a goto and during the check: stopped, no further motion command, exit 130.\nThis replaces the totals of the second round.\n\nTo confirm on a real mount, besides the list of the second round: that :GS# follows its clock and longitude, and that at home it reports an hour angle of 6 h (otherwise the suite refuses to start there and asks for another position).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T19:46:29.067521Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Fourth round: the two findings of the third review, and a test that depended on the hour (non-interactive simulator mode, linux arm64, driver 3.0.0.1, nothing executed on hardware). Driver and simulator are unchanged.\n\n1. SAFETY, hardware suite, lost connection.\n- stop_motion() tries for 60 s to connect again and to abort. It returns true only when no operation runs and the position stands over several polls. Otherwise it says THE MOUNT WAS NOT STOPPED, IT MAY STILL MOVE: CUT ITS POWER.\n- The signal handler and the end of the run report what the stop and the restore returned, nothing else. When the mount can not be reached the original values are listed as NOT RESTORED.\n- After a stop that was not confirmed every further case is NOT RUN and counts as failed, and motion_allowed() refuses.\n- The waits for the mount, home and park included, end when the connection is lost; before, home and park waited up to 600 s.\n- The header says that a lost connection leaves the mount moving and that the tester must be able to cut its power at any time.\n2. The last lines tell the park state read at that moment. \"This run has not moved the mount\" when no motion was requested.\n3. Found by the recorded run (106/108): connect_publishes_device_state, for both firmwares, compared the J2000 declination on the bus with the one of the date within 0.1 deg. The precession is up to 0.15 deg * cos(RA), and RA follows the clock, so the case failed at some hours: with a shifted clock the old check fails at +0 and +12 h and passes at +6 and +18 h. A defect of the test, not of the driver. It converts the epoch now, tolerance 0.001 deg.\n\nLost connection, 44 runs of the final suite through a proxy, each with and without Ctrl-C, the protocol log of the simulator checked for :Q#\n- closed and back after 5 s; goto, manual motion, home, park; TCP and PTY (16 runs): :Q# 5.2 to 5.5 s after the loss, the simulator stands, settings restored\n- closed for good, the same (16 runs): no :Q# possible, \"not stopped\" and NOT RESTORED reported, no motion command afterwards. The manual motion went on in the simulator, as the message says\n- TCP silent for good without being closed; goto, manual motion (4 runs): the same report\n- TCP silent for 12 s; goto, manual motion, home, park (8 runs): with Ctrl-C :Q# is sent and the simulator stands; without it goto, home and park go on and pass, the manual motion fails and is stopped\nAlso: three cases selected and the connection closed in the first: the other two are NOT RUN. Simulator killed (PTY gone) during a goto, a manual motion and before any motion: right report. Ctrl-C with the connection up, during a goto, before and after the unpark: stopped, exit 130, right park state.\nThe suite before this round printed \"The mount was stopped\" with no :Q# sent (TCP, goto, Ctrl-C).\n\nResults on the final tree\n- Recorded run, python3 tools/run_driver_test.py mount_nyx: 108/108 (101 simulator + 7 network cases). The run before it was 106/108, see 3.\n- Simulator suite with the clock shifted by 6, 12 and 18 h: 101/101 each.\n- Hardware suite, 0 cases executed on hardware. Against the simulator with both opt-in variables: firmware 1.32.1 29/29, firmware 2.1.1 29/29, loopback TCP with firmware 2 29/29. Travel without home and park at most 16.0, 16.0 and 18.0 deg. 14 other starts pass, latitude 10 from home is refused.\n- Sanitizer suites not repeated, driver and simulator did not change.\n\nLimits: a mount that can not be reached goes on moving, only its power switch helps. The suite connects to the same port name again: a USB port that comes back under another name is not found, and it does not check that the mount behind the name is the same one.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T20:30:33.533311Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Fifth round: the finding of the fourth review (non-interactive simulator mode, linux arm64, driver 3.0.0.1, nothing executed on hardware). Only indigo_test/hardware/test_mount_nyx_hw.c changed, driver and simulator did not.\n\nSAFETY: a lost connection ends the run of the hardware suite, also when it comes back.\n- One latch, ended, set by end_run() and never cleared. motion_allowed() and the CASE macro read it: every case that is left is NOT RUN with the reason and counts as failed.\n- It is set in the callback of the client, before the harness sees the update, so a loss counts also when it is over before a case looks. The driver ends a requested disconnection OK and a lost or failed connection ALERT, for the mount and the guider. The one connection a case wants to be refused is excepted.\n- It is set as well when a stop needs a new connection or is not confirmed, and in two cases the driver does not see as a loss: no poll for 6.5 s (a mount switched off behind a USB port that stays; one lost reply is up to about 5.8 s), and a mount more than 1 deg from where it was when the suite closed the connection for a moment.\n- After that only :Q# and settings that move nothing: no park, unpark, home or tracking on. What is not put back for that reason is listed as NOT RESTORED with its original value. This holds before the first motion as well.\n- No travel or distance is printed from a position without a connection, and no travel summary after a loss.\n- The header says so. The end of the run tells to make sure that the mount knows where it points.\n\nPower cut during the operation, simulator killed and started again at home with its state lost, its protocol log checked. After every loss only :Q# and in one run :R1# (guide rate), no motion command and no tracking on:\n- final binary: goto, park (the case of the review), home, manual motion, guiding over TCP with 10 s off; power cut while the mount is asked for its sidereal time, 1 s off, PTY that stays open; park with 5 s off and goto with 6 s off, PTY that stays open\n- same suite with the silence limit at 8 s instead of 6.5 s, 18 runs: these over TCP and over a PTY that stays open, during the tracking case, before the first motion, with Ctrl-C, and with a mount that was parked at the start\nConnection dropped and back, the mount goes on (final binary, 8 runs): goto over TCP and PTY, manual motion, home, park with and without Ctrl-C, guiding, and 0.3 s during the tracking case: :Q#, the simulator stands, the cases left are NOT RUN.\nTwo single lost :GU# replies do not end the run (firmware 1 and 2, PASS).\n\nResults on the final tree\n- Hardware suite, 0 cases executed on hardware. Against the simulator with both opt-in variables: firmware 1.32.1 29/29, firmware 2.1.1 29/29, loopback TCP with firmware 2 29/29. Ctrl-C during a goto with the connection up: stopped, exit 130.\n- Recorded run, python3 tools/run_driver_test.py mount_nyx: 108/108 (101 simulator + 7 network cases).\n\nNot covered: a mount switched off and on for less than about 5 s behind a port that stays open and without the driver seeing a loss. How long a NYX takes to start, and whether its USB port stays open without power, is not known here.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-24T20:51:45.552010Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "The owner wants no follow-up ticket for the run on a real mount; reservation aea33a29-261c-4f53-97cb-26ad6c822e22 was created by mistake and deleted.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "41e93fbdb1c4c5f332099951fd994e259a28f458",
+      "tree": "0b42bc769d88fad074b9a1e60fd4b911d5347803",
+      "base": "master",
+      "at": "2026-12-24T20:51:45.661079Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-24T12:09:18.889318Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-24T12:13:03.835913Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 30796439.825,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 10
+    }
+  },
+  "journal": {
+    "entries": 121,
+    "sha256": "64a1fc95b0d39a34d05e660fc92bc71c3a2b186a7e05dceddb2e0f551694dbbe"
+  }
+}
