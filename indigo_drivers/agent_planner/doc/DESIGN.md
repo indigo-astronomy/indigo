@@ -1,12 +1,12 @@
 # INDIGO Planner Agent - Design
 
-Revision: 11.12.2026
+Revision: 25.12.2026
 
 Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000013`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000015`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -83,7 +83,7 @@ The Scheduler Agent drives the same Scripting Agent sequencer, so `indigo_agent_
 | Role | Base names | Read | Written |
 | --- | --- | --- | --- |
 | Scripting | `Scripting Agent` | `SEQUENCE_STATE`, `SEQUENCE_FAILURE`, `SEQUENCER_OWNER`, `MERIDIAN_FLIP`, `AGENT_ABORT_PROCESS`, `AGENT_PAUSE_PROCESS`, `AGENT_PLANNER_DISPATCH` | `AGENT_SCRIPTING_RUN_SCRIPT`, `AGENT_ABORT_PROCESS`, `AGENT_PAUSE_PROCESS` |
-| Mount | `Mount Agent` | `GEOGRAPHIC_COORDINATES`, `AGENT_START_PROCESS` | |
+| Mount | `Mount Agent` | `GEOGRAPHIC_COORDINATES`, `AGENT_START_PROCESS` | `MOUNT_TRACK_RATE_OFFSET` (8.4) |
 | Auxiliary | `Auxiliary Agent` | `AGENT_AUX_SAFETY` | |
 | Imager | `Imager Agent` | `AGENT_START_PROCESS` | |
 | Guider | `Guider Agent` | `AGENT_START_PROCESS` | `AGENT_ABORT_PROCESS` |
@@ -420,6 +420,19 @@ Tokens: the execution UUID for a run, `estimate:<task uuid>:<body hash %08x>` fo
 - **Release** (`send_release()`, `planner_script_release()`) at every process end.
 - **Stale ownership** after a restart is released only when no process runs, no orphan is monitored, the configuration restore has ended and `CONFIG` is not Busy (`release_stale()`): `The stale sequencer ownership of the planner is released`.
 
+### 8.4 Track rate offset
+
+A run that sets `MOUNT_TRACK_RATE_OFFSET`, for example with `set_object_motion()`, and ends before its `reset_track_rate_offset()` would make the next target drift. The planner therefore observes the property (`observe_offset()`) of the Mount Agent the sequencer was taken with (`offset_mount()`, from `SEQUENCER_OWNER`, also when that agent has disappeared; without an ownership the one in use) and clears it around every run of a task or a hook:
+
+- **after** a run, whatever ended it: `clear_offset_start()` is called by `after_execution()`, by `finish_execute()` while a record is still set (a user ABORT, a stop timeout) and by `orphan_outcome()`. The next decision, the release of the sequencer and the end of the process do not wait for it;
+- **before** a run: `offset_step()` lets `dispatch()` follow only when the property is not Busy and the offset is 0. Otherwise it starts a clearing, or waits for the one in progress, with the reason `waiting for the mount to clear its track rate offset`. The wait is part of the decision loop (9.2), so ABORT and STOP end it at once, and a pause, the unsafe hold, an urgent task and a foreign sequence act as in any other wait. An estimate changes nothing.
+
+A mount driver drops a change that arrives while the property is Busy, for example with the change of the run that was just aborted. So `clear_offset_step()` sends the change only when the property is not Busy, and again, at most once a second, until the mount shows an offset of 0 (below 0.001 "/s) and has not answered with Alert. It runs on every change of the property and as a delayed handler, never as a blocking wait. An offset that is 0 already causes no change, `DEC` is sent only when the property has it, and a mount without the property has nothing to clear.
+
+The change is sent by a script of its own (`planner_script_clear_offset()`), which does nothing while a sequence runs or another client owns the sequencer; the clearing then ends, and the offset belongs to the other client. When the Scripting Agent is lost during a run, `scripting_lost()` makes the planner send the change to the Mount Agent itself.
+
+A clearing ends at the latest after `STOP_TIMEOUT` with the message `The track rate offset of <mount> was not cleared within STOP_TIMEOUT`. This alone has no further effect: the limits and the outcome of a wait belong to the decision loop (`offset_since`). They count from the first decision that waited, whatever clearings end or start meanwhile, and the wait is dropped by every decision that does not wait (a pause, the unsafe hold, a foreign sequence, nothing to run) and by the end of the process, so the next dispatch gets a fresh attempt with the full time. A clearing left by the previous process does not shorten it: on the same mount it goes on with the full time of the new wait, and when another Mount Agent is in use now, the clearing of that one replaces it. A run that still waits after `STOP_TIMEOUT` is not started, its record stays as it is, and the process ends Alert with `The track rate offset of the mount was not cleared` after the `SHUTDOWN` hooks. `UNSAFE`, `NIGHT_END` and `SHUTDOWN` hooks close and park, so they wait at most 5 s and then start with an offset that is not cleared, with a message.
+
 ## 9. Executor
 
 ### 9.1 Start (`execute_start()`, `execute_started()`)
@@ -488,14 +501,14 @@ For user ABORT, urgent and unsafe interruptions, aborted foreign sequences and l
 
 ### 9.9 Loss of agents
 
-- Scripting Agent lost (`scripting_lost()`): a running record fails `Scripting Agent lost`, the process ends Alert.
+- Scripting Agent lost (`scripting_lost()`): a running record fails `Scripting Agent lost`, the track rate offset is cleared (8.4), the process ends Alert.
 - Mount Agent lost: the last valid site stays.
 - Auxiliary Agent lost: safety information is missing.
 - Imager, Guider, Solver lost: left out of the stop wait; their steps fail in the sequence.
 
 ### 9.10 State between executions
 
-The planner sets nothing on the Imager Agent and resets nothing between executions. Bodies label their data (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_subdirectory()`) and set up the state they need; shared settings such as the storage root (`set_directory()`) and the meridian flip belong in a `STARTUP` hook. While the planner owns the sequencer, `Sequencer.js` sends a warning for a `set_directory()` step that changes the storage root, because the images under the previous root drop out of `AGENT_IMAGER_DOWNLOAD_FILES`; the folder of a task or execution is chosen with `set_subdirectory()`, relative to the root.
+The planner sets nothing on the Imager Agent and resets nothing between executions except the track rate offset of the mount (8.4). Bodies label their data (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_subdirectory()`) and set up the state they need; shared settings such as the storage root (`set_directory()`) and the meridian flip belong in a `STARTUP` hook. While the planner owns the sequencer, `Sequencer.js` sends a warning for a `set_directory()` step that changes the storage root, because the images under the previous root drop out of `AGENT_IMAGER_DOWNLOAD_FILES`; the folder of a task or execution is chosen with `set_subdirectory()`, relative to the root.
 
 ### 9.11 Restart reconciliation (`reconcile()`, `try_reconcile()`, `orphan_outcome()`)
 
@@ -585,7 +598,7 @@ The process state is not persisted: after a restart the agent is `IDLE`, `EXECUT
 | `indigo_test/unit/test_agent_planner_exec.c` | wrapper scripts, estimates, outcomes, paused time in the run length, urgent selection, hooks, safety helpers |
 | `indigo_test/integration/test_agent_planner_config.c` | properties, ADD/edit/delete, persistence and replay, CONFIG and PROFILE, `RESET` |
 | `indigo_test/integration/test_agent_planner_reschedule.c` | `RESCHEDULE_PLAN` on the bus, `RESET` refused while it runs, `MERIDIAN_FLIP` changed or deleted |
-| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, edits of a running task, library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: ABORT while a dispatch is unanswered (confirmed, refused, never answered), paused time left out of the measured duration, `AGENT_PLANNER_TASK_PROGRESS`, related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver |
+| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, edits of a running task, the track rate offset cleared around runs with a stand-in Mount Agent (slow, refusing, disappearing, interrupted while Busy, a pause, a STOP and a foreign sequence during the wait), library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: ABORT while a dispatch is unanswered (confirmed, refused, never answered), paused time left out of the measured duration, `AGENT_PLANNER_TASK_PROGRESS`, related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver |
 | `indigo_test/integration/test_agent_planner_hooks.c` | urgent tasks, hooks and their failures, standby, STOP |
 | `indigo_test/integration/test_agent_planner_safety.c` | unsafe hold with a stand-in Auxiliary Agent publishing `AGENT_AUX_SAFETY`, an urgent execution interrupted by the hold, a failing `SAFE` hook |
 | `indigo_test/integration/run_planner_simulators.py` | opt-in (`make -C indigo_test test-planner-simulators`): a private `indigo_server` with the real Scripting, Imager, Mount, Guider and Auxiliary agents and the CCD, mount and aux simulators; the embedded library loaded by the planner, guider calibration and a guided capture with the pointing in the frames, an `abort_current` urgent task interrupting a guided capture that then runs again, and the unsafe hold driven by the wind of the weather station with `UNSAFE` and `SAFE` hooks |
@@ -598,6 +611,9 @@ The shared integration helpers are in `indigo_test/integration/planner_test_comm
 
 ## 15. Limitations
 
+- An offset of a run that is not cleared after the end of the process, for example because the mount refused it, the planner was unloaded, another sequence started at once or the next run already uses another Mount Agent, stays until the planner clears it before its next run with that mount. The same holds for an orphan whose Scripting Agent is unrelated or lost, or whose end was not observed.
+- After an ownership loss the offset of the interrupted run is left to the new owner of the sequencer.
+- The planner relies on the state the mount publishes. With a mount driver on another INDIGO server than the Mount Agent, a change that was sent just before an abort and is not yet shown as Busy is seen only once the mount publishes it.
 - The wrapper depends on the documented internal `indigo_sequencer.sequence` and on `Sequence.prototype.estimate()`; both are pinned by integration tests.
 - Estimates run user code up to `start()`; a body that acts before `start()` has side effects at ADD and edit. This is documented, not enforced.
 - Constraints are sampled every 60 s with exact interval ends; a boundary between samples can be crossed by up to a minute. The Moon altitude is geocentric, without parallax (about 0.2° at the horizon, about 1° in separation).

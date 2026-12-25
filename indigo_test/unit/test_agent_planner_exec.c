@@ -98,6 +98,8 @@ static void run_wrapper_defines_planner_task(void) {
 	// The body is a string literal evaluated in global scope after the embedded library is loaded into an idle sequencer.
 	ASSERT_TRUE(strstr(script, "var body = \"\\nvar sequence = new Sequence(planner_task.name);\\nsequence.wait(5);\\nsequence.start();\";") != NULL || strstr(script, "var body = \"var sequence = new Sequence(planner_task.name);\\nsequence.wait(5);\\nsequence.start();\";") != NULL);
 	ASSERT_TRUE(strstr(script, "(0, eval)(indigo_sequencer_source);") != NULL);
+	// The track rate offset is cleared before the wrapper is sent, not by it.
+	ASSERT_TRUE(strstr(script, "MOUNT_TRACK_RATE_OFFSET") == NULL);
 	ASSERT_TRUE(strstr(script, "try { (0, eval)(body); } catch (error) { warning = \"Script error: \" + error; }") != NULL);
 	ASSERT_TRUE(strstr(script, "if (indigo_sequencer.sequence == null) { result = warning != \"\" ? warning : \"" PLANNER_RESULT_NO_SEQUENCE "\"; warning = \"\"; }") != NULL);
 	ASSERT_TRUE(strstr(script, "result = \"" PLANNER_RESULT_NO_LIBRARY "\";") != NULL);
@@ -149,6 +151,14 @@ static void prepare_and_release_scripts(void) {
 	const char *load = strstr(script, "(0, eval)(indigo_sequencer_source);");
 	const char *running = strstr(script, "} else if (running) {");
 	ASSERT_TRUE(load != NULL && running != NULL && running < load && load < strstr(script, "indigo_sequencer_take("));
+	free(script);
+	script = planner_script_clear_offset("Planner Agent", "Mount Agent", true);
+	ASSERT_TRUE(strstr(script, "indigo_sequencer.sequence == null") != NULL);
+	ASSERT_TRUE(strstr(script, "(indigo_sequencer_owner == null || indigo_sequencer_owner.name == \"Planner Agent\")") != NULL);
+	ASSERT_TRUE(strstr(script, "indigo_change_number_property(\"Mount Agent\", \"MOUNT_TRACK_RATE_OFFSET\", { RA: 0, DEC: 0 });") != NULL);
+	free(script);
+	script = planner_script_clear_offset("Planner Agent", "Mount Agent", false);
+	ASSERT_TRUE(strstr(script, "\"MOUNT_TRACK_RATE_OFFSET\", { RA: 0 });") != NULL);
 	free(script);
 	script = planner_script_release("Planner Agent");
 	ASSERT_STREQ("if (typeof indigo_sequencer_release === \"function\") { indigo_sequencer_release(\"Planner Agent\"); }\n", script);

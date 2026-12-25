@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000014
+#define DRIVER_VERSION 0x03000015
 #define DRIVER_NAME	"indigo_agent_planner"
 #define CONFLICTING_DRIVER	"indigo_agent_scheduler"
 
@@ -142,6 +142,14 @@ typedef struct {
 	double offset;
 } observed_flip;
 
+// The last MOUNT_TRACK_RATE_OFFSET seen from an agent of the Mount role, related or not (8.4 of DESIGN.md).
+typedef struct {
+	char device[INDIGO_NAME_SIZE];
+	indigo_property_state state;
+	bool has_dec;
+	double ra, dec;
+} observed_offset;
+
 // The last AGENT_AUX_SAFETY seen from an agent of the Auxiliary role, related or not (2.4, 10).
 typedef struct {
 	char device[INDIGO_NAME_SIZE];
@@ -160,6 +168,7 @@ typedef struct {
 
 #define SITE_SLOTS														8
 #define FLIP_SLOTS														8
+#define OFFSET_SLOTS													8
 #define SCRIPTING_SLOTS												4
 #define PROCESS_SLOTS													16
 #define SAFETY_SLOTS													4
@@ -172,6 +181,7 @@ typedef struct {
 	char failure[INDIGO_VALUE_SIZE];
 	bool owner_defined;
 	char owner[INDIGO_NAME_SIZE];
+	char mount[INDIGO_NAME_SIZE];
 	char solver[INDIGO_NAME_SIZE];
 	indigo_property_state abort_state;
 	planner_dispatch dispatch;
@@ -297,6 +307,19 @@ typedef struct {
 	planner_site site;
 	observed_flip flips[FLIP_SLOTS];
 	observed_safety safeties[SAFETY_SLOTS];
+	// The clearing of the track rate offset of the mount in progress (8.4 of DESIGN.md), owned by the queue.
+	observed_offset offsets[OFFSET_SLOTS];
+	bool clearing;
+	char clear_mount[INDIGO_NAME_SIZE];			// the Mount Agent whose offset is cleared
+	bool clear_direct;											// the Scripting Agent is lost, the change is sent to the Mount Agent itself
+	bool clear_sent;												// a change was sent to clear_mount and no OK followed, so an ALERT is its refusal
+	double clear_since;											// indigo_monotonic_time() of its start
+	double clear_until;											// and of its deadline
+	double clear_next;											// and from which the change may be sent again
+	// The wait of the decision loop for the mount before a dispatch, the only owner of its limits and its outcome: clearings
+	// may end and start during it. It is dropped by every decision that does not wait and by the end of the process.
+	bool offset_waiting;										// this decision waits
+	double offset_since;										// indigo_monotonic_time() of the first decision that waited, 0 without one
 	bool flip_enabled;								// MERIDIAN_FLIP.ENABLED of the related Scripting Agent, false without the property
 	double flip_offset;								// its OFFSET, hours
 	// Locking rule. The device queue is the only writer of the queue-owned properties (AGENT_START_PROCESS,
@@ -1543,6 +1566,173 @@ static void send_release(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->release_sent = true;
 }
 
+// -------------------------------------------------------------------------------- Track rate offset (8.4 of DESIGN.md)
+
+// A track rate offset a run set, for example by set_object_motion(), never carries into another run. The clearing starts
+// after every run and before a dispatch that finds an offset, and it is over only when the mount shows an offset of 0 that
+// is not BUSY: a mount drops a change while it still processes another one, so the change is sent when the property is no
+// longer BUSY and sent again until the offset is 0. It ends at the latest after STOP_TIMEOUT. The clearing never waits in a
+// handler and is independent of the process, so it also continues after the end of EXECUTE_PLAN.
+#define CLEAR_RETRY_DELAY											1
+#define CLEAR_HOOK_WAIT												5			// the longest wait of an UNSAFE, NIGHT_END or SHUTDOWN hook
+#define CLEAR_DEFINE_WAIT											2			// the longest wait for the property of a Mount Agent that is not related
+#define CLEAR_TOLERANCE												0.001	// "/s
+
+static void executor_event(indigo_device *device);
+
+static observed_offset *offset_slot(indigo_device *device, const char *name) {
+	for (int i = 0; i < OFFSET_SLOTS && *name; i++) {
+		if (!strcmp(DEVICE_PRIVATE_DATA->offsets[i].device, name)) {
+			return DEVICE_PRIVATE_DATA->offsets + i;
+		}
+	}
+	return NULL;
+}
+
+// The mount whose offset is checked and cleared: the one the sequencer was taken with, also when it is not related any
+// more or has disappeared, otherwise the one in use.
+static void offset_mount(indigo_device *device, char *buffer) {
+	observed_scripting *scripting = related_scripting(device);
+	if (scripting != NULL && *scripting->mount && !strcmp(scripting->owner, device->name)) {
+		snprintf(buffer, INDIGO_NAME_SIZE, "%s%s", scripting->mount, agent_host(DEVICE_PRIVATE_DATA->scripting_agent));
+	} else {
+		agent_in_use(device, ROLE_MOUNT, buffer, INDIGO_NAME_SIZE);
+	}
+}
+
+// A mount without the property has no offset. A mount that answered the clearing with ALERT still has it, whatever value
+// it shows.
+static bool offset_is_clear(indigo_device *device, const char *mount) {
+	observed_offset *slot = offset_slot(device, mount);
+	if (slot == NULL) {
+		return true;
+	}
+	bool refused = slot->state == INDIGO_ALERT_STATE && DEVICE_PRIVATE_DATA->clear_sent && !strcmp(mount, DEVICE_PRIVATE_DATA->clear_mount);
+	return slot->state != INDIGO_BUSY_STATE && !refused && fabs(slot->ra) < CLEAR_TOLERANCE && fabs(slot->dec) < CLEAR_TOLERANCE;
+}
+
+static void clear_offset_step(indigo_device *device);
+
+static void clear_offset_end(indigo_device *device) {
+	indigo_cancel_pending_handler(device, clear_offset_step);
+	DEVICE_PRIVATE_DATA->clearing = DEVICE_PRIVATE_DATA->clear_direct = false;
+	executor_event(device);
+}
+
+// One step of the clearing, on every change of the observed offset, at the time of a retry and at the deadline.
+static void clear_offset_step(indigo_device *device) {
+	if (!DEVICE_PRIVATE_DATA->clearing) {
+		return;
+	}
+	const char *mount = DEVICE_PRIVATE_DATA->clear_mount;
+	observed_scripting *scripting = related_scripting(device);
+	double now = indigo_monotonic_time();
+	// A sequence that runs now, or the sequencer of another owner: the offset is no longer this planner's.
+	if (scripting != NULL ? (scripting->sequence_defined && scripting->sequence_state == INDIGO_BUSY_STATE) || (scripting->owner_defined && *scripting->owner && strcmp(scripting->owner, device->name)) : !DEVICE_PRIVATE_DATA->clear_direct) {
+		clear_offset_end(device);
+		return;
+	}
+	observed_offset *slot = offset_slot(device, mount);
+	double next = DEVICE_PRIVATE_DATA->clear_until;
+	if (slot == NULL && strcmp(mount, DEVICE_PRIVATE_DATA->mount_agent) && now < DEVICE_PRIVATE_DATA->clear_since + CLEAR_DEFINE_WAIT) {
+		next = DEVICE_PRIVATE_DATA->clear_since + CLEAR_DEFINE_WAIT;
+	} else if (offset_is_clear(device, mount)) {
+		clear_offset_end(device);
+		return;
+	} else if (now >= DEVICE_PRIVATE_DATA->clear_until) {
+		indigo_send_message(device, NULL, "The track rate offset of %s was not cleared within STOP_TIMEOUT", mount);
+		clear_offset_end(device);
+		return;
+	} else if (slot->state != INDIGO_BUSY_STATE) {
+		if (now >= DEVICE_PRIVATE_DATA->clear_next) {
+			DEVICE_PRIVATE_DATA->clear_sent = true;
+			DEVICE_PRIVATE_DATA->clear_next = now + CLEAR_RETRY_DELAY;
+			if (scripting != NULL) {
+				char name[INDIGO_NAME_SIZE];
+				local_name(mount, name, sizeof(name));
+				char *script = planner_script_clear_offset(device->name, name, slot->has_dec);
+				send_script(device, script);
+				indigo_safe_free(script);
+			} else {
+				static const char *items[] = { MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME };
+				static const double values[] = { 0, 0 };
+				indigo_change_number_property(FILTER_DEVICE_CONTEXT->client, mount, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, slot->has_dec ? 2 : 1, items, values);
+			}
+		}
+		next = fmin(next, DEVICE_PRIVATE_DATA->clear_next);
+	}
+	indigo_cancel_pending_handler(device, clear_offset_step);
+	queue_handler(device, INDIGO_TASK_PRIORITY_TIME, fmax(next - now, 0), clear_offset_step);
+}
+
+// With direct the Scripting Agent is lost.
+static void clear_offset_start(indigo_device *device, bool direct) {
+	char mount[INDIGO_NAME_SIZE];
+	offset_mount(device, mount);
+	if (strcmp(mount, DEVICE_PRIVATE_DATA->clear_mount)) {
+		INDIGO_COPY_NAME(DEVICE_PRIVATE_DATA->clear_mount, mount);
+		DEVICE_PRIVATE_DATA->clear_sent = false;
+	}
+	DEVICE_PRIVATE_DATA->clearing = true;
+	DEVICE_PRIVATE_DATA->clear_direct = direct;
+	DEVICE_PRIVATE_DATA->clear_since = indigo_monotonic_time();
+	DEVICE_PRIVATE_DATA->clear_until = DEVICE_PRIVATE_DATA->clear_since + SETTING(SETTING_STOP_TIMEOUT);
+	DEVICE_PRIVATE_DATA->clear_next = 0;
+	if (offset_slot(device, DEVICE_PRIVATE_DATA->clear_mount) == NULL && strcmp(DEVICE_PRIVATE_DATA->clear_mount, DEVICE_PRIVATE_DATA->mount_agent)) {
+		indigo_property property = { 0 };
+		INDIGO_COPY_NAME(property.device, DEVICE_PRIVATE_DATA->clear_mount);
+		INDIGO_COPY_NAME(property.name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME);
+		indigo_enumerate_properties(FILTER_DEVICE_CONTEXT->client, &property);
+	}
+	clear_offset_step(device);
+}
+
+typedef enum {
+	OFFSET_CLEAR = 0,		// the run may start
+	OFFSET_PENDING,			// the mount has not cleared the offset yet; the end of the clearing makes the next decision
+	OFFSET_FAILED				// it did not within STOP_TIMEOUT
+} offset_result;
+
+static void offset_wait_end(indigo_device *device) {
+	DEVICE_PRIVATE_DATA->offset_waiting = false;
+	DEVICE_PRIVATE_DATA->offset_since = 0;
+}
+
+// The state of the offset before a dispatch. A hook that closes or parks (closing) is not held longer than
+// CLEAR_HOOK_WAIT and runs also with an offset that was not cleared. Both limits count from the first decision that
+// waited, whatever happens to the clearings meanwhile.
+static offset_result offset_before_run(indigo_device *device, bool closing) {
+	char mount[INDIGO_NAME_SIZE];
+	offset_mount(device, mount);
+	double now = indigo_monotonic_time();
+	offset_result result = OFFSET_PENDING;
+	if (DEVICE_PRIVATE_DATA->offset_since == 0) {
+		DEVICE_PRIVATE_DATA->offset_since = now;
+		// A clearing in progress, for example one left by the previous process, gets the full time of the wait.
+		DEVICE_PRIVATE_DATA->clear_until = now + SETTING(SETTING_STOP_TIMEOUT);
+	}
+	if (offset_is_clear(device, mount)) {
+		result = OFFSET_CLEAR;
+	} else if (closing && now >= DEVICE_PRIVATE_DATA->offset_since + CLEAR_HOOK_WAIT) {
+		indigo_send_message(device, NULL, "The hook starts although the track rate offset of %s is not cleared", mount);
+		result = OFFSET_CLEAR;
+	} else if (!closing && now >= DEVICE_PRIVATE_DATA->offset_since + SETTING(SETTING_STOP_TIMEOUT)) {
+		result = OFFSET_FAILED;
+	}
+	if (result == OFFSET_PENDING) {
+		DEVICE_PRIVATE_DATA->offset_waiting = true;
+		if (!DEVICE_PRIVATE_DATA->clearing || strcmp(mount, DEVICE_PRIVATE_DATA->clear_mount)) {
+			clear_offset_start(device, false);
+		}
+	} else {
+		offset_wait_end(device);
+		if (DEVICE_PRIVATE_DATA->clearing) {
+			clear_offset_end(device);
+		}
+	}
+	return result;
+}
+
 // 2.5.5: SEQUENCER_OWNER of the related Scripting Agent names this planner while no process runs, no orphan is monitored
 // and no stored RUNNING record waits for its reconciliation, for example after a restart during EXECUTE_PLAN: the stale
 // ownership is released, once until the owner changes. Nothing is released before the restore of the attach has ended or
@@ -1982,10 +2172,14 @@ static void reset_hooks(indigo_device *device) {
 // before this.
 static void finish_execute(indigo_device *device, indigo_property_state state, const char *message) {
 	indigo_cancel_pending_handler(device, executor_tick);
+	if (*DEVICE_PRIVATE_DATA->record) {
+		clear_offset_start(device, false);
+	}
 	if (DEVICE_PRIVATE_DATA->exec != EXEC_NONE && !*DEVICE_PRIVATE_DATA->orphan) {
 		send_release(device);
 	}
 	DEVICE_PRIVATE_DATA->exec = EXEC_NONE;
+	offset_wait_end(device);
 	DEVICE_PRIVATE_DATA->record[0] = 0;
 	DEVICE_PRIVATE_DATA->token[0] = 0;
 	DEVICE_PRIVATE_DATA->owner_taken = DEVICE_PRIVATE_DATA->ownership_lost = DEVICE_PRIVATE_DATA->stop_requested = DEVICE_PRIVATE_DATA->aborting = DEVICE_PRIVATE_DATA->adopt_start = false;
@@ -2040,6 +2234,9 @@ static void finish_stop(indigo_device *device) {
 // any other adopted hook is kept for execute_started(), which runs SHUTDOWN and ends with it (9.2).
 static void after_execution(indigo_device *device) {
 	unsigned triggers = DEVICE_PRIVATE_DATA->hook_triggers;
+	if (*DEVICE_PRIVATE_DATA->record) {
+		clear_offset_start(device, false);
+	}
 	DEVICE_PRIVATE_DATA->record[0] = 0;
 	DEVICE_PRIVATE_DATA->cause = PLANNER_CAUSE_NONE;
 	DEVICE_PRIVATE_DATA->abort_observed = false;
@@ -2779,6 +2976,27 @@ typedef enum {
 	STEP_AGAIN			// the state changed; the decision starts over
 } step_result;
 
+// Before every dispatch: the run starts only when the mount has no track rate offset. The wait is part of the decision
+// loop, so ABORT, STOP, a pause, the unsafe hold and a foreign sequence act during it. An offset that is not cleared
+// within STOP_TIMEOUT would make every further target drift: the run is not started, its record stays as it is, and the
+// process ends ALERT after the SHUTDOWN hooks.
+static step_result offset_step(indigo_device *device, bool closing) {
+	switch (offset_before_run(device, closing)) {
+		case OFFSET_CLEAR:
+			return STEP_ON;
+		case OFFSET_PENDING: {
+			double check = SETTING(SETTING_CHECK_INTERVAL);
+			set_phase(device, waiting_phase(device), "waiting for the mount to clear its track rate offset");
+			double limit = closing ? CLEAR_HOOK_WAIT : SETTING(SETTING_STOP_TIMEOUT);
+			schedule_tick(device, fmin(check, fmax(DEVICE_PRIVATE_DATA->offset_since + limit - indigo_monotonic_time(), 0)));
+			return STEP_DONE;
+		}
+		default:
+			request_end(device, INDIGO_ALERT_STATE, "The track rate offset of the mount was not cleared");
+			return STEP_AGAIN;
+	}
+}
+
 // 7.2 step 4: the occurrence in progress continues, otherwise the next pending one by precedence starts. In the unsafe
 // hold and while paused only UNSAFE and NIGHT_END start; while the process ends only UNSAFE, NIGHT_END and SHUTDOWN. A
 // STOP never reaches this step: it ends the process when the running record ends (finish_stop()).
@@ -2801,12 +3019,18 @@ static step_result hook_step(indigo_device *device, time_t now) {
 	}
 	planner_store *store = &DEVICE_PRIVATE_DATA->store;
 	while (DEVICE_PRIVATE_DATA->occurrence_next < DEVICE_PRIVATE_DATA->occurrence_count) {
-		int n = DEVICE_PRIVATE_DATA->occurrence_next++;
+		int n = DEVICE_PRIVATE_DATA->occurrence_next;
 		planner_task *hook = planner_store_find(store, DEVICE_PRIVATE_DATA->occurrence_hooks[n]);
 		// A hook deleted or disabled meanwhile is skipped.
 		if (hook == NULL || hook->kind != PLANNER_HOOK || !hook->enabled) {
+			DEVICE_PRIVATE_DATA->occurrence_next++;
 			continue;
 		}
+		step_result step = offset_step(device, (DEVICE_PRIVATE_DATA->occurrence_masks[n] & PLANNER_TRIGGERS_NOT_PAUSED) != 0);
+		if (step != STEP_ON) {
+			return step;
+		}
+		DEVICE_PRIVATE_DATA->occurrence_next++;
 		DEVICE_PRIVATE_DATA->hook_triggers = DEVICE_PRIVATE_DATA->occurrence_masks[n];
 		int index = planner_hook_add_record(hook);
 		dispatch(device, hook, index, now);
@@ -2942,8 +3166,14 @@ static void decide(indigo_device *device) {
 				DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_RESUME);
 				continue;
 			}
-			dispatch(device, urgent, planner_urgent_record(urgent), now);
-			return;
+			step = offset_step(device, false);
+			if (step == STEP_ON) {
+				dispatch(device, urgent, planner_urgent_record(urgent), now);
+			}
+			if (step != STEP_AGAIN) {
+				return;
+			}
+			continue;
 		}
 		// Step 8: an estimate of a candidate is pending.
 		if (await_estimates(device)) {
@@ -2993,8 +3223,14 @@ static void decide(indigo_device *device) {
 				continue;
 			}
 			if (execution->start <= now) {
-				dispatch(device, task, index, now);
-				return;
+				step = offset_step(device, false);
+				if (step == STEP_ON) {
+					dispatch(device, task, index, now);
+				}
+				if (step != STEP_AGAIN) {
+					return;
+				}
+				continue;
 			}
 			if (idle_due(device, now, execution->start)) {
 				DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_IDLE);
@@ -3087,7 +3323,12 @@ static void executor_tick(indigo_device *device) {
 			stop_check(device);
 			break;
 		case EXEC_WAITING:
+			DEVICE_PRIVATE_DATA->offset_waiting = false;
 			decide(device);
+			if (!DEVICE_PRIVATE_DATA->offset_waiting) {
+				// The decision left the wait for the mount (a pause, the unsafe hold, a foreign sequence, nothing to run).
+				offset_wait_end(device);
+			}
 			break;
 		default:
 			break;
@@ -3186,6 +3427,9 @@ static void prepare_answer(indigo_device *device, const planner_dispatch *dispat
 static void scripting_lost(indigo_device *device) {
 	time_t now = planner_time();
 	planner_task *task;
+	// No script can clear the offset of the lost run any more. An orphan's sequence may still run after its agent was
+	// unrelated, so its offset is left to the clearing before the next run.
+	bool direct = DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE && (*DEVICE_PRIVATE_DATA->record || DEVICE_PRIVATE_DATA->clearing);
 	if (*DEVICE_PRIVATE_DATA->orphan) {
 		int index = planner_exec_find(&DEVICE_PRIVATE_DATA->store, DEVICE_PRIVATE_DATA->orphan, &task);
 		if (index >= 0 && task->execution[index].state == PLANNER_RUNNING) {
@@ -3206,6 +3450,9 @@ static void scripting_lost(indigo_device *device) {
 		record_changed(device);
 	}
 	finish_execute(device, INDIGO_ALERT_STATE, "Scripting Agent lost");
+	if (direct) {
+		clear_offset_start(device, true);
+	}
 }
 
 // 2.5.3: a different owner while the process runs: a running execution finishes and is recorded first.
@@ -3232,6 +3479,7 @@ static void orphan_outcome(indigo_device *device, observed_scripting *slot) {
 			indigo_send_message(device, NULL, "Execution %s of task %s ended after the restart: %s", task->execution[index].uuid, task->uuid, task->execution[index].state == PLANNER_SUCCEEDED ? "succeeded" : task->execution[index].description);
 		}
 	}
+	clear_offset_start(device, false);
 	orphan_end(device);
 }
 
@@ -3411,11 +3659,14 @@ static void remote_handler(indigo_device *device, void *data) {
 			if ((value = event_item(event, "OWNER")) != NULL) {
 				INDIGO_COPY_NAME(slot->owner, value);
 			}
+			if ((value = event_item(event, "MOUNT")) != NULL) {
+				INDIGO_COPY_NAME(slot->mount, value);
+			}
 			if ((value = event_item(event, "SOLVER")) != NULL) {
 				INDIGO_COPY_NAME(slot->solver, value);
 			}
 			if (event->deleted) {
-				slot->owner[0] = slot->solver[0] = 0;
+				slot->owner[0] = slot->mount[0] = slot->solver[0] = 0;
 			}
 			if (related && slot->owner_defined) {
 				if (DEVICE_PRIVATE_DATA->exec == EXEC_PREPARING) {
@@ -4134,6 +4385,60 @@ static void observe_safety(indigo_client *client, indigo_property *property, boo
 	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, safety_handler, report, free_data);
 }
 
+// MOUNT_TRACK_RATE_OFFSET of an agent of the Mount role, copied by a client callback (8.4 of DESIGN.md).
+typedef struct {
+	bool deleted;
+	observed_offset offset;
+} offset_report;
+
+// The slots follow the rule of site_handler().
+static void offset_handler(indigo_device *device, void *data) {
+	offset_report *report = data;
+	observed_offset *slot = offset_slot(device, report->offset.device);
+	for (int i = 0; i < OFFSET_SLOTS && slot == NULL && !report->deleted; i++) {
+		if (!*DEVICE_PRIVATE_DATA->offsets[i].device) {
+			slot = DEVICE_PRIVATE_DATA->offsets + i;
+		}
+	}
+	if (slot != NULL) {
+		if (report->deleted) {
+			memset(slot, 0, sizeof(observed_offset));
+		} else {
+			*slot = report->offset;
+		}
+		if (!strcmp(report->offset.device, DEVICE_PRIVATE_DATA->clear_mount) && slot->state != INDIGO_BUSY_STATE && slot->state != INDIGO_ALERT_STATE) {
+			DEVICE_PRIVATE_DATA->clear_sent = false;
+		}
+		if (!strcmp(report->offset.device, DEVICE_PRIVATE_DATA->clear_mount)) {
+			clear_offset_step(device);
+		}
+	}
+	indigo_safe_free(report);
+}
+
+static void observe_offset(indigo_client *client, indigo_property *property, bool deleted) {
+	if (agent_role(property->device) != ROLE_MOUNT) {
+		return;
+	}
+	if (deleted ? (*property->name && strcmp(property->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)) : (strcmp(property->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME) || property->type != INDIGO_NUMBER_VECTOR)) {
+		return;
+	}
+	offset_report *report = indigo_safe_malloc(sizeof(offset_report));
+	report->deleted = deleted;
+	INDIGO_COPY_NAME(report->offset.device, property->device);
+	report->offset.state = property->state;
+	for (int i = 0; i < property->count && !deleted; i++) {
+		indigo_item *item = property->items + i;
+		if (!strcmp(item->name, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME)) {
+			report->offset.ra = item->number.value;
+		} else if (!strcmp(item->name, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME)) {
+			report->offset.has_dec = true;
+			report->offset.dec = item->number.value;
+		}
+	}
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, offset_handler, report, free_data);
+}
+
 // The properties of the Scripting role and AGENT_START_PROCESS of the Imager, Guider, Solver and Mount roles that the
 // executor observes (2.4) are copied and handed to the queue in arrival order; the callback touches no model state.
 static void observe_remote(indigo_client *client, indigo_property *property, bool deleted, bool define) {
@@ -4184,6 +4489,7 @@ static indigo_result agent_define_property(indigo_client *client, indigo_device 
 	observe_site(client, property, false);
 	observe_flip(client, property, false);
 	observe_safety(client, property, false);
+	observe_offset(client, property, false);
 	return result;
 }
 
@@ -4192,6 +4498,7 @@ static indigo_result agent_update_property(indigo_client *client, indigo_device 
 	observe_site(client, property, false);
 	observe_flip(client, property, false);
 	observe_safety(client, property, false);
+	observe_offset(client, property, false);
 	return indigo_filter_update_property(client, device, property, message);
 }
 
@@ -4202,6 +4509,7 @@ static indigo_result agent_delete_property(indigo_client *client, indigo_device 
 	observe_site(client, property, true);
 	observe_flip(client, property, true);
 	observe_safety(client, property, true);
+	observe_offset(client, property, true);
 	return result;
 }
 

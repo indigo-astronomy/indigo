@@ -558,6 +558,7 @@ sequence.start();
 - FITS string values carry their own quotes, as above.
 - `set_directory()` changes `CCD_LOCAL_MODE.DIR`, the storage root whose images the Imager Agent lists for download; while the planner controls the sequencer, a `set_directory()` step that changes the root sends a warning, because the images saved under the previous root drop out of that list. Set the root once in a `STARTUP` hook and choose the folder of a task or execution with `set_subdirectory()`, a folder relative to the root, here `/data/planner/M42/<execution>/`.
 - **State carries over.** What one body changes, the folder, the object name, a keyword, the filter, the binning, the cooling, stays for the next execution. Every body sets up the state it relies on.
+- **The track rate offset does not carry over.** The planner sets `MOUNT_TRACK_RATE_OFFSET` of the Mount Agent to 0 after every execution or hook, also when it fails, is aborted or is interrupted by an urgent task or the unsafe hold, and it starts the next one only when the mount shows that the offset is 0. So the next target does not drift with the motion of a comet or an asteroid that a body tracked with `set_object_motion()`; a body sets the offset itself. While the mount is slow, `AGENT_PLANNER_STATUS.REASON` is `waiting for the mount to clear its track rate offset`. When it does not clear the offset within `STOP_TIMEOUT`, no further task starts and the process ends with Alert after the `SHUTDOWN` hooks. A pause stops this wait; after the resume the mount gets the full time again. `UNSAFE`, `NIGHT_END` and `SHUTDOWN` hooks wait for the mount at most 5 s and then start anyway. The sequences of other clients keep their offset, and a mount without a track rate offset is left alone.
 - **Set once in `STARTUP`** what all tasks share, such as the storage root (`set_directory()`) or the meridian flip.
 
 ### Managing tasks
@@ -616,7 +617,7 @@ The roles are taken from the names of the related agents. At most one agent per 
 | Role | Agent | Needed for |
 | --- | --- | --- |
 | Scripting | `Scripting Agent` | `EXECUTE_PLAN` and estimates |
-| Mount | `Mount Agent` | the site, for `RESCHEDULE_PLAN` and `EXECUTE_PLAN`; the mount of the sequencer |
+| Mount | `Mount Agent` | the site, for `RESCHEDULE_PLAN` and `EXECUTE_PLAN`; the mount of the sequencer, whose track rate offset is cleared around every execution |
 | Auxiliary | `Auxiliary Agent` | safety (optional) |
 | Imager | `Imager Agent` | the imager of the sequencer; waiting for it to stop |
 | Guider | `Guider Agent` | the guider of the sequencer; aborted when an execution is interrupted |
@@ -735,7 +736,7 @@ A change of the strategy or the night makes the plan dirty. It never stops a run
 | `SLIP_TOLERANCE` | min | 5 | 0..120 | a later start, or a run end farther off its planned end, makes the plan dirty; a run end within it moves the following executions |
 | `CHECK_INTERVAL` | s | 30 | 1..3600 | periodic check while waiting |
 | `START_TIMEOUT` | s | 30 | 5..600 | time for the Scripting Agent to confirm a start or the ownership |
-| `STOP_TIMEOUT` | s | 60 | 1..3600 | time for an aborted sequence and the agents to stop |
+| `STOP_TIMEOUT` | s | 60 | 1..3600 | time for an aborted sequence and the agents to stop, and for the mount to clear its track rate offset |
 
 `AGENT_PLANNER_OPERATION_DURATIONS`, saved with the configuration, holds the approximate average duration in seconds of each slow step for the estimate, 0..3600. The planner does not learn them from the runs; set them to what your equipment takes. A change applies at once to every estimated duration.
 
@@ -813,6 +814,9 @@ indigo_prop_tool get "Planner Agent.AGENT_PLANNER_TASK_PROGRESS.PROGRESS"
 | `A sequence started by hand was aborted by unsafe conditions` | unsafe conditions aborted a foreign sequence |
 | `Sequencer ownership lost` | another client took or released the sequencer |
 | `The running sequence did not stop in time` | an abort did not finish within `STOP_TIMEOUT` |
+| `The track rate offset of <mount> was not cleared within STOP_TIMEOUT` | the mount refused or did not finish the clearing |
+| `The track rate offset of the mount was not cleared` | the process ended because the next target would drift |
+| `The hook starts although the track rate offset of <mount> is not cleared` | an `UNSAFE`, `NIGHT_END` or `SHUTDOWN` hook did not wait longer |
 | `Plan execution stopped` | the end after `STOP` |
 | `Plan execution aborted` | the end after `ABORT` |
 | `The plan ended at <time>; with AUTO_RESCHEDULE off only RESCHEDULE_PLAN assigns new times` | the end of the horizon without `AUTO_RESCHEDULE` |

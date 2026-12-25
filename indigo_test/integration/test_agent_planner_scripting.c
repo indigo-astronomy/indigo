@@ -991,14 +991,27 @@ static indigo_device fake_template = INDIGO_DEVICE_INITIALIZER(SCRIPTING, fake_a
 // -------------------------------------------------------------------------------- Further stand-in agents
 
 // Agents of any name, for instances ("Imager Agent #2") and agents of another host ("Imager Agent @ obs"): an
-// AGENT_START_PROCESS a case can set BUSY, and for a Mount Agent GEOGRAPHIC_COORDINATES with the test site.
+// AGENT_START_PROCESS a case can set BUSY, and for a Mount Agent GEOGRAPHIC_COORDINATES with the test site and, while
+// mount_offset_items is not 0, MOUNT_EQUATORIAL_COORDINATES at DEC 60 and MOUNT_TRACK_RATE_OFFSET with that many items. A
+// change of the offset takes mount_offset_delay seconds, and one that arrives meanwhile is dropped, as by the mount
+// drivers; with mount_offset_reject a change to 0 of Mount Agent #2 ends ALERT and changes nothing. An Auxiliary Agent gets AGENT_AUX_SAFETY.
 #define EXTRA_AGENTS	6
 
 typedef struct {
 	indigo_property *process;
 	indigo_property *site;
+	indigo_property *coordinates;
+	indigo_property *offset;
+	indigo_timer *offset_timer;
+	bool offset_rejected;
+	indigo_property *safety;
 } extra_agent_data;
 
+static int mount_offset_items = 0;
+static double mount_offset_ra = 0, mount_offset_dec = 0;		// the offset a Mount Agent is attached with
+static double mount_offset_delay = 0.05;
+static bool mount_offset_reject = false;
+static char mount_log[4096] = "";		// every change of the offset the Mount Agents received, "RA,DEC;" or "RA;" each
 static indigo_device *extra_agents[EXTRA_AGENTS];
 static int extra_agent_count = 0;
 
@@ -1009,6 +1022,15 @@ static indigo_result extra_enumerate(indigo_device *device, indigo_client *clien
 	}
 	if (data->site != NULL && indigo_property_match(data->site, property)) {
 		indigo_define_property(device, data->site, NULL);
+	}
+	if (data->offset != NULL && indigo_property_match(data->coordinates, property)) {
+		indigo_define_property(device, data->coordinates, NULL);
+	}
+	if (data->offset != NULL && indigo_property_match(data->offset, property)) {
+		indigo_define_property(device, data->offset, NULL);
+	}
+	if (data->safety != NULL && indigo_property_match(data->safety, property)) {
+		indigo_define_property(device, data->safety, NULL);
 	}
 	return indigo_device_enumerate_properties(device, client, property);
 }
@@ -1025,8 +1047,53 @@ static indigo_result extra_attach(indigo_device *device) {
 		indigo_init_number_item(data->site->items + 0, GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME, "Latitude", -90, 90, 0, 48.15);
 		indigo_init_number_item(data->site->items + 1, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME, "Longitude", -180, 360, 0, 17.11);
 		indigo_init_number_item(data->site->items + 2, GEOGRAPHIC_COORDINATES_ELEVATION_ITEM_NAME, "Elevation", -400, 8000, 0, 140);
+		if (mount_offset_items > 0) {
+			data->coordinates = indigo_init_number_property(NULL, device->name, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, "Mount", "Coordinates", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+			indigo_init_number_item(data->coordinates->items + 0, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME, "RA", 0, 24, 0, 10);
+			indigo_init_number_item(data->coordinates->items + 1, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME, "DEC", -90, 90, 0, 60);
+			data->offset = indigo_init_number_property(NULL, device->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME, "Mount", "Track rate offset", INDIGO_OK_STATE, INDIGO_RW_PERM, mount_offset_items);
+			indigo_init_number_item(data->offset->items + 0, MOUNT_TRACK_RATE_OFFSET_RA_ITEM_NAME, "RA", -3600, 3600, 0, mount_offset_ra);
+			if (mount_offset_items > 1) {
+				indigo_init_number_item(data->offset->items + 1, MOUNT_TRACK_RATE_OFFSET_DEC_ITEM_NAME, "DEC", -3600, 3600, 0, mount_offset_dec);
+			}
+		}
+	}
+	if (!strncmp(device->name, "Auxiliary Agent", strlen("Auxiliary Agent"))) {
+		data->safety = indigo_init_light_property(NULL, device->name, PLANNER_AUX_SAFETY_PROPERTY_NAME, "Agent", "Safety", INDIGO_OK_STATE, 1);
+		indigo_init_light_item(data->safety->items, PLANNER_AUX_SAFETY_SAFE_ITEM_NAME, "Safe", INDIGO_OK_STATE);
 	}
 	return extra_enumerate(device, NULL, NULL);
+}
+
+static void extra_offset_done(indigo_device *device) {
+	extra_agent_data *data = device->private_data;
+	data->offset->state = data->offset_rejected ? INDIGO_ALERT_STATE : INDIGO_OK_STATE;
+	indigo_update_property(device, data->offset, NULL);
+}
+
+static indigo_result extra_change(indigo_device *device, indigo_client *client, indigo_property *property) {
+	extra_agent_data *data = device->private_data;
+	if (strncmp(device->name, MOUNT_AGENT, strlen(MOUNT_AGENT)) || strcmp(property->name, MOUNT_TRACK_RATE_OFFSET_PROPERTY_NAME)) {
+		return indigo_device_change_property(device, client, property);
+	}
+	pthread_mutex_lock(&cache_mutex);
+	size_t length = strlen(mount_log);
+	if (property->count > 1) {
+		snprintf(mount_log + length, sizeof(mount_log) - length, "%g,%g;", property->items[0].number.value, property->items[1].number.value);
+	} else {
+		snprintf(mount_log + length, sizeof(mount_log) - length, "%g;", property->items[0].number.value);
+	}
+	pthread_mutex_unlock(&cache_mutex);
+	if (data->offset != NULL && data->offset->state != INDIGO_BUSY_STATE) {
+		data->offset_rejected = mount_offset_reject && !strcmp(device->name, "Mount Agent #2") && property->items[0].number.value == 0;
+		if (!data->offset_rejected) {
+			indigo_property_copy_values(data->offset, property, false);
+		}
+		data->offset->state = INDIGO_BUSY_STATE;
+		indigo_update_property(device, data->offset, NULL);
+		indigo_set_timer(device, mount_offset_delay, extra_offset_done, &data->offset_timer);
+	}
+	return INDIGO_OK;
 }
 
 static indigo_result extra_detach(indigo_device *device) {
@@ -1037,10 +1104,21 @@ static indigo_result extra_detach(indigo_device *device) {
 		indigo_delete_property(device, data->site, NULL);
 		indigo_release_property(data->site);
 	}
+	if (data->offset != NULL) {
+		indigo_cancel_timer_sync(device, &data->offset_timer);
+		indigo_delete_property(device, data->coordinates, NULL);
+		indigo_release_property(data->coordinates);
+		indigo_delete_property(device, data->offset, NULL);
+		indigo_release_property(data->offset);
+	}
+	if (data->safety != NULL) {
+		indigo_delete_property(device, data->safety, NULL);
+		indigo_release_property(data->safety);
+	}
 	return indigo_device_detach(device);
 }
 
-static indigo_device extra_template = INDIGO_DEVICE_INITIALIZER("", extra_attach, extra_enumerate, NULL, NULL, extra_detach);
+static indigo_device extra_template = INDIGO_DEVICE_INITIALIZER("", extra_attach, extra_enumerate, extra_change, NULL, extra_detach);
 
 static indigo_device *attach_extra_agent(const char *name) {
 	if (extra_agent_count >= EXTRA_AGENTS) {
@@ -2339,6 +2417,448 @@ static void scripting_agent_lost(void) {
 	stop_agents();
 }
 
+// -------------------------------------------------------------------------------- Track rate offset between runs
+
+#define SECOND_MOUNT	"Mount Agent #2"
+#define MOTION_BODY		"var s = new Sequence(planner_task.name);\ns.set_object_motion(1, 0.5, 's');\n%ss.start();"
+
+// The agents of a case with a second Mount Agent as the related one; items is the number of items of its
+// MOUNT_TRACK_RATE_OFFSET, 0 for a mount without the property.
+static bool start_offset_agents(int items, double ra, double dec) {
+	REQUIRE(start_agents(REAL_SCRIPTING, false));
+	mount_offset_items = items;
+	mount_offset_ra = ra;
+	mount_offset_dec = dec;
+	mount_offset_delay = 0.05;
+	mount_offset_reject = false;
+	mount_log[0] = 0;
+	bool attached = attach_extra_agent(SECOND_MOUNT) != NULL;
+	mount_offset_items = 0;
+	REQUIRE(attached);
+	REQUIRE(change_switch(AGENT, RELATED, MOUNT_AGENT, false) == INDIGO_OK_STATE);
+	REQUIRE(relate(SECOND_MOUNT));
+	return true;
+}
+
+static bool mount_log_is(const char *expected) {
+	char log[sizeof(mount_log)] = "";
+	for (double waited = 0; waited < 5; waited += STEP / 1e6) {
+		pthread_mutex_lock(&cache_mutex);
+		strcpy(log, mount_log);
+		pthread_mutex_unlock(&cache_mutex);
+		if (!strcmp(log, expected)) {
+			// Nothing more may follow.
+			indigo_usleep(300000);
+			pthread_mutex_lock(&cache_mutex);
+			strcpy(log, mount_log);
+			pthread_mutex_unlock(&cache_mutex);
+			break;
+		}
+		indigo_usleep(STEP);
+	}
+	if (strcmp(log, expected)) {
+		fprintf(stderr, "offset changes \"%s\", expected \"%s\"\n", log, expected);
+		return false;
+	}
+	return true;
+}
+
+// The offset the mount applied: its MOUNT_TRACK_RATE_OFFSET is no longer BUSY and has the given values, within seconds.
+static bool offset_of_mount_is(const char *name, double ra, double dec, double seconds) {
+	indigo_property *offset = NULL;
+	for (int i = 0; i < extra_agent_count; i++) {
+		offset = strcmp(extra_agents[i]->name, name) ? offset : ((extra_agent_data *)extra_agents[i]->private_data)->offset;
+	}
+	REQUIRE(offset != NULL);
+	for (double waited = 0; waited <= seconds; waited += STEP / 1e6) {
+		if (offset->state != INDIGO_BUSY_STATE && fabs(offset->items[0].number.value - ra) < 1e-6 && fabs(offset->items[1].number.value - dec) < 1e-6) {
+			return true;
+		}
+		indigo_usleep(STEP);
+	}
+	fprintf(stderr, "offset of the mount %g, %g, state %d, expected %g, %g\n", offset->items[0].number.value, offset->items[1].number.value, offset->state, ra, dec);
+	return false;
+}
+
+static bool mount_offset_is(double ra, double dec, double seconds) {
+	return offset_of_mount_is(SECOND_MOUNT, ra, dec, seconds);
+}
+
+// Returns as soon as the mount received a change to 2, 0.5, so while it is still BUSY.
+static bool motion_received(void) {
+	for (int i = 0; i < 20000; i++) {
+		pthread_mutex_lock(&cache_mutex);
+		bool received = strstr(mount_log, "2,0.5;") != NULL;
+		pthread_mutex_unlock(&cache_mutex);
+		if (received) {
+			return true;
+		}
+		indigo_usleep(1000);
+	}
+	return false;
+}
+
+static void clear_mount_log(void) {
+	pthread_mutex_lock(&cache_mutex);
+	mount_log[0] = 0;
+	pthread_mutex_unlock(&cache_mutex);
+}
+
+// A task of the given kind and further header lines that sets an offset of 2, 0.5 at DEC 60 and never resets it.
+static indigo_property_state add_motion_task(const char *name, const char *header, const char *steps) {
+	char text[1024];
+	snprintf(text, sizeof(text), "// @name %s\n%s// @duration 2\n\n" MOTION_BODY, name, header, steps);
+	return add_task(text);
+}
+
+// The offset a client left is cleared before the first run and the offset of a run after it, when it succeeds and when it
+// fails, so the next run starts without one. Runs that find and leave no offset cause no change.
+static void track_offset_is_cleared_around_runs(void) {
+	ASSERT_TRUE(start_offset_agents(2, 7, -3));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_motion_task("Comet", "// @twilight none\n// @priority 2\n", "s.wait(1);\n"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_motion_task("Broken", "// @twilight none\n// @priority 1\n", "s.evaluate(\"throw 'boom'\");\n"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Next", 1));
+	ASSERT_TRUE(estimated("Next", "00:00:01"));
+	// The estimates run the bodies without a change of the offset.
+	ASSERT_TRUE(mount_log_is(""));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Reader\n// @twilight none\n// @priority -1\n\nif (!planner_task.estimate) { offset_seen = JSON.stringify(indigo_devices['" SECOND_MOUNT "'].MOUNT_TRACK_RATE_OFFSET.items); }\n" "var s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+	ASSERT_TRUE(estimated("Reader", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(40));
+	ASSERT_TRUE(task_contains("Next", " SUCCEEDED "));
+	ASSERT_TRUE(task_contains("Reader", " SUCCEEDED "));
+	ASSERT_TRUE(task_contains("Broken", "boom"));
+	ASSERT_TRUE(js_equals("offset_seen", "{\"RA\":0,\"DEC\":0}"));
+	ASSERT_TRUE(mount_log_is("0,0;2,0.5;0,0;2,0.5;0,0;"));
+	stop_agents();
+}
+
+// The offset of an interrupted run is cleared after an urgent interruption, a user ABORT, an abort by another client and
+// the loss of the Scripting Agent.
+static void track_offset_is_cleared_after_interruptions(void) {
+	ASSERT_TRUE(start_offset_agents(2, 0, 0));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_motion_task("Comet", "// @twilight none\n// @retry 5\n", "s.wait(30);\n"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(mount_log_is("2,0.5;"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Burst\n// @kind urgent\n// @interrupt abort_current\n// @twilight none\n// @duration 2\n\nvar s = new Sequence(planner_task.name);\ns.wait(2);\ns.start();"));
+	ASSERT_TRUE(wait_task("Burst", " RUNNING ", 15));
+	ASSERT_TRUE(mount_log_is("2,0.5;0,0;"));
+	ASSERT_TRUE(wait_task("Burst", " SUCCEEDED ", 10));
+	ASSERT_TRUE(mount_log_is("2,0.5;0,0;2,0.5;"));
+	clear_mount_log();
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(10));
+	ASSERT_TRUE(mount_log_is("0,0;"));
+	clear_mount_log();
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(mount_log_is("2,0.5;"));
+	indigo_change_switch_property_1(&test_client, SCRIPTING, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	ASSERT_TRUE(wait_state(AGENT, PAUSE, INDIGO_BUSY_STATE, 5));
+	ASSERT_TRUE(mount_log_is("2,0.5;0,0;"));
+	clear_mount_log();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, false));
+	ASSERT_TRUE(mount_log_is("2,0.5;"));
+	indigo_agent_scripting(INDIGO_DRIVER_SHUTDOWN, NULL);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(10));
+	ASSERT_TRUE(mount_log_is("2,0.5;0,0;"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL));
+	stop_agents();
+}
+
+#define OFFSET_AT_START	"if (!planner_task.estimate) { offset_seen = JSON.stringify(indigo_devices['" SECOND_MOUNT "'].MOUNT_TRACK_RATE_OFFSET); }\n"
+#define NO_OFFSET				"(function() { var p = JSON.parse(offset_seen); return p.state + ' ' + p.items.RA + ' ' + p.items.DEC; })()"
+
+// A run interrupted while the mount still processes its offset, so the mount drops a clearing sent at that moment: the
+// next run starts only after the mount applied the clearing.
+static void track_offset_interrupted_while_busy(void) {
+	static const double delays[] = { 0.05, 0.3, 1 };
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(start_offset_agents(2, 0, 0));
+		mount_offset_delay = delays[i];
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_motion_task("Comet", "// @twilight none\n// @retry 5\n", "s.wait(30);\n"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(motion_received());
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Burst\n// @kind urgent\n// @interrupt abort_current\n// @twilight none\n// @duration 3\n\n" OFFSET_AT_START "var s = new Sequence(planner_task.name);\ns.wait(3);\ns.start();"));
+		ASSERT_TRUE(wait_task("Burst", " RUNNING ", 15));
+		indigo_usleep(1500000);
+		ASSERT_TRUE(mount_offset_is(0, 0, 0));
+		ASSERT_TRUE(js_equals(NO_OFFSET, "Ok 0 0"));
+		ASSERT_TRUE(task_contains("Burst", " RUNNING "));
+		// The same with an ABORT, after which no run follows.
+		ASSERT_TRUE(wait_task("Burst", " SUCCEEDED ", 10));
+		clear_mount_log();
+		ASSERT_TRUE(motion_received());
+		indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+		ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(10));
+		ASSERT_TRUE(mount_offset_is(0, 0, 5));
+		stop_agents();
+	}
+}
+
+// A body that sets the offset in its first step runs with a slow mount that still has a leftover offset.
+static void track_offset_set_by_the_first_step(void) {
+	ASSERT_TRUE(start_offset_agents(2, 7, -3));
+	mount_offset_delay = 0.3;
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_motion_task("Comet", "// @twilight none\n", "s.wait(2);\n"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(motion_received());
+	ASSERT_TRUE(mount_offset_is(2, 0.5, 1));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	ASSERT_TRUE(task_contains("Comet", " SUCCEEDED "));
+	ASSERT_TRUE(mount_offset_is(0, 0, 5));
+	ASSERT_TRUE(mount_log_is("0,0;2,0.5;0,0;"));
+	stop_agents();
+}
+
+// The unsafe hold interrupts a run while the mount is BUSY with its offset: the UNSAFE hook starts without the offset.
+static void track_offset_is_cleared_after_the_unsafe_hold(void) {
+	ASSERT_TRUE(start_offset_agents(2, 0, 0));
+	mount_offset_delay = 0.3;
+	indigo_device *auxiliary = attach_extra_agent("Auxiliary Agent");
+	ASSERT_TRUE(auxiliary != NULL);
+	ASSERT_TRUE(relate("Auxiliary Agent"));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Storm\n// @kind hook\n// @trigger UNSAFE\n// @duration 2\n\n" OFFSET_AT_START "var s = new Sequence(planner_task.name);\ns.wait(2);\ns.start();"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_motion_task("Comet", "// @twilight none\n// @retry 5\n", "s.wait(30);\n"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(motion_received());
+	extra_agent_data *data = auxiliary->private_data;
+	data->safety->items[0].light.value = INDIGO_ALERT_STATE;
+	indigo_update_property(auxiliary, data->safety, NULL);
+	ASSERT_TRUE(wait_task("Storm", " RUNNING ", 15));
+	ASSERT_TRUE(mount_offset_is(0, 0, 0));
+	ASSERT_TRUE(wait_task("Storm", " SUCCEEDED ", 15));
+	ASSERT_TRUE(js_equals(NO_OFFSET, "Ok 0 0"));
+	stop_agents();
+}
+
+// A mount that refuses the clearing: no task starts with the old offset. While the planner waits, ABORT ends it at once;
+// after STOP_TIMEOUT the process ends ALERT, and the SHUTDOWN hook, which closes the observatory, runs nevertheless.
+static void track_offset_that_cannot_be_cleared(void) {
+	ASSERT_TRUE(start_offset_agents(2, 7, -3));
+	mount_offset_reject = true;
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Mine", 1));
+	ASSERT_TRUE(estimated("Mine", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, "waiting for the mount to clear its track rate offset", 10));
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(2));
+	ASSERT_FALSE(task_contains("Mine", " FAILED "));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Close\n// @kind hook\n// @trigger SHUTDOWN\n// @duration 1\n\nvar s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 2));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(30));
+	ASSERT_TRUE(has_message("The track rate offset of the mount was not cleared"));
+	ASSERT_TRUE(task_contains("Close", " SUCCEEDED "));
+	ASSERT_FALSE(task_contains("Mine", " SUCCEEDED "));
+	ASSERT_FALSE(task_contains("Mine", " FAILED "));
+	// Once the mount accepts it again, the next start clears the offset and runs the task.
+	mount_offset_reject = false;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(task_contains("Mine", " SUCCEEDED "));
+	ASSERT_TRUE(mount_offset_is(0, 0, 0));
+	stop_agents();
+}
+
+// Detaches a stand-in, as an agent that disappears from the bus.
+static bool detach_extra_agent(const char *name) {
+	for (int i = 0; i < extra_agent_count; i++) {
+		indigo_device *device = extra_agents[i];
+		if (!strcmp(device->name, name)) {
+			extra_agents[i] = extra_agents[--extra_agent_count];
+			indigo_detach_device(device);
+			free(device->private_data);
+			free(device);
+			return true;
+		}
+	}
+	return false;
+}
+
+#define OFFSET_REASON		"waiting for the mount to clear its track rate offset"
+
+// A plan that waits for a mount that refuses the clearing, with a STOP_TIMEOUT of the given seconds.
+static bool start_waiting_for_the_offset(double timeout) {
+	REQUIRE(start_offset_agents(2, 7, -3));
+	mount_offset_reject = true;
+	REQUIRE(set_setting(AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, timeout));
+	REQUIRE(add_wait_task("Mine", 1) == INDIGO_OK_STATE);
+	REQUIRE(estimated("Mine", "00:00:01"));
+	REQUIRE(execute() == INDIGO_BUSY_STATE);
+	REQUIRE(wait_status(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, OFFSET_REASON, 10));
+	return true;
+}
+
+// The related Mount Agent disappears during the wait while the default Mount Agent has an offset of its own: the wait
+// follows the mount of the sequencer, so the UNSAFE hook starts, and the offset of the other mount is left alone.
+static void track_offset_wait_when_the_mount_disappears(void) {
+	ASSERT_TRUE(start_offset_agents(2, 7, -3));
+	mount_offset_reject = true;
+	indigo_agent_mount(INDIGO_DRIVER_SHUTDOWN, NULL);
+	mount_offset_items = 2;
+	mount_offset_ra = 5;
+	bool attached = attach_extra_agent(MOUNT_AGENT) != NULL;
+	mount_offset_items = 0;
+	ASSERT_TRUE(attached);
+	indigo_device *auxiliary = attach_extra_agent("Auxiliary Agent");
+	ASSERT_TRUE(auxiliary != NULL);
+	ASSERT_TRUE(relate("Auxiliary Agent"));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 3));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Storm\n// @kind hook\n// @trigger UNSAFE\n// @duration 1\n\nvar s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Mine", 30));
+	ASSERT_TRUE(estimated("Mine", "00:00:30"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, OFFSET_REASON, 10));
+	ASSERT_TRUE(detach_extra_agent(SECOND_MOUNT));
+	extra_agent_data *data = auxiliary->private_data;
+	data->safety->items[0].light.value = INDIGO_ALERT_STATE;
+	indigo_update_property(auxiliary, data->safety, NULL);
+	clear_mount_log();
+	ASSERT_TRUE(wait_task("Storm", " SUCCEEDED ", 12));
+	ASSERT_TRUE(mount_log_is(""));
+	stop_agents();
+}
+
+// A pause ends the wait: a mount that recovers after its time is up gets a new attempt when the plan is resumed.
+static void track_offset_wait_is_dropped_by_a_pause(void) {
+	ASSERT_TRUE(start_waiting_for_the_offset(2));
+	indigo_change_switch_property_1(&test_client, AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
+	ASSERT_TRUE(wait_state(AGENT, PAUSE, INDIGO_BUSY_STATE, 5));
+	ASSERT_TRUE(wait_message("was not cleared within STOP_TIMEOUT", 5));
+	indigo_usleep(500000);
+	mount_offset_reject = false;
+	ASSERT_TRUE(mount_offset_is(7, -3, 0));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(15));
+	ASSERT_TRUE(task_contains("Mine", " SUCCEEDED "));
+	ASSERT_TRUE(mount_offset_is(0, 0, 0));
+	stop_agents();
+}
+
+// A foreign sequence that starts during the wait keeps the offset and does not use up the time of the wait; a STOP ends
+// the process at once without a failure.
+static void track_offset_wait_with_a_foreign_sequence_and_stop(void) {
+	ASSERT_TRUE(start_waiting_for_the_offset(2));
+	ASSERT_TRUE(start_foreign_sequence(4));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, "another sequence is running", 5));
+	mount_offset_reject = false;
+	clear_mount_log();
+	indigo_usleep(2500000);
+	ASSERT_TRUE(mount_offset_is(7, -3, 0));
+	ASSERT_TRUE(mount_log_is(""));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(15));
+	ASSERT_TRUE(task_contains("Mine", " SUCCEEDED "));
+	ASSERT_TRUE(mount_offset_is(0, 0, 0));
+	ASSERT_TRUE(start_waiting_for_the_offset(60));
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME, true);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(2));
+	ASSERT_TRUE(has_message("Plan execution stopped"));
+	ASSERT_FALSE(task_contains("Mine", " FAILED "));
+	stop_agents();
+}
+
+// The clearing of a process that ended goes on, but it does not hold up the next one: another related mount is cleared at
+// once, and the same mount gets the full time again.
+static void track_offset_wait_after_an_aborted_process(void) {
+	ASSERT_TRUE(start_waiting_for_the_offset(20));
+	mount_offset_items = 2;
+	bool attached = attach_extra_agent("Mount Agent #3") != NULL;
+	mount_offset_items = 0;
+	ASSERT_TRUE(attached);
+	mount_offset_delay = 1.5;
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(2));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, RELATED, SECOND_MOUNT, false));
+	ASSERT_TRUE(relate("Mount Agent #3"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Mine", " RUNNING ", 8));
+	ASSERT_TRUE(offset_of_mount_is("Mount Agent #3", 0, 0, 0));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	ASSERT_TRUE(start_waiting_for_the_offset(4));
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(2));
+	indigo_usleep(2500000);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, OFFSET_REASON, 5));
+	indigo_usleep(2500000);
+	mount_offset_reject = false;
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	ASSERT_TRUE(task_contains("Mine", " SUCCEEDED "));
+	ASSERT_FALSE(has_message("was not cleared within STOP_TIMEOUT"));
+	stop_agents();
+}
+
+// The offset of a run that goes on during a restart of the planner is cleared when its sequence ends.
+static void track_offset_of_an_orphan_is_cleared(void) {
+	ASSERT_TRUE(start_offset_agents(2, 0, 0));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_motion_task("Orphan", "// @twilight none\n", "s.wait(6);\n"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(mount_log_is("2,0.5;"));
+	ASSERT_TRUE(restart_planner());
+	ASSERT_TRUE(relate(SCRIPTING));
+	ASSERT_TRUE(wait_message("still runs after the restart and is monitored", 5));
+	ASSERT_TRUE(wait_task("Orphan", " SUCCEEDED ", 15));
+	ASSERT_TRUE(mount_log_is("2,0.5;0,0;"));
+	stop_agents();
+}
+
+// A mount with an offset in RA only gets no DEC item, and a mount without the property gets no change and its runs succeed.
+static void track_offset_without_dec_or_without_property(void) {
+	ASSERT_TRUE(start_offset_agents(1, 7, 0));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Plain", 1));
+	ASSERT_TRUE(estimated("Plain", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	ASSERT_TRUE(task_contains("Plain", " SUCCEEDED "));
+	ASSERT_TRUE(mount_log_is("0;"));
+	ASSERT_TRUE(start_offset_agents(0, 0, 0));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Plain", 1));
+	ASSERT_TRUE(estimated("Plain", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	ASSERT_TRUE(task_contains("Plain", " SUCCEEDED "));
+	ASSERT_TRUE(mount_log_is(""));
+	stop_agents();
+}
+
+// The offset of another client's sequence is left alone while that sequence postpones the start, when it starts between
+// the check and the dispatch or after a run, and after the sequencer was taken by another owner.
+static void track_offset_of_a_foreign_run_is_left_alone(void) {
+	ASSERT_TRUE(start_offset_agents(2, 7, 0));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Mine", 3));
+	ASSERT_TRUE(estimated("Mine", "00:00:03"));
+	ASSERT_TRUE(start_foreign_sequence(4));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, "another sequence is running", 5));
+	// The dispatch wrapper and the clearing after a run, evaluated while the foreign sequence runs.
+	char text[512], error[INDIGO_VALUE_SIZE];
+	snprintf(text, sizeof(text), WAIT_TASK, "Late", 1);
+	planner_task *task = planner_task_new();
+	ASSERT_TRUE(planner_task_parse(text, PLANNER_PARSE_CLIENT, task, error, sizeof(error)));
+	planner_execution *execution = planner_task_add_execution(task, PLANNER_PLANNED);
+	char *script = planner_script_run(task, 0, AGENT, execution->uuid);
+	ASSERT_TRUE(run_script(script));
+	free(script);
+	planner_task_free(task);
+	ASSERT_TRUE(wait_text(SCRIPTING, DISPATCH, "RESULT", PLANNER_RESULT_ANOTHER_SEQUENCE, 5));
+	script = planner_script_clear_offset(AGENT, SECOND_MOUNT, true);
+	ASSERT_TRUE(run_script(script));
+	ASSERT_TRUE(mount_log_is(""));
+	ASSERT_TRUE(sequence_state_is(INDIGO_BUSY_STATE, 1));
+	// The run of the planner clears the offset left over; another client takes the sequencer and sets its own offset.
+	ASSERT_TRUE(wait_task("Mine", " RUNNING ", 15));
+	ASSERT_TRUE(mount_log_is("0,0;"));
+	ASSERT_TRUE(run_script("indigo_sequencer_take({ name: 'Other', imager: 'Imager Agent', mount: '" SECOND_MOUNT "', guider: 'Guider Agent' }); indigo_change_number_property('" SECOND_MOUNT "', 'MOUNT_TRACK_RATE_OFFSET', { RA: 5, DEC: 0 });"));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(15));
+	ASSERT_TRUE(task_contains("Mine", " SUCCEEDED "));
+	ASSERT_TRUE(run_script(script));
+	free(script);
+	ASSERT_TRUE(mount_log_is("0,0;5,0;"));
+	stop_agents();
+}
+
 // -------------------------------------------------------------------------------- Edits of a running task (4.6, 7.9, 7.12)
 
 static bool wait_record_state(const char *name, int n, const char *state, record_line *record, double seconds) {
@@ -2750,6 +3270,19 @@ int main(void) {
 		{ "estimate_during_a_run_keeps_planner_task", estimate_during_a_run_keeps_planner_task },
 		{ "estimate_sent_again_after_relating_again", estimate_sent_again_after_relating_again },
 		{ "scripting_agent_lost", scripting_agent_lost },
+		{ "track_offset_is_cleared_around_runs", track_offset_is_cleared_around_runs },
+		{ "track_offset_is_cleared_after_interruptions", track_offset_is_cleared_after_interruptions },
+		{ "track_offset_interrupted_while_busy", track_offset_interrupted_while_busy },
+		{ "track_offset_set_by_the_first_step", track_offset_set_by_the_first_step },
+		{ "track_offset_is_cleared_after_the_unsafe_hold", track_offset_is_cleared_after_the_unsafe_hold },
+		{ "track_offset_that_cannot_be_cleared", track_offset_that_cannot_be_cleared },
+		{ "track_offset_wait_when_the_mount_disappears", track_offset_wait_when_the_mount_disappears },
+		{ "track_offset_wait_is_dropped_by_a_pause", track_offset_wait_is_dropped_by_a_pause },
+		{ "track_offset_wait_with_a_foreign_sequence_and_stop", track_offset_wait_with_a_foreign_sequence_and_stop },
+		{ "track_offset_wait_after_an_aborted_process", track_offset_wait_after_an_aborted_process },
+		{ "track_offset_of_an_orphan_is_cleared", track_offset_of_an_orphan_is_cleared },
+		{ "track_offset_without_dec_or_without_property", track_offset_without_dec_or_without_property },
+		{ "track_offset_of_a_foreign_run_is_left_alone", track_offset_of_a_foreign_run_is_left_alone },
 		{ "edit_of_a_running_task", edit_of_a_running_task },
 		{ "additional_agent_instances_are_accepted", additional_agent_instances_are_accepted },
 		{ "take_script_strips_the_scripting_agent_suffix", take_script_strips_the_scripting_agent_suffix },

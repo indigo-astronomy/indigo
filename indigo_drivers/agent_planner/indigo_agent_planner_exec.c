@@ -249,6 +249,24 @@ char *planner_script_prepare(const char *owner, const char *token, const char *i
 	return text.data;
 }
 
+// Sets the track rate offset of the Mount Agent to 0. The check and the change are one evaluation, so nothing is sent while
+// a sequence runs or another client owns the sequencer. A mount with an offset in RA only gets no DEC item.
+char *planner_script_clear_offset(const char *owner, const char *mount, bool has_dec) {
+	script_text text = { 0 };
+	text_append(&text, "(function() {\n");
+	text_append(&text, "\tif (typeof indigo_sequencer !== \"undefined\" && indigo_sequencer != null && indigo_sequencer.sequence == null && typeof indigo_sequencer_owner !== \"undefined\" && (indigo_sequencer_owner == null || indigo_sequencer_owner.name == ");
+	text_append_json(&text, owner);
+	text_append(&text, ")) {\n");
+	text_append(&text, "\t\tindigo_change_number_property(");
+	text_append_json(&text, mount);
+	text_append(&text, ", \"MOUNT_TRACK_RATE_OFFSET\", ");
+	text_append(&text, has_dec ? "{ RA: 0, DEC: 0 }" : "{ RA: 0 }");
+	text_append(&text, ");\n");
+	text_append(&text, "\t}\n");
+	text_append(&text, "})();\n");
+	return text.data;
+}
+
 // The release of 2.5.4; it releases only an ownership of this planner and does nothing without the library.
 char *planner_script_release(const char *owner) {
 	script_text text = { 0 };

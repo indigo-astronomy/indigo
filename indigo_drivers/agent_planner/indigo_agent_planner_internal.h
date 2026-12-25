@@ -528,6 +528,7 @@ typedef struct {
 extern char *planner_script_json(const char *text);
 extern char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token);
 extern char *planner_script_prepare(const char *owner, const char *token, const char *imager, const char *mount, const char *guider, const char *solver);
+extern char *planner_script_clear_offset(const char *owner, const char *mount, bool has_dec);
 extern char *planner_script_release(const char *owner);
 extern void planner_dispatch_set(planner_dispatch *dispatch, const char *item, const char *value);
 
