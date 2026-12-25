@@ -6164,6 +6164,7 @@
 		C0DE20261224000000000009 /* test_mount_nyx_transport.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = test_mount_nyx_transport.c; sourceTree = "<group>"; };
 		C0DE20261224000000000010 /* mount_nyx_test_common.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = mount_nyx_test_common.h; sourceTree = "<group>"; };
 		C0DE20261224000000000011 /* test_mount_nyx_hw.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = test_mount_nyx_hw.c; sourceTree = "<group>"; };
+		C0DE20261224000000000032 /* serial-commands.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "serial-commands.md"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -14445,9 +14446,18 @@
 				C0DE20261224000000000004 /* indigo_mount_nyx_main.c */,
 				C0DE20261224000000000005 /* indigo_mount_nyx.driver */,
 				C0DE20261224000000000006 /* 99-indigo_mount_nyx.rules */,
+				C0DE20261224000000000033 /* docs */,
 				C0DE20261224000000000031 /* mount_nyx_simulator */,
 			);
 			path = mount_nyx;
+			sourceTree = "<group>";
+		};
+		C0DE20261224000000000033 /* docs */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE20261224000000000032 /* serial-commands.md */,
+			);
+			path = docs;
 			sourceTree = "<group>";
 		};
 		C0DE20261224000000000031 /* mount_nyx_simulator */ = {
