@@ -214,6 +214,8 @@ typedef struct {
 	// a decision is due at the next pass, otherwise at next_check
 	bool dirty;
 	double next_check;
+	// the last decision started nothing because an urgent task would interrupt every task that could start
+	bool held;
 	// the plan is computed at the next pass, otherwise at plan_due
 	bool plan_dirty;
 	double plan_due;
@@ -500,6 +502,7 @@ extern const char *task_priority_text(indigo_device *device, scheduler_task *tas
 extern void set_scheduler_state(indigo_device *device, indigo_property_state state, const char *message);
 extern void publish_start_process(indigo_device *device);
 extern bool graceful_stop_pending(indigo_device *device);
+extern bool preemption_allowed(indigo_device *device);
 extern void publish_views(indigo_device *device, time_t now);
 extern int compare_names(const void *a, const void *b);
 extern void update_selector(indigo_device *device, agent_role role);
@@ -508,7 +511,9 @@ extern int run_quality(indigo_device *device, scheduler_task *task, time_t start
 extern void update_plan(indigo_device *device, time_t now);
 extern void set_next_run_reason(indigo_device *device);
 extern int select_planned(indigo_device *device, time_t now, const bool *candidates, int best);
+extern void check_at_start(indigo_device *device, time_t now, time_t start);
 extern bool visibility_plan_valid(indigo_device *device, time_t now);
+extern time_t planned_run_end(indigo_device *device);
 
 // indigo_agent_scheduler_commands.c
 extern void set_altitude_limits(indigo_device *device);

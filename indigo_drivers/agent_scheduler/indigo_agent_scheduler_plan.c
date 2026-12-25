@@ -32,6 +32,7 @@
 #include "indigo_agent_scheduler_plan.h"
 
 #define MAX_PLAN_TASKS	SCHEDULER_PLAN_MAX_TASKS
+#define DAY							86400
 
 // hours of hour angle per hour of time
 #define SIDEREAL_RATE	1.00273790935
@@ -51,8 +52,13 @@ typedef struct {
 	// the meridian flip of a VISIBILITY plan, NULL otherwise
 	const scheduler_flip *flip;
 	unsigned long requeue_base;
-	// per task, a stretch [from, until) of start times at which the task is known not to be eligible; it depends only on the constraints
+	// per task, a stretch [from, until) of start times at which the task is known not to be eligible; it depends only on the constraints; for an urgent task until is its next forecast start, see urgent_start()
 	time_t *ineligible_from, *ineligible_until;
+	// the forecast start of an urgent task that has none, later than every time of the plan
+	time_t never;
+	// the urgent starts no other run of a VISIBILITY plan may straddle, see vis_reserve_urgent()
+	time_t reserved[SCHEDULER_VISIBILITY_MAX_RUNS + 1];
+	int reserved_count;
 } plan_context;
 
 // the counters of a simulation
@@ -166,20 +172,107 @@ double indigo_scheduler_flip_loss(const scheduler_sky_grid *sky, const scheduler
 }
 
 // the measured seeing allows a start: the airmass of the target at the start is within the limit of the current zenith seeing, which the plan assumes to persist
-static bool seeing_ok(const plan_context *ctx, int i, time_t start) {
-	const scheduler_plan_task *task = ctx->tasks + i;
+static bool seeing_ok(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t start) {
 	if (task->seeing_airmass <= 0) {
 		return true;
 	}
-	double airmass = scheduler_conditions_airmass(ctx->sky, task->target, task->header, start);
+	double airmass = scheduler_conditions_airmass(sky, task->target, task->header, start);
 	return airmass <= 0 || airmass <= task->seeing_airmass;
 }
 
-// a run of the task may start: the sky constraints hold for its duration and the measured seeing allows the start
+// the earliest start after from, where the constraints fail, at which they hold for the duration of the run, 0 for none
+static time_t next_points_start(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t from) {
+	const scheduler_header *header = task->header;
+	time_t start = indigo_scheduler_points_next(sky, task->points, header, from, task->duration, 0, NULL);
+	if (header->window_kind == SCHEDULER_WINDOW_NIGHTLY && header->has_window_start) {
+		// the search visits the grid points, a nightly window may open on any minute between them
+		const char *reason;
+		for (time_t opening = from - from % DAY + header->window_start_minute * 60; opening < from + 2 * DAY && (start == 0 || opening < start); opening += DAY) {
+			if (opening > from && indigo_scheduler_points_ok(sky, task->points, header, opening, opening + task->duration, &reason)) {
+				return opening;
+			}
+		}
+	}
+	return start;
+}
+
+time_t indigo_scheduler_next_start(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t from) {
+	if (!task->selectable || task->conditions_blocked || task->runs_left <= 0) {
+		return 0;
+	}
+	time_t start = from > task->available_from ? from : task->available_from;
+	while (start > 0) {
+		const char *reason;
+		if (!indigo_scheduler_points_ok(sky, task->points, task->header, start, start + task->duration, &reason)) {
+			start = next_points_start(sky, task, start);
+		} else if (seeing_ok(sky, task, start)) {
+			break;
+		} else {
+			// the altitude is interpolated between the grid points, so the airmass crosses the limit of the seeing at most once up to the next one
+			time_t next = start - start % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP;
+			if (seeing_ok(sky, task, next)) {
+				while (next - start > 1) {
+					time_t middle = start + (next - start) / 2;
+					if (seeing_ok(sky, task, middle)) {
+						next = middle;
+					} else {
+						start = middle;
+					}
+				}
+			}
+			start = next;
+		}
+	}
+	return start;
+}
+
+bool indigo_scheduler_run_interrupted(time_t start, int duration, time_t urgent_start) {
+	return urgent_start > 0 && start + duration > urgent_start;
+}
+
+static bool is_urgent_task(const plan_context *ctx, int i) {
+	return ctx->tasks[i].header->priority_class == SCHEDULER_PRIORITY_URGENT;
+}
+
+// a run of the task may start: the sky constraints hold for its duration, the measured seeing allows the start and, unless it is urgent, no reserved urgent start interrupts it
 static bool start_ok(const plan_context *ctx, int i, time_t start) {
 	const char *reason;
 	const scheduler_plan_task *task = ctx->tasks + i;
-	return indigo_scheduler_points_ok(ctx->sky, task->points, task->header, start, start + task->duration, &reason) && seeing_ok(ctx, i, start);
+	if (!indigo_scheduler_points_ok(ctx->sky, task->points, task->header, start, start + task->duration, &reason) || !seeing_ok(ctx->sky, task, start)) {
+		return false;
+	}
+	if (!is_urgent_task(ctx, i)) {
+		for (int k = 0; k < ctx->reserved_count; k++) {
+			if (ctx->reserved[k] > start && indigo_scheduler_run_interrupted(start, task->duration, ctx->reserved[k])) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// the forecast start of an urgent task from from on, ctx->never for none; a start found holds for every later time up to it, so a search is made once for each start
+static time_t urgent_start(const plan_context *ctx, int i, time_t from) {
+	if (from < ctx->ineligible_from[i] || from > ctx->ineligible_until[i]) {
+		time_t start = indigo_scheduler_next_start(ctx->sky, ctx->tasks + i, from);
+		ctx->ineligible_from[i] = from;
+		ctx->ineligible_until[i] = start > 0 ? start : ctx->never;
+	}
+	return ctx->ineligible_until[i];
+}
+
+// the first forecast start of an urgent task with runs left from t on, ctx->never for none
+static time_t next_urgent(const plan_context *ctx, const plan_state *state, time_t t) {
+	time_t result = ctx->never;
+	for (int i = 0; i < ctx->count; i++) {
+		if (state->runs_left[i] > 0 && is_urgent_task(ctx, i)) {
+			time_t start = urgent_start(ctx, i, state->available_from[i] > t ? state->available_from[i] : t);
+			if (start < result) {
+				result = start;
+			}
+		}
+	}
+	return result;
 }
 
 static void init_context(plan_context *ctx, const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, time_t end, double setting_weight, double altitude_weight) {
@@ -193,6 +286,8 @@ static void init_context(plan_context *ctx, const scheduler_sky_grid *sky, const
 	ctx->setting_weight = setting_weight;
 	ctx->altitude_weight = altitude_weight;
 	ctx->flip = NULL;
+	ctx->never = end + 366 * DAY;
+	ctx->reserved_count = 0;
 	for (int i = 0; i < ctx->count; i++) {
 		ctx->ineligible_from[i] = ctx->ineligible_until[i] = 0;
 	}
@@ -242,19 +337,31 @@ static int init_state(const plan_context *ctx, plan_state *state, scheduler_plan
 	for (int i = 0; i < ctx->count && (runs == NULL || stored < max_runs); i++) {
 		if (tasks[i].running) {
 			const scheduler_header *header = tasks[i].header;
+			// an urgent task that can start before the run ends interrupts it, which can no longer be avoided, unless the scheduler lets the run finish
+			time_t end = is_urgent_task(ctx, i) || tasks[i].running_to_end ? ctx->never : next_urgent(ctx, state, now);
+			bool interrupted = end < tasks[i].running_end;
+			if (!interrupted) {
+				end = tasks[i].running_end;
+			}
 			if (runs != NULL) {
 				runs[stored].task = i;
 				runs[stored].hook = -1;
 				runs[stored].run = header->repeat - tasks[i].runs_left + 1;
 				runs[stored].start = tasks[i].running_start;
-				runs[stored].end = tasks[i].running_end;
+				runs[stored].end = end;
 				runs[stored].running = true;
 				stored++;
 			}
-			if (tasks[i].running_end > state->t) {
-				state->t = tasks[i].running_end;
+			if (end > state->t) {
+				state->t = end;
 			}
-			if (state->runs_left[i] > 0) {
+			if (interrupted) {
+				// as the end of a preempted run: it is not counted and is retried after the retry delay, or the task fails
+				if (header->preempted_fail) {
+					state->runs_left[i] = 0;
+				}
+				state->available_from[i] = end + header->retry_after * 60;
+			} else if (state->runs_left[i] > 0) {
 				state->runs_left[i]--;
 				state->available_from[i] = tasks[i].running_end + header->repeat_every * 60;
 				state->urgent_order[i] = ctx->requeue_base + (unsigned long)(state->available_from[i] - now);
@@ -285,17 +392,23 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 			state->next_hook++;
 			continue;
 		}
+		// the first urgent run from now on, no other run may be in progress then
+		time_t reserved = next_urgent(ctx, state, t);
 		int best = -1;
 		double best_score = 0;
 		for (int i = 0; i < count; i++) {
 			if (state->runs_left[i] <= 0 || state->available_from[i] > t) {
 				continue;
 			}
-			if (t >= ctx->ineligible_from[i] && t < ctx->ineligible_until[i]) {
+			bool urgent = is_urgent_task(ctx, i);
+			if (urgent ? urgent_start(ctx, i, t) > t : indigo_scheduler_run_interrupted(t, tasks[i].duration, reserved)) {
+				continue;
+			}
+			if (!urgent && t >= ctx->ineligible_from[i] && t < ctx->ineligible_until[i]) {
 				continue;
 			}
 			const char *reason;
-			if (!indigo_scheduler_points_ok(sky, tasks[i].points, tasks[i].header, t, t + tasks[i].duration, &reason)) {
+			if (!urgent && !indigo_scheduler_points_ok(sky, tasks[i].points, tasks[i].header, t, t + tasks[i].duration, &reason)) {
 				// the search for the next start skips only starts that cannot pass, except within a nightly window, which may open at any minute
 				if (tasks[i].header->window_kind != SCHEDULER_WINDOW_NIGHTLY) {
 					time_t start = indigo_scheduler_points_next(sky, tasks[i].points, tasks[i].header, t, tasks[i].duration, ctx->end + tasks[i].duration, NULL);
@@ -305,16 +418,15 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 				continue;
 			}
 			// the seeing changes with the airmass of the target, the search for the next start goes on at the next step
-			if (!seeing_ok(ctx, i, t)) {
+			if (!urgent && !seeing_ok(sky, tasks + i, t)) {
 				continue;
 			}
 			// the same order as the scheduler: urgent tasks as submitted, then the highest score, ties to the earlier task
-			bool urgent = tasks[i].header->priority_class == SCHEDULER_PRIORITY_URGENT;
 			double value = urgent ? 0 : indigo_scheduler_score(sky, tasks[i].target, tasks[i].points, tasks[i].header, t, ctx->setting_weight, ctx->altitude_weight, tasks[i].lookahead);
 			if (best < 0) {
 				best = i;
 				best_score = value;
-			} else if (tasks[best].header->priority_class == SCHEDULER_PRIORITY_URGENT) {
+			} else if (is_urgent_task(ctx, best)) {
 				if (urgent && state->urgent_order[i] < state->urgent_order[best]) {
 					best = i;
 				}
@@ -341,23 +453,28 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 		// nothing can start now, continue at the first time a task can
 		time_t next = 0;
 		for (int i = 0; i < count; i++) {
-			if (state->runs_left[i] <= 0) {
+			// the urgent tasks start at reserved at the earliest
+			if (state->runs_left[i] <= 0 || is_urgent_task(ctx, i)) {
 				continue;
 			}
 			time_t from = state->available_from[i] > t ? state->available_from[i] : t;
 			// a start at or after the end ends the simulation like no start, so the search stops there
 			time_t start = indigo_scheduler_points_next(sky, tasks[i].points, tasks[i].header, from, tasks[i].duration, ctx->end + tasks[i].duration, NULL);
-			if (start > 0 && (next == 0 || start < next)) {
+			// a run that does not end before the urgent start cannot start later before it either
+			if (start > 0 && !indigo_scheduler_run_interrupted(start, tasks[i].duration, reserved) && (next == 0 || start < next)) {
 				next = start;
 			}
+		}
+		if (next == 0 || reserved < next) {
+			next = reserved;
 		}
 		if (state->next_hook < ctx->hook_count && hooks[state->next_hook].time < ctx->end && (next == 0 || hooks[state->next_hook].time < next)) {
 			next = hooks[state->next_hook].time;
 		}
-		if (next == 0 || next >= ctx->end) {
+		if (next >= ctx->end) {
 			break;
 		}
-		state->t = next > t ? next : t + SCHEDULER_GRID_STEP;
+		state->t = next > t ? next : (t + SCHEDULER_GRID_STEP < reserved ? t + SCHEDULER_GRID_STEP : reserved);
 	}
 	return stored;
 }
@@ -500,10 +617,6 @@ static int vis_minute(const vis_context *vc, time_t t) {
 		return -(int)((vc->base - t) / VIS_STEP);
 	}
 	return (int)((t - vc->base + VIS_STEP - 1) / VIS_STEP);
-}
-
-static bool is_urgent_task(const plan_context *ctx, int i) {
-	return ctx->tasks[i].header->priority_class == SCHEDULER_PRIORITY_URGENT;
 }
 
 // the value J of a run of task i starting at start is vis_run_gain() - vis_run_cost(), the cost only for a run that is not urgent; every VISIBILITY value (the tables, the COMPACT plan and a kept plan at its exact starts) is summed from these two, in this order, so the values compare bit for bit; the lookahead bonus of the task counts as quality points of every run, the same at every start, so it decides which runs are planned, not where they start, and a bonus of 0 leaves J bit for bit
@@ -1344,6 +1457,22 @@ static int vis_store(const vis_context *vc, const vis_order *order, const time_t
 	return stored;
 }
 
+// the urgent starts no other run may straddle: the starts of the urgent runs of the COMPACT plan, which they keep, and the first one after the plan
+static void vis_reserve_urgent(plan_context *ctx, const plan_state *state, const scheduler_plan_run *runs, int stored) {
+	plan_state *after = indigo_safe_malloc(sizeof(plan_state));
+	*after = *state;
+	for (int k = 0; k < stored; k++) {
+		int i = runs[k].task;
+		if (i >= 0 && !runs[k].running && is_urgent_task(ctx, i) && ctx->reserved_count < SCHEDULER_VISIBILITY_MAX_RUNS) {
+			ctx->reserved[ctx->reserved_count++] = runs[k].start;
+			after->runs_left[i]--;
+			after->available_from[i] = runs[k].end + ctx->tasks[i].header->repeat_every * 60;
+		}
+	}
+	ctx->reserved[ctx->reserved_count++] = next_urgent(ctx, after, ctx->end);
+	free(after);
+}
+
 int indigo_scheduler_plan_visibility(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, time_t end, double setting_weight, double altitude_weight, const scheduler_flip *flip, const scheduler_plan_run *previous, int previous_count, scheduler_plan_run *runs, int max_runs, scheduler_plan_info *info) {
 	double started = indigo_monotonic_time();
 	scheduler_plan_info local_info;
@@ -1392,6 +1521,7 @@ int indigo_scheduler_plan_visibility(const scheduler_sky_grid *sky, const schedu
 	}
 	info->runs = info->compact_runs;
 	info->value = info->compact_value;
+	vis_reserve_urgent(&ctx, state, runs, stored);
 	// the earliest start of an urgent run, which keeps its COMPACT start
 	time_t pinned = 0;
 	for (int k = 0; k < compact->count; k++) {

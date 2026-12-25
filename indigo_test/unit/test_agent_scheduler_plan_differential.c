@@ -20,7 +20,8 @@
 
 // Differential test of the VISIBILITY night plan of the Scheduler Agent:
 // indigo_scheduler_plan_visibility() of the library against the frozen copy of
-// the implementation before its plan-stability rules were restructured
+// the implementation before its plan-stability rules were restructured, with
+// the rule that keeps the runs clear of the urgent tasks added independently
 // (test_agent_scheduler_plan_reference.h). Seeded random nights, executed run
 // by run as the agent executes them (bench_scheduler_plan.c), with tasks of
 // every priority class, windows, @ha limits, repeats with spacing, retry
@@ -141,6 +142,9 @@ static void random_task(int i, int class) {
 	}
 	header->repeat = chance(25) ? 2 + random_next() % 2 : 1;
 	header->repeat_every = header->repeat > 1 ? (int)(random_next() % 4) * 30 : 0;
+	// what follows a running task an urgent one interrupts
+	header->retry_after = i % 3 * 10;
+	header->preempted_fail = i % 5 == 4;
 	// odd seconds as measured durations have them
 	int duration = (10 + random_next() % 141) * 60;
 	if (chance(30)) {
@@ -182,11 +186,12 @@ static void random_night(time_t now) {
 		}
 	}
 	// a task in progress
-	if (task_count > 0 && chance(10)) {
+	if (task_count > 0 && chance(30)) {
 		int i = random_next() % task_count;
 		tasks[i].running = true;
 		tasks[i].running_start = now - (time_t)(random_next() % 1800);
 		tasks[i].running_end = now + 30 + (time_t)(random_next() % 3600);
+		tasks[i].running_to_end = tasks[i].running_start % 2 == 0;
 	}
 	hook_count = 0;
 	if (chance(10)) {
@@ -428,7 +433,7 @@ static int run_nights(int min_nights, int max_nights, bool (*reached)(void)) {
 
 // every treatment of the previous plan and every decision reached as often as test_visibility_matches_reference asserts
 static bool coverage_reached(void) {
-	return reference_hits.previous_none >= MIN_HITS && reference_hits.previous_failed >= MIN_HITS && reference_hits.previous_seed >= MIN_HITS && reference_hits.previous_repaired >= MIN_HITS && reference_hits.previous_exact >= MIN_HITS && reference_hits.kept_final >= MIN_HITS && reference_hits.kept_replaced >= MIN_HITS && reference_hits.kept_fewer_than_compact >= 1 && results[SCHEDULER_VISIBILITY_PLANNED] >= MIN_HITS && results[SCHEDULER_VISIBILITY_NOT_BETTER] >= MIN_HITS && results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT] >= MIN_HITS && results[SCHEDULER_VISIBILITY_TOO_LARGE] >= MIN_HITS;
+	return reference_hits.previous_none >= MIN_HITS && reference_hits.previous_failed >= MIN_HITS && reference_hits.previous_seed >= MIN_HITS && reference_hits.previous_repaired >= MIN_HITS && reference_hits.previous_exact >= MIN_HITS && reference_hits.kept_final >= MIN_HITS && reference_hits.kept_replaced >= MIN_HITS && reference_hits.kept_fewer_than_compact >= 1 && reference_hits.urgent_refused >= MIN_HITS && reference_hits.urgent_interrupted >= MIN_HITS && reference_hits.urgent_waited >= MIN_HITS && results[SCHEDULER_VISIBILITY_PLANNED] >= MIN_HITS && results[SCHEDULER_VISIBILITY_NOT_BETTER] >= MIN_HITS && results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT] >= MIN_HITS && results[SCHEDULER_VISIBILITY_TOO_LARGE] >= MIN_HITS;
 }
 
 static void test_visibility_matches_reference(void) {
@@ -442,6 +447,7 @@ static void test_visibility_matches_reference(void) {
 	printf("    %d nights, %d plans compared, %d differ\n", nights, cases, mismatches);
 	printf("    previous plan: none %d, failed %d, seed %d, repaired %d, exact %d; kept %d, replaced by more runs %d, kept with fewer runs than COMPACT %d\n", reference_hits.previous_none, reference_hits.previous_failed, reference_hits.previous_seed, reference_hits.previous_repaired, reference_hits.previous_exact, reference_hits.kept_final, reference_hits.kept_replaced, reference_hits.kept_fewer_than_compact);
 	printf("    results: planned %d, not better %d, no arrangement %d, too large %d\n", results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE]);
+	printf("    urgent tasks: %d starts refused, %d running tasks interrupted, %d not\n", reference_hits.urgent_refused, reference_hits.urgent_interrupted, reference_hits.urgent_waited);
 	ASSERT_EQ_INT(0, mismatches);
 	// the inputs reach every treatment of the previous plan and every decision
 	ASSERT_TRUE(reference_hits.previous_none >= MIN_HITS);
@@ -453,6 +459,10 @@ static void test_visibility_matches_reference(void) {
 	ASSERT_TRUE(reference_hits.kept_replaced >= MIN_HITS);
 	// a kept plan with fewer runs than COMPACT needs both search seeds to fail at the COMPACT runs; it is rare
 	ASSERT_TRUE(reference_hits.kept_fewer_than_compact >= 1);
+	// runs kept clear of an urgent start and running tasks interrupted by one
+	ASSERT_TRUE(reference_hits.urgent_refused >= MIN_HITS);
+	ASSERT_TRUE(reference_hits.urgent_interrupted >= MIN_HITS);
+	ASSERT_TRUE(reference_hits.urgent_waited >= MIN_HITS);
 	ASSERT_TRUE(results[SCHEDULER_VISIBILITY_PLANNED] >= MIN_HITS);
 	ASSERT_TRUE(results[SCHEDULER_VISIBILITY_NOT_BETTER] >= MIN_HITS);
 	ASSERT_TRUE(results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT] >= MIN_HITS);

@@ -6808,6 +6808,234 @@ static void urgent_insertion_fails_the_preempted_task(void) {
 	urgent_insertion(true);
 }
 
+// the runs are kept clear of a stored urgent task whose window opens in one to three minutes: the shorter task runs before it, the longer one waits with the reason until it is done, nothing is interrupted
+static void known_urgent_window(const char *strategy) {
+	site_at_evening();
+	REQUIRE(set_strategy(strategy));
+	// the short task takes one minute of the plan, so the window opens at least 80 s from now
+	time_t opens = time(NULL) + 80;
+	opens = (opens + 59) / 60 * 60;
+	char start[32], text[512], reason[128], waiting[160];
+	utc(opens, start);
+	snprintf(text, sizeof(text), "// @task Supernova\n// @priority urgent\n// @window %s ..\n// @duration 2\n" BODY_WAIT(2), start);
+	REQUIRE(upload(text));
+	REQUIRE(upload("// @task Long\n// @priority high\n// @duration 30\n" BODY_WAIT(2)));
+	REQUIRE(upload("// @task Short\n// @priority low\n// @duration 1\n" BODY_WAIT(2)));
+	const char *planned[] = { "NAME=Short;STATE=PLANNED", "NAME=Supernova;PRIORITY=urgent;STATE=PLANNED", "NAME=Long;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(3, planned, 15));
+	// with rare checks the urgent task still starts on time
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_CHECK_INTERVAL_ITEM_NAME, 300));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Short' completed", 1, 60));
+	snprintf(reason, sizeof(reason), "would be interrupted by Supernova at %s UTC", start + 11);
+	snprintf(waiting, sizeof(waiting), "Long %s", reason);
+	// nothing else fits: the scheduler is idle and tells why
+	ASSERT_TRUE(wait_reason(waiting, 10));
+	ASSERT_TRUE(wait_task_reason("Long", "PLANNED", reason, 5));
+	const char *left[] = { "NAME=Supernova;PRIORITY=urgent;STATE=PLANNED", "NAME=Long;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(2, left, 5));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Long'"));
+	// the urgent task starts when its window opens, not at the next periodic check
+	time_t started = wait_start("Supernova", 1, 200);
+	REQUIRE(started > 0);
+	if (started < opens || started > opens + 5) {
+		fprintf(stderr, "Supernova started %ld s after its window opened\n", (long)(started - opens));
+	}
+	ASSERT_TRUE(started >= opens && started <= opens + 5);
+	ASSERT_TRUE(wait_message("Task 'Long' completed", 1, 30));
+	ASSERT_TRUE(started_before("Short", "Supernova") && started_before("Supernova", "Long"));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Long'"));
+	ASSERT_EQ_INT(0, count_messages("preempted"));
+}
+
+static void known_urgent_window_interrupts_no_run(void) {
+	known_urgent_window(AGENT_SCHEDULER_STRATEGY_COMPACT_ITEM_NAME);
+}
+
+static void known_urgent_window_interrupts_no_run_visibility(void) {
+	known_urgent_window(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME);
+}
+
+// the repeat delay of an urgent task is known too: the task that does not fit into it waits until the last run
+static void known_urgent_repeat_interrupts_no_run(void) {
+	site_at_evening();
+	REQUIRE(upload("// @task Series\n// @priority urgent\n// @repeat 2 every 1\n// @duration 1\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Long\n// @duration 30\n" BODY_WAIT(2)));
+	const char *planned[] = { "NAME=Series;STATE=PLANNED", "NAME=Series;STATE=PLANNED", "NAME=Long;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(3, planned, 15));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Series", "REPEAT", 30));
+	ASSERT_TRUE(wait_reason("Long would be interrupted by Series at ", 10));
+	REQUIRE(wait_start("Series", 2, 90) > 0);
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Long'"));
+	ASSERT_TRUE(wait_message("Task 'Long' completed", 1, 30));
+	ASSERT_EQ_INT(0, count_messages("preempted"));
+}
+
+// an urgent task added during a run it cannot be kept clear of: the plan ends the run at the start of the urgent task and lists its retry, then this happens
+static void plan_shows_the_unavoidable_interruption(void) {
+	site_at_evening();
+	REQUIRE(upload("// @task Long\n// @duration 30\n" BODY_WAIT(300)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	time_t opens = time(NULL) + 30;
+	opens = (opens + 59) / 60 * 60;
+	char start[32], text[512];
+	utc(opens, start);
+	snprintf(text, sizeof(text), "// @task Supernova\n// @window %s ..\n// @duration 2\n" BODY_WAIT(2), start);
+	REQUIRE(urgent(text));
+	const char *planned[] = { "ID=#1.1;NAME=Long;STATE=RUNNING", "NAME=Supernova;PRIORITY=urgent;STATE=PLANNED", "ID=#1.2;NAME=Long;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(3, planned, 5));
+	static char rows[16][ROW_SIZE];
+	view_header header;
+	REQUIRE(plan_rows(&header, rows, 16) == 3);
+	int from, to, urgent_from, urgent_to, retry_from, retry_to;
+	REQUIRE(row_times(&header, rows[0], &from, &to) && row_times(&header, rows[1], &urgent_from, &urgent_to) && row_times(&header, rows[2], &retry_from, &retry_to));
+	ASSERT_EQ_INT((int)(opens % 86400 / 60), to);
+	ASSERT_EQ_INT(to, urgent_from);
+	ASSERT_EQ_INT(urgent_to, retry_from);
+	ASSERT_EQ_INT(30, minutes_between(retry_from, retry_to));
+	time_t started = wait_start("Supernova", 1, 120);
+	ASSERT_TRUE(started >= opens && started <= opens + 5);
+	ASSERT_TRUE(wait_message("Task 'Long' preempted by an urgent task, it will be retried", 1, 5));
+	ASSERT_TRUE(wait_message("Starting task 'Long'", 2, 15));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
+}
+
+static atomic_int visibility_plans;
+
+static void count_visibility_plans(indigo_log_levels level, const char *message) {
+	if (strstr(message, "VISIBILITY plan: ") != NULL) {
+		atomic_fetch_add(&visibility_plans, 1);
+	}
+}
+
+// the VISIBILITY plans computed in the given time, with a check of the plan every second
+static int visibility_plans_within(int seconds) {
+	atomic_store(&visibility_plans, 0);
+	indigo_set_log_level(INDIGO_LOG_DEBUG);
+	indigo_log_message_handler = count_visibility_plans;
+	indigo_usleep(seconds * 1000000);
+	indigo_log_message_handler = NULL;
+	indigo_set_log_level(getenv("INDIGO_TEST_DEBUG") ? INDIGO_LOG_DEBUG : INDIGO_LOG_ERROR);
+	return atomic_load(&visibility_plans);
+}
+
+// Long runs with a duration of 30 minutes, and the window of the urgent task Supernova opens in one to two minutes
+static bool run_long_before_urgent_window(const char *strategy, time_t *opens) {
+	site_at_evening();
+	CHECK(set_strategy(strategy));
+	CHECK(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_CHECK_INTERVAL_ITEM_NAME, 1));
+	CHECK(upload("// @task Long\n// @duration 30\n" BODY_WAIT(30)));
+	CHECK(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	CHECK(wait_task_state("Long", "RUNNING", 15));
+	*opens = (time(NULL) + 60 + 59) / 60 * 60;
+	char start[32], text[512];
+	utc(*opens, start);
+	snprintf(text, sizeof(text), "// @task Supernova\n// @window %s ..\n// @duration 2\n" BODY_WAIT(2), start);
+	CHECK(urgent(text));
+	const char *planned[] = { "ID=#1.1;NAME=Long;STATE=RUNNING", "NAME=Supernova;PRIORITY=urgent;STATE=PLANNED", "ID=#1.2;NAME=Long;STATE=PLANNED" };
+	CHECK(wait_plan_exactly(3, planned, 5));
+	return true;
+}
+
+// the VISIBILITY plan counts from the start of the urgent task that will interrupt the run, so it stays while nothing changes
+static void visibility_plan_is_kept_until_the_interruption(void) {
+	time_t opens;
+	REQUIRE(run_long_before_urgent_window(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME, &opens));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(0, visibility_plans_within(5));
+	// the plan is computed again after a change
+	REQUIRE(upload("// @task Other\n// @duration 5\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_plan_contains("NAME=Other;STATE=PLANNED", true, 5));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// a graceful stop lets the running task finish, no urgent task interrupts it: the plan shows its real end and no retry, with an urgent task still to come and with one that is ready, and stays while nothing changes; a START that cancels the stop brings the interruption back
+static void graceful_stop_interrupts_no_run(const char *strategy) {
+	bool visibility = !strcmp(strategy, AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME);
+	time_t opens;
+	REQUIRE(run_long_before_urgent_window(strategy, &opens));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	const char *finishing[] = { "ID=#1.1;NAME=Long;STATE=RUNNING", "NAME=Supernova;PRIORITY=urgent;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(2, finishing, 5));
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, true);
+	const char *interrupted[] = { "ID=#1.1;NAME=Long;STATE=RUNNING", "NAME=Supernova;PRIORITY=urgent;STATE=PLANNED", "ID=#1.2;NAME=Long;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(3, interrupted, 5));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_plan_exactly(2, finishing, 5));
+	REQUIRE(urgent("// @task Now\n// @duration 2\n" BODY_WAIT(1)));
+	const char *ready[] = { "ID=#1.1;NAME=Long;STATE=RUNNING", "NAME=Supernova;PRIORITY=urgent;STATE=PLANNED", "NAME=Now;PRIORITY=urgent;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(3, ready, 5));
+	indigo_usleep(1500000);
+	int plans = visibility_plans_within(4);
+	if (visibility) {
+		ASSERT_EQ_INT(0, plans);
+	}
+	ASSERT_TRUE(wait_plan_exactly(3, ready, 1));
+	static char rows[16][ROW_SIZE];
+	view_header header;
+	REQUIRE(plan_rows(&header, rows, 16) == 3);
+	int from, to, urgent_from, urgent_to;
+	REQUIRE(row_times(&header, rows[0], &from, &to) && row_times(&header, rows[1], &urgent_from, &urgent_to));
+	ASSERT_EQ_INT(30, minutes_between(from, to));
+	ASSERT_TRUE(minutes_between(to, urgent_from) <= 1);
+	ASSERT_TRUE(wait_message("Task 'Long' completed", 1, 40));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
+	ASSERT_EQ_INT(0, count_messages("preempted"));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Long'"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Now'"));
+}
+
+static void graceful_stop_plans_no_interruption(void) {
+	graceful_stop_interrupts_no_run(AGENT_SCHEDULER_STRATEGY_COMPACT_ITEM_NAME);
+}
+
+static void graceful_stop_plans_no_interruption_visibility(void) {
+	graceful_stop_interrupts_no_run(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME);
+}
+
+// a task that fits nowhere between the runs of an urgent one is UNPLANNED with the first run that would interrupt it, a shorter one is planned; a task that finds no room for another reason keeps "no time left tonight"
+static void unplanned_reason_names_the_urgent_task(void) {
+	site_at_evening();
+	REQUIRE(upload("// @task Series\n// @priority urgent\n// @repeat 1000 every 10\n// @duration 5\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Fits\n// @duration 10\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Long\n// @duration 30\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_task_reason_prefix("Long", "UNPLANNED", "would be interrupted by Series at ", 15));
+	ASSERT_TRUE(wait_task_reason("Fits", "PLANNED", "-", 5));
+	REQUIRE(set_enabled("Series", false));
+	ASSERT_TRUE(wait_task_reason("Long", "PLANNED", "-", 5));
+	REQUIRE(upload("// @task Endless\n// @priority high\n// @duration 1380\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_task_reason("Long", "UNPLANNED", "no time left tonight", 15));
+}
+
+// with COMPACT the idle hook stays out while the tasks are held back for an urgent task due within IDLE_HOOK_DELAY
+static void held_back_tasks_keep_the_idle_hook(void) {
+	site_at_evening();
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, 1));
+	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "", "Park"));
+	// the urgent task starts 61 to 80 seconds ahead at a whole minute; when the idle time of a minute is reached it is less than a minute away
+	while (time(NULL) % 60 <= 40) {
+		indigo_usleep(100000);
+	}
+	char start[32], text[512];
+	time_t now = time(NULL);
+	time_t opens = now - now % 60 + 120;
+	utc(opens, start);
+	snprintf(text, sizeof(text), "// @task Supernova\n// @priority urgent\n// @window %s ..\n// @duration 1\n" BODY_WAIT(1), start);
+	REQUIRE(upload(text));
+	REQUIRE(upload("// @task Long\n// @duration 30\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("Long would be interrupted by Supernova at ", 10));
+	time_t started = wait_start("Supernova", 1, 100);
+	REQUIRE(started > 0);
+	ASSERT_TRUE(started >= opens);
+	ASSERT_TRUE(wait_message("Task 'Long' completed", 1, 20));
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Park'"));
+}
+
 // requests still queued when the agent shuts down are released; the sanitizer build reports them as leaks otherwise
 static void commands_queued_at_shutdown_are_released(void) {
 	REQUIRE(upload("// @task Kept\n" BODY_WAIT(1)));
@@ -10947,14 +11175,17 @@ static void pause_while_starting_reaches_the_sequence(void) {
 	ASSERT_TRUE(history_matches("Slow", 0, "STATE=SUCCEEDED;REASON=-"));
 }
 
-// an urgent task is held while paused and preempts the running task after the resume
+// an urgent task is held while paused and preempts the running task after the resume, which the plan shows already during the pause
 static void urgent_task_is_held_while_paused(void) {
 	char message[INDIGO_VALUE_SIZE];
+	site_at_evening();
 	REQUIRE(upload("// @task Long\n// @retry 1\n" BODY_WAIT(30)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
 	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(1)));
+	const char *planned[] = { "ID=#1.1;NAME=Long;STATE=RUNNING", "NAME=Flash;PRIORITY=urgent;STATE=PLANNED", "ID=#1.2;NAME=Long;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(3, planned, 5));
 	indigo_usleep(3000000);
 	ASSERT_EQ_INT(0, count_messages("preempted"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Flash'"));
@@ -12573,6 +12804,15 @@ static const indigo_test_case cases[] = {
 	{ "plan_gives_the_reasons", plan_gives_the_reasons },
 	{ "urgent_insertion_retries_the_preempted_task", urgent_insertion_retries_the_preempted_task },
 	{ "urgent_insertion_fails_the_preempted_task", urgent_insertion_fails_the_preempted_task },
+	{ "known_urgent_window_interrupts_no_run", known_urgent_window_interrupts_no_run },
+	{ "known_urgent_window_interrupts_no_run_visibility", known_urgent_window_interrupts_no_run_visibility },
+	{ "known_urgent_repeat_interrupts_no_run", known_urgent_repeat_interrupts_no_run },
+	{ "plan_shows_the_unavoidable_interruption", plan_shows_the_unavoidable_interruption },
+	{ "visibility_plan_is_kept_until_the_interruption", visibility_plan_is_kept_until_the_interruption },
+	{ "graceful_stop_plans_no_interruption", graceful_stop_plans_no_interruption },
+	{ "graceful_stop_plans_no_interruption_visibility", graceful_stop_plans_no_interruption_visibility },
+	{ "unplanned_reason_names_the_urgent_task", unplanned_reason_names_the_urgent_task },
+	{ "held_back_tasks_keep_the_idle_hook", held_back_tasks_keep_the_idle_hook },
 	{ "commands_queued_at_shutdown_are_released", commands_queued_at_shutdown_are_released },
 	{ "repeated_shutdown_during_a_running_task", repeated_shutdown_during_a_running_task },
 	{ "night_hooks_run_at_dusk_and_dawn", night_hooks_run_at_dusk_and_dawn },
@@ -12873,6 +13113,10 @@ static unsigned case_timeout(int index) {
 	}
 	if (!strcmp(cases[index].name, "visibility_due_run_starts_after_a_run")) {
 		return 600;
+	}
+	// the window of the urgent task opens up to 140 s after the start of the case
+	if (!strncmp(cases[index].name, "known_urgent_", 13) || !strcmp(cases[index].name, "plan_shows_the_unavoidable_interruption") || !strcmp(cases[index].name, "held_back_tasks_keep_the_idle_hook")) {
+		return 400;
 	}
 	// a stale reading counts for the minimum stale time of one minute
 	if (!strcmp(cases[index].name, "sky_conditions_hold_and_stale")) {

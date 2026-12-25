@@ -26,6 +26,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <indigo/indigo_timer.h>
+
 #include "indigo_agent_scheduler_select.h"
 
 // the hook a task serves, RUN_TASK for an ordinary task
@@ -99,20 +101,103 @@ static bool selectable(const scheduler_model *model, scheduler_task *task) {
 	return is_selectable_state(task->state) && is_enabled(task) && !task->script_error && !is_unreachable(task) && !scheduler_is_hook(model, task);
 }
 
-// WAITING with the reason or QUEUED as the task can run from now or not, the task list shows the change at the next refresh; returns whether it can
-static bool select_state(const scheduler_model *model, scheduler_task *task, time_t now) {
+// a task as the plan sees it, see scheduler_plan_input()
+static void plan_task_input(const scheduler_model *model, int slot, time_t now, time_t hold_end, scheduler_plan_task *plan_task) {
+	scheduler_task *task = model->tasks + slot;
+	bool running = model->phase != RUN_IDLE && model->current == slot && model->kind == RUN_TASK;
+	plan_task->header = &task->header;
+	plan_task->target = task_target(task);
+	plan_task->points = task_points(task);
+	plan_task->selectable = is_enabled(task) && !task->script_error && !is_unreachable(task);
+	plan_task->duration = task_duration(task, NULL);
+	plan_task->runs_left = task->header.repeat - task->runs;
+	plan_task->available_from = (task->state == TASK_RETRY || task->state == TASK_REPEAT) ? task->delay_until : 0;
+	if (plan_task->available_from < hold_end) {
+		plan_task->available_from = hold_end;
+	}
+	// the measured sky conditions are assumed to persist: they block the task for the whole plan or limit the airmass of its target at the start, and it can start once they have passed for CONDITIONS_HOLD
+	plan_task->conditions_blocked = false;
+	plan_task->seeing_airmass = 0;
+	if (model->conditions != NULL && scheduler_conditions_needed(&task->header)) {
+		char reason[SCHEDULER_CONDITIONS_REASON_SIZE];
+		plan_task->conditions_blocked = !scheduler_conditions_sky_ok(model->conditions, &task->header, false, reason, sizeof(reason)) || (!task->header.has_target && !scheduler_conditions_seeing_ok(model->conditions, &task->header, 0, false, reason, sizeof(reason)));
+		plan_task->seeing_airmass = scheduler_conditions_seeing_airmass(model->conditions, &task->header);
+		if (plan_task->seeing_airmass > 0 && plan_task->seeing_airmass < 1) {
+			plan_task->conditions_blocked = true;
+		}
+		const scheduler_conditions_track *track = &task->conditions;
+		time_t hold_from = track->failing ? now + (time_t)model->conditions_hold : (track->since == 0 ? 0 : track->since + (time_t)model->conditions_hold);
+		if (plan_task->available_from < hold_from) {
+			plan_task->available_from = hold_from;
+		}
+	}
+	plan_task->urgent_order = task->urgent_order;
+	plan_task->lookahead = indigo_scheduler_lookahead_bonus(task_good_nights(task), model->lookahead_weight);
+	plan_task->running = running;
+	plan_task->running_start = model->run_start;
+	plan_task->running_end = model->run_start + plan_task->duration;
+	plan_task->running_to_end = running && model->run_to_end;
+	if (running && plan_task->running_end < now + 60) {
+		plan_task->running_end = now + 60;
+	}
+}
+
+void scheduler_interrupted_reason(const char *name, time_t start, char *reason, size_t size) {
+	struct tm at;
+	indigo_gmtime(&start, &at);
+	snprintf(reason, size, "would be interrupted by %s at %02d:%02d UTC", name, at.tm_hour, at.tm_min);
+}
+
+// the forecast start of the first urgent task that can run, by the plan input of the task, and its slot; 0 for none
+static time_t next_urgent_start(const scheduler_model *model, time_t now, int *urgent_slot) {
+	time_t result = 0;
+	for (int i = 0; i < model->slot_count; i++) {
+		int slot = model->slots[i];
+		scheduler_task *task = model->tasks + slot;
+		if (!is_urgent(task) || task->state == TASK_RUNNING || is_terminal_state(task->state) || scheduler_is_hook(model, task)) {
+			continue;
+		}
+		scheduler_plan_task plan_task;
+		plan_task_input(model, slot, now, 0, &plan_task);
+		time_t start = indigo_scheduler_next_start(model->sky, &plan_task, now);
+		if (start > 0 && (result == 0 || start < result)) {
+			result = start;
+			*urgent_slot = slot;
+		}
+	}
+	return result;
+}
+
+typedef enum {
+	SELECT_WAITING,
+	SELECT_HELD,
+	SELECT_ELIGIBLE
+} select_verdict;
+
+// WAITING with the reason or QUEUED as the task can run from now or not, the task list shows the change at the next refresh; a run that the urgent task urgent_slot would interrupt at urgent_start (0 for none) is held back
+static select_verdict select_state(const scheduler_model *model, scheduler_task *task, time_t now, int urgent_slot, time_t urgent_start) {
 	const char *reason = NULL;
 	bool later = false;
 	char buffer[SCHEDULER_CONDITIONS_REASON_SIZE];
-	bool eligible = eligible_now(model, task, now, &reason, &later, buffer, sizeof(buffer));
-	scheduler_task_select(task, eligible, reason, later);
-	return eligible;
+	select_verdict result = SELECT_ELIGIBLE;
+	if (!eligible_now(model, task, now, &reason, &later, buffer, sizeof(buffer))) {
+		result = SELECT_WAITING;
+	} else if (!is_urgent(task) && indigo_scheduler_run_interrupted(now, task_duration(task, NULL), urgent_start)) {
+		scheduler_interrupted_reason(model->tasks[urgent_slot].header.name, urgent_start, buffer, sizeof(buffer));
+		reason = buffer;
+		result = SELECT_HELD;
+	}
+	scheduler_task_select(task, result == SELECT_ELIGIBLE, reason, later);
+	return result;
 }
 
 // selects the task to run now, -1 if none; keeps why each task waits and tells why nothing can run
 void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_selection *selection) {
 	int best = scheduler_select_urgent(model, now);
-	double best_score = 0;
+	double best_score = 0, held_score = 0;
+	int held = -1, urgent_slot = -1;
+	// an urgent task that starts now goes first, the others wait for a start still to come
+	time_t urgent_start = best < 0 ? next_urgent_start(model, now, &urgent_slot) : 0;
 	bool estimating = false, waiting = false;
 	// the eligible tasks without urgency, by slot, which may start when the VISIBILITY plan names them
 	bool *candidates = selection->candidates;
@@ -127,9 +212,17 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 			estimating = true;
 			continue;
 		}
-		bool eligible = select_state(model, task, now);
-		if (!eligible) {
+		select_verdict verdict = select_state(model, task, now, urgent_slot, urgent_start);
+		if (verdict == SELECT_WAITING) {
 			waiting = true;
+			continue;
+		}
+		if (verdict == SELECT_HELD) {
+			double value = score(model, task, now);
+			if (held < 0 || indigo_scheduler_score_better(task->header.priority_class, value, model->tasks[held].header.priority_class, held_score)) {
+				held = slot;
+				held_score = value;
+			}
 			continue;
 		}
 		if (best >= 0 && is_urgent(model->tasks + best)) {
@@ -147,6 +240,8 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 		best = -1;
 	}
 	selection->slot = best;
+	selection->held = held;
+	selection->urgent_start = urgent_start;
 	selection->estimating = estimating;
 	// VISIBILITY starts the plan's first run at its planned time; urgent tasks never wait for it
 	if (best >= 0 && !is_urgent(model->tasks + best) && model->visibility) {
@@ -157,6 +252,8 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 		selection->reason = SELECTION_NO_TASKS;
 	} else if (estimating) {
 		selection->reason = SELECTION_ESTIMATING;
+	} else if (held >= 0) {
+		selection->reason = SELECTION_HELD;
 	} else if (waiting) {
 		// the tasks wait for their constraints, their reasons are in the task list; the plan made with the latest changes names the next run
 		selection->reason = SELECTION_WAITING;
@@ -167,11 +264,13 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 
 // the same states and reasons as a selection at now, without selecting: the task list is not stale while a task runs or the scheduler is stopped
 void scheduler_refresh_waiting(const scheduler_model *model, time_t now) {
+	int urgent_slot = -1;
+	time_t urgent_start = scheduler_select_urgent(model, now) < 0 ? next_urgent_start(model, now, &urgent_slot) : 0;
 	for (int i = 0; i < model->slot_count; i++) {
 		int slot = model->slots[i];
 		scheduler_task *task = model->tasks + slot;
 		if (selectable(model, task) && !scheduler_estimate_pending(model, slot)) {
-			select_state(model, task, now);
+			select_state(model, task, now, urgent_slot, urgent_start);
 		}
 	}
 }
@@ -237,43 +336,8 @@ int scheduler_plan_input(const scheduler_model *model, time_t now, time_t hold_e
 		if (scheduler_is_hook(model, task) || is_terminal_state(task->state)) {
 			continue;
 		}
-		bool running = model->phase != RUN_IDLE && model->current == slot && model->kind == RUN_TASK;
-		scheduler_plan_task *plan_task = plan_tasks + count;
 		plan_slots[count] = slot;
-		plan_task->header = &task->header;
-		plan_task->target = task_target(task);
-		plan_task->points = task_points(task);
-		plan_task->selectable = is_enabled(task) && !task->script_error && !is_unreachable(task);
-		plan_task->duration = task_duration(task, NULL);
-		plan_task->runs_left = task->header.repeat - task->runs;
-		plan_task->available_from = (task->state == TASK_RETRY || task->state == TASK_REPEAT) ? task->delay_until : 0;
-		if (plan_task->available_from < hold_end) {
-			plan_task->available_from = hold_end;
-		}
-		// the measured sky conditions are assumed to persist: they block the task for the whole plan or limit the airmass of its target at the start, and it can start once they have passed for CONDITIONS_HOLD
-		plan_task->conditions_blocked = false;
-		plan_task->seeing_airmass = 0;
-		if (model->conditions != NULL && scheduler_conditions_needed(&task->header)) {
-			char reason[SCHEDULER_CONDITIONS_REASON_SIZE];
-			plan_task->conditions_blocked = !scheduler_conditions_sky_ok(model->conditions, &task->header, false, reason, sizeof(reason)) || (!task->header.has_target && !scheduler_conditions_seeing_ok(model->conditions, &task->header, 0, false, reason, sizeof(reason)));
-			plan_task->seeing_airmass = scheduler_conditions_seeing_airmass(model->conditions, &task->header);
-			if (plan_task->seeing_airmass > 0 && plan_task->seeing_airmass < 1) {
-				plan_task->conditions_blocked = true;
-			}
-			const scheduler_conditions_track *track = &task->conditions;
-			time_t hold_from = track->failing ? now + (time_t)model->conditions_hold : (track->since == 0 ? 0 : track->since + (time_t)model->conditions_hold);
-			if (plan_task->available_from < hold_from) {
-				plan_task->available_from = hold_from;
-			}
-		}
-		plan_task->urgent_order = task->urgent_order;
-		plan_task->lookahead = indigo_scheduler_lookahead_bonus(task_good_nights(task), model->lookahead_weight);
-		plan_task->running = running;
-		plan_task->running_start = model->run_start;
-		plan_task->running_end = model->run_start + plan_task->duration;
-		if (running && plan_task->running_end < now + 60) {
-			plan_task->running_end = now + 60;
-		}
+		plan_task_input(model, slot, now, hold_end, plan_tasks + count);
 		count++;
 	}
 	return count;

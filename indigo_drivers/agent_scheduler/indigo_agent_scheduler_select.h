@@ -66,7 +66,7 @@ typedef enum {
 
 #define RUN_KIND_COUNT						9
 
-/** What the selection reads: the task records by slot, the slots of the tasks in ascending task ID order, the tasks of AGENT_SCHEDULER_HOOKS by kind as "#<id>" or a name (empty or NULL when not set, the RUN_TASK entry unused), the task defaults of AGENT_SCHEDULER_HOOKS.DEFAULTS the same way, the sky, the settings, the task being estimated, the run in progress and whether AGENT_PAUSE_PROCESS.PAUSE_WAIT pauses the scheduler.
+/** What the selection reads: the task records by slot, the slots of the tasks in ascending task ID order, the tasks of AGENT_SCHEDULER_HOOKS by kind as "#<id>" or a name (empty or NULL when not set, the RUN_TASK entry unused), the task defaults of AGENT_SCHEDULER_HOOKS.DEFAULTS the same way, the sky, the settings, the task being estimated, the run in progress, whether urgent tasks preempt it (preemption_allowed() of the agent) and whether AGENT_PAUSE_PROCESS.PAUSE_WAIT pauses the scheduler.
  */
 typedef struct {
 	scheduler_task *tasks;
@@ -84,6 +84,7 @@ typedef struct {
 	run_kind kind;
 	int current;
 	time_t run_start;
+	bool run_to_end;
 	bool paused;
 	// the measured sky conditions, NULL for none, and CONDITIONS_HOLD in seconds
 	const scheduler_conditions *conditions;
@@ -104,13 +105,17 @@ typedef enum {
 	// the tasks wait for their constraints: the agent plans when the plan is dirty, then names the plan's next run
 	SELECTION_WAITING,
 	// "no task is ready"
-	SELECTION_NOT_READY
+	SELECTION_NOT_READY,
+	// slot is -1 and the tasks that could start now would be interrupted by an urgent task: held is the best of them, its waiting reason names the urgent task
+	SELECTION_HELD
 } scheduler_selection_reason;
 
-/** A selection: the slot selected, -1 if none; the reason; whether a task waits for its estimate; the eligible tasks without urgency by slot, which may start when the VISIBILITY plan names them.
+/** A selection: the slot selected, -1 if none; the best task held back for an urgent task, -1 if none; the forecast start of the first urgent task, 0 if none or when an urgent task is selected; the reason; whether a task waits for its estimate; the eligible tasks without urgency by slot, which may start when the VISIBILITY plan names them.
  */
 typedef struct {
 	int slot;
+	int held;
+	time_t urgent_start;
 	scheduler_selection_reason reason;
 	bool estimating;
 	bool candidates[MAX_TASKS];
@@ -145,7 +150,11 @@ extern bool scheduler_estimate_pending(const scheduler_model *model, int slot);
  */
 extern int scheduler_select_urgent(const scheduler_model *model, time_t now);
 
-/** Selects the task to run now: every selectable task that is not waiting for its estimate becomes WAITING with the reason or QUEUED; the urgent task submitted first wins, otherwise the best score with ties to the lower task ID, nothing while an estimate is pending. Plans nothing and publishes nothing.
+/** Why a run waits: "would be interrupted by <name> at <HH:MM> UTC" for the urgent task name with its forecast start.
+ */
+extern void scheduler_interrupted_reason(const char *name, time_t start, char *reason, size_t size);
+
+/** Selects the task to run now: every selectable task that is not waiting for its estimate becomes WAITING with the reason or QUEUED; a task that is not urgent and whose run would be interrupted by the first forecast start of an urgent task (indigo_scheduler_run_interrupted()) waits; the urgent task submitted first wins, otherwise the best score with ties to the lower task ID, nothing while an estimate is pending. Plans nothing and publishes nothing.
  */
 extern void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_selection *selection);
 

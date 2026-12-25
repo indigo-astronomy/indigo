@@ -46,6 +46,8 @@ A task with `@priority urgent`, or one submitted through `AGENT_SCHEDULER_URGENT
 - runs at once;
 - leaves the interrupted task retried or failed, according to that task's `@preempted` key.
 
+When the start of an urgent task is known in advance, the scheduler plans and starts the other tasks so that they end before it, so nothing is interrupted.
+
 Of the others, only ACP has the same behaviour, through its target-of-opportunity interface. N.I.N.A. Target Scheduler, Voyager and SGP change targets only at their next decision point. Ekos re-plans greedily but has no explicit urgent class. APT checks its triggers only after the current exposure ends, so a running exposure is never interrupted, and it has no urgent class; its unsafe-conditions trigger overrides the others, but it is a safety reaction, not a way to submit a new target.
 
 An urgent task is one property write. Alert feeds such as GCN or VOEvent can therefore submit one without any client-side logic.

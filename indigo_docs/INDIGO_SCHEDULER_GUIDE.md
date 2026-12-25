@@ -103,7 +103,7 @@ See also: [Sequencer.js](../indigo_drivers/agent_scripting/library/Sequencer.md)
 **Runs**
 
 - Repeats with a pause between the runs, retries after a failure with a delay, and a history of the finished runs, kept in full in a log file. See [Repeats, retries and the history](#repeats-retries-and-the-history).
-- An urgent task, such as a new supernova, interrupts the running task. `@preempted` decides whether the interrupted task runs again or fails. See [Urgent tasks](#urgent-tasks).
+- An urgent task, such as a new supernova, interrupts the running task. `@preempted` decides whether the interrupted task runs again or fails. When the scheduler knows the start of an urgent task in advance, it plans the other runs around it. See [Urgent tasks](#urgent-tasks).
 
 **Equipment and the night**
 
@@ -450,8 +450,9 @@ Even at the highest weights, the bonuses never lift a task into a higher class.
 - An urgent task starts before every other task, as soon as its constraints hold.
 - It interrupts a running task that is not urgent.
 - Urgent tasks never interrupt each other. They start in the order you submitted them.
+- A task that is not urgent does not start when an urgent task is due to start before the end of its run.
 
-**A running task is not interrupted** for a task with a better score. Only an urgent task interrupts a run.
+**A running task is not interrupted** for a task with a better score. Only an urgent task interrupts a run, for example one you submit during the run.
 
 **Hook tasks.** The class `hook` marks a task that only a hook runs. Hooks are tasks that run at fixed moments, such as the start of the night. A hook task has no level and no score.
 
@@ -465,12 +466,13 @@ The scheduler decides what to start each time nothing runs:
 - when you change a task, a setting or the strategy;
 - every `IDLE_CHECK_INTERVAL` seconds while it waits.
 
-Each decision has four steps.
+Each decision has five steps.
 
 1. **Find the tasks that can run now.** A task can run now when all its constraints hold from now until the end of its run. Example: a one-hour run on a target with `@altitude > 30`. If the target sinks below 30° after twenty minutes, the task cannot run now. The task list gives the reason `target below the altitude limit before the end of the run`. The task shows `PLANNED` when a later run fits in the night plan, or `UNPLANNED` with the reason of the plan when none does.
 2. **Start an urgent task, if one can run.** When several urgent tasks can run, the one submitted first starts.
-3. **Rank the other tasks.** The class decides first, then the score.
-4. **Start the best task.** When it starts depends on the strategy:
+3. **Hold back the tasks that would be interrupted.** When an urgent task will be able to start later, a task whose run would last beyond that start waits, with the reason `would be interrupted by SN 2026abc at 21:40 UTC`. A shorter task that ends in time can start. When none fits, the scheduler waits for the urgent task.
+4. **Rank the other tasks.** The class decides first, then the score.
+5. **Start the best task.** When it starts depends on the strategy:
    - With `COMPACT`, the default, it starts now.
    - With `VISIBILITY`, the scheduler follows its night plan. The next planned run may start later. Until then, `REASON` names the run and its start time.
 
@@ -484,7 +486,7 @@ See also: [Choosing a strategy](#choosing-a-strategy), [The night plan](#the-nig
 
 `AGENT_SCHEDULER_STRATEGY` decides how the scheduler uses the night. INDIGO clients show `COMPACT` as "Compact (prefer earlier start)" and `VISIBILITY` as "Best visibility (prefer higher altitude)".
 
-- **`COMPACT`** starts the best task as soon as it can run. This is the default. The night fills from dusk, and the equipment is never idle while a task could run. `COMPACT` does not look ahead. With a short queue, all tasks run from dusk, even when a target would stand much higher later.
+- **`COMPACT`** starts the best task as soon as it can run. This is the default. The night fills from dusk, and the equipment is never idle while a task could run, except to keep the start of an urgent task free. `COMPACT` does not look ahead otherwise. With a short queue, all tasks run from dusk, even when a target would stand much higher later.
 - **`VISIBILITY`** plans the whole night first. It starts from the runs that `COMPACT` would make. Then it adds runs that `COMPACT` leaves out, where they still fit. Finally it moves the runs to the times when their targets stand highest. The plan may wait when waiting gives a better night.
 
 ```
@@ -496,7 +498,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_STRATEGY.COMPACT=ON"
 
 - `COMPACT` uses priority at every start. It starts the task with the best class and score among the tasks that can run then. A `normal` task can therefore start before a `high` task whose constraints do not hold yet.
 - `VISIBILITY` uses priority only to choose which runs get into the plan. It starts from the runs `COMPACT` would make and never plans fewer. It then places the runs by when their targets stand highest, not by priority. A `high` task may therefore run after a `normal` one.
-- Urgent tasks are never moved. They keep their `COMPACT` times in the plan, and they start at once when they can.
+- Urgent tasks are never moved. They keep their `COMPACT` times in the plan, and they start at once when they can. Both strategies place the other runs so that they end before an urgent task starts.
 
 **The quality of a run** is the mean altitude of the target during the run, in percent of its culmination altitude. A run centred on the culmination has 100 %. `VISIBILITY` makes the sum of the qualities as large as it can, each weighted by the length of its run. Two hours at 95 % therefore count more than twenty minutes at 99 %. A task without `@target` has no quality. It runs as early as the plan has room for it.
 
@@ -589,9 +591,9 @@ The night plan `AGENT_SCHEDULER_PLAN` shows what the scheduler expects to do for
 2026-11-20 | 2026-11-21T05:10:00Z | 2026-11-21T05:12:00Z | #6.4 | Morning | hook | hook night end | PLANNED | - | - | - | -
 ```
 
-Each run shows its expected start and end in UTC, the run ID it will get, the task, the priority, the successful runs of the repeat before it and the expected quality. Its `NIGHT` item gives the night, its dusk and dawn and the end of the plan. The night hooks appear at their expected times, such as `Morning` above. A gap between two runs is idle time. With `COMPACT`, nothing can run in the gap. With `VISIBILITY`, the plan waits there for a better time. The plan lists only the planned runs. A task that will not run before the end of the plan is not listed: the task list shows it `UNPLANNED` with the flag `unplanned` and the reason in the last column, for example `#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit`. Disabled tasks, tasks with a script error and unreachable tasks show `DISABLED`, `ERROR` or `UNREACHABLE` there, with their flags.
+Each run shows its expected start and end in UTC, the run ID it will get, the task, the priority, the successful runs of the repeat before it and the expected quality. Its `NIGHT` item gives the night, its dusk and dawn and the end of the plan. The night hooks appear at their expected times, such as `Morning` above. A gap between two runs is idle time. With `COMPACT`, nothing can run in the gap, or every task that could would last beyond the start of the next urgent task. With `VISIBILITY`, the plan waits there for a better time. The plan lists only the planned runs. A task that will not run before the end of the plan is not listed: the task list shows it `UNPLANNED` with the flag `unplanned` and the reason in the last column, for example `#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit`. Disabled tasks, tasks with a script error and unreachable tasks show `DISABLED`, `ERROR` or `UNREACHABLE` there, with their flags.
 
-**The plan is a forecast.** It assumes that every run succeeds and takes its expected duration. It cannot show where an urgent task will interrupt a run. During the day the plan shows the coming night. While the scheduler is stopped, it shows the plan that `START` would follow.
+**The plan is a forecast.** It assumes that every run succeeds and takes its expected duration. The planned runs do not overlap the start of an urgent task in the list. When an urgent task will interrupt the run in progress, for example one you added during the run, the plan ends that run at the start of the urgent task and lists the interrupted task again later, if it is retried and still fits. After `GRACEFUL_STOP` nothing interrupts the run in progress, so the plan shows it to its end. While the scheduler is paused, the plan shows what would follow a resume now, also an urgent task that would then interrupt the run. The plan cannot know an urgent task that you have not submitted yet. During the day the plan shows the coming night. While the scheduler is stopped, it shows the plan that `START` would follow.
 
 Details: [Night plan items](#night-plan-items).
 
@@ -1048,6 +1050,8 @@ indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_URGENT_TASK.TASK
 
 **The interrupted task.** With `@preempted retry`, the default, it runs again later from the beginning, without using one of its retries. With `@preempted fail`, it becomes `FAILED`.
 
+**An urgent task known in advance interrupts nothing.** The scheduler often knows when an urgent task will be able to start: its `@window` opens, its target rises, or the delay of its next repeat or retry ends. It then starts only tasks that end before that time. For example, an urgent task can start at 21:40 and lasts 20 minutes. At 20:40 two tasks of two hours and one of 50 minutes are ready. The 50-minute task runs first, the urgent task starts at 21:40, and the long tasks follow. Without the short task, the scheduler waits until 21:40.
+
 Details: [Urgent task rules](#urgent-task-rules).
 
 ### Repeats, retries and the history
@@ -1110,7 +1114,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_PAUSE_PROCESS.PAUSE_WAIT=OFF"
 ```
 
 - A running task is paused on the Scripting Agent before the next operation of its sequence, and during a batch the Imager Agent pauses too. After the resume the same run continues. `AGENT_SCHEDULER_CURRENT.REASON` and the task's `REASON` show `paused`.
-- While paused, no task, urgent task or hook starts, except `UNSAFE`, `NIGHT_END` and `SHUTDOWN`. These three are never paused. The automatic stop waits for the resume.
+- While paused, no task, urgent task or hook starts, except `UNSAFE`, `NIGHT_END` and `SHUTDOWN`. An urgent task that can run interrupts the paused task after the resume. These three hooks are never paused. The automatic stop waits for the resume.
 - The safety still works: an unsafe report aborts a paused task as usual and runs `UNSAFE`. The hold ends only after the resume, so that `SAFE` can run.
 - A sequence that ends during the pause, for example aborted on the Scripting Agent, is recorded as usual, and the scheduler stays paused.
 - `GRACEFUL_STOP` lets a paused task finish, which needs the resume; with nothing running, `SHUTDOWN` runs and the scheduler stops at once. `ABORT` aborts a paused task as usual. `ABORT_TASK` aborts a paused task and keeps the pause.
@@ -1364,6 +1368,7 @@ See also: [Priorities](#priorities).
 - `@ha` stays the hard limit. The strategy is a preference within it.
 - A target that sets early is still placed early, because it stands highest then.
 - Urgent tasks never wait. They start at once, even during a wait, and keep their `COMPACT` times in the plan.
+- No other run is planned across the start of an urgent task, see [Urgent task rules](#urgent-task-rules).
 - Hooks are not blocked. A hook due during a run runs after it. A hook delays the next run by its duration.
 - The plan starts at once, like `COMPACT`. A run that follows another run or a hook starts as soon as it ends, so no time is lost between runs. A run that waits for better visibility or a window starts on a whole UTC minute.
 
@@ -1509,6 +1514,17 @@ See also: [Sky conditions](#sky-conditions).
 - anything while its own duration estimate is pending. The estimate takes a few seconds after the submission.
 
 An urgent task never ignores its own constraints. An urgent target below its `@altitude` waits until it rises. The running task is not touched meanwhile.
+
+**Keeping the start of an urgent task free.** A task that is not urgent starts only when its expected end is not later than the next start of any urgent task. This rule holds for both strategies, in the night plan and when a task starts.
+
+- The start is the first time from now at which all constraints of the urgent task hold for its whole duration, after its repeat or retry delay. The measured [sky conditions](#sky-conditions) are assumed to stay as they are.
+- Only urgent tasks that can run count. A disabled, finished or unreachable task, one with a script error, and one whose measured sky conditions fail now keep nothing free.
+- A task held back shows `would be interrupted by <urgent task> at HH:MM UTC` in the task list. When no other task can start, `REASON` gives the best of these tasks with the same text.
+- There is no safety margin. A run may end exactly when the urgent task starts. A run that takes longer than its expected duration is still interrupted. Give a task a longer `@duration` to be on the safe side.
+- With an urgent task that repeats often, only tasks shorter than its `@repeat … every` delay can run between its runs.
+- The `IDLE` hook does not run during such a wait while the next planned run starts within `IDLE_HOOK_DELAY` minutes.
+
+An interruption remains possible when the urgent task was not known at the start of the run: you submit or enable it during the run, or its sky conditions become good.
 
 **A sequence started by hand.** When a sequence started outside the scheduler occupies the Scripting Agent, `REASON` is `another sequence is running`. An urgent task that can run aborts that sequence. A sequence that another client starts just when the scheduler starts a task or hook does not become that run: the scheduler says `Task '<name>' not started, another sequence is running` (`Hook '<name>' ...`), the task uses no retry and no run number and gets no history row, and it runs once that sequence ended. The same holds when `ABORT`, the delete of the task or the unsafe hold comes at that moment: the scheduler waits for the Scripting Agent to report before it aborts anything, so `ABORT` and the delete leave the other client's sequence alone.
 
@@ -1819,7 +1835,7 @@ The examples of the night of 2026-11-20 in this guide are snapshots taken at dif
 - **Duration.** Hours and minutes, followed by the source: `set`, `measured`, `estimated` or `default`.
 - **Next.** The planned start of the next run of the task, from the night plan, `-` when the plan has none.
 - **Last.** The run ID and the result of the latest finished run in the history, `-` when there is none. Only the runs that `AGENT_SCHEDULER_HISTORY` still shows count, so a task whose last run has left the history shows `-`.
-- **Reason.** Why the task will not run: for an `unplanned` task the reason of the night plan, see [Reasons](#reasons), or `no time left tonight` for a task that finds no room after the planned runs, or `the plan holds at most 256 runs` for a task that could still start after the plan was cut off by its limit of 256 runs; for an `unreachable` task the reason of its `can never run` message; for a task whose constraints do not hold now, `PLANNED` or `QUEUED`, the first constraint that fails for its run from now, see [Reasons](#reasons). A sky constraint that holds now but fails before the run would end gets ` before the end of the run`, for example `target below the horizon before the end of the run` for a target that sets during the run. It is `-` for every other task, a disabled task, a task with a script error and a hook included.
+- **Reason.** Why the task will not run: for an `unplanned` task the reason of the night plan, see [Reasons](#reasons), or `no time left tonight` for a task that finds no room after the planned runs, or `would be interrupted by <urgent task> at HH:MM UTC` for a task that fits nowhere between the urgent runs, or `the plan holds at most 256 runs` for a task that could still start after the plan was cut off by its limit of 256 runs; for an `unreachable` task the reason of its `can never run` message; for a task whose constraints do not hold now, `PLANNED` or `QUEUED`, the first constraint that fails for its run from now, see [Reasons](#reasons). A sky constraint that holds now but fails before the run would end gets ` before the end of the run`, for example `target below the horizon before the end of the run` for a target that sets during the run. It is `-` for every other task, a disabled task, a task with a script error and a hook included.
 - **A snapshot.** `PLANNED`, `UNPLANNED` and `NEXT` come from the latest night plan. The reason of a task whose constraints do not hold now comes from the last check of the scheduler: at every decision, and at every check of the night plan, every `IDLE_CHECK_INTERVAL` seconds, also while a task runs or the scheduler is stopped.
 - **Property state.** Alert while a task is `FAILED` or `EXPIRED`, has a script error or is unreachable; Busy while a task or a hook runs; Ok otherwise.
 
@@ -1988,6 +2004,7 @@ The reason column of a task whose constraints do not hold now, or of an `UNPLANN
 | `conditions hold <n> min` | The sky conditions are met again, they count after `CONDITIONS_HOLD` |
 | `<task> starts at HH:MM UTC, as planned` | `REASON` only. The tasks wait for their constraints, or with `VISIBILITY` a task could run now but the plan waits for a better time: the night plan starts the named task at the given time. Follows the plan when it changes |
 | `no task can run tonight` | `REASON` only. The tasks wait for their constraints and the night plan has no task run |
+| `would be interrupted by <urgent task> at HH:MM UTC` | The task could run now, but the urgent task starts before its run would end, see [Urgent task rules](#urgent-task-rules). In `REASON` the name of the task comes first: `M31 LRGB would be interrupted by SN 2026abc at 21:40 UTC` |
 | `estimating the task duration` | `REASON` only. The estimate of a task waiting to run has not finished yet. No other task starts before it, except an urgent one |
 | `validating the restore defaults task` | `REASON` only. The task to run next starts with the steps of the [restore defaults task](#the-restore-defaults-task), which the Scripting Agent has not checked yet |
 | `no task is ready`, `no tasks`, `all tasks finished` | Nothing to run |

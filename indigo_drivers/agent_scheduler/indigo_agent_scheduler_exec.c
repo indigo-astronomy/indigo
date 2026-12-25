@@ -540,7 +540,8 @@ static void add_history(indigo_device *device, scheduler_task *task, run_result 
 // a run or hook that ends RUN_END_TOLERANCE or more before or after its planned end changes the plan, which is computed anew from its end; one that ends on time keeps it
 static void check_run_end(indigo_device *device, scheduler_task *task, time_t now) {
 	time_t planned = PRIVATE_DATA->run_start + task_duration(task, NULL);
-	if (labs((long)(now - planned)) >= RUN_END_TOLERANCE) {
+	// a run the plan ends earlier, at the start of an urgent task, is planned again after it, which it no longer needs
+	if (labs((long)(now - planned)) >= RUN_END_TOLERANCE || planned_run_end(device) < planned) {
 		PRIVATE_DATA->due.plan_changed = true;
 	}
 }
@@ -1026,6 +1027,10 @@ int select_task(indigo_device *device, time_t now) {
 		PRIVATE_DATA->due.dirty = true;
 	}
 	int best = selection.slot;
+	PRIVATE_DATA->due.held = selection.reason == SELECTION_HELD;
+	if (best < 0 && selection.urgent_start > 0) {
+		check_at_start(device, now, selection.urgent_start);
+	}
 	// VISIBILITY starts the plan's first run at its planned time; urgent tasks never wait for it
 	if (selection.reason == SELECTION_PLANNED) {
 		best = select_planned(device, now, selection.candidates, best);
@@ -1045,6 +1050,17 @@ int select_task(indigo_device *device, time_t now) {
 		case SELECTION_ESTIMATING:
 			set_reason(device, "estimating the task duration");
 			break;
+		case SELECTION_HELD: {
+			// the plan with the latest changes comes first, the idle hook looks at its first run
+			if (PRIVATE_DATA->due.plan_dirty) {
+				plan_now(device, now);
+			}
+			scheduler_task *task = PRIVATE_DATA->tasks + selection.held;
+			char reason[INDIGO_VALUE_SIZE];
+			snprintf(reason, sizeof(reason), "%s %s", task->header.name, task->waiting_reason);
+			set_reason(device, reason);
+			break;
+		}
 		case SELECTION_WAITING:
 			// the tasks wait for their constraints, their reasons are in the task list; the plan made with the latest changes names the next run, so the plan comes first
 			if (PRIVATE_DATA->due.plan_dirty) {
@@ -1203,7 +1219,7 @@ static void process_running(indigo_device *device, time_t now) {
 		PRIVATE_DATA->due.dirty = false;
 		PRIVATE_DATA->due.next_check = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
 		// a pause holds the urgent tasks
-		int urgent = PRIVATE_DATA->started && !PRIVATE_DATA->stop_requested && !PRIVATE_DATA->paused ? select_urgent(device, now) : -1;
+		int urgent = preemption_allowed(device) && !PRIVATE_DATA->paused ? select_urgent(device, now) : -1;
 		if (urgent >= 0 && defaults_awaited(device, PRIVATE_DATA->tasks + urgent)) {
 			// the urgent task could not start yet, the running one goes on meanwhile
 			PRIVATE_DATA->due.dirty = true;
@@ -1760,8 +1776,8 @@ static bool idle_hook(indigo_device *device, scheduler_idle *idle) {
 		PRIVATE_DATA->idle_since = now;
 	}
 	int slot = hook_slot(device, HOOKS_IDLE_ITEM);
-	// in standby the equipment is already put away; with VISIBILITY a planned run within the idle time keeps it out
-	bool run_soon = STRATEGY_VISIBILITY_ITEM->sw.value && PRIVATE_DATA->plan_first_run > 0 && PRIVATE_DATA->plan_first_run - now <= SETTINGS_IDLE_HOOK_DELAY_ITEM->number.value * 60;
+	// in standby the equipment is already put away; with VISIBILITY, or while the tasks are held back for an urgent one, a planned run within the idle time keeps it out
+	bool run_soon = (STRATEGY_VISIBILITY_ITEM->sw.value || PRIVATE_DATA->due.held) && PRIVATE_DATA->plan_first_run > 0 && PRIVATE_DATA->plan_first_run - now <= SETTINGS_IDLE_HOOK_DELAY_ITEM->number.value * 60;
 	if (*indigo_get_text_item_value(HOOKS_IDLE_ITEM) && !PRIVATE_DATA->idle_hook_done && !PRIVATE_DATA->standby && !run_soon && now - PRIVATE_DATA->idle_since >= SETTINGS_IDLE_HOOK_DELAY_ITEM->number.value * 60) {
 		if (slot >= 0) {
 			start_task(device, slot, RUN_IDLE_HOOK);

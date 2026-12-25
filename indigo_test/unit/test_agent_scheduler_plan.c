@@ -2469,6 +2469,417 @@ static void test_conditions_in_plan(void) {
 	}
 }
 
+// -------------------------------------------------------------------------------- Runs kept clear of the urgent tasks
+
+// the night of the urgent tests: an urgent task whose window opens an hour after dusk, two long tasks and a short one; returns dusk
+static time_t urgent_night(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	add_task(0, "urgent", SCHEDULER_PRIORITY_URGENT, 0, 20);
+	tasks[0].urgent_order = 1;
+	headers[0].window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	headers[0].has_window_start = true;
+	headers[0].window_start = dark + 60 * 60;
+	add_task(1, "long", SCHEDULER_PRIORITY_NORMAL, 90, 120);
+	add_task(2, "longer", SCHEDULER_PRIORITY_NORMAL, 80, 120);
+	add_task(3, "short", SCHEDULER_PRIORITY_NORMAL, 10, 50);
+	return dark;
+}
+
+// run r of the plan is of the task from start to end minutes after dusk
+static bool run_is(int r, int task, time_t dark, int start, int end) {
+	if (runs[r].task != task || runs[r].start != dark + start * 60 || runs[r].end != dark + end * 60) {
+		printf("    run %d is of task %d from %ld to %ld s after dusk\n", r, runs[r].task, (long)(runs[r].start - dark), (long)(runs[r].end - dark));
+		return false;
+	}
+	return true;
+}
+
+static int plan_visibility(int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, scheduler_plan_info *info) {
+	for (int i = 0; i < count; i++) {
+		build_task(i);
+	}
+	return indigo_scheduler_plan_visibility(&sky, tasks, count, hooks, hook_count, now, indigo_scheduler_night_end(&sky, now), 0, 0, NULL, NULL, 0, runs, 512, info);
+}
+
+// a task that ends before the window of the urgent task opens fills the time before it, the longer ones follow it, in both strategies
+static void test_urgent_window_not_straddled(void) {
+	time_t dark = urgent_night();
+	ASSERT_EQ_INT(4, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 3, dark, 0, 50));
+	ASSERT_TRUE(run_is(1, 0, dark, 60, 80));
+	ASSERT_TRUE(run_is(2, 1, dark, 80, 200));
+	ASSERT_TRUE(run_is(3, 2, dark, 200, 320));
+	ASSERT_EQ_INT(4, plan_visibility(4, NULL, 0, T_NOVEMBER_NOON, NULL));
+	int urgent = find_run(runs, 4, 0);
+	ASSERT_TRUE(run_is(urgent, 0, dark, 60, 80));
+	for (int r = 0; r < 4; r++) {
+		ASSERT_TRUE(r == urgent || runs[r].end <= dark + 60 * 60 || runs[r].start >= dark + 80 * 60);
+	}
+}
+
+// there is no margin: a run may end at the urgent start, but not a second later; when nothing fits the plan is idle until then
+static void test_urgent_no_margin(void) {
+	time_t dark = urgent_night();
+	tasks[3].duration = 60 * 60;
+	ASSERT_EQ_INT(4, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 3, dark, 0, 60));
+	ASSERT_TRUE(run_is(1, 0, dark, 60, 80));
+	tasks[3].duration = 60 * 60 + 1;
+	ASSERT_EQ_INT(4, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 0, dark, 60, 80));
+	ASSERT_TRUE(run_is(1, 1, dark, 80, 200));
+	ASSERT_EQ_INT(4, plan_visibility(4, NULL, 0, T_NOVEMBER_NOON, NULL));
+	ASSERT_TRUE(run_is(0, 0, dark, 60, 80));
+	// an urgent start off the whole minute: VISIBILITY places the runs on whole minutes, none ends in the seconds after it
+	headers[0].window_start = dark + 60 * 60 + 30;
+	tasks[3].duration = 60 * 60 + 31;
+	ASSERT_EQ_INT(4, plan_visibility(4, NULL, 0, T_NOVEMBER_NOON, NULL));
+	ASSERT_EQ_INT(0, runs[0].task);
+	ASSERT_EQ_INT((int)(dark + 60 * 60 + 30), (int)runs[0].start);
+}
+
+// the rule itself, and no urgent start
+static void test_run_interrupted_rule(void) {
+	ASSERT_FALSE(indigo_scheduler_run_interrupted(1000, 600, 0));
+	ASSERT_FALSE(indigo_scheduler_run_interrupted(1000, 600, 1600));
+	ASSERT_TRUE(indigo_scheduler_run_interrupted(1000, 600, 1599));
+	ASSERT_FALSE(indigo_scheduler_run_interrupted(1000, 600, 5000));
+}
+
+// an urgent target that rises above its altitude limit during the night
+static void test_urgent_target_rises(void) {
+	time_t dark = urgent_night();
+	headers[0].window_kind = SCHEDULER_WINDOW_NONE;
+	headers[0].has_window_start = false;
+	headers[0].has_target = true;
+	headers[0].ra = sky.lst[(int)((dark - sky.start) / SCHEDULER_GRID_STEP)] + 6;
+	headers[0].dec = 20;
+	headers[0].has_min_altitude = true;
+	headers[0].min_altitude = 25;
+	build_task(0);
+	time_t rises = indigo_scheduler_points_next(&sky, &points[0], &headers[0], dark, tasks[0].duration, 0, NULL);
+	ASSERT_TRUE(rises > dark + 50 * 60 && rises < dark + 120 * 60);
+	ASSERT_EQ_INT((int)rises, (int)indigo_scheduler_next_start(&sky, &tasks[0], dark));
+	ASSERT_EQ_INT(4, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 3, dark, 0, 50));
+	ASSERT_EQ_INT(0, runs[1].task);
+	ASSERT_EQ_INT((int)rises, (int)runs[1].start);
+}
+
+// the repeat delay of an urgent task counts, only the short task fits between its runs
+static void test_urgent_repeat_delay(void) {
+	time_t dark = urgent_night();
+	headers[0].window_kind = SCHEDULER_WINDOW_NONE;
+	headers[0].has_window_start = false;
+	headers[0].repeat = 3;
+	headers[0].repeat_every = 60;
+	tasks[0].runs_left = 3;
+	ASSERT_EQ_INT(6, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 0, dark, 0, 20));
+	ASSERT_TRUE(run_is(1, 3, dark, 20, 70));
+	ASSERT_TRUE(run_is(2, 0, dark, 80, 100));
+	ASSERT_TRUE(run_is(3, 0, dark, 160, 180));
+	ASSERT_TRUE(run_is(4, 1, dark, 180, 300));
+	// a retry delay is the same
+	headers[0].repeat = 1;
+	tasks[0].runs_left = 1;
+	tasks[0].available_from = dark + 55 * 60;
+	ASSERT_EQ_INT(4, plan(4, dark));
+	ASSERT_TRUE(run_is(0, 3, dark, 0, 50));
+	ASSERT_TRUE(run_is(1, 0, dark, 55, 75));
+}
+
+// a nightly window may open on any minute, also between two points of the sky grid
+static void test_urgent_nightly_window_off_grid(void) {
+	time_t dark = urgent_night();
+	time_t opens = dark + 57 * 60;
+	headers[0].window_kind = SCHEDULER_WINDOW_NIGHTLY;
+	headers[0].window_start_minute = (int)(opens % 86400 / 60);
+	headers[0].has_window_end = true;
+	headers[0].window_end_minute = (headers[0].window_start_minute + 120) % 1440;
+	build_task(0);
+	ASSERT_EQ_INT((int)opens, (int)indigo_scheduler_next_start(&sky, &tasks[0], T_NOVEMBER_NOON));
+	// from within the window the start is at once, after its last start in the next night
+	ASSERT_EQ_INT((int)(opens + 100), (int)indigo_scheduler_next_start(&sky, &tasks[0], opens + 100));
+	ASSERT_EQ_INT((int)(opens + 86400), (int)indigo_scheduler_next_start(&sky, &tasks[0], opens + 110 * 60));
+	tasks[3].duration = 58 * 60;
+	ASSERT_EQ_INT(4, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 0, dark, 57, 77));
+	tasks[3].duration = 57 * 60;
+	ASSERT_EQ_INT(4, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 3, dark, 0, 57));
+	ASSERT_TRUE(run_is(1, 0, dark, 57, 77));
+}
+
+// a hook is not interrupted: it delays the urgent run, but a run that ends in time before it is no interruption, and one that would not end in time stays out
+static void test_urgent_with_hooks(void) {
+	time_t dark = urgent_night();
+	scheduler_plan_hook hooks[] = { { dark + 55 * 60, 600, false } };
+	time_t end = indigo_scheduler_night_end(&sky, T_NOVEMBER_NOON);
+	tasks[3].duration = 60 * 60;
+	for (int i = 0; i < 4; i++) {
+		build_task(i);
+	}
+	ASSERT_EQ_INT(5, indigo_scheduler_plan_with_hooks(&sky, tasks, 4, hooks, 1, T_NOVEMBER_NOON, end, 0, 0, runs, 512));
+	ASSERT_TRUE(run_is(0, 3, dark, 0, 60));
+	ASSERT_EQ_INT(0, runs[1].hook);
+	ASSERT_EQ_INT((int)(dark + 60 * 60), (int)runs[1].start);
+	ASSERT_TRUE(run_is(2, 0, dark, 70, 90));
+	ASSERT_EQ_INT(5, plan_visibility(4, hooks, 1, T_NOVEMBER_NOON, NULL));
+	ASSERT_TRUE(run_is(0, 3, dark, 0, 60));
+	ASSERT_TRUE(run_is(2, 0, dark, 70, 90));
+	tasks[3].duration += 60;
+	ASSERT_EQ_INT(5, indigo_scheduler_plan_with_hooks(&sky, tasks, 4, hooks, 1, T_NOVEMBER_NOON, end, 0, 0, runs, 512));
+	ASSERT_EQ_INT(0, runs[0].hook);
+	ASSERT_EQ_INT((int)(dark + 55 * 60), (int)runs[0].start);
+	ASSERT_TRUE(run_is(1, 0, dark, 65, 85));
+}
+
+// while the eligible tasks are held back, a task that becomes eligible later and fits is not missed
+static void test_urgent_late_filler(void) {
+	time_t dark = urgent_night();
+	headers[3].window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	headers[3].has_window_start = true;
+	headers[3].window_start = dark + 7 * 60;
+	ASSERT_EQ_INT(4, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 3, dark, 7, 57));
+	ASSERT_TRUE(run_is(1, 0, dark, 60, 80));
+}
+
+// urgent tasks that cannot run reserve nothing
+static void test_urgent_not_runnable_reserves_nothing(void) {
+	time_t dark = urgent_night();
+	tasks[0].selectable = false;
+	ASSERT_EQ_INT(3, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 120));
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_next_start(&sky, &tasks[0], dark));
+	tasks[0].selectable = true;
+	tasks[0].conditions_blocked = true;
+	ASSERT_EQ_INT(3, plan(4, T_NOVEMBER_NOON));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 120));
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_next_start(&sky, &tasks[0], dark));
+	tasks[0].conditions_blocked = false;
+	tasks[0].runs_left = 0;
+	ASSERT_EQ_INT(3, plan(4, T_NOVEMBER_NOON));
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_next_start(&sky, &tasks[0], dark));
+}
+
+// the measured seeing allows the start of a rising urgent target from an airmass on, found to the second
+static void test_urgent_seeing_limit(void) {
+	time_t dark = urgent_night();
+	headers[0].window_kind = SCHEDULER_WINDOW_NONE;
+	headers[0].has_window_start = false;
+	headers[0].has_target = true;
+	headers[0].ra = sky.lst[(int)((dark - sky.start) / SCHEDULER_GRID_STEP)] + 4;
+	headers[0].dec = 20;
+	build_task(0);
+	time_t crosses = dark + 58 * 60 + 17;
+	tasks[0].seeing_airmass = scheduler_conditions_airmass(&sky, &targets[0], &headers[0], crosses);
+	ASSERT_TRUE(tasks[0].seeing_airmass > 1);
+	time_t start = indigo_scheduler_next_start(&sky, &tasks[0], dark);
+	ASSERT_TRUE(labs((long)(start - crosses)) <= 1);
+	ASSERT_EQ_INT(4, plan(4, dark));
+	ASSERT_TRUE(run_is(0, 3, dark, 0, 50));
+	ASSERT_EQ_INT(0, runs[1].task);
+	ASSERT_EQ_INT((int)start, (int)runs[1].start);
+}
+
+// an urgent task that becomes runnable during the run in progress, for example one just added: the run ends there and is retried after its retry delay, or not
+static void test_urgent_interrupts_running_task(void) {
+	time_t dark = urgent_night();
+	tasks[1].running = true;
+	tasks[1].running_start = dark;
+	tasks[1].running_end = dark + 120 * 60;
+	headers[1].retry_after = 30;
+	time_t now = dark + 10 * 60;
+	ASSERT_EQ_INT(5, plan(4, now));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 60));
+	ASSERT_TRUE(runs[0].running);
+	ASSERT_TRUE(run_is(1, 0, dark, 60, 80));
+	ASSERT_TRUE(run_is(2, 2, dark, 80, 200));
+	ASSERT_TRUE(run_is(3, 1, dark, 200, 320));
+	ASSERT_EQ_INT(runs[0].run, runs[3].run);
+	ASSERT_EQ_INT(5, plan_visibility(4, NULL, 0, now, NULL));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 60));
+	ASSERT_TRUE(run_is(find_run(runs, 5, 0), 0, dark, 60, 80));
+	headers[1].preempted_fail = true;
+	ASSERT_EQ_INT(4, plan(4, now));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 60));
+	for (int r = 1; r < 4; r++) {
+		ASSERT_TRUE(runs[r].task != 1);
+	}
+	// a run that ends in time is not interrupted, nor is an urgent one
+	tasks[1].running_end = dark + 60 * 60;
+	ASSERT_EQ_INT(4, plan(4, now));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 60));
+	ASSERT_EQ_INT(-1, find_run(runs + 1, 3, 1));
+	tasks[1].running_end = dark + 120 * 60;
+	headers[1].priority_class = SCHEDULER_PRIORITY_URGENT;
+	ASSERT_EQ_INT(4, plan(4, now));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 120));
+	ASSERT_TRUE(run_is(1, 0, dark, 120, 140));
+}
+
+// a run that no urgent task interrupts, as during a graceful stop, keeps its end and is not planned again; the urgent task follows it
+static void test_urgent_waits_for_running_to_end(void) {
+	time_t dark = urgent_night();
+	tasks[1].running = true;
+	tasks[1].running_to_end = true;
+	tasks[1].running_start = dark;
+	tasks[1].running_end = dark + 120 * 60;
+	time_t now = dark + 10 * 60;
+	ASSERT_EQ_INT(4, plan(4, now));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 120));
+	ASSERT_TRUE(runs[0].running);
+	ASSERT_TRUE(run_is(1, 0, dark, 120, 140));
+	ASSERT_EQ_INT(-1, find_run(runs + 1, 3, 1));
+	ASSERT_EQ_INT(4, plan_visibility(4, NULL, 0, now, NULL));
+	ASSERT_TRUE(run_is(0, 1, dark, 0, 120));
+	ASSERT_TRUE(run_is(find_run(runs, 4, 0), 0, dark, 120, 140));
+	ASSERT_EQ_INT(-1, find_run(runs + 1, 3, 1));
+	// the runs still to come are kept clear of the next urgent start all the same
+	headers[0].repeat = 2;
+	headers[0].repeat_every = 60;
+	tasks[0].runs_left = 2;
+	ASSERT_EQ_INT(5, plan(4, now));
+	ASSERT_TRUE(run_is(1, 0, dark, 120, 140));
+	ASSERT_TRUE(run_is(2, 3, dark, 140, 190));
+	ASSERT_TRUE(run_is(3, 0, dark, 200, 220));
+}
+
+// the previous VISIBILITY plan, passed with its starts or as an order, is not kept across an urgent start
+static void test_urgent_added_to_previous_plan(void) {
+	urgent_night();
+	tasks[0].selectable = false;
+	int count = plan_visibility(4, NULL, 0, T_NOVEMBER_NOON, NULL);
+	ASSERT_EQ_INT(3, count);
+	time_t dark = runs[0].start, end = indigo_scheduler_night_end(&sky, T_NOVEMBER_NOON);
+	scheduler_plan_run previous[4];
+	memcpy(previous, runs, sizeof(scheduler_plan_run) * count);
+	tasks[0].selectable = true;
+	for (int k = 0; k < 2; k++) {
+		int planned = indigo_scheduler_plan_visibility(&sky, tasks, 4, NULL, 0, T_NOVEMBER_NOON, end, 0, 0, NULL, previous, count, runs, 512, NULL);
+		ASSERT_EQ_INT(4, planned);
+		int urgent = find_run(runs, planned, 0);
+		ASSERT_TRUE(run_is(urgent, 0, dark, 60, 80));
+		for (int r = 0; r < planned; r++) {
+			ASSERT_TRUE(r == urgent || runs[r].end <= runs[urgent].start || runs[r].start >= runs[urgent].end);
+		}
+		for (int r = 0; r < count; r++) {
+			previous[r].start = 0;
+		}
+	}
+	// an urgent task that can start only after the end of the plan holds back the runs that would last until then, a kept plan too
+	headers[0].window_start = end + 10 * 60;
+	headers[0].twilight = SCHEDULER_TWILIGHT_NONE;
+	add_task(1, "late", SCHEDULER_PRIORITY_NORMAL, 50, 60);
+	headers[1].twilight = SCHEDULER_TWILIGHT_NONE;
+	tasks[2].selectable = tasks[3].selectable = false;
+	build_task(0);
+	build_task(1);
+	time_t now = end - 30 * 60;
+	ASSERT_EQ_INT(0, indigo_scheduler_plan(&sky, tasks, 4, now, end, 0, 0, runs, 512));
+	previous[0] = (scheduler_plan_run){ 1, -1, 1, now + 60, now + 61 * 60, false };
+	ASSERT_EQ_INT(0, indigo_scheduler_plan_visibility(&sky, tasks, 4, NULL, 0, now, end, 0, 0, NULL, previous, 1, runs, 512, NULL));
+}
+
+// the first start of an urgent task from from on, tried every minute, 0 for none
+static time_t scan_start(int i, time_t from, time_t until) {
+	const char *reason;
+	for (time_t t = from; t < until; t = (t / 60 + 1) * 60) {
+		if (indigo_scheduler_points_ok(&sky, &points[i], &headers[i], t, t + tasks[i].duration, &reason)) {
+			return t;
+		}
+	}
+	return 0;
+}
+
+// the plan as the scheduler would run it: no run that is not urgent is in progress at a start of an urgent task, and with greedy no task that could run and end in time is left waiting; counts the starts held back
+static bool urgent_starts_clear(const scheduler_plan_run *result, int count, int task_count, time_t now, time_t end, bool greedy, int *held) {
+	int left[MAX_TASKS];
+	time_t available[MAX_TASKS];
+	for (int i = 0; i < task_count; i++) {
+		left[i] = tasks[i].runs_left;
+		available[i] = tasks[i].available_from;
+	}
+	time_t t = now;
+	for (int r = 0; r <= count; r++) {
+		time_t next = r < count ? result[r].start : end;
+		for (time_t s = t; s <= next && s < end; s = s < next && (s / 60 + 1) * 60 > next ? next : (s / 60 + 1) * 60) {
+			if (!greedy && s < next) {
+				s = next;
+			}
+			time_t urgent = 0;
+			for (int i = 0; i < task_count; i++) {
+				if (left[i] > 0 && headers[i].priority_class == SCHEDULER_PRIORITY_URGENT) {
+					time_t start = scan_start(i, available[i] > s ? available[i] : s, end + 6 * 3600);
+					if (start > 0 && (urgent == 0 || start < urgent)) {
+						urgent = start;
+					}
+				}
+			}
+			if (s == next) {
+				if (r < count && headers[result[r].task].priority_class != SCHEDULER_PRIORITY_URGENT && urgent > 0 && result[r].end > urgent) {
+					printf("    run %d of %s ends %ld s after an urgent start\n", r, headers[result[r].task].name, (long)(result[r].end - urgent));
+					return false;
+				}
+				break;
+			}
+			for (int i = 0; i < task_count; i++) {
+				const char *reason;
+				if (left[i] <= 0 || available[i] > s || !indigo_scheduler_points_ok(&sky, &points[i], &headers[i], s, s + tasks[i].duration, &reason)) {
+					continue;
+				}
+				if (headers[i].priority_class == SCHEDULER_PRIORITY_URGENT || urgent == 0 || s + tasks[i].duration <= urgent) {
+					printf("    %s could run %ld s before run %d\n", headers[i].name, (long)(next - s), r);
+					return false;
+				}
+				(*held)++;
+			}
+		}
+		if (r < count) {
+			t = result[r].end;
+			left[result[r].task]--;
+			available[result[r].task] = t + headers[result[r].task].repeat_every * 60;
+		}
+	}
+	return true;
+}
+
+// random queues with urgent tasks: the rule holds for both strategies and COMPACT never waits without need
+static void test_urgent_random_queues(void) {
+	indigo_scheduler_sky_build(&sky, T_VISIBILITY_NOON, 42, 23, 0);
+	time_t end = indigo_scheduler_night_end(&sky, T_VISIBILITY_NOON), dark = dark_from(T_VISIBILITY_NOON);
+	random_state = 20261225;
+	int held = 0, planned = 0, none = 0;
+	for (int queue = 0; queue < 100; queue++) {
+		int count = random_queue(false);
+		for (int i = 0; i < 1 + queue % 3; i++) {
+			headers[i].priority_class = SCHEDULER_PRIORITY_URGENT;
+			tasks[i].urgent_order = i + 1;
+			if (random_unit() < 0.4) {
+				headers[i].window_kind = SCHEDULER_WINDOW_NIGHTLY;
+				headers[i].has_window_start = headers[i].has_window_end = true;
+				headers[i].window_start_minute = (int)(dark / 60 + (int)(random_unit() * 480)) % 1440;
+				headers[i].window_end_minute = (headers[i].window_start_minute + 30 + (int)(random_unit() * 240)) % 1440;
+			}
+			build_task(i);
+		}
+		int compact = indigo_scheduler_plan(&sky, tasks, count, T_VISIBILITY_NOON, end, 1, 1, compact_runs, 512);
+		ASSERT_TRUE(urgent_starts_clear(compact_runs, compact, count, T_VISIBILITY_NOON, end, true, &held));
+		scheduler_plan_info info;
+		int visibility = indigo_scheduler_plan_visibility(&sky, tasks, count, NULL, 0, T_VISIBILITY_NOON, end, 1, 1, NULL, NULL, 0, runs, 512, &info);
+		ASSERT_TRUE(urgent_starts_clear(runs, visibility, count, T_VISIBILITY_NOON, end, false, &none));
+		ASSERT_TRUE(plan_constraints_hold(runs, visibility, count, T_VISIBILITY_NOON, end));
+		ASSERT_TRUE(info.runs >= info.compact_runs);
+		planned += info.result == SCHEDULER_VISIBILITY_PLANNED;
+	}
+	printf("    %d starts held back in the COMPACT plans, %d of 100 queues planned for visibility\n", held, planned);
+	ASSERT_TRUE(held > 100);
+	ASSERT_TRUE(planned > 50);
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "score", test_score },
@@ -2536,6 +2947,20 @@ int main(void) {
 		{ "visibility_flip_every_start_flips", test_visibility_flip_every_start_flips },
 		{ "visibility_flip_off_is_today", test_visibility_flip_off_is_today },
 		{ "visibility_flip_never_fewer_runs", test_visibility_flip_never_fewer_runs },
+		{ "urgent_window_not_straddled", test_urgent_window_not_straddled },
+		{ "urgent_no_margin", test_urgent_no_margin },
+		{ "run_interrupted_rule", test_run_interrupted_rule },
+		{ "urgent_target_rises", test_urgent_target_rises },
+		{ "urgent_repeat_delay", test_urgent_repeat_delay },
+		{ "urgent_nightly_window_off_grid", test_urgent_nightly_window_off_grid },
+		{ "urgent_with_hooks", test_urgent_with_hooks },
+		{ "urgent_late_filler", test_urgent_late_filler },
+		{ "urgent_not_runnable_reserves_nothing", test_urgent_not_runnable_reserves_nothing },
+		{ "urgent_seeing_limit", test_urgent_seeing_limit },
+		{ "urgent_interrupts_running_task", test_urgent_interrupts_running_task },
+		{ "urgent_waits_for_running_to_end", test_urgent_waits_for_running_to_end },
+		{ "urgent_added_to_previous_plan", test_urgent_added_to_previous_plan },
+		{ "urgent_random_queues", test_urgent_random_queues },
 	};
 	return indigo_run_tests("test_agent_scheduler_plan", cases, sizeof(cases) / sizeof(cases[0]));
 }

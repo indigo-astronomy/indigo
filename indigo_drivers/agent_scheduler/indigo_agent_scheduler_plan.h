@@ -62,6 +62,8 @@ typedef struct {
 	time_t available_from;
 	unsigned long urgent_order;
 	time_t running_start, running_end;
+	// no urgent task interrupts the running run, for example during a graceful stop: it goes on to its end
+	bool running_to_end;
 	// the lookahead bonus of indigo_scheduler_lookahead_bonus(), in score points; 0 leaves the plans as without the lookahead
 	double lookahead;
 	// the measured sky conditions as they are now, assumed to persist: the task is blocked by them for the whole plan, or its seeing allows a start only up to this airmass of its target (0 for no limit, see scheduler_conditions_seeing_airmass())
@@ -124,6 +126,14 @@ extern double indigo_scheduler_score(const scheduler_sky_grid *sky, const schedu
  */
 extern bool indigo_scheduler_score_better(int class_a, double a, int class_b, double b);
 
+/** The forecast start of a run of the task: the earliest time at or after from at which it is available and its constraints hold for its duration, up to the end of the sky grid, also when a nightly window opens between two grid points; 0 when there is none. A task that is not selectable, is blocked by the measured sky conditions or has no runs left has none; its seeing_airmass limits the start.
+ */
+extern time_t indigo_scheduler_next_start(const scheduler_sky_grid *sky, const scheduler_plan_task *task, time_t from);
+
+/** The rule that keeps a run clear of the urgent tasks, used by the plan and by the selection: true when a run of a task that is not urgent, started at start, would still be in progress at urgent_start, the forecast start of the first urgent run (0 for none), and would be interrupted by it. A run that ends at urgent_start is not interrupted.
+ */
+extern bool indigo_scheduler_run_interrupted(time_t start, int duration, time_t urgent_start);
+
 /** The lookahead bonus of a task, in score points: weight x 100 / good_nights, the runnable nights of indigo_scheduler_lookahead_count() (at least 1, so a task with no runnable night found on the coarse grid gets the full bonus), and 0 for a weight of 0 or less or a count of -1 (no @target, no site).
  */
 extern double indigo_scheduler_lookahead_bonus(int good_nights, double weight);
@@ -140,7 +150,7 @@ extern bool indigo_scheduler_run_flips(const scheduler_sky_grid *sky, const sche
  */
 extern double indigo_scheduler_flip_loss(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_header *header, time_t start, int duration, const scheduler_flip *flip);
 
-/** Simulate the scheduling of tasks from now until end, assuming every run takes its duration and succeeds. A task that becomes available again after a repeat or retry delay queues behind the urgent tasks already waiting, as in the scheduler. Returns the number of runs stored, at most max_runs.
+/** Simulate the scheduling of tasks from now until end, assuming every run takes its duration and succeeds. A task that is not urgent starts only when its run ends before the next forecast start of an urgent task, see indigo_scheduler_run_interrupted(); when no task fits, the plan is idle until then. A running task that is not urgent and has no running_to_end ends at that start when it is due before its end, and is planned again after its retry delay, or not with @preempted fail. A task that becomes available again after a repeat or retry delay queues behind the urgent tasks already waiting, as in the scheduler. Returns the number of runs stored, at most max_runs.
  */
 extern int indigo_scheduler_plan(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, time_t now, time_t end, double setting_weight, double altitude_weight, scheduler_plan_run *runs, int max_runs);
 
@@ -148,7 +158,7 @@ extern int indigo_scheduler_plan(const scheduler_sky_grid *sky, const scheduler_
  */
 extern int indigo_scheduler_plan_with_hooks(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, time_t end, double setting_weight, double altitude_weight, scheduler_plan_run *runs, int max_runs);
 
-/** The night plan of the VISIBILITY strategy, with the same inputs and runs as indigo_scheduler_plan_with_hooks(). It never plans fewer task runs than the COMPACT plan, starts from its runs, adds the runs COMPACT leaves out where they fit, and chooses their order and start times, on whole UTC minutes, so that the summed run quality weighted by the run duration is highest. Runs of urgent tasks keep their COMPACT start. The COMPACT plan is returned when no arrangement is better. previous (may be NULL) is the rest of the last VISIBILITY plan, with task indexes into tasks; it seeds the search and wins ties. With their starts, passed while no input of the plan changed, it is kept unless a plan with more task runs is found, also when the COMPACT plan has a higher value at the same runs, and with the same runs in the same order and starts that are still valid it keeps those starts exactly, so a plan computed again while nothing changes does not move. Without starts (0) it is replaced by a plan with a higher value, as a new plan. flip (may be NULL) adds the cost of a meridian flip to every run that is not urgent. info (may be NULL) tells what was decided.
+/** The night plan of the VISIBILITY strategy, with the same inputs and runs as indigo_scheduler_plan_with_hooks(). It never plans fewer task runs than the COMPACT plan, starts from its runs, adds the runs COMPACT leaves out where they fit, and chooses their order and start times, on whole UTC minutes, so that the summed run quality weighted by the run duration is highest. Runs of urgent tasks keep their COMPACT start and no other run is in progress then. The COMPACT plan is returned when no arrangement is better. previous (may be NULL) is the rest of the last VISIBILITY plan, with task indexes into tasks; it seeds the search and wins ties. With their starts, passed while no input of the plan changed, it is kept unless a plan with more task runs is found, also when the COMPACT plan has a higher value at the same runs, and with the same runs in the same order and starts that are still valid it keeps those starts exactly, so a plan computed again while nothing changes does not move. Without starts (0) it is replaced by a plan with a higher value, as a new plan. flip (may be NULL) adds the cost of a meridian flip to every run that is not urgent. info (may be NULL) tells what was decided.
  */
 extern int indigo_scheduler_plan_visibility(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, time_t end, double setting_weight, double altitude_weight, const scheduler_flip *flip, const scheduler_plan_run *previous, int previous_count, scheduler_plan_run *runs, int max_runs, scheduler_plan_info *info);
 

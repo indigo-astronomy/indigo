@@ -21,7 +21,7 @@
 // The task selection of the Scheduler Agent: hook kinds, the urgent order, the pending estimates, the WAITING reasons, the
 // all-finished rule, the task list labels and lights and the input of the night plan, see
 // indigo_drivers/agent_scheduler/doc/SCHEDULER.md "Selection", "Task states" and "Night plan preview". The seeded regression pins
-// the selection of 500 random task sets and times to the values recorded from the first extracted version of the module.
+// the selection of 500 random task sets and times to recorded values.
 
 #include <stdio.h>
 #include <stdint.h>
@@ -963,9 +963,10 @@ static void regression_case(regression_result *result) {
 }
 
 // slot, reason, urgent slot, all finished, hash; the first four columns are recorded from the first extracted version of indigo_agent_scheduler_select.c,
-// before any later edit, and are unchanged; the hash column was recorded again when the task list became the text table of SCHEDULER_DATA_MODEL.md section 5.1 and changed from the light labels
+// before any later edit; the hash column was recorded again when the task list became the text table of SCHEDULER_DATA_MODEL.md section 5.1 and changed from the light labels
 // and lights of AGENT_SCHEDULER_TASK_STATE to the rows and the state of AGENT_SCHEDULER_TASKS, and again when the STATE column of a QUEUED or WAITING task became the status of
-// scheduler_task_status(); compiled with -DRECORD_GOLDEN the case prints these lines
+// scheduler_task_status(); cases 80, 88, 107, 142, 150, 220, 264 and 373, in which a run would last until the start of an urgent task, were recorded again when such a task became held back; compiled with
+// -DRECORD_GOLDEN the case prints these lines
 static const regression_result golden[REGRESSION_CASES] = {
 	{ 56, 0, -1, 0, 0x0354617du },
 	{ -1, 4, -1, 0, 0x203c4fbeu },
@@ -1047,7 +1048,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 	{ -1, 5, -1, 1, 0x649a2391u },
 	{ 105, 0, 105, 0, 0x7c816d35u },
 	{ -1, 4, -1, 0, 0xfc4209beu },
-	{ -1, 3, -1, 0, 0x81126fa2u },
+	{ -1, 3, -1, 0, 0xd47b4b71u },
 	{ 122, 0, -1, 0, 0x317ab915u },
 	{ 48, 0, -1, 0, 0x95fc6c30u },
 	{ -1, 4, -1, 0, 0x708435b6u },
@@ -1055,7 +1056,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 	{ -1, 2, -1, 0, 0x16f64d7cu },
 	{ -1, 2, -1, 0, 0x16f64d7cu },
 	{ -1, 4, -1, 0, 0x10bffe20u },
-	{ -1, 3, -1, 0, 0x4a0a0683u },
+	{ -1, 3, -1, 0, 0x954ebd68u },
 	{ -1, 3, -1, 0, 0xf2003ca8u },
 	{ -1, 3, -1, 0, 0x3389047fu },
 	{ 60, 0, 60, 0, 0x24fe0e3cu },
@@ -1074,7 +1075,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 	{ -1, 3, -1, 0, 0x14698d9fu },
 	{ -1, 5, -1, 0, 0xa28f4024u },
 	{ -1, 5, -1, 1, 0xb1aea383u },
-	{ -1, 3, -1, 0, 0x86f1834au },
+	{ -1, 3, -1, 0, 0x3e36bd5bu },
 	{ -1, 5, -1, 1, 0x063cb929u },
 	{ -1, 5, -1, 1, 0x4ca65339u },
 	{ -1, 4, -1, 0, 0xf59d7548u },
@@ -1109,7 +1110,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 	{ -1, 5, -1, 0, 0x5569eb86u },
 	{ -1, 3, -1, 0, 0x62d7aee4u },
 	{ -1, 5, -1, 1, 0x0e2079f6u },
-	{ -1, 3, -1, 0, 0xd5a8e774u },
+	{ -1, 3, -1, 0, 0x9f3ed967u },
 	{ -1, 4, -1, 0, 0x0f8f53e3u },
 	{ -1, 3, -1, 0, 0x25923235u },
 	{ -1, 4, -1, 0, 0xdee1c764u },
@@ -1117,7 +1118,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 	{ -1, 4, -1, 0, 0x3155de2fu },
 	{ 4, 0, 4, 0, 0x50d49cdeu },
 	{ 58, 0, -1, 0, 0xbbe5d885u },
-	{ 19, 0, -1, 0, 0xad07ec85u },
+	{ -1, 6, -1, 0, 0x9cc0fc01u },
 	{ 0, 0, -1, 0, 0xcb19d33eu },
 	{ -1, 4, -1, 0, 0x66a98758u },
 	{ 42, 1, -1, 0, 0x4518dd5eu },
@@ -1187,7 +1188,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 	{ -1, 5, -1, 0, 0x597c590cu },
 	{ -1, 4, -1, 0, 0x9f314932u },
 	{ 13, 0, 13, 0, 0xdd49ba37u },
-	{ 66, 1, -1, 0, 0x6ce69ea3u },
+	{ -1, 6, -1, 0, 0x57eee22bu },
 	{ -1, 2, -1, 0, 0x16f64d7cu },
 	{ -1, 5, -1, 0, 0xedc46108u },
 	{ -1, 5, -1, 0, 0x52318d46u },
@@ -1231,7 +1232,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 	{ 110, 0, 110, 0, 0x28d8af49u },
 	{ -1, 3, -1, 0, 0xa55d1d86u },
 	{ -1, 5, -1, 0, 0xa16f30e8u },
-	{ 115, 0, -1, 0, 0xe060ceecu },
+	{ -1, 6, -1, 0, 0xd25d04ebu },
 	{ -1, 2, -1, 0, 0x16f64d7cu },
 	{ 110, 1, -1, 0, 0x1aa1ad82u },
 	{ -1, 3, -1, 0, 0xae0aedceu },
@@ -1340,7 +1341,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 	{ 125, 0, -1, 0, 0x9e81e0acu },
 	{ -1, 4, -1, 0, 0xb7169a06u },
 	{ -1, 4, -1, 0, 0x088afd47u },
-	{ 119, 0, -1, 0, 0x656543c6u },
+	{ -1, 6, -1, 0, 0x295d4e9eu },
 	{ -1, 5, -1, 1, 0x472d9de8u },
 	{ -1, 4, -1, 0, 0x9b5416dfu },
 	{ -1, 2, -1, 0, 0x16f64d7cu },
@@ -1472,7 +1473,7 @@ static const regression_result golden[REGRESSION_CASES] = {
 static void test_seeded_regression(void) {
 	rng_state = 20261130;
 	int differences = 0;
-	int reasons[SELECTION_NOT_READY + 1] = { 0 };
+	int reasons[SELECTION_HELD + 1] = { 0 };
 	for (int i = 0; i < REGRESSION_CASES; i++) {
 		regression_result result;
 		regression_case(&result);
@@ -1488,7 +1489,7 @@ static void test_seeded_regression(void) {
 	}
 	ASSERT_EQ_INT(0, differences);
 	// the cases cover every outcome
-	for (int reason = 0; reason <= SELECTION_NOT_READY; reason++) {
+	for (int reason = 0; reason <= SELECTION_HELD; reason++) {
 		ASSERT_TRUE(reasons[reason] > 0);
 	}
 }
@@ -1500,10 +1501,12 @@ static void test_plan_input(void) {
 	rng_state = 4242;
 	static scheduler_plan_task plan_tasks[MAX_TASKS];
 	int plan_slots[MAX_TASKS];
-	int total = 0, running = 0, delayed = 0, held = 0, unselectable = 0;
+	int total = 0, running = 0, to_end = 0, delayed = 0, held = 0, unselectable = 0;
 	for (int n = 0; n < 300; n++) {
 		time_t hold_end;
 		time_t now = random_case(&hold_end);
+		// every other set as with a stop requested, which lets the running task finish
+		model.run_to_end = n % 2 == 1;
 		int count = scheduler_plan_input(&model, now, hold_end, plan_tasks, plan_slots);
 		int expected = 0;
 		for (int i = 0; i < model.slot_count; i++) {
@@ -1554,13 +1557,15 @@ static void test_plan_input(void) {
 				end = now + 60;
 			}
 			ASSERT_EQ_INT((long long)end, (long long)plan_task->running_end);
+			ASSERT_EQ_INT(is_running && model.run_to_end, plan_task->running_to_end);
+			to_end += plan_task->running_to_end;
 			expected++;
 		}
 		ASSERT_EQ_INT(expected, count);
 		total += count;
 	}
 	// the random sets cover every rule
-	ASSERT_TRUE(total > 300 && running > 5 && delayed > 20 && held > 20 && unselectable > 20);
+	ASSERT_TRUE(total > 300 && to_end > 2 && running > to_end + 2 && delayed > 20 && held > 20 && unselectable > 20);
 }
 
 // -------------------------------------------------------------------------------- Measured sky conditions
@@ -1945,6 +1950,215 @@ static void test_conditions_plan_input(void) {
 	ASSERT_EQ_INT((long long)(now + 1000), (long long)plan_tasks[0].available_from);
 }
 
+// -------------------------------------------------------------------------------- Runs kept clear of the urgent tasks
+
+// an urgent task of 20 min whose window opens at the time given
+static scheduler_task *add_urgent_at(int slot, const char *name, time_t opens, unsigned long urgent_order) {
+	char header[256];
+	snprintf(header, sizeof(header), "// @task %s\n// @priority urgent\n// @duration 20\n", name);
+	scheduler_task *task = add(slot, header, urgent_order);
+	task->header.window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	task->header.has_window_start = true;
+	task->header.window_start = opens;
+	return task;
+}
+
+// a task whose run would last beyond the next start of an urgent task waits with that reason, a shorter one runs; without one that fits nothing starts
+static void test_held_for_urgent(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	scheduler_task *urgent = add_urgent_at(4, "SN 2026abc", now + 60 * 60, 1);
+	scheduler_task *best = add(5, "// @task Long\n// @priority high 90\n// @duration 120\n", 2);
+	scheduler_task *second = add(6, "// @task Longer\n// @priority normal 90\n// @duration 180\n", 3);
+	scheduler_task *shorter = add(7, "// @task Short\n// @priority low 10\n// @duration 50\n", 4);
+	scheduler_selection selection;
+	for (int visibility = 0; visibility < 2; visibility++) {
+		model.visibility = visibility;
+		scheduler_select_task(&model, now, &selection);
+		// the shorter task fills the time, for VISIBILITY it is the only one that may start
+		ASSERT_EQ_INT(7, selection.slot);
+		ASSERT_EQ_INT(visibility ? SELECTION_PLANNED : SELECTION_TASK, selection.reason);
+		ASSERT_TRUE(selection.candidates[7]);
+		ASSERT_FALSE(selection.candidates[5] || selection.candidates[6]);
+		ASSERT_EQ_INT((long long)(now + 60 * 60), (long long)selection.urgent_start);
+		ASSERT_EQ_INT(5, selection.held);
+		ASSERT_EQ_INT(TASK_WAITING, best->state);
+		ASSERT_STREQ("would be interrupted by SN 2026abc at 14:00 UTC", best->waiting_reason);
+		ASSERT_STREQ("would be interrupted by SN 2026abc at 14:00 UTC", second->waiting_reason);
+		ASSERT_EQ_INT(TASK_QUEUED, shorter->state);
+		ASSERT_STREQ("window not open yet", urgent->waiting_reason);
+	}
+	model.visibility = false;
+	// there is no margin: a run may end at the urgent start, but not a second later
+	scheduler_select_task(&model, now + 10 * 60, &selection);
+	ASSERT_EQ_INT(7, selection.slot);
+	scheduler_select_task(&model, now + 10 * 60 + 1, &selection);
+	ASSERT_EQ_INT(-1, selection.slot);
+	ASSERT_EQ_INT(SELECTION_HELD, selection.reason);
+	ASSERT_EQ_INT(5, selection.held);
+	ASSERT_STREQ("would be interrupted by SN 2026abc at 14:00 UTC", shorter->waiting_reason);
+	// the urgent task starts at once when it can
+	scheduler_select_task(&model, now + 60 * 60, &selection);
+	ASSERT_EQ_INT(4, selection.slot);
+	ASSERT_EQ_INT(-1, selection.held);
+	ASSERT_EQ_INT(0, (long long)selection.urgent_start);
+	ASSERT_EQ_INT(TASK_QUEUED, best->state);
+	ASSERT_STREQ("", best->waiting_reason);
+	// after its run nothing is held back
+	urgent->state = TASK_DONE;
+	scheduler_select_task(&model, now + 80 * 60, &selection);
+	ASSERT_EQ_INT(5, selection.slot);
+	ASSERT_EQ_INT(-1, selection.held);
+	// a pending estimate is told first
+	urgent->state = TASK_WAITING;
+	shorter->estimate_needed = true;
+	scheduler_select_task(&model, now + 30 * 60, &selection);
+	ASSERT_EQ_INT(SELECTION_ESTIMATING, selection.reason);
+}
+
+// the first start of all urgent tasks counts, with the delays of their next runs; an urgent task is not held back for another one
+static void test_held_for_urgent_delay(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	add_urgent_at(0, "Second", now + 90 * 60, 1);
+	scheduler_task *repeated = add(1, "// @task First\n// @priority urgent\n// @repeat 3 every 60\n// @duration 20\n", 2);
+	repeated->runs = 1;
+	repeated->delay_until = now + 40 * 60;
+	scheduler_task *normal = add(2, "// @task Normal\n// @duration 50\n", 3);
+	static const task_state delays[] = { TASK_REPEAT, TASK_RETRY };
+	scheduler_selection selection;
+	for (int i = 0; i < 2; i++) {
+		repeated->state = delays[i];
+		scheduler_select_task(&model, now, &selection);
+		ASSERT_EQ_INT(-1, selection.slot);
+		ASSERT_EQ_INT(SELECTION_HELD, selection.reason);
+		ASSERT_EQ_INT(2, selection.held);
+		ASSERT_EQ_INT((long long)(now + 40 * 60), (long long)selection.urgent_start);
+		ASSERT_STREQ("would be interrupted by First at 13:40 UTC", normal->waiting_reason);
+	}
+	// the last run is done: only the window of the other one counts
+	repeated->state = TASK_DONE;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(2, selection.slot);
+	ASSERT_EQ_INT((long long)(now + 90 * 60), (long long)selection.urgent_start);
+	// a long urgent task starts although another one would start during its run
+	add(3, "// @task Long urgent\n// @priority urgent\n// @duration 180\n", 4);
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(3, selection.slot);
+	ASSERT_EQ_INT(SELECTION_TASK, selection.reason);
+}
+
+// an urgent task that cannot run holds nothing back
+static void test_not_held_for_urgent_that_cannot_run(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	scheduler_task *urgent = add_urgent_at(0, "Urgent", now + 60 * 60, 1);
+	add(1, "// @task Long\n// @duration 120\n", 2);
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(SELECTION_HELD, selection.reason);
+	for (int i = 0; i < 9; i++) {
+		scheduler_task saved = *urgent;
+		if (i == 0) {
+			urgent->header.enabled = false;
+		} else if (i == 1) {
+			urgent->script_error = true;
+		} else if (i == 2) {
+			strcpy(urgent->unreachable, "below the horizon");
+		} else if (i == 3) {
+			model.hooks[RUN_IDLE_HOOK] = "Urgent";
+		} else if (i == 4) {
+			urgent->header.has_window_end = true;
+			urgent->header.window_end = now + 70 * 60;
+		} else {
+			static const task_state terminal[] = { TASK_DONE, TASK_FAILED, TASK_EXPIRED, TASK_ABORTED };
+			urgent->state = terminal[i - 5];
+		}
+		scheduler_select_task(&model, now, &selection);
+		ASSERT_EQ_INT(1, selection.slot);
+		ASSERT_EQ_INT(0, (long long)selection.urgent_start);
+		*urgent = saved;
+		model.hooks[RUN_IDLE_HOOK] = "";
+	}
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(SELECTION_HELD, selection.reason);
+}
+
+// a rising target: the start is the forecast of the plan, to the second
+static void test_held_for_rising_urgent(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 6 * 3600;
+	char header[256];
+	snprintf(header, sizeof(header), "// @task Rising\n// @priority urgent\n// @target %.4f 20\n// @altitude > 30\n// @duration 20\n", fmod(sky.lst[6 * 3600 / SCHEDULER_GRID_STEP] + 6, 24));
+	scheduler_task *urgent = add(0, header, 1);
+	scheduler_task *normal = add(1, "// @task Normal\n// @duration 30\n", 2);
+	time_t rises = indigo_scheduler_points_next(&sky, task_points(urgent), &urgent->header, now, 1200, 0, NULL);
+	ASSERT_TRUE(rises > now + 3600);
+	scheduler_selection selection;
+	scheduler_select_task(&model, rises - 1800, &selection);
+	ASSERT_EQ_INT(1, selection.slot);
+	ASSERT_EQ_INT((long long)rises, (long long)selection.urgent_start);
+	scheduler_select_task(&model, rises - 1799, &selection);
+	ASSERT_EQ_INT(SELECTION_HELD, selection.reason);
+	ASSERT_EQ_INT(TASK_WAITING, normal->state);
+	scheduler_select_task(&model, rises, &selection);
+	ASSERT_EQ_INT(0, selection.slot);
+	// the plan made from the same model starts nothing else
+	static scheduler_plan_task plan_tasks[MAX_TASKS];
+	static scheduler_plan_run runs[16];
+	int plan_slots[MAX_TASKS];
+	int count = scheduler_plan_input(&model, rises - 1799, 0, plan_tasks, plan_slots);
+	ASSERT_EQ_INT(2, indigo_scheduler_plan(&sky, plan_tasks, count, rises - 1799, rises + 7200, 0, 0, runs, 16));
+	ASSERT_EQ_INT(0, plan_slots[runs[0].task]);
+	ASSERT_EQ_INT((long long)rises, (long long)runs[0].start);
+}
+
+// measured conditions that block the urgent task hold nothing back; once they pass the end of their hold is its start
+static void test_held_for_urgent_conditions(void) {
+	reset(T_NOVEMBER_NOON);
+	memset(&conditions, 0, sizeof(conditions));
+	model.conditions = &conditions;
+	model.conditions_hold = 600;
+	time_t now = T_NOVEMBER_NOON + 3600;
+	add(0, "// @task Flash\n// @priority urgent\n// @transparency clear\n// @duration 20\n", 1);
+	scheduler_task *normal = add(1, "// @task Normal\n// @transparency any\n// @duration 30\n", 2);
+	set_conditions(SCHEDULER_TRANSPARENCY_ANY, -1, -1, now);
+	scheduler_track_conditions(&model, now);
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(1, selection.slot);
+	ASSERT_EQ_INT(0, (long long)selection.urgent_start);
+	set_conditions(SCHEDULER_TRANSPARENCY_CLEAR, -1, -1, now + 60);
+	scheduler_track_conditions(&model, now + 60);
+	scheduler_select_task(&model, now + 60, &selection);
+	ASSERT_EQ_INT(SELECTION_HELD, selection.reason);
+	ASSERT_EQ_INT((long long)(now + 660), (long long)selection.urgent_start);
+	ASSERT_STREQ("would be interrupted by Flash at 13:11 UTC", normal->waiting_reason);
+	scheduler_track_conditions(&model, now + 660);
+	scheduler_select_task(&model, now + 660, &selection);
+	ASSERT_EQ_INT(0, selection.slot);
+}
+
+// the refresh at a plan gives the same states and reasons as a selection
+static void test_refresh_waiting_held(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	scheduler_task *urgent = add_urgent_at(0, "Urgent", now + 60 * 60, 1);
+	scheduler_task *longer = add(1, "// @task Long\n// @duration 120\n", 2);
+	scheduler_task *shorter = add(2, "// @task Short\n// @duration 50\n", 3);
+	scheduler_refresh_waiting(&model, now);
+	ASSERT_EQ_INT(TASK_WAITING, longer->state);
+	ASSERT_STREQ("would be interrupted by Urgent at 14:00 UTC", longer->waiting_reason);
+	ASSERT_EQ_INT(TASK_QUEUED, shorter->state);
+	// while the urgent task can run or runs nothing is held back for it
+	scheduler_refresh_waiting(&model, now + 60 * 60);
+	ASSERT_EQ_INT(TASK_QUEUED, longer->state);
+	ASSERT_STREQ("", longer->waiting_reason);
+	urgent->state = TASK_RUNNING;
+	scheduler_refresh_waiting(&model, now + 70 * 60);
+	ASSERT_EQ_INT(TASK_QUEUED, longer->state);
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "hook_kinds", test_hook_kinds },
@@ -1971,6 +2185,12 @@ int main(void) {
 		{ "conditions_track_and_hold", test_conditions_track_and_hold },
 		{ "conditions_selection", test_conditions_selection },
 		{ "conditions_plan_input", test_conditions_plan_input },
+		{ "held_for_urgent", test_held_for_urgent },
+		{ "held_for_urgent_delay", test_held_for_urgent_delay },
+		{ "not_held_for_urgent_that_cannot_run", test_not_held_for_urgent_that_cannot_run },
+		{ "held_for_rising_urgent", test_held_for_rising_urgent },
+		{ "held_for_urgent_conditions", test_held_for_urgent_conditions },
+		{ "refresh_waiting_held", test_refresh_waiting_held },
 	};
 	return indigo_run_tests("test_agent_scheduler_select", cases, sizeof(cases) / sizeof(cases[0]));
 }

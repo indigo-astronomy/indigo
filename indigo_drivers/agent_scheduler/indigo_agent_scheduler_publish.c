@@ -180,6 +180,11 @@ bool graceful_stop_pending(indigo_device *device) {
 	return PRIVATE_DATA->started && PRIVATE_DATA->stop_requested && !PRIVATE_DATA->automatic_stop && PRIVATE_DATA->stop_state == INDIGO_OK_STATE;
 }
 
+// an urgent task may preempt a running task that is not urgent: not once a stop is requested, which lets the run finish. process_running() and the plan share this condition; a pause only holds the preemption until the resume, so the plan keeps it
+bool preemption_allowed(indigo_device *device) {
+	return PRIVATE_DATA->started && !PRIVATE_DATA->stop_requested;
+}
+
 // like the other agents, AGENT_START_PROCESS is Busy with START on while the scheduler runs, also while a graceful stop is on its way;
 // a stopped scheduler has START off and Ok, or Alert after an abort or a failure; an update that changes nothing is not sent
 void publish_start_process(indigo_device *device) {
@@ -310,6 +315,10 @@ static void plan_records(indigo_device *device, int runs) {
 	double longitude = site_longitude(device);
 	int taken[MAX_TASKS] = { 0 };
 	scheduler_records_clear_planned(&PRIVATE_DATA->records);
+	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current >= 0 && PRIVATE_DATA->records.running_valid) {
+		// the running run ends at the start of an urgent task when that comes first
+		PRIVATE_DATA->records.running.end = planned_run_end(device);
+	}
 	for (int i = 0; i < runs; i++) {
 		scheduler_plan_run *run = PRIVATE_DATA->plan_runs + i;
 		if (run->running) {
@@ -407,6 +416,29 @@ static int plan_visibility(indigo_device *device, int count, int hook_count, tim
 		}
 	}
 	return runs;
+}
+
+// why a task that could start is not in the plan because of the urgent runs planned: each of its starts would be interrupted by one of them, the first one is returned; -1 when a run fits between them, so other runs took its time
+static int plan_interrupting_run(indigo_device *device, int i, int runs, time_t start, time_t end) {
+	scheduler_plan_task *task = PRIVATE_DATA->plan_tasks + i;
+	int result = -1;
+	for (int k = 0; k < runs; k++) {
+		const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + k;
+		if (run->task < 0 || run->end <= start || !is_urgent(PRIVATE_DATA->tasks + PRIVATE_DATA->plan_slots[run->task])) {
+			continue;
+		}
+		if (!indigo_scheduler_run_interrupted(start, task->duration, run->start)) {
+			break;
+		}
+		if (result < 0 && run->start > start) {
+			result = k;
+		}
+		start = indigo_scheduler_points_next(&PRIVATE_DATA->sky, task->points, task->header, run->end, task->duration, end, NULL);
+		if (start == 0) {
+			return result;
+		}
+	}
+	return -1;
 }
 
 // the forecast of the rest of the night: the runs the scheduler would make if every run took its duration and succeeded
@@ -523,10 +555,12 @@ void update_plan(indigo_device *device, time_t now) {
 	// the plan lists only the planned runs, a task that could run without a run in it has the flag unplanned in the task list with the reason
 	bool unplanned[MAX_TASKS] = { false };
 	const char *reasons[MAX_TASKS] = { NULL };
+	int interrupted[MAX_TASKS];
 	// where the run limit cut the plan off, 0 when it did not
 	time_t cut = indigo_scheduler_plan_cut(PRIVATE_DATA->plan_runs, runs, MAX_PLAN_RUNS, end);
 	for (int i = 0; i < count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->plan_slots[i];
+		interrupted[PRIVATE_DATA->plan_slots[i]] = -1;
 		if (planned[i] || !PRIVATE_DATA->plan_tasks[i].selectable || task->state == TASK_RUNNING) {
 			continue;
 		}
@@ -544,6 +578,9 @@ void update_plan(indigo_device *device, time_t now) {
 			reason = PLAN_FULL_REASON;
 		} else if (start > 0 || reason == NULL) {
 			reason = "no time left tonight";
+			if (start > 0 && !is_urgent(task)) {
+				interrupted[PRIVATE_DATA->plan_slots[i]] = plan_interrupting_run(device, i, runs, start, end);
+			}
 		}
 		unplanned[PRIVATE_DATA->plan_slots[i]] = true;
 		reasons[PRIVATE_DATA->plan_slots[i]] = reason;
@@ -552,6 +589,10 @@ void update_plan(indigo_device *device, time_t now) {
 		scheduler_task *task = PRIVATE_DATA->tasks + slot;
 		task->unplanned = unplanned[slot];
 		INDIGO_COPY_VALUE(task->unplanned_reason, unplanned[slot] ? reasons[slot] : "");
+		if (unplanned[slot] && interrupted[slot] >= 0) {
+			const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + interrupted[slot];
+			scheduler_interrupted_reason(PRIVATE_DATA->tasks[PRIVATE_DATA->plan_slots[run->task]].header.name, run->start, task->unplanned_reason, sizeof(task->unplanned_reason));
+		}
 	}
 	PRIVATE_DATA->due.plan_changed = false;
 	if (PRIVATE_DATA->reason_follows_plan) {
@@ -575,6 +616,14 @@ void set_next_run_reason(indigo_device *device) {
 	PRIVATE_DATA->reason_follows_plan = true;
 }
 
+// the next check comes at a start still to come, so the run starts on time; the time is known in whole seconds, so the passes of the last second before it check too
+void check_at_start(indigo_device *device, time_t now, time_t start) {
+	double check = indigo_monotonic_time() + (double)(start - now) - 1;
+	if (check < PRIVATE_DATA->due.next_check) {
+		PRIVATE_DATA->due.next_check = check;
+	}
+}
+
 // VISIBILITY at a decision: the plan's first task run starts at its planned time; returns the slot to start, or -1 with the reason while the plan waits
 int select_planned(indigo_device *device, time_t now, const bool *candidates, int best) {
 	// a planned run that is due starts when its task can start and no input of the plan changed, before the plan is computed again: a plan computed at its start or a second after it may move it later
@@ -595,11 +644,7 @@ int select_planned(indigo_device *device, time_t now, const bool *candidates, in
 		time_t start = PRIVATE_DATA->plan_runs[first].start;
 		if (now < start) {
 			set_next_run_reason(device);
-			// the next check comes at the planned start, so the run starts on time
-			double check = indigo_monotonic_time() + (double)(start - now);
-			if (check < PRIVATE_DATA->due.next_check) {
-				PRIVATE_DATA->due.next_check = check;
-			}
+			check_at_start(device, now, start);
 			return -1;
 		}
 		if (candidates[slot]) {
@@ -610,6 +655,18 @@ int select_planned(indigo_device *device, time_t now, const bool *candidates, in
 	return best;
 }
 
+// the expected end of the running task or hook: after its duration, or at the start of an urgent task when the last plan has it interrupted
+time_t planned_run_end(indigo_device *device) {
+	time_t end = PRIVATE_DATA->run_start + task_duration(PRIVATE_DATA->tasks + PRIVATE_DATA->current, NULL);
+	for (int i = 0; i < PRIVATE_DATA->plan_run_count; i++) {
+		const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + i;
+		if (run->running && run->task >= 0 && PRIVATE_DATA->kind == RUN_TASK && PRIVATE_DATA->plan_slots[run->task] == PRIVATE_DATA->current && run->end < end) {
+			end = run->end;
+		}
+	}
+	return end;
+}
+
 // the VISIBILITY plan stays while nothing changes and its first run starts after the running task or hook is expected to end
 bool visibility_plan_valid(indigo_device *device, time_t now) {
 	if (PRIVATE_DATA->due.plan_dirty || !visibility_plan_kept(device) || PRIVATE_DATA->plan_first_run == 0) {
@@ -617,7 +674,7 @@ bool visibility_plan_valid(indigo_device *device, time_t now) {
 	}
 	time_t from = now;
 	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current >= 0) {
-		time_t end = PRIVATE_DATA->run_start + task_duration(PRIVATE_DATA->tasks + PRIVATE_DATA->current, NULL);
+		time_t end = planned_run_end(device);
 		if (end > from) {
 			from = end;
 		}
