@@ -1,0 +1,412 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b310d954-9555-4d98-81cb-e7a3f07c8a7b",
+  "revision": 17,
+  "title": "indigo_mount_nyx: start tracking at the end of a TRACK goto when the mount does not track",
+  "description": "Follow-up of a73d176b-0cd3-40a9-8d7b-6c34b8355258, requested by the owner.\n\n1. Driver: a MOUNT_ON_COORDINATES_SET.TRACK goto has to end with the mount tracking. indigo_mount_nyx relies on the mount to start tracking by itself, and mount_nyx_simulator does so, but neither the firmware 1 nor the firmware 2 document says it. When such a goto ends at its target and the mount does not report tracking, switch the tracking on at the selected MOUNT_TRACK_RATE, with the semantics of d42b6d72d (indigo_mount_lx200): a refused command leaves MOUNT_TRACKING OFF with ALERT and the goto keeps its result; a sync, park, home, an aborted, failed or given up goto, a slew started elsewhere and a tracking request made during the goto start no tracking. Not reproduced on hardware, found by reading the source.\n2. Simulator: an option for a mount that does not start tracking at the end of a goto, on both firmwares; the present behaviour stays the default.\n3. Integration tests for the cases of item 1, on both firmwares.\n4. Hardware suite indigo_test/hardware/test_mount_nyx_hw.c: end the run (the existing latch) as soon as a home or park reports ALERT, instead of waiting out the 10 minute limit and going on. Known gap of the last review: with the power off for 3 s during a park behind a port that stays open, the loss was not noticed and the next goto travelled 34.9 deg in HA and 70 deg in DEC. After the latch nothing may start motion or tracking.\n\nIncrease the driver version. README.md of the driver: only the test record; propose any other text to the owner.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-25T06:07:47.432744Z",
+  "status": "closed",
+  "branch": "ticket/b310d954-9555-4d98-81cb-e7a3f07c8a7b",
+  "related_ticket_id": "a73d176b-0cd3-40a9-8d7b-6c34b8355258",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "fd96f1b5-74dc-416e-9045-e05956975280",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1994ca29-912a-4b99-a0a4-9e8c4aa4944e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T06:08:01.458074Z",
+          "last_activity_at": "2026-12-25T07:17:09.406375Z",
+          "ended_at": "2026-12-25T07:17:09.406375Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4147948.301,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T06:08:01.458074Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/b310d954-9555-4d98-81cb-e7a3f07c8a7b"
+        },
+        {
+          "at": "2026-12-25T07:17:09.406375Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 4147948.301,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "d7eddee0-46a5-4987-83b0-a47137ace6de",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8cb52f7a-7bb0-4b7a-b1f1-6a66d74a985c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "claude",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T07:17:09.406440Z",
+          "last_activity_at": "2026-12-25T07:31:54.745791Z",
+          "ended_at": "2026-12-25T07:31:54.745791Z",
+          "outcome": {
+            "summary": "Driver read for every path that ends or replaces a goto, compared with d42b6d72d; no gap that could start tracking after a sync, park, home, abort, failed or given up goto, outside slew or a tracking request. 64 byte product and firmware arrays confirmed with gcc -Wstringop-overflow, no other case in driver, simulator and tests. Regenerated output identical, version 2, README only the test record. Spot checks: the old driver fails the 3 defect cases on both firmwares, four removed guards or waits each fail a case. Hardware suite on the simulator, port kept open over a restart: park, home (restarted at home and elsewhere) and the goto back, 0.5 to 3 s off: only :Q# after the loss. 300 ms reply delay does not end a healthy home or park. Simulator suite 124/124. Hardware suite with --goto-no-tracking and both opt-ins, firmware 2.1.1: 29 passed. Known limit: a mount switched off and on for 2 to 3 s while it stands parked is not noticed. No real mount.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 885339.351,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T07:17:09.406440Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T07:31:54.745791Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Driver read for every path that ends or replaces a goto, compared with d42b6d72d; no gap that could start tracking after a sync, park, home, abort, failed or given up goto, outside slew or a tracking request. 64 byte product and firmware arrays confirmed with gcc -Wstringop-overflow, no other case in driver, simulator and tests. Regenerated output identical, version 2, README only the test record. Spot checks: the old driver fails the 3 defect cases on both firmwares, four removed guards or waits each fail a case. Hardware suite on the simulator, port kept open over a restart: park, home (restarted at home and elsewhere) and the goto back, 0.5 to 3 s off: only :Q# after the loss. 300 ms reply delay does not end a healthy home or park. Simulator suite 124/124. Hardware suite with --goto-no-tracking and both opt-ins, firmware 2.1.1: 29 passed. Known limit: a mount switched off and on for 2 to 3 s while it stands parked is not noticed. No real mount."
+        }
+      ],
+      "result": {
+        "summary": "Driver read for every path that ends or replaces a goto, compared with d42b6d72d; no gap that could start tracking after a sync, park, home, abort, failed or given up goto, outside slew or a tracking request. 64 byte product and firmware arrays confirmed with gcc -Wstringop-overflow, no other case in driver, simulator and tests. Regenerated output identical, version 2, README only the test record. Spot checks: the old driver fails the 3 defect cases on both firmwares, four removed guards or waits each fail a case. Hardware suite on the simulator, port kept open over a restart: park, home (restarted at home and elsewhere) and the goto back, 0.5 to 3 s off: only :Q# after the loss. 300 ms reply delay does not end a healthy home or park. Simulator suite 124/124. Hardware suite with --goto-no-tracking and both opt-ins, firmware 2.1.1: 29 passed. Known limit: a mount switched off and on for 2 to 3 s while it stands parked is not noticed. No real mount.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 885339.351,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5e07e208-de0d-4ae2-bf5a-66a1c92ba2ea",
+      "event": "ticket/created",
+      "at": "2026-12-25T06:07:47.433024Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ace1070a-3237-4651-9b45-a2aaa2f0e77e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-25T06:07:47.513227Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fb850bbc-145c-4508-a25f-4b8e340726bc",
+      "event": "task/progress",
+      "at": "2026-12-25T06:08:01.462478Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fd96f1b5-74dc-416e-9045-e05956975280",
+      "text": "Implementation started on branch ticket/b310d954-9555-4d98-81cb-e7a3f07c8a7b"
+    },
+    {
+      "event_id": "03a3f39f-68f8-4faf-aaa9-b4d016f0c500",
+      "event": "ticket/started",
+      "at": "2026-12-25T06:08:01.465640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/b310d954-9555-4d98-81cb-e7a3f07c8a7b",
+      "base": "master"
+    },
+    {
+      "event_id": "593864a7-5dde-40b6-a1f9-62bd56cecc11",
+      "event": "task/progress",
+      "at": "2026-12-25T06:08:15.950754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fd96f1b5-74dc-416e-9045-e05956975280",
+      "text": "Implementer started: reading the ticket and the reference commits",
+      "attempt_id": "1994ca29-912a-4b99-a0a4-9e8c4aa4944e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "0ed6bd52-355a-4b34-92f7-61f432af0960",
+      "event": "task/progress",
+      "at": "2026-12-25T06:11:14.382488Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fd96f1b5-74dc-416e-9045-e05956975280",
+      "text": "Simulator options --goto-no-tracking and --tracking-report-delay added, writing the integration tests"
+    },
+    {
+      "event_id": "68e2522b-f9e3-456f-a994-260e7348a6ed",
+      "event": "task/progress",
+      "at": "2026-12-25T06:22:01.764519Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fd96f1b5-74dc-416e-9045-e05956975280",
+      "text": "Driver change done, new integration cases pass; hardware suite latch written, power cuts are being tried against the simulator"
+    },
+    {
+      "event_id": "a0f482d3-aa31-44dd-b279-684f1ff2b3c6",
+      "event": "task/progress",
+      "at": "2026-12-25T07:03:37.169477Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fd96f1b5-74dc-416e-9045-e05956975280",
+      "text": "Hardware suite against the simulator and sanitizer runs clean, recorded simulator run started"
+    },
+    {
+      "event_id": "229978ac-2781-4c76-9c2e-60e07c0019c2",
+      "event": "ticket/note",
+      "at": "2026-12-25T07:13:42.565337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementation (nothing was run on a real mount).\n\nDriver, version 3.0.0.2 (.driver, unchanged generator): a TRACK goto that reached its target while :GU# answers n stays BUSY for up to 1 s. When the mount reports tracking in that time the goto ends without a command and MOUNT_TRACKING is never published OFF. Otherwise :Te# is sent once, at the rate that was sent before the goto, and MOUNT_TRACKING is published before the goto ends OK. Refused or unanswered: MOUNT_TRACKING OFF/ALERT with 'Tracking could not be started at the end of the goto', the goto stays OK, no retry. A tracking request, park or home during the goto, an abort, a failed or given up goto and a disconnection drop it. Also fixed: product and firmware were 64 byte arrays filled by INDIGO_COPY_NAME, which writes 128 bytes (gcc -Wstringop-overflow; it overwrote the fields behind them while connecting).\nSimulator: --goto-no-tracking, and --tracking-report-delay <ms> for a mount that tracks by itself but reports n for a while. Defaults unchanged.\nTests: 8 cases, each on firmware 1 and 2.\nFailing first, driver 3.0.0.1: defect_goto_starts_tracking and defect_goto_tracking_reported_late (tracking off when the goto is published OK), defect_goto_tracking_refused (no ALERT), tracking_request_while_goto_starts_tracking (no :Te#). The no_tracking_* and tracking_request_during_goto cases guard the new code: each of nine guards or waits was removed from the driver in turn, and every removal made a case fail.\n\nHardware suite: the run ends at once when a home or park reports ALERT the suite did not cause. Two gaps beside that were closed as well: after a power cut the mount can report 'at home', so home ended OK (a lost reply, a gap over 2.5 s, at the end of a home or park now ends the run), and the goto back from a home or park position that fails ends the run.\nPower off 2 s during the operation, port kept open by a proxy, firmware 2 simulator, 2 deg/s. Old suite: park waited 600 s, then MS Te MS hP MS Te; home, res",
+      "tokens": null
+    },
+    {
+      "event_id": "a944b018-246c-4329-81cd-57646d6de494",
+      "event": "task/progress",
+      "at": "2026-12-25T07:13:42.722488Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fd96f1b5-74dc-416e-9045-e05956975280",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e000a7f6-914e-4d8c-a9c4-dff7e59509a8",
+      "event": "task/progress",
+      "at": "2026-12-25T07:13:42.737296Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fd96f1b5-74dc-416e-9045-e05956975280",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ecdb8f20-1674-4168-81f8-8c07865cea9d",
+      "event": "check/passed",
+      "at": "2026-12-25T07:13:42.740790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fa187e613230269103c430111e8e396125ce9ca1",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "06d9eab7-336c-43ea-b4c5-18c6918da802",
+      "event": "task/progress",
+      "at": "2026-12-25T07:17:09.406474Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eddee0-46a5-4987-83b0-a47137ace6de",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f942222a-9d74-4101-af9c-9fc431525d1d",
+      "event": "review/started",
+      "at": "2026-12-25T07:17:09.406679Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "bdd7bdf6-28c7-443a-8b69-b3cd20c565af",
+      "event": "task/progress",
+      "at": "2026-12-25T07:17:15.550681Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eddee0-46a5-4987-83b0-a47137ace6de",
+      "text": "Reviewer started: reading the driver change",
+      "attempt_id": "8cb52f7a-7bb0-4b7a-b1f1-6a66d74a985c",
+      "worker": {
+        "provider": "claude",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "dcf2f18f-d0cb-4262-9285-bcba82e7e45e",
+      "event": "task/progress",
+      "at": "2026-12-25T07:19:34.819513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eddee0-46a5-4987-83b0-a47137ace6de",
+      "text": "Power cut cases on the simulator, spot checks of the new tests"
+    },
+    {
+      "event_id": "11a31f7d-4902-4cc1-8ae8-1aa28e746ce3",
+      "event": "task/progress",
+      "at": "2026-12-25T07:31:54.745848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eddee0-46a5-4987-83b0-a47137ace6de",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ef4261cd-0b38-4e9a-81e4-97967d5a11dc",
+      "event": "review/passed",
+      "at": "2026-12-25T07:31:54.746129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d7eddee0-46a5-4987-83b0-a47137ace6de",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "fa187e613230269103c430111e8e396125ce9ca1",
+      "returned": 0
+    },
+    {
+      "event_id": "9c4685ff-991b-4804-9c6b-0bd62c11ffab",
+      "event": "ticket/closed",
+      "at": "2026-12-25T10:02:10.648593Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-25T10:02:10.648567Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "2c5b9cdd71f7a7dbfd4b0f0bf5a901443c50ddd2"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fa187e613230269103c430111e8e396125ce9ca1",
+        "tree": "a9b11d2fa890aa1e923518fa8721c4a636119450",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T07:13:42.737005Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b310d954-9555-4d98-81cb-e7a3f07c8a7b/a9b11d2fa890-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Driver read for every path that ends or replaces a goto, compared with d42b6d72d; no gap that could start tracking after a sync, park, home, abort, failed or given up goto, outside slew or a tracking request. 64 byte product and firmware arrays confirmed with gcc -Wstringop-overflow, no other case in driver, simulator and tests. Regenerated output identical, version 2, README only the test record. Spot checks: the old driver fails the 3 defect cases on both firmwares, four removed guards or waits each fail a case. Hardware suite on the simulator, port kept open over a restart: park, home (restarted at home and elsewhere) and the goto back, 0.5 to 3 s off: only :Q# after the loss. 300 ms reply delay does not end a healthy home or park. Simulator suite 124/124. Hardware suite with --goto-no-tracking and both opt-ins, firmware 2.1.1: 29 passed. Known limit: a mount switched off and on for 2 to 3 s while it stands parked is not noticed. No real mount.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "fa187e613230269103c430111e8e396125ce9ca1",
+        "tree": "a9b11d2fa890aa1e923518fa8721c4a636119450",
+        "at": "2026-12-25T07:31:54.745733Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-25T07:13:42.565078Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementation (nothing was run on a real mount).\n\nDriver, version 3.0.0.2 (.driver, unchanged generator): a TRACK goto that reached its target while :GU# answers n stays BUSY for up to 1 s. When the mount reports tracking in that time the goto ends without a command and MOUNT_TRACKING is never published OFF. Otherwise :Te# is sent once, at the rate that was sent before the goto, and MOUNT_TRACKING is published before the goto ends OK. Refused or unanswered: MOUNT_TRACKING OFF/ALERT with 'Tracking could not be started at the end of the goto', the goto stays OK, no retry. A tracking request, park or home during the goto, an abort, a failed or given up goto and a disconnection drop it. Also fixed: product and firmware were 64 byte arrays filled by INDIGO_COPY_NAME, which writes 128 bytes (gcc -Wstringop-overflow; it overwrote the fields behind them while connecting).\nSimulator: --goto-no-tracking, and --tracking-report-delay <ms> for a mount that tracks by itself but reports n for a while. Defaults unchanged.\nTests: 8 cases, each on firmware 1 and 2.\nFailing first, driver 3.0.0.1: defect_goto_starts_tracking and defect_goto_tracking_reported_late (tracking off when the goto is published OK), defect_goto_tracking_refused (no ALERT), tracking_request_while_goto_starts_tracking (no :Te#). The no_tracking_* and tracking_request_during_goto cases guard the new code: each of nine guards or waits was removed from the driver in turn, and every removal made a case fail.\n\nHardware suite: the run ends at once when a home or park reports ALERT the suite did not cause. Two gaps beside that were closed as well: after a power cut the mount can report 'at home', so home ended OK (a lost reply, a gap over 2.5 s, at the end of a home or park now ends the run), and the goto back from a home or park position that fails ends the run.\nPower off 2 s during the operation, port kept open by a proxy, firmware 2 simulator, 2 deg/s. Old suite: park waited 600 s, then MS Te MS hP MS Te; home, restarted at home: the case PASSED and sent MS Te; home, restarted elsewhere: 600 s, then Te; goto back from home: Te. New suite: no motion or tracking command after the loss in all four, only :Q#. Park and both homes also with 3 s off: none.\nnyx_goes_to_a_target_after_connect already covered a goto started with tracking off; it now also checks that the tracking is off before and on as soon as the goto is OK.\n\nResults on the final tree: simulator suite 117/117 and network suite 7/7 with ASan and UBSan; hardware suite against the simulator with both opt-ins 29/29 each on firmware 2, firmware 1 (parked), TCP (alt-az, southern), and firmware 1 and 2 with --goto-no-tracking.\nRecorded run: 124/124 OK (3.0.0.2, linux arm64, simulator).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "2c5b9cdd71f7a7dbfd4b0f0bf5a901443c50ddd2",
+      "tree": "a9b11d2fa890aa1e923518fa8721c4a636119450",
+      "base": "master",
+      "at": "2026-12-25T10:02:10.558074Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-25T06:07:47.432744Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-25T06:07:47.513206Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5033287.652,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 23,
+    "sha256": "440d6476c8522ca11fe68acfcd5ee3832d58a7a591ff0477818f4ef7d9b505a9"
+  }
+}
