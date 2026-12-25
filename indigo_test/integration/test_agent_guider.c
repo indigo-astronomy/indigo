@@ -273,11 +273,15 @@ static indigo_result deleted(indigo_client *client, indigo_device *device, indig
 	return INDIGO_OK;
 }
 
+// Synthetic frames (see synthetic_frame()) and faults of the camera/guider boundary
+static atomic_bool synthetic, extended_image, blank_image, invalid_image, short_image, pulse_failure, freeze_motion;
 static pthread_mutex_t messages_mutex = PTHREAD_MUTEX_INITIALIZER;
 static char messages[16384];
 static char agent_messages[16384]; // the messages the agent itself sent
 // AO faults armed by an agent message, so they hit an exact point of the AO calibration
 static atomic_bool ao_scale_on_travel, ao_hold_on_last_point, ao_hold_request;
+static atomic_bool blank_after_west_series; // the frames after the third west point of the AO calibration have no stars
+static atomic_int travel_end_event = -1; // first event after the AO travel search of the last AO calibration
 static atomic_int ao_scale_move, ao_scale_countdown;
 #define OFFLOAD_WARNING "AO mount offload does not keep up with the drift"
 // Every warning that the AO offload does not keep up: when it came and the state of its message property, and its last text
@@ -297,11 +301,18 @@ static indigo_result message(indigo_client *client, indigo_device *device, indig
 		indigo_change_switch_property_1(client, AGENT, "AGENT_ABORT_PROCESS", "ABORT", true);
 		handover_abort_sent = true;
 	}
+	if (text && strstr(text, "AO travel:")) {
+		travel_end_event = events_now();
+	}
+	if (text && blank_after_west_series && strstr(text, "AO calibration west 3/3")) {
+		blank_after_west_series = false;
+		blank_image = true;
+	}
 	if (text && ao_scale_on_travel && strstr(text, "AO travel:")) {
 		ao_scale_on_travel = false;
 		ao_scale_countdown = ao_scale_move;
 	}
-	if (text && ao_hold_on_last_point && strstr(text, "AO calibration south 3/3")) {
+	if (text && ao_hold_on_last_point && strstr(text, "AO calibration centre after south")) {
 		ao_hold_on_last_point = false;
 		ao_hold_request = true;
 	}
@@ -452,7 +463,6 @@ static bool txt(const char *device, const char *name, const char *item, const ch
 
 // Synthetic frames and pulse observations replace only the camera/guider boundary.
 // The production agent, bus, filter, image analysis and timers remain in use.
-static atomic_bool synthetic, extended_image, blank_image, invalid_image, short_image, pulse_failure, freeze_motion;
 enum { RAW_COMPLETE, RAW_ZERO_WIDTH, RAW_ZERO_HEIGHT, RAW_LARGE_DIMENSION, RAW_PIXEL_OVERFLOW, RAW_SHORT_PIXELS };
 static atomic_bool pulse_timeout, pulse_immediate_ok;
 static atomic_int pulse_fault_axes = 3;
@@ -467,6 +477,9 @@ static double offset_x, offset_y;
 // Independent AO image responses for geometry tests; travel and completion still use the real simulator.
 static bool ao_geometry_model;
 static double ao_geometry[2][2], ao_geometry_position[2];
+// Image drift of the synthetic frames, as tracking drift and periodic error: rate (px/s) and amplitude (px) from drift_start on
+static bool drift_model;
+static double drift_start, drift_rate[2], drift_amplitude[2], drift_period;
 static _Atomic double motion_scale = 0.01;
 static _Atomic double east_motion_factor = 1;
 static _Atomic double minimum_moving_pulse = 0; // ms; shorter pulses do not move the model, as some mounts ignore them
@@ -516,6 +529,11 @@ static void synthetic_frame(indigo_device *device) {
 	if (ao_geometry_model) {
 		dx += ao_geometry[0][0] * ao_geometry_position[0] + ao_geometry[1][0] * ao_geometry_position[1];
 		dy += ao_geometry[0][1] * ao_geometry_position[0] + ao_geometry[1][1] * ao_geometry_position[1];
+	}
+	if (drift_model) {
+		double t = indigo_monotonic_time() - drift_start;
+		dx += drift_rate[0] * t + drift_amplitude[0] * sin(2 * M_PI * t / drift_period);
+		dy += drift_rate[1] * t + drift_amplitude[1] * cos(2 * M_PI * t / drift_period);
 	}
 	pthread_mutex_unlock(&motion_mutex);
 	// a dark frame has no stars
@@ -3121,7 +3139,7 @@ static void empty_start(void) {
 #define AO_SIMULATOR_TRAVEL 100       // the simulator clamps the AO offset at +-100 units
 #define AO_SIMULATOR_SCALE 1          // AO_SCALE (px/step) the AO cases set on the simulator, its default is 0.1
 #define AO_SIMULATOR_DEFAULT_SCALE 0.1 // default AO_SCALE of the simulator
-#define AO_SELECTION_RADIUS 20        // the 1/3 steps of the 50 px safe range of the simulator
+#define AO_SELECTION_RADIUS 20        // AO calibration steps move the star at most half of it; the modelled cases assert every move stays below it
 #define AO_CALIBRATION_TIME 90        // longest time (s) an AO calibration may take on the simulator
 #define PRESET_GUIDER_ANGLE 36        // the guider calibration a real calibrate() gives on the simulator, GUIDER_RATE 90
 #define PRESET_GUIDER_SPEED 1.128
@@ -3395,20 +3413,18 @@ static void ao_both_calibration_and_guiding(void) {
 	ASSERT_TRUE(value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA") != 0);
 	ASSERT_TRUE(guiding_frames(4, 100));
 	int guiding = events_now();
-	// AO calibration first: its travel search and 13 exposures come before the first guider pulse
-	int first_pulse = -1, ao_moves_before = 0, exposures_after_travel = 0, last_travel_move = -1;
+	// AO calibration first: its travel search and 21 exposures (the reference and four more centred frames, one probe and three points
+	// in each direction) come before the first guider pulse
+	int first_pulse = -1, ao_moves_before = 0, exposures_after_travel = 0, last_travel_move = travel_end_event;
 	for (int i = first; i < guiding && first_pulse < 0; i++) {
 		event e = event_at(i);
 		if (e.type == EVENT_GUIDER_RA || e.type == EVENT_GUIDER_DEC) {
 			first_pulse = i;
 		} else if (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) {
 			ao_moves_before++;
-			if (fabs(e.value) == 2) {
-				last_travel_move = i;
-			}
 		}
 	}
-	ASSERT_TRUE(first_pulse > 0 && last_travel_move > 0);
+	ASSERT_TRUE(first_pulse > 0 && last_travel_move > first);
 	// the final centre of the AO calibration is its last AO request before calibrate() takes over
 	int final_centre = -1;
 	for (int i = last_travel_move; i < first_pulse; i++) {
@@ -3422,7 +3438,7 @@ static void ao_both_calibration_and_guiding(void) {
 		exposures_after_travel += event_at(i).type == EVENT_EXPOSURE;
 	}
 	ASSERT_TRUE(ao_moves_before >= 200);
-	ASSERT_EQ_INT(13, exposures_after_travel);
+	ASSERT_EQ_INT(21, exposures_after_travel);
 	// START stayed BUSY from calibrate_ao() through calibrate() into guiding
 	ASSERT_TRUE(first_idle_start_state(states) == 0);
 	ASSERT_EQ_INT(1, value(AGENT, "AGENT_START_PROCESS", "GUIDING"));
@@ -4923,28 +4939,29 @@ static void ao_guiding_not_calibrated(void) {
 	ASSERT_EQ_INT(0, ao_moves);
 }
 
-// Events of one calibration from its last travel search move: centre, reference, then four directions of
-// centre and three moves, each followed by one exposure, and the final centre
+// Events of one calibration after its travel search: centre and reference frame, then for each of the four directions
+// one or more probes and three points, each a move followed by one exposure, and a centred frame, then the final centre
 static bool calibration_pattern(int first) {
-	int last_travel_move = -1, end = events_now();
-	for (int i = first; i < end; i++) {
-		event e = event_at(i);
-		if ((e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) && fabs(e.value) == 2) {
-			last_travel_move = i;
-		}
-	}
-	REQUIRE(last_travel_move >= first);
-	char pattern[64] = "", expected[64] = "RE";
-	for (int d = 0; d < 4; d++) {
-		strcat(expected, "RMEMEME");
-	}
-	strcat(expected, "R");
-	for (int i = last_travel_move + 1; i < end && strlen(pattern) < sizeof(pattern) - 1; i++) {
+	REQUIRE(travel_end_event >= first);
+	int end = events_now();
+	char pattern[128] = "";
+	for (int i = travel_end_event; i < end && strlen(pattern) < sizeof(pattern) - 1; i++) {
 		event e = event_at(i);
 		strcat(pattern, e.type == EVENT_AO_RESET ? "R" : e.type == EVENT_EXPOSURE ? "E" : e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC ? "M" : "G");
 	}
-	if (strcmp(pattern, expected)) {
-		fprintf(stderr, "AO calibration events %s, expected %s\n", pattern, expected);
+	bool valid = !strncmp(pattern, "RE", 2);
+	const char *next = pattern + 2;
+	for (int d = 0; valid && d < 4; d++) {
+		int points = 0;
+		while (!strncmp(next, "ME", 2)) {
+			points++;
+			next += 2;
+		}
+		valid = points >= 4 && !strncmp(next, "RE", 2);
+		next += 2;
+	}
+	if (!valid || strcmp(next, "R")) {
+		fprintf(stderr, "AO calibration events %s, expected RE, four times (ME)(ME)(ME)(ME)...RE, then R\n", pattern);
 		return false;
 	}
 	return true;
@@ -5050,6 +5067,148 @@ static void ao_geometry_valid(void) {
 	}
 }
 
+// Tracking drift (px/s) and a slowly varying periodic error (amplitude px, period s) of the image, from now on. The AO cases
+// expose 0.2 s, so the drift cases use rates that move the star per frame as a slow drift does in longer real exposures.
+static void model_image_drift(double rate_x, double rate_y, double amplitude, double period) {
+	pthread_mutex_lock(&motion_mutex);
+	drift_model = true;
+	drift_start = indigo_monotonic_time();
+	drift_rate[0] = rate_x;
+	drift_rate[1] = rate_y;
+	drift_amplitude[0] = drift_amplitude[1] = amplitude;
+	drift_period = period > 0 ? period : 1;
+	pthread_mutex_unlock(&motion_mutex);
+}
+
+// An AO calibration of independent responses (angle, separation of the Dec axis, px per AO unit) with image drift recovers the
+// modelled angle, scales and parity, keeps the measured travel and moves the star by less than the selection radius per move
+static void calibrate_modelled_ao(double angle, double separation, double ra_scale, double dec_scale, double rate_x, double rate_y, double amplitude, double period) {
+	ASSERT_TRUE(model_ao_geometry(angle, separation, ra_scale, dec_scale));
+	if (rate_x != 0 || rate_y != 0 || amplitude != 0) {
+		model_image_drift(rate_x, rate_y, amplitude, period);
+	}
+	clear_messages();
+	ASSERT_TRUE(calibrate_ao_only());
+	fprintf(stderr, "Modelled AO: angle %g, RA %g px/unit, Dec %g px/unit; measured AO_ANGLE = %g, AO_SCALE_RA = %g, AO_SCALE_DEC = %g\n", angle, ra_scale, separation < 0 ? -dec_scale : dec_scale, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"));
+	ASSERT_NEAR(angle, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 0.5);
+	ASSERT_NEAR(ra_scale, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.02 * ra_scale);
+	ASSERT_NEAR(separation < 0 ? -dec_scale : dec_scale, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.02 * dec_scale);
+	const char *items[] = { "AO_TRAVEL_NORTH", "AO_TRAVEL_SOUTH", "AO_TRAVEL_EAST", "AO_TRAVEL_WEST" };
+	for (int i = 0; i < ARRAY_SIZE(items); i++) {
+		ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", items[i]));
+	}
+	ASSERT_TRUE(travel_end_event >= 0);
+	double largest = 0;
+	for (int i = travel_end_event; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) {
+			largest = fmax(largest, fabs(e.value) * (e.type == EVENT_AO_RA ? ra_scale : dec_scale));
+		}
+	}
+	fprintf(stderr, "Largest star shift of one AO calibration move: %.2f px\n", largest);
+	ASSERT_TRUE(largest > 0 && largest < AO_SELECTION_RADIUS);
+}
+
+static void ao_calibration_ordinary_range(void) {
+	calibrate_modelled_ao(-57, 90, 1, 1.2, 0, 0, 0, 0);
+}
+
+static void ao_calibration_ordinary_range_linear_drift(void) {
+	calibrate_modelled_ao(-57, 90, 1, 1.2, 2.4, -1.8, 0, 0);
+}
+
+static void ao_calibration_ordinary_range_periodic_error(void) {
+	calibrate_modelled_ao(-57, 90, 1, 1.2, 0, 0, 6, 30);
+}
+
+static void ao_calibration_wide_range(void) {
+	calibrate_modelled_ao(31, -90, 4, 3.5, 0, 0, 0, 0);
+}
+
+static void ao_calibration_wide_range_drift(void) {
+	calibrate_modelled_ao(31, -90, 4, 3.5, 2.4, -1.8, 6, 30);
+}
+
+// The simulator's AO published with item step 1, as an AO that moves in whole steps, for example indigo_ao_sx
+static bool make_ao_whole_step(void) {
+	indigo_device *device = ao_device;
+	indigo_property *properties[] = { AO_GUIDE_RA_PROPERTY, AO_GUIDE_DEC_PROPERTY };
+	for (int i = 0; i < ARRAY_SIZE(properties); i++) {
+		indigo_delete_property(device, properties[i], NULL);
+		properties[i]->items[0].number.step = properties[i]->items[1].number.step = 1;
+		indigo_define_property(device, properties[i], NULL);
+	}
+	double deadline = indigo_monotonic_time() + 5;
+	indigo_property *p = NULL;
+	while (indigo_monotonic_time() < deadline) {
+		p = snapshot(AGENT, "AO_GUIDE_DEC");
+		if (p && p->items[0].number.step == 1) {
+			break;
+		}
+		indigo_release_property(p);
+		p = NULL;
+		indigo_usleep(1000);
+	}
+	REQUIRE(p != NULL);
+	indigo_release_property(p);
+	return true;
+}
+
+// An AO with whole steps gets only whole, non-zero moves, in the travel search and in every probe and point of the calibration
+static void ao_calibration_whole_steps(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(make_ao_whole_step());
+	int first = events_now();
+	calibrate_modelled_ao(31, -90, 4, 3.5, 2.4, -1.8, 6, 30);
+	// a zero move is never sent, so it would show as an exposure without a move
+	ASSERT_TRUE(calibration_pattern(first));
+	int moves = 0;
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) {
+			moves++;
+			ASSERT_NEAR(round(e.value), e.value, 1e-9);
+			ASSERT_TRUE(fabs(e.value) >= 1);
+		}
+	}
+	ASSERT_TRUE(moves > 0);
+}
+
+// Drift compensation does not hide parallel axes
+static void ao_geometry_parallel_with_drift(void) {
+	model_image_drift(0.4, -0.3, 0, 0);
+	reject_ao_geometry(0);
+}
+
+// A centred frame without the star ends the calibration with a clear message, the AO not calibrated and centred
+static void ao_calibration_star_lost_in_centred_frame(void) {
+	ASSERT_TRUE(model_ao_geometry(31, -90, 1, 1));
+	blank_after_west_series = true;
+	clear_messages();
+	int first = events_now();
+	ASSERT_TRUE(run_until("CALIBRATION", INDIGO_ALERT_STATE, AO_CALIBRATION_TIME));
+	ASSERT_TRUE(saw_message("Guide star lost in the centred AO calibration frame after west"));
+	ASSERT_TRUE(saw_message("AO calibration failed"));
+	ASSERT_TRUE(!saw_message("AO calibration complete"));
+	ASSERT_TRUE(!saw_message("AO calibration east"));
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_FAILED, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	const char *items[] = { "AO_ANGLE", "AO_SCALE_RA", "AO_SCALE_DEC", "AO_TRAVEL_NORTH", "AO_TRAVEL_SOUTH", "AO_TRAVEL_EAST", "AO_TRAVEL_WEST" };
+	for (int i = 0; i < ARRAY_SIZE(items); i++) {
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_SETTINGS", items[i]));
+	}
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION"));
+	// the last AO request is a centre
+	int last = -1;
+	for (int i = first; i < events_now(); i++) {
+		event_type type = event_at(i).type;
+		if (type == EVENT_AO_RA || type == EVENT_AO_DEC || type == EVENT_AO_RESET) {
+			last = type;
+		}
+	}
+	ASSERT_EQ_INT(EVENT_AO_RESET, last);
+	blank_image = false;
+}
+
 static void ao_calibration_repeatability(void) {
 	ASSERT_TRUE(ao_only());
 	double angle[2], ra[2], dec[2], travel[2][4];
@@ -5150,8 +5309,8 @@ static void ao_travel_isolated_alert(void) {
 
 static void ao_calibration_nonlinear(void) {
 	ASSERT_TRUE(ao_only());
-	// the move to the third west point does not move the mechanism, as one that saturates
-	ao_scale_move = 3;
+	// the move to the third west point, after the probe and two points, does not move the mechanism, as one that saturates
+	ao_scale_move = 4;
 	ao_scale_factor = 0;
 	ao_scale_on_travel = true;
 	ASSERT_TRUE(run_until("CALIBRATION", INDIGO_ALERT_STATE, AO_CALIBRATION_TIME));
@@ -5299,26 +5458,7 @@ static void ao_only_dither_rejected(void) {
 static void ao_whole_step_commands(void) {
 	ASSERT_TRUE(ao_only());
 	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
-	indigo_device *device = ao_device;
-	indigo_property *properties[] = { AO_GUIDE_RA_PROPERTY, AO_GUIDE_DEC_PROPERTY };
-	for (int i = 0; i < ARRAY_SIZE(properties); i++) {
-		indigo_delete_property(device, properties[i], NULL);
-		properties[i]->items[0].number.step = properties[i]->items[1].number.step = 1;
-		indigo_define_property(device, properties[i], NULL);
-	}
-	double deadline = indigo_monotonic_time() + 5;
-	indigo_property *p = NULL;
-	while (indigo_monotonic_time() < deadline) {
-		p = snapshot(AGENT, "AO_GUIDE_DEC");
-		if (p && p->items[0].number.step == 1) {
-			break;
-		}
-		indigo_release_property(p);
-		p = NULL;
-		indigo_usleep(1000);
-	}
-	ASSERT_TRUE(p != NULL);
-	indigo_release_property(p);
+	ASSERT_TRUE(make_ao_whole_step());
 	int first = events_now();
 	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
 	ASSERT_TRUE(guiding_frames(3, 20));
@@ -7353,6 +7493,14 @@ static const indigo_test_case tests[] = {
 	{ "AO geometry above perpendicular range", ao_geometry_above_perpendicular_range },
 	{ "AO geometry seven degrees", ao_geometry_seven_degrees },
 	{ "AO geometry rotated mirrored and perpendicular", ao_geometry_valid },
+	{ "AO calibration ordinary range", ao_calibration_ordinary_range },
+	{ "AO calibration ordinary range with linear drift", ao_calibration_ordinary_range_linear_drift },
+	{ "AO calibration ordinary range with periodic error", ao_calibration_ordinary_range_periodic_error },
+	{ "AO calibration wide range", ao_calibration_wide_range },
+	{ "AO calibration wide range with drift", ao_calibration_wide_range_drift },
+	{ "AO calibration whole steps with wide range and drift", ao_calibration_whole_steps },
+	{ "AO geometry parallel with drift", ao_geometry_parallel_with_drift },
+	{ "AO calibration star lost in a centred frame", ao_calibration_star_lost_in_centred_frame },
 	{ "AO only travel exhausted", ao_only_travel_exhausted },
 	{ "AO position lost after a failed move", ao_position_lost_after_failure },
 	{ "AO disconnect fails guiding", ao_disconnect_fails_guiding },

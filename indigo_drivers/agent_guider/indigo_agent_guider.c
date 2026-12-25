@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000048
+#define DRIVER_VERSION 0x03000049
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -92,7 +92,11 @@
 #define AO_TRAVEL_RETRIES (2)                 /* repeats of a suspect travel measurement */
 #define AO_TRAVEL_ASYMMETRY (0.2)             /* opposite travels differing by more than this part of the larger, plus one step, are suspect */
 #define AO_TRAVEL_REPEATABILITY (0.05)        /* a repeated travel agrees within one step plus this part of the first measurement */
-#define AO_SAFE_RANGE_FRACTION (0.5)          /* part of the measured travel an AO calibration direction uses */
+#define AO_SAFE_RANGE_FRACTION (0.5)          /* part of the measured travel an AO calibration direction uses at most */
+#define AO_PROBE_FRACTION (0.03)              /* first probe of an AO calibration direction, part of its travel, at least one quantum */
+#define AO_PROBE_GROWTH (4.0)                 /* factor a probe that moves the star too little is enlarged by */
+#define AO_PROBE_MIN_MOVE (1.5)               /* star shift (px) a probe must reach to estimate the response */
+#define AO_STEP_SELECTION_FRACTION (0.5)      /* largest star shift of one AO calibration step, part of the selection radius */
 #define AO_LINEARITY_ABS (0.5)                /* linearity tolerance (px), fixed part */
 #define AO_LINEARITY_REL (0.1)                /* linearity tolerance, part of the displacement at the last calibration point */
 #define AO_AXIS_ANGLE_TOLERANCE (10.0)        /* maximum deviation (degrees) from perpendicular measured AO axes */
@@ -490,7 +494,7 @@ typedef struct {
 	bool bump_offload, bump_judge, bump_warned;          /* pulse in flight is an offload, not a dither move / completed offload pulse awaits its judgement / drift warning sent in this offload episode */
 	double bump_start_used;                              /* actual travel used (%) when the offload pulse in flight was sent */
 	int bump_stalled;                                    /* consecutive completed offload pulses after which the actual travel used did not fall */
-	double ao_selection[2 * INDIGO_MAX_MULTISTAR_COUNT]; /* selection X/Y saved at the AO calibration reference frame */
+	double ao_selection[2 * INDIGO_MAX_MULTISTAR_COUNT]; /* selection X/Y saved at the last centred AO calibration frame */
 	bool restoring;                                      /* a configuration load is replaying a saved setting */
 	bool instances_restoring;                            /* the pending update_instances() serves a replayed setting */
 	guider_dark dark;                                    /* master dark and defect map of SUBTRACT_DARK / USE_DARK_DEFECT_MAP */
@@ -3388,57 +3392,145 @@ static bool check_ao_travel_axis(indigo_device *device, int positive, int negati
 	return false;
 }
 
-/* Three exposures at 1/3, 2/3 and 3/3 of the safe range of one direction, moving between them and exposing nothing
-   else. They must lie on a line through the centre; v is the displacement (px) per signed AO unit. */
-static bool ao_calibration_direction(indigo_device *device, int direction, double travel, double *k, double (*p)[2], double *v) {
-	const ao_direction *d = ao_directions + direction;
-	double quantum = d->ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec;
-	double range = AO_SAFE_RANGE_FRACTION * travel;
-	if (quantum > 0) {
-		range = quantum * floor(range / quantum);
+/* Star position (px from the reference, as drift_x and drift_y) of one AO calibration frame and the middle of its exposure. */
+typedef struct {
+	double x, y, t;
+} ao_sample;
+
+/* Units rounded down to the quantum of the device, or to 0.001 units for one with fractional moves. */
+static double ao_floor_units(double units, double quantum) {
+	return quantum > 0 ? quantum * floor(units / quantum + 1e-9) : floor(1000 * units + 1e-9) / 1000;
+}
+
+static bool ao_selection_detection(indigo_device *device) {
+	return AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value;
+}
+
+static void ao_save_selection(indigo_device *device) {
+	for (int i = 0; i < AGENT_GUIDER_SELECTION_STAR_COUNT_ITEM->number.value; i++) {
+		DEVICE_PRIVATE_DATA->ao_selection[2 * i] = (AGENT_GUIDER_SELECTION_X_ITEM + 2 * i)->number.value;
+		DEVICE_PRIVATE_DATA->ao_selection[2 * i + 1] = (AGENT_GUIDER_SELECTION_Y_ITEM + 2 * i)->number.value;
 	}
-	double points[4] = { 0 };
-	for (int i = 1; i <= 3; i++) {
-		points[i] = quantum > 0 ? quantum * round(i * range / 3 / quantum) : round(1000 * i * range / 3) / 1000;
-	}
-	if (points[1] == 0) {
-		indigo_send_message(device, ALERT_PROPERTY, "AO travel too small (%s)", d->name);
-		return false;
-	}
-	if (!ao_center(device)) {
-		indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
-		return false;
-	}
-	// every exposure starts its search no more than a third of the range from where the star is
-	if (AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value) {
+}
+
+/* The selection back where the star was in the last centred frame, before the AO centre moves it back there. */
+static void ao_restore_selection(indigo_device *device) {
+	if (ao_selection_detection(device)) {
 		for (int i = 0; i < AGENT_GUIDER_SELECTION_STAR_COUNT_ITEM->number.value; i++) {
 			(AGENT_GUIDER_SELECTION_X_ITEM + 2 * i)->number.value = (AGENT_GUIDER_SELECTION_X_ITEM + 2 * i)->number.target = DEVICE_PRIVATE_DATA->ao_selection[2 * i];
 			(AGENT_GUIDER_SELECTION_Y_ITEM + 2 * i)->number.value = (AGENT_GUIDER_SELECTION_Y_ITEM + 2 * i)->number.target = DEVICE_PRIVATE_DATA->ao_selection[2 * i + 1];
 		}
 		indigo_update_property(device, AGENT_GUIDER_SELECTION_PROPERTY, NULL);
 	}
+}
+
+static bool ao_calibration_frame(indigo_device *device, ao_sample *sample) {
+	write_log_record(device);
+	double start = indigo_monotonic_time();
+	if (!capture_and_process_frame(device)) {
+		return false;
+	}
+	sample->x = DEVICE_PRIVATE_DATA->drift_x;
+	sample->y = DEVICE_PRIVATE_DATA->drift_y;
+	sample->t = start + AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM->number.target / 2;
+	return true;
+}
+
+/* A move of the AO by units in direction d from where it is, and one exposure there. */
+static bool ao_calibration_point(indigo_device *device, const ao_direction *d, double units, ao_sample *sample) {
+	if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+		return false;
+	}
+	double confirmed = 0;
+	if (ao_move(device, d->ra, d->sign * units, &confirmed) != AO_OK) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO move failed during calibration");
+		return false;
+	}
+	if (!ao_calibration_frame(device, sample)) {
+		if (AGENT_ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE && DEVICE_PRIVATE_DATA->no_guiding_star) {
+			indigo_send_message(device, ALERT_PROPERTY, "Guide star left the selection during AO calibration (%s), increase the selection radius or use Donuts or Centroid detection", d->name);
+		}
+		return false;
+	}
+	return true;
+}
+
+/* The centred frame that ends the series of direction after and starts the next one; the selection follows the star. */
+static bool ao_calibration_centre(indigo_device *device, const char *after, ao_sample *centre) {
+	if (!ao_center(device)) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
+		return false;
+	}
+	ao_restore_selection(device);
+	if (!ao_calibration_frame(device, centre)) {
+		if (AGENT_ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE && DEVICE_PRIVATE_DATA->no_guiding_star) {
+			indigo_send_message(device, ALERT_PROPERTY, "Guide star lost in the centred AO calibration frame after %s", after);
+		}
+		return false;
+	}
+	ao_save_selection(device);
+	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, "AO calibration centre after %s", after);
+	return true;
+}
+
+/* One direction from the centred frame *centre: probes from AO_PROBE_FRACTION of the travel on, enlarged until the star
+   moves AO_PROBE_MIN_MOVE px, estimate the response; three exposures at 1, 2 and 3 steps follow, each step within a third of
+   the safe range and, with selection detection, moving the star at most AO_STEP_SELECTION_FRACTION of the selection radius.
+   A centred frame ends the series. The star position interpolated between both centred frames at the time of each exposure
+   is the drift, which is subtracted; the points must then lie on a line through the centre and v is the displacement (px) per
+   signed AO unit. *centre becomes the closing frame and velocity the drift (px/s) between both, used for the next probes. */
+static bool ao_calibration_direction(indigo_device *device, int direction, double travel, ao_sample *centre, double *velocity, double *k, double (*p)[2], double *v) {
+	const ao_direction *d = ao_directions + direction;
+	double quantum = d->ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec;
+	double resolution = quantum > 0 ? quantum : 0.001;
+	double largest = ao_floor_units(AO_SAFE_RANGE_FRACTION * travel / 3, quantum);
+	if (largest <= 0) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO travel too small (%s)", d->name);
+		return false;
+	}
+	double probe = fmin(largest, fmax(resolution, ao_floor_units(AO_PROBE_FRACTION * travel, quantum))), position = 0, shift = 0;
+	ao_sample samples[4];
+	while (true) {
+		if (!ao_calibration_point(device, d, probe - position, samples)) {
+			return false;
+		}
+		position = probe;
+		double dt = samples[0].t - centre->t;
+		shift = hypot(samples[0].x - centre->x - velocity[0] * dt, samples[0].y - centre->y - velocity[1] * dt);
+		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, "AO calibration %s probe %g units: %.2f px", d->name, probe, shift);
+		if (shift >= AO_PROBE_MIN_MOVE || probe >= largest) {
+			break;
+		}
+		probe = fmin(largest, fmax(probe + resolution, ao_floor_units(AO_PROBE_GROWTH * probe, quantum)));
+	}
+	double step = largest;
+	if (ao_selection_detection(device) && shift > 0) {
+		step = fmin(step, fmax(resolution, ao_floor_units(AO_STEP_SELECTION_FRACTION * AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value * probe / shift, quantum)));
+	}
+	INDIGO_DRIVER_DEBUG(DRIVER_NAME, "AO calibration %s: probe %g units moved %.2f px, step %g units", d->name, probe, shift, step);
 	k[0] = p[0][0] = p[0][1] = 0;
 	for (int i = 1; i <= 3; i++) {
-		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+		if (!ao_calibration_point(device, d, i * step - position, samples + i)) {
 			return false;
 		}
-		double confirmed = 0;
-		if (ao_move(device, d->ra, d->sign * (points[i] - points[i - 1]), &confirmed) != AO_OK) {
-			indigo_send_message(device, ALERT_PROPERTY, "AO move failed during calibration");
-			return false;
-		}
-		write_log_record(device);
-		if (!capture_and_process_frame(device)) {
-			if (AGENT_ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE && DEVICE_PRIVATE_DATA->no_guiding_star) {
-				indigo_send_message(device, ALERT_PROPERTY, "Guide star left the selection during AO calibration, increase the selection radius or use Donuts or Centroid detection");
-			}
-			return false;
-		}
-		k[i] = d->sign * points[i];
-		p[i][0] = DEVICE_PRIVATE_DATA->drift_x;
-		p[i][1] = DEVICE_PRIVATE_DATA->drift_y;
+		position = i * step;
+		k[i] = d->sign * position;
 		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, "AO calibration %s %d/3", d->name, i);
 	}
+	ao_sample after;
+	if (!ao_calibration_centre(device, d->name, &after)) {
+		return false;
+	}
+	double span = after.t - centre->t;
+	for (int i = 1; i <= 3; i++) {
+		double f = span > 0 ? (samples[i].t - centre->t) / span : 0;
+		p[i][0] = samples[i].x - (centre->x + f * (after.x - centre->x));
+		p[i][1] = samples[i].y - (centre->y + f * (after.y - centre->y));
+	}
+	velocity[0] = span > 0 ? (after.x - centre->x) / span : 0;
+	velocity[1] = span > 0 ? (after.y - centre->y) / span : 0;
+	INDIGO_DRIVER_DEBUG(DRIVER_NAME, "AO calibration %s: drift %.2f, %.2f px in %.1f s", d->name, after.x - centre->x, after.y - centre->y, span);
+	*centre = after;
 	double kk = 0, kx = 0, ky = 0;
 	for (int i = 1; i <= 3; i++) {
 		kk += k[i] * k[i];
@@ -3472,10 +3564,12 @@ static bool ao_axes_are_perpendicular(const double v_ra[2], const double v_dec[2
 	return *angle >= 90 - AO_AXIS_ANGLE_TOLERANCE && *angle <= 90 + AO_AXIS_ANGLE_TOLERANCE;
 }
 
-/* AO calibration: travel from centre in all four directions, then the image displacement per AO unit on both axes.
+/* AO calibration: travel from centre in all four directions, then the image displacement per AO unit on both axes, from
+   the series C-W-C-E-C-N-C-S-C of centred frames C bracketing each direction (see ao_calibration_direction()).
    With last_phase false a successful calibration leaves AGENT_START_PROCESS BUSY for the next phase. */
 static bool calibrate_ao(indigo_device *device, bool last_phase) {
-	double travel[4] = { 0 }, k[4][4] = { { 0 } }, p[4][4][2] = { { { 0 } } }, v[4][2] = { { 0 } };
+	double travel[4] = { 0 }, k[4][4] = { { 0 } }, p[4][4][2] = { { { 0 } } }, v[4][2] = { { 0 } }, velocity[2] = { 0 };
+	ao_sample centre = { 0 };
 	bool travel_measured = false, accepted = false;
 	DEVICE_PRIVATE_DATA->silence_warnings = false;
 	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_INITIALIZING;
@@ -3523,13 +3617,14 @@ static bool calibrate_ao(indigo_device *device, bool last_phase) {
 			}
 			AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = 0;
 			// the existing first frame and star loss handling may return to INITIALIZING, which repeats the reference frame only
+			double start = indigo_monotonic_time();
 			if (!guide_and_capture_frame(device, 0, 0, "AO reference frame")) {
 				continue;
 			}
-			for (int i = 0; i < AGENT_GUIDER_SELECTION_STAR_COUNT_ITEM->number.value; i++) {
-				DEVICE_PRIVATE_DATA->ao_selection[2 * i] = (AGENT_GUIDER_SELECTION_X_ITEM + 2 * i)->number.value;
-				DEVICE_PRIVATE_DATA->ao_selection[2 * i + 1] = (AGENT_GUIDER_SELECTION_Y_ITEM + 2 * i)->number.value;
-			}
+			// the reference frame is the first centred frame, the star is at 0, 0 there
+			centre = (ao_sample){ 0, 0, start + AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM->number.target / 2 };
+			velocity[0] = velocity[1] = 0;
+			ao_save_selection(device);
 			DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_MOVING_WEST;
 			continue;
 		}
@@ -3537,7 +3632,7 @@ static bool calibrate_ao(indigo_device *device, bool last_phase) {
 		while (direction < 4 && ao_directions[direction].phase != DEVICE_PRIVATE_DATA->phase) {
 			direction++;
 		}
-		if (direction == 4 || !ao_calibration_direction(device, direction, travel[direction], k[direction], p[direction], v[direction])) {
+		if (direction == 4 || !ao_calibration_direction(device, direction, travel[direction], &centre, velocity, k[direction], p[direction], v[direction])) {
 			DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
 		} else {
 			DEVICE_PRIVATE_DATA->phase = direction == 3 ? INDIGO_GUIDER_PHASE_DONE : ao_directions[direction + 1].phase;
