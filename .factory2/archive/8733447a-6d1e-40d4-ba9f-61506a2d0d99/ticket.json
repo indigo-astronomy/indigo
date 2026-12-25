@@ -1,0 +1,857 @@
+{
+  "schema_version": 1,
+  "ticket_id": "8733447a-6d1e-40d4-ba9f-61506a2d0d99",
+  "revision": 39,
+  "title": "Guider Agent: adapt AO calibration steps and compensate for tracking drift",
+  "description": "Sander reported inconsistent AO-7 calibrations with an LX200GPS in ALT-AZ mode and a Xena-585M at bin 4 on d7e6b92. See https://bb.cloudmakers.eu/viewtopic.php?p=11295#p11295. The Guider Agent samples thirds of half the measured travel in each direction and fits all four directions against a single initial image. Large image displacements can lose the selected star, and tracking drift can bias scale and angle or trigger linearity, opposite-direction agreement and perpendicularity failures.\n\nAdapt the optical calibration step to measured image motion. Start with a small probe, estimate pixels per AO unit, and select measurable, trackable steps with margin for the selection radius when applicable. Respect device quantization and travel limits. Preserve the full measured travel for guiding and retain the three-point response checks.\n\nCompensate for drift using fresh centered exposures bracketing each directional series. Interpolate the center at each sample using exposure times, subtract it before fitting and validating the response, and keep star selection aligned through recentering. Suggested sequence C-W1-W2-W3-C-E1-E2-E3-C-N1-N2-N3-C-S1-S2-S3-C. Fail clearly if reliable measurements cannot be obtained. Keep the existing validation tolerances.\n\nAdd deterministic regression tests for wide and ordinary AO ranges, zero drift, linear drift, slowly varying periodic error and combined wide travel with drift. Verify recovered scale, angle and parity against known responses, plus rejection of invalid responses and cleanup on failure or abort. AO exercise mode and general star detector changes are outside this ticket.",
+  "type": "bug",
+  "discovered_at": "2026-12-17T23:11:00Z",
+  "created_at": "2026-12-25T19:55:29.761581Z",
+  "status": "closed",
+  "branch": "ticket/8733447a-6d1e-40d4-ba9f-61506a2d0d99",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6eda7506-ec33-4a3b-8719-b35aa0a7248f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T20:17:39.436050Z",
+          "last_activity_at": "2026-12-25T20:45:03.102069Z",
+          "ended_at": "2026-12-25T20:45:03.102069Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1643666.019,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a7f99540-72e5-4f77-9c16-6a142a8ab50d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T20:50:38.694780Z",
+          "last_activity_at": "2026-12-25T20:51:25.224930Z",
+          "ended_at": "2026-12-25T20:51:25.224930Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 46530.15,
+          "tokens": null
+        },
+        {
+          "attempt_id": "60647163-a58d-4e9c-98d5-445c3ed4ee15",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T21:10:55.181770Z",
+          "last_activity_at": "2026-12-25T21:27:37.064622Z",
+          "ended_at": "2026-12-25T21:27:37.064622Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1001882.852,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T20:17:39.436050Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/8733447a-6d1e-40d4-ba9f-61506a2d0d99"
+        },
+        {
+          "at": "2026-12-25T20:45:03.102069Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-25T20:50:38.694780Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-25T20:51:25.224930Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-25T21:10:55.181770Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-25T21:27:37.064622Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2692079.021,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d31a3982-9e2e-4b56-a0c9-2eae784f6d62",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-25T20:45:03.102290Z",
+          "last_activity_at": "2026-12-25T20:50:38.694667Z",
+          "ended_at": "2026-12-25T20:50:38.694667Z",
+          "outcome": {
+            "summary": "indigo_test/integration/test_agent_guider.c:3142: the comment on AO_SELECTION_RADIUS still reads 'the 1/3 steps of the 50 px safe range of the simulator'. That was the reason for radius 20 under the old fixed thirds of half the travel. With this change the steps are no longer a third of the 50 px safe range: they are limited to half the selection radius, which is 10 units / 10 px on the default simulator, and the new wide-range cases use 4 px/unit. So the comment now gives a wrong rationale for the constant the new cases assert against. Correction: reword it to say what radius 20 serves now, for example the selection-detection radius of the AO cases, with steps limited to half of it. No other defect found. Driver logic checked: quantised probe and steps with ao_floor_units, probe growth terminates at the travel/6 cap, the three points stay within half the travel, kk, shift and span are guarded against zero, signed k, drift interpolated at the exposure middle between the bracketing centred frames and subtracted before the fit and linearity checks, selection saved and restored around every centred frame, failure and abort reach the unchanged cleanup, tolerances are unchanged, full travel is saved, version 0x03000049, formatting rules respected.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 335592.377,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ca44a380-9d95-4168-a183-69a3cdb729a5",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-25T20:51:25.225075Z",
+          "last_activity_at": "2026-12-25T21:10:55.181647Z",
+          "ended_at": "2026-12-25T21:10:55.181647Z",
+          "outcome": {
+            "summary": "1. indigo_docs/AO_GUIDING.md:60: the new sentence \"If the star leaves its search area or a centred image does not find it, calibration fails with a message naming the series\" is wrong for the first case. indigo_agent_guider.c:3451 (ao_calibration_point) sends \"Guide star left the selection during AO calibration, increase the selection radius or use Donuts or Centroid detection\", which names no direction; only the centred-frame message at :3467 does (\"... after west\"). Scenario: a probe or point in the north series loses the star; the user looks for the series in the failure message as documented and it is not there. Correction: add the direction (d->name is at hand) to the message at :3451, or limit the sentence to the centred image.\n2. indigo_test/integration/test_agent_guider.c:7470-7476 (new cases): no committed case calibrates a whole-step AO, although the ticket requires \"Respect device quantization\" and this change rewrites that code (quantum > 0 branch of ao_floor_units(), resolution, probe growth and step selection, indigo_agent_guider.c:3401 and :3484-3516). The simulator's AO items have step 0, so all new cases take the fractional path; the two cases with step 1 (ao_whole_step_commands, ao_absolute_whole_step_targets) preset the calibration and only guide. Scenario: a later change makes the probe or step fractional or zero for indigo_ao_sx (step 1) and every AO case still passes. The present code is correct: my temporary cases with step 1 passed. Correction: add one calibration case with item step 1 (the redefinition from ao_whole_step_commands plus calibrate_modelled_ao) that asserts whole-number moves.\nPrevious finding (comment on AO_SELECTION_RADIUS): fixed.\n",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1169956.572,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d73b8693-c3e8-4c0e-9ce4-a3f68ae48256",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-25T21:27:37.064755Z",
+          "last_activity_at": "2026-12-25T21:28:29.086419Z",
+          "ended_at": "2026-12-25T21:28:29.086419Z",
+          "outcome": {
+            "summary": "Both findings of the previous round are fixed. In a scratch copy of 6584c2053: build without warnings, 'AO calibration whole steps with wide range and drift', 'AO whole-step commands' and 'AO absolute whole-step targets' passed; with the quantum rounding removed from ao_floor_units() the new case failed on a -0.681 unit move. Log of the recorded command-1 check on this tree read: 90/90 AO cases passed. Not verified: non-AO cases of test_agent_guider on this tree, Linux and Windows builds, real AO hardware, mechanical backlash.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 52021.664,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T20:45:03.102290Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T20:50:38.694667Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "indigo_test/integration/test_agent_guider.c:3142: the comment on AO_SELECTION_RADIUS still reads 'the 1/3 steps of the 50 px safe range of the simulator'. That was the reason for radius 20 under the old fixed thirds of half the travel. With this change the steps are no longer a third of the 50 px safe range: they are limited to half the selection radius, which is 10 units / 10 px on the default simulator, and the new wide-range cases use 4 px/unit. So the comment now gives a wrong rationale for the constant the new cases assert against. Correction: reword it to say what radius 20 serves now, for example the selection-detection radius of the AO cases, with steps limited to half of it. No other defect found. Driver logic checked: quantised probe and steps with ao_floor_units, probe growth terminates at the travel/6 cap, the three points stay within half the travel, kk, shift and span are guarded against zero, signed k, drift interpolated at the exposure middle between the bracketing centred frames and subtracted before the fit and linearity checks, selection saved and restored around every centred frame, failure and abort reach the unchanged cleanup, tolerances are unchanged, full travel is saved, version 0x03000049, formatting rules respected."
+        },
+        {
+          "at": "2026-12-25T20:51:25.225075Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T21:10:55.181647Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. indigo_docs/AO_GUIDING.md:60: the new sentence \"If the star leaves its search area or a centred image does not find it, calibration fails with a message naming the series\" is wrong for the first case. indigo_agent_guider.c:3451 (ao_calibration_point) sends \"Guide star left the selection during AO calibration, increase the selection radius or use Donuts or Centroid detection\", which names no direction; only the centred-frame message at :3467 does (\"... after west\"). Scenario: a probe or point in the north series loses the star; the user looks for the series in the failure message as documented and it is not there. Correction: add the direction (d->name is at hand) to the message at :3451, or limit the sentence to the centred image.\n2. indigo_test/integration/test_agent_guider.c:7470-7476 (new cases): no committed case calibrates a whole-step AO, although the ticket requires \"Respect device quantization\" and this change rewrites that code (quantum > 0 branch of ao_floor_units(), resolution, probe growth and step selection, indigo_agent_guider.c:3401 and :3484-3516). The simulator's AO items have step 0, so all new cases take the fractional path; the two cases with step 1 (ao_whole_step_commands, ao_absolute_whole_step_targets) preset the calibration and only guide. Scenario: a later change makes the probe or step fractional or zero for indigo_ao_sx (step 1) and every AO case still passes. The present code is correct: my temporary cases with step 1 passed. Correction: add one calibration case with item step 1 (the redefinition from ao_whole_step_commands plus calibrate_modelled_ao) that asserts whole-number moves.\nPrevious finding (comment on AO_SELECTION_RADIUS): fixed.\n"
+        },
+        {
+          "at": "2026-12-25T21:27:37.064755Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T21:28:29.086419Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Both findings of the previous round are fixed. In a scratch copy of 6584c2053: build without warnings, 'AO calibration whole steps with wide range and drift', 'AO whole-step commands' and 'AO absolute whole-step targets' passed; with the quantum rounding removed from ao_floor_units() the new case failed on a -0.681 unit move. Log of the recorded command-1 check on this tree read: 90/90 AO cases passed. Not verified: non-AO cases of test_agent_guider on this tree, Linux and Windows builds, real AO hardware, mechanical backlash."
+        }
+      ],
+      "result": {
+        "summary": "Both findings of the previous round are fixed. In a scratch copy of 6584c2053: build without warnings, 'AO calibration whole steps with wide range and drift', 'AO whole-step commands' and 'AO absolute whole-step targets' passed; with the quantum rounding removed from ao_floor_units() the new case failed on a -0.681 unit move. Log of the recorded command-1 check on this tree read: 90/90 AO cases passed. Not verified: non-AO cases of test_agent_guider on this tree, Linux and Windows builds, real AO hardware, mechanical backlash.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1557570.613,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "0b5b2f9d-ddfe-40ec-afde-366c4790f734",
+      "event": "ticket/created",
+      "at": "2026-12-25T19:55:29.762809Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "528c4b2b-ecbc-41a1-949f-5e80a1bebc65",
+      "event": "ticket/confirmed",
+      "at": "2026-12-25T19:57:08.568446Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "0e99631c-ccbf-48e0-9e64-6ae3a365cf51",
+      "event": "task/progress",
+      "at": "2026-12-25T20:17:39.436529Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Implementation started on branch ticket/8733447a-6d1e-40d4-ba9f-61506a2d0d99"
+    },
+    {
+      "event_id": "d83a7889-520e-4a9d-a2a3-8ad6415c0147",
+      "event": "ticket/started",
+      "at": "2026-12-25T20:17:39.438637Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/8733447a-6d1e-40d4-ba9f-61506a2d0d99",
+      "base": "master"
+    },
+    {
+      "event_id": "f050cbae-d4b4-4cab-9f8f-e6d148011b5d",
+      "event": "task/progress",
+      "at": "2026-12-25T20:18:08.734738Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Implementer started",
+      "attempt_id": "6eda7506-ec33-4a3b-8719-b35aa0a7248f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6db7cb37-81cf-47bb-b42c-0c2b4a00b73a",
+      "event": "task/progress",
+      "at": "2026-12-25T20:21:57.124646Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Building library and guider agent tests for the baseline"
+    },
+    {
+      "event_id": "30072c3e-5abc-4bd9-8979-b3abac2c343e",
+      "event": "task/progress",
+      "at": "2026-12-25T20:24:36.993097Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Reproducing: running new drift and wide-range AO cases on the unchanged agent"
+    },
+    {
+      "event_id": "63aeb736-7df9-4429-87ef-c1db3c76b130",
+      "event": "task/progress",
+      "at": "2026-12-25T20:27:34.256025Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Running Guider Agent AO integration cases after the fix"
+    },
+    {
+      "event_id": "37cc8a21-0f2c-4bcb-b2b7-6bd3b13c5193",
+      "event": "ticket/note",
+      "at": "2026-12-25T20:44:22.775741Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction (unchanged agent 0x03000048, new deterministic cases in indigo_test/integration/test_agent_guider.c, synthetic frames with independent AO responses and a time-based image drift model): 'AO calibration wide range' (4 / 3.5 px per unit, radius 20) and 'wide range with drift' failed with 'Guide star left the selection during AO calibration' (fixed thirds of half the travel = 66 px per step); 'ordinary range with linear drift' (3 px/s at 0.2 s exposures) failed with 'AO response differs between north and south'; ordinary/periodic cases produced 20 px steps (not adapted to the selection radius) and small biases (AO_ANGLE -57.3, AO_SCALE_DEC 1.189 for 1.2). 'AO geometry parallel with drift' already rejected. After the fix (0x03000049): probe from 3 % of travel enlarged x4 until 1.5 px, steps limited to a sixth of travel and to half the selection radius, centred frames C-W-C-E-C-N-C-S-C with drift interpolated at mid-exposure and subtracted before fit and validation. All new cases recover angle within 0.5 deg, scales within 2 % with correct parity (measured e.g. 31 / 4.002 / -3.5002 for wide range with drift), largest per-move star shift 10-12 px < radius 20; star lost in a centred frame fails with 'Guide star lost in the centred AO calibration frame after west', settings cleared and AO centred. Full AO subset ./build/integration/test_agent_guider 'AO ': 89/89 passed. Sequence-dependent expectations updated: calibration_pattern (probes and centred frames), 13 -> 21 exposures in AO both calibration, non-linear fault at the 4th move (probe first), abort-between-phases hold after 'AO calibration centre after south'. Only the AO subset of test_agent_guider was run, not the non-AO cases; the AO calibration takes more frames than before (21 for the simulator, more when probes grow).",
+      "tokens": null
+    },
+    {
+      "event_id": "e6a57989-9b5b-4dc6-8701-1433621ac781",
+      "event": "task/progress",
+      "at": "2026-12-25T20:44:23.209558Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7bc44d83-fd33-45ad-bbd6-45f4f1d452a8",
+      "event": "task/progress",
+      "at": "2026-12-25T20:44:23.232801Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e21089d4-3eda-42f4-ae09-2db0f84df3d2",
+      "event": "check/passed",
+      "at": "2026-12-25T20:44:23.234359Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "23af98072f7b72cd69a3de1116a88dde4f3dbbee",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6233670b-fb36-4030-b5f9-ec4e10c05444",
+      "event": "task/progress",
+      "at": "2026-12-25T20:45:03.102376Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4f2d777f-877d-4bca-aed2-18988b5f4700",
+      "event": "review/started",
+      "at": "2026-12-25T20:45:03.103794Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "54e7edd3-00e2-4b65-b79a-161a120c02c4",
+      "event": "task/progress",
+      "at": "2026-12-25T20:45:14.625015Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Reviewer started",
+      "attempt_id": "d31a3982-9e2e-4b56-a0c9-2eae784f6d62",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6cfbbc98-86b5-45ce-84fe-900ee82e646d",
+      "event": "task/progress",
+      "at": "2026-12-25T20:48:40.858230Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Building a temporary probe: wide-range AO calibration with the default selection radius 8"
+    },
+    {
+      "event_id": "0655f798-68b7-4699-bb67-ecf0575f9c34",
+      "event": "task/progress",
+      "at": "2026-12-25T20:50:38.694775Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "657393dd-11ca-434a-8a30-eca5e6da54f1",
+      "event": "task/progress",
+      "at": "2026-12-25T20:50:38.694801Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "335e9f46-4248-47b9-bd6e-ac69fbf92954",
+      "event": "review/changes_requested",
+      "at": "2026-12-25T20:50:38.696273Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "23af98072f7b72cd69a3de1116a88dde4f3dbbee",
+      "returned": 0
+    },
+    {
+      "event_id": "6a8b14c3-40fa-4e82-a9e5-9fa6d942d908",
+      "event": "task/progress",
+      "at": "2026-12-25T20:51:06.037214Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Reworded AO_SELECTION_RADIUS comment after review; rerunning flow check"
+    },
+    {
+      "event_id": "ad560ed6-fd9a-4627-91a8-1ad6f9516473",
+      "event": "task/progress",
+      "at": "2026-12-25T20:51:06.357784Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f9aad7aa-a2dd-404f-bf8e-d0d3554faec9",
+      "event": "task/progress",
+      "at": "2026-12-25T20:51:06.381720Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a40fef59-a90a-4d59-8737-648e1f4f4d68",
+      "event": "check/passed",
+      "at": "2026-12-25T20:51:06.383609Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ebcdb1eefb2a2e3fdaa52e28f59003c7df71878b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "05577c4e-bbae-442c-b874-d6f2f82d26e8",
+      "event": "task/progress",
+      "at": "2026-12-25T20:51:25.115559Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Reviewer started",
+      "attempt_id": "a7f99540-72e5-4f77-9c16-6a142a8ab50d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bdd5d1ec-b351-4899-bd95-fb8f2db7834d",
+      "event": "task/progress",
+      "at": "2026-12-25T20:51:25.225155Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "26438fd5-f82b-4ba0-9201-1b4c0fc5e2b2",
+      "event": "review/started",
+      "at": "2026-12-25T20:51:25.226384Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "325514a6-954a-448e-a5e1-950f1bbfb086",
+      "event": "task/progress",
+      "at": "2026-12-25T20:53:06.230864Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Reviewer started",
+      "attempt_id": "ca44a380-9d95-4168-a183-69a3cdb729a5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8e0b1a82-f849-483c-834a-e66f40b625ba",
+      "event": "task/progress",
+      "at": "2026-12-25T20:54:12.970730Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Building test_agent_guider in a scratch copy and running the AO calibration cases"
+    },
+    {
+      "event_id": "88fc2aed-f2a1-4c59-87e1-4bac9e877240",
+      "event": "task/progress",
+      "at": "2026-12-25T20:54:59.057810Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Running temporary probes: whole-step AO calibration, abort in every phase"
+    },
+    {
+      "event_id": "ffd16870-f270-4959-82dd-790c90bbd86e",
+      "event": "task/progress",
+      "at": "2026-12-25T21:10:55.181764Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "0e566075-7d94-45b7-961c-1cbc6bfbd76a",
+      "event": "task/progress",
+      "at": "2026-12-25T21:10:55.181791Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "f456dcaf-f20b-42f4-a2b2-e2b542c21ccc",
+      "event": "review/changes_requested",
+      "at": "2026-12-25T21:10:55.184359Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ebcdb1eefb2a2e3fdaa52e28f59003c7df71878b",
+      "returned": 0
+    },
+    {
+      "event_id": "fe3e2b33-dcb5-42a4-b599-439e6e86b460",
+      "event": "task/progress",
+      "at": "2026-12-25T21:12:22.078481Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Review findings fixed; running flow check and the full AO subset on the final tree"
+    },
+    {
+      "event_id": "0ad80262-b3d9-4b54-84cf-8246fbc28dd5",
+      "event": "task/progress",
+      "at": "2026-12-25T21:12:22.439914Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bca196d7-112b-4fd8-ae31-1d7a6ba62858",
+      "event": "task/progress",
+      "at": "2026-12-25T21:12:22.463754Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ec945fd3-a642-4115-be68-2fefb85f6dcd",
+      "event": "check/passed",
+      "at": "2026-12-25T21:12:22.466013Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6584c2053604dbbe539f7cf9dc399c0898be6bf1",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "3e4aa150-ef3c-4680-81b6-db60eeaf17b9",
+      "event": "task/progress",
+      "at": "2026-12-25T21:12:22.680664Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Check command-1 started: make -C indigo_test test-clean && make -C indigo_test build/integration/test_agent_guider && indigo_test/build/integration/test_agent_guider \"AO \""
+    },
+    {
+      "event_id": "b798ac51-aa2d-47c2-a00e-7f8b3e22f2e7",
+      "event": "task/progress",
+      "at": "2026-12-25T21:27:09.445935Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "e9e22335-beb0-46c6-a4c0-b471329b31a5",
+      "event": "check/passed",
+      "at": "2026-12-25T21:27:09.453008Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6584c2053604dbbe539f7cf9dc399c0898be6bf1",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "76d5b5c4-8f3c-4d8f-a79b-b7356fc4dc3b",
+      "event": "ticket/note",
+      "at": "2026-12-25T21:27:17.507234Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Second review findings fixed. The lost-star message now names the direction. New case 'AO calibration whole steps with wide range and drift' (item step 1) asserts whole, non-zero moves, at least one probe and three moved points per direction, and recovered angle, scales and parity; with quantisation temporarily removed from ao_floor_units() it failed on a -0.672 unit move. Recorded flow check --command on tree 70b4d3a4710b, clean test build, AO subset: Guider Agent: 90/90 cases passed. Non-AO cases and hardware were not run.",
+      "tokens": null
+    },
+    {
+      "event_id": "1e57b754-8670-49bb-b798-f5d3cb5a0a63",
+      "event": "task/progress",
+      "at": "2026-12-25T21:27:36.957953Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ffbdf570-170f-4892-a0f3-f0a57430030d",
+      "text": "Re-review started at 6584c2053",
+      "attempt_id": "60647163-a58d-4e9c-98d5-445c3ed4ee15",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5e370147-64a9-4f32-a429-25576eafc4c9",
+      "event": "task/progress",
+      "at": "2026-12-25T21:27:37.064841Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e5956594-c213-4edb-86ef-6f492f41ccab",
+      "event": "review/started",
+      "at": "2026-12-25T21:27:37.066262Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "0d2433d2-09ae-4ee1-8918-892c4c7e3f08",
+      "event": "task/progress",
+      "at": "2026-12-25T21:27:47.904738Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Running the two whole-step cases and a rounding mutation in a scratch copy"
+    },
+    {
+      "event_id": "2a45c0e2-a81c-453e-80f3-abd910222250",
+      "event": "task/progress",
+      "at": "2026-12-25T21:28:29.086513Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "80d43692-21ec-407b-9978-0f8e28262073",
+      "event": "review/passed",
+      "at": "2026-12-25T21:28:29.087900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "550e1025-1ca0-47d7-834c-b64f2f81b6b9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6584c2053604dbbe539f7cf9dc399c0898be6bf1",
+      "returned": 0
+    },
+    {
+      "event_id": "ae6fddba-01e3-4813-8828-fbd7be63f90e",
+      "event": "ticket/closed",
+      "at": "2026-12-25T21:35:22.503950Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-25T21:35:22.503927Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "1f4a4c79b127cf4979970258da553015d815df58"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "23af98072f7b72cd69a3de1116a88dde4f3dbbee",
+        "tree": "0f1664f221b44e5d89ca49379e78acef511980ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T20:44:23.232172Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/8733447a-6d1e-40d4-ba9f-61506a2d0d99/0f1664f221b4-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ebcdb1eefb2a2e3fdaa52e28f59003c7df71878b",
+        "tree": "6892a112ed2c906ceb6fce4c0e5a4ff2f856f971",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T20:51:06.380901Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/8733447a-6d1e-40d4-ba9f-61506a2d0d99/6892a112ed2c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6584c2053604dbbe539f7cf9dc399c0898be6bf1",
+        "tree": "70b4d3a4710b87813205e4ccf6cb51d377c669db",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T21:12:22.462701Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/8733447a-6d1e-40d4-ba9f-61506a2d0d99/70b4d3a4710b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-clean && make -C indigo_test build/integration/test_agent_guider && indigo_test/build/integration/test_agent_guider \"AO \"",
+        "commit": "6584c2053604dbbe539f7cf9dc399c0898be6bf1",
+        "tree": "70b4d3a4710b87813205e4ccf6cb51d377c669db",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T21:27:09.442061Z",
+        "duration_s": 886.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/8733447a-6d1e-40d4-ba9f-61506a2d0d99/70b4d3a4710b-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_test/integration/test_agent_guider.c:3142: the comment on AO_SELECTION_RADIUS still reads 'the 1/3 steps of the 50 px safe range of the simulator'. That was the reason for radius 20 under the old fixed thirds of half the travel. With this change the steps are no longer a third of the 50 px safe range: they are limited to half the selection radius, which is 10 units / 10 px on the default simulator, and the new wide-range cases use 4 px/unit. So the comment now gives a wrong rationale for the constant the new cases assert against. Correction: reword it to say what radius 20 serves now, for example the selection-detection radius of the AO cases, with steps limited to half of it. No other defect found. Driver logic checked: quantised probe and steps with ao_floor_units, probe growth terminates at the travel/6 cap, the three points stay within half the travel, kk, shift and span are guarded against zero, signed k, drift interpolated at the exposure middle between the bracketing centred frames and subtracted before the fit and linearity checks, selection saved and restored around every centred frame, failure and abort reach the unchanged cleanup, tolerances are unchanged, full travel is saved, version 0x03000049, formatting rules respected.",
+        "coverage": "Read the full diff of indigo_agent_guider.c, test_agent_guider.c and AO_GUIDING.md and the surrounding capture, ao_move, ao_center, guide_and_capture_frame and calibrate_ao code. I did not rerun the implementer's passing AO subset. Non-AO guider cases were not run: every case is forked, the driver change is limited to calibrate_ao(), and a call-graph scan of the test file showed that no non-AO case reaches AO calibration (the four non-AO cases that select the AO output only start guiding or check output switching). Temporary probe outside the repository, built in the scratchpad and removed afterwards: the wide-range model (4 and 3.5 px/unit) with the default selection radius of 8 px passed. Probes of 12 and 10.5 px were tracked, the step was 1 unit, and the run recovered AO_ANGLE 31, RA 4.0017 and DEC -3.5015. Limits: when the step is smaller than the first probe, the first point reverses direction, which matters for mechanisms with backlash; the simulator has none, so this is not covered. The drift cases depend on real-time frame timing, so their accuracy under heavy load was not assessed. Fractional-move AO devices have no new case.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "23af98072f7b72cd69a3de1116a88dde4f3dbbee",
+        "tree": "0f1664f221b44e5d89ca49379e78acef511980ba",
+        "at": "2026-12-25T20:50:38.694494Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. indigo_docs/AO_GUIDING.md:60: the new sentence \"If the star leaves its search area or a centred image does not find it, calibration fails with a message naming the series\" is wrong for the first case. indigo_agent_guider.c:3451 (ao_calibration_point) sends \"Guide star left the selection during AO calibration, increase the selection radius or use Donuts or Centroid detection\", which names no direction; only the centred-frame message at :3467 does (\"... after west\"). Scenario: a probe or point in the north series loses the star; the user looks for the series in the failure message as documented and it is not there. Correction: add the direction (d->name is at hand) to the message at :3451, or limit the sentence to the centred image.\n2. indigo_test/integration/test_agent_guider.c:7470-7476 (new cases): no committed case calibrates a whole-step AO, although the ticket requires \"Respect device quantization\" and this change rewrites that code (quantum > 0 branch of ao_floor_units(), resolution, probe growth and step selection, indigo_agent_guider.c:3401 and :3484-3516). The simulator's AO items have step 0, so all new cases take the fractional path; the two cases with step 1 (ao_whole_step_commands, ao_absolute_whole_step_targets) preset the calibration and only guide. Scenario: a later change makes the probe or step fractional or zero for indigo_ao_sx (step 1) and every AO case still passes. The present code is correct: my temporary cases with step 1 passed. Correction: add one calibration case with item step 1 (the redefinition from ao_whole_step_commands plus calibrate_modelled_ao) that asserts whole-number moves.\nPrevious finding (comment on AO_SELECTION_RADIUS): fixed.\n",
+        "coverage": "Built ebcdb1eef in a scratch copy and ran test_agent_guider 'AO ': 89/89 passed; drift and periodic error cases also passed under CPU load 27 on 12 cores (9/9). Temporary cases not in the repository passed: whole-step calibration with and without drift, abort after each of the exposures 1 to 7. Not run: the other non-AO cases of test_agent_guider, Linux and Windows builds, real AO hardware, mechanical backlash.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ebcdb1eefb2a2e3fdaa52e28f59003c7df71878b",
+        "tree": "6892a112ed2c906ceb6fce4c0e5a4ff2f856f971",
+        "at": "2026-12-25T21:10:55.181456Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Both findings of the previous round are fixed. In a scratch copy of 6584c2053: build without warnings, 'AO calibration whole steps with wide range and drift', 'AO whole-step commands' and 'AO absolute whole-step targets' passed; with the quantum rounding removed from ao_floor_units() the new case failed on a -0.681 unit move. Log of the recorded command-1 check on this tree read: 90/90 AO cases passed. Not verified: non-AO cases of test_agent_guider on this tree, Linux and Windows builds, real AO hardware, mechanical backlash.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "6584c2053604dbbe539f7cf9dc399c0898be6bf1",
+        "tree": "70b4d3a4710b87813205e4ccf6cb51d377c669db",
+        "at": "2026-12-25T21:28:29.086268Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-25T20:44:22.773747Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction (unchanged agent 0x03000048, new deterministic cases in indigo_test/integration/test_agent_guider.c, synthetic frames with independent AO responses and a time-based image drift model): 'AO calibration wide range' (4 / 3.5 px per unit, radius 20) and 'wide range with drift' failed with 'Guide star left the selection during AO calibration' (fixed thirds of half the travel = 66 px per step); 'ordinary range with linear drift' (3 px/s at 0.2 s exposures) failed with 'AO response differs between north and south'; ordinary/periodic cases produced 20 px steps (not adapted to the selection radius) and small biases (AO_ANGLE -57.3, AO_SCALE_DEC 1.189 for 1.2). 'AO geometry parallel with drift' already rejected. After the fix (0x03000049): probe from 3 % of travel enlarged x4 until 1.5 px, steps limited to a sixth of travel and to half the selection radius, centred frames C-W-C-E-C-N-C-S-C with drift interpolated at mid-exposure and subtracted before fit and validation. All new cases recover angle within 0.5 deg, scales within 2 % with correct parity (measured e.g. 31 / 4.002 / -3.5002 for wide range with drift), largest per-move star shift 10-12 px < radius 20; star lost in a centred frame fails with 'Guide star lost in the centred AO calibration frame after west', settings cleared and AO centred. Full AO subset ./build/integration/test_agent_guider 'AO ': 89/89 passed. Sequence-dependent expectations updated: calibration_pattern (probes and centred frames), 13 -> 21 exposures in AO both calibration, non-linear fault at the 4th move (probe first), abort-between-phases hold after 'AO calibration centre after south'. Only the AO subset of test_agent_guider was run, not the non-AO cases; the AO calibration takes more frames than before (21 for the simulator, more when probes grow).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T21:27:17.505877Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Second review findings fixed. The lost-star message now names the direction. New case 'AO calibration whole steps with wide range and drift' (item step 1) asserts whole, non-zero moves, at least one probe and three moved points per direction, and recovered angle, scales and parity; with quantisation temporarily removed from ao_floor_units() it failed on a -0.672 unit move. Recorded flow check --command on tree 70b4d3a4710b, clean test build, AO subset: Guider Agent: 90/90 cases passed. Non-AO cases and hardware were not run.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "1f4a4c79b127cf4979970258da553015d815df58",
+      "tree": "70b4d3a4710b87813205e4ccf6cb51d377c669db",
+      "base": "master",
+      "at": "2026-12-25T21:35:22.384951Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-25T19:55:29.761581Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-25T19:57:08.568060Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 4249649.634,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 59,
+    "sha256": "eabe4ad280bc33fdd2df7e0a5ca87099451105a9909b206bd7dcfc3eb37ee025"
+  }
+}
