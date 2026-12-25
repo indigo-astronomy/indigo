@@ -1,0 +1,795 @@
+{
+  "schema_version": 1,
+  "ticket_id": "2eb09fc4-39f0-480c-98d1-f76674c077c4",
+  "revision": 41,
+  "title": "indigo_agent_scheduler: plan and start tasks around the known start of urgent tasks, so they are not interrupted",
+  "description": "Problem\nA task that starts shortly before an urgent task becomes runnable is interrupted by it, although the scheduler already knows when the urgent task can start. This happens for one-off urgent tasks (AGENT_SCHEDULER_URGENT_TASK) and stored tasks with @priority urgent whose constraints (window, altitude, twilight, repeat or retry delay) hold only later.\n\nCause\n- simulate() in indigo_agent_scheduler_plan.c gives urgent tasks precedence only among the tasks that can start at the simulated moment. It does not check whether an urgent task becomes runnable during the run it places, so the urgent run is listed after that run. SCHEDULER.md documents this as a limit (\"Urgent preemption is not simulated\").\n- At run time process_running() aborts the running task as soon as the urgent task can run.\n- VISIBILITY pins urgent runs to their COMPACT start, so it arranges the night around the wrong time.\n- COMPACT selects with scheduler_select_task(), not from the plan, so a change of the plan alone does not prevent the interruption.\n\nReproduced with the planner module (site 48.15 N 17.11 E, night of 2026-11-12, times from astronomical dusk): urgent 20 min task with a window from +60 min, two normal 120 min tasks, one normal 50 min task. COMPACT plans a 120 min task at 0-120 and the urgent one at 120-140; VISIBILITY plans the urgent one at 120 too. Expected: the 50 min task at 0-50, the urgent task at 60-80, then the long tasks. The abort itself was not reproduced in a running agent.\n\nRequired behaviour\n1. A task that is not urgent starts only when its expected end is not later than the next forecast start of any urgent task that can run (selectable, runs left, not blocked by the measured sky conditions). Repeat and retry delays of stored urgent tasks count.\n2. The planner and the run-time selection (scheduler_select_task(), including the VISIBILITY fallback to the best task) use the same rule through one shared function.\n3. A shorter task that ends in time fills the gap.\n4. The plan shows an interruption that can no longer be avoided: when an urgent task becomes runnable during the run in progress, that run ends at the urgent start in the plan and its retry is planned according to @preempted and @retry. visibility_plan_valid() accepts this earlier end, so the plan is not computed again at every check.\n5. A task held back by the rule shows why, for example \"would be interrupted by SN 2026abc at 21:40 UTC\", in the task list and, when nothing else can start, in REASON.\n6. An urgent task still starts at once when it can run, and still interrupts a running task that is not urgent.\n\nOwner decisions (2026-12-25)\n- When no task fits before the urgent start, the scheduler stays idle.\n- No safety margin before the urgent start; a run that overruns is still interrupted.\n\nTests and documentation\n- Unit tests for COMPACT and VISIBILITY: a window, a target that rises, a repeat delay, hooks, a filler task, nothing fits, an urgent task added during a run. Selection tests for the same rule. Update the differential test and its reference. An integration test that no run is interrupted by an urgent task known in advance.\n- Update INDIGO_SCHEDULER_GUIDE.md (urgent tasks, strategy rules, plan forecast) and SCHEDULER.md (selection, strategies, plan limits).\n\nEvidence so far: a prototype of rule 1 in simulate() only, in a scratch copy, gives the expected COMPACT plan and the urgent start at +60 in VISIBILITY; the existing test_agent_scheduler_plan passes with it. Differential and integration tests were not run.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-25T10:41:54.750529Z",
+  "status": "closed",
+  "branch": "ticket/2eb09fc4-39f0-480c-98d1-f76674c077c4",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7f49e0af-3d7f-41ee-882c-a681f1ca9d5f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T10:43:20.952979Z",
+          "last_activity_at": "2026-12-25T11:32:10.861849Z",
+          "ended_at": "2026-12-25T11:32:10.861849Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2929908.87,
+          "tokens": null
+        },
+        {
+          "attempt_id": "65d33da4-ab12-4b90-823a-d63e8da99b5a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-25T11:55:01.777136Z",
+          "last_activity_at": "2026-12-25T12:23:03.270217Z",
+          "ended_at": "2026-12-25T12:23:03.270217Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1681493.081,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T10:43:20.952979Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/2eb09fc4-39f0-480c-98d1-f76674c077c4"
+        },
+        {
+          "at": "2026-12-25T11:32:10.861849Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-25T11:55:01.777136Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-25T12:23:03.270217Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4611401.951,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "dcefcadc-fd5d-421a-9916-4dbe2834c5df",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-25T11:32:10.861904Z",
+          "last_activity_at": "2026-12-25T11:55:01.777056Z",
+          "ended_at": "2026-12-25T11:55:01.777056Z",
+          "outcome": {
+            "summary": "1. Defect: during a graceful stop the plan shows an interruption that never happens. init_state() (indigo_agent_scheduler_plan.c:340) ends the running task at the start of an urgent task whenever one can start before its end, but process_running() (indigo_agent_scheduler_exec.c:1222) never preempts while stop_requested. Demonstrated with the agent: Long (30 min) running, GRACEFUL_STOP, then a one-off urgent task ready at once. AGENT_SCHEDULER_PLAN shows Long #1.1 ending \"now\" (11:37:30, 11:37:32, 11:37:36, ... moving at every plan check), the urgent task from then, and a retry #1.2 of Long for 30 min; Long in fact ran to its end, \"preempted\" was never told, no #1.2. On master the run keeps its real end (start + duration) and the urgent task follows it, so this is a regression. With an urgent window it is the same from the moment the graceful stop is requested. With VISIBILITY the first run is then always before now, so visibility_plan_valid() fails and the plan is computed at every check. Requirement 4 is about an interruption that can no longer be avoided; here there is none, and neither the guide nor SCHEDULER.md mentions the case. Correction: let the plan end the run early only when the scheduler would preempt (not with a stop requested), with a test.\n2. Three behaviours of the change have no test. Each was switched off in a scratch copy and the 4 new integration cases and all cases matching visibility_, plan_ and urgent still passed:\n a) visibility_plan_valid() accepting the earlier end of an interrupted run (indigo_agent_scheduler_publish.c, planned_run_end()), which requirement 4 asks for by name; plan_shows_the_unavoidable_interruption runs with COMPACT only. A probe shows that the code is right: 0 plans in 15 s with IDLE_CHECK_INTERVAL 1, 15 plans with the old end.\n b) the UNPLANNED reason \"would be interrupted by ...\" of plan_interrupting_run() (indigo_agent_scheduler_publish.c), documented in the guide and SCHEDULER.md; the integration case checks the reas",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1370915.152,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e84f0440-f26b-4da7-9efa-bf843f0712e2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T12:23:03.270278Z",
+          "last_activity_at": "2026-12-25T12:26:46.620844Z",
+          "ended_at": "2026-12-25T12:26:46.620844Z",
+          "outcome": {
+            "summary": "Second round on 41759ec8a: whole diff read, round one findings rechecked and resolved. Own probes only: selection against both plans at 464516 random instants with and without a seeing limit (0 mismatches, 0 preemptions), and the agent's plan with COMPACT and VISIBILITY while paused, paused with a stop requested, stop cancelled, resumed, and in the unsafe hold (VISIBILITY). Not rerun, relied on the implementer's records: unit check, integration 364, simulators, two servers, web page, sanitizers, mutation runs and the 6000 night sweep. Not covered: hardware, Windows and macOS builds, the integration suite with sanitizers.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 223350.566,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T11:32:10.861904Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T11:55:01.777056Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. Defect: during a graceful stop the plan shows an interruption that never happens. init_state() (indigo_agent_scheduler_plan.c:340) ends the running task at the start of an urgent task whenever one can start before its end, but process_running() (indigo_agent_scheduler_exec.c:1222) never preempts while stop_requested. Demonstrated with the agent: Long (30 min) running, GRACEFUL_STOP, then a one-off urgent task ready at once. AGENT_SCHEDULER_PLAN shows Long #1.1 ending \"now\" (11:37:30, 11:37:32, 11:37:36, ... moving at every plan check), the urgent task from then, and a retry #1.2 of Long for 30 min; Long in fact ran to its end, \"preempted\" was never told, no #1.2. On master the run keeps its real end (start + duration) and the urgent task follows it, so this is a regression. With an urgent window it is the same from the moment the graceful stop is requested. With VISIBILITY the first run is then always before now, so visibility_plan_valid() fails and the plan is computed at every check. Requirement 4 is about an interruption that can no longer be avoided; here there is none, and neither the guide nor SCHEDULER.md mentions the case. Correction: let the plan end the run early only when the scheduler would preempt (not with a stop requested), with a test.\n2. Three behaviours of the change have no test. Each was switched off in a scratch copy and the 4 new integration cases and all cases matching visibility_, plan_ and urgent still passed:\n a) visibility_plan_valid() accepting the earlier end of an interrupted run (indigo_agent_scheduler_publish.c, planned_run_end()), which requirement 4 asks for by name; plan_shows_the_unavoidable_interruption runs with COMPACT only. A probe shows that the code is right: 0 plans in 15 s with IDLE_CHECK_INTERVAL 1, 15 plans with the old end.\n b) the UNPLANNED reason \"would be interrupted by ...\" of plan_interrupting_run() (indigo_agent_scheduler_publish.c), documented in the guide and SCHEDULER.md; the integration case checks the reas"
+        },
+        {
+          "at": "2026-12-25T12:23:03.270278Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T12:26:46.620844Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second round on 41759ec8a: whole diff read, round one findings rechecked and resolved. Own probes only: selection against both plans at 464516 random instants with and without a seeing limit (0 mismatches, 0 preemptions), and the agent's plan with COMPACT and VISIBILITY while paused, paused with a stop requested, stop cancelled, resumed, and in the unsafe hold (VISIBILITY). Not rerun, relied on the implementer's records: unit check, integration 364, simulators, two servers, web page, sanitizers, mutation runs and the 6000 night sweep. Not covered: hardware, Windows and macOS builds, the integration suite with sanitizers."
+        }
+      ],
+      "result": {
+        "summary": "Second round on 41759ec8a: whole diff read, round one findings rechecked and resolved. Own probes only: selection against both plans at 464516 random instants with and without a seeing limit (0 mismatches, 0 preemptions), and the agent's plan with COMPACT and VISIBILITY while paused, paused with a stop requested, stop cancelled, resumed, and in the unsafe hold (VISIBILITY). Not rerun, relied on the implementer's records: unit check, integration 364, simulators, two servers, web page, sanitizers, mutation runs and the 6000 night sweep. Not covered: hardware, Windows and macOS builds, the integration suite with sanitizers.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1594265.718,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5a9f8d8f-27c2-424e-a391-e22b60993468",
+      "event": "ticket/created",
+      "at": "2026-12-25T10:41:54.750860Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "5ebd9a80-f8c9-4584-a29f-7938b7a10383",
+      "event": "ticket/description_changed",
+      "at": "2026-12-25T10:43:08.202640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Problem\nA task that starts shortly before an urgent task becomes runnable is interrupted by it, although the scheduler already knows when the urgent task can start. This happens for one-off urgent tasks (AGENT_SCHEDULER_URGENT_TASK) and stored tasks with @priority urgent whose constraints (window, altitude, twilight, repeat or retry delay) hold only later.\n\nCause\n- simulate() in indigo_agent_scheduler_plan.c gives urgent tasks precedence only among the tasks that can start at the simulated moment. It does not check whether an urgent task becomes runnable during the run it places, so the urgent run is listed after that run. SCHEDULER.md documents this as a limit (\"Urgent preemption is not simulated\").\n- At run time process_running() aborts the running task as soon as the urgent task can run.\n- VISIBILITY pins urgent runs to their COMPACT start, so it arranges the night around the wrong time.\n- COMPACT selects with scheduler_select_task(), not from the plan, so a change of the plan alone does not prevent the interruption.\n\nReproduced with the planner module (site 48.15 N 17.11 E, night of 2026-11-12, times from astronomical dusk): urgent 20 min task with a window from +60 min, two normal 120 min tasks, one normal 50 min task. COMPACT plans a 120 min task at 0-120 and the urgent one at 120-140; VISIBILITY plans the urgent one at 120 too. Expected: the 50 min task at 0-50, the urgent task at 60-80, then the long tasks. The abort itself was not reproduced in a running agent.\n\nRequired behaviour\n1. A task that is not urgent starts only when its expected end is not later than the next forecast start of any urgent task that can run (selectable, runs left, not blocked by the measured sky conditions). Repeat and retry delays of stored urgent tasks count.\n2. The planner and the run-time selection (scheduler_select_task(), including the VISIBILITY fallback to the best task) use the same rule through one shared function.\n3. A shorter task that ends in time fills the gap.\n4. The plan shows an interruption that can no longer be avoided: when an urgent task becomes runnable during the run in progress, that run ends at the urgent start in the plan and its retry is planned according to @preempted and @retry. visibility_plan_valid() accepts this earlier end, so the plan is not computed again at every check.\n5. A task held back by the rule shows why, for example \"would be interrupted by SN 2026abc at 21:40 UTC\", in the task list and, when nothing else can start, in REASON.\n6. An urgent task still starts at once when it can run, and still interrupts a running task that is not urgent.\n\nOwner decisions (2026-12-25)\n- When no task fits before the urgent start, the scheduler stays idle.\n- No safety margin before the urgent start; a run that overruns is still interrupted.\n\nTests and documentation\n- Unit tests for COMPACT and VISIBILITY: a window, a target that rises, a repeat delay, hooks, a filler task, nothing fits, an urgent task added during a run. Selection tests for the same rule. Update the differential test and its reference. An integration test that no run is interrupted by an urgent task known in advance.\n- Update INDIGO_SCHEDULER_GUIDE.md (urgent tasks, strategy rules, plan forecast) and SCHEDULER.md (selection, strategies, plan limits).\n\nEvidence so far: a prototype of rule 1 in simulate() only, in a scratch copy, gives the expected COMPACT plan and the urgent start at +60 in VISIBILITY; the existing test_agent_scheduler_plan passes with it. Differential and integration tests were not run.\n\nRelated: ce2e419f-6f28-46fa-a064-02cc3786671d changes the same planner code.",
+      "description": "Problem\nA task that starts shortly before an urgent task becomes runnable is interrupted by it, although the scheduler already knows when the urgent task can start. This happens for one-off urgent tasks (AGENT_SCHEDULER_URGENT_TASK) and stored tasks with @priority urgent whose constraints (window, altitude, twilight, repeat or retry delay) hold only later.\n\nCause\n- simulate() in indigo_agent_scheduler_plan.c gives urgent tasks precedence only among the tasks that can start at the simulated moment. It does not check whether an urgent task becomes runnable during the run it places, so the urgent run is listed after that run. SCHEDULER.md documents this as a limit (\"Urgent preemption is not simulated\").\n- At run time process_running() aborts the running task as soon as the urgent task can run.\n- VISIBILITY pins urgent runs to their COMPACT start, so it arranges the night around the wrong time.\n- COMPACT selects with scheduler_select_task(), not from the plan, so a change of the plan alone does not prevent the interruption.\n\nReproduced with the planner module (site 48.15 N 17.11 E, night of 2026-11-12, times from astronomical dusk): urgent 20 min task with a window from +60 min, two normal 120 min tasks, one normal 50 min task. COMPACT plans a 120 min task at 0-120 and the urgent one at 120-140; VISIBILITY plans the urgent one at 120 too. Expected: the 50 min task at 0-50, the urgent task at 60-80, then the long tasks. The abort itself was not reproduced in a running agent.\n\nRequired behaviour\n1. A task that is not urgent starts only when its expected end is not later than the next forecast start of any urgent task that can run (selectable, runs left, not blocked by the measured sky conditions). Repeat and retry delays of stored urgent tasks count.\n2. The planner and the run-time selection (scheduler_select_task(), including the VISIBILITY fallback to the best task) use the same rule through one shared function.\n3. A shorter task that ends in time fills the gap.\n4. The plan shows an interruption that can no longer be avoided: when an urgent task becomes runnable during the run in progress, that run ends at the urgent start in the plan and its retry is planned according to @preempted and @retry. visibility_plan_valid() accepts this earlier end, so the plan is not computed again at every check.\n5. A task held back by the rule shows why, for example \"would be interrupted by SN 2026abc at 21:40 UTC\", in the task list and, when nothing else can start, in REASON.\n6. An urgent task still starts at once when it can run, and still interrupts a running task that is not urgent.\n\nOwner decisions (2026-12-25)\n- When no task fits before the urgent start, the scheduler stays idle.\n- No safety margin before the urgent start; a run that overruns is still interrupted.\n\nTests and documentation\n- Unit tests for COMPACT and VISIBILITY: a window, a target that rises, a repeat delay, hooks, a filler task, nothing fits, an urgent task added during a run. Selection tests for the same rule. Update the differential test and its reference. An integration test that no run is interrupted by an urgent task known in advance.\n- Update INDIGO_SCHEDULER_GUIDE.md (urgent tasks, strategy rules, plan forecast) and SCHEDULER.md (selection, strategies, plan limits).\n\nEvidence so far: a prototype of rule 1 in simulate() only, in a scratch copy, gives the expected COMPACT plan and the urgent start at +60 in VISIBILITY; the existing test_agent_scheduler_plan passes with it. Differential and integration tests were not run."
+    },
+    {
+      "event_id": "885ff9f6-4784-437d-a974-3e55f64c1651",
+      "event": "ticket/confirmed",
+      "at": "2026-12-25T10:43:08.274700Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "92842480-a508-4969-abfa-6f9213ccbb0d",
+      "event": "task/progress",
+      "at": "2026-12-25T10:43:20.953562Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Implementation started on branch ticket/2eb09fc4-39f0-480c-98d1-f76674c077c4"
+    },
+    {
+      "event_id": "408af5ee-ccc1-400b-803c-47c34eb556dc",
+      "event": "ticket/started",
+      "at": "2026-12-25T10:43:20.956185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/2eb09fc4-39f0-480c-98d1-f76674c077c4",
+      "base": "master"
+    },
+    {
+      "event_id": "d8af2477-20e4-4a5b-9de7-ebe7aeb10237",
+      "event": "task/progress",
+      "at": "2026-12-25T10:43:50.799665Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Implementer launched (recommended claude-opus-5-5 not offered by the host, closest available Opus)",
+      "attempt_id": "7f49e0af-3d7f-41ee-882c-a681f1ca9d5f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2edf1b9f-b4c9-4389-868f-f18bf90ed7d5",
+      "event": "task/progress",
+      "at": "2026-12-25T10:44:02.755325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Implementer started: reading the planner and the run time selection",
+      "attempt_id": "7f49e0af-3d7f-41ee-882c-a681f1ca9d5f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "5e3c3a62-ca3d-4732-8afa-cb4869485621",
+      "event": "task/progress",
+      "at": "2026-12-25T10:49:09.189175Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Baseline: scheduler unit tests, integration test and plan benchmark before the change"
+    },
+    {
+      "event_id": "70f2be8d-f8b0-49b9-bf91-b31305b94acd",
+      "event": "task/progress",
+      "at": "2026-12-25T10:53:56.025589Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Rule implemented in the planner and the selection; building and writing tests"
+    },
+    {
+      "event_id": "dfd31f8e-033d-41b8-9317-b47710b338ff",
+      "event": "task/progress",
+      "at": "2026-12-25T11:01:14.915789Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "New integration cases, built against the sources before and after the change"
+    },
+    {
+      "event_id": "b54438ff-42e5-46df-b7dd-396973bc7f0a",
+      "event": "task/progress",
+      "at": "2026-12-25T11:06:17.912259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "32f94c73-0abe-443a-ab6f-62cd052fe23c",
+      "event": "task/progress",
+      "at": "2026-12-25T11:06:17.956247Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "23163ba2-1aa4-4986-8ee3-11c13f1e815f",
+      "event": "task/progress",
+      "at": "2026-12-25T11:06:17.960614Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "295bcc9d-9f7d-4c8e-9e2a-8c79eda4a808",
+      "event": "task/progress",
+      "at": "2026-12-25T11:09:02.966147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "77260641-0daa-414d-ac58-29cee23d4e39",
+      "event": "check/passed",
+      "at": "2026-12-25T11:09:02.976970Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ea9eaffa5c301aa8ae53a1fcf6e27dafa6637de1",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "127aebf4-5792-40e8-b79f-1e1768872cd4",
+      "event": "task/progress",
+      "at": "2026-12-25T11:09:11.008343Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "flow check passed; running the scheduler integration suite, planner exclusion, simulators and two servers"
+    },
+    {
+      "event_id": "6766a708-e0db-4560-b886-6450d51eed45",
+      "event": "ticket/note",
+      "at": "2026-12-25T11:25:54.640286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and result after the fix (implementer).\nCase: an urgent task of 20 min whose window opens 60 min after dusk, two tasks of 120 min (normal 90 and 80) and one of 50 min (normal 10).\nBefore: COMPACT and VISIBILITY plan a 120 min task across the urgent start; at run time it is started and interrupted at +60 min. The four new integration cases, built with the driver sources before the change, fail at the plan (Long planned before Supernova).\nAfter: COMPACT plans the 50 min task at +0, the urgent task at +60, the long tasks at +80 and +200 min; in VISIBILITY no run is in progress at the urgent start either. At run time the long task waits with \"would be interrupted by <urgent> at HH:MM UTC\", REASON tells it when nothing else fits, and no run is preempted.\nTests failing without the fix: 11 of the 13 new plan unit cases (the case of urgent tasks that cannot run and the case of the bare rule function pass by design), all 6 new selection unit cases and all 4 new integration cases.\nRuns after the fix: flow check whitespace and unit passed; test_agent_scheduler 359 of 359 (355 of 355 before the change); planner exclusion passed; run_scheduler_simulators.py 14 of 14; run_scheduler_two_servers.py 10 of 10; test-scheduler-page 25 of 25; the plan, selection and differential unit tests also with the address and undefined behaviour sanitizers.\nThe differential test compares 1530 plans with the updated independent reference, 0 differ. 8 of the 500 seeded selection cases were recorded again; with the rule switched off all 500 old values still match. The benchmark without urgent tasks gives identical plans and the same plan times.",
+      "tokens": null
+    },
+    {
+      "event_id": "781960c8-b819-4e49-8dc3-fb6c14652a75",
+      "event": "ticket/note",
+      "at": "2026-12-25T11:26:09.910545Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Correction to the reproduction in the previous note, measured with the sources before the change: COMPACT planned long A +0..+120 min, urgent +120..+140, long C +140..+260, short +260..+310, so the urgent window at +60 was straddled. VISIBILITY planned urgent +120..+140, short +170..+220, long A +375..+495, long C +495..+615: it kept the late COMPACT start of the urgent task, an hour after its window opens, instead of planning a run across it. After the change VISIBILITY plans the urgent task at +60..+80 and the other three runs at the same times as before.",
+      "tokens": null
+    },
+    {
+      "event_id": "2af7e307-c51a-43c2-9a2e-ed3fdda259b6",
+      "event": "task/progress",
+      "at": "2026-12-25T11:26:09.981985Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Implementation finished, checks passed, ready for review"
+    },
+    {
+      "event_id": "cf34ef5d-03f9-40e9-9c8e-bc3cc02c603b",
+      "event": "task/progress",
+      "at": "2026-12-25T11:32:10.861955Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3bc99813-9b59-4333-8fb0-6fbd73375738",
+      "event": "review/started",
+      "at": "2026-12-25T11:32:10.862257Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "fb9a20ad-248e-4c5a-bc4d-807f3f2a8b20",
+      "event": "task/progress",
+      "at": "2026-12-25T11:32:11.076533Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Reviewer launched (closest available Opus to the recommended model)",
+      "attempt_id": "dcefcadc-fd5d-421a-9916-4dbe2834c5df",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2a3241c0-9523-430f-9b3d-fcfe140373c4",
+      "event": "task/progress",
+      "at": "2026-12-25T11:32:21.288535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "dcefcadc-fd5d-421a-9916-4dbe2834c5df",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5ad0c375-aaaf-4330-b2db-6458ecfe09f7",
+      "event": "task/progress",
+      "at": "2026-12-25T11:35:35.932209Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Diff read; writing probes for planner/selection consistency and planning time"
+    },
+    {
+      "event_id": "7359caa3-0a53-4934-b729-1904001e5950",
+      "event": "task/progress",
+      "at": "2026-12-25T11:37:26.417274Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Running agent probes: graceful stop, pause and IDLE hook with a pending urgent task"
+    },
+    {
+      "event_id": "f6320c7b-7c9c-4cca-8303-5843a3390522",
+      "event": "task/progress",
+      "at": "2026-12-25T11:55:01.777131Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "3c8c33d3-9d35-4221-9c6b-cc58cd478efa",
+      "event": "task/progress",
+      "at": "2026-12-25T11:55:01.777149Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "b76fb085-c908-4e8a-98d3-89bd18d9c9a7",
+      "event": "review/changes_requested",
+      "at": "2026-12-25T11:55:01.777517Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ea9eaffa5c301aa8ae53a1fcf6e27dafa6637de1",
+      "returned": 0
+    },
+    {
+      "event_id": "b82f9a41-5e1b-4ba7-a719-13d0635f3ef1",
+      "event": "task/progress",
+      "at": "2026-12-25T11:56:20.858125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Review findings: the plan follows the preemption condition during a graceful stop, tests for the kept plan, the unplanned reason and the idle hook"
+    },
+    {
+      "event_id": "581d8129-7311-4a9f-9dfa-745312a294b9",
+      "event": "task/progress",
+      "at": "2026-12-25T12:03:18.281865Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bc400104-3c7f-4f80-8070-2e49f690fe30",
+      "event": "task/progress",
+      "at": "2026-12-25T12:03:18.324953Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "91659b28-bb07-42a4-8355-5c61d49dd647",
+      "event": "task/progress",
+      "at": "2026-12-25T12:03:18.329807Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d98765e8-d0fd-4c4b-818e-f9a18084b34e",
+      "event": "task/progress",
+      "at": "2026-12-25T12:06:12.570466Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "df000427-6420-442d-b12e-c600c7a70f12",
+      "event": "check/passed",
+      "at": "2026-12-25T12:06:12.578806Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "41759ec8af50fba34eb3c610982341b32a2c1153",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e172d54a-ad0e-4634-be0c-d34d0425790b",
+      "event": "task/progress",
+      "at": "2026-12-25T12:06:35.703864Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2bf8edf-d156-4740-9ad9-9da0c4e0df10",
+      "text": "flow check passed after the review fixes; full scheduler integration, exclusion, simulators, two servers and page tests"
+    },
+    {
+      "event_id": "469d6e35-e962-49ec-bb3e-f6a0b5be9915",
+      "event": "ticket/note",
+      "at": "2026-12-25T12:06:35.722163Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Changes after the review (implementer).\n1. Graceful stop: the plan and the check of the running task now share one condition, preemption_allowed() (started and no stop requested). Once a stop is requested the plan keeps the running task to its end, lists the urgent task after it and no retry, and a VISIBILITY plan stays valid. A START that cancels the stop brings the interruption back. While the scheduler is paused the plan shows what follows a resume now, including a preemption after it; when the urgent task is already eligible, the end of the run in the plan is then now and moves with the clock. Both are described in the guide and in SCHEDULER.md.\n2. New tests, each confirmed to fail with its behaviour switched off: graceful_stop_plans_no_interruption and graceful_stop_plans_no_interruption_visibility, visibility_plan_is_kept_until_the_interruption, unplanned_reason_names_the_urgent_task, held_back_tasks_keep_the_idle_hook, and the plan unit case urgent_waits_for_running_to_end. urgent_task_is_held_while_paused also checks the plan during the pause.\n3. Behaviour not listed in the ticket: with COMPACT the IDLE hook does not start while tasks are held back for an urgent task and the next planned run starts within IDLE_HOOK_DELAY, as VISIBILITY already did for its waits. Before this ticket COMPACT had no such waits; without the change a short wait for an urgent task could park the mount just before it starts. When the next run is further away the hook runs as before.\n4. The differential test has more nights with a running task and covers runs that are not interrupted. A longer sweep showed one plan with a different work counter (same runs and values): the reference ignored a running hook when a task running at the same time was interrupted, a state the agent never has. Corrected in the reference; 34790 plans of 6000 nights then compare equal.",
+      "tokens": null
+    },
+    {
+      "event_id": "1f2332e0-8f80-460d-bad2-9fbeb3472ae0",
+      "event": "ticket/note",
+      "at": "2026-12-25T12:22:40.760715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Checks after the review fixes, on tree ebb34d404876f9f1662ac50e00c0756cfb080c90: flow check (whitespace, unit) passed; test_agent_scheduler 364 of 364; test_agent_scheduler_planner_exclusion 2 of 2; run_scheduler_simulators.py 14 of 14; run_scheduler_two_servers.py 10 of 10; test-scheduler-page 25 of 25; the plan and select unit tests also with the address and undefined behaviour sanitizers, clean. Not run: the integration suite with sanitizers, anything on hardware.",
+      "tokens": null
+    },
+    {
+      "event_id": "fbe4ad30-dd5c-4375-bee2-3994a1c7c953",
+      "event": "task/progress",
+      "at": "2026-12-25T12:23:03.270350Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "afc19a67-d0d3-4409-9d89-c98580f0a498",
+      "event": "review/started",
+      "at": "2026-12-25T12:23:03.270765Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "8ce02046-9dec-4a0b-b6b5-bc7d1b8fd05c",
+      "event": "task/progress",
+      "at": "2026-12-25T12:23:03.461589Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Second reviewer launched (closest available Opus to the recommended model)",
+      "attempt_id": "e84f0440-f26b-4da7-9efa-bf843f0712e2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "25b7588b-c514-43de-b0b6-874f01b11c9c",
+      "event": "task/progress",
+      "at": "2026-12-25T12:23:15.568549Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Second review round started: reading the fixes and the whole diff",
+      "attempt_id": "e84f0440-f26b-4da7-9efa-bf843f0712e2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "853a9be6-aba5-4a33-a5b0-6a7a7bdd67c2",
+      "event": "task/progress",
+      "at": "2026-12-25T12:25:14.753687Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Probing that selection and plan agree on random sets, also with measured conditions"
+    },
+    {
+      "event_id": "c8477257-11c0-4ee6-bce3-76fba86257d9",
+      "event": "task/progress",
+      "at": "2026-12-25T12:26:06.534050Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Running agent probes of the plan while paused, stopping and in the unsafe hold"
+    },
+    {
+      "event_id": "c4c55a19-c17f-4bc2-83ca-b32cb3db932e",
+      "event": "task/progress",
+      "at": "2026-12-25T12:26:46.620908Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2a009b68-c6ef-48de-8054-0c478c3d8b34",
+      "event": "review/passed",
+      "at": "2026-12-25T12:26:46.621298Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c501cb0d-5f3a-4171-80c6-669cff90710b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "41759ec8af50fba34eb3c610982341b32a2c1153",
+      "returned": 0
+    },
+    {
+      "event_id": "08d51444-74af-4e83-810f-1282fe83ce98",
+      "event": "ticket/closed",
+      "at": "2026-12-25T12:39:23.838861Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-25T12:39:23.838841Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "49fbc54a7dc9f96e6cb34199b7faa987d2f0cf65"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ea9eaffa5c301aa8ae53a1fcf6e27dafa6637de1",
+        "tree": "45899197c7d14777dc1a13996601627fd410f397",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T11:06:17.955893Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/2eb09fc4-39f0-480c-98d1-f76674c077c4/45899197c7d1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ea9eaffa5c301aa8ae53a1fcf6e27dafa6637de1",
+        "tree": "45899197c7d14777dc1a13996601627fd410f397",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T11:09:02.956497Z",
+        "duration_s": 165.0,
+        "log": "/tmp/factory-flow/2eb09fc4-39f0-480c-98d1-f76674c077c4/45899197c7d1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "41759ec8af50fba34eb3c610982341b32a2c1153",
+        "tree": "ebb34d404876f9f1662ac50e00c0756cfb080c90",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T12:03:18.324483Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/2eb09fc4-39f0-480c-98d1-f76674c077c4/ebb34d404876-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "41759ec8af50fba34eb3c610982341b32a2c1153",
+        "tree": "ebb34d404876f9f1662ac50e00c0756cfb080c90",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T12:06:12.566512Z",
+        "duration_s": 174.2,
+        "log": "/tmp/factory-flow/2eb09fc4-39f0-480c-98d1-f76674c077c4/ebb34d404876-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. Defect: during a graceful stop the plan shows an interruption that never happens. init_state() (indigo_agent_scheduler_plan.c:340) ends the running task at the start of an urgent task whenever one can start before its end, but process_running() (indigo_agent_scheduler_exec.c:1222) never preempts while stop_requested. Demonstrated with the agent: Long (30 min) running, GRACEFUL_STOP, then a one-off urgent task ready at once. AGENT_SCHEDULER_PLAN shows Long #1.1 ending \"now\" (11:37:30, 11:37:32, 11:37:36, ... moving at every plan check), the urgent task from then, and a retry #1.2 of Long for 30 min; Long in fact ran to its end, \"preempted\" was never told, no #1.2. On master the run keeps its real end (start + duration) and the urgent task follows it, so this is a regression. With an urgent window it is the same from the moment the graceful stop is requested. With VISIBILITY the first run is then always before now, so visibility_plan_valid() fails and the plan is computed at every check. Requirement 4 is about an interruption that can no longer be avoided; here there is none, and neither the guide nor SCHEDULER.md mentions the case. Correction: let the plan end the run early only when the scheduler would preempt (not with a stop requested), with a test.\n2. Three behaviours of the change have no test. Each was switched off in a scratch copy and the 4 new integration cases and all cases matching visibility_, plan_ and urgent still passed:\n a) visibility_plan_valid() accepting the earlier end of an interrupted run (indigo_agent_scheduler_publish.c, planned_run_end()), which requirement 4 asks for by name; plan_shows_the_unavoidable_interruption runs with COMPACT only. A probe shows that the code is right: 0 plans in 15 s with IDLE_CHECK_INTERVAL 1, 15 plans with the old end.\n b) the UNPLANNED reason \"would be interrupted by ...\" of plan_interrupting_run() (indigo_agent_scheduler_publish.c), documented in the guide and SCHEDULER.md; the integration case checks the reason of a PLANNED task only. A probe gives the right text.\n c) the IDLE hook held off with COMPACT while tasks are held back (idle_hook(), indigo_agent_scheduler_exec.c, due.held), a change of behaviour that the ticket does not list; visibility_short_wait_keeps_the_idle_hook covers VISIBILITY only. A probe with IDLE_HOOK_DELAY 1 and an urgent window about 80 s ahead does not start the hook, and starts it without the new condition.\n Correction: a case for each.\n",
+        "coverage": "The recorded unit and whitespace checks and the implementer's integration, simulator and sanitizer runs were relied on, not repeated. Not covered: Windows and macOS builds, real equipment, urgent starts during the unsafe hold and RESUME hook at run time, plans over several nights.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ea9eaffa5c301aa8ae53a1fcf6e27dafa6637de1",
+        "tree": "45899197c7d14777dc1a13996601627fd410f397",
+        "at": "2026-12-25T11:55:01.776966Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second round on 41759ec8a: whole diff read, round one findings rechecked and resolved. Own probes only: selection against both plans at 464516 random instants with and without a seeing limit (0 mismatches, 0 preemptions), and the agent's plan with COMPACT and VISIBILITY while paused, paused with a stop requested, stop cancelled, resumed, and in the unsafe hold (VISIBILITY). Not rerun, relied on the implementer's records: unit check, integration 364, simulators, two servers, web page, sanitizers, mutation runs and the 6000 night sweep. Not covered: hardware, Windows and macOS builds, the integration suite with sanitizers.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "41759ec8af50fba34eb3c610982341b32a2c1153",
+        "tree": "ebb34d404876f9f1662ac50e00c0756cfb080c90",
+        "at": "2026-12-25T12:26:46.620793Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-25T11:25:54.640031Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and result after the fix (implementer).\nCase: an urgent task of 20 min whose window opens 60 min after dusk, two tasks of 120 min (normal 90 and 80) and one of 50 min (normal 10).\nBefore: COMPACT and VISIBILITY plan a 120 min task across the urgent start; at run time it is started and interrupted at +60 min. The four new integration cases, built with the driver sources before the change, fail at the plan (Long planned before Supernova).\nAfter: COMPACT plans the 50 min task at +0, the urgent task at +60, the long tasks at +80 and +200 min; in VISIBILITY no run is in progress at the urgent start either. At run time the long task waits with \"would be interrupted by <urgent> at HH:MM UTC\", REASON tells it when nothing else fits, and no run is preempted.\nTests failing without the fix: 11 of the 13 new plan unit cases (the case of urgent tasks that cannot run and the case of the bare rule function pass by design), all 6 new selection unit cases and all 4 new integration cases.\nRuns after the fix: flow check whitespace and unit passed; test_agent_scheduler 359 of 359 (355 of 355 before the change); planner exclusion passed; run_scheduler_simulators.py 14 of 14; run_scheduler_two_servers.py 10 of 10; test-scheduler-page 25 of 25; the plan, selection and differential unit tests also with the address and undefined behaviour sanitizers.\nThe differential test compares 1530 plans with the updated independent reference, 0 differ. 8 of the 500 seeded selection cases were recorded again; with the rule switched off all 500 old values still match. The benchmark without urgent tasks gives identical plans and the same plan times.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T11:26:09.910239Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Correction to the reproduction in the previous note, measured with the sources before the change: COMPACT planned long A +0..+120 min, urgent +120..+140, long C +140..+260, short +260..+310, so the urgent window at +60 was straddled. VISIBILITY planned urgent +120..+140, short +170..+220, long A +375..+495, long C +495..+615: it kept the late COMPACT start of the urgent task, an hour after its window opens, instead of planning a run across it. After the change VISIBILITY plans the urgent task at +60..+80 and the other three runs at the same times as before.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T12:06:35.721866Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Changes after the review (implementer).\n1. Graceful stop: the plan and the check of the running task now share one condition, preemption_allowed() (started and no stop requested). Once a stop is requested the plan keeps the running task to its end, lists the urgent task after it and no retry, and a VISIBILITY plan stays valid. A START that cancels the stop brings the interruption back. While the scheduler is paused the plan shows what follows a resume now, including a preemption after it; when the urgent task is already eligible, the end of the run in the plan is then now and moves with the clock. Both are described in the guide and in SCHEDULER.md.\n2. New tests, each confirmed to fail with its behaviour switched off: graceful_stop_plans_no_interruption and graceful_stop_plans_no_interruption_visibility, visibility_plan_is_kept_until_the_interruption, unplanned_reason_names_the_urgent_task, held_back_tasks_keep_the_idle_hook, and the plan unit case urgent_waits_for_running_to_end. urgent_task_is_held_while_paused also checks the plan during the pause.\n3. Behaviour not listed in the ticket: with COMPACT the IDLE hook does not start while tasks are held back for an urgent task and the next planned run starts within IDLE_HOOK_DELAY, as VISIBILITY already did for its waits. Before this ticket COMPACT had no such waits; without the change a short wait for an urgent task could park the mount just before it starts. When the next run is further away the hook runs as before.\n4. The differential test has more nights with a running task and covers runs that are not interrupted. A longer sweep showed one plan with a different work counter (same runs and values): the reference ignored a running hook when a task running at the same time was interrupted, a state the agent never has. Corrected in the reference; 34790 plans of 6000 nights then compare equal.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T12:22:40.760418Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Checks after the review fixes, on tree ebb34d404876f9f1662ac50e00c0756cfb080c90: flow check (whitespace, unit) passed; test_agent_scheduler 364 of 364; test_agent_scheduler_planner_exclusion 2 of 2; run_scheduler_simulators.py 14 of 14; run_scheduler_two_servers.py 10 of 10; test-scheduler-page 25 of 25; the plan and select unit tests also with the address and undefined behaviour sanitizers, clean. Not run: the integration suite with sanitizers, anything on hardware.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "49fbc54a7dc9f96e6cb34199b7faa987d2f0cf65",
+      "tree": "ebb34d404876f9f1662ac50e00c0756cfb080c90",
+      "base": "master",
+      "at": "2026-12-25T12:39:23.622148Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-25T10:41:54.750529Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-25T10:43:08.274680Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 6205667.669,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 54,
+    "sha256": "6ec66174f9e7278661b70ec9c68eaaac9251e248af24b810697dd5da974a6e0e"
+  }
+}
