@@ -41,7 +41,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000001
+#define DRIVER_VERSION       0x03000002
 #define DRIVER_NAME          "indigo_mount_nyx"
 #define DRIVER_LABEL         "PegasusAstro NYX Mount"
 #define MOUNT_DEVICE_NAME    "Mount PegasusAstro NYX"
@@ -74,6 +74,8 @@
 #define STOP_TIMEOUT         5.0
 // a goto that ends farther from its target failed [deg]
 #define TARGET_TOLERANCE     0.1
+// :GU# may still answer n for a moment after a goto ended, a mount that does so longer does not track by itself [s]
+#define TRACKING_START_TIME  1.0
 // failed polls in a row after which a running operation is reported as failed
 #define POLL_RETRIES         2
 // a mount clock before January 1, 2001 has never been set
@@ -110,8 +112,8 @@ typedef struct {
 	// checks the open port every PORT_WATCH_INTERVAL, so its removal disconnects an idle mount at once
 	indigo_timer *port_watch_timer;
 	char response[128];
-	char product[64];
-	char firmware[64];
+	char product[INDIGO_NAME_SIZE];
+	char firmware[INDIGO_NAME_SIZE];
 	// firmware 1 answers the tracking rate commands, firmware 2 does not
 	bool firmware_1;
 	// the last :GU# state, slewing is a goto, park or home in progress
@@ -131,6 +133,10 @@ typedef struct {
 	// a goto was started by the driver, it was seen moving, it ended and its arrival is judged on the next position
 	bool goto_issued, goto_moving, goto_settling;
 	double goto_deadline, goto_ra, goto_dec;
+	// the goto has to end with the mount tracking, which the driver starts when the mount did not by the deadline (0 before
+	// the end of the goto); once the goto is over it is left true only if the tracking has to be started
+	bool goto_tracks;
+	double tracking_deadline;
 	int position_failures, state_failures;
 	bool position_failed;
 	bool park_issued, park_moving;
@@ -700,10 +706,12 @@ static bool nyx_at_target(indigo_device *device) {
 }
 
 // A slew ends when :GU# reports that the mount stopped, a goto of the driver is OK if it stopped at the target.
-// Slews started elsewhere, a meridian flip, park and home are followed as well. Returns the reason of a failure.
+// Slews started elsewhere, a meridian flip, park and home are followed as well. A goto that ends without tracking stays
+// BUSY until the mount tracks or nyx_follow_tracking() has to start it. Returns the reason of a failure.
 static const char *nyx_follow_slew(indigo_device *device, bool position_read) {
 	indigo_property *property = MOUNT_EQUATORIAL_COORDINATES_PROPERTY;
 	if (PRIVATE_DATA->slewing) {
+		PRIVATE_DATA->tracking_deadline = 0;
 		if (!PRIVATE_DATA->stopping && !PRIVATE_DATA->abandoned) {
 			PRIVATE_DATA->goto_moving = true;
 			property->state = INDIGO_BUSY_STATE;
@@ -727,6 +735,14 @@ static const char *nyx_follow_slew(indigo_device *device, bool position_read) {
 		property->state = INDIGO_ALERT_STATE;
 		message = "Slew aborted";
 	} else if (!PRIVATE_DATA->goto_issued || nyx_at_target(device)) {
+		bool untracked = PRIVATE_DATA->goto_tracks && !PRIVATE_DATA->tracking && !PRIVATE_DATA->parked;
+		if (untracked && PRIVATE_DATA->tracking_deadline == 0) {
+			PRIVATE_DATA->tracking_deadline = indigo_monotonic_time() + TRACKING_START_TIME;
+		}
+		if (untracked && indigo_monotonic_time() < PRIVATE_DATA->tracking_deadline) {
+			return NULL;
+		}
+		PRIVATE_DATA->goto_tracks = untracked;
 		property->state = INDIGO_OK_STATE;
 	} else if (!PRIVATE_DATA->goto_moving && indigo_monotonic_time() < PRIVATE_DATA->goto_deadline) {
 		return NULL;
@@ -737,6 +753,9 @@ static const char *nyx_follow_slew(indigo_device *device, bool position_read) {
 	} else {
 		property->state = INDIGO_ALERT_STATE;
 		message = PRIVATE_DATA->goto_moving ? "Slew ended short of the target" : "Slew did not start";
+	}
+	if (message != NULL) {
+		PRIVATE_DATA->goto_tracks = false;
 	}
 	PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_moving = PRIVATE_DATA->goto_settling = PRIVATE_DATA->stop_failed = false;
 	return message;
@@ -820,6 +839,7 @@ static const char *nyx_give_up(indigo_device *device) {
 		MOUNT_HOME_PROPERTY->state = INDIGO_ALERT_STATE;
 	}
 	PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_moving = PRIVATE_DATA->goto_settling = PRIVATE_DATA->stop_failed = false;
+	PRIVATE_DATA->goto_tracks = false;
 	PRIVATE_DATA->position_failed = true;
 	MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_ALERT_STATE;
 	return "The mount does not answer";
@@ -895,9 +915,25 @@ static const char *nyx_follow_fault(indigo_device *device) {
 	return fault;
 }
 
-// Tracking and its rate changed elsewhere, or by a goto, park or home. A BUSY property has its handler queued.
-static void nyx_follow_tracking(indigo_device *device) {
-	if (MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE && !PRIVATE_DATA->slewing && PRIVATE_DATA->tracking != MOUNT_TRACKING_ON_ITEM->sw.value) {
+// Tracking and its rate changed elsewhere, or by a goto, park or home. A BUSY property has its handler queued. A goto of
+// the driver ends with the mount tracking at the rate that was sent before it: the tracking is started here if the
+// mount did not, and not shown as off before. Returns the reason of a failure.
+static const char *nyx_follow_tracking(indigo_device *device) {
+	const char *message = NULL;
+	bool start = PRIVATE_DATA->goto_tracks && !PRIVATE_DATA->goto_issued;
+	bool ending = PRIVATE_DATA->goto_tracks && PRIVATE_DATA->goto_issued && !PRIVATE_DATA->tracking;
+	if (start) {
+		PRIVATE_DATA->goto_tracks = false;
+	}
+	if (start && MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE) {
+		PRIVATE_DATA->tracking = nyx_digit(device, ":Te#") == 1;
+		// a request made meanwhile is left to its handler
+		if (MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE) {
+			indigo_set_switch(MOUNT_TRACKING_PROPERTY, PRIVATE_DATA->tracking ? MOUNT_TRACKING_ON_ITEM : MOUNT_TRACKING_OFF_ITEM, true);
+			MOUNT_TRACKING_PROPERTY->state = PRIVATE_DATA->tracking ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+			message = PRIVATE_DATA->tracking ? NULL : "Tracking could not be started at the end of the goto";
+		}
+	} else if (MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE && !PRIVATE_DATA->slewing && !ending && PRIVATE_DATA->tracking != MOUNT_TRACKING_ON_ITEM->sw.value) {
 		indigo_set_switch(MOUNT_TRACKING_PROPERTY, PRIVATE_DATA->tracking ? MOUNT_TRACKING_ON_ITEM : MOUNT_TRACKING_OFF_ITEM, true);
 		MOUNT_TRACKING_PROPERTY->state = INDIGO_OK_STATE;
 	}
@@ -909,6 +945,7 @@ static void nyx_follow_tracking(indigo_device *device) {
 			MOUNT_TRACK_RATE_PROPERTY->state = INDIGO_OK_STATE;
 		}
 	}
+	return message;
 }
 
 // :Gm# answers E, W or N, none while the mount is at home or parked. The last side is kept when the reply is missing.
@@ -969,7 +1006,7 @@ static void nyx_poll(indigo_device *device) {
 			messages[0] = nyx_follow_park(device);
 			messages[1] = nyx_follow_home(device);
 		}
-		nyx_follow_tracking(device);
+		messages[2] = nyx_follow_tracking(device);
 		if (slew_message == NULL) {
 			// a request that ends now is published with its own result first
 			fault = busy ? NULL : nyx_follow_fault(device);
@@ -1159,7 +1196,7 @@ static void mount_connection_handler(indigo_device *device) {
 			nyx_send(device, ":Q#");
 		}
 		PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_moving = PRIVATE_DATA->goto_settling = PRIVATE_DATA->stopping = false;
-		PRIVATE_DATA->park_issued = PRIVATE_DATA->home_issued = false;
+		PRIVATE_DATA->park_issued = PRIVATE_DATA->home_issued = PRIVATE_DATA->goto_tracks = false;
 		PRIVATE_DATA->stop_failed = PRIVATE_DATA->abandoned = PRIVATE_DATA->fault_alert = false;
 		PRIVATE_DATA->slew_started = 0;
 		// the state is not followed any more, the guider is not refused because of it
@@ -1239,7 +1276,7 @@ static void mount_park_handler(indigo_device *device) {
 				indigo_apply_switch_targets(MOUNT_PARK_PROPERTY);
 				MOUNT_PARK_PROPERTY->state = INDIGO_BUSY_STATE;
 				PRIVATE_DATA->park_issued = PRIVATE_DATA->slewing = true;
-				PRIVATE_DATA->park_moving = PRIVATE_DATA->stopping = PRIVATE_DATA->stop_failed = PRIVATE_DATA->abandoned = false;
+				PRIVATE_DATA->goto_tracks = PRIVATE_DATA->park_moving = PRIVATE_DATA->stopping = PRIVATE_DATA->stop_failed = PRIVATE_DATA->abandoned = false;
 				PRIVATE_DATA->slew_started = 0;
 				PRIVATE_DATA->park_deadline = indigo_monotonic_time() + START_TIMEOUT;
 			} else {
@@ -1271,7 +1308,7 @@ static void mount_home_handler(indigo_device *device) {
 		if (nyx_send(device, ":hC#")) {
 			MOUNT_HOME_PROPERTY->state = INDIGO_BUSY_STATE;
 			PRIVATE_DATA->home_issued = PRIVATE_DATA->slewing = true;
-			PRIVATE_DATA->home_moving = PRIVATE_DATA->stopping = PRIVATE_DATA->stop_failed = PRIVATE_DATA->abandoned = false;
+			PRIVATE_DATA->goto_tracks = PRIVATE_DATA->home_moving = PRIVATE_DATA->stopping = PRIVATE_DATA->stop_failed = PRIVATE_DATA->abandoned = false;
 			PRIVATE_DATA->slew_started = 0;
 			PRIVATE_DATA->home_deadline = indigo_monotonic_time() + START_TIMEOUT;
 		} else {
@@ -1325,9 +1362,9 @@ static void mount_equatorial_coordinates_handler(indigo_device *device) {
 		if (refusal == NULL) {
 			// completed by nyx_follow_slew()
 			MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_BUSY_STATE;
-			PRIVATE_DATA->goto_issued = PRIVATE_DATA->slewing = true;
+			PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_tracks = PRIVATE_DATA->slewing = true;
 			PRIVATE_DATA->goto_moving = PRIVATE_DATA->goto_settling = PRIVATE_DATA->stopping = PRIVATE_DATA->stop_failed = PRIVATE_DATA->abandoned = false;
-			PRIVATE_DATA->slew_started = 0;
+			PRIVATE_DATA->slew_started = PRIVATE_DATA->tracking_deadline = 0;
 			PRIVATE_DATA->goto_deadline = indigo_monotonic_time() + START_TIMEOUT;
 			PRIVATE_DATA->goto_ra = MOUNT_EQUATORIAL_COORDINATES_RA_ITEM->number.target;
 			PRIVATE_DATA->goto_dec = MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM->number.target;
@@ -1362,7 +1399,7 @@ static void mount_abort_motion_handler(indigo_device *device) {
 		PRIVATE_DATA->stop_deadline = indigo_monotonic_time() + STOP_TIMEOUT;
 		PRIVATE_DATA->stop_failed = false;
 		PRIVATE_DATA->goto_issued = PRIVATE_DATA->goto_moving = PRIVATE_DATA->goto_settling = false;
-		PRIVATE_DATA->park_issued = PRIVATE_DATA->home_issued = false;
+		PRIVATE_DATA->park_issued = PRIVATE_DATA->home_issued = PRIVATE_DATA->goto_tracks = false;
 		PRIVATE_DATA->motion_ra = PRIVATE_DATA->motion_dec = 0;
 		if (MOUNT_MOTION_DEC_PROPERTY->state == INDIGO_BUSY_STATE) {
 			MOUNT_MOTION_NORTH_ITEM->sw.value = MOUNT_MOTION_SOUTH_ITEM->sw.value = false;
@@ -1493,6 +1530,8 @@ static void mount_tracking_handler(indigo_device *device) {
 	//+ mount.MOUNT_TRACKING.on_change
 	// The poll shows the state of the mount and may have replaced the requested value, the target keeps it.
 	bool on = indigo_get_switch_target(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_ON_ITEM_NAME);
+	// it replaces what a running goto would do at its end
+	PRIVATE_DATA->goto_tracks = false;
 	if (nyx_digit(device, on ? ":Te#" : ":Td#") == 1) {
 		PRIVATE_DATA->tracking = on;
 	} else {

@@ -976,6 +976,256 @@ static void defect_utc_request_survives_poll(void) {
 		CHECK(!strcmp(first_ok_value, "2026-09-16T12:34:56"));
 	}
 }
+// ----------------------------------------------------------------- tracking at the end of a goto
+
+// MOUNT_TRACKING when the coordinates are published OK for the first time (-1 not yet, 0 off, 1 on), and how often it
+// was published OFF and ALERT.
+static atomic_int tracking_at_goto_end, tracking_off_updates, tracking_alert_updates;
+
+static indigo_result watch_tracking(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->name, MOUNT_TRACKING_PROPERTY_NAME)) {
+		atomic_fetch_add(&tracking_off_updates, indigo_get_switch(property, MOUNT_TRACKING_OFF_ITEM_NAME));
+		atomic_fetch_add(&tracking_alert_updates, property->state == INDIGO_ALERT_STATE);
+	} else if (!strcmp(property->name, EQUATORIAL) && property->state == INDIGO_OK_STATE && atomic_load(&tracking_at_goto_end) < 0) {
+		atomic_store(&tracking_at_goto_end, switch_is(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	}
+	return simulator_client_update_property(client, device, property, message);
+}
+
+// Starts a goto and the watch of the tracking.
+static bool start_watched_goto(double hour_angle, double dec) {
+	simulator_test_client.update_property = simulator_client_update_property;
+	bool result = change_coordinates(ra_at(hour_angle), dec, INDIGO_BUSY_STATE);
+	atomic_store(&tracking_at_goto_end, -1);
+	atomic_store(&tracking_off_updates, 0);
+	atomic_store(&tracking_alert_updates, 0);
+	simulator_test_client.update_property = watch_tracking;
+	return result;
+}
+
+static bool tracking_is(const char *item, indigo_property_state state) {
+	return switch_is(MOUNT_TRACKING_PROPERTY_NAME, item) && property_state(MOUNT_TRACKING_PROPERTY_NAME) == state;
+}
+
+static bool switch_tracking(const char *item) {
+	return change_switch(MOUNT_TRACKING_PROPERTY_NAME, item, true, INDIGO_OK_STATE);
+}
+
+// The mount stays without tracking and no command to start it was sent since there were `expected` of them.
+static bool tracking_stays_off(int expected) {
+	indigo_usleep(2500000);
+	bool result = wait_for_poll() && commands("Te") == expected && tracking_is(MOUNT_TRACKING_OFF_ITEM_NAME, INDIGO_OK_STATE);
+	if (!result) {
+		fprintf(stderr, "%d instead of %d tracking commands, tracking %s in state %d\n", commands("Te"), expected, switch_is(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME) ? "on" : "off", property_state(MOUNT_TRACKING_PROPERTY_NAME));
+	}
+	return result;
+}
+
+// MOUNT_ON_COORDINATES_SET TRACK is a promise the mount may not keep by itself: the driver starts the tracking, at the
+// selected rate, before it reports the goto as complete.
+static void defect_goto_starts_tracking(void) {
+	const char *rates[] = { MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME };
+	CHECK(connect_mount());
+	for (int i = 0; i < ARRAY_SIZE(rates); i++) {
+		CHECK(change_switch(MOUNT_TRACK_RATE_PROPERTY_NAME, rates[i], true, INDIGO_OK_STATE));
+		CHECK(switch_tracking(MOUNT_TRACKING_OFF_ITEM_NAME));
+		int before = commands("Te");
+		CHECK(start_watched_goto(1 + i, 40));
+		CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+		CHECK_EQ(1, atomic_load(&tracking_at_goto_end));
+		CHECK(tracking_is(MOUNT_TRACKING_ON_ITEM_NAME, INDIGO_OK_STATE));
+		CHECK_EQ(before + 1, commands("Te"));
+		CHECK_EQ(0, atomic_load(&tracking_off_updates));
+		// the mount itself tracks, at this rate
+		CHECK(wait_for_poll());
+		CHECK(tracking_is(MOUNT_TRACKING_ON_ITEM_NAME, INDIGO_OK_STATE));
+		CHECK(switch_is(MOUNT_TRACK_RATE_PROPERTY_NAME, rates[i]));
+		double ra = ra_value();
+		indigo_usleep(2000000);
+		CHECK(hours_apart(ra_value(), ra) * 3600 < 0.3);
+	}
+	// a goto of a mount that tracks sends nothing more
+	int before = commands("Te");
+	CHECK(goto_and_wait(ra_at(1), 45));
+	CHECK(wait_for_poll());
+	CHECK(tracking_is(MOUNT_TRACKING_ON_ITEM_NAME, INDIGO_OK_STATE));
+	CHECK_EQ(before, commands("Te"));
+	// it stops tracking on its way: started again, without showing it off in between
+	CHECK(start_watched_goto(3, 30));
+	CHECK(wait_for_poll());
+	CHECK(control("!TRACK", "0", 0));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	CHECK_EQ(1, atomic_load(&tracking_at_goto_end));
+	CHECK_EQ(before + 1, commands("Te"));
+	CHECK_EQ(0, atomic_load(&tracking_off_updates));
+}
+
+// The mount tracks by itself, but :GU# tells it only a moment after the goto ended. That is neither published as off nor
+// answered with a command.
+static void defect_goto_tracking_reported_late(void) {
+	CHECK(connect_mount());
+	CHECK(start_watched_goto(1, 40));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	CHECK_EQ(1, atomic_load(&tracking_at_goto_end));
+	CHECK(goto_and_wait(ra_at(2), 45));
+	CHECK(wait_for_poll());
+	CHECK(tracking_is(MOUNT_TRACKING_ON_ITEM_NAME, INDIGO_OK_STATE));
+	CHECK_EQ(0, atomic_load(&tracking_off_updates));
+	CHECK_EQ(0, commands("Te"));
+}
+
+// The goto reached its target, only the tracking failed. It is not tried again.
+static void defect_goto_tracking_refused(void) {
+	CHECK(connect_mount());
+	CHECK(inject("Te", "0", 1));
+	CHECK(start_watched_goto(1, 40));
+	CHECK(wait_for_property_state(MOUNT_TRACKING_PROPERTY_NAME, INDIGO_ALERT_STATE));
+	CHECK(wait_for_message("Tracking could not be started at the end of the goto"));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	CHECK(at(ra_at(1), 40, 0.1));
+	indigo_usleep(2500000);
+	CHECK(wait_for_poll());
+	CHECK(tracking_is(MOUNT_TRACKING_OFF_ITEM_NAME, INDIGO_ALERT_STATE));
+	CHECK_EQ(INDIGO_OK_STATE, property_state(EQUATORIAL));
+	CHECK_EQ(1, commands("Te"));
+	CHECK_EQ(1, count_messages("Tracking could not be started"));
+	CHECK(switch_tracking(MOUNT_TRACKING_ON_ITEM_NAME));
+	CHECK_EQ(2, commands("Te"));
+}
+
+static void no_tracking_without_a_goto(void) {
+	CHECK(connect_mount());
+	CHECK(set_on_coordinates(MOUNT_ON_COORDINATES_SET_SYNC_ITEM_NAME));
+	CHECK(change_coordinates(ra_at(1), 40, INDIGO_OK_STATE));
+	CHECK(tracking_stays_off(0));
+	CHECK(set_on_coordinates(MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME));
+	// a slew started elsewhere
+	unsigned int revision = property_revision(EQUATORIAL);
+	CHECK(control("!GOTO", "80", 0));
+	CHECK(wait_for_property_state_seen_after(EQUATORIAL, INDIGO_BUSY_STATE, revision));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	CHECK(tracking_stays_off(0));
+	CHECK(change_switch(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	CHECK(wait_for_switch(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(tracking_stays_off(0));
+	CHECK(park_and_wait());
+	CHECK(tracking_stays_off(0));
+}
+
+// The target of these gotos is the pole, where the mount is parked and at home as well: it gets there, but not by the goto.
+static void no_tracking_after_park_or_home_during_goto(void) {
+	CHECK(connect_mount());
+	// without the conversion from J2000 the target is the pole of the mount
+	CHECK(change_number(MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	CHECK(set_on_coordinates(MOUNT_ON_COORDINATES_SET_SYNC_ITEM_NAME));
+	CHECK(change_coordinates(ra_at(1), 40, INDIGO_OK_STATE));
+	CHECK(set_on_coordinates(MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME));
+	CHECK(change_coordinates(ra_at(6), 90, INDIGO_BUSY_STATE));
+	CHECK(wait_for_poll());
+	CHECK_EQ(INDIGO_BUSY_STATE, property_state(EQUATORIAL));
+	CHECK(change_switch(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	CHECK(wait_for_switch(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(tracking_stays_off(0));
+	CHECK(set_on_coordinates(MOUNT_ON_COORDINATES_SET_SYNC_ITEM_NAME));
+	CHECK(change_coordinates(ra_at(1), 40, INDIGO_OK_STATE));
+	CHECK(set_on_coordinates(MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME));
+	CHECK(change_coordinates(ra_at(6), 90, INDIGO_BUSY_STATE));
+	CHECK(wait_for_poll());
+	CHECK_EQ(INDIGO_BUSY_STATE, property_state(EQUATORIAL));
+	CHECK(control("!PARK", "", 0));
+	CHECK(wait_for_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(tracking_stays_off(0));
+}
+
+static void no_tracking_after_an_unfinished_goto(void) {
+	CHECK(connect_mount());
+	// aborted on its way
+	CHECK(change_coordinates(ra_at(1), 40, INDIGO_BUSY_STATE));
+	CHECK(wait_for_poll());
+	CHECK(abort_motion());
+	CHECK(tracking_stays_off(0));
+	CHECK_EQ(INDIGO_ALERT_STATE, property_state(EQUATORIAL));
+	// aborted at the target, before the tracking was started
+	double ra = ra_at(1), dec = 40;
+	CHECK(change_coordinates(ra, dec, INDIGO_BUSY_STATE));
+	for (int i = 0; i < 1000 && (hours_apart(ra_value(), ra) > 0.005 || fabs(dec_value() - dec) > 0.005); i++) {
+		indigo_usleep(10000);
+	}
+	CHECK_EQ(INDIGO_BUSY_STATE, property_state(EQUATORIAL));
+	CHECK(abort_motion());
+	CHECK_EQ(INDIGO_ALERT_STATE, property_state(EQUATORIAL));
+	CHECK(tracking_stays_off(0));
+	// stopped short of the target
+	unsigned int revision = property_revision(EQUATORIAL);
+	CHECK(change_coordinates(ra_at(3), 10, INDIGO_BUSY_STATE));
+	CHECK(wait_for_poll());
+	CHECK(control("!STOP", "", 0));
+	CHECK(wait_for_property_state_seen_after(EQUATORIAL, INDIGO_ALERT_STATE, revision));
+	CHECK(tracking_stays_off(0));
+	// refused
+	CHECK(inject("MS", "5#", 1));
+	CHECK(change_coordinates(ra_at(3), 10, INDIGO_ALERT_STATE));
+	CHECK(tracking_stays_off(0));
+	// given up, and then it arrives nevertheless
+	revision = property_revision(EQUATORIAL);
+	CHECK(change_coordinates(ra_at(1), 60, INDIGO_BUSY_STATE));
+	CHECK(wait_for_poll());
+	CHECK(control("!STALL", "1", 0));
+	CHECK(wait_for_poll());
+	CHECK(inject("Q", "DROP", 1));
+	skip_time(70);
+	CHECK(wait_for_property_state_seen_after(EQUATORIAL, INDIGO_ALERT_STATE, revision));
+	CHECK(control("!STALL", "0", 0));
+	for (int i = 0; i < 200 && fabs(dec_value() - 60) > 0.01; i++) {
+		indigo_usleep(50000);
+	}
+	CHECK(fabs(dec_value() - 60) < 0.01);
+	CHECK(tracking_stays_off(0));
+}
+
+// What was asked for during the goto counts, not what the goto was to end with.
+static void tracking_request_during_goto(void) {
+	CHECK(connect_mount());
+	CHECK(change_coordinates(ra_at(1), 40, INDIGO_BUSY_STATE));
+	CHECK(wait_for_poll());
+	CHECK(switch_tracking(MOUNT_TRACKING_OFF_ITEM_NAME));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	CHECK(tracking_stays_off(0));
+	CHECK(change_coordinates(ra_at(3), 20, INDIGO_BUSY_STATE));
+	CHECK(wait_for_poll());
+	CHECK(switch_tracking(MOUNT_TRACKING_ON_ITEM_NAME));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	indigo_usleep(1500000);
+	CHECK(wait_for_poll());
+	CHECK(tracking_is(MOUNT_TRACKING_ON_ITEM_NAME, INDIGO_OK_STATE));
+	CHECK_EQ(1, commands("Te"));
+}
+
+// A request made while the driver waits for the answer to its tracking command keeps its own result.
+static void tracking_request_while_goto_starts_tracking(void) {
+	CHECK(connect_mount());
+	CHECK(inject("Te", "DELAY:800", 1));
+	CHECK(start_watched_goto(1, 40));
+	CHECK(wait_for_commands("Te", 1));
+	CHECK(request_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true));
+	CHECK(wait_for_commands("Td", 1));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	CHECK(wait_for_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(tracking_stays_off(1));
+	// the answer never comes, the request made meanwhile starts the tracking
+	CHECK(inject("Te", "DROP", 1));
+	CHECK(start_watched_goto(2, 50));
+	CHECK(wait_for_commands("Te", 2));
+	CHECK(request_tracking_on());
+	CHECK(wait_for_commands("Te", 3));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	CHECK(wait_for_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(wait_for_poll());
+	CHECK_EQ(0, atomic_load(&tracking_alert_updates));
+	CHECK_EQ(0, count_messages("Tracking could not be started"));
+	CHECK_EQ(3, commands("Te"));
+}
+
 
 // ----------------------------------------------------------------- manual motion
 
@@ -2124,6 +2374,22 @@ int main(void) {
 		{ "tracking_changed_elsewhere_firmware_1", tracking_changed_elsewhere, FIRMWARE_1 },
 		{ "tracking_holds_the_sky", tracking_holds_the_sky, FIRMWARE_2 "--speed 40" },
 		{ "defect_refused_tracking_shows_mount_state", defect_refused_tracking_shows_mount_state, FIRMWARE_2 },
+		{ "defect_goto_starts_tracking", defect_goto_starts_tracking, FIRMWARE_2 "--goto-no-tracking --speed 10" },
+		{ "defect_goto_starts_tracking_firmware_1", defect_goto_starts_tracking, FIRMWARE_1 "--goto-no-tracking --speed 10" },
+		{ "defect_goto_tracking_reported_late", defect_goto_tracking_reported_late, FIRMWARE_2 "--tracking-report-delay 600 --speed 40" },
+		{ "defect_goto_tracking_reported_late_firmware_1", defect_goto_tracking_reported_late, FIRMWARE_1 "--tracking-report-delay 600 --speed 40" },
+		{ "defect_goto_tracking_refused", defect_goto_tracking_refused, FIRMWARE_2 "--goto-no-tracking --speed 40" },
+		{ "defect_goto_tracking_refused_firmware_1", defect_goto_tracking_refused, FIRMWARE_1 "--goto-no-tracking --speed 40" },
+		{ "no_tracking_without_a_goto", no_tracking_without_a_goto, FIRMWARE_2 "--goto-no-tracking --speed 10" },
+		{ "no_tracking_without_a_goto_firmware_1", no_tracking_without_a_goto, FIRMWARE_1 "--goto-no-tracking --speed 10" },
+		{ "no_tracking_after_park_or_home_during_goto", no_tracking_after_park_or_home_during_goto, FIRMWARE_2 "--goto-no-tracking --speed 10" },
+		{ "no_tracking_after_park_or_home_during_goto_firmware_1", no_tracking_after_park_or_home_during_goto, FIRMWARE_1 "--goto-no-tracking --speed 10" },
+		{ "no_tracking_after_an_unfinished_goto", no_tracking_after_an_unfinished_goto, FIRMWARE_2 "--goto-no-tracking --speed 10" },
+		{ "no_tracking_after_an_unfinished_goto_firmware_1", no_tracking_after_an_unfinished_goto, FIRMWARE_1 "--goto-no-tracking --speed 10" },
+		{ "tracking_request_during_goto", tracking_request_during_goto, FIRMWARE_2 "--goto-no-tracking --speed 10" },
+		{ "tracking_request_during_goto_firmware_1", tracking_request_during_goto, FIRMWARE_1 "--goto-no-tracking --speed 10" },
+		{ "tracking_request_while_goto_starts_tracking", tracking_request_while_goto_starts_tracking, FIRMWARE_2 "--goto-no-tracking --speed 40" },
+		{ "tracking_request_while_goto_starts_tracking_firmware_1", tracking_request_while_goto_starts_tracking, FIRMWARE_1 "--goto-no-tracking --speed 40" },
 		{ "tracking_requests_survive_polls", tracking_requests_survive_polls, FIRMWARE_2 },
 		{ "defect_utc_request_survives_poll", defect_utc_request_survives_poll, FIRMWARE_2 },
 		{ "manual_motion_directions_and_rates", manual_motion_directions_and_rates, FIRMWARE_2 "--speed 20" },

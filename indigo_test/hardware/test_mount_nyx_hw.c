@@ -68,6 +68,10 @@
 // tracking is not switched on. The last lines tell whether the mount stands and which settings are not restored. Before the
 // next run make sure that the mount knows where it points.
 //
+// The run ends the same way when a home or park fails, unless the suite stopped it, when the mount did not answer for a
+// moment while one of them ran, or when the goto that comes back from there fails: a mount that was switched off and on
+// answers again, and believes to be at home wherever it stands.
+//
 // Two groups of cases run only when they are asked for. THEY MOVE FARTHER, to positions stored in the mount or found with
 // its switches, and back again; the 20 degrees do not hold for them:
 //
@@ -114,6 +118,8 @@
 #define STANDSTILL 0.01
 // One lost reply delays the polls of the driver less than this, a mount that was switched off and on more [s].
 #define SILENCE_LIMIT 6.5
+// During a home or park already one lost reply is too much, it takes the driver 3 s [s].
+#define HOME_SILENCE_LIMIT 2.5
 // How far the mount may be from where it was when the suite closed the connection, one that was switched off is at home [deg].
 #define RECONNECT_TOLERANCE 1.0
 // Lowest altitude of a target, and the largest declination of a target and of the work position, closer to the pole a
@@ -148,6 +154,8 @@ static _Atomic(const char *) ended;
 // a connection that has to be refused, and the time of the last poll of a connected mount, both for watch_connection()
 static atomic_bool refusal_expected;
 static _Atomic(double) last_poll;
+// the suite has stopped the mount since the last home or park was started, one that was running ends ALERT
+static atomic_bool stop_requested;
 static pthread_t signal_thread;
 
 // What the run found and gives back.
@@ -231,6 +239,8 @@ static void end_run(const char *reason) {
 
 // Sees every update of the driver before the harness does, so a loss counts also when it is over before a case looks. A
 // connection the suite closes ends OK, one that is lost or can not be opened ends ALERT, for the mount and for the guider.
+// A home or park that the suite did not stop must not end ALERT either, and the mount has to answer all the way: one that
+// was switched off and on is not parking any more, or it reports to be at home, and its position is wrong.
 static indigo_result watch_connection(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
 	bool of_mount = !strcmp(property->device, MOUNT_DEVICE_NAME);
 	if (!strcmp(property->name, CONNECTION_PROPERTY_NAME) && (of_mount || !strcmp(property->device, GUIDER_DEVICE_NAME))) {
@@ -244,6 +254,13 @@ static indigo_result watch_connection(indigo_client *client, indigo_device *devi
 		double now = indigo_monotonic_time(), last = atomic_exchange(&last_poll, now);
 		if (last > 0 && now - last > SILENCE_LIMIT) {
 			end_run("the mount did not answer for a while");
+		}
+	} else if (of_mount && property->state != INDIGO_BUSY_STATE && (!strcmp(property->name, MOUNT_HOME_PROPERTY_NAME) || !strcmp(property->name, MOUNT_PARK_PROPERTY_NAME))) {
+		double last = atomic_load(&last_poll);
+		if (property->state == INDIGO_ALERT_STATE && !atomic_load(&stop_requested)) {
+			end_run("a home or park failed");
+		} else if (hw_property_state(mount, property->name) == INDIGO_BUSY_STATE && last > 0 && indigo_monotonic_time() - last > HOME_SILENCE_LIMIT) {
+			end_run("the mount did not answer for a moment during a home or park");
 		}
 	}
 	return hw_update_property(client, device, property, message);
@@ -332,13 +349,14 @@ static double separation(double ra, double dec) {
 	return acos(fmax(-1, fmin(1, cosine))) / DEG;
 }
 
-// The waits of the common harness, they end when the connection is lost: the mount goes on moving then. A wait that starts
-// after the run has ended, for the stop and the settings, gets the reason of the end as before.
+// The waits of the common harness, they end when the connection is lost, the mount goes on moving then, or when the run ends
+// for another reason. A wait that starts after the run has ended, for the stop and the settings, gets the reason of the end
+// as before.
 static bool connection_lost(int device, const char *before) {
 	if (hw_connected(device) && atomic_load(&ended) == before) {
 		return false;
 	}
-	fprintf(stderr, "    the connection to the mount is lost\n");
+	fprintf(stderr, hw_connected(device) ? "    the run is over, there is nothing to wait for\n" : "    the connection to the mount is lost\n");
 	return true;
 }
 
@@ -460,6 +478,7 @@ static bool set_mount_switch(const char *property, const char *item) {
 }
 
 static bool abort_motion(void) {
+	atomic_store(&stop_requested, true);
 	return set_mount_switch(MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME);
 }
 
@@ -673,6 +692,7 @@ static bool start_motion(const char *property, const char *item) {
 		return false;
 	}
 	atomic_store(&motion_requested, true);
+	atomic_store(&stop_requested, false);
 	plan.away = plan.away || !strcmp(property, MOUNT_HOME_PROPERTY_NAME) || !strcmp(property, MOUNT_PARK_PROPERTY_NAME);
 	return set_switch_value(property, item, true, INDIGO_BUSY_STATE);
 }
@@ -683,6 +703,7 @@ static bool unpark(void) {
 		return false;
 	}
 	atomic_store(&motion_requested, true);
+	atomic_store(&stop_requested, false);
 	return set_mount_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME);
 }
 
@@ -756,7 +777,15 @@ static bool wait_for_goto(pointing at) {
 }
 
 static bool goto_target(pointing at) {
-	return request_goto(at, INDIGO_BUSY_STATE) && wait_for_goto(at);
+	if (!request_goto(at, INDIGO_BUSY_STATE)) {
+		return false;
+	}
+	bool arrived = wait_for_goto(at);
+	if (!arrived && plan.away) {
+		// the next goto would be allowed to come back from anywhere
+		end_run("the goto back from a home or park position failed");
+	}
+	return arrived;
 }
 
 static pointing work_offset(double ha, double dec) {
@@ -1197,7 +1226,8 @@ CASE(nyx_goes_to_a_nearby_target) {
 	ASSERT_TRUE(!switch_on(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME));
 }
 
-// The first goto of a session on a mount that does not track.
+// The first goto of a session on a mount that does not track. It ends with the mount tracking, started by the mount or by
+// the driver before the goto is reported as complete.
 CASE(nyx_goes_to_a_target_after_connect) {
 	ASSERT_TRUE(ready_to_move());
 	ASSERT_TRUE(set_tracking(false));
@@ -1206,9 +1236,12 @@ CASE(nyx_goes_to_a_target_after_connect) {
 	ASSERT_TRUE(connect_mount());
 	ASSERT_TRUE(hw_connect(guider, CONNECT_TIMEOUT));
 	ASSERT_TRUE(wait_for_poll());
+	ASSERT_TRUE(switch_on(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME));
 	ASSERT_TRUE(goto_target(nearby_target()));
+	ASSERT_TRUE(switch_on(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
 	ASSERT_TRUE(wait_for_poll());
 	ASSERT_TRUE(switch_on(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, hw_property_state(mount, MOUNT_TRACKING_PROPERTY_NAME));
 }
 
 // The pole below the horizon: its altitude does not depend on the time the mount has, and from latitude 31 on it is lower

@@ -34,6 +34,8 @@
 //   - the N (no goto) of :GU# is not there while a meridian flip waits at home (w, firmware 1),
 //   - finding home stops the tracking and firmware 2 keeps the N (no goto) of :GU# while it runs,
 //   - the n (not tracking) of :GU# stays until a goto that was started with the tracking off has ended,
+//   - the mount tracks after every goto; --goto-no-tracking is a mount that does not start to, --tracking-report-delay
+//     one that does, but keeps the n for a while,
 //   - :hP# answers 0 and :hC# is ignored while the mount is parked,
 //   - firmware 1 formats :GgH# like :GtH#, its document prints HH:MM:SS.SSSS for it,
 //   - north always raises the declination and a stopped goto coasts for a moment before :GU# reports it over.
@@ -88,6 +90,10 @@ typedef struct {
 	double latitude, longitude;
 	int meridian_east, meridian_west;
 	double speed;
+	// a goto leaves the tracking as it is
+	bool goto_no_tracking;
+	// how long :GU# still answers n after a goto started the tracking [ms]
+	int tracking_report_delay;
 	// where the mount points at the start, not at its home position [deg]
 	bool pointing;
 	double hour_angle, declination;
@@ -123,6 +129,8 @@ typedef struct {
 	double park_ha, park_dec;
 	bool tracking;
 	bool goto_tracks;
+	// when :GU# reports the tracking a goto started
+	double tracking_reported;
 	char track_rate;
 	bool at_home;
 	bool pier_west, pier_known;
@@ -210,6 +218,8 @@ static void usage(const char *name) {
 	printf("  --point <ha>,<dec>         Point there at the start, in degrees, instead of at home\n");
 	printf("  --sidereal-error <degrees> Sidereal time of the mount ahead of the right one\n");
 	printf("  --speed <degrees/s>        Goto speed\n");
+	printf("  --goto-no-tracking         A goto ends with the tracking it started with instead of tracking the target\n");
+	printf("  --tracking-report-delay <ms> How long the tracking a goto started is still reported as off\n");
 	printf("  --tcp                      Serve a loopback TCP port as well\n");
 	printf("  --tcp-port <port>          Serve this loopback TCP port as well\n");
 	printf("  -h, --help                 Show this help and exit\n");
@@ -234,6 +244,8 @@ static bool parse_args(int argc, char *argv[]) {
 			options.tracking = true;
 		} else if (!strcmp(name, "--clock-unset")) {
 			options.clock_unset = true;
+		} else if (!strcmp(name, "--goto-no-tracking")) {
+			options.goto_no_tracking = true;
 		} else if (!strcmp(name, "--tcp")) {
 			options.tcp = true;
 		} else if (++i == argc) {
@@ -272,6 +284,8 @@ static bool parse_args(int argc, char *argv[]) {
 			options.sidereal_error = atof(argv[i]);
 		} else if (!strcmp(name, "--speed")) {
 			options.speed = atof(argv[i]);
+		} else if (!strcmp(name, "--tracking-report-delay")) {
+			options.tracking_report_delay = atoi(argv[i]);
 		} else if (!strcmp(name, "--tcp-port")) {
 			options.tcp = true;
 			options.tcp_port = atoi(argv[i]);
@@ -400,7 +414,10 @@ static void end_operation(void) {
 		state.pier_known = !options.altaz;
 		// the tube is west of the pier while it points east of the meridian
 		state.pier_west = ha < 0;
-		state.tracking = state.goto_tracks || state.tracking;
+		if (state.goto_tracks && !state.tracking && !options.goto_no_tracking) {
+			state.tracking = true;
+			state.tracking_reported = serial_motion_time() + options.tracking_report_delay / 1000.0;
+		}
 	} else if (operation == OPERATION_PARK) {
 		state.park = PARKED;
 		state.tracking = false;
@@ -637,7 +654,7 @@ static void write_status(void) {
 	char status[48];
 	size_t length = 0;
 	bool goto_runs = state.operation == OPERATION_GOTO || state.operation == OPERATION_PARK || state.operation == OPERATION_STOPPING || (state.operation == OPERATION_HOME && firmware_1());
-	if (!state.tracking) {
+	if (!state.tracking || serial_motion_time() < state.tracking_reported) {
 		status[length++] = 'n';
 	}
 	if (!goto_runs) {
