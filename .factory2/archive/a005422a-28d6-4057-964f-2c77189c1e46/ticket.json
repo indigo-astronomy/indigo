@@ -1,0 +1,1289 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a005422a-28d6-4057-964f-2c77189c1e46",
+  "revision": 64,
+  "title": "indigo_agent_planner: Clear tracking offsets between runs",
+  "description": "A Planner sequence using set_object_motion() can fail or be interrupted before its final reset_track_rate_offset() step. A residual MOUNT_TRACK_RATE_OFFSET can then cause drift on the next target. Identified by source comparison with Scheduler commit 8d3368639.\n\nClear the offset on the selected Mount Agent before and after Planner-owned runs, including completion, failure, abort and preemption. Respect sequencer ownership and leave foreign runs alone. Support RA-only offsets and mounts without this property. Cover the transitions and the next run with a simulated or stand-in mount.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-25T20:45:09.754384Z",
+  "status": "closed",
+  "branch": "ticket/a005422a-28d6-4057-964f-2c77189c1e46",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2523eabe-dd12-4963-a056-0ef87b28d575",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T20:47:27.551537Z",
+          "last_activity_at": "2026-12-25T21:15:41.967906Z",
+          "ended_at": "2026-12-25T21:15:41.967906Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1694416.369,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1a0e7ffb-69e7-493a-abcc-11fc53cfb384",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T21:18:04.482062Z",
+          "last_activity_at": "2026-12-25T21:39:37.238974Z",
+          "ended_at": "2026-12-25T21:39:37.238974Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1292756.912,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ab86adfa-8a7c-42b1-9774-10219814c391",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T21:44:33.480584Z",
+          "last_activity_at": "2026-12-25T22:00:09.191589Z",
+          "ended_at": "2026-12-25T22:00:09.191589Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 935711.005,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3f0c2e43-ff7a-4e49-a21a-6cc95f446495",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T22:05:34.301804Z",
+          "last_activity_at": "2026-12-25T22:18:51.074816Z",
+          "ended_at": "2026-12-25T22:18:51.074816Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 796773.012,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T20:47:27.551537Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/a005422a-28d6-4057-964f-2c77189c1e46"
+        },
+        {
+          "at": "2026-12-25T21:15:41.967906Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-25T21:18:04.482062Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-25T21:39:37.238974Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-25T21:44:33.480584Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-25T22:00:09.191589Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-25T22:05:34.301804Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-25T22:18:51.074816Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 4719657.298,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    },
+    {
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "01665154-f32c-4c0c-9221-0ac94712eeba",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-25T21:15:41.968085Z",
+          "last_activity_at": "2026-12-25T21:18:04.481944Z",
+          "ended_at": "2026-12-25T21:18:04.481944Z",
+          "outcome": {
+            "summary": "1. The next run can still drift after a preemption or abort during the offset change (requirement not met). indigo_drivers/agent_planner/indigo_agent_planner_exec.c:155-165 (append_clear_offset) and indigo_agent_planner.c:2051-2056 (after_execution). When a run is interrupted while its own MOUNT_TRACK_RATE_OFFSET change is BUSY, the mount drivers drop the clearing change (INDIGO_COPY_VALUES_PROCESS_CHANGE, used by mount_ioptron and mount_simulator). agents_idle() does not look at that property, so the stop wait ends at once, the next run is dispatched while the property is still BUSY, and the clearing \"before\" is dropped too. The run's change then completes and the next target is tracked with the old offset.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, the suite's stand-in mount with its own 50 ms change time): ordinary task with set_object_motion(), abort_current urgent task added as soon as the mount received the change. Log \"2,0.5;0,0;0,0;\", and 3 s into the running urgent task the offset is still RA 2 / DEC 0.5, state OK. Same with 0.3 s and 1 s. The existing case track_offset_is_cleared_after_interruptions misses it because mount_log_is() waits 300 ms before the interruption, and it logs received, not applied, changes.\nCorrection: do not start the next run (and do not count the clearing as done) while MOUNT_TRACK_RATE_OFFSET of the Mount Agent is BUSY, for example wait for it within STOP_TIMEOUT before the after-run clearing and before the dispatch, or repeat the clearing when the property leaves BUSY with a value other than 0. Add this interruption as a test that checks the value of the property, not only the log.\n\n2. The clearing makes a valid run fail. Same place (indigo_agent_planner_exec.c:207-210). The clearing is sent in the evaluation that starts the body and not awaited; the first step runs 0.1 s later (Sequencer.js start()). A body whose first step is set_object_motion() or set_track_rate_offset() fails with \"is busy\" when t",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 142513.859,
+          "tokens": null
+        },
+        {
+          "attempt_id": "181fc355-56ae-4ae0-bd02-de3a5fff3053",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-25T21:39:37.239286Z",
+          "last_activity_at": "2026-12-25T21:44:33.480473Z",
+          "ended_at": "2026-12-25T21:44:33.480473Z",
+          "outcome": {
+            "summary": "1. The wait can block every further run, including the UNSAFE, NIGHT_END and SHUTDOWN hooks, without limit when the related Mount Agent disappears. indigo_drivers/agent_planner/indigo_agent_planner.c:1682-1704 (offset_before_run) checks the offset of agent_in_use(ROLE_MOUNT), while clear_offset_start() (:1649) clears the mount the sequencer was taken with (scripting->mount). After the loss of a related instance such as \"Mount Agent #2\", agent_in_use() falls back to the default \"Mount Agent\". If that agent exists and shows an offset, the clearing of \"#2\" ends at once (no property, or already 0), offset_before_run() still returns OFFSET_PENDING, and the next tick starts it again with a new clear_since. So neither STOP_TIMEOUT nor CLEAR_HOOK_WAIT ever expires, and no change is sent to either mount.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, stand-in mounts, STOP_TIMEOUT 3 s): sequencer taken with \"Mount Agent #2\" (offset 0), a stand-in \"Mount Agent\" with offset RA 7; \"#2\" is detached during a run, then the Auxiliary Agent reports unsafe. For 30 s, until the probe ended, the planner stayed WAITING \"waiting for the mount to clear its track rate offset\"; the UNSAFE hook never started and no offset change was sent. The guide, DESIGN.md 8.4, PROPERTIES.md and planner.md promise at most 5 s for these hooks and an Alert end after STOP_TIMEOUT.\nCorrection: use one mount for the check and the clearing (the one of SEQUENCER_OWNER, as clear_offset_start() does), and keep the start of the wait over restarted clearings so both limits always expire. Add this as a test.\n\n2. A failure recorded while nothing could be dispatched ends the plan later without a new attempt. indigo_agent_planner.c:1624 sets clear_failed when a clearing that a dispatch once waited for reaches its deadline, also when the planner has meanwhile been paused (the same code path applies to an unsafe hold without an UNSAFE hook, by reading). The flag stays set until the next dispatch, p",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 296241.187,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a39b3f6d-0613-4096-acc4-7b06921fb624",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-25T22:00:09.191901Z",
+          "last_activity_at": "2026-12-25T22:05:34.301699Z",
+          "ended_at": "2026-12-25T22:05:34.301699Z",
+          "outcome": {
+            "summary": "1. A wait for one mount is served by a clearing that is still running for another mount, so a mount that would clear its offset at once gets no change, and the plan is delayed by up to STOP_TIMEOUT or ends Alert. indigo_drivers/agent_planner/indigo_agent_planner.c:1720-1725 (offset_before_run) checks the offset of offset_mount(), but starts a clearing only when none is in progress (if (!DEVICE_PRIVATE_DATA->clearing)); it does not compare clear_mount with that mount. A clearing goes on after the end of the process for up to STOP_TIMEOUT (60 s by default, up to 3600 s), and between two processes the user can relate another Mount Agent. The next EXECUTE_PLAN then waits for the new mount while the planner keeps sending changes to the old one; the first change for the new mount follows only when the old clearing has reached its deadline.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, stand-in mounts, STOP_TIMEOUT 20 s): \"Mount Agent #2\" refuses the clearing; ABORT during the wait, relate \"Mount Agent #3\" (offset RA 5, accepts changes), EXECUTE_PLAN again.\n- #3 needs 0.05 s: the task succeeded only 21.2 s after the start; until the last change every change went to #2, about one a second.\n- #3 needs 1.5 s: the process ended Alert and the task did not run, although #3 showed 0 afterwards. The old clearing began just before the new wait, so only its short lead was left for #3.\nThe usual reaction to a mount that refuses the clearing, switching to another mount and starting again, is thus blocked or ends the plan. By reading, an UNSAFE, NIGHT_END or SHUTDOWN hook in this state starts after its 5 s without a single attempt to clear the mount in use. This contradicts DESIGN.md 8.4 (before a run it \"starts a clearing, or waits for the one in progress\", \"the next dispatch gets a fresh attempt with the full time\") and the message then blames the wrong mount.\nCorrection: in offset_before_run() start a clearing also when the one in progress is for another mo",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 325109.798,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f632529f-1ac1-49a9-bd02-cad95466e598",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T22:18:51.074947Z",
+          "last_activity_at": "2026-12-25T22:21:25.115426Z",
+          "ended_at": "2026-12-25T22:21:25.115426Z",
+          "outcome": {
+            "summary": "Full diff master...59ba15f74 read (driver, wrapper script, tests, docs). The previous finding is fixed. Run on the current build: the four track_offset_wait_* cases and a temporary probe outside the worktree. Probe: ABORT, restart on the same refusing mount and four pause/resume cycles end Alert 4.0 s after the last resume (STOP_TIMEOUT 4); with a clearing left by an aborted process (STOP_TIMEOUT 60) the UNSAFE hook starts after 5.0 s on the same refusing mount, and after 3.0 s with offset 0 on another mount that needs 3 s. Not run: the complete integration suites (the implementer's note was relied on), the ASan build, Windows, Linux, real mounts and remote servers.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 154040.479,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T21:15:41.968085Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T21:18:04.481944Z",
+          "status": "failed",
+          "actor": "claude-opus-5-6",
+          "reason": "1. The next run can still drift after a preemption or abort during the offset change (requirement not met). indigo_drivers/agent_planner/indigo_agent_planner_exec.c:155-165 (append_clear_offset) and indigo_agent_planner.c:2051-2056 (after_execution). When a run is interrupted while its own MOUNT_TRACK_RATE_OFFSET change is BUSY, the mount drivers drop the clearing change (INDIGO_COPY_VALUES_PROCESS_CHANGE, used by mount_ioptron and mount_simulator). agents_idle() does not look at that property, so the stop wait ends at once, the next run is dispatched while the property is still BUSY, and the clearing \"before\" is dropped too. The run's change then completes and the next target is tracked with the old offset.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, the suite's stand-in mount with its own 50 ms change time): ordinary task with set_object_motion(), abort_current urgent task added as soon as the mount received the change. Log \"2,0.5;0,0;0,0;\", and 3 s into the running urgent task the offset is still RA 2 / DEC 0.5, state OK. Same with 0.3 s and 1 s. The existing case track_offset_is_cleared_after_interruptions misses it because mount_log_is() waits 300 ms before the interruption, and it logs received, not applied, changes.\nCorrection: do not start the next run (and do not count the clearing as done) while MOUNT_TRACK_RATE_OFFSET of the Mount Agent is BUSY, for example wait for it within STOP_TIMEOUT before the after-run clearing and before the dispatch, or repeat the clearing when the property leaves BUSY with a value other than 0. Add this interruption as a test that checks the value of the property, not only the log.\n\n2. The clearing makes a valid run fail. Same place (indigo_agent_planner_exec.c:207-210). The clearing is sent in the evaluation that starts the body and not awaited; the first step runs 0.1 s later (Sequencer.js start()). A body whose first step is set_object_motion() or set_track_rate_offset() fails with \"is busy\" when t"
+        },
+        {
+          "at": "2026-12-25T21:39:37.239286Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T21:44:33.480473Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. The wait can block every further run, including the UNSAFE, NIGHT_END and SHUTDOWN hooks, without limit when the related Mount Agent disappears. indigo_drivers/agent_planner/indigo_agent_planner.c:1682-1704 (offset_before_run) checks the offset of agent_in_use(ROLE_MOUNT), while clear_offset_start() (:1649) clears the mount the sequencer was taken with (scripting->mount). After the loss of a related instance such as \"Mount Agent #2\", agent_in_use() falls back to the default \"Mount Agent\". If that agent exists and shows an offset, the clearing of \"#2\" ends at once (no property, or already 0), offset_before_run() still returns OFFSET_PENDING, and the next tick starts it again with a new clear_since. So neither STOP_TIMEOUT nor CLEAR_HOOK_WAIT ever expires, and no change is sent to either mount.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, stand-in mounts, STOP_TIMEOUT 3 s): sequencer taken with \"Mount Agent #2\" (offset 0), a stand-in \"Mount Agent\" with offset RA 7; \"#2\" is detached during a run, then the Auxiliary Agent reports unsafe. For 30 s, until the probe ended, the planner stayed WAITING \"waiting for the mount to clear its track rate offset\"; the UNSAFE hook never started and no offset change was sent. The guide, DESIGN.md 8.4, PROPERTIES.md and planner.md promise at most 5 s for these hooks and an Alert end after STOP_TIMEOUT.\nCorrection: use one mount for the check and the clearing (the one of SEQUENCER_OWNER, as clear_offset_start() does), and keep the start of the wait over restarted clearings so both limits always expire. Add this as a test.\n\n2. A failure recorded while nothing could be dispatched ends the plan later without a new attempt. indigo_agent_planner.c:1624 sets clear_failed when a clearing that a dispatch once waited for reaches its deadline, also when the planner has meanwhile been paused (the same code path applies to an unsafe hold without an UNSAFE hook, by reading). The flag stays set until the next dispatch, p"
+        },
+        {
+          "at": "2026-12-25T22:00:09.191901Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T22:05:34.301699Z",
+          "status": "failed",
+          "actor": "claude-opus-5-6",
+          "reason": "1. A wait for one mount is served by a clearing that is still running for another mount, so a mount that would clear its offset at once gets no change, and the plan is delayed by up to STOP_TIMEOUT or ends Alert. indigo_drivers/agent_planner/indigo_agent_planner.c:1720-1725 (offset_before_run) checks the offset of offset_mount(), but starts a clearing only when none is in progress (if (!DEVICE_PRIVATE_DATA->clearing)); it does not compare clear_mount with that mount. A clearing goes on after the end of the process for up to STOP_TIMEOUT (60 s by default, up to 3600 s), and between two processes the user can relate another Mount Agent. The next EXECUTE_PLAN then waits for the new mount while the planner keeps sending changes to the old one; the first change for the new mount follows only when the old clearing has reached its deadline.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, stand-in mounts, STOP_TIMEOUT 20 s): \"Mount Agent #2\" refuses the clearing; ABORT during the wait, relate \"Mount Agent #3\" (offset RA 5, accepts changes), EXECUTE_PLAN again.\n- #3 needs 0.05 s: the task succeeded only 21.2 s after the start; until the last change every change went to #2, about one a second.\n- #3 needs 1.5 s: the process ended Alert and the task did not run, although #3 showed 0 afterwards. The old clearing began just before the new wait, so only its short lead was left for #3.\nThe usual reaction to a mount that refuses the clearing, switching to another mount and starting again, is thus blocked or ends the plan. By reading, an UNSAFE, NIGHT_END or SHUTDOWN hook in this state starts after its 5 s without a single attempt to clear the mount in use. This contradicts DESIGN.md 8.4 (before a run it \"starts a clearing, or waits for the one in progress\", \"the next dispatch gets a fresh attempt with the full time\") and the message then blames the wrong mount.\nCorrection: in offset_before_run() start a clearing also when the one in progress is for another mo"
+        },
+        {
+          "at": "2026-12-25T22:18:51.074947Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T22:21:25.115426Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Full diff master...59ba15f74 read (driver, wrapper script, tests, docs). The previous finding is fixed. Run on the current build: the four track_offset_wait_* cases and a temporary probe outside the worktree. Probe: ABORT, restart on the same refusing mount and four pause/resume cycles end Alert 4.0 s after the last resume (STOP_TIMEOUT 4); with a clearing left by an aborted process (STOP_TIMEOUT 60) the UNSAFE hook starts after 5.0 s on the same refusing mount, and after 3.0 s with offset 0 on another mount that needs 3 s. Not run: the complete integration suites (the implementer's note was relied on), the ASan build, Windows, Linux, real mounts and remote servers."
+        }
+      ],
+      "result": {
+        "summary": "Full diff master...59ba15f74 read (driver, wrapper script, tests, docs). The previous finding is fixed. Run on the current build: the four track_offset_wait_* cases and a temporary probe outside the worktree. Probe: ABORT, restart on the same refusing mount and four pause/resume cycles end Alert 4.0 s after the last resume (STOP_TIMEOUT 4); with a clearing left by an aborted process (STOP_TIMEOUT 60) the UNSAFE hook starts after 5.0 s on the same refusing mount, and after 3.0 s with offset 0 on another mount that needs 3 s. Not run: the complete integration suites (the implementer's note was relied on), the ASan build, Windows, Linux, real mounts and remote servers.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 917905.323,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "11fc916d-597e-4420-9a63-f7bbebd48ce3",
+      "event": "ticket/created",
+      "at": "2026-12-25T20:45:09.755257Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "8b542259-47b5-45ea-8d4b-2a452efc1dab",
+      "event": "ticket/confirmed",
+      "at": "2026-12-25T20:47:14.538678Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "c78b3846-9190-4c11-a8e4-0b8148d89ea3",
+      "event": "task/progress",
+      "at": "2026-12-25T20:47:27.551936Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementation started on branch ticket/a005422a-28d6-4057-964f-2c77189c1e46"
+    },
+    {
+      "event_id": "0a0ec946-abd2-4d8f-81b0-b78e15f1d097",
+      "event": "ticket/started",
+      "at": "2026-12-25T20:47:27.553614Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/a005422a-28d6-4057-964f-2c77189c1e46",
+      "base": "master"
+    },
+    {
+      "event_id": "e33dc885-21e1-49f2-9d87-f275194178ac",
+      "event": "task/progress",
+      "at": "2026-12-25T20:47:54.099851Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementer launched; studying Scheduler reference 8d3368639",
+      "attempt_id": "2523eabe-dd12-4963-a056-0ef87b28d575",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9f6fb3e4-8be4-48a7-8e25-92b96fb3ba33",
+      "event": "task/progress",
+      "at": "2026-12-25T20:49:24.700815Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementer stopped by owner before model switch; work remains in worktree"
+    },
+    {
+      "event_id": "ce8cb15d-43e5-42f1-9dcf-ac6551897cdd",
+      "event": "task/progress",
+      "at": "2026-12-25T20:51:45.533161Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementer launched; reading Planner sources and Scheduler reference",
+      "attempt_id": "2523eabe-dd12-4963-a056-0ef87b28d575",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7fe409e0-8841-4092-8be8-94f5c319e2bf",
+      "event": "task/progress",
+      "at": "2026-12-25T20:51:56.447527Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Second implementer stopped by owner"
+    },
+    {
+      "event_id": "d0df78d7-647a-49bf-a177-37552f273ae3",
+      "event": "task/progress",
+      "at": "2026-12-25T20:53:07.590516Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementer launched",
+      "attempt_id": "2523eabe-dd12-4963-a056-0ef87b28d575",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a953ed2f-4f60-4f7f-8b59-7c274803252b",
+      "event": "task/progress",
+      "at": "2026-12-25T20:54:02.930313Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementer on claude-opus-5-5 stopped; relaunching on claude-opus-5-6 as the owner asked"
+    },
+    {
+      "event_id": "11178cea-cada-4d7d-9a04-de7806be9f48",
+      "event": "task/progress",
+      "at": "2026-12-25T20:54:07.536901Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementer launched",
+      "attempt_id": "2523eabe-dd12-4963-a056-0ef87b28d575",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "fb15d634-55c8-4190-bf76-1b43bb5dc17f",
+      "event": "task/progress",
+      "at": "2026-12-25T20:56:54.018541Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Building the worktree to reproduce the leftover offset"
+    },
+    {
+      "event_id": "a4a7c9ae-12ab-4b3d-a2e1-a4da4b783665",
+      "event": "task/progress",
+      "at": "2026-12-25T20:59:37.779847Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Reproducing: test_agent_planner_scripting against the unfixed planner"
+    },
+    {
+      "event_id": "87d0ddfe-6952-49ed-b5d5-3ad9c19f6220",
+      "event": "task/progress",
+      "at": "2026-12-25T21:03:25.289382Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Running the Planner integration suites: config, reschedule, scripting, hooks, safety"
+    },
+    {
+      "event_id": "8370f8fb-6fa6-415d-823e-d2528dfc77a7",
+      "event": "ticket/note",
+      "at": "2026-12-25T21:12:16.324836Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction: test_agent_planner_scripting case track_offset_is_cleared_around_runs (real Scripting Agent, stand-in Mount Agent #2) against the unfixed Planner Agent fails: a task that sets the offset with set_object_motion() without resetting it leaves RA 2 / DEC 0.5 and the next run reads exactly that. After the fix the same case passes with the changes 0,0 (leftover before the first run); 2,0.5; 0,0 (after success); 2,0.5; 0,0 (after failure), and the next run reads 0/0. Further cases: urgent preemption, ABORT, abort by another client, Scripting Agent lost, orphan after a planner restart, RA-only offset, mount without the property, foreign sequence and foreign owner untouched.",
+      "tokens": null
+    },
+    {
+      "event_id": "1ad625b8-08e0-4440-88dc-c558b12b45e7",
+      "event": "task/progress",
+      "at": "2026-12-25T21:12:19.888152Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0d0a9268-125b-4a44-be8f-9ce7f4ffaaa3",
+      "event": "task/progress",
+      "at": "2026-12-25T21:12:19.911124Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1f2337e3-0e6a-4965-986f-27029e655659",
+      "event": "task/progress",
+      "at": "2026-12-25T21:12:19.912835Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "3c544844-0837-4dff-a84a-da4e9960e0a2",
+      "event": "task/progress",
+      "at": "2026-12-25T21:15:20.999884Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5c6851de-fde8-4364-a969-62cc1adfe382",
+      "event": "check/passed",
+      "at": "2026-12-25T21:15:21.003667Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "070e05aebb357a052238f8adf78e66c3b42eff2c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "85e226d4-6c06-4c15-bf8e-6c7c7e1e567d",
+      "event": "task/progress",
+      "at": "2026-12-25T21:15:41.968156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3b39bad5-9925-4c86-a792-8492bec62695",
+      "event": "review/started",
+      "at": "2026-12-25T21:15:41.969332Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "fc7de237-5452-4cb0-8827-5aba2f1ff733",
+      "event": "task/progress",
+      "at": "2026-12-25T21:15:45.366495Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Independent review started",
+      "attempt_id": "01665154-f32c-4c0c-9221-0ac94712eeba",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "aa09698a-a714-4ec3-abf5-091880341de1",
+      "event": "task/progress",
+      "at": "2026-12-25T21:17:10.989605Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Temporary probe outside the worktree: urgent preemption while the offset change is still BUSY"
+    },
+    {
+      "event_id": "d2e55a39-3001-4f86-a6aa-b417fd475229",
+      "event": "task/progress",
+      "at": "2026-12-25T21:18:04.482057Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "99144eca-e3f4-48f9-8605-ffdd3738d677",
+      "event": "task/progress",
+      "at": "2026-12-25T21:18:04.482082Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "556b3efc-4e1a-4698-bd95-5d27d84510e6",
+      "event": "review/changes_requested",
+      "at": "2026-12-25T21:18:04.483427Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "070e05aebb357a052238f8adf78e66c3b42eff2c",
+      "returned": 0
+    },
+    {
+      "event_id": "9ea7dc27-89b2-4d1f-9a01-5c93d75bf68f",
+      "event": "task/progress",
+      "at": "2026-12-25T21:18:31.365371Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Fixing the four review findings, reproduction first",
+      "attempt_id": "1a0e7ffb-69e7-493a-abcc-11fc53cfb384",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "28a23764-0572-41fb-aa2b-0434a8e50d3b",
+      "event": "task/progress",
+      "at": "2026-12-25T21:28:08.097996Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Running the five Planner integration suites on the reworked clearing"
+    },
+    {
+      "event_id": "ecf0f521-2cdb-43fc-bb67-e9f225030289",
+      "event": "ticket/note",
+      "at": "2026-12-25T21:36:55.670370Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review findings fixed. Before (tests checking the value the mount applied, on the reviewed tree): track_offset_interrupted_while_busy fails, 1.5 s into the urgent task the mount has RA 2 / DEC 0.5, state OK; track_offset_set_by_the_first_step (leftover 7/-3, mount needs 0.3 s) fails, the run's own offset never reaches the mount; track_offset_is_cleared_after_the_unsafe_hold fails, the UNSAFE hook starts while the mount still has 2/0.5 Busy; track_offset_that_cannot_be_cleared fails, there was no wait or reported outcome. After: the planner observes MOUNT_TRACK_RATE_OFFSET, sends the clearing only when it is not Busy, repeats it until the mount shows 0, and dispatches the next run only then; bounded by STOP_TIMEOUT. All four cases pass (interruption with mounts needing 0.05, 0.3 and 1 s, by urgent task and by ABORT). Integration suites on the final tree: config 19, reschedule 8, scripting 43, hooks 32, safety 12, 114 cases, all passed. Stand-in mounts only, no hardware run.",
+      "tokens": null
+    },
+    {
+      "event_id": "5f399911-0cb2-43a8-972a-f206813239b2",
+      "event": "task/progress",
+      "at": "2026-12-25T21:36:56.099620Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "64fa2545-d2e5-4bf7-aa29-d48da7c3f66f",
+      "event": "task/progress",
+      "at": "2026-12-25T21:36:56.123118Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "baf6c593-145e-406c-9706-3c49a3630b09",
+      "event": "task/progress",
+      "at": "2026-12-25T21:36:56.125162Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "88b566ce-ebd5-40a2-96f0-b577a6b09c79",
+      "event": "task/progress",
+      "at": "2026-12-25T21:39:15.525034Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "98837ffc-06bc-4b6d-9938-c19b81c282c8",
+      "event": "check/passed",
+      "at": "2026-12-25T21:39:15.527333Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "91dee2c914a990472932881f5fa2a9966c59e800",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "cad8a122-f109-4950-95a7-d31861908867",
+      "event": "task/progress",
+      "at": "2026-12-25T21:39:37.239380Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "67bac613-f240-437f-89f1-48f9194fea86",
+      "event": "review/started",
+      "at": "2026-12-25T21:39:37.240784Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "d7aff7ae-9fd6-4cfa-ae45-d9af137f579a",
+      "event": "task/progress",
+      "at": "2026-12-25T21:39:42.850503Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Independent reviewer launched: reading diff and earlier findings",
+      "attempt_id": "181fc355-56ae-4ae0-bd02-de3a5fff3053",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "c8ac3326-a472-4ae0-99ce-8c3740436b82",
+      "event": "task/progress",
+      "at": "2026-12-25T21:42:16.820912Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Running temporary probes outside the worktree: pause, mount change, STOP and unsafe during the wait"
+    },
+    {
+      "event_id": "b6ff721a-904c-453d-b5e9-9a9f721c9695",
+      "event": "task/progress",
+      "at": "2026-12-25T21:44:33.480578Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "02f497cb-e14f-4622-b1a3-66016da60214",
+      "event": "task/progress",
+      "at": "2026-12-25T21:44:33.480604Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "bcc6c6c9-b32b-4a12-a5ce-8c15d84e9961",
+      "event": "review/changes_requested",
+      "at": "2026-12-25T21:44:33.482018Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "91dee2c914a990472932881f5fa2a9966c59e800",
+      "returned": 0
+    },
+    {
+      "event_id": "ddf339e3-13a7-4753-b4e4-880fdf834bdf",
+      "event": "task/progress",
+      "at": "2026-12-25T21:45:49.531475Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Second review: reproducing both findings as tests",
+      "attempt_id": "ab86adfa-8a7c-42b1-9774-10219814c391",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "f7380dc2-4980-48ed-ad89-a209e7f031b7",
+      "event": "task/progress",
+      "at": "2026-12-25T21:48:26.053644Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Running the five Planner integration suites after the second review fixes"
+    },
+    {
+      "event_id": "8685360f-dede-4682-904d-9585c0187f20",
+      "event": "ticket/note",
+      "at": "2026-12-25T21:57:35.328492Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Second review fixed. Before, on the reviewed tree: track_offset_wait_when_the_mount_disappears fails (UNSAFE hook not started within 12 s, STOP_TIMEOUT 3 s, default Mount Agent with an offset of its own); track_offset_wait_is_dropped_by_a_pause fails (after the resume the process ends Alert without a new attempt although the mount recovered). track_offset_wait_with_a_foreign_sequence_and_stop passed already and is new coverage. After: check and clearing use one mount (SEQUENCER_OWNER), clear_awaited/clear_failed are removed, and the decision loop alone owns the start, limits and outcome of the wait; every decision that does not wait and the end of the process drop it. All three pass. Integration suites on the final tree: config 19, reschedule 8, scripting 46, hooks 32, safety 12, 117 cases, all passed. Stand-in mounts only, no hardware run.",
+      "tokens": null
+    },
+    {
+      "event_id": "914abd94-dfc1-46ab-a2a4-3ff617cd945e",
+      "event": "task/progress",
+      "at": "2026-12-25T21:57:35.634660Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "136c9b86-e1ba-44d6-a7d6-1a2ed2f6cd23",
+      "event": "task/progress",
+      "at": "2026-12-25T21:57:35.662109Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "42764a12-1bf1-492e-b19a-d4b63934c1b0",
+      "event": "task/progress",
+      "at": "2026-12-25T21:57:35.664421Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "fb99b62c-1420-47af-bb38-19142f8b92f9",
+      "event": "task/progress",
+      "at": "2026-12-25T21:59:50.803616Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "72d67c88-2070-4e9f-a44f-9b446c9643a1",
+      "event": "check/passed",
+      "at": "2026-12-25T21:59:50.806991Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b605670fe296ec228ef75db350d0cfc24e881f0c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "c50593e2-0492-4f41-a958-47deeb1db868",
+      "event": "task/progress",
+      "at": "2026-12-25T22:00:09.191987Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2ba35c3e-b1d0-4d92-87d7-a4b846088e8d",
+      "event": "review/started",
+      "at": "2026-12-25T22:00:09.193588Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ae97dbdd-6566-4f78-b243-272c9d6fd72b",
+      "event": "task/progress",
+      "at": "2026-12-25T22:00:12.605708Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Reviewer started: reading the brief and diff",
+      "attempt_id": "a39b3f6d-0613-4096-acc4-7b06921fb624",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "47235f14-98d0-419a-8d09-df502c814486",
+      "event": "task/progress",
+      "at": "2026-12-25T22:00:41.965328Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Checking how mount drivers answer an offset change while parked or refused"
+    },
+    {
+      "event_id": "dc01f51c-3dba-4feb-918c-0a46907cb533",
+      "event": "task/progress",
+      "at": "2026-12-25T22:03:00.658194Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Building a temporary probe outside the worktree: other mount, Scripting lost, urgent, hold"
+    },
+    {
+      "event_id": "14ac48d0-089f-4f89-bbf3-e9fe5642766c",
+      "event": "task/progress",
+      "at": "2026-12-25T22:05:34.301798Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "348db1d9-d3a3-46e8-a23b-2d80124d318c",
+      "event": "task/progress",
+      "at": "2026-12-25T22:05:34.301825Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "15436dc0-98b5-41e3-9483-a6578c1fb65c",
+      "event": "review/changes_requested",
+      "at": "2026-12-25T22:05:34.303584Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b605670fe296ec228ef75db350d0cfc24e881f0c",
+      "returned": 0
+    },
+    {
+      "event_id": "df296495-59a1-406c-9778-fc9c40aa426a",
+      "event": "task/progress",
+      "at": "2026-12-25T22:06:16.651503Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Third review: reproducing the clearing left by the previous process as a test",
+      "attempt_id": "3f0c2e43-ff7a-4e49-a21a-6cc95f446495",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "ecc9a444-9ede-47f9-860b-833487b9e8d4",
+      "event": "task/progress",
+      "at": "2026-12-25T22:07:00.608340Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Running the five Planner integration suites after the third review fix"
+    },
+    {
+      "event_id": "127cb4e9-bcac-4a77-b277-da9b3adefaf4",
+      "event": "ticket/note",
+      "at": "2026-12-25T22:16:20.205934Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Third review fixed. Before, on the reviewed tree: track_offset_wait_after_an_aborted_process fails (Mount Agent #2 refuses the clearing, ABORT, Mount Agent #3 with a leftover offset related, immediate start, STOP_TIMEOUT 20 s, #3 needs 1.5 s): the task does not start within 8 s. After: a wait starts the clearing of the mount it checks also when a clearing of another mount is in progress, and a clearing of the same mount gets the full time of the new wait. The case passes, including the restart on the same mount near the old deadline (that part was not run separately before the fix). Integration suites on the final tree: config 19, reschedule 8, scripting 47, hooks 32, safety 12, 118 cases, all passed. Stand-in mounts only, no hardware run.",
+      "tokens": null
+    },
+    {
+      "event_id": "20e491b9-443a-464e-940a-8e1c35e45ef6",
+      "event": "task/progress",
+      "at": "2026-12-25T22:16:20.625101Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f8a85330-8b0e-4fbd-9e5a-736497b68378",
+      "event": "task/progress",
+      "at": "2026-12-25T22:16:20.652838Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "31db975c-6551-49c5-8dfe-50647ada7f51",
+      "event": "task/progress",
+      "at": "2026-12-25T22:16:20.656016Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a6e884c9-23a3-42c7-8949-e93f32b753aa",
+      "event": "task/progress",
+      "at": "2026-12-25T22:18:34.858285Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bfb0dade-69bf-429d-a76b-7868ad349f4b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1dfa7220-a719-44bd-8d9d-4ffab9481b6e",
+      "event": "check/passed",
+      "at": "2026-12-25T22:18:34.861173Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "59ba15f74c2e8df8ee2c4d455c913dde77136095",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "13e719b9-b9ac-4f85-9c78-ce0e7c351d49",
+      "event": "task/progress",
+      "at": "2026-12-25T22:18:51.075028Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "246c28d3-fb90-4761-9204-da110b14e292",
+      "event": "review/started",
+      "at": "2026-12-25T22:18:51.076341Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "5b4b6c6e-d5ea-40b8-a5e6-29ab89cbd1e0",
+      "event": "task/progress",
+      "at": "2026-12-25T22:18:55.154870Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Independent reviewer launched",
+      "attempt_id": "f632529f-1ac1-49a9-bd02-cad95466e598",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "1cac5df7-8fef-4283-8ac5-87e47fa2b968",
+      "event": "task/progress",
+      "at": "2026-12-25T22:19:49.412368Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Reading tests and the wait limits, preparing a probe"
+    },
+    {
+      "event_id": "3a42829b-a5d6-442b-87f9-d90318df1f7b",
+      "event": "task/progress",
+      "at": "2026-12-25T22:20:15.849772Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Running temporary probe: repeated pauses, unsafe hook limit, other mount"
+    },
+    {
+      "event_id": "0ba70c29-b6aa-432a-80d1-5f9ce286364e",
+      "event": "task/progress",
+      "at": "2026-12-25T22:21:25.115519Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "662c7cff-34a6-4fcc-b245-78ead9a43dc2",
+      "event": "review/passed",
+      "at": "2026-12-25T22:21:25.116954Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "776641fc-230b-4db0-ba1f-5201cca93e2b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "59ba15f74c2e8df8ee2c4d455c913dde77136095",
+      "returned": 0
+    },
+    {
+      "event_id": "102f4bf7-6b01-4fc4-bfa2-f73aef1081f9",
+      "event": "ticket/note",
+      "at": "2026-12-25T22:21:58.016609Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Checked before close: no driver exposing MOUNT_TRACK_RATE_OFFSET (mount_ioptron, mount_simulator, the shared mount base) has a parked guard on it, so a parked mount is not refused by driver code. Whether iOptron firmware refuses the command while parked was not verified on hardware.",
+      "tokens": null
+    },
+    {
+      "event_id": "0296a702-5692-407d-b8e6-dbe7abcb4a21",
+      "event": "ticket/closed",
+      "at": "2026-12-25T22:22:00.386271Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-25T22:22:00.386249Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "58f69adc43616f6e73544c557f421b5bc29fe3bc"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "070e05aebb357a052238f8adf78e66c3b42eff2c",
+        "tree": "9e236afd7adcf2b7db4692c242291c22915335a1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T21:12:19.910406Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a005422a-28d6-4057-964f-2c77189c1e46/9e236afd7adc-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "070e05aebb357a052238f8adf78e66c3b42eff2c",
+        "tree": "9e236afd7adcf2b7db4692c242291c22915335a1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T21:15:20.998107Z",
+        "duration_s": 181.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a005422a-28d6-4057-964f-2c77189c1e46/9e236afd7adc-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "91dee2c914a990472932881f5fa2a9966c59e800",
+        "tree": "5cdbaff52315a3f2fd4870167e6bb2f722730d7e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T21:36:56.122224Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a005422a-28d6-4057-964f-2c77189c1e46/5cdbaff52315-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "91dee2c914a990472932881f5fa2a9966c59e800",
+        "tree": "5cdbaff52315a3f2fd4870167e6bb2f722730d7e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T21:39:15.523713Z",
+        "duration_s": 139.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a005422a-28d6-4057-964f-2c77189c1e46/5cdbaff52315-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b605670fe296ec228ef75db350d0cfc24e881f0c",
+        "tree": "f7e08dd6ff459bc92940b20908f3c3ce3b67f407",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T21:57:35.661098Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a005422a-28d6-4057-964f-2c77189c1e46/f7e08dd6ff45-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b605670fe296ec228ef75db350d0cfc24e881f0c",
+        "tree": "f7e08dd6ff459bc92940b20908f3c3ce3b67f407",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T21:59:50.801700Z",
+        "duration_s": 135.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a005422a-28d6-4057-964f-2c77189c1e46/f7e08dd6ff45-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "59ba15f74c2e8df8ee2c4d455c913dde77136095",
+        "tree": "992a3d87a6b299653f96a819ea35465c806d8454",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T22:16:20.651652Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a005422a-28d6-4057-964f-2c77189c1e46/992a3d87a6b2-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "59ba15f74c2e8df8ee2c4d455c913dde77136095",
+        "tree": "992a3d87a6b299653f96a819ea35465c806d8454",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T22:18:34.856608Z",
+        "duration_s": 134.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a005422a-28d6-4057-964f-2c77189c1e46/992a3d87a6b2-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. The next run can still drift after a preemption or abort during the offset change (requirement not met). indigo_drivers/agent_planner/indigo_agent_planner_exec.c:155-165 (append_clear_offset) and indigo_agent_planner.c:2051-2056 (after_execution). When a run is interrupted while its own MOUNT_TRACK_RATE_OFFSET change is BUSY, the mount drivers drop the clearing change (INDIGO_COPY_VALUES_PROCESS_CHANGE, used by mount_ioptron and mount_simulator). agents_idle() does not look at that property, so the stop wait ends at once, the next run is dispatched while the property is still BUSY, and the clearing \"before\" is dropped too. The run's change then completes and the next target is tracked with the old offset.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, the suite's stand-in mount with its own 50 ms change time): ordinary task with set_object_motion(), abort_current urgent task added as soon as the mount received the change. Log \"2,0.5;0,0;0,0;\", and 3 s into the running urgent task the offset is still RA 2 / DEC 0.5, state OK. Same with 0.3 s and 1 s. The existing case track_offset_is_cleared_after_interruptions misses it because mount_log_is() waits 300 ms before the interruption, and it logs received, not applied, changes.\nCorrection: do not start the next run (and do not count the clearing as done) while MOUNT_TRACK_RATE_OFFSET of the Mount Agent is BUSY, for example wait for it within STOP_TIMEOUT before the after-run clearing and before the dispatch, or repeat the clearing when the property leaves BUSY with a value other than 0. Add this interruption as a test that checks the value of the property, not only the log.\n\n2. The clearing makes a valid run fail. Same place (indigo_agent_planner_exec.c:207-210). The clearing is sent in the evaluation that starts the body and not awaited; the first step runs 0.1 s later (Sequencer.js start()). A body whose first step is set_object_motion() or set_track_rate_offset() fails with \"is busy\" when the mount needs longer than that. Probe: leftover offset 7/-3, change time 0.3 s: the Comet run fails busy, only \"0,0;\" reaches the mount; it succeeds with 50 ms. Before this change that body ran. DESIGN.md section 15 lists it, but only \"right after a run whose offset is still being cleared\", not for the clearing before the run itself, and the user guide does not mention the failure (it advises to set the offset after the slew, which avoids it). Waiting for the clearing to finish before the body starts (see 1) removes it.\n\n3. Documentation contradicts the behavior. indigo_drivers/agent_planner/doc/DESIGN.md:611 says a dropped clearing leaves the offset only \"until it is cleared before the next run\", and indigo_docs/INDIGO_PLANNER_GUIDE.md:561 says \"So the next target never drifts\"; finding 1 shows both to be wrong. Correct them with the fix.\n\n4. MIGRATION_STATUS.md:17 is not updated. Five integration cases were added to test_agent_planner_scripting.c, but the \"Automated Tests (Sim / HW)\" count of agent_planner is still 109 / 0; indigo_drivers/AGENTS.md requires recalculating it after every change to the integration tests. The five suites register 110 cases on this tree (config 19, reschedule 8, scripting 39, hooks 32, safety 12).\n",
+        "coverage": "Read the whole diff, the Planner executor paths, Sequencer.js, the mount_ioptron and mount_simulator change handling and Scheduler commit 8d3368639. Ran only a temporary probe outside the worktree (two cases, change time 0.05, 0.3 and 1 s); the implementer's suites and recorded checks were not rerun. Not verified: real mounts, a remote Scripting Agent host, Linux and Windows, sanitizer builds; hooks and the unsafe hold were checked by reading only, no new case covers the offset there.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "070e05aebb357a052238f8adf78e66c3b42eff2c",
+        "tree": "9e236afd7adcf2b7db4692c242291c22915335a1",
+        "at": "2026-12-25T21:18:04.481745Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. The wait can block every further run, including the UNSAFE, NIGHT_END and SHUTDOWN hooks, without limit when the related Mount Agent disappears. indigo_drivers/agent_planner/indigo_agent_planner.c:1682-1704 (offset_before_run) checks the offset of agent_in_use(ROLE_MOUNT), while clear_offset_start() (:1649) clears the mount the sequencer was taken with (scripting->mount). After the loss of a related instance such as \"Mount Agent #2\", agent_in_use() falls back to the default \"Mount Agent\". If that agent exists and shows an offset, the clearing of \"#2\" ends at once (no property, or already 0), offset_before_run() still returns OFFSET_PENDING, and the next tick starts it again with a new clear_since. So neither STOP_TIMEOUT nor CLEAR_HOOK_WAIT ever expires, and no change is sent to either mount.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, stand-in mounts, STOP_TIMEOUT 3 s): sequencer taken with \"Mount Agent #2\" (offset 0), a stand-in \"Mount Agent\" with offset RA 7; \"#2\" is detached during a run, then the Auxiliary Agent reports unsafe. For 30 s, until the probe ended, the planner stayed WAITING \"waiting for the mount to clear its track rate offset\"; the UNSAFE hook never started and no offset change was sent. The guide, DESIGN.md 8.4, PROPERTIES.md and planner.md promise at most 5 s for these hooks and an Alert end after STOP_TIMEOUT.\nCorrection: use one mount for the check and the clearing (the one of SEQUENCER_OWNER, as clear_offset_start() does), and keep the start of the wait over restarted clearings so both limits always expire. Add this as a test.\n\n2. A failure recorded while nothing could be dispatched ends the plan later without a new attempt. indigo_agent_planner.c:1624 sets clear_failed when a clearing that a dispatch once waited for reaches its deadline, also when the planner has meanwhile been paused (the same code path applies to an unsafe hold without an UNSAFE hook, by reading). The flag stays set until the next dispatch, possibly hours later, where offset_before_run() (:1686-1696) returns OFFSET_FAILED at once and offset_step() ends the process with Alert and SHUTDOWN.\nDemonstrated: leftover offset 7/-3, mount refuses the clearing, STOP_TIMEOUT 3 s; PAUSE during the wait, 5 s later the mount accepts changes again, resume. The process ends Alert \"The track rate offset of the mount was not cleared\", the mount receives no change after the resume, and the task does not run. A pause to repair the mount therefore ends the night's plan, although one attempt would have cleared the offset.\nCorrection: count a failure only for a dispatch that is still waiting at the deadline; drop clear_awaited/clear_failed when the decision leaves the wait (pause, hold, foreign sequence, no candidate), so the next dispatch starts a fresh clearing. Add a test with a pause during the wait.\n",
+        "coverage": "All four findings of the previous round are fixed. Whole diff, tests and documents read. Temporary probes outside the worktree, on the recorded build: STOP during the wait ends the process at once with OK; a foreign sequence during the wait is left to run and the wait resumes after it; the UNSAFE hook starts after 5.0 s with a refusing mount; a Scripting Agent cannot be unrelated while a process runs. The implementer's suites and the configured checks were not rerun. The unsafe-hold variant of finding 2 was read, not run. Not verified: hardware, real mount drivers, agents on another INDIGO server, Linux and Windows, sanitizer builds.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "91dee2c914a990472932881f5fa2a9966c59e800",
+        "tree": "5cdbaff52315a3f2fd4870167e6bb2f722730d7e",
+        "at": "2026-12-25T21:44:33.480314Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. A wait for one mount is served by a clearing that is still running for another mount, so a mount that would clear its offset at once gets no change, and the plan is delayed by up to STOP_TIMEOUT or ends Alert. indigo_drivers/agent_planner/indigo_agent_planner.c:1720-1725 (offset_before_run) checks the offset of offset_mount(), but starts a clearing only when none is in progress (if (!DEVICE_PRIVATE_DATA->clearing)); it does not compare clear_mount with that mount. A clearing goes on after the end of the process for up to STOP_TIMEOUT (60 s by default, up to 3600 s), and between two processes the user can relate another Mount Agent. The next EXECUTE_PLAN then waits for the new mount while the planner keeps sending changes to the old one; the first change for the new mount follows only when the old clearing has reached its deadline.\nDemonstrated with a temporary probe on this tree (real Scripting Agent, stand-in mounts, STOP_TIMEOUT 20 s): \"Mount Agent #2\" refuses the clearing; ABORT during the wait, relate \"Mount Agent #3\" (offset RA 5, accepts changes), EXECUTE_PLAN again.\n- #3 needs 0.05 s: the task succeeded only 21.2 s after the start; until the last change every change went to #2, about one a second.\n- #3 needs 1.5 s: the process ended Alert and the task did not run, although #3 showed 0 afterwards. The old clearing began just before the new wait, so only its short lead was left for #3.\nThe usual reaction to a mount that refuses the clearing, switching to another mount and starting again, is thus blocked or ends the plan. By reading, an UNSAFE, NIGHT_END or SHUTDOWN hook in this state starts after its 5 s without a single attempt to clear the mount in use. This contradicts DESIGN.md 8.4 (before a run it \"starts a clearing, or waits for the one in progress\", \"the next dispatch gets a fresh attempt with the full time\") and the message then blames the wrong mount.\nCorrection: in offset_before_run() start a clearing also when the one in progress is for another mount (clear_mount differs from mount); clear_offset_start() already replaces the mount and its limits. Add a test with a refusing mount, an ABORT, another related mount and a new start.\n",
+        "coverage": "Both findings of the previous round are fixed (read, with their new tests). Whole diff, tests and documents read; the five suites register 117 cases as stated. Temporary probes outside the worktree on the recorded build: an urgent task that takes over the wait keeps its limit (process ended after 5.0 s with STOP_TIMEOUT 5 s) and runs once the mount recovers; an unsafe hold without an UNSAFE hook drops the wait and the plan runs after it; a stale ALERT at offset 0 from before the start does not hold a run; the Scripting Agent lost and reloaded while the mount was Busy: the offset was cleared directly. By reading, an ALERT at 0 holds a run only after a change of the planner itself, and a fresh attempt is always made first. Related agents could not be changed while a process runs. The implementer's suites and configured checks were not rerun. Not verified: real mounts and drivers, in particular whether one refuses the change while parked (a parked mount that refuses it with an offset left would end the plan after STOP_TIMEOUT, as documented); a Scripting Agent related again during a direct clearing; agents on another INDIGO server; Linux, Windows, sanitizer builds.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "b605670fe296ec228ef75db350d0cfc24e881f0c",
+        "tree": "f7e08dd6ff459bc92940b20908f3c3ce3b67f407",
+        "at": "2026-12-25T22:05:34.301391Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Full diff master...59ba15f74 read (driver, wrapper script, tests, docs). The previous finding is fixed. Run on the current build: the four track_offset_wait_* cases and a temporary probe outside the worktree. Probe: ABORT, restart on the same refusing mount and four pause/resume cycles end Alert 4.0 s after the last resume (STOP_TIMEOUT 4); with a clearing left by an aborted process (STOP_TIMEOUT 60) the UNSAFE hook starts after 5.0 s on the same refusing mount, and after 3.0 s with offset 0 on another mount that needs 3 s. Not run: the complete integration suites (the implementer's note was relied on), the ASan build, Windows, Linux, real mounts and remote servers.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "59ba15f74c2e8df8ee2c4d455c913dde77136095",
+        "tree": "992a3d87a6b299653f96a819ea35465c806d8454",
+        "at": "2026-12-25T22:21:25.115269Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-25T21:12:16.323245Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction: test_agent_planner_scripting case track_offset_is_cleared_around_runs (real Scripting Agent, stand-in Mount Agent #2) against the unfixed Planner Agent fails: a task that sets the offset with set_object_motion() without resetting it leaves RA 2 / DEC 0.5 and the next run reads exactly that. After the fix the same case passes with the changes 0,0 (leftover before the first run); 2,0.5; 0,0 (after success); 2,0.5; 0,0 (after failure), and the next run reads 0/0. Further cases: urgent preemption, ABORT, abort by another client, Scripting Agent lost, orphan after a planner restart, RA-only offset, mount without the property, foreign sequence and foreign owner untouched.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T21:36:55.668693Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review findings fixed. Before (tests checking the value the mount applied, on the reviewed tree): track_offset_interrupted_while_busy fails, 1.5 s into the urgent task the mount has RA 2 / DEC 0.5, state OK; track_offset_set_by_the_first_step (leftover 7/-3, mount needs 0.3 s) fails, the run's own offset never reaches the mount; track_offset_is_cleared_after_the_unsafe_hold fails, the UNSAFE hook starts while the mount still has 2/0.5 Busy; track_offset_that_cannot_be_cleared fails, there was no wait or reported outcome. After: the planner observes MOUNT_TRACK_RATE_OFFSET, sends the clearing only when it is not Busy, repeats it until the mount shows 0, and dispatches the next run only then; bounded by STOP_TIMEOUT. All four cases pass (interruption with mounts needing 0.05, 0.3 and 1 s, by urgent task and by ABORT). Integration suites on the final tree: config 19, reschedule 8, scripting 43, hooks 32, safety 12, 114 cases, all passed. Stand-in mounts only, no hardware run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T21:57:35.327226Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Second review fixed. Before, on the reviewed tree: track_offset_wait_when_the_mount_disappears fails (UNSAFE hook not started within 12 s, STOP_TIMEOUT 3 s, default Mount Agent with an offset of its own); track_offset_wait_is_dropped_by_a_pause fails (after the resume the process ends Alert without a new attempt although the mount recovered). track_offset_wait_with_a_foreign_sequence_and_stop passed already and is new coverage. After: check and clearing use one mount (SEQUENCER_OWNER), clear_awaited/clear_failed are removed, and the decision loop alone owns the start, limits and outcome of the wait; every decision that does not wait and the end of the process drop it. All three pass. Integration suites on the final tree: config 19, reschedule 8, scripting 46, hooks 32, safety 12, 117 cases, all passed. Stand-in mounts only, no hardware run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T22:16:20.204125Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Third review fixed. Before, on the reviewed tree: track_offset_wait_after_an_aborted_process fails (Mount Agent #2 refuses the clearing, ABORT, Mount Agent #3 with a leftover offset related, immediate start, STOP_TIMEOUT 20 s, #3 needs 1.5 s): the task does not start within 8 s. After: a wait starts the clearing of the mount it checks also when a clearing of another mount is in progress, and a clearing of the same mount gets the full time of the new wait. The case passes, including the restart on the same mount near the old deadline (that part was not run separately before the fix). Integration suites on the final tree: config 19, reschedule 8, scripting 47, hooks 32, safety 12, 118 cases, all passed. Stand-in mounts only, no hardware run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T22:21:58.015230Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Checked before close: no driver exposing MOUNT_TRACK_RATE_OFFSET (mount_ioptron, mount_simulator, the shared mount base) has a parked guard on it, so a parked mount is not refused by driver code. Whether iOptron firmware refuses the command while parked was not verified on hardware.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "58f69adc43616f6e73544c557f421b5bc29fe3bc",
+      "tree": "992a3d87a6b299653f96a819ea35465c806d8454",
+      "base": "master",
+      "at": "2026-12-25T22:22:00.274935Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-25T20:45:09.754384Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-25T20:47:14.538520Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 5637562.621,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 8
+    }
+  },
+  "journal": {
+    "entries": 91,
+    "sha256": "09348d3f72aafb4db7d04780a2d5eba186740cb890eab8c964ea4c642ca8cb5e"
+  }
+}
