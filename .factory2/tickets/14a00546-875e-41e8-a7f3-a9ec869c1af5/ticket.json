@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "ticket_id": "14a00546-875e-41e8-a7f3-a9ec869c1af5",
+  "revision": 3,
+  "title": "Update Factory and check redundant model overrides",
+  "description": "Upgrade the INDIGO Factory installation from the adjacent ai_factory_2 source using its supported upgrade procedure. Compare the four pre-existing uncommitted OpenAI and Anthropic model edits in .factory2/config.json with the upgraded defaults. Verify the effect of inheriting defaults versus reverting to the tracked values and report which overrides are redundant. Preserve the owner's uncommitted work, project-specific implementation tier, checks, rules and tickets.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-26T22:44:24.079002Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "ed26fb6f-5a08-4064-bd5a-3168124270ae",
+      "event": "ticket/created",
+      "at": "2026-12-26T22:44:24.080468Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3d0860c4-37ba-43e7-b5ad-6c98a158cf56",
+      "event": "ticket/confirmed",
+      "at": "2026-12-26T22:44:52.870032Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "0bd5065b-06fb-43e2-b290-341fc80b6090",
+      "event": "ticket/note",
+      "at": "2026-12-26T22:44:58.570627Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner confirmed the proposal and authorized starting the ticket and removing redundant model settings from .factory2/config.json. Remove model settings duplicated by the new defaults while preserving all effective model choices including the project implementation tier (strong), checks and unrelated settings. The four local edits are in scope and their effect must be preserved through inheritance. Verify before and after.",
+      "tokens": null
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T22:44:58.569349Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The owner confirmed the proposal and authorized starting the ticket and removing redundant model settings from .factory2/config.json. Remove model settings duplicated by the new defaults while preserving all effective model choices including the project implementation tier (strong), checks and unrelated settings. The four local edits are in scope and their effect must be preserved through inheritance. Verify before and after.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-26T22:44:24.079002Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-26T22:44:52.869896Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 3,
+    "sha256": "19bd681106bf9b842842083082e5d134d4c39e13bdfa244a02454e6b9a2d65b4"
+  }
+}
