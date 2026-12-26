@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000064
+#define DRIVER_VERSION       0x03000065
 #define DRIVER_NAME          "indigo_mount_lx200"
 #define DRIVER_LABEL         "LX200 Mount"
 #define MOUNT_DEVICE_NAME    "Mount LX200"
@@ -435,6 +435,7 @@ typedef struct {
 	int position_failures;
 	char product[64];
 	bool slewing, tracking, parked, parking, homed, homing;
+	char onstep_pec_status;
 	// An OpenAstroTracker cannot be asked whether it is parked, so the driver remembers it.
 	// See meade_update_oat_state().
 	bool oat_parked, oat_park_expected;
@@ -719,9 +720,8 @@ static bool meade_command(indigo_device *device, char *command, ...) {
 	return result >= 0;
 }
 
-// Like meade_command(), but the # is counted, so the result tells a bare # (1) from no
-// reply at all (0) and an I/O error (-1). The # is not part of the response.
-static long meade_counted_command(indigo_device *device, char *command) {
+// Keep the delimiter so a partial response can be distinguished from a complete frame.
+static long meade_raw_command(indigo_device *device, char *command) {
 	if (!meade_validate_handle(device)) {
 		return -1;
 	}
@@ -732,14 +732,21 @@ static long meade_counted_command(indigo_device *device, char *command) {
 	if (result >= 0) {
 		result = indigo_uni_read_section2(PRIVATE_DATA->handle, PRIVATE_DATA->response, sizeof(PRIVATE_DATA->response) - 1, "#", "", INDIGO_DELAY(PRIVATE_DATA->timeout), INDIGO_DELAY(0.1));
 	}
-	if (result > 0 && PRIVATE_DATA->response[result - 1] == '#') {
-		PRIVATE_DATA->response[result - 1] = 0;
-	}
 	if (result >= 0) {
 		indigo_usleep(50000);
 	} else {
 		// a failed write or read may have lost the port
 		meade_validate_handle(device);
+	}
+	return result;
+}
+
+// Like meade_command(), but the # is counted, so the result tells a bare # (1) from no
+// reply at all (0) and an I/O error (-1). The # is not part of the response.
+static long meade_counted_command(indigo_device *device, char *command) {
+	long result = meade_raw_command(device, command);
+	if (result > 0 && PRIVATE_DATA->response[result - 1] == '#') {
+		PRIVATE_DATA->response[result - 1] = 0;
 	}
 	return result;
 }
@@ -1580,8 +1587,18 @@ static bool meade_sync(indigo_device *device, double ra, double dec) {
 	return true;
 }
 
+// Only idle and playing confirm a binary playback setting. OnStepX may append an index dot.
+static char onstep_read_pec(indigo_device *device) {
+	long count = meade_raw_command(device, ":$QZ?#");
+	const char *status = PRIVATE_DATA->response;
+	bool complete = (count == 2 && status[1] == '#') || (count == 3 && status[1] == '.' && status[2] == '#');
+	return complete && (status[0] == 'P' || status[0] == 'I') ? status[0] : 0;
+}
+
 static bool meade_pec(indigo_device *device, bool on) {
 	if (MOUNT_TYPE_ON_STEP_ITEM->sw.value) {
+		// A write has no acknowledgement. It cannot confirm a later parked restore.
+		PRIVATE_DATA->onstep_pec_status = 0;
 		return meade_no_reply_command(device, on ? ":$QZ+#" : ":$QZ-#");
 	}
 	return false;
@@ -3191,9 +3208,8 @@ static void meade_init_onstep_mount(indigo_device *device) {
 		INDIGO_DRIVER_LOG(DRIVER_NAME, "Firmware: %s", PRIVATE_DATA->response);
 		INDIGO_COPY_VALUE(MOUNT_INFO_FIRMWARE_ITEM->text.value, PRIVATE_DATA->response);
 	}
-	if (meade_command(device, ":$QZ?#")) {
-		indigo_set_switch(MOUNT_PEC_PROPERTY, PRIVATE_DATA->response[0] == 'P' ? MOUNT_PEC_ENABLED_ITEM : MOUNT_PEC_DISABLED_ITEM, true);
-	}
+	PRIVATE_DATA->onstep_pec_status = onstep_read_pec(device);
+	indigo_set_switch(MOUNT_PEC_PROPERTY, PRIVATE_DATA->onstep_pec_status == 'P' ? MOUNT_PEC_ENABLED_ITEM : MOUNT_PEC_DISABLED_ITEM, true);
 	if (meade_command(device, ":GX96#")) {
 		if (PRIVATE_DATA->response[0] == 'E') {
 			indigo_set_switch(ONSTEP_PREFERRED_PIER_SIDE_PROPERTY, ONSTEP_PREFERRED_PIER_SIDE_EAST_ITEM, true);
@@ -5676,7 +5692,23 @@ static void mount_track_rate_handler(indigo_device *device) {
 static void mount_pec_handler(indigo_device *device) {
 	MOUNT_PEC_PROPERTY->state = INDIGO_OK_STATE;
 	//+ mount.MOUNT_PEC.on_change
-	if (!meade_pec(device, MOUNT_PEC_ENABLED_ITEM->sw.value)) {
+	if (IS_PARKED || PRIVATE_DATA->parked) {
+		// Compare with the readback, not the switch values the generator copied from the request.
+		char status = 0;
+		if (MOUNT_TYPE_ON_STEP_ITEM->sw.value) {
+			if (!PRIVATE_DATA->onstep_pec_status) {
+				PRIVATE_DATA->onstep_pec_status = onstep_read_pec(device);
+			}
+			status = PRIVATE_DATA->onstep_pec_status;
+		}
+		if (status != (MOUNT_PEC_ENABLED_ITEM->sw.value ? 'P' : 'I')) {
+			if (status) {
+				indigo_set_switch(MOUNT_PEC_PROPERTY, status == 'P' ? MOUNT_PEC_ENABLED_ITEM : MOUNT_PEC_DISABLED_ITEM, true);
+			}
+			indigo_reject_change(device, MOUNT_PEC_PROPERTY, "Mount is parked!");
+			return;
+		}
+	} else if (!meade_pec(device, MOUNT_PEC_ENABLED_ITEM->sw.value)) {
 		MOUNT_PEC_PROPERTY->state = INDIGO_ALERT_STATE;
 	}
 	//- mount.MOUNT_PEC.on_change
@@ -6106,7 +6138,7 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client 
 		INDIGO_COPY_VALUES_PROCESS_CHANGE(MOUNT_TRACK_RATE_PROPERTY, mount_track_rate_handler);
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(MOUNT_PEC_PROPERTY, property)) {
-		INDIGO_REJECT_CHANGE_IF(IS_PARKED, MOUNT_PEC_PROPERTY, "Mount is parked!");
+		INDIGO_REJECT_CHANGE_IF(IS_PARKED && (!MOUNT_TYPE_ON_STEP_ITEM->sw.value || indigo_switch_match(MOUNT_PEC_ENABLED_ITEM, property) != MOUNT_PEC_ENABLED_ITEM->sw.value || indigo_switch_match(MOUNT_PEC_DISABLED_ITEM, property) != MOUNT_PEC_DISABLED_ITEM->sw.value), MOUNT_PEC_PROPERTY, "Mount is parked!");
 		INDIGO_COPY_VALUES_PROCESS_CHANGE(MOUNT_PEC_PROPERTY, mount_pec_handler);
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(MOUNT_ALIGNMENT_RESET_PROPERTY, property)) {

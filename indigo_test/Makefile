@@ -313,6 +313,7 @@ DOME_TALON6ROR_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_dome_talon6ror.a
 GPS_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_gps_simulator.a $(TEST_LDFLAGS) -lindigocat
 GPS_NMEA_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_gps_nmea.a $(TEST_LDFLAGS) -lindigocat
 MOUNT_IOPTRON_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_ioptron.a $(TEST_LDFLAGS) -lindigocat
+LX200_AGENT_ARCHIVES = $(BUILD_DRIVERS)/indigo_agent_mount.a $(BUILD_DRIVERS)/indigo_agent_config.a
 MOUNT_LX200_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_lx200.a $(TEST_LDFLAGS) -lindigocat
 MOUNT_NEXSTAR_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_nexstar.a $(TEST_LDFLAGS) ../indigo_drivers/mount_nexstar/externals/libnexstar/build/lib/libnexstar.a -lindigocat
 MOUNT_NEXSTARAUX_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_nexstaraux.a $(TEST_LDFLAGS) -lindigocat
@@ -1141,8 +1142,8 @@ LX200_TEST_CFLAGS = $(TEST_CFLAGS) -Wall -Wextra -Werror -Wno-unused-function -W
 $(INTEGRATION_BUILD)/mount_lx200_simulator: ../indigo_drivers/mount_lx200/mount_lx200_simulator/mount_lx200_simulator.c simulator_common/serial_simulator_common.h simulator_common/serial_motion.h | $(INTEGRATION_BUILD)
 	$(CC) $(LX200_TEST_CFLAGS) -o $@ $< -lm
 
-$(INTEGRATION_BUILD)/test_mount_lx200_simulator: integration/test_mount_lx200_simulator.c integration/mount_coordinates_test_common.h integration/serial_simulator_test_common.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/mount_lx200_simulator $(BUILD_DRIVERS)/indigo_mount_lx200.a | $(INTEGRATION_BUILD)
-	$(CC) $(LX200_TEST_CFLAGS) -o $@ $< $(MOUNT_LX200_SIMULATOR_TEST_LDFLAGS)
+$(INTEGRATION_BUILD)/test_mount_lx200_simulator: integration/test_mount_lx200_simulator.c integration/mount_coordinates_test_common.h integration/serial_simulator_test_common.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/mount_lx200_simulator $(BUILD_DRIVERS)/indigo_mount_lx200.a $(LX200_AGENT_ARCHIVES) | $(INTEGRATION_BUILD)
+	$(CC) $(LX200_TEST_CFLAGS) -o $@ $< $(LX200_AGENT_ARCHIVES) $(MOUNT_LX200_SIMULATOR_TEST_LDFLAGS)
 
 MOUNT_ASI_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_asi.a $(TEST_LDFLAGS) -lindigocat
 
@@ -1151,8 +1152,8 @@ MOUNT_ASI_SIMULATOR_TEST_LDFLAGS = $(BUILD_DRIVERS)/indigo_mount_asi.a $(TEST_LD
 $(INTEGRATION_BUILD)/test_mount_asi_simulator: integration/test_mount_asi_simulator.c integration/serial_simulator_test_common.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/mount_lx200_simulator $(BUILD_DRIVERS)/indigo_mount_asi.a | $(INTEGRATION_BUILD)
 	$(CC) $(LX200_TEST_CFLAGS) -o $@ $< $(MOUNT_ASI_SIMULATOR_TEST_LDFLAGS)
 
-$(INTEGRATION_BUILD)/test_mount_lx200_simulator_sanitize: integration/test_mount_lx200_simulator.c integration/mount_coordinates_test_common.h integration/serial_simulator_test_common.h integration/simulator_test_common.h test_runner.h ../indigo_drivers/mount_lx200/indigo_mount_lx200.c $(INTEGRATION_BUILD)/mount_lx200_simulator | $(INTEGRATION_BUILD)
-	$(CC) $(TEST_CFLAGS) -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -o $@ $< ../indigo_drivers/mount_lx200/indigo_mount_lx200.c $(TEST_LDFLAGS) -lindigocat -fsanitize=address,undefined
+$(INTEGRATION_BUILD)/test_mount_lx200_simulator_sanitize: integration/test_mount_lx200_simulator.c integration/mount_coordinates_test_common.h integration/serial_simulator_test_common.h integration/simulator_test_common.h test_runner.h ../indigo_drivers/mount_lx200/indigo_mount_lx200.c $(INTEGRATION_BUILD)/mount_lx200_simulator $(LX200_AGENT_ARCHIVES) | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -o $@ $< ../indigo_drivers/mount_lx200/indigo_mount_lx200.c $(LX200_AGENT_ARCHIVES) $(TEST_LDFLAGS) -lindigocat -fsanitize=address,undefined
 
 # Detach-abort registry and mount manual-motion ownership: the bus API, the generated mount
 # simulator and LX200 drivers (LX200 against its serial simulator) and the Mount Agent, with owners

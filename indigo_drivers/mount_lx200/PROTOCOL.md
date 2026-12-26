@@ -527,6 +527,8 @@ Tracking after a goto: `MOUNT_ON_COORDINATES_SET.TRACK` slews to the target and 
 | Function | TeenAstro | aGotino | OAT | ESP32Go | Generic |
 | --- | --- | --- | --- | --- | --- |
 
+While an OnStep mount is parked, restoring `MOUNT_PEC` succeeds only if the saved setting matches confirmed playback status (`I` for disabled or `P` for enabled). The driver reuses the status read at connection. If that status is unknown or a subsequent PEC write had no acknowledgement, an apparent match requires a fresh `:$QZ?#` reply. A differing or unconfirmed setting returns ALERT. The driver sends neither a PEC write nor an unpark command during a parked restore.
+
 ## 14. Auxiliary and other commands
 
 | Function | LX200 Classic | Autostar / LX200GPS | Gemini L4/L5 | 10micron | AP GTO |

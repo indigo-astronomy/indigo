@@ -395,8 +395,8 @@
 |  | 2026-10-07 01:51 | 3.0.0.80 | linux arm64 | TeenAstro | 35 / 35 | ✅ OK |
 |  | 2026-10-07 02:01 | 3.0.0.80 | linux arm64 | simulator | 150 / 150 | ✅ OK |
 |  | 2026-10-07 02:19 | 3.0.0.80 | linux arm64 | aGotino | 35 / 35 | ✅ OK |
-|  | 2026-11-27 19:07 | 3.0.0.95 | mac arm64 | simulator | 191 / 191 | ✅ OK |
 |  | 2026-12-24 10:29 | 3.0.0.100 | linux x64 | simulator | 207 / 207 | ✅ OK |
+|  | 2026-12-26 22:31 | 3.0.0.101 | mac arm64 | simulator | 209 / 208 | ❌ Failed |
 | mount_nexstar | 2026-09-23 23:55 | 3.0.0.35 | mac arm64 | MountSim 2.3 (SE wedge EQ) | 20 / 20 | ✅ OK |
 |  | 2026-09-24 06:25 | 3.0.0.35 | mac arm64 | MountSim 2.3 (CGEM) | 21 / 21 | ✅ OK |
 |  | 2026-09-24 06:32 | 3.0.0.35 | mac arm64 | MountSim 2.3 (CGE) | 20 / 20 | ✅ OK |
