@@ -1,0 +1,638 @@
+{
+  "schema_version": 1,
+  "ticket_id": "83870f0c-50c9-4f54-a17f-c2af80482a83",
+  "revision": 27,
+  "title": "indigo_mount_nyx: fix goto refused right after a guide pulse, unpark undone by a late status and too short park start time",
+  "description": "Findings of the first run on a real mount (NYX-88, firmware 2.1.1, USB, 24 of 25 hardware tests passed) and of the comparison with the INDI NYX-101 driver.\n\n1. A goto sent 7 ms after the nominal end of a 100 ms guide pulse was refused by the mount with 8 (already in motion), hardware test nyx_refuses_pulses_while_slewing failed in its last step. In the log the status was free again 19 ms or more after the nominal end of a pulse. When :MS# answers 8 the driver shall repeat it for up to 0.5 s, in short bounded steps, before it reports the refusal. Other answers are reported at once, an abort must still work.\n2. After :hR# was accepted the mount may report P for a moment (INDI guards against this for up to 10 s). Such a status shall not set MOUNT_PARK back to PARKED or make the driver refuse motion for up to 10 s after the accepted unpark. The guard ends as soon as the mount reports not parked, and a new park of the driver ends it. If P is still reported after 10 s the mount is shown as parked.\n3. A park may need up to 10 s to start (now 5 s) before Park failed is reported. Goto and home keep 5 s.\n\nSimulator: add options that end guide pulses late (the mount stays in motion, :MS# answers 8), keep P in :GU# for a time after an accepted :hR#, and delay the start of a park. Defaults of existing tests stay valid. Add simulator tests for all three, including the expiry of each limit. Hardware suite: keep nyx_refuses_pulses_while_slewing as it is, it must pass with the fix. Increase the driver version, record the run with tools/run_driver_test.py. Do not copy code from INDI (other licence).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-26T18:57:17.770596Z",
+  "status": "closed",
+  "branch": "ticket/83870f0c-50c9-4f54-a17f-c2af80482a83",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "9375ab8c-cf05-4e8d-8439-1968c43e5b08",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ce68420c-2002-4299-aee4-856beb2460c5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T18:57:34.333532Z",
+          "last_activity_at": "2026-12-26T19:58:36.795978Z",
+          "ended_at": "2026-12-26T19:58:36.795978Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3662462.446,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T18:57:34.333532Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/83870f0c-50c9-4f54-a17f-c2af80482a83"
+        },
+        {
+          "at": "2026-12-26T19:58:36.795978Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3662462.446,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5a1672af-fd31-47f4-9d06-86befbec4fd0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "claude",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T19:58:36.796008Z",
+          "last_activity_at": "2026-12-26T20:07:51.201359Z",
+          "ended_at": "2026-12-26T20:07:51.201359Z",
+          "outcome": {
+            "summary": "Full diff read; log of the real mount compared (goto 7 ms after a pulse end answered 8). All users of parked and MOUNT_PARK read, reconnect and lost connection included. Regenerated output identical, version 3, header unchanged. The 7 new cases and the adapted goto_refusals and park_failures fail on 3.0.0.2 and pass now on both firmwares; removing the abort check, the 10 s expiry or the reset by a new park each fails a case. Hardware case nyx_refuses_pulses_while_slewing with --pulse-end-delay 300: old driver fails as the real mount did, new one passes. Hardware suite on the simulator with 25/4000/7000 ms delays, parked, park opt-in: 28 passed. Known: a goto sent during a manual motion delays the stop of that motion by up to 0.5 s. No real mount, no full simulator suite rerun, no Windows or macOS build.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 554405.351,
+          "tokens": null
+        },
+        {
+          "attempt_id": "076ce60f-122c-4d60-be2e-ca0c05c211ec",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T20:43:20.407429Z",
+          "last_activity_at": "2026-12-26T20:46:54.521332Z",
+          "ended_at": "2026-12-26T20:46:54.521332Z",
+          "outcome": {
+            "summary": "Second review, changes cdbcc192d..cacee8a97. Correction of the first record: abort_ends_the_repeated_goto had not been run on driver 3.0.0.2 then; it was run now and fails there, so all 7 new cases of that round fail on the old driver. No repeat of :MS# during a manual motion of the driver: defect_goto_during_manual_motion fails on cdbcc192d and passes now on both firmwares, the stop follows after 25 and 50 ms. Simulator compared with every :GU#, :Gm#, :GT# and :MS# of the log: it matches for firmware 2. The log can not show a # after :MS#, confirmed from the code. Regenerated output identical, no test weakened. Focused cases only: manual, abort, tracking, pier, refusals, goto after a pulse. Known: the kept side of the pier and the 60.16427 Hz also apply to firmware 1 although the simulator header says firmware 2 only. No real mount, no full suite.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 214113.903,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a6cecdca-36cf-48d6-bc6a-0c176fd516d7",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T20:47:27.653664Z",
+          "last_activity_at": "2026-12-26T20:47:27.653683Z",
+          "ended_at": "2026-12-26T20:47:27.653683Z",
+          "outcome": {
+            "summary": "Edit cacee8a97..592bdb605: comments only, both files are identical with the comments stripped. The three minor points of the second review are corrected and the comments agree with the log of the real mount. No compile and no test run for this edit; coverage of the code is that of the two earlier reviews.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.019,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T19:58:36.796008Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T20:07:51.201359Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Full diff read; log of the real mount compared (goto 7 ms after a pulse end answered 8). All users of parked and MOUNT_PARK read, reconnect and lost connection included. Regenerated output identical, version 3, header unchanged. The 7 new cases and the adapted goto_refusals and park_failures fail on 3.0.0.2 and pass now on both firmwares; removing the abort check, the 10 s expiry or the reset by a new park each fails a case. Hardware case nyx_refuses_pulses_while_slewing with --pulse-end-delay 300: old driver fails as the real mount did, new one passes. Hardware suite on the simulator with 25/4000/7000 ms delays, parked, park opt-in: 28 passed. Known: a goto sent during a manual motion delays the stop of that motion by up to 0.5 s. No real mount, no full simulator suite rerun, no Windows or macOS build."
+        },
+        {
+          "at": "2026-12-26T20:43:20.407429Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T20:46:54.521332Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second review, changes cdbcc192d..cacee8a97. Correction of the first record: abort_ends_the_repeated_goto had not been run on driver 3.0.0.2 then; it was run now and fails there, so all 7 new cases of that round fail on the old driver. No repeat of :MS# during a manual motion of the driver: defect_goto_during_manual_motion fails on cdbcc192d and passes now on both firmwares, the stop follows after 25 and 50 ms. Simulator compared with every :GU#, :Gm#, :GT# and :MS# of the log: it matches for firmware 2. The log can not show a # after :MS#, confirmed from the code. Regenerated output identical, no test weakened. Focused cases only: manual, abort, tracking, pier, refusals, goto after a pulse. Known: the kept side of the pier and the 60.16427 Hz also apply to firmware 1 although the simulator header says firmware 2 only. No real mount, no full suite."
+        },
+        {
+          "at": "2026-12-26T20:47:27.653664Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T20:47:27.653683Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Edit cacee8a97..592bdb605: comments only, both files are identical with the comments stripped. The three minor points of the second review are corrected and the comments agree with the log of the real mount. No compile and no test run for this edit; coverage of the code is that of the two earlier reviews."
+        }
+      ],
+      "result": {
+        "summary": "Edit cacee8a97..592bdb605: comments only, both files are identical with the comments stripped. The three minor points of the second review are corrected and the comments agree with the log of the real mount. No compile and no test run for this edit; coverage of the code is that of the two earlier reviews.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 768519.273,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "330a8e60-813e-40a0-8396-20460d8f8fa5",
+      "event": "ticket/created",
+      "at": "2026-12-26T18:57:17.771604Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "218b4be8-f219-463a-8696-d1a4bfd9e894",
+      "event": "ticket/confirmed",
+      "at": "2026-12-26T18:57:20.427125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "03b3c092-d910-4d2c-b1e7-7a2cd5afa406",
+      "event": "task/progress",
+      "at": "2026-12-26T18:57:34.334533Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9375ab8c-cf05-4e8d-8439-1968c43e5b08",
+      "text": "Implementation started on branch ticket/83870f0c-50c9-4f54-a17f-c2af80482a83"
+    },
+    {
+      "event_id": "06ea47cd-112f-40c3-b413-bdc519cbf0c5",
+      "event": "ticket/started",
+      "at": "2026-12-26T18:57:34.336253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/83870f0c-50c9-4f54-a17f-c2af80482a83",
+      "base": "master"
+    },
+    {
+      "event_id": "d71e954d-d2cc-48ea-856e-ebd64eee1756",
+      "event": "task/progress",
+      "at": "2026-12-26T18:59:21.120724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9375ab8c-cf05-4e8d-8439-1968c43e5b08",
+      "text": "Reading the driver and the mount log, simulator options come first",
+      "attempt_id": "ce68420c-2002-4299-aee4-856beb2460c5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "a332c5dc-4010-4903-81c0-7b911c0ff6d8",
+      "event": "task/progress",
+      "at": "2026-12-26T19:03:26.412543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9375ab8c-cf05-4e8d-8439-1968c43e5b08",
+      "text": "New cases fail on 3.0.0.2 as expected, driver fix written, running them on it"
+    },
+    {
+      "event_id": "ff80cd4e-9f61-44ba-8630-0bcbc4574a1b",
+      "event": "task/progress",
+      "at": "2026-12-26T19:11:56.272605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9375ab8c-cf05-4e8d-8439-1968c43e5b08",
+      "text": "Hardware suite against simulators with late pulse ends, unpark status and park start"
+    },
+    {
+      "event_id": "cb300570-a7ad-468b-b2df-53d7a4ef5d94",
+      "event": "ticket/note",
+      "at": "2026-12-26T19:58:06.314111Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and result, driver 3.0.0.3.\nReproduction: on the real mount (firmware 2.1.1) :MS# 7 ms after the end of a guide pulse was answered 8, the state was free 19 ms after an end; the answer has no #. The simulator options --pulse-end-delay, --unpark-report-delay and --park-start-delay (default 0, unchanged behaviour) reproduce the three cases. Driver 3.0.0.2 against --pulse-end-delay 300 fails nyx_refuses_pulses_while_slewing of the hardware suite with the same assertion as the real mount. The late P after an unpark and a park start after 7 to 10 s come from the ticket, no log shows them.\nFix: :MS# answered 8, and only 8, is repeated every 50 ms for at most 0.5 s; an abort requested meanwhile ends the goto with 'Slew aborted' and no further :MS#. After an accepted :hR# a reported P is ignored until the first state without P, a new park, a disconnect or 10 s. A park has 10 s to start, goto and home keep 5 s.\nTests: 7 new cases on both firmwares, adapted goto_refusals, park_failures and parked_at_connect. The new cases and the first two adapted ones were run on 3.0.0.2 and fail there; seven single mutations of the fix each make a case fail. defect_goto_starts_tracking and tracking_request_during_goto now start nearer to the target, the slew from the pole came too close to the 10 s wait limit.\nResults (simulator, linux arm64): recorded run 138/138; address and undefined behaviour sanitizers 131/131 and 7/7, no report; hardware suite against the simulator with the options 300/4000/7000 ms, home and park included: firmware 2 29/29, firmware 1 29/29, TCP alt-az with default options 29/29.\nNot verified: no run on a mount with this version; whether 0.5 s is enough on firmware 1; Windows and macOS not built. A sync refused right after a pulse is not repeated.",
+      "tokens": null
+    },
+    {
+      "event_id": "9d3c4a01-9130-4f55-968b-1872ca36cb47",
+      "event": "task/progress",
+      "at": "2026-12-26T19:58:06.462934Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9375ab8c-cf05-4e8d-8439-1968c43e5b08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6e87aed4-9918-4fb6-9865-507a8f62d02d",
+      "event": "task/progress",
+      "at": "2026-12-26T19:58:06.478022Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9375ab8c-cf05-4e8d-8439-1968c43e5b08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0a849547-e48b-4a79-8650-781973073850",
+      "event": "check/passed",
+      "at": "2026-12-26T19:58:06.481623Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cdbcc192ddb2ca710077b67722ecb097464d5399",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "03b3be24-e8ba-46e9-9e72-9db413867681",
+      "event": "task/progress",
+      "at": "2026-12-26T19:58:36.796044Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "11e688a2-da69-4e85-b194-37d2e1562f83",
+      "event": "review/started",
+      "at": "2026-12-26T19:58:36.796276Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "7f2c48c1-aef5-476b-8a1b-54dce18fdae5",
+      "event": "task/progress",
+      "at": "2026-12-26T19:58:36.927579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "text": "Reviewer started: reading the diff and the log of the mount",
+      "attempt_id": "5a1672af-fd31-47f4-9d06-86befbec4fd0",
+      "worker": {
+        "provider": "claude",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "9c8669d8-4597-4b15-ac33-ae30b7a3bba9",
+      "event": "task/progress",
+      "at": "2026-12-26T20:00:25.336094Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "text": "Running the new cases on the old, new and mutated driver"
+    },
+    {
+      "event_id": "b42fd52b-5655-43ff-9bd8-371584b1a693",
+      "event": "task/progress",
+      "at": "2026-12-26T20:07:51.201417Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "51b2bc7a-e594-440d-8759-698359f72f7c",
+      "event": "review/passed",
+      "at": "2026-12-26T20:07:51.201714Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cdbcc192ddb2ca710077b67722ecb097464d5399",
+      "returned": 0
+    },
+    {
+      "event_id": "97004eae-a419-4ba4-9aca-802a1273dbd3",
+      "event": "ticket/note",
+      "at": "2026-12-26T20:42:47.189864Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Corrections after the review, driver still 3.0.0.3.\n1. A goto refused with 8 while the driver itself moves the mount by hand is not repeated. New case defect_goto_during_manual_motion on both firmwares: without the correction 11 and 6 :MS# instead of 1, with it the stop follows the refused goto after 0.025 s and 0.050 s.\n2. Correction of the earlier note: the log of the real mount does NOT show that the answer to :MS# has no #. The driver reads exactly one byte there and the rest is dropped by tcflush without a log line. The firmware 2 command reference documents the #, so the simulator keeps it by default; --goto-digit-only leaves it out and is tested. The driver does not wait for a #.\n3. Simulator, firmware 2, corrected after the log (2.1.1): G instead of g for pulses and for arrow keys at presets up to 3; g stays for a moment after a fast motion is stopped; no n from the start of a goto that was started with the tracking off; the side of the pier is kept during a goto; :GT# is 60.16427.\nResults (simulator, linux arm64): recorded run 141/141; sanitizers 134/134 and 7/7, no report; hardware suite against the simulator with the delays 300/4000/7000 ms: firmware 2 29/29, firmware 2 with --goto-digit-only 29/29, firmware 1 29/29; TCP alt-az with default options 29/29.",
+      "tokens": null
+    },
+    {
+      "event_id": "6cad842d-23d7-4fec-a805-4b78c717d369",
+      "event": "task/progress",
+      "at": "2026-12-26T20:42:47.346943Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b4161595-2708-40ac-942e-5063a219e831",
+      "event": "task/progress",
+      "at": "2026-12-26T20:42:47.362357Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d46486b9-307b-41cc-8b81-577e4f09974b",
+      "event": "check/passed",
+      "at": "2026-12-26T20:42:47.366418Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cacee8a971fbfc10a47d4519b48d71fe6fb2502b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "961b2902-2ffb-4a81-b16d-91584a2e47eb",
+      "event": "task/progress",
+      "at": "2026-12-26T20:43:20.407475Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "51161fb1-92f4-4a05-a322-3dd14492b848",
+      "event": "review/started",
+      "at": "2026-12-26T20:43:20.407705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "28833ace-85a8-4473-baed-de84a6f62d38",
+      "event": "task/progress",
+      "at": "2026-12-26T20:43:49.900647Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "text": "Second review: manual motion case on old and new driver, simulator against the log"
+    },
+    {
+      "event_id": "5b27bdb5-daf5-4d03-9681-f9ab64f0e169",
+      "event": "task/progress",
+      "at": "2026-12-26T20:46:54.521386Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b89d641c-6959-4465-a5f9-433fa10ec6f0",
+      "event": "review/passed",
+      "at": "2026-12-26T20:46:54.521661Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cacee8a971fbfc10a47d4519b48d71fe6fb2502b",
+      "returned": 0
+    },
+    {
+      "event_id": "306c6207-0a3d-43ce-a9f5-457c6d856848",
+      "event": "task/progress",
+      "at": "2026-12-26T20:47:17.307488Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3522a506-2f3b-414a-b786-5f8f2bfd7843",
+      "event": "task/progress",
+      "at": "2026-12-26T20:47:17.322049Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "fc877e63-2b10-476b-93e4-9a3491838d00",
+      "event": "check/passed",
+      "at": "2026-12-26T20:47:17.326489Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "592bdb60564e0508a1d49b940ee7ed73bd166e90",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f2ea4fb4-d4a2-4a83-a553-7776f7d3b146",
+      "event": "task/progress",
+      "at": "2026-12-26T20:47:27.653727Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "71d3f679-433b-4032-b696-f866cebd59ef",
+      "event": "review/passed",
+      "at": "2026-12-26T20:47:27.654045Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37483035-8e54-4a66-a51e-26aead1f04d4",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "592bdb60564e0508a1d49b940ee7ed73bd166e90",
+      "returned": 0
+    },
+    {
+      "event_id": "65742e7e-d0eb-4117-bade-758e8f1d1051",
+      "event": "ticket/closed",
+      "at": "2026-12-26T21:11:22.910861Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-26T21:11:22.910845Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5628530346e9bf1744bb3740a47bf271805878de"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "medium",
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-26T18:57:17.770596Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-26T18:57:20.427099Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4430981.719,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 39,
+    "sha256": "59fe445aae97c17dadf1863612d0a787f4765baa6f533924d565cc28333500b7"
+  },
+  "flow": {
+    "profile": null,
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cdbcc192ddb2ca710077b67722ecb097464d5399",
+        "tree": "141e25881577fc19288aa5e1eab663ab07e8649c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T19:58:06.477730Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/83870f0c-50c9-4f54-a17f-c2af80482a83/141e25881577-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cacee8a971fbfc10a47d4519b48d71fe6fb2502b",
+        "tree": "e6a1e175d449c2b024a6aa5b414becb216038ce3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T20:42:47.361988Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/83870f0c-50c9-4f54-a17f-c2af80482a83/e6a1e175d449-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "592bdb60564e0508a1d49b940ee7ed73bd166e90",
+        "tree": "90b692a2a3858732a559132b73b6c5dc0df7b3db",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T20:47:17.321601Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/83870f0c-50c9-4f54-a17f-c2af80482a83/90b692a2a385-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Full diff read; log of the real mount compared (goto 7 ms after a pulse end answered 8). All users of parked and MOUNT_PARK read, reconnect and lost connection included. Regenerated output identical, version 3, header unchanged. The 7 new cases and the adapted goto_refusals and park_failures fail on 3.0.0.2 and pass now on both firmwares; removing the abort check, the 10 s expiry or the reset by a new park each fails a case. Hardware case nyx_refuses_pulses_while_slewing with --pulse-end-delay 300: old driver fails as the real mount did, new one passes. Hardware suite on the simulator with 25/4000/7000 ms delays, parked, park opt-in: 28 passed. Known: a goto sent during a manual motion delays the stop of that motion by up to 0.5 s. No real mount, no full simulator suite rerun, no Windows or macOS build.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cdbcc192ddb2ca710077b67722ecb097464d5399",
+        "tree": "141e25881577fc19288aa5e1eab663ab07e8649c",
+        "at": "2026-12-26T20:07:51.201300Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second review, changes cdbcc192d..cacee8a97. Correction of the first record: abort_ends_the_repeated_goto had not been run on driver 3.0.0.2 then; it was run now and fails there, so all 7 new cases of that round fail on the old driver. No repeat of :MS# during a manual motion of the driver: defect_goto_during_manual_motion fails on cdbcc192d and passes now on both firmwares, the stop follows after 25 and 50 ms. Simulator compared with every :GU#, :Gm#, :GT# and :MS# of the log: it matches for firmware 2. The log can not show a # after :MS#, confirmed from the code. Regenerated output identical, no test weakened. Focused cases only: manual, abort, tracking, pier, refusals, goto after a pulse. Known: the kept side of the pier and the 60.16427 Hz also apply to firmware 1 although the simulator header says firmware 2 only. No real mount, no full suite.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cacee8a971fbfc10a47d4519b48d71fe6fb2502b",
+        "tree": "e6a1e175d449c2b024a6aa5b414becb216038ce3",
+        "at": "2026-12-26T20:46:54.521289Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Edit cacee8a97..592bdb605: comments only, both files are identical with the comments stripped. The three minor points of the second review are corrected and the comments agree with the log of the real mount. No compile and no test run for this edit; coverage of the code is that of the two earlier reviews.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "592bdb60564e0508a1d49b940ee7ed73bd166e90",
+        "tree": "90b692a2a3858732a559132b73b6c5dc0df7b3db",
+        "at": "2026-12-26T20:47:27.653636Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T19:58:06.313883Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and result, driver 3.0.0.3.\nReproduction: on the real mount (firmware 2.1.1) :MS# 7 ms after the end of a guide pulse was answered 8, the state was free 19 ms after an end; the answer has no #. The simulator options --pulse-end-delay, --unpark-report-delay and --park-start-delay (default 0, unchanged behaviour) reproduce the three cases. Driver 3.0.0.2 against --pulse-end-delay 300 fails nyx_refuses_pulses_while_slewing of the hardware suite with the same assertion as the real mount. The late P after an unpark and a park start after 7 to 10 s come from the ticket, no log shows them.\nFix: :MS# answered 8, and only 8, is repeated every 50 ms for at most 0.5 s; an abort requested meanwhile ends the goto with 'Slew aborted' and no further :MS#. After an accepted :hR# a reported P is ignored until the first state without P, a new park, a disconnect or 10 s. A park has 10 s to start, goto and home keep 5 s.\nTests: 7 new cases on both firmwares, adapted goto_refusals, park_failures and parked_at_connect. The new cases and the first two adapted ones were run on 3.0.0.2 and fail there; seven single mutations of the fix each make a case fail. defect_goto_starts_tracking and tracking_request_during_goto now start nearer to the target, the slew from the pole came too close to the 10 s wait limit.\nResults (simulator, linux arm64): recorded run 138/138; address and undefined behaviour sanitizers 131/131 and 7/7, no report; hardware suite against the simulator with the options 300/4000/7000 ms, home and park included: firmware 2 29/29, firmware 1 29/29, TCP alt-az with default options 29/29.\nNot verified: no run on a mount with this version; whether 0.5 s is enough on firmware 1; Windows and macOS not built. A sync refused right after a pulse is not repeated.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T20:42:47.189569Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Corrections after the review, driver still 3.0.0.3.\n1. A goto refused with 8 while the driver itself moves the mount by hand is not repeated. New case defect_goto_during_manual_motion on both firmwares: without the correction 11 and 6 :MS# instead of 1, with it the stop follows the refused goto after 0.025 s and 0.050 s.\n2. Correction of the earlier note: the log of the real mount does NOT show that the answer to :MS# has no #. The driver reads exactly one byte there and the rest is dropped by tcflush without a log line. The firmware 2 command reference documents the #, so the simulator keeps it by default; --goto-digit-only leaves it out and is tested. The driver does not wait for a #.\n3. Simulator, firmware 2, corrected after the log (2.1.1): G instead of g for pulses and for arrow keys at presets up to 3; g stays for a moment after a fast motion is stopped; no n from the start of a goto that was started with the tracking off; the side of the pier is kept during a goto; :GT# is 60.16427.\nResults (simulator, linux arm64): recorded run 141/141; sanitizers 134/134 and 7/7, no report; hardware suite against the simulator with the delays 300/4000/7000 ms: firmware 2 29/29, firmware 2 with --goto-digit-only 29/29, firmware 1 29/29; TCP alt-az with default options 29/29.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5628530346e9bf1744bb3740a47bf271805878de",
+      "tree": "90b692a2a3858732a559132b73b6c5dc0df7b3db",
+      "base": "master",
+      "at": "2026-12-26T21:11:22.829219Z"
+    }
+  }
+}
