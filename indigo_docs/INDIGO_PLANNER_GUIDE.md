@@ -249,7 +249,7 @@ The planner adds read-only lines to every task it publishes: `@created`, `@state
 | Kind | Planned | Runs | Typical use |
 | --- | --- | --- | --- |
 | `ordinary` (default) | yes | at its planned time | the imaging work |
-| `urgent` | never | ahead of the plan, as soon as it may run | a transient, a target of opportunity |
+| `urgent` | never, but the plan keeps its predictable runs free | ahead of the plan, as soon as it may run | a transient, a target of opportunity |
 | `hook` | never | at the events named in its `@trigger` | opening, cooling, parking, closing |
 
 Not every key fits every kind. A key that does not fit is rejected, for example `line 3: @trigger: not allowed for an ordinary task`. See [Header keys](#header-keys).
@@ -378,7 +378,7 @@ The night is the frame for the hooks: `NIGHT_START`, `NIGHT_END` and the time th
 
 The strategy is chosen with the item `OPTIMIZE_ALTITUDE` of `AGENT_PROCESS_FEATURES`:
 
-- **COMPACT** (off, the default) places executions as early as they fit, priority level by priority level. The night is filled from dusk, and nothing is left idle while some work could run.
+- **COMPACT** (off, the default) places executions as early as they fit, priority level by priority level. The night is filled from dusk, and nothing is left idle while some work could run, except before a predictable [urgent start](#urgent-tasks) that the work would still be running at.
 - **ALTITUDE** (on) starts from the COMPACT plan and moves executions to where their targets stand higher. It maximises the sum of altitude quality × hours, where quality is the altitude in percent of the target's culmination altitude. Every expected meridian flip costs `FLIP_PENALTY` minutes of full-quality imaging. ALTITUDE never plans fewer executions than COMPACT, and it keeps the COMPACT plan when it can't improve it. A lower priority may then run before a higher one, when that raises the quality; a higher priority still decides which executions get into the plan.
 
 When nothing but time has passed since the last plan, ALTITUDE keeps the planned times that are still feasible, so the plan does not drift while the planner waits.
@@ -402,7 +402,7 @@ Set the meridian flip once, in a `STARTUP` hook (`sequence.enable_meridian_flip(
 
 With `AUTO_RESCHEDULE` off, only `RESCHEDULE_PLAN` assigns times. The process then ends at the end of the planned horizon, after the `SHUTDOWN` hooks.
 
-**Late starts.** An execution may start late, up to its latest admissible start, while its constraints hold. A start that slips beyond `SLIP_TOLERANCE` (5 min), or a run that ends farther than `SLIP_TOLERANCE` away from its planned end, makes the plan dirty, so the rest is planned again. A run that ends 10 s or more off its planned end but within `SLIP_TOLERANCE` keeps the plan. With `AUTO_RESCHEDULE` on, the plan is then updated without a new search: after a late end the execution planned right after the run (back to back) starts at the actual end and the ones behind it move only as far as they must; after an early end the next execution starts at the actual end only when it was planned to start exactly at the run's planned end, the others keep their times; the order stays. With `AUTO_RESCHEDULE` off nothing is planned and the next execution simply starts late or at its planned time. The end of an `IDLE`, `RESUME`, `SAFE`, `UNSAFE` or `NIGHT_END` hook changes nothing in the plan; the end of a `STARTUP`, `NIGHT_START` or `SHUTDOWN` hook makes it dirty, and so does any hook aborted by the unsafe hold. An execution whose latest start has passed returns to `UNPLANNED` as a missed window and is planned again; this uses no retry.
+**Late starts.** An execution may start late, up to its latest admissible start, while its constraints hold. A start that slips beyond `SLIP_TOLERANCE` (5 min), or a run that ends farther than `SLIP_TOLERANCE` away from its planned end, makes the plan dirty, so the rest is planned again. A run that ends 10 s or more off its planned end but within `SLIP_TOLERANCE` keeps the plan. With `AUTO_RESCHEDULE` on, the plan is then updated without a new search: after a late end the execution planned right after the run (back to back) starts at the actual end and the ones behind it move only as far as they must; after an early end the next execution starts at the actual end only when it was planned to start exactly at the run's planned end, the others keep their times; the order stays. With `AUTO_RESCHEDULE` off nothing is planned and the next execution simply starts late or at its planned time. The end of an `IDLE`, `RESUME`, `SAFE`, `UNSAFE` or `NIGHT_END` hook changes nothing in the plan, except when standby ends before the time a plan made in standby allowed for the `RESUME` hooks before an urgent start is over: the plan is then dirty, because the hooks took less, were stopped, or were not needed after `SAFE`; the end of a `STARTUP`, `NIGHT_START` or `SHUTDOWN` hook makes it dirty, and so does any hook aborted by the unsafe hold. An execution whose latest start has passed returns to `UNPLANNED` as a missed window and is planned again; this uses no retry.
 
 **What is visible while it runs.** `AGENT_PLANNER_STATUS.PHASE` is `RUNNING`, the task is `RUNNING` and its record carries the start. `AGENT_PLANNER_TASK_PROGRESS.PROGRESS` says how far the running execution or hook has come, see [Task progress](#task-progress). `AGENT_PLANNER_STATUS.REASON` says why nothing runs while the planner waits, for example `<execution uuid> starts at 21:05 UTC, as planned`.
 
@@ -425,7 +425,7 @@ With `AUTO_RESCHEDULE` off, only `RESCHEDULE_PLAN` assigns times. The process th
 
 ### Urgent tasks
 
-An urgent task is a task with `@kind urgent`. It is stored like any other task, but it is never planned. While `EXECUTE_PLAN` runs, the first urgent task that may run starts ahead of the plan, by `@priority`:
+An urgent task is a task with `@kind urgent`. It is stored like any other task, but it gets no planned times. While `EXECUTE_PLAN` runs, the first urgent task that may run starts ahead of the plan, by `@priority`:
 
 ```js
 // @name SN 2026abc
@@ -444,6 +444,8 @@ sequence.start();
 ```
 
 - **It may run** when it is enabled, has outstanding executions, its retry delay and `every` spacing have passed, its duration is known, and its window and constraints hold for the whole run. An urgent task never bypasses its own constraints.
+- **Predictable starts.** When the planner can tell in advance when an urgent task will start, from its window, constraints, `every` spacing and retry delay, both strategies keep that time free. An ordinary execution starts only when it ends by the urgent start; a shorter one that fits is preferred, otherwise the planner waits and `AGENT_PLANNER_STATUS.REASON` says `<task uuid> would be interrupted by urgent task <uuid> at HH:MM UTC`. This is checked again at each start, because an execution may start later than planned. An urgent task that can't run (disabled, finished, unreachable, with a script error or an ended window) keeps nothing free.
+- `@interrupt` therefore matters only for an urgent start nobody could foresee, such as a task you add during a run, or for a run that takes longer than expected.
 - **`@interrupt after_current`** (default) lets the running execution or hook finish first.
 - **`@interrupt abort_current`** aborts a running ordinary execution. That execution returns to `UNPLANNED` with its UUID and no retry used, and is planned again; it starts again from the beginning. A sequence started by hand is aborted too.
 - **Never interrupted.** An urgent task never interrupts another urgent task or a hook.
@@ -490,7 +492,7 @@ sequence.start();
 | `SHUTDOWN` | before the automatic stop and at the end of the planned horizon; never after `STOP` or `ABORT` | the process ends Alert |
 | `NIGHT_START` | once per night that has planned work, at its start, or right after `STARTUP` during such a night | `SHUTDOWN` runs, the process ends Alert |
 | `NIGHT_END` | at the end of a night in which a `NIGHT_START` occurrence began, that is a night with work; also without a `NIGHT_START` hook, and when the `NIGHT_START` hook was aborted by the unsafe hold | reported only |
-| `IDLE` | once when nothing has started for `IDLE_DELAY` (30 min) and the next planned start is further away | reported only |
+| `IDLE` | once when nothing has started for `IDLE_DELAY` (30 min) and the next planned or predictable urgent start is further away | reported only |
 | `RESUME` | before the next ordinary or urgent execution after `IDLE` or `NIGHT_END` | `SHUTDOWN` runs, the process ends Alert |
 | `UNSAFE` | once per unsafe hold, after the work was stopped | `SHUTDOWN` runs, the process ends Alert |
 | `SAFE` | when the unsafe hold ends during a night with work | `SHUTDOWN` runs, the process ends Alert |
@@ -500,7 +502,7 @@ sequence.start();
 - **Hooks never interrupt** a running execution. A hook that becomes due during a run runs after it.
 - **Records.** Each run of a hook is a new record that names its triggers. Hooks have no retries, and the last 16 records are kept.
 - **Inert hooks.** A hook without `@trigger` never runs; its `@reason` is `no trigger`. Upload a hook this way, check it, and then add its triggers by an edit. A disabled hook is skipped with `<TRIGGER> hook <uuid> is disabled`.
-- **Reserved time.** The `@duration` of the enabled `NIGHT_START` and `NIGHT_END` hooks is kept free at the ends of the night, and `RESUME` hooks start their summed `@duration` ahead of the planned start. A hook without `@duration` reserves nothing. While the plan is executed, the `NIGHT_START` time is kept free only until those hooks have run: after them the work starts at once, also when they took less than their `@duration`. Started during the night, the time is kept free from the start, when the hooks run.
+- **Reserved time.** The `@duration` of the enabled `NIGHT_START` and `NIGHT_END` hooks is kept free at the ends of the night, and `RESUME` hooks start their summed `@duration` ahead of the planned start. In standby that time also counts before the start of a predictable urgent task: an execution that would still run by then after the `RESUME` hooks is planned after the urgent one, and a shorter one runs first. It never makes work impossible: when some execution would lose its place, the plan ignores that time, `RESUME` runs, and the executions before the urgent one start if there is still time. Several short executions planned in a row before the urgent one are each checked on their own, so the last of them may still move behind it when the `RESUME` hooks take their whole time. A hook without `@duration` reserves nothing. While the plan is executed, the `NIGHT_START` time is kept free only until those hooks have run: after them the work starts at once, also when they took less than their `@duration`. Started during the night, the time is kept free from the start, when the hooks run.
 - **Standby.** After `IDLE` or `NIGHT_END` hooks ran, the planner is in standby (`PHASE` `STANDBY`): it assumes the equipment is put away, and runs `RESUME` before the next work. Standby ends when `NIGHT_START`, `RESUME` or `SAFE` hooks succeed, or work starts.
 
 When several events are due at the same time they run in this order: `UNSAFE`, `NIGHT_END`, `SHUTDOWN`, `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME`, `IDLE`.
@@ -703,6 +705,7 @@ Failure reasons include the message of the failed sequence step, `aborted by use
 - `hour angle out of range`, `too close to the moon`, `moon too bright`;
 - the same with ` before the end of the run` when the check holds at the start but fails later in the run;
 - `no time left before <horizon end>`;
+- `would be interrupted by urgent task <uuid> at HH:MM UTC`: the execution would fit without the predictable urgent run;
 - `unreachable: ...` (the target culminates below the minimum altitude, its lower culmination is above the maximum altitude, or the band is empty), `script error: ...`, `disabled`, and `no trigger` for a hook.
 
 ### Features
@@ -772,7 +775,7 @@ A change of the strategy or the night makes the plan dirty. It never stops a run
 | `NIGHT` | `<start> <end>` of the night of that run |
 | `LAST_UNSAFE` | when an unsafe report last began or ended, empty before the first |
 
-`REASON` texts: `no tasks`, `estimating duration`, `another sequence is running`, `<execution uuid> starts at HH:MM UTC, as planned`, `nothing can run before <horizon end>`, `paused`, `stopping the running sequence`, `unsafe conditions`, `no safety information, treated as unsafe`, `unsafe hold ends in <n> min`, and the notice that automatic saving is suspended.
+`REASON` texts: `no tasks`, `estimating duration`, `another sequence is running`, `<execution uuid> starts at HH:MM UTC, as planned`, `<task uuid> would be interrupted by urgent task <uuid> at HH:MM UTC`, `nothing can run before <horizon end>`, `paused`, `stopping the running sequence`, `unsafe conditions`, `no safety information, treated as unsafe`, `unsafe hold ends in <n> min`, and the notice that automatic saving is suspended.
 
 The running execution is the `RUNNING` record of the running task, and the next one is the earliest `PLANNED` record; both are in `AGENT_PLANNER_TASKS`.
 

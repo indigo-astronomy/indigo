@@ -30,7 +30,7 @@
 // A run has four steps:
 // 1. settle: window expiry, retry pending failures and surplus PLANNED records (4.6, 4.7);
 // 2. prepare: the candidates of 6.1 with their duration, sky track, feasible spans, earliest start and slots, and the
-//    occupied time of RUNNING executions and reserved night hook time;
+//    occupied time of RUNNING executions, reserved night hook time and the forecast runs of the urgent tasks (6.1);
 // 3. place: the strategy fills each candidate's list of starts: COMPACT always, and ALTITUDE, when selected, improves
 //    that COMPACT placement by a bounded local search and writes its result back into the same lists;
 // 4. commit: the starts are assigned to the task's records in record order with their flip flags, unassigned PLANNED
@@ -76,6 +76,12 @@ typedef struct {
 	double *prefix;								// ALTITUDE: prefix sums of the point quality over the grid, NULL without a target
 } plan_candidate;
 
+// The forecast run of an urgent task.
+typedef struct {
+	const planner_task *task;
+	time_t start, end;
+} plan_reservation;
+
 typedef struct {
 	planner_task *task;
 	planner_execution *execution;
@@ -90,10 +96,15 @@ typedef struct {
 	planner_sky_grid *grid;
 	plan_interval *occupied;			// sorted by start
 	int occupied_count, occupied_allocated;
-	plan_interval *fixed;					// the occupied time before placement: RUNNING executions and reserved hook time
+	plan_interval *fixed;					// the occupied time before placement: RUNNING executions, reserved hook time and urgent runs
 	int fixed_count;
 	plan_candidate *candidate;
 	int candidate_count;
+	plan_candidate *urgent;				// the urgent tasks that can run, for their forecast
+	int urgent_count;
+	plan_reservation *reserved;		// the forecast urgent runs in start order
+	int reserved_count, reserved_allocated;
+	time_t resume_end;						// in standby: when the RESUME hooks before the first execution are over, 0 without
 	planner_plan_abort aborted;
 	void *context;
 	planner_plan_result *result;
@@ -198,11 +209,18 @@ bool planner_plan_is_candidate(const planner_task *task) {
 	return counts.planned + counts.outstanding > 0;
 }
 
-// The seam where planning awaits estimates (6.1, 6.6): a candidate whose duration would come from an estimate of its
-// current body that has been requested and not answered. A failed estimate is not pending; it is retried only when a
-// Scripting Agent with the embedded library appears.
+// The seam where planning awaits estimates (6.1, 6.6): a candidate, or an urgent task with outstanding executions, whose
+// forecast needs its duration, whose duration would come from an estimate of its current body that has been requested and
+// not answered. A failed estimate is not pending; it is retried only when a Scripting Agent with the embedded library
+// appears.
 bool planner_plan_estimate_pending(const planner_task *task) {
-	if (!planner_plan_is_candidate(task) || task->estimate_state == PLANNER_ESTIMATE_FAILED) {
+	bool needed = planner_plan_is_candidate(task);
+	if (task->kind == PLANNER_URGENT && task->enabled && !has_script_error(task)) {
+		planner_counts counts;
+		planner_task_counts(task, &counts);
+		needed = counts.outstanding > 0;
+	}
+	if (!needed || task->estimate_state == PLANNER_ESTIMATE_FAILED) {
 		return false;
 	}
 	planner_duration_source source;
@@ -210,8 +228,9 @@ bool planner_plan_estimate_pending(const planner_task *task) {
 	return source == PLANNER_DURATION_DEFAULT && (task->estimate_state == PLANNER_ESTIMATE_NONE || task->estimate_body != task->body_hash);
 }
 
-// The latest actual start of the task and the time of its latest retried failure (4.6, 6.3).
-static time_t candidate_earliest(const planner_task *task, time_t t0) {
+// The earliest next start at or after t0, from the latest actual start of the task and the time of its latest retried
+// failure (4.6, 6.3).
+time_t planner_plan_earliest(const planner_task *task, time_t t0) {
 	time_t earliest = t0;
 	for (int i = 0; i < task->execution_count; i++) {
 		const planner_execution *execution = task->execution + i;
@@ -294,6 +313,18 @@ static void occupy_fixed(plan_run *run, planner_store *store) {
 	}
 }
 
+// In standby the executor runs the RESUME hooks before it starts the first execution (9.2): the end of their time from t0,
+// 0 without. A NIGHT_START occurrence with hooks still to come ends the standby itself. The time only counts against the
+// first forecast urgent start (clear_urgent()): the hooks may take less, so it never occupies anything.
+static time_t resume_end(const plan_run *run, const planner_store *store) {
+	const planner_night *night = &run->horizon.night;
+	time_t end = run->settings->resume_lead > 0 ? run->t0 + run->settings->resume_lead : 0;
+	if (!run->horizon.no_night && night->found && !night->open_start && !planner_sky_same_night(night, run->settings->night_start_done, run->settings->night_done_end) && planner_hook_declared(store, PLANNER_TRIGGER_NIGHT_START) && night->start < end) {
+		end = night->start;
+	}
+	return end;
+}
+
 // -------------------------------------------------------------------------------- Feasibility (6.3)
 
 // The span of the candidate that contains the run [start, start + duration], or NULL.
@@ -307,24 +338,30 @@ static const planner_sky_span *span_of(const plan_candidate *candidate, time_t s
 	return NULL;
 }
 
+// The start, or that of the first forecast urgent run when the execution, dispatched at start after the RESUME hooks but no
+// later than its latest start in the span, would still run by then. The check at the dispatch (9.2 step 10) is the same.
+static time_t clear_urgent(const plan_run *run, const plan_candidate *candidate, const planner_sky_span *span, time_t start) {
+	time_t latest = span->end - candidate->duration, begin = run->resume_end < latest ? run->resume_end : latest;
+	if (run->reserved_count > 0 && start < begin && start < run->reserved[0].start && begin + candidate->duration > run->reserved[0].start) {
+		return run->reserved[0].start;
+	}
+	return start;
+}
+
 // The earliest start at or after from whose run lies in one feasible span and overlaps no occupied time, or NO_TIME.
 static time_t earliest_start(plan_run *run, const plan_candidate *candidate, time_t from) {
 	time_t duration = candidate->duration;
 	for (int i = 0; i < candidate->span_count; i++) {
 		const planner_sky_span *span = candidate->spans + i;
-		time_t start = from > span->start ? from : span->start;
-		while (start + duration <= span->end) {
-			const plan_interval *overlap = NULL;
-			for (int j = 0; j < run->occupied_count && run->occupied[j].start < start + duration; j++) {
-				if (run->occupied[j].end > start) {
-					overlap = run->occupied + j;
-					break;
-				}
+		time_t start = clear_urgent(run, candidate, span, from > span->start ? from : span->start);
+		// The intervals are sorted by start and the start only advances, so one pass passes every overlap.
+		for (int j = 0; j < run->occupied_count && run->occupied[j].start < start + duration && start + duration <= span->end; j++) {
+			if (run->occupied[j].end > start) {
+				start = run->occupied[j].end;
 			}
-			if (overlap == NULL) {
-				return start;
-			}
-			start = overlap->end;
+		}
+		if (start + duration <= span->end) {
+			return start;
 		}
 	}
 	return NO_TIME;
@@ -386,6 +423,104 @@ static int compare_candidates(const plan_run *run, plan_candidate *a, plan_candi
 		return a->task->created < b->task->created ? -1 : 1;
 	}
 	return strcmp(a->task->uuid, b->task->uuid);
+}
+
+// -------------------------------------------------------------------------------- Forecast of the urgent runs (6.1, 8.1)
+
+// The earliest start of the urgent task at or after from: its run lies in one feasible span and its start in no fixed
+// interval, because the executor starts nothing during a run or a hook. The run itself may extend over a later one.
+static time_t urgent_start(const plan_run *run, const plan_candidate *urgent, time_t from) {
+	for (int i = 0; i < urgent->span_count; i++) {
+		const planner_sky_span *span = urgent->spans + i;
+		time_t start = from > span->start ? from : span->start;
+		for (int j = 0; j < run->fixed_count && run->fixed[j].start <= start; j++) {
+			if (run->fixed[j].end > start) {
+				start = run->fixed[j].end;
+			}
+		}
+		if (start + urgent->duration <= span->end) {
+			return start;
+		}
+	}
+	return NO_TIME;
+}
+
+// Simulates the urgent runs of the horizon as the executor would start them, each at its earliest start, every run
+// successful, and occupies their time, so that the strategies place ordinary executions around them. Free time shorter
+// than every ordinary execution is occupied too, which keeps the intervals few. Returns false when aborted.
+static bool reserve_urgent(plan_run *run) {
+	time_t now = run->t0, shortest = 0;
+	for (int i = 0; i < run->candidate_count; i++) {
+		if (shortest == 0 || run->candidate[i].duration < shortest) {
+			shortest = run->candidate[i].duration;
+		}
+	}
+	time_t *next = indigo_safe_malloc((run->urgent_count + 1) * sizeof(time_t));
+	plan_interval merged = { 0, 0 };
+	bool aborted = false;
+	while (!(aborted = run_aborted(run))) {
+		int best = -1;
+		for (int i = 0; i < run->urgent_count; i++) {
+			plan_candidate *urgent = run->urgent + i;
+			if (urgent->placed == urgent->slots || next[i] == NO_TIME) {
+				continue;
+			}
+			time_t from = now > urgent->earliest ? now : urgent->earliest;
+			if (next[i] < from) {
+				next[i] = urgent_start(run, urgent, from);
+				if (next[i] >= run->horizon.end) {
+					next[i] = NO_TIME;
+				}
+				if (next[i] == NO_TIME) {
+					continue;
+				}
+			}
+			if (best >= 0 && next[i] == next[best]) {
+				int priority = urgent->task->priority, best_priority = run->urgent[best].task->priority;
+				if (priority > best_priority || (priority == best_priority && compare_candidates(run, urgent, run->urgent + best, next[i]) < 0)) {
+					best = i;
+				}
+			} else if (best < 0 || next[i] < next[best]) {
+				best = i;
+			}
+		}
+		if (best < 0) {
+			break;
+		}
+		plan_candidate *urgent = run->urgent + best;
+		if (run->reserved_count == run->reserved_allocated) {
+			run->reserved_allocated = run->reserved_allocated ? 2 * run->reserved_allocated : 16;
+			run->reserved = indigo_safe_realloc(run->reserved, run->reserved_allocated * sizeof(plan_reservation));
+		}
+		plan_reservation *reservation = run->reserved + run->reserved_count++;
+		reservation->task = urgent->task;
+		reservation->start = next[best];
+		reservation->end = now = next[best] + urgent->duration;
+		urgent->placed++;
+		urgent->earliest = reservation->start + (time_t)llround(urgent->task->spacing * 60.0);
+		if (merged.end == 0 || reservation->start - merged.end >= shortest) {
+			occupy(run, merged.start, merged.end);
+			merged.start = reservation->start;
+		}
+		merged.end = reservation->end;
+	}
+	occupy(run, merged.start, merged.end);
+	indigo_safe_free(next);
+	return !aborted;
+}
+
+// The first forecast urgent run that keeps a remaining execution of the candidate from a slot: the execution would fit
+// after the others of the candidate if no urgent run were reserved. unreserved is the run with the occupied time without
+// the urgent runs. NULL when the execution has no slot either way.
+static const plan_reservation *blocking_reservation(plan_run *unreserved, const plan_candidate *candidate) {
+	time_t start = unreserved->reserved_count > 0 ? earliest_start(unreserved, candidate, candidate->earliest) : NO_TIME;
+	for (int i = 0; start != NO_TIME && i < unreserved->reserved_count; i++) {
+		const plan_reservation *reservation = unreserved->reserved + i;
+		if (reservation->start < start + candidate->duration && reservation->end > start) {
+			return reservation;
+		}
+	}
+	return NULL;
 }
 
 // -------------------------------------------------------------------------------- COMPACT (6.5)
@@ -664,7 +799,8 @@ static bool overlap_free(const altitude_search *search, time_t start, time_t end
 // RUNNING executions or other placed executions.
 static bool item_feasible(const altitude_search *search, int candidate, time_t start, int skip1, int skip2) {
 	const plan_candidate *subject = search->run->candidate + candidate;
-	return span_of(subject, start) != NULL && chain_holds(search, candidate, start, skip1, skip2) && overlap_free(search, start, start + subject->duration, skip1, skip2);
+	const planner_sky_span *span = span_of(subject, start);
+	return span != NULL && clear_urgent(search->run, subject, span, start) == start && chain_holds(search, candidate, start, skip1, skip2) && overlap_free(search, start, start + subject->duration, skip1, skip2);
 }
 
 // The occupied time without the item skip, sorted by start; the free time is what lies between.
@@ -757,6 +893,7 @@ static best_start find_best_start(altitude_search *search, int candidate, int sk
 			if (low < subject->first_earliest) {
 				low = subject->first_earliest;
 			}
+			low = clear_urgent(run, subject, span, low);
 			time_t high = (free_end < span->end ? free_end : span->end) - subject->duration;
 			if (high >= low) {
 				evaluate_interval(search, candidate, low, high, skip, &best);
@@ -1075,6 +1212,86 @@ static bool place_altitude(plan_run *run) {
 	return !aborted;
 }
 
+// -------------------------------------------------------------------------------- Strategy (6.5) and RESUME time (9.2)
+
+// OPTIMIZE_ALTITUDE selects the ALTITUDE strategy, which starts from the COMPACT placement. Returns false when aborted.
+static bool place_strategy(plan_run *run) {
+	return place_compact(run) && (!run->settings->optimize_altitude || run->candidate_count == 0 || place_altitude(run));
+}
+
+// An execution before the first forecast urgent start would still run by then when the RESUME hooks take their whole time.
+static bool resume_matters(const plan_run *run) {
+	for (int i = 0; i < run->candidate_count; i++) {
+		const plan_candidate *candidate = run->candidate + i;
+		for (int j = 0; j < candidate->placed; j++) {
+			if (clear_urgent(run, candidate, span_of(candidate, candidate->start[j]), candidate->start[j]) != candidate->start[j]) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Every task has at least as many placed executions as in the other placement, whose candidates may be ordered otherwise.
+static bool places_all(const plan_run *run, const plan_candidate *other) {
+	for (int i = 0; i < run->candidate_count; i++) {
+		for (int j = 0; j < run->candidate_count; j++) {
+			if (run->candidate[j].task == other[i].task && run->candidate[j].placed < other[i].placed) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// The complete plan is made without the RESUME time. Only when that time, which ends at end, matters for it, a second one
+// is made with it, and that one is taken only when it places every execution the first one places; otherwise the first
+// stays as it is, and the dispatch decides (9.2 step 10). So the RESUME time never costs an execution its place. Returns
+// false when aborted.
+static bool place_executions(plan_run *run, time_t end) {
+	if (!place_strategy(run)) {
+		return false;
+	}
+	run->resume_end = end;
+	if (!resume_matters(run)) {
+		return true;
+	}
+	int count = run->candidate_count;
+	planner_plan_result first_result = *run->result;
+	plan_candidate *first = indigo_safe_malloc_copy(count * sizeof(plan_candidate), run->candidate);
+	for (int i = 0; i < count; i++) {
+		plan_candidate *candidate = run->candidate + i;
+		candidate->start = indigo_safe_malloc(candidate->slots * sizeof(time_t));
+		candidate->latest = indigo_safe_malloc(candidate->slots * sizeof(time_t));
+		candidate->record = indigo_safe_malloc(candidate->slots * sizeof(int));
+		candidate->placed = 0;
+		candidate->earliest = candidate->first_earliest;
+		candidate->exhausted = false;
+	}
+	run->occupied_count = 0;
+	for (int i = 0; i < run->fixed_count; i++) {
+		occupy(run, run->fixed[i].start, run->fixed[i].end);
+	}
+	run->result->altitude_evaluations = 0;
+	run->result->budget_exhausted = run->result->altitude_used = run->result->kept = false;
+	bool completed = place_strategy(run);
+	if (completed && !places_all(run, first)) {
+		first_result.evaluations = run->result->evaluations;
+		*run->result = first_result;
+		plan_candidate *second = run->candidate;
+		run->candidate = first;
+		first = second;
+	}
+	// The track, the spans and the prefix sums belong to both.
+	for (int i = 0; i < count; i++) {
+		indigo_safe_free(first[i].start);
+		indigo_safe_free(first[i].latest);
+		indigo_safe_free(first[i].record);
+	}
+	indigo_safe_free(first);
+	return completed;
+}
+
 // -------------------------------------------------------------------------------- Commit (4.2, 4.3)
 
 static void assign(planner_execution *execution, const plan_run *run, const plan_candidate *candidate, int slot) {
@@ -1155,10 +1372,11 @@ static void commit(const plan_run *run, plan_candidate *candidate) {
 
 // The first check that keeps the remaining executions from a slot: over the grid starts of the horizon, the check that
 // fails latest in the order of 6.8 at the start that passes the most checks, with " before the end of the run" when it
-// holds at such a start. When some start passes every check, occupied time, the spacing or the retry delay leave no slot.
+// holds at such a start. When some start passes every check, occupied time, the spacing or the retry delay leave no slot;
+// a forecast urgent run that takes the slot is named. run has the occupied time without the urgent runs.
 // The run end is rounded up to the grid here unless the exact spans contain the run: the text is a diagnosis, the
 // placement itself uses the exact spans.
-static void unplaced_reason(const plan_run *run, const plan_candidate *candidate, char *buffer, size_t size) {
+static void unplaced_reason(plan_run *run, const plan_candidate *candidate, char *buffer, size_t size) {
 	const planner_sky_track *track = candidate->track;
 	const planner_sky_grid *grid = track->grid;
 	const planner_task *task = candidate->task;
@@ -1207,6 +1425,11 @@ static void unplaced_reason(const plan_run *run, const plan_candidate *candidate
 		}
 	}
 	indigo_safe_free(next_bad);
+	const plan_reservation *reservation = passed ? blocking_reservation(run, candidate) : NULL;
+	if (reservation != NULL) {
+		planner_urgent_text(reservation->task, reservation->start, buffer, size);
+		return;
+	}
 	if (passed || best < 0) {
 		best = PLANNER_SKY_HORIZON;
 		best_later = false;
@@ -1214,7 +1437,7 @@ static void unplaced_reason(const plan_run *run, const plan_candidate *candidate
 	planner_sky_check_text((planner_sky_check)best, task, run->horizon.end, best_later, buffer, size);
 }
 
-static void derive_reason(const plan_run *run, const plan_candidate *candidate) {
+static void derive_reason(plan_run *run, const plan_candidate *candidate) {
 	planner_task *task = candidate->task;
 	if (candidate->placed == candidate->slots) {
 		planner_copy_value(task->reason, sizeof(task->reason), "-");
@@ -1225,16 +1448,22 @@ static void derive_reason(const plan_run *run, const plan_candidate *candidate) 
 
 // -------------------------------------------------------------------------------- Run
 
-static void free_run(plan_run *run) {
-	for (int i = 0; i < run->candidate_count; i++) {
-		planner_sky_track_free(run->candidate[i].track);
-		indigo_safe_free(run->candidate[i].spans);
-		indigo_safe_free(run->candidate[i].start);
-		indigo_safe_free(run->candidate[i].latest);
-		indigo_safe_free(run->candidate[i].record);
-		indigo_safe_free(run->candidate[i].prefix);
+static void free_candidates(plan_candidate *candidates, int count) {
+	for (int i = 0; i < count; i++) {
+		planner_sky_track_free(candidates[i].track);
+		indigo_safe_free(candidates[i].spans);
+		indigo_safe_free(candidates[i].start);
+		indigo_safe_free(candidates[i].latest);
+		indigo_safe_free(candidates[i].record);
+		indigo_safe_free(candidates[i].prefix);
 	}
-	indigo_safe_free(run->candidate);
+	indigo_safe_free(candidates);
+}
+
+static void free_run(plan_run *run) {
+	free_candidates(run->candidate, run->candidate_count);
+	free_candidates(run->urgent, run->urgent_count);
+	indigo_safe_free(run->reserved);
 	indigo_safe_free(run->occupied);
 	indigo_safe_free(run->fixed);
 	planner_sky_grid_free(run->grid);
@@ -1251,6 +1480,39 @@ static void settle(planner_store *store, time_t t0) {
 		planner_task_settle_pending(task, !planner_task_window_expired(task, t0));
 		planner_task_withdraw_surplus(task);
 	}
+}
+
+// The urgent tasks whose runs are forecast: those the executor will start once their constraints hold (8.1). A disabled,
+// finished, expired or unreachable one, and one whose script fails, reserves nothing. Returns the longest duration.
+static time_t prepare_urgent(plan_run *run, planner_store *store) {
+	const planner_plan_settings *settings = run->settings;
+	run->urgent = indigo_safe_malloc((store->count + 1) * sizeof(plan_candidate));
+	time_t longest = 0;
+	for (int i = 0; i < store->count; i++) {
+		planner_task *task = store->task[i];
+		planner_sky_target target;
+		char reason[INDIGO_VALUE_SIZE];
+		if (!planner_urgent_possible(task, run->t0)) {
+			continue;
+		}
+		planner_sky_target_prepare(task, &settings->site, run->t0, &target);
+		if (!planner_sky_reachable(task, &target, &settings->sky, settings->site.latitude, reason, sizeof(reason))) {
+			continue;
+		}
+		planner_counts counts;
+		planner_task_counts(task, &counts);
+		plan_candidate *urgent = run->urgent + run->urgent_count++;
+		memset(urgent, 0, sizeof(plan_candidate));
+		urgent->task = task;
+		urgent->duration = effective_duration(task);
+		urgent->slots = counts.outstanding;
+		urgent->earliest = urgent->first_earliest = planner_plan_earliest(task, run->t0);
+		urgent->quality_at = NO_TIME;
+		if (urgent->duration > longest) {
+			longest = urgent->duration;
+		}
+	}
+	return longest;
 }
 
 // Step 2: the candidates of 6.1; the tasks that are not candidates lose their PLANNED records.
@@ -1290,7 +1552,7 @@ static void prepare(plan_run *run, planner_store *store) {
 		candidate->task = task;
 		candidate->duration = effective_duration(task);
 		candidate->slots = counts.planned + counts.outstanding;
-		candidate->earliest = candidate->first_earliest = candidate_earliest(task, run->t0);
+		candidate->earliest = candidate->first_earliest = planner_plan_earliest(task, run->t0);
 		candidate->start = indigo_safe_malloc(candidate->slots * sizeof(time_t));
 		candidate->latest = indigo_safe_malloc(candidate->slots * sizeof(time_t));
 		candidate->record = indigo_safe_malloc(candidate->slots * sizeof(int));
@@ -1302,12 +1564,46 @@ static void prepare(plan_run *run, planner_store *store) {
 	if (run->candidate_count == 0) {
 		return;
 	}
-	run->grid = planner_sky_grid_new(&settings->site, run->t0, run->horizon.end + longest);
+	time_t longest_urgent = prepare_urgent(run, store);
+	run->grid = planner_sky_grid_new(&settings->site, run->t0, run->horizon.end + (longest_urgent > longest ? longest_urgent : longest));
+	for (int i = 0; i < run->urgent_count; i++) {
+		plan_candidate *urgent = run->urgent + i;
+		urgent->track = planner_sky_track_new(run->grid, urgent->task, &settings->sky);
+		urgent->span_count = planner_sky_track_spans(urgent->track, run->horizon.end + urgent->duration, &urgent->spans);
+	}
 	for (int i = 0; i < run->candidate_count; i++) {
 		plan_candidate *candidate = run->candidate + i;
 		candidate->track = planner_sky_track_new(run->grid, candidate->task, &settings->sky);
 		candidate->span_count = planner_sky_track_spans(candidate->track, run->horizon.end, &candidate->spans);
 	}
+}
+
+// The occupied time so far becomes the fixed time of the run.
+static void fix_occupied(plan_run *run) {
+	indigo_safe_free(run->fixed);
+	run->fixed = run->occupied_count > 0 ? indigo_safe_malloc_copy(run->occupied_count * sizeof(plan_interval), run->occupied) : NULL;
+	run->fixed_count = run->occupied_count;
+}
+
+// The reasons of all candidates (6.8), after the commit. The free time without the urgent runs tells whether one of them
+// keeps an execution from its slot.
+static void derive_reasons(plan_run *run, planner_store *store) {
+	plan_run unreserved = *run;
+	unreserved.occupied = NULL;
+	unreserved.resume_end = 0;
+	unreserved.occupied_count = unreserved.occupied_allocated = 0;
+	if (run->reserved_count > 0) {
+		occupy_fixed(&unreserved, store);
+		for (int i = 0; i < run->candidate_count; i++) {
+			for (int j = 0; j < run->candidate[i].placed; j++) {
+				occupy(&unreserved, run->candidate[i].start[j], run->candidate[i].start[j] + run->candidate[i].duration);
+			}
+		}
+	}
+	for (int i = 0; i < run->candidate_count; i++) {
+		derive_reason(&unreserved, run->candidate + i);
+	}
+	indigo_safe_free(unreserved.occupied);
 }
 
 bool planner_plan(planner_store *store, const planner_plan_settings *settings, time_t t0, planner_plan_abort aborted, void *context, planner_plan_result *result) {
@@ -1326,17 +1622,20 @@ bool planner_plan(planner_store *store, const planner_plan_settings *settings, t
 	settle(store, t0);
 	prepare(&run, store);
 	occupy_fixed(&run, store);
-	if (run.occupied_count > 0) {
-		run.fixed = indigo_safe_malloc_copy(run.occupied_count * sizeof(plan_interval), run.occupied);
-		run.fixed_count = run.occupied_count;
+	fix_occupied(&run);
+	bool completed = reserve_urgent(&run);
+	if (run.reserved_count > 0) {
+		fix_occupied(&run);
+		result->reserved_start = run.reserved[0].start;
+		result->reserved_end = run.reserved[0].end;
+		snprintf(result->reserved_urgent, sizeof(result->reserved_urgent), "%s", run.reserved[0].task->uuid);
 	}
-	// OPTIMIZE_ALTITUDE selects the ALTITUDE strategy (6.5), which starts from the COMPACT placement.
-	bool completed = !run_aborted(&run) && place_compact(&run) && (!settings->optimize_altitude || run.candidate_count == 0 || place_altitude(&run));
+	completed = completed && place_executions(&run, resume_end(&run, store));
 	if (completed) {
 		for (int i = 0; i < run.candidate_count; i++) {
 			commit(&run, run.candidate + i);
-			derive_reason(&run, run.candidate + i);
 		}
+		derive_reasons(&run, store);
 		for (int i = 0; i < store->count; i++) {
 			planner_task *task = store->task[i];
 			planner_counts counts;

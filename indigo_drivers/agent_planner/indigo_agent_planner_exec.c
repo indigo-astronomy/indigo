@@ -698,28 +698,20 @@ bool planner_urgent_estimate_known(const planner_task *task) {
 	return task->estimate_body == task->body_hash && (task->estimate_state == PLANNER_ESTIMATE_UNKNOWN || task->estimate_state == PLANNER_ESTIMATE_FAILED);
 }
 
-// 8.1 without the sky: enabled, outstanding executions, the retry delay (and the spacing of @executions) passed and the
-// estimate known.
-static bool urgent_due(const planner_task *task, time_t now) {
+// An urgent task the executor starts once its time and constraints allow it: enabled, outstanding executions, the window
+// not over and the estimate known.
+bool planner_urgent_possible(const planner_task *task, time_t now) {
 	if (task->kind != PLANNER_URGENT || !task->enabled || !planner_urgent_estimate_known(task) || planner_task_window_expired(task, now)) {
 		return false;
 	}
 	planner_counts counts;
 	planner_task_counts(task, &counts);
-	if (counts.outstanding <= 0 || counts.running > 0) {
-		return false;
-	}
-	for (int i = 0; i < task->execution_count; i++) {
-		const planner_execution *execution = task->execution + i;
-		time_t start = execution->start ? execution->start : execution->started;
-		if (task->spacing > 0 && start > 0 && (execution->state == PLANNER_SUCCEEDED || execution->state == PLANNER_FAILED) && now < start + (time_t)llround(task->spacing * 60.0)) {
-			return false;
-		}
-		if (task->retry_after > 0 && execution->state == PLANNER_FAILED && execution->disposition == PLANNER_RETRIED && execution->timestamp > 0 && now < execution->timestamp + (time_t)llround(task->retry_after * 60.0)) {
-			return false;
-		}
-	}
-	return true;
+	return counts.outstanding > 0;
+}
+
+// 8.1 without the sky: possible, not running, and the retry delay and the spacing of @executions have passed.
+static bool urgent_due(const planner_task *task, time_t now) {
+	return planner_urgent_possible(task, now) && !planner_task_is_running(task) && planner_plan_earliest(task, now) <= now;
 }
 
 // 8.1: due, and the window and every constraint hold on [now, now + d].
@@ -870,6 +862,126 @@ planner_task *planner_urgent_select(const planner_store *store, const planner_si
 	}
 	indigo_safe_free(candidates);
 	return selected;
+}
+
+// 6.1, 7.2 step 10: the urgent task forecast to start first after now and before until, and its start, with fresh
+// ephemeris; NULL without one. Starts not after now are left out: planner_urgent_select() has just refused them, so they
+// never hold an ordinary execution. Tasks whose delay or window ends too late cost no grid.
+planner_task *planner_urgent_next(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t now, time_t until, time_t *start) {
+	planner_task *next = NULL;
+	time_t longest = 0;
+	for (int pass = 0; pass < 2; pass++) {
+		planner_sky_grid *grid = pass == 1 ? planner_sky_grid_new(site, now, until + longest + PLANNER_SKY_STEP) : NULL;
+		for (int i = 0; i < store->count; i++) {
+			planner_task *task = store->task[i];
+			if (!planner_urgent_possible(task, now) || planner_task_is_running(task) || (!task->window_nightly && task->has_window_start && task->window_start >= until)) {
+				continue;
+			}
+			time_t duration = run_duration(task), earliest = planner_plan_earliest(task, now);
+			if (earliest >= until) {
+				continue;
+			}
+			if (pass == 0) {
+				longest = duration > longest ? duration : longest;
+				continue;
+			}
+			planner_sky_track *track = planner_sky_track_new(grid, task, settings);
+			planner_sky_span *spans = NULL;
+			int count = planner_sky_track_spans(track, until + duration, &spans);
+			for (int j = 0; j < count; j++) {
+				time_t first = earliest > spans[j].start ? earliest : spans[j].start;
+				if (first <= now || first + duration > spans[j].end) {
+					continue;
+				}
+				if (first < until && (next == NULL || first < *start || (first == *start && task->priority > next->priority))) {
+					next = task;
+					*start = first;
+				}
+				break;
+			}
+			indigo_safe_free(spans);
+			planner_sky_track_free(track);
+		}
+		planner_sky_grid_free(grid);
+		if (longest == 0) {
+			break;
+		}
+	}
+	return next;
+}
+
+// The reason of an ordinary execution that waits for a forecast urgent start (6.8).
+void planner_urgent_text(const planner_task *urgent, time_t start, char *buffer, size_t size) {
+	long day_seconds = (long)(start % PLANNER_SKY_DAY);
+	snprintf(buffer, size, "would be interrupted by urgent task %s at %02ld:%02ld UTC", urgent->uuid, day_seconds / 3600, (day_seconds / 60) % 60);
+}
+
+// When a record dispatched at now begins: at its start, or after the lead the RESUME hooks take first, but never after its
+// latest start, since later it does not run at all.
+time_t planner_exec_begin(const planner_execution *execution, time_t now, time_t lead) {
+	time_t begin = execution->start > now + lead ? execution->start : now + lead;
+	return begin > execution->latest ? execution->latest : begin;
+}
+
+// The first PLANNED record due after the lead of the RESUME hooks that is runnable and ends by until, or -1.
+int planner_exec_fitting(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t now, time_t lead, time_t until, planner_task **task) {
+	int index = -1;
+	for (int i = 0; i < store->count; i++) {
+		planner_task *candidate = store->task[i];
+		for (int j = 0; j < candidate->execution_count; j++) {
+			const planner_execution *execution = candidate->execution + j;
+			if (execution->state != PLANNER_PLANNED || execution->start > now + lead || execution->latest < now || planner_exec_begin(execution, now, lead) + run_duration(candidate) > until) {
+				continue;
+			}
+			if ((index < 0 || execution->start < (*task)->execution[index].start) && planner_exec_runnable(candidate, site, settings, execution->start > now ? execution->start : now)) {
+				*task = candidate;
+				index = j;
+			}
+		}
+	}
+	return index;
+}
+
+// The ordinary task that waits because of an urgent start at until: runnable at begin but not over by until, the first by
+// priority, @created and UUID. NULL without one, and when some task runnable at begin is over by then: nothing but the plan
+// makes that one wait.
+planner_task *planner_exec_held(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t begin, time_t until) {
+	planner_task *held = NULL;
+	planner_sky_grid *grid = NULL;
+	planner_sky_state state;
+	planner_sky_state_at(site, begin, &state);
+	time_t longest = 0;
+	for (int i = 0; i < store->count; i++) {
+		if (planner_plan_is_candidate(store->task[i]) && run_duration(store->task[i]) > longest) {
+			longest = run_duration(store->task[i]);
+		}
+	}
+	for (int i = 0; i < store->count; i++) {
+		planner_task *task = store->task[i];
+		if (!planner_plan_is_candidate(task) || planner_plan_earliest(task, begin) > begin) {
+			continue;
+		}
+		time_t duration = run_duration(task);
+		bool fits = begin + duration <= until;
+		if (!fits && held != NULL && (held->priority > task->priority || (held->priority == task->priority && (held->created < task->created || (held->created == task->created && strcmp(held->uuid, task->uuid) < 0))))) {
+			continue;
+		}
+		if (!runnable_at_now(task, site, settings, &state, begin, duration)) {
+			continue;
+		}
+		if (grid == NULL) {
+			grid = planner_sky_grid_new(site, begin, begin + longest + PLANNER_SKY_STEP);
+		}
+		if (runnable_on(grid, task, settings, begin, duration)) {
+			held = task;
+			if (fits) {
+				held = NULL;
+				break;
+			}
+		}
+	}
+	planner_sky_grid_free(grid);
+	return held;
 }
 
 // 4.3, 8.1: an urgent dispatch takes the first recorded UNPLANNED execution of the task, otherwise it creates a record.

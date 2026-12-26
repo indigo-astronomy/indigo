@@ -566,6 +566,21 @@ static indigo_property_state add_hook(const char *name, const char *triggers, in
 	return add_task(text);
 }
 
+// A text with an absolute @window from the agent's clock plus from to plus to seconds.
+static void window_header(long from, long to, char *buffer, size_t size) {
+	char a[32], b[32];
+	planner_format_timestamp(test_clock() + from, a, sizeof(a));
+	planner_format_timestamp(test_clock() + to, b, sizeof(b));
+	snprintf(buffer, size, "// @window %s %s\n", a, b);
+}
+
+// A task whose window opens long after the case ends, which keeps the process from its automatic stop.
+static indigo_property_state add_future_task(const char *name, long from) {
+	char header[128];
+	window_header(from, from + 86400, header, sizeof(header));
+	return add_log_task(name, 1, header);
+}
+
 // A hook that logs and fails in a step.
 static indigo_property_state add_failing_hook(const char *name, const char *triggers) {
 	char text[2048], line[64];

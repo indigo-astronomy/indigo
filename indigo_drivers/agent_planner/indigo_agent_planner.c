@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000015
+#define DRIVER_VERSION 0x03000016
 #define DRIVER_NAME	"indigo_agent_planner"
 #define CONFLICTING_DRIVER	"indigo_agent_scheduler"
 
@@ -256,6 +256,10 @@ typedef struct {
 	double deadline;												// indigo_monotonic_time() of the timeout of the current wait
 	char stop_message[INDIGO_VALUE_SIZE];		// the ALERT that ends the process after the stopping procedure
 	time_t horizon_end;											// of the last planning run (7.2 step 11)
+	char reserved_urgent[PLANNER_UUID_SIZE];	// the urgent task that plan expects to run first, empty without one (6.1)
+	time_t reserved_start, reserved_end;		// and its forecast run
+	time_t resume_end;											// the end of the RESUME time that plan counted against an urgent start, 0 without (9.2)
+	bool held_replanned;										// the plan was made again for the held dispatch (7.2 step 10)
 	char urgent[PLANNER_UUID_SIZE];					// the urgent task an URGENT interruption is made for (8.2)
 	bool ending;														// SHUTDOWN runs, then the process ends with end_state and end_message (9.2)
 	indigo_property_state end_state;
@@ -1465,6 +1469,16 @@ static void sky_settings(indigo_device *device, planner_sky_settings *sky) {
 	}
 }
 
+// RESUME runs before an ordinary or urgent dispatch in standby when an enabled hook declares it (9.2).
+static bool resume_first(indigo_device *device) {
+	return DEVICE_PRIVATE_DATA->standby && planner_hook_declared(&DEVICE_PRIVATE_DATA->store, PLANNER_TRIGGER_RESUME);
+}
+
+// The time those hooks take before a dispatch, for the plan and for the check at the dispatch.
+static time_t resume_lead(indigo_device *device) {
+	return resume_first(device) ? (time_t)llround(planner_hook_lead(&DEVICE_PRIVATE_DATA->store, PLANNER_TRIGGER_RESUME)) : 0;
+}
+
 static void plan_settings(indigo_device *device, planner_plan_settings *settings) {
 	memset(settings, 0, sizeof(planner_plan_settings));
 	settings->site = DEVICE_PRIVATE_DATA->site;
@@ -1485,6 +1499,8 @@ static void plan_settings(indigo_device *device, planner_plan_settings *settings
 	bool begun = settings->executing && !(DEVICE_PRIVATE_DATA->pending & PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_START));
 	settings->night_start_done = begun ? DEVICE_PRIVATE_DATA->night_start_done : 0;
 	settings->night_done_end = begun ? DEVICE_PRIVATE_DATA->night_done_end : 0;
+	// 9.2: only the executor is ever in standby; its planning never falls into an occurrence, so all RESUME hooks are to come.
+	settings->resume_lead = resume_lead(device);
 }
 
 // -------------------------------------------------------------------------------- Observed remote state (2.4)
@@ -1945,6 +1961,10 @@ static bool run_planning(indigo_device *device, char *message, size_t size) {
 	DEVICE_PRIVATE_DATA->planned_at = now;
 	DEVICE_PRIVATE_DATA->night = result.horizon.night;
 	DEVICE_PRIVATE_DATA->horizon_end = result.horizon.end;
+	planner_copy_value(DEVICE_PRIVATE_DATA->reserved_urgent, sizeof(DEVICE_PRIVATE_DATA->reserved_urgent), result.reserved_urgent);
+	DEVICE_PRIVATE_DATA->reserved_start = result.reserved_start;
+	DEVICE_PRIVATE_DATA->reserved_end = result.reserved_end;
+	DEVICE_PRIVATE_DATA->resume_end = settings.resume_lead > 0 && result.reserved_start > 0 ? now + settings.resume_lead : 0;
 	if (result.horizon.no_night) {
 		indigo_send_message(device, NULL, "No night starts within 24 h, the night hooks do not run");
 	} else if (result.horizon.night.open_end) {
@@ -2150,16 +2170,28 @@ static void forward_pause(indigo_device *device, bool paused) {
 	indigo_change_switch_property_1(FILTER_DEVICE_CONTEXT->client, DEVICE_PRIVATE_DATA->scripting_agent, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, paused);
 }
 
+// Every end of the standby: an execution the plan kept from an urgent start because of the RESUME hooks may fit now (6.9),
+// whether they ran, were stopped or are not needed any more. A plan made without the standby counts no such time, so this
+// plans again once.
+static void end_standby(indigo_device *device) {
+	if (planner_time() < DEVICE_PRIVATE_DATA->resume_end) {
+		DEVICE_PRIVATE_DATA->plan_dirty = true;
+	}
+	DEVICE_PRIVATE_DATA->resume_end = 0;
+	DEVICE_PRIVATE_DATA->standby = false;
+}
+
 // The hook and hold state of a process (9, 10); the time of the last unsafe report is kept (Q8). A progress replan belongs
 // to the process whose run ended (7.12): the next process does not shift its plan for it.
 static void reset_hooks(indigo_device *device) {
+	end_standby(device);
 	DEVICE_PRIVATE_DATA->ending = false;
 	DEVICE_PRIVATE_DATA->plan_progress = false;
 	DEVICE_PRIVATE_DATA->progress_end = 0;
 	DEVICE_PRIVATE_DATA->urgent[0] = 0;
 	DEVICE_PRIVATE_DATA->pending = DEVICE_PRIVATE_DATA->occurrence = DEVICE_PRIVATE_DATA->hook_triggers = 0;
 	DEVICE_PRIVATE_DATA->occurrence_count = DEVICE_PRIVATE_DATA->occurrence_next = DEVICE_PRIVATE_DATA->occurrence_declared = DEVICE_PRIVATE_DATA->served_count = 0;
-	DEVICE_PRIVATE_DATA->occurrence_failed = DEVICE_PRIVATE_DATA->started_up = DEVICE_PRIVATE_DATA->startup_done = DEVICE_PRIVATE_DATA->standby = DEVICE_PRIVATE_DATA->idle_ran = false;
+	DEVICE_PRIVATE_DATA->occurrence_failed = DEVICE_PRIVATE_DATA->started_up = DEVICE_PRIVATE_DATA->startup_done = DEVICE_PRIVATE_DATA->idle_ran = DEVICE_PRIVATE_DATA->held_replanned = false;
 	DEVICE_PRIVATE_DATA->hold = DEVICE_PRIVATE_DATA->hold_reported = false;
 	DEVICE_PRIVATE_DATA->night_start_done = DEVICE_PRIVATE_DATA->night_done_end = DEVICE_PRIVATE_DATA->night_end_due = 0;
 	DEVICE_PRIVATE_DATA->night_skip_start = DEVICE_PRIVATE_DATA->night_skip_end = 0;
@@ -2464,7 +2496,7 @@ static bool complete_occurrence(indigo_device *device, time_t now) {
 	} else if (declared) {
 		switch (bit) {
 			case PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_START):
-				DEVICE_PRIVATE_DATA->standby = false;
+				end_standby(device);
 				DEVICE_PRIVATE_DATA->idle_since = now;
 				DEVICE_PRIVATE_DATA->idle_ran = false;
 				break;
@@ -2478,7 +2510,7 @@ static bool complete_occurrence(indigo_device *device, time_t now) {
 				break;
 			case PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_RESUME):
 			case PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SAFE):
-				DEVICE_PRIVATE_DATA->standby = false;
+				end_standby(device);
 				break;
 			default:
 				break;
@@ -2770,11 +2802,12 @@ static void dispatch(indigo_device *device, planner_task *task, int index, time_
 	planner_execution *execution = task->execution + index;
 	time_t planned_start = execution->start;
 	DEVICE_PRIVATE_DATA->planned_end = execution->end;
+	DEVICE_PRIVATE_DATA->held_replanned = false;
 	planner_exec_run(task, index, now);
 	if (task->kind == PLANNER_HOOK) {
 		planner_trigger_text(DEVICE_PRIVATE_DATA->hook_triggers, execution->description, sizeof(execution->description));
 	} else {
-		DEVICE_PRIVATE_DATA->standby = false;
+		end_standby(device);
 		DEVICE_PRIVATE_DATA->idle_since = now;
 		DEVICE_PRIVATE_DATA->idle_ran = false;
 	}
@@ -2910,7 +2943,8 @@ static void evaluate_triggers(indigo_device *device, time_t now) {
 }
 
 // 9.2 IDLE: once per idle period, IDLE_DELAY after the last start, the last night hook or the start of the process; not
-// while the next planned start (0 without one) is within IDLE_DELAY, and not in standby.
+// while the next planned start (0 without one) or a forecast urgent start is within IDLE_DELAY, and not in standby. The
+// urgent starts are forecast here, because a plan may be dirty and reserves nothing without an ordinary task to place.
 static bool idle_due(indigo_device *device, time_t now, time_t next_start) {
 	double delay = SETTING(SETTING_IDLE_DELAY) * 60.0;
 	if (DEVICE_PRIVATE_DATA->standby || DEVICE_PRIVATE_DATA->idle_ran || !DEVICE_PRIVATE_DATA->startup_done || (double)(now - DEVICE_PRIVATE_DATA->idle_since) < delay) {
@@ -2919,8 +2953,17 @@ static bool idle_due(indigo_device *device, time_t now, time_t next_start) {
 	if (next_start != 0 && (double)(next_start - now) <= delay) {
 		return false;
 	}
+	bool declared = planner_hook_declared(&DEVICE_PRIVATE_DATA->store, PLANNER_TRIGGER_IDLE);
+	if (declared) {
+		planner_sky_settings sky;
+		sky_settings(device, &sky);
+		time_t urgent_start = 0;
+		if (planner_urgent_next(&DEVICE_PRIVATE_DATA->store, &DEVICE_PRIVATE_DATA->site, &sky, now, now + (time_t)llround(delay) + 1, &urgent_start) != NULL) {
+			return false;
+		}
+	}
 	DEVICE_PRIVATE_DATA->idle_ran = true;
-	return planner_hook_declared(&DEVICE_PRIVATE_DATA->store, PLANNER_TRIGGER_IDLE);
+	return declared;
 }
 
 // The delay of the next tick while waiting: at most CHECK_INTERVAL, and no later than the next night boundary, the end of
@@ -2962,12 +3005,33 @@ static void leave_hold(indigo_device *device, time_t now) {
 		DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SAFE);
 	} else {
 		DEVICE_PRIVATE_DATA->standby = true;
+		// The plan may have been made before the standby, so a dispatch held in it plans again.
+		DEVICE_PRIVATE_DATA->held_replanned = false;
 	}
 }
 
-// RESUME runs before an ordinary or urgent dispatch in standby when an enabled hook declares it (9.2).
-static bool resume_first(indigo_device *device) {
-	return DEVICE_PRIVATE_DATA->standby && planner_hook_declared(&DEVICE_PRIVATE_DATA->store, PLANNER_TRIGGER_RESUME);
+// The start of the forecast urgent run the current plan leaves time for, 0 without one ahead. A dirty plan, which waits
+// for RESCHEDULE_PLAN with AUTO_RESCHEDULE off, says nothing about it.
+static time_t reserved_start(indigo_device *device, time_t now) {
+	return !DEVICE_PRIVATE_DATA->plan_dirty && DEVICE_PRIVATE_DATA->reserved_start > now ? DEVICE_PRIVATE_DATA->reserved_start : 0;
+}
+
+// 6.8: names the ordinary task that could run now but waits because of a forecast urgent start. Returns false without one.
+static bool reserved_reason(indigo_device *device, time_t now, time_t start, char *reason, size_t size) {
+	planner_task *urgent = start != 0 ? planner_store_find(&DEVICE_PRIVATE_DATA->store, DEVICE_PRIVATE_DATA->reserved_urgent) : NULL;
+	if (urgent == NULL) {
+		return false;
+	}
+	planner_sky_settings sky;
+	sky_settings(device, &sky);
+	planner_task *held = planner_exec_held(&DEVICE_PRIVATE_DATA->store, &DEVICE_PRIVATE_DATA->site, &sky, now + resume_lead(device), start);
+	if (held == NULL) {
+		return false;
+	}
+	char text[INDIGO_VALUE_SIZE];
+	planner_urgent_text(urgent, start, text, sizeof(text));
+	snprintf(reason, size, "%s %s", held->uuid, text);
+	return true;
 }
 
 typedef enum {
@@ -3184,6 +3248,10 @@ static void decide(indigo_device *device) {
 		if (automatic && now >= DEVICE_PRIVATE_DATA->horizon_end) {
 			DEVICE_PRIVATE_DATA->plan_dirty = true;
 		}
+		// The forecast urgent run did not start or is over early (a pause, a changed constraint): its time is free again.
+		if (automatic && now >= DEVICE_PRIVATE_DATA->reserved_start && now < DEVICE_PRIVATE_DATA->reserved_end && DEVICE_PRIVATE_DATA->planned_at < DEVICE_PRIVATE_DATA->reserved_start) {
+			DEVICE_PRIVATE_DATA->plan_dirty = true;
+		}
 		if (automatic && (DEVICE_PRIVATE_DATA->plan_dirty || DEVICE_PRIVATE_DATA->plan_progress)) {
 			set_phase(device, "PLANNING", "");
 			char message[INDIGO_VALUE_SIZE];
@@ -3213,7 +3281,44 @@ static void decide(indigo_device *device) {
 		if (index >= 0) {
 			planner_execution *execution = task->execution + index;
 			bool resume = resume_first(device);
-			time_t lead = resume ? (time_t)llround(planner_hook_lead(store, PLANNER_TRIGGER_RESUME)) : 0;
+			time_t lead = resume_lead(device);
+			// The dispatch is checked again against the urgent tasks: a late start, a longer duration or a new urgent task may
+			// have taken away the time the plan left. The plan is made again once, which may find a shorter execution; otherwise
+			// another due one that is over by then runs, or the executor waits for the urgent start.
+			if (execution->start - lead > now) {
+				DEVICE_PRIVATE_DATA->held_replanned = false;
+			} else {
+				time_t begin = planner_exec_begin(execution, now, lead), urgent_start = 0;
+				urgent = planner_urgent_next(store, &DEVICE_PRIVATE_DATA->site, &sky, now, begin + (time_t)llround(planner_task_duration(task, NULL)), &urgent_start);
+				if (urgent != NULL && automatic && !DEVICE_PRIVATE_DATA->held_replanned) {
+					DEVICE_PRIVATE_DATA->held_replanned = true;
+					DEVICE_PRIVATE_DATA->plan_dirty = true;
+					continue;
+				}
+				planner_task *held = task;
+				if (urgent != NULL && (index = planner_exec_fitting(store, &DEVICE_PRIVATE_DATA->site, &sky, now, lead, urgent_start, &task)) < 0) {
+					// The RESUME hooks may take less than their @duration. A plan made in standby keeps an execution that fits only
+					// without them before the urgent run when work would be lost otherwise (7.1), and without AUTO_RESCHEDULE the
+					// planned start is the only one, so it is not given up: the hooks run now, which the urgent run needs as well, and
+					// the check follows without them.
+					time_t duration = (time_t)llround(planner_task_duration(held, NULL)), start = execution->start > now ? execution->start : now;
+					if (resume && start + duration <= urgent_start) {
+						DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_RESUME);
+						continue;
+					}
+					if (idle_due(device, now, urgent_start)) {
+						DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_IDLE);
+						continue;
+					}
+					char text[INDIGO_VALUE_SIZE], reason[INDIGO_VALUE_SIZE];
+					planner_urgent_text(urgent, urgent_start, text, sizeof(text));
+					snprintf(reason, sizeof(reason), "%s %s", held->uuid, text);
+					set_phase(device, waiting_phase(device), reason);
+					schedule_tick(device, wait_delay(device, now, (double)(urgent_start - now)));
+					return;
+				}
+				execution = task->execution + index;
+			}
 			// 7.9: a late dispatch is allowed while now <= latest, also when its run overlaps the next PLANNED record. That
 			// record is not failed but delayed: it is dispatched after this run while its own latest start has not passed,
 			// and the end of this run beyond its planned end makes the plan dirty beyond SLIP_TOLERANCE, or within it is progress
@@ -3232,15 +3337,21 @@ static void decide(indigo_device *device) {
 				}
 				continue;
 			}
+			time_t reserved = reserved_start(device, now);
 			if (idle_due(device, now, execution->start)) {
 				DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_IDLE);
 				continue;
 			}
 			char reason[INDIGO_VALUE_SIZE];
 			long day_seconds = (long)(execution->start % 86400);
-			snprintf(reason, sizeof(reason), "%s starts at %02ld:%02ld UTC, as planned", execution->uuid, day_seconds / 3600, (day_seconds / 60) % 60);
+			if (reserved > execution->start || !reserved_reason(device, now, reserved, reason, sizeof(reason))) {
+				snprintf(reason, sizeof(reason), "%s starts at %02ld:%02ld UTC, as planned", execution->uuid, day_seconds / 3600, (day_seconds / 60) % 60);
+			}
 			set_phase(device, waiting_phase(device), reason);
 			double delay = (double)(execution->start - lead - now);
+			if (reserved != 0 && (double)(reserved - now) < delay) {
+				delay = (double)(reserved - now);
+			}
 			if (DEVICE_PRIVATE_DATA->horizon_end > now && (double)(DEVICE_PRIVATE_DATA->horizon_end - now) < delay) {
 				delay = (double)(DEVICE_PRIVATE_DATA->horizon_end - now);
 			}
@@ -3260,6 +3371,7 @@ static void decide(indigo_device *device) {
 			request_end(device, INDIGO_OK_STATE, message);
 			continue;
 		}
+		time_t reserved = reserved_start(device, now);
 		if (idle_due(device, now, 0)) {
 			DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_IDLE);
 			continue;
@@ -3268,10 +3380,15 @@ static void decide(indigo_device *device) {
 			set_phase(device, waiting_phase(device), "no tasks");
 		} else {
 			char reason[INDIGO_VALUE_SIZE];
-			snprintf(reason, sizeof(reason), "nothing can run before %s", end);
+			if (!reserved_reason(device, now, reserved, reason, sizeof(reason))) {
+				snprintf(reason, sizeof(reason), "nothing can run before %s", end);
+			}
 			set_phase(device, waiting_phase(device), reason);
 		}
 		double delay = DEVICE_PRIVATE_DATA->horizon_end > now ? (double)(DEVICE_PRIVATE_DATA->horizon_end - now) : check;
+		if (reserved != 0 && (double)(reserved - now) < delay) {
+			delay = (double)(reserved - now);
+		}
 		delay = wait_delay(device, now, delay);
 		// A missed window makes the plan dirty; the next decision plans again soon, but never in a busy loop.
 		if (missed && automatic && delay > 1) {

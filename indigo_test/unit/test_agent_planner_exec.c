@@ -597,6 +597,82 @@ static void urgent_eligibility(void) {
 	planner_task_free(task);
 }
 
+// 7.2 step 10: the first urgent start after now and before until. A start not after now has just been refused by the
+// selection, so it is left out.
+static void urgent_next_start(void) {
+	const planner_site site = { 48.15, 17.11, 140 };
+	planner_sky_settings settings = { 20, 90, PLANNER_SKY_NAUTICAL, 0, 0 };
+	planner_store store = { 0 };
+	time_t now = at("2026-11-28T19:00:00Z"), start = 0;
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now, now + 86400, &start) == NULL);
+	planner_task *task = parse("// @kind urgent\n// @twilight none\n// @executions 2 every 30\n// @duration 10\n// @window 2026-11-28T20:00:00Z -\n" BODY);
+	ASSERT_TRUE(task != NULL && planner_store_insert(&store, task));
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now, now + 3601, &start) == task);
+	ASSERT_EQ_INT(3600, (int)(start - now));
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now, now + 3600, &start) == NULL);
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now + 3600, now + 7200, &start) == NULL);
+	// The spacing after a run moves the next start.
+	planner_exec_run(task, planner_urgent_record(task), now + 3600);
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now + 3600, now + 7200, &start) == NULL);
+	planner_exec_outcome(task, 0, true, "", PLANNER_CAUSE_NONE, false, NULL, now + 4200);
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now + 4200, now + 7200, &start) == task);
+	ASSERT_EQ_INT(5400, (int)(start - now));
+	task->enabled = false;
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now + 4200, now + 7200, &start) == NULL);
+	// A target: the start is the second at which the task becomes eligible.
+	planner_task *rising = parse("// @kind urgent\n// @target 08:40:00 +20:00:00\n// @duration 60\n" BODY);
+	ASSERT_TRUE(rising != NULL && planner_store_insert(&store, rising));
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now, now + 6 * 3600, &start) == rising);
+	ASSERT_TRUE(planner_urgent_eligible(rising, &site, &settings, start + 1));
+	ASSERT_FALSE(planner_urgent_eligible(rising, &site, &settings, start - 2));
+	planner_store_clear(&store);
+}
+
+// 6.8, 7.2 step 10: the task named as held and the due record that still fits before an urgent start.
+static void held_and_fitting_tasks(void) {
+	const planner_site site = { 48.15, 17.11, 140 };
+	planner_sky_settings settings = { 20, 90, PLANNER_SKY_NAUTICAL, 0, 0 };
+	planner_store store = { 0 };
+	time_t now = at("2026-11-28T19:00:00Z");
+	planner_task *low = parse("// @twilight none\n// @duration 60\n" BODY);
+	planner_task *high = parse("// @twilight none\n// @priority 3\n// @duration 50\n" BODY);
+	planner_task *later = parse("// @twilight none\n// @priority 9\n// @duration 90\n// @window 2026-11-28T20:00:00Z -\n" BODY);
+	ASSERT_TRUE(planner_store_insert(&store, low) && planner_store_insert(&store, high) && planner_store_insert(&store, later));
+	// Neither runnable task is over by now + 30 min; the higher priority is named, and never one that cannot run now.
+	ASSERT_TRUE(planner_exec_held(&store, &site, &settings, now, now + 1800) == high);
+	// With an exact fit of one of them nothing is held by the urgent start.
+	ASSERT_TRUE(planner_exec_held(&store, &site, &settings, now, now + 3000) == NULL);
+	ASSERT_TRUE(planner_exec_held(&store, &site, &settings, now, now + 2999) == high);
+	planner_task *tasks[] = { low, high };
+	for (int i = 0; i < 2; i++) {
+		planner_execution *execution = planner_task_add_execution(tasks[i], PLANNER_PLANNED);
+		execution->start = now - 600 + i * 300;
+		execution->latest = now + 7200;
+	}
+	planner_task *found = NULL;
+	ASSERT_EQ_INT(-1, planner_exec_fitting(&store, &site, &settings, now, 0, now + 2999, &found));
+	ASSERT_EQ_INT(0, planner_exec_fitting(&store, &site, &settings, now, 0, now + 3000, &found));
+	ASSERT_TRUE(found == high);
+	ASSERT_EQ_INT(-1, planner_exec_fitting(&store, &site, &settings, now, 60, now + 3000, &found));
+	ASSERT_EQ_INT(0, planner_exec_fitting(&store, &site, &settings, now, 0, now + 3600, &found));
+	ASSERT_TRUE(found == low);
+	// A record that is due when the RESUME hooks have ended is taken; one whose latest start passes before that begins no
+	// later than then.
+	high->execution[0].start = now + 60;
+	ASSERT_EQ_INT(0, planner_exec_fitting(&store, &site, &settings, now, 60, now + 3060, &found));
+	ASSERT_TRUE(found == high);
+	ASSERT_EQ_INT(-1, planner_exec_fitting(&store, &site, &settings, now, 60, now + 3059, &found));
+	high->execution[0].start = now - 300;
+	high->execution[0].latest = now + 30;
+	ASSERT_EQ_INT(0, planner_exec_fitting(&store, &site, &settings, now, 60, now + 3030, &found));
+	ASSERT_EQ_INT(-1, planner_exec_fitting(&store, &site, &settings, now, 60, now + 3029, &found));
+	high->execution[0].latest = now + 7200;
+	// A record that is not due yet is never taken.
+	high->execution[0].start = now + 1;
+	ASSERT_EQ_INT(-1, planner_exec_fitting(&store, &site, &settings, now, 0, now + 3000, &found));
+	planner_store_clear(&store);
+}
+
 static void urgent_order(void) {
 	const planner_site site = { 48.15, 17.11, 140 };
 	planner_sky_settings settings = { 20, 90, PLANNER_SKY_NAUTICAL, 0, 0 };
@@ -953,6 +1029,8 @@ int main(void) {
 		{ "earliest_record_and_automatic_stop", earliest_record_and_automatic_stop },
 		{ "dispatch_check_uses_fresh_constraints", dispatch_check_uses_fresh_constraints },
 		{ "urgent_eligibility", urgent_eligibility },
+		{ "urgent_next_start", urgent_next_start },
+		{ "held_and_fitting_tasks", held_and_fitting_tasks },
 		{ "urgent_order", urgent_order },
 		{ "urgent_selection_matches_full_checks", urgent_selection_matches_full_checks },
 		{ "trigger_precedence_and_rules", trigger_precedence_and_rules },

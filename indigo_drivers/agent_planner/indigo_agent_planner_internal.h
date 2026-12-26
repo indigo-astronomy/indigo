@@ -453,6 +453,7 @@ typedef struct {
 	bool executing;												// the run plans for EXECUTE_PLAN, whose executor runs the NIGHT_START hooks (9.2)
 	time_t night_start_done;							// EXECUTE_PLAN: start of the night whose NIGHT_START occurrence has begun, 0 for none
 	time_t night_done_end;								// EXECUTE_PLAN: its end; a night overlapping [night_start_done, night_done_end) is that night
+	time_t resume_lead;										// EXECUTE_PLAN in standby: seconds the RESUME hooks take before the first execution, 0 for none (9.2)
 	time_t progress_end;									// keep_planned after a run ended off its planned end: that planned end, 0 for none (6.5, 6.9)
 	time_t shift_limit;										// keep_planned: seconds a kept start may move later to follow the run before it (6.5)
 } planner_plan_settings;
@@ -466,6 +467,8 @@ typedef struct {
 	int requested;												// executions the enabled ordinary tasks needed planned (P + O before the run)
 	planner_horizon horizon;
 	bool records_removed;									// a record was deleted, so the status is published before the tasks (5.1)
+	char reserved_urgent[PLANNER_UUID_SIZE];	// the urgent task forecast to run first, empty without one (6.1)
+	time_t reserved_start, reserved_end;	// and its forecast run
 	long evaluations;											// feasibility evaluations of the COMPACT placement, the work the run did (6.7)
 	long altitude_evaluations;						// starts evaluated by the ALTITUDE search, at most its budget
 	bool budget_exhausted;								// the ALTITUDE search stopped at its budget
@@ -483,6 +486,7 @@ typedef struct {
 extern bool planner_plan_flip(double ha_start, double duration, double offset, double penalty, double *loss);
 extern bool planner_plan_is_candidate(const planner_task *task);
 extern bool planner_plan_estimate_pending(const planner_task *task);
+extern time_t planner_plan_earliest(const planner_task *task, time_t t0);
 extern bool planner_plan(planner_store *store, const planner_plan_settings *settings, time_t t0, planner_plan_abort aborted, void *context, planner_plan_result *result);
 extern void planner_plan_result_free(planner_plan_result *result);
 
@@ -584,8 +588,14 @@ extern bool planner_exec_runnable(const planner_task *task, const planner_site *
 // -------------------------------------------------------------------------------- Urgent tasks (8)
 
 extern bool planner_urgent_estimate_known(const planner_task *task);
+extern bool planner_urgent_possible(const planner_task *task, time_t now);
 extern bool planner_urgent_eligible(const planner_task *task, const planner_site *site, const planner_sky_settings *settings, time_t now);
 extern planner_task *planner_urgent_select(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t now);
+extern planner_task *planner_urgent_next(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t now, time_t until, time_t *start);
+extern void planner_urgent_text(const planner_task *urgent, time_t start, char *buffer, size_t size);
+extern time_t planner_exec_begin(const planner_execution *execution, time_t now, time_t lead);
+extern int planner_exec_fitting(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t now, time_t lead, time_t until, planner_task **task);
+extern planner_task *planner_exec_held(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t begin, time_t until);
 extern int planner_urgent_record(planner_task *task);
 
 // -------------------------------------------------------------------------------- Hooks (9)

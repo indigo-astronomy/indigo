@@ -522,6 +522,299 @@ static void overrunning_execution_occupies_until_after_t0(void) {
 	planner_store_clear(&store);
 }
 
+// -------------------------------------------------------------------------------- Forecast of urgent runs (6.1, 8.1)
+
+// An urgent task whose window opens at 20:00 and that runs for 30 minutes.
+#define URGENT_AT_20 "// @kind urgent\n// @twilight none\n// @duration 30\n// @window 2026-11-28T20:00:00Z 2026-11-28T21:00:00Z\n"
+
+// One run at t0 with the strategy given, as outside EXECUTE_PLAN.
+static bool plan_strategy(planner_store *store, bool altitude, planner_plan_result *result) {
+	planner_plan_settings settings = settings_of(&bratislava);
+	settings.optimize_altitude = altitude;
+	planner_plan_result run;
+	bool ok = planner_plan(store, &settings, at(T0), NULL, NULL, &run);
+	keep_and_free(&run, result);
+	return ok;
+}
+
+// Both strategies: an execution that ends exactly at the forecast urgent start is placed before it, one that is a minute
+// longer waits for the end of the urgent run, and a shorter one of lower priority takes the time before it.
+static void urgent_start_is_reserved(void) {
+	for (int altitude = 0; altitude < 2; altitude++) {
+		planner_store store = { 0 };
+		planner_plan_result result;
+		planner_task *urgent = make_task(&store, 1, "2026-11-01T00:00:00Z", URGENT_AT_20);
+		planner_task *exact = make_task(&store, 2, "2026-11-01T00:00:00Z", "// @priority 5\n// @twilight none\n// @duration 300\n");
+		ASSERT_TRUE(urgent != NULL && exact != NULL);
+		ASSERT_TRUE(plan_strategy(&store, altitude, &result));
+		ASSERT_EQ_TIME(at("2026-11-28T20:00:00Z"), result.reserved_start);
+		ASSERT_EQ_TIME(at("2026-11-28T20:30:00Z"), result.reserved_end);
+		ASSERT_STREQ(urgent->uuid, result.reserved_urgent);
+		ASSERT_EQ_TIME(at(T0), first_start(exact));
+		// The urgent task itself is never planned.
+		ASSERT_EQ_INT(0, urgent->execution_count);
+		planner_store_clear(&store);
+		make_task(&store, 1, "2026-11-01T00:00:00Z", URGENT_AT_20);
+		planner_task *longer = make_task(&store, 2, "2026-11-01T00:00:00Z", "// @priority 5\n// @twilight none\n// @duration 301\n");
+		planner_task *shorter = make_task(&store, 3, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 60\n");
+		ASSERT_TRUE(plan_strategy(&store, altitude, &result));
+		ASSERT_EQ_TIME(at("2026-11-28T20:30:00Z"), first_start(longer));
+		ASSERT_EQ_TIME(at(T0), first_start(shorter));
+		planner_store_clear(&store);
+	}
+}
+
+// 9.2: in standby the RESUME hooks run before the first execution, which counts against the first urgent start only: an
+// execution that would still run by then is placed after the urgent run and a shorter one takes the time, but neither a
+// window closing within that time nor the lack of any other start costs an execution its place. NIGHT_START hooks still to
+// come end the standby.
+static void resume_hooks_count_before_an_urgent_start(void) {
+	for (int altitude = 0; altitude < 2; altitude++) {
+		planner_store store = { 0 };
+		planner_plan_result run, result;
+		planner_plan_settings settings = settings_of(&bratislava);
+		settings.optimize_altitude = altitude;
+		settings.executing = true;
+		settings.resume_lead = 600;
+		make_task(&store, 1, "2026-11-01T00:00:00Z", URGENT_AT_20);
+		planner_task *longer = make_task(&store, 2, "2026-11-01T00:00:00Z", "// @priority 5\n// @twilight none\n// @duration 291\n");
+		planner_task *exact = make_task(&store, 3, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 290\n");
+		ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &run));
+		keep_and_free(&run, &result);
+		ASSERT_EQ_TIME(at("2026-11-28T20:00:00Z"), result.reserved_start);
+		ASSERT_EQ_TIME(at(T0), first_start(exact));
+		ASSERT_EQ_TIME(at("2026-11-28T20:30:00Z"), first_start(longer));
+		planner_store_clear(&store);
+		// The window closes at 15:08, within the RESUME time, and the urgent start follows at 15:09.
+		make_task(&store, 4, "2026-11-01T00:00:00Z", "// @kind urgent\n// @twilight none\n// @duration 30\n// @window 2026-11-28T15:09:00Z -\n");
+		planner_task *closing = make_task(&store, 5, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 2\n// @window - 2026-11-28T15:08:00Z\n");
+		ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &run));
+		keep_and_free(&run, &result);
+		ASSERT_EQ_TIME(at(T0), first_start(closing));
+		planner_store_clear(&store);
+		// The only start lies before the urgent one, but the RESUME time reaches into it.
+		make_task(&store, 6, "2026-11-01T00:00:00Z", "// @kind urgent\n// @twilight none\n// @duration 30\n// @window 2026-11-28T15:11:00Z -\n");
+		planner_task *only = make_task(&store, 7, "2026-11-01T00:00:00Z", "// @priority 5\n// @twilight none\n// @duration 2\n// @window - 2026-11-28T15:20:00Z\n");
+		ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &run));
+		keep_and_free(&run, &result);
+		ASSERT_EQ_TIME(at(T0), first_start(only));
+		planner_store_clear(&store);
+		// An execution moved behind the urgent run for the RESUME time only must not take a start other work needs: the
+		// second execution of the same task, or a task that opens later.
+		static const char *urgent_at_11 = "// @kind urgent\n// @twilight none\n// @duration 10\n// @window 2026-11-28T15:11:00Z -\n";
+		make_task(&store, 11, "2026-11-01T00:00:00Z", urgent_at_11);
+		planner_task *twice = make_task(&store, 12, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 2\n// @executions 2\n// @window - 2026-11-28T15:24:00Z\n");
+		time_t starts[MAX_STARTS];
+		ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &run));
+		keep_and_free(&run, &result);
+		ASSERT_EQ_INT(2, planned_starts(twice, starts));
+		planner_store_clear(&store);
+		make_task(&store, 13, "2026-11-01T00:00:00Z", urgent_at_11);
+		planner_task *high = make_task(&store, 14, "2026-11-01T00:00:00Z", "// @priority 5\n// @twilight none\n// @duration 2\n// @window - 2026-11-28T15:24:00Z\n");
+		planner_task *low = make_task(&store, 15, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 2\n// @window 2026-11-28T15:15:00Z 2026-11-28T15:24:00Z\n");
+		ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &run));
+		keep_and_free(&run, &result);
+		ASSERT_EQ_TIME(at(T0), first_start(high));
+		ASSERT_EQ_TIME(at("2026-11-28T15:21:00Z"), first_start(low));
+		planner_store_clear(&store);
+		// An hour into the night 10 min before an urgent start: NIGHT_START hooks to come end the standby.
+		planner_night night;
+		ASSERT_TRUE(planner_sky_find_night(&settings.site, &settings.sky, at(T0), &night));
+		time_t t0 = night.start + 3600;
+		char start[32], header[256];
+		planner_format_timestamp(t0 + 600, start, sizeof(start));
+		snprintf(header, sizeof(header), "// @kind urgent\n// @twilight none\n// @duration 1\n// @window %s -\n", start);
+		make_task(&store, 8, "2026-11-01T00:00:00Z", header);
+		make_task(&store, 9, "2026-11-01T00:00:00Z", "// @kind hook\n// @trigger NIGHT_START\n// @duration 3\n");
+		planner_task *first = make_task(&store, 10, "2026-11-01T00:00:00Z", "// @duration 5\n");
+		ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &run));
+		keep_and_free(&run, &result);
+		ASSERT_EQ_TIME(t0 + 180, first_start(first));
+		settings.night_start_done = night.start;
+		settings.night_done_end = night.end;
+		ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &run));
+		keep_and_free(&run, &result);
+		ASSERT_EQ_TIME(t0 + 660, first_start(first));
+		planner_store_clear(&store);
+	}
+}
+
+// A small pseudo-random generator, the same on every platform.
+static unsigned next_random(unsigned *state, unsigned range) {
+	*state = *state * 1103515245u + 12345u;
+	return (*state >> 16) % range;
+}
+
+// The ordinary and urgent tasks of a seed within the first 75 minutes after t0; returns the RESUME time in seconds.
+static time_t fill_random(planner_store *store, unsigned seed, time_t t0) {
+	unsigned state = seed * 2654435761u + 1;
+	int count = 2 + next_random(&state, 5), urgent = 1 + next_random(&state, 2);
+	for (int i = 0; i < count + urgent; i++) {
+		char header[512], start[32] = "-", end[32] = "-";
+		int opens = i < urgent ? 4 + next_random(&state, 20) : next_random(&state, 20), closes = opens + 5 + next_random(&state, 40);
+		if (i < urgent || next_random(&state, 3) == 0) {
+			planner_format_timestamp(t0 + opens * 60, start, sizeof(start));
+		}
+		if (i >= urgent && next_random(&state, 4)) {
+			planner_format_timestamp(t0 + closes * 60, end, sizeof(end));
+		}
+		int length = snprintf(header, sizeof(header), "%s// @twilight none\n// @priority %u\n// @duration %u\n// @executions %u every %u\n", i < urgent ? "// @kind urgent\n" : "", next_random(&state, 4), 1 + next_random(&state, 8), 1 + next_random(&state, 3), next_random(&state, 2) * next_random(&state, 15));
+		if (*start != '-' || *end != '-') {
+			length += snprintf(header + length, sizeof(header) - length, "// @window %s %s\n", start, end);
+		}
+		if (next_random(&state, 2)) {
+			snprintf(header + length, sizeof(header) - length, "// @target %u:00:00 +80:00:00\n", next_random(&state, 24));
+		}
+		make_task(store, i + 1, "2026-11-01T00:00:00Z", header);
+	}
+	return 60 * (5 + next_random(&state, 20));
+}
+
+// 7.1: whatever the RESUME time is, no task has fewer planned executions than in the plan without it.
+static void resume_time_never_costs_an_execution(void) {
+	// 90 minutes before the end of the night, so that the horizon is short and also ends some of the work.
+	planner_night night;
+	planner_plan_settings settings = settings_of(&bratislava);
+	ASSERT_TRUE(planner_sky_find_night(&settings.site, &settings.sky, at(T0), &night));
+	time_t t0 = night.end - 5400;
+	int moved = 0;
+	for (unsigned seed = 0; seed < 32; seed++) {
+		for (int altitude = 0; altitude < 2; altitude++) {
+			planner_store without = { 0 }, with = { 0 };
+			planner_plan_result run;
+			settings.optimize_altitude = altitude;
+			settings.executing = true;
+			settings.resume_lead = 0;
+			fill_random(&without, seed, t0);
+			time_t lead = fill_random(&with, seed, t0);
+			ASSERT_TRUE(planner_plan(&without, &settings, t0, NULL, NULL, &run));
+			planner_plan_result_free(&run);
+			settings.resume_lead = lead;
+			ASSERT_TRUE(planner_plan(&with, &settings, t0, NULL, NULL, &run));
+			planner_plan_result_free(&run);
+			bool differs = false;
+			for (int i = 0; i < with.count; i++) {
+				time_t a[MAX_STARTS], b[MAX_STARTS];
+				int expected = planned_starts(without.task[i], a), count = planned_starts(with.task[i], b);
+				if (count < expected) {
+					printf("  seed %u, %s, RESUME %d s, task %d: %d of %d executions\n", seed, altitude ? "ALTITUDE" : "COMPACT", (int)lead, i, count, expected);
+				}
+				ASSERT_TRUE(count >= expected);
+				differs = differs || (count > 0 && a[0] != b[0]);
+			}
+			moved += differs;
+			planner_store_clear(&without);
+			planner_store_clear(&with);
+		}
+	}
+	printf("  the RESUME time changed %d of 64 plans\n", moved);
+	ASSERT_TRUE(moved >= 10);
+}
+
+// The forecast follows the spacing of @executions and the delay of a retried failure, and every urgent run is reserved.
+static void urgent_forecast_follows_spacing_and_retry_delay(void) {
+	for (int altitude = 0; altitude < 2; altitude++) {
+		planner_store store = { 0 };
+		planner_plan_result result;
+		time_t starts[MAX_STARTS];
+		make_task(&store, 1, "2026-11-01T00:00:00Z", "// @kind urgent\n// @twilight none\n// @executions 3 every 120\n// @duration 30\n// @window 2026-11-28T17:00:00Z -\n");
+		planner_task *task = make_task(&store, 2, "2026-11-01T00:00:00Z", "// @twilight none\n// @executions 4\n// @duration 90\n");
+		ASSERT_TRUE(plan_strategy(&store, altitude, &result));
+		// The urgent runs start at 17:00, 19:00 and 21:00.
+		ASSERT_EQ_INT(4, planned_starts(task, starts));
+		ASSERT_EQ_TIME(at(T0), starts[0]);
+		ASSERT_EQ_TIME(at("2026-11-28T17:30:00Z"), starts[1]);
+		ASSERT_EQ_TIME(at("2026-11-28T19:30:00Z"), starts[2]);
+		ASSERT_EQ_TIME(at("2026-11-28T21:30:00Z"), starts[3]);
+		planner_store_clear(&store);
+		// A failure at 14:50 retried after 60 minutes: the next urgent run starts at 15:50.
+		planner_task *retried = make_task(&store, 3, "2026-11-01T00:00:00Z", "// @kind urgent\n// @twilight none\n// @retry 1 after 60\n// @duration 30\n");
+		planner_execution *failure = planner_task_add_execution(retried, PLANNER_FAILED);
+		failure->disposition = PLANNER_RETRIED;
+		failure->started = failure->start = at("2026-11-28T14:40:00Z");
+		failure->timestamp = failure->end = at("2026-11-28T14:50:00Z");
+		planner_task *exact = make_task(&store, 4, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 50\n");
+		planner_task *longer = make_task(&store, 5, "2026-11-01T00:00:00Z", "// @priority 1\n// @twilight none\n// @duration 51\n");
+		ASSERT_TRUE(plan_strategy(&store, altitude, &result));
+		ASSERT_EQ_TIME(at("2026-11-28T15:50:00Z"), result.reserved_start);
+		ASSERT_EQ_TIME(at(T0), first_start(exact));
+		ASSERT_EQ_TIME(at("2026-11-28T16:20:00Z"), first_start(longer));
+		planner_store_clear(&store);
+	}
+}
+
+// Tasks the executor would not start reserve nothing: disabled, finished, with a script error, without a known duration,
+// with a window that is over or too short for the run, and with a target that never rises.
+static void ineligible_urgent_tasks_reserve_nothing(void) {
+	for (int altitude = 0; altitude < 2; altitude++) {
+		for (int variant = 0; variant < 7; variant++) {
+			planner_store store = { 0 };
+			planner_plan_result result;
+			const char *header = URGENT_AT_20;
+			if (variant == 3) {
+				header = "// @kind urgent\n// @twilight none\n// @window 2026-11-28T20:00:00Z 2026-11-28T21:00:00Z\n";
+			} else if (variant == 4) {
+				header = "// @kind urgent\n// @twilight none\n// @duration 30\n// @window 2026-11-28T14:00:00Z 2026-11-28T14:59:00Z\n";
+			} else if (variant == 5) {
+				header = "// @kind urgent\n// @twilight none\n// @duration 61\n// @window 2026-11-28T20:00:00Z 2026-11-28T21:00:00Z\n";
+			} else if (variant == 6) {
+				header = "// @kind urgent\n// @twilight none\n// @target 05:00:00 -80:00:00\n// @duration 30\n";
+			}
+			planner_task *urgent = make_task(&store, 1, "2026-11-01T00:00:00Z", header);
+			ASSERT_TRUE(urgent != NULL);
+			if (variant == 0) {
+				urgent->enabled = false;
+			} else if (variant == 1) {
+				planner_execution *done = planner_task_add_execution(urgent, PLANNER_SUCCEEDED);
+				done->started = done->start = at("2026-11-28T14:00:00Z");
+				done->timestamp = done->end = at("2026-11-28T14:30:00Z");
+			} else if (variant == 2) {
+				urgent->estimate_state = PLANNER_ESTIMATE_SCRIPT_ERROR;
+				urgent->estimate_body = urgent->body_hash;
+			}
+			planner_task *task = make_task(&store, 2, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 600\n");
+			ASSERT_TRUE(plan_strategy(&store, altitude, &result));
+			ASSERT_EQ_TIME(0, result.reserved_start);
+			ASSERT_STREQ("", result.reserved_urgent);
+			ASSERT_EQ_TIME(at(T0), first_start(task));
+			planner_store_clear(&store);
+		}
+	}
+}
+
+// An execution that only an urgent run keeps from its slot names it; one without a slot either way keeps the old reason.
+static void urgent_run_named_as_the_reason(void) {
+	planner_store store = { 0 };
+	planner_plan_result result;
+	char expected[INDIGO_VALUE_SIZE];
+	planner_task *urgent = make_task(&store, 1, "2026-11-01T00:00:00Z", URGENT_AT_20);
+	planner_task *task = make_task(&store, 2, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 180\n// @window 2026-11-28T18:00:00Z 2026-11-28T21:30:00Z\n");
+	planner_task *twice = make_task(&store, 3, "2026-11-01T00:00:00Z", "// @twilight none\n// @executions 2\n// @duration 200\n// @window 2026-11-28T15:00:00Z 2026-11-28T18:30:00Z\n");
+	snprintf(expected, sizeof(expected), "would be interrupted by urgent task %s at 20:00 UTC", urgent->uuid);
+	ASSERT_TRUE(plan_strategy(&store, false, &result));
+	ASSERT_EQ_TIME(0, first_start(task));
+	ASSERT_STREQ(expected, task->reason);
+	ASSERT_EQ_TIME(at(T0), first_start(twice));
+	ASSERT_TRUE(strstr(twice->reason, "urgent") == NULL);
+	ASSERT_TRUE(strcmp(twice->reason, "-") != 0);
+	planner_store_clear(&store);
+}
+
+// An urgent run starts neither during a RUNNING execution nor during the reserved night hooks.
+static void urgent_forecast_waits_for_running_work(void) {
+	planner_store store = { 0 };
+	planner_plan_result result;
+	make_task(&store, 1, "2026-11-01T00:00:00Z", URGENT_AT_20);
+	planner_task *running = make_task(&store, 2, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 330\n");
+	planner_execution *execution = planner_task_add_execution(running, PLANNER_RUNNING);
+	execution->started = execution->start = execution->timestamp = at("2026-11-28T14:45:00Z");
+	planner_task *task = make_task(&store, 3, "2026-11-01T00:00:00Z", "// @twilight none\n// @duration 10\n");
+	ASSERT_TRUE(plan_strategy(&store, false, &result));
+	ASSERT_EQ_TIME(at("2026-11-28T20:15:00Z"), result.reserved_start);
+	ASSERT_EQ_TIME(at("2026-11-28T20:45:00Z"), first_start(task));
+	planner_store_clear(&store);
+}
+
 // -------------------------------------------------------------------------------- Record reuse and withdrawal (4.2)
 
 #define UUID_PLANNED		"aaaaaaaa-0000-4000-8000-000000000001"
@@ -752,13 +1045,19 @@ static void pending_estimates(void) {
 	task = make_task(NULL, 2, "2026-11-01T00:00:00Z", "// @twilight nautical\n// @duration 20\n");
 	ASSERT_FALSE(planner_plan_estimate_pending(task));
 	planner_task_free(task);
-	// A measured duration of the current body needs no estimate, and an urgent task is never a planning candidate.
+	// A measured duration of the current body needs no estimate, and neither does a hook. An urgent task waits for
+	// its estimate as well, because its forecast needs the duration, but not without an outstanding execution.
 	task = make_task(NULL, 3, "2026-11-01T00:00:00Z", "// @executions 2\n// @twilight nautical\n");
 	planner_execution *execution = planner_task_add_execution(task, PLANNER_SUCCEEDED);
 	execution->ran = 1234;
 	ASSERT_FALSE(planner_plan_estimate_pending(task));
 	planner_task_free(task);
-	task = make_task(NULL, 4, "2026-11-01T00:00:00Z", "// @kind urgent\n");
+	task = make_task(NULL, 4, "2026-11-01T00:00:00Z", "// @kind hook\n// @trigger IDLE\n");
+	ASSERT_FALSE(planner_plan_estimate_pending(task));
+	planner_task_free(task);
+	task = make_task(NULL, 5, "2026-11-01T00:00:00Z", "// @kind urgent\n");
+	ASSERT_TRUE(planner_plan_estimate_pending(task));
+	execution = planner_task_add_execution(task, PLANNER_SUCCEEDED);
 	ASSERT_FALSE(planner_plan_estimate_pending(task));
 	planner_task_free(task);
 }
@@ -1060,6 +1359,13 @@ int main(void) {
 		{ "reserved_night_hook_time_follows_a_running_execution", reserved_night_hook_time_follows_a_running_execution },
 		{ "running_execution_occupies_its_time", running_execution_occupies_its_time },
 		{ "overrunning_execution_occupies_until_after_t0", overrunning_execution_occupies_until_after_t0 },
+		{ "urgent_start_is_reserved", urgent_start_is_reserved },
+		{ "resume_hooks_count_before_an_urgent_start", resume_hooks_count_before_an_urgent_start },
+		{ "resume_time_never_costs_an_execution", resume_time_never_costs_an_execution },
+		{ "urgent_forecast_follows_spacing_and_retry_delay", urgent_forecast_follows_spacing_and_retry_delay },
+		{ "ineligible_urgent_tasks_reserve_nothing", ineligible_urgent_tasks_reserve_nothing },
+		{ "urgent_run_named_as_the_reason", urgent_run_named_as_the_reason },
+		{ "urgent_forecast_waits_for_running_work", urgent_forecast_waits_for_running_work },
 		{ "record_reuse", record_reuse },
 		{ "withdrawal_with_and_without_data", withdrawal_with_and_without_data },
 		{ "pending_failures_are_settled", pending_failures_are_settled },

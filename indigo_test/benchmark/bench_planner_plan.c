@@ -39,12 +39,16 @@
 // the same top priority and 1 h, so the ranking runs too. Reported: the mean, the
 // minimum and the maximum time of one selection.
 //
+// Next urgent start: the same tasks, the work planner_urgent_next() does before
+// an ordinary execution of 10 h is dispatched.
+//
 // Worst-case planning: 128 tasks with @executions 1000 every 1 of 1 minute at
 // Longyearbyen on 2026-12-21 12:00 UTC with the CIVIL night limit, a polar
 // night whose horizon is the 24 h fallback. Reported: COMPACT without a counted
 // budget, ALTITUDE at the full budget (PLANNER_ALTITUDE_BUDGET evaluated
 // starts), and the latency of an ABORT requested in the middle of the COMPACT
-// placement and of the ALTITUDE search.
+// placement and of the ALTITUDE search. The same with every second task made
+// urgent shows the cost of the forecast of their runs.
 
 #include <math.h>
 #include <stdio.h>
@@ -133,6 +137,18 @@ static void measure_urgent(urgent_scenario scenario, int repetitions) {
 		high = elapsed > high ? elapsed : high;
 	}
 	printf("urgent selection, 128 tasks of 10 h %-8s %8.2f ms mean  %8.2f min  %8.2f max  selected %s\n", urgent_names[scenario], sum / repetitions * 1000.0, low * 1000.0, high * 1000.0, selected != NULL ? selected->uuid : "none");
+	sum = high = 0;
+	low = 1e9;
+	for (int r = 0; r < repetitions; r++) {
+		time_t next = 0;
+		double start = indigo_monotonic_time();
+		selected = planner_urgent_next(&store, &bratislava, &settings, now + r, now + r + 36000, &next);
+		double elapsed = indigo_monotonic_time() - start;
+		sum += elapsed;
+		low = elapsed < low ? elapsed : low;
+		high = elapsed > high ? elapsed : high;
+	}
+	printf("next urgent start, 128 tasks of 10 h %-8s %7.2f ms mean  %8.2f min  %8.2f max  found %s\n", urgent_names[scenario], sum / repetitions * 1000.0, low * 1000.0, high * 1000.0, selected != NULL ? selected->uuid : "none");
 	planner_store_clear(&store);
 }
 
@@ -158,6 +174,7 @@ static planner_plan_settings worst_settings(bool altitude) {
 	return settings;
 }
 
+static bool half_urgent, resume;
 static long abort_after, abort_checks;
 static double abort_time;
 
@@ -175,7 +192,19 @@ static bool abort_counter(void *context) {
 static long plan_once(bool altitude, long limit, double *elapsed, double *latency, planner_plan_result *out) {
 	planner_store store = { 0 };
 	fill_worst(&store);
+	for (int i = 0; half_urgent && i < store.count; i += 2) {
+		store.task[i]->kind = PLANNER_URGENT;
+	}
 	planner_plan_settings settings = worst_settings(altitude);
+	if (resume) {
+		// one urgent run in 20 min and a RESUME time of 1 h, so that the second plan of 7.1 is made
+		store.task[0]->kind = PLANNER_URGENT;
+		store.task[0]->executions = 1;
+		store.task[0]->has_window_start = true;
+		store.task[0]->window_start = at("2026-12-21T12:20:00Z");
+		settings.executing = true;
+		settings.resume_lead = 3600;
+	}
 	planner_plan_result result;
 	abort_after = limit;
 	abort_checks = 0;
@@ -217,6 +246,13 @@ int main(int argc, char **argv) {
 	measure_urgent(URGENT_WAITING, repetitions);
 	measure_urgent(URGENT_SETTING, repetitions);
 	measure_urgent(URGENT_MIXED, repetitions);
+	measure_worst();
+	printf("Every second task urgent\n");
+	half_urgent = true;
+	measure_worst();
+	printf("One urgent run in 20 min, RESUME time of 1 h in standby\n");
+	half_urgent = false;
+	resume = true;
 	measure_worst();
 	return 0;
 }

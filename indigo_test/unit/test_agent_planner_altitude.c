@@ -712,6 +712,59 @@ static void running_execution_occupies_its_time(void) {
 	planner_store_clear(&store);
 }
 
+// The best time of the target is taken by a forecast urgent run, so ALTITUDE places the execution next to it. With the
+// kept plan of a run without the urgent task, the record that now overlaps the urgent run is moved as well.
+static void urgent_run_is_left_free(void) {
+	planner_store store = { 0 };
+	planner_task *midnight = make_task(&store, 1, "2026-11-01T00:00:00Z", MIDNIGHT_TARGET "// @duration 60\n");
+	planner_plan_settings settings = settings_of(true);
+	planner_plan_result result;
+	time_t from = at("2026-11-28T23:30:00Z"), to = at("2026-11-29T00:30:00Z");
+	ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+	ASSERT_TRUE(first_planned(midnight)->start < to && first_planned(midnight)->end > from);
+	make_task(&store, 2, "2026-11-01T00:00:00Z", "// @kind urgent\n// @twilight none\n// @duration 60\n// @window 2026-11-28T23:30:00Z 2026-11-29T00:30:00Z\n");
+	for (int keep = 0; keep < 2; keep++) {
+		settings.keep_planned = keep == 0;
+		ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+		ASSERT_TRUE(result.altitude_used);
+		ASSERT_EQ_TIME(from, result.reserved_start);
+		const planner_execution *execution = first_planned(midnight);
+		ASSERT_TRUE(execution->end == from || execution->start == to);
+	}
+	planner_store_clear(&store);
+}
+
+// Seeded nights with urgent targets, both strategies: no planned execution overlaps the first urgent run, and that run
+// starts when the executor's own check first finds it.
+static void seeded_plans_avoid_the_first_urgent_run(void) {
+	int reserved = 0;
+	for (int seed = 1; seed <= 6; seed++) {
+		for (int altitude = 0; altitude < 2; altitude++) {
+			planner_store store = { 0 };
+			fill_seeded(&store, (unsigned long long)seed, 30, 1);
+			for (int i = 26; i < 30; i++) {
+				store.task[i]->kind = PLANNER_URGENT;
+			}
+			planner_plan_settings settings = settings_of(altitude);
+			planner_plan_result result;
+			time_t t0 = at(T0), start = 0;
+			ASSERT_TRUE(plan_with(&store, &settings, t0, &result));
+			planner_task *urgent = planner_urgent_next(&store, &bratislava, &settings.sky, t0, result.horizon.end, &start);
+			ASSERT_EQ_INT(urgent != NULL, result.reserved_start != 0);
+			ASSERT_TRUE(urgent == NULL || labs((long)(start - result.reserved_start)) <= 1);
+			reserved += urgent != NULL;
+			for (int i = 0; i < 26; i++) {
+				for (int j = 0; j < store.task[i]->execution_count; j++) {
+					const planner_execution *execution = store.task[i]->execution + j;
+					ASSERT_FALSE(execution->state == PLANNER_PLANNED && execution->start < result.reserved_end && execution->end > result.reserved_start);
+				}
+			}
+			planner_store_clear(&store);
+		}
+	}
+	ASSERT_TRUE(reserved > 0);
+}
+
 // -------------------------------------------------------------------------------- Budget, determinism, ABORT, time
 
 static void budget_respected_and_deterministic(void) {
@@ -1369,6 +1422,8 @@ int main(void) {
 		{ "kept_times_stay_with_their_records", kept_times_stay_with_their_records },
 		{ "kept_plan_used_below_compact_value", kept_plan_used_below_compact_value },
 		{ "running_execution_occupies_its_time", running_execution_occupies_its_time },
+		{ "urgent_run_is_left_free", urgent_run_is_left_free },
+		{ "seeded_plans_avoid_the_first_urgent_run", seeded_plans_avoid_the_first_urgent_run },
 		{ "budget_respected_and_deterministic", budget_respected_and_deterministic },
 		{ "abort_interrupts_the_search", abort_interrupts_the_search },
 		{ "plan_128_tasks", plan_128_tasks },

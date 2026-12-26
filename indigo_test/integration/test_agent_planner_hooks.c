@@ -25,21 +25,6 @@
 
 #include "planner_test_common.h"
 
-// A text with an absolute @window from the agent's clock plus from to plus to seconds.
-static void window_header(long from, long to, char *buffer, size_t size) {
-	char a[32], b[32];
-	planner_format_timestamp(test_clock() + from, a, sizeof(a));
-	planner_format_timestamp(test_clock() + to, b, sizeof(b));
-	snprintf(buffer, size, "// @window %s %s\n", a, b);
-}
-
-// A task whose window opens long after the case ends, which keeps the process from its automatic stop.
-static indigo_property_state add_future_task(const char *name, long from) {
-	char header[128];
-	window_header(from, from + 86400, header, sizeof(header));
-	return add_log_task(name, 1, header);
-}
-
 static indigo_property_state add_urgent(const char *name, int seconds, const char *header) {
 	char text[2048], body[1024], line[64];
 	snprintf(body, sizeof(body), LOG_BODY, seconds);
@@ -204,6 +189,318 @@ static void urgent_waits_while_paused_and_during_stop(void) {
 	ASSERT_TRUE(task_contains("Stopped", "// @state SUCCEEDED succeeded 1/1"));
 	ASSERT_EQ_INT(0, records("Ignored"));
 	stop_agents();
+}
+
+// An urgent task that opens at the given time and may start during the following hour, and the reason text of an ordinary
+// task that waits for it.
+static bool add_opening_urgent(const char *name, time_t start, const char *header) {
+	char text[256], window[128];
+	long from = (long)(start - test_clock());
+	window_header(from, from + 3600, window, sizeof(window));
+	snprintf(text, sizeof(text), "%s%s", window, header);
+	return add_urgent(name, 1, text) == INDIGO_OK_STATE;
+}
+
+static void held_reason(const char *held, const char *urgent, time_t start, char *buffer, size_t size) {
+	char held_uuid[64], urgent_uuid[64], time[32];
+	uuid_of(held, held_uuid);
+	uuid_of(urgent, urgent_uuid);
+	planner_format_timestamp(start, time, sizeof(time));
+	snprintf(buffer, size, "%s would be interrupted by urgent task %s at %.5s UTC", held_uuid, urgent_uuid, time + 11);
+}
+
+// 6.1, 7.2 step 10, both strategies: an execution that would still run at the forecast urgent start does not start and
+// STATUS says why, a shorter one of lower priority runs meanwhile, and the held one follows the urgent run without having
+// been interrupted.
+static void predictable_urgent_start_is_kept_free(void) {
+	for (int altitude = 0; altitude < 2; altitude++) {
+		ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+		ASSERT_TRUE(set_feature(AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, altitude));
+		time_t start = test_clock() + 300;
+		ASSERT_TRUE(add_opening_urgent("U", start, "// @duration 1\n// @interrupt abort_current\n"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Long", 1, "// @priority 5\n// @duration 10\n"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Short", 1, "// @duration 2\n"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_succeeded("Short", 1, 20));
+		char expected[INDIGO_VALUE_SIZE];
+		held_reason("Long", "U", start, expected, sizeof(expected));
+		ASSERT_TRUE(wait_reason(expected, 10));
+		ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "WAITING"));
+		ASSERT_EQ_INT(0, records("U"));
+		advance_clock((long)(start - test_clock()));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+		ASSERT_TRUE(end_message_is("All tasks finished"));
+		ASSERT_TRUE(hook_log_is("Short;U;Long;"));
+		ASSERT_FALSE(has_message("is interrupted by urgent task"));
+		record_line urgent;
+		time_t started = 0;
+		ASSERT_TRUE(record_of("U", 0, &urgent) && planner_parse_timestamp(urgent.start, &started));
+		ASSERT_TRUE(started >= start && started <= start + 3);
+		stop_agents();
+	}
+}
+
+// 7.2 step 10: a dispatch later than planned is checked again. The plan is made 10 min and 20 s before the process
+// starts, so Long, planned to end a minute before the urgent start, would now run into it; Short, planned after Long, is
+// due by then and still fits. With AUTO_RESCHEDULE the plan is made again, without it the due records decide.
+static void delayed_dispatch_is_checked_against_the_urgent_start(void) {
+	for (int automatic = 0; automatic < 2; automatic++) {
+		ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+		ASSERT_TRUE(set_feature(AGENT_PLANNER_AUTO_RESCHEDULE_FEATURE_ITEM_NAME, automatic));
+		time_t start = test_clock() + 680;
+		ASSERT_TRUE(add_opening_urgent("U", start, "// @duration 1\n// @interrupt abort_current\n"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Long", 1, "// @priority 5\n// @duration 10\n"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Short", 1, NULL));
+		ASSERT_TRUE(estimated("Short", "00:00:01"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+		record_line planned;
+		time_t planned_start = 0;
+		ASSERT_TRUE(record_of("Long", 0, &planned) && planner_parse_timestamp(planned.start, &planned_start));
+		ASSERT_STREQ("PLANNED", planned.state);
+		ASSERT_TRUE(planned_start + 600 <= start && planned_start <= test_clock());
+		advance_clock(620);
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_succeeded("Short", 1, 20));
+		char expected[INDIGO_VALUE_SIZE];
+		held_reason("Long", "U", start, expected, sizeof(expected));
+		ASSERT_TRUE(wait_reason(expected, 10));
+		advance_clock((long)(start - test_clock()));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+		ASSERT_TRUE(hook_log_is("Short;U;Long;"));
+		ASSERT_FALSE(has_message("is interrupted by urgent task"));
+		stop_agents();
+	}
+}
+
+// The wait for an urgent start ends with every exit: STOP ends the process at once, and after a pause over the last
+// possible urgent start the time reserved for the run is free again, so the held execution starts.
+static void missed_urgent_start_frees_its_time(void) {
+	ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+	// A nightly window, so U is not expired when its start is missed.
+	time_t start = (test_clock() / 60 + 2) * 60;
+	char header[256], expected[INDIGO_VALUE_SIZE], from[32], to[32];
+	planner_format_timestamp(start, from, sizeof(from));
+	planner_format_timestamp(start + 660, to, sizeof(to));
+	snprintf(header, sizeof(header), "// @window %.5s %.5s\n// @duration 10\n", from + 11, to + 11);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_urgent("U", 1, header));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Long", 1, "// @duration 5\n"));
+	held_reason("Long", "U", start, expected, sizeof(expected));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_reason(expected, 15));
+	ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_reason(expected, 15));
+	request_pause(true);
+	ASSERT_TRUE(wait_phase("PAUSED", 5));
+	// The window hosts a start in its first minute only.
+	advance_clock((long)(start + 90 - test_clock()));
+	planner_barrier();
+	request_pause(false);
+	ASSERT_TRUE(wait_succeeded("Long", 1, 20));
+	ASSERT_EQ_INT(0, records("U"));
+	ASSERT_TRUE(hook_log_is("Long;"));
+	ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+	stop_agents();
+}
+
+// 9.2: the IDLE hook does not run while a forecast urgent start is within IDLE_DELAY, although the next planned start is
+// farther away.
+static void idle_hook_waits_for_an_urgent_start(void) {
+	ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+	time_t start = test_clock() + 110;
+	ASSERT_TRUE(add_opening_urgent("U", start, "// @duration 5\n"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Long", 1, "// @duration 10\n"));
+	char expected[INDIGO_VALUE_SIZE];
+	held_reason("Long", "U", start, expected, sizeof(expected));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_reason(expected, 15));
+	ASSERT_TRUE(next_start() == start + 300);
+	advance_clock(65);
+	planner_barrier();
+	indigo_usleep(2500000);
+	ASSERT_EQ_INT(0, records("Idle"));
+	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, expected));
+	advance_clock((long)(start - test_clock()));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(hook_log_is("U;Long;"));
+	stop_agents();
+}
+
+// 9.2: the same without an ordinary task to plan: the forecast for IDLE does not depend on the plan, which leaves no time
+// for an urgent run then, nor on a dirty plan that AUTO_RESCHEDULE off does not make again.
+static void idle_hook_waits_without_an_ordinary_task(void) {
+	for (int automatic = 0; automatic < 2; automatic++) {
+		ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+		ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+		ASSERT_TRUE(set_feature(AGENT_PLANNER_AUTO_RESCHEDULE_FEATURE_ITEM_NAME, automatic));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 1, NULL));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+		time_t start = test_clock() + 110;
+		ASSERT_TRUE(add_opening_urgent("U", start, "// @duration 5\n"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_phase("WAITING", 15));
+		advance_clock(65);
+		planner_barrier();
+		indigo_usleep(2500000);
+		ASSERT_EQ_INT(0, records("Idle"));
+		ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "WAITING"));
+		advance_clock((long)(start - test_clock()));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+		ASSERT_TRUE(hook_log_is("U;"));
+		stop_agents();
+	}
+}
+
+// 6.1, 9.2: in standby the RESUME hooks run before the first execution, so the plan starts it their @duration later and
+// agrees with the dispatch: Long would end 5 min after the urgent start, Short ends before it and runs, both strategies.
+static void resume_time_counts_before_an_urgent_start(void) {
+	for (int altitude = 0; altitude < 2; altitude++) {
+		ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+		ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+		ASSERT_TRUE(set_feature(AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, altitude));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 5, "// @duration 10\n"));
+		time_t start = test_clock() + 1000;
+		ASSERT_TRUE(add_opening_urgent("U", start, "// @duration 1\n// @interrupt abort_current\n"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_phase("WAITING", 15));
+		advance_clock(70);
+		ASSERT_TRUE(wait_phase("STANDBY", 20));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Long", 1, "// @priority 5\n// @duration 10\n"));
+		char expected[INDIGO_VALUE_SIZE];
+		held_reason("Long", "U", start, expected, sizeof(expected));
+		ASSERT_TRUE(wait_reason(expected, 10));
+		ASSERT_EQ_INT(0, records("Wake"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Short", 1, "// @duration 2\n"));
+		ASSERT_TRUE(wait_task("Wake", " RUNNING ", 10));
+		advance_clock(590);
+		ASSERT_TRUE(wait_succeeded("Short", 1, 30));
+		ASSERT_TRUE(wait_reason(expected, 10));
+		ASSERT_EQ_INT(0, records("U"));
+		advance_clock((long)(start - test_clock()));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+		ASSERT_TRUE(hook_log_is("Idle;Wake;Short;U;Long;"));
+		ASSERT_FALSE(has_message("is interrupted by urgent task"));
+		stop_agents();
+	}
+}
+
+// 6.9: a RESUME hook that ends before its @duration frees the rest of the time the plan left for it, so the execution
+// starts at once.
+static void resume_hook_shorter_than_its_duration(void) {
+	ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 1, "// @duration 10\n"));
+	ASSERT_TRUE(add_opening_urgent("U", test_clock() + 7200, "// @duration 1\n"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_phase("WAITING", 15));
+	advance_clock(70);
+	ASSERT_TRUE(wait_phase("STANDBY", 20));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, "// @duration 2\n"));
+	ASSERT_TRUE(wait_succeeded("T", 1, 30));
+	ASSERT_TRUE(hook_log_is("Idle;Wake;T;"));
+	ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+	stop_agents();
+}
+
+// 9.2: a STOP or an ABORT during the RESUME hook ends the standby, so the time the plan left for the hook is free again and
+// the execution starts at once in the next process, which runs no RESUME.
+static void stopped_resume_hook_frees_its_time(void) {
+	for (int abort = 0; abort < 2; abort++) {
+		ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+		ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 5, "// @duration 10\n"));
+		ASSERT_TRUE(add_opening_urgent("U", test_clock() + 7200, "// @duration 1\n"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_phase("WAITING", 15));
+		advance_clock(70);
+		ASSERT_TRUE(wait_phase("STANDBY", 20));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, "// @duration 2\n"));
+		ASSERT_TRUE(wait_task("Wake", " RUNNING ", 10));
+		ASSERT_TRUE(wait_phase("HOOK", 5));
+		if (abort) {
+			request_abort();
+			ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(30));
+		} else {
+			ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+		}
+		ASSERT_TRUE(task_contains("T", " PLANNED "));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_succeeded("T", 1, 30));
+		ASSERT_TRUE(hook_log_is("Idle;Wake;T;"));
+		ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+		stop_agents();
+	}
+}
+
+// 9.2: in standby an execution whose window closes before the @duration of the RESUME hook has passed is still planned and
+// wakes the planner, because the hook may take less; it cannot reach an urgent start after its window either. The same
+// when the window reaches into the urgent run or beyond it and the time after that run is taken by further urgent runs or
+// by a task of higher priority: the plan has no other start for the execution, so RESUME runs and tells whether it fits.
+// Two executions of a task that has room for one after the urgent run both keep their place before it.
+// Without AUTO_RESCHEDULE the planned start is the only one as well.
+static void window_closing_within_the_resume_time(void) {
+	static const struct {
+		long closes;
+		const char *urgent;
+		bool taken, automatic;
+		int executions;
+	} variants[] = {
+		{ 480, "// @duration 1\n", false, true },
+		{ 750, "// @duration 1\n", false, true },
+		{ 1680, "// @duration 10\n// @executions 3\n", false, true },
+		{ 2160, "// @duration 10\n", true, true },
+		{ 1440, "// @duration 10\n", false, true, 2 },
+		{ 1680, "// @duration 10\n// @executions 3\n", false, false }
+	};
+	for (int run = 0; run < 12; run++) {
+		int variant = run / 2;
+		char header[256];
+		ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), false));
+		ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+		ASSERT_TRUE(set_feature(AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, run % 2));
+		ASSERT_TRUE(set_feature(AGENT_PLANNER_AUTO_RESCHEDULE_FEATURE_ITEM_NAME, variants[variant].automatic));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 1, "// @duration 10\n"));
+		// The urgent start is less than the RESUME time and the run away from the dispatch.
+		ASSERT_TRUE(add_opening_urgent("U", test_clock() + 70 + 660, variants[variant].urgent));
+		time_t opens = test_clock() + 200;
+		if (!variants[variant].automatic) {
+			// Planned before the process and more than IDLE_DELAY ahead when IDLE is due.
+			window_header(200, 70 + variants[variant].closes, header, sizeof(header));
+			strcat(header, "// @duration 2\n");
+			ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, header));
+			ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+			ASSERT_TRUE(task_contains("T", " PLANNED "));
+		}
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_phase("WAITING", 15));
+		advance_clock(70);
+		if (variants[variant].automatic) {
+			ASSERT_TRUE(wait_phase("STANDBY", 20));
+			if (variants[variant].taken) {
+				window_header(1200, 2520, header, sizeof(header));
+				strcat(header, "// @priority 5\n// @duration 20\n");
+				ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Big", 1, header));
+			}
+			window_header(-60, variants[variant].closes, header, sizeof(header));
+			strcat(header, variants[variant].executions == 2 ? "// @duration 2\n// @executions 2\n" : "// @duration 2\n");
+			ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, header));
+		} else {
+			ASSERT_TRUE(wait_succeeded("Wake", 1, 20));
+			advance_clock((long)(opens + 1 - test_clock()));
+		}
+		bool twice = variants[variant].executions == 2;
+		ASSERT_TRUE(wait_succeeded("T", twice ? 2 : 1, 30));
+		ASSERT_TRUE(hook_log_is(twice ? "Idle;Wake;T;T;" : "Idle;Wake;T;"));
+		ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+		stop_agents();
+	}
 }
 
 // -------------------------------------------------------------------------------- STARTUP and SHUTDOWN (9.1, 9.2)
@@ -1195,6 +1492,15 @@ int main(void) {
 		{ "urgent_abort_current_interrupts_and_the_task_runs_again", urgent_abort_current_interrupts_and_the_task_runs_again },
 		{ "urgent_aborts_a_foreign_sequence", urgent_aborts_a_foreign_sequence },
 		{ "urgent_waits_while_paused_and_during_stop", urgent_waits_while_paused_and_during_stop },
+		{ "predictable_urgent_start_is_kept_free", predictable_urgent_start_is_kept_free },
+		{ "delayed_dispatch_is_checked_against_the_urgent_start", delayed_dispatch_is_checked_against_the_urgent_start },
+		{ "missed_urgent_start_frees_its_time", missed_urgent_start_frees_its_time },
+		{ "idle_hook_waits_for_an_urgent_start", idle_hook_waits_for_an_urgent_start },
+		{ "idle_hook_waits_without_an_ordinary_task", idle_hook_waits_without_an_ordinary_task },
+		{ "resume_time_counts_before_an_urgent_start", resume_time_counts_before_an_urgent_start },
+		{ "resume_hook_shorter_than_its_duration", resume_hook_shorter_than_its_duration },
+		{ "stopped_resume_hook_frees_its_time", stopped_resume_hook_frees_its_time },
+		{ "window_closing_within_the_resume_time", window_closing_within_the_resume_time },
 		{ "startup_and_shutdown_hooks", startup_and_shutdown_hooks },
 		{ "hooks_of_a_trigger_run_by_priority", hooks_of_a_trigger_run_by_priority },
 		{ "startup_and_shutdown_failures", startup_and_shutdown_failures },

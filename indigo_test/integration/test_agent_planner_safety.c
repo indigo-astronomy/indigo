@@ -26,14 +26,6 @@
 
 #include "planner_test_common.h"
 
-static indigo_property_state add_future_task(const char *name, long from) {
-	char header[128], a[32], b[32];
-	planner_format_timestamp(test_clock() + from, a, sizeof(a));
-	planner_format_timestamp(test_clock() + from + 86400, b, sizeof(b));
-	snprintf(header, sizeof(header), "// @window %s %s\n", a, b);
-	return add_log_task(name, 1, header);
-}
-
 static bool wait_succeeded(const char *name, int count, double seconds) {
 	return wait_records(name, " SUCCEEDED ", count, seconds);
 }
@@ -193,6 +185,113 @@ static indigo_property_state add_urgent(const char *name, int seconds, const cha
 	snprintf(body, sizeof(body), LOG_BODY, seconds);
 	snprintf(text, sizeof(text), "%s// @name %s\n// @kind urgent\n// @twilight none\n%s\n%s", task_line(line, sizeof(line)), name, header ? header : "", body);
 	return add_task(text);
+}
+
+// 9.2: SAFE ends the standby without RESUME, so the plan made at the end of the hold, which places the task after an urgent
+// run because of the RESUME time, is made again and the task starts at once. The same without an urgent task.
+static void safe_hook_frees_the_resume_time(void) {
+	for (int urgent = 0; urgent < 2; urgent++) {
+		planner_night night;
+		long offset = night_offset(false, 600, &night);
+		ASSERT_TRUE(night.found);
+		ASSERT_TRUE(start_agents_at(offset, true));
+		ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+		ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+		set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+		planner_barrier();
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 1, "// @duration 10\n"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Clear", "SAFE", 1, NULL));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_future_task("Tomorrow", (long)(night.end - test_clock()) + 6 * 3600));
+		ASSERT_TRUE(estimated("Tomorrow", "00:00:01"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_phase("WAITING", 15));
+		advance_clock(70);
+		ASSERT_TRUE(wait_phase("STANDBY", 20));
+		set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
+		ASSERT_TRUE(wait_phase("UNSAFE_HOLD", 10));
+		if (urgent) {
+			char window[256];
+			window_header(900, 4500, window, sizeof(window));
+			strcat(window, "// @duration 1\n");
+			ASSERT_EQ_INT(INDIGO_OK_STATE, add_urgent("U", 1, window));
+		}
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, "// @duration 10\n"));
+		set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+		ASSERT_TRUE(wait_succeeded("Clear", 1, 20));
+		ASSERT_TRUE(wait_succeeded("T", 1, 20));
+		ASSERT_EQ_INT(0, records("Wake"));
+		ASSERT_TRUE(hook_log_is("Idle;Clear;T;"));
+		request_stop();
+		ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+		stop_agents();
+	}
+}
+
+// 10: the plan made at the end of a hold that began in standby holds a task whose window closes before the @duration of the
+// RESUME hook has passed, so the night has work: SAFE runs and the task follows without RESUME.
+static void hold_in_standby_keeps_a_closing_window(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, true));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	planner_barrier();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 1, "// @duration 10\n"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Clear", "SAFE", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_future_task("Tomorrow", (long)(night.end - test_clock()) + 6 * 3600));
+	ASSERT_TRUE(estimated("Tomorrow", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_phase("WAITING", 15));
+	advance_clock(70);
+	ASSERT_TRUE(wait_phase("STANDBY", 20));
+	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_phase("UNSAFE_HOLD", 10));
+	char header[256];
+	window_header(-60, 480, header, sizeof(header));
+	strcat(header, "// @duration 2\n");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, header));
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_succeeded("Clear", 1, 20));
+	ASSERT_TRUE(wait_succeeded("T", 1, 20));
+	ASSERT_EQ_INT(0, records("Wake"));
+	ASSERT_TRUE(hook_log_is("Idle;Clear;T;"));
+	request_stop();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	stop_agents();
+}
+
+// 10: without a SAFE hook the end of a hold starts the standby after its plan was made, so the dispatch plans again with the
+// RESUME time: the task goes behind the urgent run, and RESUME does not run for it before.
+static void hold_end_starts_the_standby(void) {
+	ASSERT_TRUE(start_agents_at(night_offset(false, 600, NULL), true));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	planner_barrier();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 1, "// @duration 10\n"));
+	char window[256];
+	window_header(900, 4500, window, sizeof(window));
+	strcat(window, "// @duration 1\n");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_urgent("U", 1, window));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_phase("WAITING", 15));
+	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_phase("UNSAFE_HOLD", 10));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, "// @duration 10\n"));
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_phase("STANDBY", 20));
+	planner_barrier();
+	indigo_usleep(2500000);
+	ASSERT_EQ_INT(0, records("Wake"));
+	ASSERT_TRUE(task_contains("T", " PLANNED "));
+	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STANDBY"));
+	advance_clock(900);
+	ASSERT_TRUE(wait_succeeded("T", 1, 30));
+	ASSERT_TRUE(hook_log_is("Wake;U;T;"));
+	stop_agents();
 }
 
 // 10: an unsafe report stops a running urgent execution with cause UNSAFE: the record returns to UNPLANNED with its UUID
@@ -537,6 +636,9 @@ int main(void) {
 		{ "restart_counts_as_an_unsafe_report", restart_counts_as_an_unsafe_report },
 		{ "unsafe_during_a_run_holds_and_resumes", unsafe_during_a_run_holds_and_resumes },
 		{ "hold_end_plans_again", hold_end_plans_again },
+		{ "safe_hook_frees_the_resume_time", safe_hook_frees_the_resume_time },
+		{ "hold_in_standby_keeps_a_closing_window", hold_in_standby_keeps_a_closing_window },
+		{ "hold_end_starts_the_standby", hold_end_starts_the_standby },
 		{ "failed_safe_hook_stops_the_planner", failed_safe_hook_stops_the_planner },
 		{ "unsafe_hold_aborts_an_urgent_task", unsafe_hold_aborts_an_urgent_task },
 		{ "the_hold_spares_hooks_and_stops_a_manual_sequence", the_hold_spares_hooks_and_stops_a_manual_sequence },
