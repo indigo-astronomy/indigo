@@ -1,0 +1,796 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1d41fa51-cb10-4c01-9690-65efa43936b2",
+  "revision": 40,
+  "title": "indigo_agent_planner: Restore equipment defaults before each run",
+  "description": "Let users define a common equipment setup for ordinary and urgent executions, including repeats and retries, so settings from the previous task do not leak into the next one. Use the existing Sequencer.js check_defaults() and prepend_defaults() support and the Planner hook model. See Scheduler commits 0fc4970cb and dbeea0cc9.\n\nSupport a per-task @defaults no opt-out. Validate the setup, report invalid defaults and apply the steps before the task sequence. Exclude event hooks and duration estimates. Preserve the meaning of the existing Planner RESET. Cover two consecutive tasks with different equipment settings, opt-out, invalid defaults and estimates through the Scripting Agent.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-25T20:45:20.987935Z",
+  "status": "closed",
+  "branch": "ticket/1d41fa51-cb10-4c01-9690-65efa43936b2",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "92b0de41-2275-4760-8051-cc9da5eb24e2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T09:07:02.668085Z",
+          "last_activity_at": "2026-12-26T09:40:55.665750Z",
+          "ended_at": "2026-12-26T09:40:55.665750Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2032997.665,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0e12608d-3583-4a1d-b3ff-5b1c448fa467",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T09:45:42.950099Z",
+          "last_activity_at": "2026-12-26T10:20:24.444446Z",
+          "ended_at": "2026-12-26T10:20:24.444446Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2081494.347,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T09:07:02.668085Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/1d41fa51-cb10-4c01-9690-65efa43936b2"
+        },
+        {
+          "at": "2026-12-26T09:40:55.665750Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T09:45:42.950099Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T10:20:24.444446Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4114492.012,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4f048fb3-920b-4a6e-83a0-f3b103f58d96",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T09:40:55.665915Z",
+          "last_activity_at": "2026-12-26T09:45:42.950003Z",
+          "ended_at": "2026-12-26T09:45:42.950003Z",
+          "outcome": {
+            "summary": "1. A setup whose validation got no verdict (ESTIMATE_FAILED) is never validated again until an edit or a new Scripting Agent, and when it is invalid every ordinary and urgent run fails with it, which exhausts the retries of the whole plan. dispatch(), indigo_agent_planner.c:2880-2885, skips the defaults only for PLANNER_ESTIMATE_SCRIPT_ERROR; the wrapper then answers \"Defaults: <reason>\" (indigo_agent_planner_exec.c:225-240) and dispatch_refused() (indigo_agent_planner.c:2759-2768) counts it as a failure of the task. The verdict is thrown away: the setup is not marked invalid, defaults_step() (:3124) does not repeat a failed validation, and execute_start() (:3945) does not refuse.\nReproduced with the real Scripting Agent: a client runs a sequence with its own older Sequencer.js (no prepend_defaults), a DEFAULTS hook with select_filter() is added meanwhile -> \"not validated: ... does not support task defaults\"; the foreign sequence ends; EXECUTE_PLAN is accepted, prepare loads the embedded library that does support them, and both tasks end \"FAILED final: Defaults: step 'select_filter' is not allowed\" (the one with @retry 1 used both attempts at once), the process ends Ok, @reason of the setup stays \"-\" and \"The task defaults ... are invalid\" is never sent. The same path follows a validation that timed out after 10 s (read only).\nThis contradicts the design note of the ticket (\"Rejected: ... failing every run while the defaults are invalid\") and the sentence under the table of DESIGN 11.3 that a bad setup does not stop the observatory. Expected: the verdict of the wrapper is kept, for example the setup is marked invalid and the execution is returned or run without the defaults and reported, and/or a failed validation is repeated after prepare has loaded the library. Add a test for an invalid setup after a failed validation; the present ones cover only a valid setup without an answer. Update the table row in DESIGN 11.3 and PROPERTIES.md.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 287284.088,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a7f1578d-edf8-4792-a788-7352e0167144",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T10:20:24.444587Z",
+          "last_activity_at": "2026-12-26T10:24:42.412835Z",
+          "ended_at": "2026-12-26T10:24:42.412835Z",
+          "outcome": {
+            "summary": "The previous finding is fixed: unvalidated_defaults_found_invalid_by_a_run and defaults_invalid_for_one_task_only fail with the driver sources of e1001280a and pass at 51dd69ec2. ASan/UBSan build of the planner sources and tests (arm64; the Scripting and Mount Agents and the library not instrumented): defaults suite 15/15 and the 3 new scripting cases, no report. Temporary probes, same sanitizer build: the verdict together with ABORT, STOP, ABORT_TASK and an abort_current urgent task; a restart after the verdict; a dispatch answered while the planner was down and then adopted; multi-line, empty, null and over-long UTF-8 reasons with a body error that itself resembles the verdict. Limits: a reason of about 490 bytes or more fills the 512-byte WARNING and hides the message of a simultaneous body error, the run itself is not affected; the verdict of an adopted dispatch is not read, the repeated validation or the next run finds it. Not covered: Linux, Windows, hardware, planner.html in a browser (code and its test read only), TSan; the implementer's other suites were not repeated.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 257968.248,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T09:40:55.665915Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T09:45:42.950003Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. A setup whose validation got no verdict (ESTIMATE_FAILED) is never validated again until an edit or a new Scripting Agent, and when it is invalid every ordinary and urgent run fails with it, which exhausts the retries of the whole plan. dispatch(), indigo_agent_planner.c:2880-2885, skips the defaults only for PLANNER_ESTIMATE_SCRIPT_ERROR; the wrapper then answers \"Defaults: <reason>\" (indigo_agent_planner_exec.c:225-240) and dispatch_refused() (indigo_agent_planner.c:2759-2768) counts it as a failure of the task. The verdict is thrown away: the setup is not marked invalid, defaults_step() (:3124) does not repeat a failed validation, and execute_start() (:3945) does not refuse.\nReproduced with the real Scripting Agent: a client runs a sequence with its own older Sequencer.js (no prepend_defaults), a DEFAULTS hook with select_filter() is added meanwhile -> \"not validated: ... does not support task defaults\"; the foreign sequence ends; EXECUTE_PLAN is accepted, prepare loads the embedded library that does support them, and both tasks end \"FAILED final: Defaults: step 'select_filter' is not allowed\" (the one with @retry 1 used both attempts at once), the process ends Ok, @reason of the setup stays \"-\" and \"The task defaults ... are invalid\" is never sent. The same path follows a validation that timed out after 10 s (read only).\nThis contradicts the design note of the ticket (\"Rejected: ... failing every run while the defaults are invalid\") and the sentence under the table of DESIGN 11.3 that a bad setup does not stop the observatory. Expected: the verdict of the wrapper is kept, for example the setup is marked invalid and the execution is returned or run without the defaults and reported, and/or a failed validation is repeated after prepare has loaded the library. Add a test for an invalid setup after a failed validation; the present ones cover only a valid setup without an answer. Update the table row in DESIGN 11.3 and PROPERTIES.md."
+        },
+        {
+          "at": "2026-12-26T10:20:24.444587Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T10:24:42.412835Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "The previous finding is fixed: unvalidated_defaults_found_invalid_by_a_run and defaults_invalid_for_one_task_only fail with the driver sources of e1001280a and pass at 51dd69ec2. ASan/UBSan build of the planner sources and tests (arm64; the Scripting and Mount Agents and the library not instrumented): defaults suite 15/15 and the 3 new scripting cases, no report. Temporary probes, same sanitizer build: the verdict together with ABORT, STOP, ABORT_TASK and an abort_current urgent task; a restart after the verdict; a dispatch answered while the planner was down and then adopted; multi-line, empty, null and over-long UTF-8 reasons with a body error that itself resembles the verdict. Limits: a reason of about 490 bytes or more fills the 512-byte WARNING and hides the message of a simultaneous body error, the run itself is not affected; the verdict of an adopted dispatch is not read, the repeated validation or the next run finds it. Not covered: Linux, Windows, hardware, planner.html in a browser (code and its test read only), TSan; the implementer's other suites were not repeated."
+        }
+      ],
+      "result": {
+        "summary": "The previous finding is fixed: unvalidated_defaults_found_invalid_by_a_run and defaults_invalid_for_one_task_only fail with the driver sources of e1001280a and pass at 51dd69ec2. ASan/UBSan build of the planner sources and tests (arm64; the Scripting and Mount Agents and the library not instrumented): defaults suite 15/15 and the 3 new scripting cases, no report. Temporary probes, same sanitizer build: the verdict together with ABORT, STOP, ABORT_TASK and an abort_current urgent task; a restart after the verdict; a dispatch answered while the planner was down and then adopted; multi-line, empty, null and over-long UTF-8 reasons with a body error that itself resembles the verdict. Limits: a reason of about 490 bytes or more fills the 512-byte WARNING and hides the message of a simultaneous body error, the run itself is not affected; the verdict of an adopted dispatch is not read, the repeated validation or the next run finds it. Not covered: Linux, Windows, hardware, planner.html in a browser (code and its test read only), TSan; the implementer's other suites were not repeated.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 545252.336,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "453d16e8-0051-4ce1-b27f-4958f64d7cac",
+      "event": "ticket/created",
+      "at": "2026-12-25T20:45:20.988696Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "8e2fd4b4-4bab-41f4-aa12-7a83b97c0102",
+      "event": "ticket/confirmed",
+      "at": "2026-12-25T20:47:14.789600Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "bcf860a0-2f71-451b-bd71-291aa9921543",
+      "event": "task/progress",
+      "at": "2026-12-26T09:07:02.668350Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Implementation started on branch ticket/1d41fa51-cb10-4c01-9690-65efa43936b2"
+    },
+    {
+      "event_id": "d0108514-47ba-428f-b19a-6ec6406d46de",
+      "event": "ticket/started",
+      "at": "2026-12-26T09:07:02.669866Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/1d41fa51-cb10-4c01-9690-65efa43936b2",
+      "base": "master"
+    },
+    {
+      "event_id": "9fc344d4-7096-4d8f-8c3e-e6365cce39be",
+      "event": "task/progress",
+      "at": "2026-12-26T09:07:26.663170Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Implementer started",
+      "attempt_id": "92b0de41-2275-4760-8051-cc9da5eb24e2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "9f9d9136-c970-416b-850b-5336f5642750",
+      "event": "task/progress",
+      "at": "2026-12-26T09:09:10.603889Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Studied planner, scheduler defaults and Sequencer; designing a DEFAULTS trigger"
+    },
+    {
+      "event_id": "2d9091d8-acf4-4e8b-88e0-71f58860c4c5",
+      "event": "ticket/note",
+      "at": "2026-12-26T09:10:14.929002Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Design. The common setup is a stored hook task with @trigger DEFAULTS: not an event, it never runs by itself; its body is checked by Sequence.check_defaults() and put in front of the body of every ordinary and urgent dispatch by prepend_defaults(). It reuses storage, edit, @enabled, @priority and restart of hooks, so no new property is needed and RESET keeps it as user data. Several enabled ones: the first in hook order is used, the others show it in @reason. @defaults no (ordinary, urgent) opts a task out. Validation goes through the estimate channel (one at a time, 10 s), is not stored and is repeated when a Scripting Agent appears. As in the Scheduler: invalid defaults refuse EXECUTE_PLAN; when they become invalid during a process the runs go without them, with a message per run; a run waits for a pending validation. A validation without an answer does not drop the setup: the wrapper checks it again at the run. Rejected: a new text property (second storage, edit and validation model), an AGENT_PROCESS_FEATURES item, failing every run while the defaults are invalid.",
+      "tokens": null
+    },
+    {
+      "event_id": "5c503780-c10e-442b-86fc-6df47e236380",
+      "event": "task/progress",
+      "at": "2026-12-26T09:10:15.036605Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Implementing the DEFAULTS trigger, @defaults and the wrapper"
+    },
+    {
+      "event_id": "1119bb86-3666-4d2f-95a7-0f84eadcf7b2",
+      "event": "task/progress",
+      "at": "2026-12-26T09:22:29.631044Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Running the planner suites"
+    },
+    {
+      "event_id": "c5bb9d69-e788-4e07-90b9-494a439a011f",
+      "event": "task/progress",
+      "at": "2026-12-26T09:32:54.952609Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9b1a203d-748c-42d7-a241-a398227baf9b",
+      "event": "task/progress",
+      "at": "2026-12-26T09:32:54.996834Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6d3e2d58-f038-4902-8500-4885fbfb03e6",
+      "event": "task/progress",
+      "at": "2026-12-26T09:32:54.998555Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "91bda119-a57b-4352-9c1e-ed19895021ec",
+      "event": "task/progress",
+      "at": "2026-12-26T09:36:17.415546Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "182abbff-df3e-490a-83da-f3a25b02255d",
+      "event": "check/passed",
+      "at": "2026-12-26T09:36:17.418154Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b2b0409d00145ce35e3f1db9db4ee861f641aa81",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3892d35f-e57a-46fe-86c6-3c837d6a0f03",
+      "event": "task/progress",
+      "at": "2026-12-26T09:36:22.549519Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Implementation finished, planner suites and flow check passed"
+    },
+    {
+      "event_id": "d6fe50e9-7477-455c-815c-144d7cc3f372",
+      "event": "task/progress",
+      "at": "2026-12-26T09:36:57.581368Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Planner page: DEFAULTS trigger and @defaults field"
+    },
+    {
+      "event_id": "6f246b19-4420-4a0b-90be-5fb058b97197",
+      "event": "task/progress",
+      "at": "2026-12-26T09:37:51.277313Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9b58ff58-6fe1-4172-bc06-a52ccd0154ff",
+      "event": "task/progress",
+      "at": "2026-12-26T09:37:51.325996Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d1e8e3d5-8950-4241-80d9-a11740ec98e2",
+      "event": "task/progress",
+      "at": "2026-12-26T09:37:51.327986Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e45a51d3-bf57-4937-b1a6-7e1d4b23040a",
+      "event": "task/progress",
+      "at": "2026-12-26T09:40:26.825487Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "16200b91-3cff-415e-ad7e-3f71632eda8a",
+      "event": "check/passed",
+      "at": "2026-12-26T09:40:26.827807Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e1001280a1569ec3d552f9a06b3b97c3af427543",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1a899fa9-9b50-411d-804f-e1b939655e22",
+      "event": "task/progress",
+      "at": "2026-12-26T09:40:31.599473Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Planner page finished, page tests and flow check run"
+    },
+    {
+      "event_id": "9278adc2-4aba-4577-8a1d-c0f776b37110",
+      "event": "task/progress",
+      "at": "2026-12-26T09:40:55.665982Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "48410219-c107-48fd-b715-a3d028f8808d",
+      "event": "review/started",
+      "at": "2026-12-26T09:40:55.667159Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "e93eb227-8d18-4526-85be-c984c7c2b69c",
+      "event": "task/progress",
+      "at": "2026-12-26T09:40:59.931707Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "text": "Reviewer started",
+      "attempt_id": "4f048fb3-920b-4a6e-83a0-f3b103f58d96",
+      "worker": {
+        "provider": null,
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "b3f0a723-3b95-4c18-9b98-0a739f6054dc",
+      "event": "task/progress",
+      "at": "2026-12-26T09:43:35.302794Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "text": "Probing an unvalidated setup, edits during a run and long texts"
+    },
+    {
+      "event_id": "d3313378-e95f-47c4-9d4e-d1329b6a4c96",
+      "event": "task/progress",
+      "at": "2026-12-26T09:45:42.950095Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "c23f6d31-738b-42ec-98d3-a397985ae188",
+      "event": "task/progress",
+      "at": "2026-12-26T09:45:42.950120Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "bf794f92-a9be-47f1-b954-0919b8615fd0",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T09:45:42.951352Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "e1001280a1569ec3d552f9a06b3b97c3af427543",
+      "returned": 0
+    },
+    {
+      "event_id": "f7be889d-197a-4ef3-9f8b-284dfd22e7b9",
+      "event": "task/progress",
+      "at": "2026-12-26T09:46:30.276941Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Review finding: keep the wrapper's verdict on invalid task defaults"
+    },
+    {
+      "event_id": "b3534c01-e59a-41f0-9071-9102b6e161e4",
+      "event": "ticket/note",
+      "at": "2026-12-26T10:00:06.579551Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review finding, task defaults without an answered validation: the wrapper of a run that finds the setup invalid leaves it out, runs the body and reports the verdict as the first line of WARNING ('Defaults: invalid: <reason>'). The planner keeps the verdict like that of a validation (reason, last event, message, refusal of the next EXECUTE_PLAN) if the setup still has the text that was sent and has no finished validation; a validated setup that is unusable for one run only, because it reads planner_task, stays valid. No retry is used and no execution fails for it. The validation is not repeated after the prepare: it could delay the first run by 10 s, and the first run gives the same verdict.",
+      "tokens": null
+    },
+    {
+      "event_id": "b8392882-82a3-4902-9d7b-d11ecbbdd92a",
+      "event": "task/progress",
+      "at": "2026-12-26T10:17:24.237809Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "741a00db-9df8-4ce1-b10a-38a2518e33ba",
+      "event": "task/progress",
+      "at": "2026-12-26T10:17:24.264948Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ff37e37c-554f-4091-9848-f9b114eda973",
+      "event": "task/progress",
+      "at": "2026-12-26T10:17:24.266996Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c62fd9c0-78ca-4225-98c0-bc70c9bc4897",
+      "event": "task/progress",
+      "at": "2026-12-26T10:19:45.957516Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd419b4c-f3fb-4c38-a2e1-aaee40fe0191",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0eac819b-ee2f-4bb2-8eea-ccda76830f38",
+      "event": "check/passed",
+      "at": "2026-12-26T10:19:45.960171Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "51dd69ec275ce587f8109781ac4775f3e6c46160",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d34ea9a9-c95a-4dbe-afb8-f652b014d239",
+      "event": "task/progress",
+      "at": "2026-12-26T10:20:24.444662Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "49bed148-03ee-4546-9638-49fc8dcc6c0a",
+      "event": "review/started",
+      "at": "2026-12-26T10:20:24.445849Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ecb37e50-bb65-46bf-95f8-9701c5122c23",
+      "event": "task/progress",
+      "at": "2026-12-26T10:20:28.316011Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "text": "Reviewer started",
+      "attempt_id": "a7f1578d-edf8-4792-a788-7352e0167144",
+      "worker": {
+        "provider": null,
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "5691ef42-d7bb-43e0-a4bd-b289e6234ecd",
+      "event": "task/progress",
+      "at": "2026-12-26T10:21:32.699545Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "text": "Building the reverted driver and the ASan/UBSan copy for the defaults cases"
+    },
+    {
+      "event_id": "c7094c2e-b37e-40fb-a575-4d0eee871264",
+      "event": "task/progress",
+      "at": "2026-12-26T10:24:42.412921Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "d6d7e905-fb6c-4d90-bb07-e6866e5b997c",
+      "event": "review/passed",
+      "at": "2026-12-26T10:24:42.414270Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7018f80d-5a5f-46cd-b55a-f0f70f3ba03e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "51dd69ec275ce587f8109781ac4775f3e6c46160",
+      "returned": 0
+    },
+    {
+      "event_id": "7852e98c-1de7-4ef1-b9dc-81c55dbd4960",
+      "event": "question/asked",
+      "at": "2026-12-26T10:24:58.329338Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The second review passed at 51dd69ec2. Open point: Sequencer.js check_defaults() refuses object name, folders, filter, cooler and agent selections in the common setup, so these can still carry over from one task to the next. Allowing any of them means changing Sequencer.js, which the Scheduler uses too. Close the ticket with this limit as it is?"
+    },
+    {
+      "event_id": "e867aa57-44ff-4e6a-809d-f31369ceb51e",
+      "event": "question/answered",
+      "at": "2026-12-26T10:51:14.937764Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decided: close and push; the settings refused by check_defaults() stay refused."
+    },
+    {
+      "event_id": "97d67b80-acb5-40c4-bd04-ef5176f148ab",
+      "event": "ticket/closed",
+      "at": "2026-12-26T10:51:15.388581Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T10:51:15.388559Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "24ea0269fa169fb7f2b6ad513c8058a33172b530"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b2b0409d00145ce35e3f1db9db4ee861f641aa81",
+        "tree": "75ce2667caccecef36d1474b6f21a6fa74b85d96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T09:32:54.996138Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1d41fa51-cb10-4c01-9690-65efa43936b2/75ce2667cacc-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b2b0409d00145ce35e3f1db9db4ee861f641aa81",
+        "tree": "75ce2667caccecef36d1474b6f21a6fa74b85d96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T09:36:17.413768Z",
+        "duration_s": 202.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1d41fa51-cb10-4c01-9690-65efa43936b2/75ce2667cacc-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e1001280a1569ec3d552f9a06b3b97c3af427543",
+        "tree": "794aa55fbb9837f1f7282efee483b9047df96a41",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T09:37:51.325224Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1d41fa51-cb10-4c01-9690-65efa43936b2/794aa55fbb98-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e1001280a1569ec3d552f9a06b3b97c3af427543",
+        "tree": "794aa55fbb9837f1f7282efee483b9047df96a41",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T09:40:26.823967Z",
+        "duration_s": 155.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1d41fa51-cb10-4c01-9690-65efa43936b2/794aa55fbb98-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "51dd69ec275ce587f8109781ac4775f3e6c46160",
+        "tree": "c63ce1c8c862937f05348c4111e8391faf90483f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T10:17:24.264102Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1d41fa51-cb10-4c01-9690-65efa43936b2/c63ce1c8c862-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "51dd69ec275ce587f8109781ac4775f3e6c46160",
+        "tree": "c63ce1c8c862937f05348c4111e8391faf90483f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T10:19:45.956053Z",
+        "duration_s": 141.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1d41fa51-cb10-4c01-9690-65efa43936b2/c63ce1c8c862-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. A setup whose validation got no verdict (ESTIMATE_FAILED) is never validated again until an edit or a new Scripting Agent, and when it is invalid every ordinary and urgent run fails with it, which exhausts the retries of the whole plan. dispatch(), indigo_agent_planner.c:2880-2885, skips the defaults only for PLANNER_ESTIMATE_SCRIPT_ERROR; the wrapper then answers \"Defaults: <reason>\" (indigo_agent_planner_exec.c:225-240) and dispatch_refused() (indigo_agent_planner.c:2759-2768) counts it as a failure of the task. The verdict is thrown away: the setup is not marked invalid, defaults_step() (:3124) does not repeat a failed validation, and execute_start() (:3945) does not refuse.\nReproduced with the real Scripting Agent: a client runs a sequence with its own older Sequencer.js (no prepend_defaults), a DEFAULTS hook with select_filter() is added meanwhile -> \"not validated: ... does not support task defaults\"; the foreign sequence ends; EXECUTE_PLAN is accepted, prepare loads the embedded library that does support them, and both tasks end \"FAILED final: Defaults: step 'select_filter' is not allowed\" (the one with @retry 1 used both attempts at once), the process ends Ok, @reason of the setup stays \"-\" and \"The task defaults ... are invalid\" is never sent. The same path follows a validation that timed out after 10 s (read only).\nThis contradicts the design note of the ticket (\"Rejected: ... failing every run while the defaults are invalid\") and the sentence under the table of DESIGN 11.3 that a bad setup does not stop the observatory. Expected: the verdict of the wrapper is kept, for example the setup is marked invalid and the execution is returned or run without the defaults and reported, and/or a failed validation is repeated after prepare has loaded the library. Add a test for an invalid setup after a failed validation; the present ones cover only a valid setup without an answer. Update the table row in DESIGN 11.3 and PROPERTIES.md.",
+        "coverage": "Whole diff read. Probes with the real Scripting Agent: setup edited, urgent abort_current and setup deleted during a run; setup and body of about 15 KB each with quotes, control and non-ASCII characters. Not verified: remote Scripting Agent, the page in a browser, hardware, a validation timeout with an invalid setup.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e1001280a1569ec3d552f9a06b3b97c3af427543",
+        "tree": "794aa55fbb9837f1f7282efee483b9047df96a41",
+        "at": "2026-12-26T09:45:42.949861Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "The previous finding is fixed: unvalidated_defaults_found_invalid_by_a_run and defaults_invalid_for_one_task_only fail with the driver sources of e1001280a and pass at 51dd69ec2. ASan/UBSan build of the planner sources and tests (arm64; the Scripting and Mount Agents and the library not instrumented): defaults suite 15/15 and the 3 new scripting cases, no report. Temporary probes, same sanitizer build: the verdict together with ABORT, STOP, ABORT_TASK and an abort_current urgent task; a restart after the verdict; a dispatch answered while the planner was down and then adopted; multi-line, empty, null and over-long UTF-8 reasons with a body error that itself resembles the verdict. Limits: a reason of about 490 bytes or more fills the 512-byte WARNING and hides the message of a simultaneous body error, the run itself is not affected; the verdict of an adopted dispatch is not read, the repeated validation or the next run finds it. Not covered: Linux, Windows, hardware, planner.html in a browser (code and its test read only), TSan; the implementer's other suites were not repeated.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "51dd69ec275ce587f8109781ac4775f3e6c46160",
+        "tree": "c63ce1c8c862937f05348c4111e8391faf90483f",
+        "at": "2026-12-26T10:24:42.412660Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T09:10:14.927383Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Design. The common setup is a stored hook task with @trigger DEFAULTS: not an event, it never runs by itself; its body is checked by Sequence.check_defaults() and put in front of the body of every ordinary and urgent dispatch by prepend_defaults(). It reuses storage, edit, @enabled, @priority and restart of hooks, so no new property is needed and RESET keeps it as user data. Several enabled ones: the first in hook order is used, the others show it in @reason. @defaults no (ordinary, urgent) opts a task out. Validation goes through the estimate channel (one at a time, 10 s), is not stored and is repeated when a Scripting Agent appears. As in the Scheduler: invalid defaults refuse EXECUTE_PLAN; when they become invalid during a process the runs go without them, with a message per run; a run waits for a pending validation. A validation without an answer does not drop the setup: the wrapper checks it again at the run. Rejected: a new text property (second storage, edit and validation model), an AGENT_PROCESS_FEATURES item, failing every run while the defaults are invalid.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T10:00:06.578030Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review finding, task defaults without an answered validation: the wrapper of a run that finds the setup invalid leaves it out, runs the body and reports the verdict as the first line of WARNING ('Defaults: invalid: <reason>'). The planner keeps the verdict like that of a validation (reason, last event, message, refusal of the next EXECUTE_PLAN) if the setup still has the text that was sent and has no finished validation; a validated setup that is unusable for one run only, because it reads planner_task, stays valid. No retry is used and no execution fails for it. The validation is not repeated after the prepare: it could delay the first run by 10 s, and the first run gives the same verdict.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "The second review passed at 51dd69ec2. Open point: Sequencer.js check_defaults() refuses object name, folders, filter, cooler and agent selections in the common setup, so these can still carry over from one task to the next. Allowing any of them means changing Sequencer.js, which the Scheduler uses too. Close the ticket with this limit as it is?",
+        "at": "2026-12-26T10:24:58.328068Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner decided: close and push; the settings refused by check_defaults() stay refused.",
+        "answered_at": "2026-12-26T10:51:14.935663Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "24ea0269fa169fb7f2b6ad513c8058a33172b530",
+      "tree": "c63ce1c8c862937f05348c4111e8391faf90483f",
+      "base": "master",
+      "at": "2026-12-26T10:51:15.247585Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-25T20:45:20.987935Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-25T20:47:14.789479Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 4659744.348,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 53,
+    "sha256": "8aef31cc0b20cfad6a962bb1a72f51c6c49b9a5ce96049f6d022f0be7544ae50"
+  }
+}
