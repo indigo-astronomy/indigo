@@ -1,0 +1,503 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f35ad3e0-a439-45bc-9367-1951f67ea253",
+  "revision": 26,
+  "title": "LX200 ToupTek SH20 reports stale coordinates at GOTO completion",
+  "description": "Observed during the simulator verification of issue #795 (Factory 24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa). Independent of OnStep PEC. The LX200 ToupTek SH20 dialect can publish MOUNT_EQUATORIAL_COORDINATES OK with stale right ascension on the first successful GOTO after abort and deceleration. Clients reacting to completion see a position several degrees from the target until the next poll.\n\nReproduction on macOS arm64 with the serial simulator. From indigo_test, run build/integration/test_mount_lx200_simulator lx200_goto_abort_keeps_alert_while_decelerating. With the ToupTek profile and --stop-ramp, abort a slowed slew, let the axes stop and request RA 6.25 h, DEC 12.5 degrees. The first OK failed coordinates_at(6.25, 12.5) in check_abort_keeps_alert_while_decelerating. Isolated probes reproduced on original master and the #795 candidate. First OK showed RA 6.473889 h on master and 6.456667 h on the candidate, both DEC 12.5 degrees. Both reported RA 6.250000 h at DEC 12.5 degrees on the next poll. No physical hardware was tested.\n\nLikely timing window to confirm: the :GU# status query followed the :GR# position sample by 159 ms on both builds. A slew can finish between the position and status reads. The simulator home RA depends on sidereal time, so this is intermittent. Create deterministic simulator coverage for completion between reads. Ensure that the first successful completion publishes a fresh final position while retaining the previous abort ALERT until the next accepted request. Preserve the existing coordinate tolerance, error handling and slew light assertions. Keep this independent of the parked OnStep PEC change.",
+  "type": "bug",
+  "discovered_at": "2026-12-26T21:27:10Z",
+  "created_at": "2026-12-26T21:51:51.091194Z",
+  "status": "closed",
+  "branch": "ticket/f35ad3e0-a439-45bc-9367-1951f67ea253",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "77d1d10f-4aa9-4e38-a5f8-1ab7a02cd42b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T22:19:20.554775Z",
+          "last_activity_at": "2026-12-26T22:59:45.088018Z",
+          "ended_at": "2026-12-26T22:59:45.088018Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2424533.243,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T22:19:20.554775Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/f35ad3e0-a439-45bc-9367-1951f67ea253"
+        },
+        {
+          "at": "2026-12-26T22:59:45.088018Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2424533.243,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "015f18b5-fd27-4cb1-a4f8-3d51dbfa74b2",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "63d98b7e-9d17-44bf-8142-f5e94cc95cd6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T22:59:45.088155Z",
+          "last_activity_at": "2026-12-26T23:00:46.005346Z",
+          "ended_at": "2026-12-26T23:00:46.005346Z",
+          "outcome": {
+            "summary": "Reviewed master...86c2802f7 including .driver and generated C, SH20 status and position order, single-read retry and abort handling, simulator fault sequencing, first OK coordinate and light captures, version and documentation. Relied on the recorded macOS arm64 210/210 serial simulator run and Factory whitespace check. No reruns, physical hardware, optional TCP tests or other platforms.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 60917.191,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T22:59:45.088155Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T23:00:46.005346Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed master...86c2802f7 including .driver and generated C, SH20 status and position order, single-read retry and abort handling, simulator fault sequencing, first OK coordinate and light captures, version and documentation. Relied on the recorded macOS arm64 210/210 serial simulator run and Factory whitespace check. No reruns, physical hardware, optional TCP tests or other platforms."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed master...86c2802f7 including .driver and generated C, SH20 status and position order, single-read retry and abort handling, simulator fault sequencing, first OK coordinate and light captures, version and documentation. Relied on the recorded macOS arm64 210/210 serial simulator run and Factory whitespace check. No reruns, physical hardware, optional TCP tests or other platforms.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 60917.191,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4413d187-acc3-482d-a447-6de04b601651",
+      "event": "ticket/created",
+      "at": "2026-12-26T21:51:51.092350Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2d285692-3008-4a89-98ff-e36fcecceca4",
+      "event": "ticket/confirmed",
+      "at": "2026-12-26T21:52:22.283115Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "105ed7fd-16dd-4ef5-bb48-1fd7d079695b",
+      "event": "task/progress",
+      "at": "2026-12-26T22:19:20.555126Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Implementation started on branch ticket/f35ad3e0-a439-45bc-9367-1951f67ea253"
+    },
+    {
+      "event_id": "e77b0ab8-c60c-458b-bc03-231579d69f40",
+      "event": "ticket/started",
+      "at": "2026-12-26T22:19:20.556903Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/f35ad3e0-a439-45bc-9367-1951f67ea253",
+      "base": "master"
+    },
+    {
+      "event_id": "25d419e9-2004-40c2-87e5-f15bee3b126d",
+      "event": "task/progress",
+      "at": "2026-12-26T22:19:38.105833Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Implementer launched to reproduce and correct stale ToupTek GOTO completion coordinates.",
+      "attempt_id": "77d1d10f-4aa9-4e38-a5f8-1ab7a02cd42b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e00ae483-8e37-4b82-b680-f88930246e89",
+      "event": "task/progress",
+      "at": "2026-12-26T22:19:43.485963Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Building the ToupTek baseline and planning a controlled arrival between position and status",
+      "attempt_id": "77d1d10f-4aa9-4e38-a5f8-1ab7a02cd42b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0cb6e535-aed5-4428-9040-9ae0934d9a4c",
+      "event": "task/progress",
+      "at": "2026-12-26T22:20:44.983858Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Running the unmodified ToupTek profile and recording the deterministic GU arrival test plan"
+    },
+    {
+      "event_id": "d732553e-b201-4c60-a95b-d78cee8cd5f5",
+      "event": "task/progress",
+      "at": "2026-12-26T22:21:14.122087Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Adding the SH20 regression for the first coordinate publication at simulated arrival"
+    },
+    {
+      "event_id": "48315728-a79a-47d6-938d-48eb068794cd",
+      "event": "task/progress",
+      "at": "2026-12-26T22:21:19.547619Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Running lx200_touptek_goto_arrival_during_poll on 3.0.0.101 before driver changes"
+    },
+    {
+      "event_id": "6c3cad28-e50d-4ee1-9ad4-d68aabd87197",
+      "event": "ticket/note",
+      "at": "2026-12-26T22:21:47.834474Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Baseline on macOS arm64 with non-interactive serial simulator, zero hardware tests. make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator built 3.0.0.101. From indigo_test, build/integration/test_mount_lx200_simulator lx200_touptek_profile passed. With the new deterministic lx200_touptek_goto_arrival_during_poll case forcing the simulated axes to reach their target as GU reported no slew, first OK contained RA 14.741389 h DEC +64.031667 degrees instead of RA 22 h DEC -60 degrees. Position was sampled before the status change. Plan to retain one position read per poll and existing error handling, scheduling that read after status only on an issued SH20 slew. Check the same case after regeneration, then the full recorded serial scope including post-abort and position failure cases.",
+      "tokens": null
+    },
+    {
+      "event_id": "a06719f7-dec2-4913-b2f8-2c1986d2d9ff",
+      "event": "task/progress",
+      "at": "2026-12-26T22:21:47.960826Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Taking one position sample after SH20 slew status and retaining the shared retry path"
+    },
+    {
+      "event_id": "d56e5ea6-9dad-458f-921e-030ca76d6147",
+      "event": "task/progress",
+      "at": "2026-12-26T22:22:13.338038Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Regenerating 3.0.0.102 and checking the first OK as GU reports arrival"
+    },
+    {
+      "event_id": "2223977f-d551-4cae-a088-ccef2f2fb7c7",
+      "event": "task/progress",
+      "at": "2026-12-26T22:22:37.934109Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Running the isolated SH20 post-abort and failed-position scenarios on 3.0.0.102"
+    },
+    {
+      "event_id": "b16098df-cb0c-412f-921e-5baa2a93fd72",
+      "event": "task/progress",
+      "at": "2026-12-26T22:23:13.153008Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Running python3 tools/run_driver_test.py mount_lx200 for all 210 serial simulator cases"
+    },
+    {
+      "event_id": "817d3066-37a3-4736-a4d8-40af43b172ea",
+      "event": "task/progress",
+      "at": "2026-12-26T22:23:29.346603Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Verifying all generated outputs and confirming only SH20 active slew polls change order"
+    },
+    {
+      "event_id": "cbf60f9f-c303-4092-af4d-44b2717bf59f",
+      "event": "task/progress",
+      "at": "2026-12-26T22:59:23.724224Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5e13100e-9484-4fe7-a0f9-483fec06b622",
+      "event": "task/progress",
+      "at": "2026-12-26T22:59:23.748190Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d941fe5f-4597-4dd2-ab9e-ca91a10cb7c6",
+      "event": "check/passed",
+      "at": "2026-12-26T22:59:23.749836Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "86c2802f7ad9e1d3878a9ec5c26cd377b7956421",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1f4c1999-53aa-4bf1-9718-b734437cc011",
+      "event": "task/progress",
+      "at": "2026-12-26T22:59:32.091199Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad5746d8-f249-4cc7-adac-68c90d095239",
+      "text": "Auditing the recorded 210 passes and cleaning the test build before review"
+    },
+    {
+      "event_id": "ea5a393c-8713-47a5-9ad3-97462433c9c5",
+      "event": "ticket/note",
+      "at": "2026-12-26T22:59:32.424970Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fixed in LX200 3.0.0.102. During an issued SH20 slew the poll now samples position after the status rather than before it, preserving a single position read and the shared failure/retry path. The deterministic arrival test now captures RA 22.000000 h DEC -60.000000 degrees in the first OK with the slew light IDLE. The isolated SH20 post-abort and failed-final-readback scenarios passed, with zero BUSY publications during deceleration, ALERT held until the next request, and the failed read retried without a false ALERT. Existing tolerances unchanged. Clean regeneration produced matching .c, .h and _main.c files. python3 tools/run_driver_test.py mount_lx200 on macOS arm64 passed 210/210 serial simulator cases including the original cross-model abort failure, all position readback cases and both parked OnStep PEC cases. Hardware 0/0. Three opt-in TCP cases and other platforms were not run. The test inventory is 213 simulator and 35 hardware cases. Plain Factory flow check passed its selected whitespace check on 86c2802f7 and make -C indigo_test test-clean completed.",
+      "tokens": null
+    },
+    {
+      "event_id": "43a1f761-efc4-434b-8b31-353ebe6e1274",
+      "event": "task/progress",
+      "at": "2026-12-26T22:59:45.088236Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "015f18b5-fd27-4cb1-a4f8-3d51dbfa74b2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "abf2d95d-eeab-4fbb-9d00-08dfd4bcf3a9",
+      "event": "review/started",
+      "at": "2026-12-26T22:59:45.089670Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "42894c5e-9a3d-406e-b3f8-60b403c8fc24",
+      "event": "task/progress",
+      "at": "2026-12-26T23:00:12.906286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "015f18b5-fd27-4cb1-a4f8-3d51dbfa74b2",
+      "text": "Independent reviewer launched to check the SH20 polling order and regression coverage.",
+      "attempt_id": "63d98b7e-9d17-44bf-8142-f5e94cc95cd6",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cfcf8f05-90bf-4afe-ba67-d409a61417bc",
+      "event": "task/progress",
+      "at": "2026-12-26T23:00:17.311021Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "015f18b5-fd27-4cb1-a4f8-3d51dbfa74b2",
+      "text": "Reviewing the SH20 poll order, generated code and published completion state.",
+      "attempt_id": "63d98b7e-9d17-44bf-8142-f5e94cc95cd6",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d15b6608-aafa-425a-9b58-376415f25d6e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:00:36.202656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "015f18b5-fd27-4cb1-a4f8-3d51dbfa74b2",
+      "text": "Checking simulator fault order, first OK assertions and recorded serial results."
+    },
+    {
+      "event_id": "1b0f42bb-9ec8-42f8-8906-dcf8a4fd5d9b",
+      "event": "task/progress",
+      "at": "2026-12-26T23:00:46.005439Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "015f18b5-fd27-4cb1-a4f8-3d51dbfa74b2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3b69df7a-b28a-4c3d-a120-26530b7a7359",
+      "event": "review/passed",
+      "at": "2026-12-26T23:00:46.006769Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "015f18b5-fd27-4cb1-a4f8-3d51dbfa74b2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "86c2802f7ad9e1d3878a9ec5c26cd377b7956421",
+      "returned": 0
+    },
+    {
+      "event_id": "313791c3-5580-465b-9243-d84dd048ea42",
+      "event": "ticket/closed",
+      "at": "2026-12-26T23:00:58.156790Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T23:00:58.156769Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "73324ac7666cc9a76c0a29d302d0a8dcb819775c"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "86c2802f7ad9e1d3878a9ec5c26cd377b7956421",
+        "tree": "3a7c51186a017c84f9282499c93ce768df84d907",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T22:59:23.747541Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/f35ad3e0-a439-45bc-9367-1951f67ea253/3a7c51186a01-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed master...86c2802f7 including .driver and generated C, SH20 status and position order, single-read retry and abort handling, simulator fault sequencing, first OK coordinate and light captures, version and documentation. Relied on the recorded macOS arm64 210/210 serial simulator run and Factory whitespace check. No reruns, physical hardware, optional TCP tests or other platforms.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "86c2802f7ad9e1d3878a9ec5c26cd377b7956421",
+        "tree": "3a7c51186a017c84f9282499c93ce768df84d907",
+        "at": "2026-12-26T23:00:46.005214Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T22:21:47.833197Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Baseline on macOS arm64 with non-interactive serial simulator, zero hardware tests. make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator built 3.0.0.101. From indigo_test, build/integration/test_mount_lx200_simulator lx200_touptek_profile passed. With the new deterministic lx200_touptek_goto_arrival_during_poll case forcing the simulated axes to reach their target as GU reported no slew, first OK contained RA 14.741389 h DEC +64.031667 degrees instead of RA 22 h DEC -60 degrees. Position was sampled before the status change. Plan to retain one position read per poll and existing error handling, scheduling that read after status only on an issued SH20 slew. Check the same case after regeneration, then the full recorded serial scope including post-abort and position failure cases.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T22:59:32.423485Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fixed in LX200 3.0.0.102. During an issued SH20 slew the poll now samples position after the status rather than before it, preserving a single position read and the shared failure/retry path. The deterministic arrival test now captures RA 22.000000 h DEC -60.000000 degrees in the first OK with the slew light IDLE. The isolated SH20 post-abort and failed-final-readback scenarios passed, with zero BUSY publications during deceleration, ALERT held until the next request, and the failed read retried without a false ALERT. Existing tolerances unchanged. Clean regeneration produced matching .c, .h and _main.c files. python3 tools/run_driver_test.py mount_lx200 on macOS arm64 passed 210/210 serial simulator cases including the original cross-model abort failure, all position readback cases and both parked OnStep PEC cases. Hardware 0/0. Three opt-in TCP cases and other platforms were not run. The test inventory is 213 simulator and 35 hardware cases. Plain Factory flow check passed its selected whitespace check on 86c2802f7 and make -C indigo_test test-clean completed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "73324ac7666cc9a76c0a29d302d0a8dcb819775c",
+      "tree": "3a7c51186a017c84f9282499c93ce768df84d907",
+      "base": "master",
+      "at": "2026-12-26T23:00:58.027937Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-26T21:51:51.091194Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-26T21:52:22.283017Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2485450.434,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 32,
+    "sha256": "5ac3d9a7919498474e53d41d5c33238ad947b403872c72b2ebc5a765d23daf04"
+  }
+}
