@@ -26,16 +26,27 @@
 // (the NYX footnote of mount_lx200/PROTOCOL.md). Where the two firmwares differ, the simulator does too:
 //   - :TQ#, :TS#, :TL# and :TK# answer 1 on firmware 1 and nothing on firmware 2,
 //   - firmware 2 ends most replies with CR LF, firmware 1 does not,
-//   - :MS# answers the digit alone on firmware 1 and the digit and # on firmware 2,
+//   - :MS# answers the digit alone on firmware 1 and, as documented, the digit and # on firmware 2; the log of a real
+//     mount does not show whether the # comes, --goto-digit-only leaves it out,
 //   - the :R0# .. :R9# presets select different speeds,
 //   - firmware 2 answers :GX89# without the #.
+// Seen on a NYX-88 with firmware 2.1.1, not as documented or not documented, and done so for firmware 2 only:
+//   - G of :GU# is a guide pulse or the arrow keys at preset 3 (assumed for 0 to 2), g the arrow keys at a faster preset,
+//   - g stays for a moment (24 ms, less than 1 s) after the end of such a fast motion, error 8 for a goto during that
+//     moment is assumed,
+//   - a goto started with the tracking off is reported without n from its start.
+// Seen on the same mount and assumed for firmware 1 too:
+//   - :Gm# and :GU# keep the side of the pier while a goto on the same side runs,
+//   - the sidereal rate is 60.16427 Hz.
 // What the documents leave open, and what is assumed here until a mount shows otherwise:
-//   - a goto refused while a guide pulse runs (error 8) was seen on 1.32.1 only, firmware 2 is assumed to do the same,
+//   - a guide pulse ends on time; a NYX-88 with 2.1.1 refused a goto with error 8 once 7 ms after the end of a pulse and
+//     did not report the pulse any more 19 ms after its end, --pulse-end-delay makes that longer,
+//   - an unpark is reported at once and a park starts at once, --unpark-report-delay and --park-start-delay change that,
 //   - the N (no goto) of :GU# is not there while a meridian flip waits at home (w, firmware 1),
 //   - finding home stops the tracking and firmware 2 keeps the N (no goto) of :GU# while it runs,
-//   - the n (not tracking) of :GU# stays until a goto that was started with the tracking off has ended,
+//   - firmware 1 keeps the n (not tracking) of :GU# until a goto that was started with the tracking off has ended,
 //   - the mount tracks after every goto; --goto-no-tracking is a mount that does not start to, --tracking-report-delay
-//     one that does, but keeps the n for a while,
+//     one that does at the end of the goto, but keeps the n for a while,
 //   - :hP# answers 0 and :hC# is ignored while the mount is parked,
 //   - firmware 1 formats :GgH# like :GtH#, its document prints HH:MM:SS.SSSS for it,
 //   - north always raises the declination and a stopped goto coasts for a moment before :GU# reports it over.
@@ -69,7 +80,9 @@
 
 // degrees per second of the sky, the unit of the axis rates
 #define SIDEREAL_RATE		(15.041067 / 3600)
-#define SIDEREAL_HZ			60.164
+#define SIDEREAL_HZ			60.16427
+// how long a fast manual motion is still reported after it was stopped [s]
+#define MANUAL_STOP_TIME	0.05
 #define NETWORK_CLIENTS	6
 #define INJECTIONS			8
 
@@ -94,6 +107,14 @@ typedef struct {
 	bool goto_no_tracking;
 	// how long :GU# still answers n after a goto started the tracking [ms]
 	int tracking_report_delay;
+	// :MS# answers without the # on firmware 2 too
+	bool goto_digit_only;
+	// how long the mount stays in motion after the end of a guide pulse [ms]
+	int pulse_end_delay;
+	// how long :GU# still answers P after an accepted :hR# [ms]
+	int unpark_report_delay;
+	// how long an accepted :hP# takes to start the park [ms]
+	int park_start_delay;
 	// where the mount points at the start, not at its home position [deg]
 	bool pointing;
 	double hour_angle, declination;
@@ -125,6 +146,8 @@ typedef struct {
 	double target_ra, target_dec;
 	simulator_operation operation;
 	simulator_park_state park;
+	// when an accepted park starts (0 if none waits), and when :GU# reports an accepted unpark
+	double park_starts, unpark_reported;
 	// hour angle and declination of the park position
 	double park_ha, park_dec;
 	bool tracking;
@@ -137,7 +160,9 @@ typedef struct {
 	int arrow_preset;
 	int pulse_preset;
 	bool manual_ra, manual_dec;
-	bool manual_replaces_tracking;
+	// at a preset faster than 3, firmware 2 only, and until when such a motion that was stopped is reported
+	bool manual_fast;
+	double manual_ends;
 	// a guide pulse per axis, with its direction and end
 	int pulse_ra, pulse_dec;
 	double pulse_ra_end, pulse_dec_end;
@@ -220,6 +245,10 @@ static void usage(const char *name) {
 	printf("  --speed <degrees/s>        Goto speed\n");
 	printf("  --goto-no-tracking         A goto ends with the tracking it started with instead of tracking the target\n");
 	printf("  --tracking-report-delay <ms> How long the tracking a goto started is still reported as off\n");
+	printf("  --goto-digit-only          :MS# answers the digit without a # on firmware 2 too\n");
+	printf("  --pulse-end-delay <ms>     How long the mount stays in motion after the end of a guide pulse\n");
+	printf("  --unpark-report-delay <ms> How long an unparked mount is still reported as parked\n");
+	printf("  --park-start-delay <ms>    How long an accepted park takes to start\n");
 	printf("  --tcp                      Serve a loopback TCP port as well\n");
 	printf("  --tcp-port <port>          Serve this loopback TCP port as well\n");
 	printf("  -h, --help                 Show this help and exit\n");
@@ -246,6 +275,8 @@ static bool parse_args(int argc, char *argv[]) {
 			options.clock_unset = true;
 		} else if (!strcmp(name, "--goto-no-tracking")) {
 			options.goto_no_tracking = true;
+		} else if (!strcmp(name, "--goto-digit-only")) {
+			options.goto_digit_only = true;
 		} else if (!strcmp(name, "--tcp")) {
 			options.tcp = true;
 		} else if (++i == argc) {
@@ -286,6 +317,12 @@ static bool parse_args(int argc, char *argv[]) {
 			options.speed = atof(argv[i]);
 		} else if (!strcmp(name, "--tracking-report-delay")) {
 			options.tracking_report_delay = atoi(argv[i]);
+		} else if (!strcmp(name, "--pulse-end-delay")) {
+			options.pulse_end_delay = atoi(argv[i]);
+		} else if (!strcmp(name, "--unpark-report-delay")) {
+			options.unpark_report_delay = atoi(argv[i]);
+		} else if (!strcmp(name, "--park-start-delay")) {
+			options.park_start_delay = atoi(argv[i]);
 		} else if (!strcmp(name, "--tcp-port")) {
 			options.tcp = true;
 			options.tcp_port = atoi(argv[i]);
@@ -428,11 +465,13 @@ static void end_operation(void) {
 	}
 }
 
+static void start_park(void);
+
 // Brings the positions up to now: the sky moves away from a mount that does not track, tracks at another rate or moves
 // by hand faster than twice sidereal (firmware 2), and guide pulses move their axis while they last.
 static void update(void) {
 	double now = serial_motion_time(), elapsed = now - state.updated;
-	bool follows = state.tracking && !(state.manual_ra && state.manual_replaces_tracking);
+	bool follows = state.tracking && !(state.manual_ra && state.manual_fast);
 	if (state.operation == OPERATION_GOTO) {
 		// the target of a goto stays where it is in the sky
 	} else if (!follows) {
@@ -443,18 +482,21 @@ static void update(void) {
 	if (state.pulse_ra != 0) {
 		double end = fmin(now, state.pulse_ra_end);
 		shift(&state.ra, state.pulse_ra * fmax(0, end - state.updated) * pulse_rate() * SIDEREAL_RATE);
-		if (now >= state.pulse_ra_end) {
+		if (now >= state.pulse_ra_end + options.pulse_end_delay / 1000.0) {
 			state.pulse_ra = 0;
 		}
 	}
 	if (state.pulse_dec != 0) {
 		double end = fmin(now, state.pulse_dec_end);
 		shift(&state.dec, state.pulse_dec * fmax(0, end - state.updated) * pulse_rate() * SIDEREAL_RATE);
-		if (now >= state.pulse_dec_end) {
+		if (now >= state.pulse_dec_end + options.pulse_end_delay / 1000.0) {
 			state.pulse_dec = 0;
 		}
 	}
 	state.updated = now;
+	if (state.park_starts != 0 && now >= state.park_starts) {
+		start_park();
+	}
 	if (state.stalled || state.waiting) {
 		state.ra.started += elapsed;
 		state.dec.started += elapsed;
@@ -473,7 +515,7 @@ static double home_dec(void) {
 }
 
 static bool moving(void) {
-	return state.manual_ra || state.manual_dec || state.pulse_ra != 0 || state.pulse_dec != 0;
+	return state.manual_ra || state.manual_dec || state.pulse_ra != 0 || state.pulse_dec != 0 || serial_motion_time() < state.manual_ends;
 }
 
 // Gotos take the short way around in right ascension.
@@ -481,12 +523,16 @@ static void start_goto(simulator_operation operation, double ra, double dec) {
 	double distance = wrap(ra - state.ra.position + 180, 360) - 180;
 	state.operation = operation;
 	state.at_home = false;
+	state.park_starts = 0;
 	serial_motion_start(&state.ra, state.ra.position + distance, options.speed);
 	serial_motion_start(&state.dec, dec, options.speed);
 }
 
 static void stop_axis(bool ra_axis) {
 	serial_motion_stop(ra_axis ? &state.ra : &state.dec);
+	if (state.manual_fast && (ra_axis ? state.manual_ra : state.manual_dec)) {
+		state.manual_ends = serial_motion_time() + MANUAL_STOP_TIME;
+	}
 	if (ra_axis) {
 		state.manual_ra = false;
 	} else {
@@ -523,6 +569,16 @@ static void stop_all(void) {
 		stop_axis(false);
 	}
 	state.pulse_ra = state.pulse_dec = 0;
+	state.park_starts = 0;
+}
+
+static void start_park(void) {
+	stop_all();
+	state.operation = OPERATION_NONE;
+	state.park = PARKING;
+	state.pier_known = false;
+	state.tracking = false;
+	start_goto(OPERATION_PARK, sidereal_degrees() - state.park_ha, state.park_dec);
 }
 
 static void start_manual(char direction) {
@@ -535,7 +591,7 @@ static void start_manual(char direction) {
 	bool ra_axis = direction == 'e' || direction == 'w';
 	bool positive = direction == 'e' || direction == 'n';
 	stop_axis(ra_axis);
-	state.manual_replaces_tracking = !firmware_1() && state.arrow_preset > 3;
+	state.manual_fast = !firmware_1() && state.arrow_preset > 3;
 	double speed = preset_speed(state.arrow_preset);
 	if (ra_axis) {
 		serial_motion_start(&state.ra, state.ra.position + (positive ? 360 : -360), speed);
@@ -660,7 +716,7 @@ static void write_status(void) {
 	if (!goto_runs) {
 		status[length++] = 'N';
 	}
-	status[length++] = (char)state.park;
+	status[length++] = state.park == UNPARKED && serial_motion_time() < state.unpark_reported ? (char)PARKED : (char)state.park;
 	if (state.at_home) {
 		status[length++] = 'H';
 	}
@@ -670,10 +726,11 @@ static void write_status(void) {
 	if (state.waiting) {
 		status[length++] = 'w';
 	}
-	if (state.pulse_ra != 0 || state.pulse_dec != 0) {
+	bool pulse = state.pulse_ra != 0 || state.pulse_dec != 0, manual = state.manual_ra || state.manual_dec;
+	if (pulse || (manual && !firmware_1() && !state.manual_fast)) {
 		status[length++] = 'G';
 	}
-	if (moving()) {
+	if (firmware_1() ? moving() : (manual && state.manual_fast) || serial_motion_time() < state.manual_ends) {
 		status[length++] = 'g';
 	}
 	if (*options.correction) {
@@ -790,10 +847,12 @@ static void handle_command(const char *command) {
 		int result = goto_result();
 		if (result == 0) {
 			state.goto_tracks = true;
-			state.pier_known = false;
+			if (!firmware_1() && !options.goto_no_tracking && options.tracking_report_delay == 0) {
+				state.tracking = true;
+			}
 			start_goto(OPERATION_GOTO, state.target_ra, state.target_dec);
 		}
-		write_reply(firmware_1() ? "%d" : "%d#", result);
+		write_reply(firmware_1() || options.goto_digit_only ? "%d" : "%d#", result);
 	} else if (!strcmp(command, "CM")) {
 		int result = goto_result();
 		if (result == 0) {
@@ -841,12 +900,9 @@ static void handle_command(const char *command) {
 	} else if (!strcmp(command, "hP")) {
 		bool accepted = state.park != PARKED && state.park != PARKING && clock_ready() && state.operation == OPERATION_NONE;
 		if (accepted) {
-			stop_all();
-			state.operation = OPERATION_NONE;
-			state.park = PARKING;
-			state.pier_known = false;
-			state.tracking = false;
-			start_goto(OPERATION_PARK, sidereal_degrees() - state.park_ha, state.park_dec);
+			state.unpark_reported = 0;
+			state.park_starts = serial_motion_time() + options.park_start_delay / 1000.0;
+			update();
 		}
 		write_result(accepted);
 	} else if (!strcmp(command, "hR")) {
@@ -854,6 +910,7 @@ static void handle_command(const char *command) {
 		if (accepted) {
 			state.park = UNPARKED;
 			state.tracking = true;
+			state.unpark_reported = serial_motion_time() + options.unpark_report_delay / 1000.0;
 		}
 		write_result(accepted);
 	} else if (!strcmp(command, "hQ")) {

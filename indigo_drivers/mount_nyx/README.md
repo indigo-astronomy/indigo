@@ -60,4 +60,4 @@ NYX mounts are also supported by indigo_mount_lx200, which offers the Wi-Fi sett
 
 ## Testing
 
-- 2026-12-25 09:03 3.0.0.2 linux arm64 simulator 124/124 OK
+- 2026-12-26 22:11 3.0.0.3 linux arm64 simulator 141/141 OK
