@@ -104,7 +104,7 @@ static void run_wrapper_defines_planner_task(void) {
 	ASSERT_TRUE(strstr(script, "if (indigo_sequencer.sequence == null) { result = warning != \"\" ? warning : \"" PLANNER_RESULT_NO_SEQUENCE "\"; warning = \"\"; }") != NULL);
 	ASSERT_TRUE(strstr(script, "result = \"" PLANNER_RESULT_NO_LIBRARY "\";") != NULL);
 	ASSERT_TRUE(strstr(script, "result = \"" PLANNER_RESULT_ANOTHER_SEQUENCE "\";") != NULL);
-	ASSERT_TRUE(strstr(script, "var items = { OWNER: \"Planner Agent\", TOKEN: token,") != NULL);
+	ASSERT_TRUE(strstr(script, "var items = { OWNER: \"Planner Agent\", TOKEN: token, RUN: run,") != NULL);
 	ASSERT_TRUE(strstr(script, "indigo_define_text_property(\"Scripting Agent\", \"AGENT_PLANNER_DISPATCH\"") != NULL);
 	// the counts of the slow steps, 0 for a library without estimate().slow
 	ASSERT_TRUE(strstr(script, "var slow = counts != null && counts.slow != null ? counts.slow : {};") != NULL);
@@ -176,6 +176,16 @@ static void dispatch_items_are_merged(void) {
 	planner_dispatch_set(&dispatch, "TOKEN", "b");
 	ASSERT_STREQ("Planner Agent", dispatch.owner);
 	ASSERT_STREQ("b", dispatch.token);
+	// The run is named by RUN, whatever was answered last, or by its own answer when the property has no RUN.
+	ASSERT_TRUE(planner_dispatch_runs(&dispatch, "Planner Agent", "b"));
+	ASSERT_FALSE(planner_dispatch_runs(&dispatch, "Planner Agent", "a"));
+	ASSERT_FALSE(planner_dispatch_runs(&dispatch, "Another Planner", "b"));
+	planner_dispatch_set(&dispatch, "RUN", "a");
+	ASSERT_TRUE(planner_dispatch_runs(&dispatch, "Planner Agent", "a"));
+	planner_dispatch_set(&dispatch, "RUN", "");
+	planner_dispatch_set(&dispatch, "RESULT", "refused");
+	ASSERT_FALSE(planner_dispatch_runs(&dispatch, "Planner Agent", "a") || planner_dispatch_runs(&dispatch, "Planner Agent", "b"));
+	planner_dispatch_set(&dispatch, "RESULT", "");
 	ASSERT_STREQ("", dispatch.result);
 }
 
@@ -381,6 +391,15 @@ static void dispatch_and_outcomes(void) {
 	planner_task_abort_by_user(task, 3, t0 + 1010);
 	ASSERT_EQ_INT(PLANNER_OUTCOME_KEPT, planner_exec_outcome(task, 3, true, "", PLANNER_CAUSE_USER, false, NULL, t0 + 1020));
 	ASSERT_TRUE(task->execution[3].state == PLANNER_FAILED && task->execution[3].disposition == PLANNER_PENDING);
+	// So is an ABORT_TASK, also when an interruption had begun or the sequence ended OK after all.
+	const planner_cause causes[] = { PLANNER_CAUSE_CANCEL, PLANNER_CAUSE_URGENT, PLANNER_CAUSE_UNSAFE };
+	for (int i = 0; i < 3; i++) {
+		planner_task_add_execution(task, PLANNER_PLANNED);
+		planner_exec_run(task, 4 + i, t0 + 1100);
+		planner_task_cancel(task, 4 + i, t0 + 1110);
+		ASSERT_EQ_INT(PLANNER_OUTCOME_KEPT, planner_exec_outcome(task, 4 + i, i == 0, "", causes[i], false, "u", t0 + 1120));
+		ASSERT_TRUE(task->execution[4 + i].state == PLANNER_FAILED && task->execution[4 + i].disposition == PLANNER_CANCELLED);
+	}
 	planner_task_free(task);
 	// Interruptions confirmed by an empty ALERT return the record to UNPLANNED with its UUID; no cause and no abort: Sequence failed.
 	task = parse("// @name Interrupted\n// @executions 3\n// @duration 10\n" BODY);

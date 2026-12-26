@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000016
+#define DRIVER_VERSION 0x03000017
 #define DRIVER_NAME	"indigo_agent_planner"
 #define CONFLICTING_DRIVER	"indigo_agent_scheduler"
 
@@ -59,6 +59,7 @@
 #define AGENT_ABORT_PROCESS_PROPERTY					(DEVICE_PRIVATE_DATA->abort_process_property)
 #define AGENT_ABORT_PROCESS_ITEM							(AGENT_ABORT_PROCESS_PROPERTY->items + 0)
 #define AGENT_PLANNER_STOP_ITEM								(AGENT_ABORT_PROCESS_PROPERTY->items + 1)
+#define AGENT_PLANNER_ABORT_TASK_ITEM					(AGENT_ABORT_PROCESS_PROPERTY->items + 2)
 
 #define AGENT_PROCESS_FEATURES_PROPERTY				(DEVICE_PRIVATE_DATA->process_features_property)
 #define AGENT_PLANNER_OPTIMIZE_ALTITUDE_ITEM	(AGENT_PROCESS_FEATURES_PROPERTY->items + 0)
@@ -245,6 +246,7 @@ typedef struct {
 	bool ownership_lost;
 	bool stop_requested;										// a STOP is in progress (7.7)
 	bool aborting;													// the abort procedure of a user ABORT runs (7.7, 7.8)
+	bool cancelling;												// an ABORT_TASK cancelled the record and its sequence is not stopped yet (9.7 of DESIGN.md)
 	bool paused;														// AGENT_PAUSE_PROCESS.PAUSE_WAIT (7.6)
 	bool adopt_start;												// an adopted orphan runs; the start continues when it ends (11.3)
 	char adopted_failure[INDIGO_VALUE_SIZE];	// the stopping failure of an adopted hook: the start ends with it after SHUTDOWN (9.2)
@@ -733,6 +735,7 @@ static void release_stale(indigo_device *device);
 static void estimate_timeout(indigo_device *device);
 static void update_safety_agent(indigo_device *device);
 static void executor_event(indigo_device *device);
+static planner_task *current_task(indigo_device *device, int *index);
 
 // The current AGENT_PLANNER_OPERATION_DURATIONS, in the order of planner_slow_step (6.6).
 static void operation_durations(indigo_device *device, double durations[PLANNER_SLOW_COUNT]) {
@@ -1029,7 +1032,9 @@ static void tasks_handler(indigo_device *device, planner_request *request) {
 		}
 		targets[i] = task;
 		if (is_blank_text(text)) {
-			if (planner_task_is_running(task)) {
+			// The sequence of a cancelled execution still runs until it is stopped.
+			int current;
+			if (planner_task_is_running(task) || (DEVICE_PRIVATE_DATA->cancelling && current_task(device, &current) == task)) {
 				snprintf(error, sizeof(error), "task %s is running", task->uuid);
 			}
 			continue;
@@ -2002,7 +2007,7 @@ static void reconcile(indigo_device *device, bool unresolved) {
 			if (execution->state != PLANNER_RUNNING || !strcmp(execution->uuid, DEVICE_PRIVATE_DATA->orphan) || !strcmp(execution->uuid, DEVICE_PRIVATE_DATA->record)) {
 				continue;
 			}
-			bool orphan = !unresolved && !*DEVICE_PRIVATE_DATA->orphan && slot != NULL && slot->dispatch.defined && !strcmp(slot->dispatch.owner, device->name) && !strcmp(slot->dispatch.token, execution->uuid) && !*slot->dispatch.result && slot->sequence_defined && slot->sequence_state == INDIGO_BUSY_STATE;
+			bool orphan = !unresolved && !*DEVICE_PRIVATE_DATA->orphan && slot != NULL && slot->dispatch.defined && planner_dispatch_runs(&slot->dispatch, device->name, execution->uuid) && slot->sequence_defined && slot->sequence_state == INDIGO_BUSY_STATE;
 			if (orphan) {
 				snprintf(DEVICE_PRIVATE_DATA->orphan, sizeof(DEVICE_PRIVATE_DATA->orphan), "%s", execution->uuid);
 				DEVICE_PRIVATE_DATA->orphan_abort_observed = false;
@@ -2054,9 +2059,10 @@ static void try_reconcile(indigo_device *device) {
 }
 
 // Resolves the stored RUNNING records before a RESCHEDULE_PLAN or an EXECUTE_PLAN: with the Scripting Agent first by the
-// dispatch marker, then the last row of 11.3 for every one still unresolved.
+// dispatch marker, then the last row of 11.3 for every one still unresolved. The marker is read also while reconcile_pending
+// is not set: config_load_finalizer() sets it up to 0.1 s after the end of the restore, and the start may come before.
 static void reconcile_at_start(indigo_device *device) {
-	if (DEVICE_PRIVATE_DATA->reconcile_pending && *DEVICE_PRIVATE_DATA->scripting_agent) {
+	if (*DEVICE_PRIVATE_DATA->scripting_agent) {
 		reconcile(device, false);
 	}
 	reconcile(device, true);
@@ -2096,11 +2102,13 @@ static void set_phase(indigo_device *device, const char *phase, const char *reas
 	publish_status(device);
 }
 
-// A message makes an update that changes nothing reach the clients, so every request gets its answer.
+// A message makes an update that changes nothing reach the clients, so every request gets its answer. BUSY without ABORT
+// and STOP is an ABORT_TASK in progress.
 static void publish_abort_state(indigo_device *device, indigo_property_state state, bool abort, bool stop, const char *message) {
 	PROPERTY_LOCK;
 	AGENT_ABORT_PROCESS_ITEM->sw.value = abort;
 	AGENT_PLANNER_STOP_ITEM->sw.value = stop;
+	AGENT_PLANNER_ABORT_TASK_ITEM->sw.value = state == INDIGO_BUSY_STATE && !abort && !stop;
 	PROPERTY_UNLOCK;
 	if (message != NULL) {
 		publish_property(device, AGENT_ABORT_PROCESS_PROPERTY, state, false, "%s", message);
@@ -2214,7 +2222,7 @@ static void finish_execute(indigo_device *device, indigo_property_state state, c
 	offset_wait_end(device);
 	DEVICE_PRIVATE_DATA->record[0] = 0;
 	DEVICE_PRIVATE_DATA->token[0] = 0;
-	DEVICE_PRIVATE_DATA->owner_taken = DEVICE_PRIVATE_DATA->ownership_lost = DEVICE_PRIVATE_DATA->stop_requested = DEVICE_PRIVATE_DATA->aborting = DEVICE_PRIVATE_DATA->adopt_start = false;
+	DEVICE_PRIVATE_DATA->owner_taken = DEVICE_PRIVATE_DATA->ownership_lost = DEVICE_PRIVATE_DATA->stop_requested = DEVICE_PRIVATE_DATA->aborting = DEVICE_PRIVATE_DATA->cancelling = DEVICE_PRIVATE_DATA->adopt_start = false;
 	DEVICE_PRIVATE_DATA->cause = PLANNER_CAUSE_NONE;
 	DEVICE_PRIVATE_DATA->adopted_failure[0] = 0;
 	reset_hooks(device);
@@ -2266,6 +2274,8 @@ static void finish_stop(indigo_device *device) {
 // any other adopted hook is kept for execute_started(), which runs SHUTDOWN and ends with it (9.2).
 static void after_execution(indigo_device *device) {
 	unsigned triggers = DEVICE_PRIVATE_DATA->hook_triggers;
+	bool cancelled = DEVICE_PRIVATE_DATA->cancelling;
+	DEVICE_PRIVATE_DATA->cancelling = false;
 	if (*DEVICE_PRIVATE_DATA->record) {
 		clear_offset_start(device, false);
 	}
@@ -2294,6 +2304,10 @@ static void after_execution(indigo_device *device) {
 	} else {
 		DEVICE_PRIVATE_DATA->exec = EXEC_WAITING;
 		schedule_tick(device, 0);
+	}
+	if (cancelled && DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE) {
+		// The end of an ABORT_TASK; an end of the process has answered it in finish_execute().
+		publish_abort_state(device, INDIGO_OK_STATE, false, false, "The execution is cancelled, the plan execution continues");
 	}
 }
 
@@ -2330,14 +2344,14 @@ static bool agents_idle(indigo_device *device) {
 }
 
 // 7.8 step 3: a user ABORT and the abort of a late start end the process once the agents are idle; an urgent or unsafe
-// interruption (8.2, 10) continues it with the next decision.
+// interruption (8.2, 10) and an ABORT_TASK continue it with the next decision.
 static void stop_check(indigo_device *device) {
 	int index;
 	planner_task *task = current_task(device, &index);
 	// The SEQUENCE_STATE of a dispatched run may arrive after its confirmation, so an interrupted run is idle only after
 	// its BUSY was seen; a state observed before is that of the idle sequencer.
-	bool interrupted = DEVICE_PRIVATE_DATA->cause == PLANNER_CAUSE_URGENT || DEVICE_PRIVATE_DATA->cause == PLANNER_CAUSE_UNSAFE;
-	bool unseen = interrupted && !DEVICE_PRIVATE_DATA->aborting && task != NULL && task->execution[index].state == PLANNER_RUNNING && !DEVICE_PRIVATE_DATA->run_busy;
+	bool interrupted = DEVICE_PRIVATE_DATA->cause == PLANNER_CAUSE_URGENT || DEVICE_PRIVATE_DATA->cause == PLANNER_CAUSE_UNSAFE || DEVICE_PRIVATE_DATA->cause == PLANNER_CAUSE_CANCEL;
+	bool unseen = interrupted && !DEVICE_PRIVATE_DATA->aborting && task != NULL && (task->execution[index].state == PLANNER_RUNNING || DEVICE_PRIVATE_DATA->cancelling) && !DEVICE_PRIVATE_DATA->run_busy;
 	if (!unseen && agents_idle(device)) {
 		if (DEVICE_PRIVATE_DATA->aborting || DEVICE_PRIVATE_DATA->cause == PLANNER_CAUSE_NONE || DEVICE_PRIVATE_DATA->cause == PLANNER_CAUSE_USER) {
 			finish_execute(device, INDIGO_ALERT_STATE, DEVICE_PRIVATE_DATA->stop_message);
@@ -2687,13 +2701,21 @@ static void dispatch_refused(indigo_device *device, planner_task *task, int inde
 	char reason[INDIGO_VALUE_SIZE];
 	snprintf(reason, sizeof(reason), "dispatch refused: %s", result);
 	if (!strcmp(result, PLANNER_RESULT_NO_LIBRARY)) {
-		planner_exec_return(task, index, reason, now);
-		DEVICE_PRIVATE_DATA->plan_dirty = true;
-		record_changed(device);
+		if (!DEVICE_PRIVATE_DATA->cancelling) {
+			planner_exec_return(task, index, reason, now);
+			DEVICE_PRIVATE_DATA->plan_dirty = true;
+			record_changed(device);
+		}
 		DEVICE_PRIVATE_DATA->record[0] = 0;
 		char message[INDIGO_VALUE_SIZE];
 		snprintf(message, sizeof(message), "The Scripting Agent %s has no embedded Sequencer library; update INDIGO on its host", DEVICE_PRIVATE_DATA->scripting_agent);
 		finish_execute(device, INDIGO_ALERT_STATE, message);
+		return;
+	}
+	if (DEVICE_PRIVATE_DATA->cancelling) {
+		// An ABORT_TASK already recorded the execution, and there is no sequence of the planner to stop.
+		indigo_send_message(device, NULL, "Execution %s of task %s was not started: %s", task->execution[index].uuid, task->uuid, result);
+		after_execution(device);
 		return;
 	}
 	if (!strcmp(result, PLANNER_RESULT_ANOTHER_SEQUENCE)) {
@@ -2737,6 +2759,12 @@ static void dispatch_answer(indigo_device *device, const planner_dispatch *dispa
 	if (DEVICE_PRIVATE_DATA->aborting) {
 		// The ABORT waited for this answer (execute_abort()): the run started and is aborted now.
 		abort_running(device);
+		return;
+	}
+	if (DEVICE_PRIVATE_DATA->cancelling) {
+		// So did an ABORT_TASK (execute_cancel()).
+		DEVICE_PRIVATE_DATA->cause = PLANNER_CAUSE_CANCEL;
+		stop_sequence(device, "Cancelled by the user");
 		return;
 	}
 	DEVICE_PRIVATE_DATA->exec = EXEC_RUNNING;
@@ -3612,8 +3640,8 @@ typedef enum {
 	REMOTE_DEVICE
 } remote_kind;
 
-// the items of AGENT_PLANNER_DISPATCH, the largest observed property: 11 and one per slow step type
-#define REMOTE_ITEMS													(11 + PLANNER_SLOW_COUNT)
+// the items of AGENT_PLANNER_DISPATCH, the largest observed property: 12 and one per slow step type
+#define REMOTE_ITEMS													(12 + PLANNER_SLOW_COUNT)
 
 // A copy of what a client callback saw of another agent, handled on the queue in arrival order.
 typedef struct {
@@ -3873,7 +3901,7 @@ static void execute_start(indigo_device *device, planner_request *request) {
 	DEVICE_PRIVATE_DATA->estimate_task[0] = 0;
 	DEVICE_PRIVATE_DATA->exec_reason[0] = 0;
 	DEVICE_PRIVATE_DATA->record[0] = 0;
-	DEVICE_PRIVATE_DATA->owner_taken = DEVICE_PRIVATE_DATA->ownership_lost = DEVICE_PRIVATE_DATA->stop_requested = DEVICE_PRIVATE_DATA->aborting = DEVICE_PRIVATE_DATA->adopt_start = DEVICE_PRIVATE_DATA->paused = false;
+	DEVICE_PRIVATE_DATA->owner_taken = DEVICE_PRIVATE_DATA->ownership_lost = DEVICE_PRIVATE_DATA->stop_requested = DEVICE_PRIVATE_DATA->aborting = DEVICE_PRIVATE_DATA->cancelling = DEVICE_PRIVATE_DATA->adopt_start = DEVICE_PRIVATE_DATA->paused = false;
 	FILTER_DEVICE_CONTEXT->running_process = true;
 	if (process_aborted(device)) {
 		finish_execute(device, INDIGO_ALERT_STATE, "Plan execution aborted");
@@ -4030,29 +4058,74 @@ static void execute_stop(indigo_device *device) {
 	finish_stop(device);
 }
 
+// 9.7 of DESIGN.md: ABORT_TASK of EXECUTE_PLAN cancels the ordinary or urgent execution that runs and goes on with the plan.
+// The record is cancelled at once, so a restart during the stopping procedure can't bring the execution back. A running
+// sequence is stopped; one that is being stopped for an urgent task or the unsafe hold goes on stopping, and its record
+// is not returned any more (planner_exec_outcome()). While a dispatch is unanswered the answer is awaited, as by an
+// ABORT: a confirmed run is stopped then (dispatch_answer()), a refused one has nothing to stop (dispatch_refused()).
+// after_execution() ends the request, or the end of the process does. ABORT and STOP keep their effect before and after
+// it. Without such an execution, and for a hook or a foreign sequence, it is refused.
+static void execute_cancel(indigo_device *device) {
+	bool stop = DEVICE_PRIVATE_DATA->stop_requested;
+	if (DEVICE_PRIVATE_DATA->aborting) {
+		publish_abort_state(device, INDIGO_BUSY_STATE, true, false, "The abort is in progress, ABORT_TASK changes nothing");
+		return;
+	}
+	if (DEVICE_PRIVATE_DATA->cancelling) {
+		publish_abort_state(device, INDIGO_BUSY_STATE, false, stop, "The execution is already being cancelled");
+		return;
+	}
+	int index;
+	planner_task *task = current_task(device, &index);
+	if (task == NULL || task->kind == PLANNER_HOOK || task->execution[index].state != PLANNER_RUNNING) {
+		const char *message = task != NULL && task->kind == PLANNER_HOOK ? "ABORT_TASK does not abort a hook" : "No execution is running";
+		if (stop) {
+			publish_abort_state(device, INDIGO_BUSY_STATE, false, true, message);
+		} else {
+			REJECT(AGENT_ABORT_PROCESS_PROPERTY, "%s", message);
+		}
+		return;
+	}
+	DEVICE_PRIVATE_DATA->cancelling = true;
+	publish_abort_state(device, INDIGO_BUSY_STATE, false, stop, stop ? "The running execution is cancelled, then the plan execution stops" : "The running execution is cancelled");
+	planner_task_cancel(task, index, planner_time());
+	DEVICE_PRIVATE_DATA->plan_dirty = true;
+	record_changed(device);
+	indigo_send_message(device, NULL, "Execution %s of task %s was cancelled by the user", task->execution[index].uuid, task->uuid);
+	if (DEVICE_PRIVATE_DATA->exec == EXEC_RUNNING) {
+		DEVICE_PRIVATE_DATA->cause = PLANNER_CAUSE_CANCEL;
+		stop_sequence(device, "Cancelled by the user");
+	}
+}
+
 // An ABORT ends a planning run at its next step or poll, which ends RESCHEDULE_PLAN with ALERT and restores the records; the
 // bus thread has already raised abort_generation. A STOP lets a planning run finish (7.7) and is refused without a process.
-// Both items in one request are an ABORT.
+// Of several items in one request the first of ABORT, STOP and ABORT_TASK counts. ABORT_TASK is refused outside EXECUTE_PLAN.
 static void abort_handler(indigo_device *device, planner_request *request) {
 	bool abort = indigo_switch_match(AGENT_ABORT_PROCESS_ITEM, request->property);
 	bool stop = indigo_switch_match(AGENT_PLANNER_STOP_ITEM, request->property);
+	bool cancel = indigo_switch_match(AGENT_PLANNER_ABORT_TASK_ITEM, request->property);
 	if (DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE) {
 		if (abort) {
 			execute_abort(device);
 		} else if (stop) {
 			execute_stop(device);
+		} else if (cancel) {
+			execute_cancel(device);
 		} else {
-			// A request that turns both items off changes nothing; the current state answers it.
-			publish_abort_state(device, DEVICE_PRIVATE_DATA->aborting || DEVICE_PRIVATE_DATA->stop_requested ? INDIGO_BUSY_STATE : INDIGO_OK_STATE, DEVICE_PRIVATE_DATA->aborting, DEVICE_PRIVATE_DATA->stop_requested, "Nothing to abort or stop");
+			// A request that turns every item off changes nothing; the current state answers it.
+			publish_abort_state(device, DEVICE_PRIVATE_DATA->aborting || DEVICE_PRIVATE_DATA->stop_requested || DEVICE_PRIVATE_DATA->cancelling ? INDIGO_BUSY_STATE : INDIGO_OK_STATE, DEVICE_PRIVATE_DATA->aborting, DEVICE_PRIVATE_DATA->stop_requested, "Nothing to abort or stop");
 		}
 		return;
 	}
 	SET_BUSY(AGENT_ABORT_PROCESS_PROPERTY);
 	PROPERTY_LOCK;
-	AGENT_ABORT_PROCESS_ITEM->sw.value = AGENT_PLANNER_STOP_ITEM->sw.value = false;
+	AGENT_ABORT_PROCESS_ITEM->sw.value = AGENT_PLANNER_STOP_ITEM->sw.value = AGENT_PLANNER_ABORT_TASK_ITEM->sw.value = false;
 	PROPERTY_UNLOCK;
 	if (!abort && stop && DEVICE_PRIVATE_DATA->process == PROCESS_NONE) {
 		REJECT(AGENT_ABORT_PROCESS_PROPERTY, "No process is running");
+	} else if (!abort && !stop && cancel) {
+		REJECT(AGENT_ABORT_PROCESS_PROPERTY, "No execution is running");
 	} else {
 		publish_property(device, AGENT_ABORT_PROCESS_PROPERTY, INDIGO_OK_STATE, false, NULL);
 	}
@@ -4116,12 +4189,13 @@ static indigo_result agent_device_attach(indigo_device *device) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(AGENT_PAUSE_PROCESS_WAIT_ITEM, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, "Pause", false);
-		AGENT_ABORT_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_MAIN_GROUP, "Abort process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 2);
+		AGENT_ABORT_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_MAIN_GROUP, "Abort process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 3);
 		if (AGENT_ABORT_PROCESS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(AGENT_ABORT_PROCESS_ITEM, AGENT_ABORT_PROCESS_ITEM_NAME, "Abort", false);
 		indigo_init_switch_item(AGENT_PLANNER_STOP_ITEM, AGENT_PLANNER_STOP_ITEM_NAME, "Stop", false);
+		indigo_init_switch_item(AGENT_PLANNER_ABORT_TASK_ITEM, AGENT_PLANNER_ABORT_TASK_ITEM_NAME, "Abort execution", false);
 		// -------------------------------------------------------------------------------- AGENT_PROCESS_FEATURES
 		AGENT_PROCESS_FEATURES_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_PROCESS_FEATURES_PROPERTY_NAME, AGENT_MAIN_GROUP, "Process features", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 6);
 		if (AGENT_PROCESS_FEATURES_PROPERTY == NULL) {

@@ -215,6 +215,7 @@ For algorithms and index construction, see the optional external [native INDIGO 
 | `planner.pause` | `AGENT_PAUSE_PROCESS.PAUSE_WAIT` | Pause or resume `EXECUTE_PLAN`; Busy while paused. |
 | `planner.stop` | `AGENT_ABORT_PROCESS.STOP` | Let the running record finish, then end Ok with `Plan execution stopped`; no hook runs. |
 | `planner.abort` | `AGENT_ABORT_PROCESS.ABORT` | Abort the running sequence and the Guider Agent at once; ends Alert with `Plan execution aborted`; no hook runs. |
+| `planner.abort-execution` | `AGENT_ABORT_PROCESS.ABORT_TASK` | Cancel only the running ordinary or urgent execution; the plan execution continues; refused for hooks and when no execution runs. |
 | `planner.features` | `AGENT_PROCESS_FEATURES` | `OPTIMIZE_ALTITUDE`, `MISSING_SAFETY_IS_SAFE`, `AUTO_RESCHEDULE`, one of `NIGHT_CIVIL`/`NIGHT_NAUTICAL`/`NIGHT_ASTRONOMICAL`. |
 | `planner.settings` | `AGENT_PLANNER_SETTINGS`, `AGENT_PLANNER_OPERATION_DURATIONS` | Altitude band, night offsets, overheads, delays, timeouts and slow-step durations for estimates. |
 | `planner.reset` | `AGENT_START_PROCESS.RESET` | Features, settings and durations back to defaults; tasks kept; refused while a process runs. |

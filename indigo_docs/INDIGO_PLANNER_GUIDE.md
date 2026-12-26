@@ -43,7 +43,7 @@ See also: [Sequencer.md](../indigo_drivers/agent_scripting/library/Sequencer.md)
 **Running the plan**
 
 - Plans ahead and re-plans automatically between executions, over as many nights as needed. See [Executing the plan](#executing-the-plan).
-- Pause, a graceful stop and an immediate abort. See [Pause, stop and abort](#pause-stop-and-abort).
+- Pause, a graceful stop, an immediate abort, and an abort of the running execution only. See [Pause, stop and abort](#pause-stop-and-abort).
 - Urgent tasks that wait for the running execution or interrupt it. See [Urgent tasks](#urgent-tasks).
 - Hooks for the observatory routine: start-up, shut-down, night start and end, idle, resume, unsafe and safe. See [Hooks](#hooks).
 - An unsafe hold driven by the Auxiliary Agent, with a delay before work resumes. See [Unsafe conditions](#unsafe-conditions).
@@ -274,6 +274,8 @@ The budget belongs to the task, not to one execution. These do not use the budge
 
 A failure after a user `ABORT` is `retry pending` until the next planning run decides it: `retried` while the budget allows, otherwise `final`.
 
+An execution you cancel with `ABORT_TASK` is `cancelled`. It counts as one of the N executions, it is never run again, and it neither uses the retry budget nor starts the retry delay. The other executions of the task stay owed and run as planned; `every` counts the start of the cancelled one.
+
 **An example.** A task with `@executions 2` and `@retry 1`. The first execution succeeds, the second fails and is retried, the third succeeds. The task is `SUCCEEDED`, and all three records stay visible:
 
 ```text
@@ -291,7 +293,7 @@ The state of a task is never stored; it follows from its records. It is the firs
 | --- | --- |
 | `RUNNING` | an execution of the task runs |
 | `SUCCEEDED` | N executions succeeded |
-| `FAILED` | every required execution has ended and not all succeeded: the retry budget is used up, or the window has ended |
+| `FAILED` | every required execution has ended and not all succeeded: the retry budget is used up, the window has ended, or you cancelled an execution |
 | `PLANNED` | at least one execution is planned |
 | `UNPLANNED` | executions are outstanding and none is planned |
 
@@ -415,12 +417,20 @@ With `AUTO_RESCHEDULE` off, only `RESCHEDULE_PLAN` assigns times. The process th
 | Pause | `AGENT_PAUSE_PROCESS.PAUSE_WAIT=ON` | nothing new starts; a running sequence is paused; turning it off resumes the same execution |
 | Stop | `AGENT_ABORT_PROCESS.STOP=ON` | the running execution or hook finishes and is recorded, then the process ends with `Plan execution stopped` |
 | Abort | `AGENT_ABORT_PROCESS.ABORT=ON` | the running sequence and the Guider Agent are aborted at once, and the process ends with Alert |
+| Abort one execution | `AGENT_ABORT_PROCESS.ABORT_TASK=ON` | the running ordinary or urgent execution is aborted and cancelled, and the plan goes on |
 
 - **Pause.** The hooks of `UNSAFE`, `NIGHT_END` and `SHUTDOWN` still run during a pause and are never paused, so a roof still closes. Windows can pass while paused; the executions then become missed windows and are planned again. The time an execution was paused does not count in its measured run length or its progress.
 - **Stop** runs no hook afterwards, not even `SHUTDOWN`. After a `STOP` parking and closing is up to you. With nothing running the process ends at once. During the start of an execution, until the Scripting Agent has answered its dispatch (`PHASE` `STARTING`), the stop waits for the answer: a started execution finishes and is recorded, a refused one is handled as without the stop, and then the process ends.
 - **Abort** fails a running execution as `retry pending: aborted by user`; the next planning run decides about the retry. The planner then waits up to `STOP_TIMEOUT` (60 s) for the Scripting, Imager, Mount, Guider and solver agents to become idle. No hook runs after an abort.
 - **Abort while an execution is starting.** Until the Scripting Agent has answered the dispatch (`PHASE` `STARTING`), the abort waits for that answer. The answer may say `Another sequence is running`: a sequence that another client started just before the dispatch. Then the execution never ran: it returns to `UNPLANNED` as after any refused dispatch, uses no retry, and the other client's sequence is left alone. Any other refusal, such as a script error, is handled as without the abort. The process then ends with `Plan execution aborted`, or with the library message when the Scripting Agent has no embedded Sequencer library. When the answer confirms the start, the execution is aborted as above. Without an answer within `START_TIMEOUT` the execution fails with `Sequence start not confirmed` and a late start is aborted.
-- `ABORT` during a `STOP` escalates it. Both items in one request are an `ABORT`.
+- **Abort one execution** (`ABORT_TASK`) cancels the execution, not its task. The sequence and the Guider Agent are aborted as by an abort, and the record becomes `FAILED` with `cancelled: aborted by user` at once, so a restart does not bring it back. When the agents are idle, `AGENT_ABORT_PROCESS` returns to Ok with `The execution is cancelled, the plan execution continues`, and the next execution follows without another `EXECUTE_PLAN`: it may be the next one of the same task. With `AUTO_RESCHEDULE` on the freed time is planned again; with it off the other planned starts stay. To skip the whole task, set `@enabled no` before you cancel its execution.
+  - A pause stays on: nothing starts until you turn it off.
+  - It is refused with Alert and changes nothing when no execution runs (`No execution is running`: while the planner waits, before the start, without a process, or while a sequence started by hand runs) and while a hook runs (`ABORT_TASK does not abort a hook`).
+  - While the execution is starting (`PHASE` `STARTING`), the record is cancelled at once and the planner waits for the answer of the Scripting Agent: a started sequence is aborted then, and a sequence of another client is left alone.
+  - While the execution is being stopped for an urgent task or unsafe conditions, it is cancelled instead of returning to `UNPLANNED`, as long as its sequence has not ended yet. The urgent task or the unsafe hold follows.
+  - After a `STOP` it ends the execution the stop waits for, and the process then ends as stopped. A `STOP` or an `ABORT` during the cancellation ends the process as usual; the execution stays cancelled.
+  - When the agents do not become idle within `STOP_TIMEOUT`, the process ends with Alert, as after an abort.
+- `ABORT` during a `STOP` escalates it. Of several items in one request `ABORT` comes before `STOP`, and `STOP` before `ABORT_TASK`.
 - `ABORT` during `RESCHEDULE_PLAN` ends it with `Planning aborted` and leaves every record as it was. Without a process `ABORT` changes nothing, and `STOP` is refused with `No process is running`.
 
 ### Urgent tasks
@@ -593,6 +603,7 @@ There is no command property. Every action is a write of text:
 | --- | --- |
 | `SUCCEEDED`, the work should run again | raise `@executions` |
 | `FAILED`, retry budget used up | raise `@executions` (raising `@retry` does not revise failures already `final`) |
+| `FAILED`, an execution is `cancelled` | raise `@executions` by the number of cancelled ones |
 | `FAILED`, `window expired` | move the window end into the future |
 | `script error` in `@reason` | fix the body and write the task back |
 | `default` duration | set `@duration`, or let a successful run measure it |
@@ -604,7 +615,7 @@ Features, settings and all tasks with their records are saved in the planner's c
 
 - `EXECUTE_PLAN` does not resume by itself. Relate the agents and start it again.
 - Planned executions stay. Those whose latest start has passed become missed windows at the next start and are planned again.
-- An execution that was running when the server stopped is followed until its sequence ends, when it still runs. Otherwise it fails with `interrupted by planner restart, outcome unknown`, and the retry rules apply.
+- An execution that was running when the server stopped is followed until its sequence ends, when it still runs. Otherwise it fails with `interrupted by planner restart, outcome unknown`, and the retry rules apply. If it ended while the planner was down and you started another sequence by hand before the planner returned, the planner takes that sequence for the execution.
 - When `EXECUTE_PLAN` starts while such an execution of a hook still runs, it waits for it first. If that hook fails with a failure that stops its occurrence, the process ends Alert with that failure as after any hook: `SHUTDOWN` runs first, except when the failed hook is a `SHUTDOWN` hook or a `STOP` is pending.
 - A task whose saved form would exceed 512 KiB less 1 KiB, the size the configuration reader takes of one entry, is not saved; the first save that leaves it out says `Task <uuid> is not saved: ... it will be missing after a restart`. Delete records you do not need by deleting and adding the task again, or split its work into several tasks.
 - An entry of the configuration file that is longer than the reader takes, written by an earlier version, is reported as `Stored task <uuid> was not restored: the stored text reaches the configuration limit of 524288 bytes and was cut`; the other tasks are restored.
@@ -689,7 +700,7 @@ The item of a task in `AGENT_PLANNER_TASKS` lists, in this order: `@task`, `@nam
 | `PLANNED` | empty, or the reason of its last return |
 | `RUNNING` | empty, or `paused` |
 | `SUCCEEDED` | empty; for a hook, its triggers |
-| `FAILED` | `<disposition>: <reason>`, disposition `final`, `retried`, `retry pending` or `window expired`; for a hook `<triggers>: <reason>` |
+| `FAILED` | `<disposition>: <reason>`, disposition `final`, `retried`, `retry pending`, `window expired` or `cancelled`; for a hook `<triggers>: <reason>` |
 | `UNPLANNED` | the reason and the number of returns, for example `missed window, latest start 21:30 (1 return)`, `interrupted by urgent task <uuid> (2 returns)`, `interrupted: unsafe (1 return)`, `dispatch refused: Another sequence is running (1 return)`; `not required` after `@executions` was lowered |
 
 Failure reasons include the message of the failed sequence step, `aborted by user`, `aborted externally`, `Script error: ...`, `Sequence failed`, `Sequence start not confirmed`, `Scripting Agent lost`, `did not stop in time`, `interrupted by planner restart, outcome unknown` and `window ended`.
@@ -805,6 +816,9 @@ indigo_prop_tool get "Planner Agent.AGENT_PLANNER_TASK_PROGRESS.PROGRESS"
 | `Agents must be on the host of the Scripting Agent` | the related agents are on different servers |
 | `No Scripting Agent is related` | `EXECUTE_PLAN` needs one |
 | `Execution <uuid> of task <uuid> succeeded`, `... failed: <reason>`, `... missed its window` | an execution ended or was missed |
+| `Execution <uuid> of task <uuid> was cancelled by the user` | `ABORT_TASK` cancelled the execution |
+| `The execution is cancelled, the plan execution continues` | the agents are idle after an `ABORT_TASK` |
+| `No execution is running`, `ABORT_TASK does not abort a hook` | `ABORT_TASK` was refused |
 | `Execution <uuid> was aborted by another client, the planner is paused` | someone aborted the planner's sequence |
 | `No task can run tonight, the night start hook is skipped` | a night without planned work |
 | `No night starts within 24 h, the night hooks do not run` | polar summer |
@@ -854,7 +868,7 @@ indigo_prop_tool get "Planner Agent.AGENT_PLANNER_TASK_PROGRESS.PROGRESS"
 | `FILTER_RELATED_AGENT_LIST` | agent names | relate agents, one per role |
 | `AGENT_START_PROCESS` | `RESCHEDULE_PLAN`, `EXECUTE_PLAN`, `RESET` | plan, plan and execute, or reset the features and settings |
 | `AGENT_PAUSE_PROCESS` | `PAUSE_WAIT` | pause the plan execution |
-| `AGENT_ABORT_PROCESS` | `ABORT`, `STOP` | abort at once, or stop gracefully |
+| `AGENT_ABORT_PROCESS` | `ABORT`, `STOP`, `ABORT_TASK` | abort at once, stop gracefully, or abort only the running execution |
 | `AGENT_PROCESS_FEATURES` | see [Features](#features) | strategy, safety, automatic planning, night |
 | `AGENT_PLANNER_ADD_TASK` | `TASK` | add a task |
 | `AGENT_PLANNER_TASKS` | one item per task UUID | the tasks; write to edit or delete |

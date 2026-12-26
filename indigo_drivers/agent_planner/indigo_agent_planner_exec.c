@@ -127,11 +127,16 @@ static void append_running(script_text *text) {
 
 // Defines AGENT_PLANNER_DISPATCH on the first answer and updates it afterwards. The property outlives library reloads and
 // planner restarts; a global flag of the interpreter tells whether it was defined, so the cached property of the
-// Scripting Agent is updated rather than defined again (2.6).
+// Scripting Agent is updated rather than defined again (2.6). RUN names the run whose sequence is the one the sequencer runs
+// now, whatever this answer is for: an estimate answered during a run replaces TOKEN, and a restarted planner still finds its
+// run (planner_dispatch_runs()). A confirmed run keeps its token with its sequence, so a later sequence isn't taken for it.
 static void append_dispatch(script_text *text, const char *owner) {
+	text_append(text, "\tvar current = typeof indigo_sequencer !== \"undefined\" && indigo_sequencer != null ? indigo_sequencer.sequence : null;\n");
+	text_append(text, "\tif (kind == \"run\" && result == \"\") { indigo_planner_run = { token: token, sequence: current }; }\n");
+	text_append(text, "\tvar run = current != null && typeof indigo_planner_run !== \"undefined\" && indigo_planner_run.sequence === current ? indigo_planner_run.token : \"\";\n");
 	text_append(text, "\tvar items = { OWNER: ");
 	text_append_json(text, owner);
-	text_append(text, ", TOKEN: token, KIND: kind, RESULT: result, WARNING: warning, EXPOSURE: counts != null ? String(counts.exposure) : \"\", FRAMES: counts != null ? String(counts.frames) : \"\", OPERATIONS: counts != null ? String(counts.operations) : \"\", WAITS: counts != null ? String(counts.waits) : \"\", UNKNOWN: counts != null ? (counts.unknown ? \"true\" : \"false\") : \"\", SUPPORTED: supported };\n");
+	text_append(text, ", TOKEN: token, RUN: run, KIND: kind, RESULT: result, WARNING: warning, EXPOSURE: counts != null ? String(counts.exposure) : \"\", FRAMES: counts != null ? String(counts.frames) : \"\", OPERATIONS: counts != null ? String(counts.operations) : \"\", WAITS: counts != null ? String(counts.waits) : \"\", UNKNOWN: counts != null ? (counts.unknown ? \"true\" : \"false\") : \"\", SUPPORTED: supported };\n");
 	// the counts of the slow steps; a library whose estimate() has no slow object counts them in OPERATIONS and gives 0 here
 	text_append(text, "\tvar slow = counts != null && counts.slow != null ? counts.slow : {};\n");
 	script_text labels = { 0 };
@@ -140,7 +145,7 @@ static void append_dispatch(script_text *text, const char *owner) {
 		text_append(&labels, ", %s: { label: \"%s\" }", planner_slow_names[i], planner_slow_names[i]);
 	}
 	text_append(text, "\tif (typeof indigo_planner_dispatch_defined === \"undefined\") {\n");
-	text_append(text, "\t\tindigo_define_text_property(\"%s\", \"%s\", \"Planner\", \"Planner dispatch\", items, { OWNER: { label: \"Owner\" }, TOKEN: { label: \"Token\" }, KIND: { label: \"Kind\" }, RESULT: { label: \"Result\" }, WARNING: { label: \"Warning\" }, EXPOSURE: { label: \"Exposure (s)\" }, FRAMES: { label: \"Frames\" }, OPERATIONS: { label: \"Operations\" }, WAITS: { label: \"Waits (s)\" }, UNKNOWN: { label: \"Unknown length\" }, SUPPORTED: { label: \"Estimate supported\" }%s }, \"Ok\", \"RO\");\n", PLANNER_SCRIPTING_DEVICE_NAME, PLANNER_DISPATCH_PROPERTY_NAME, labels.data);
+	text_append(text, "\t\tindigo_define_text_property(\"%s\", \"%s\", \"Planner\", \"Planner dispatch\", items, { OWNER: { label: \"Owner\" }, TOKEN: { label: \"Token\" }, RUN: { label: \"Running execution\" }, KIND: { label: \"Kind\" }, RESULT: { label: \"Result\" }, WARNING: { label: \"Warning\" }, EXPOSURE: { label: \"Exposure (s)\" }, FRAMES: { label: \"Frames\" }, OPERATIONS: { label: \"Operations\" }, WAITS: { label: \"Waits (s)\" }, UNKNOWN: { label: \"Unknown length\" }, SUPPORTED: { label: \"Estimate supported\" }%s }, \"Ok\", \"RO\");\n", PLANNER_SCRIPTING_DEVICE_NAME, PLANNER_DISPATCH_PROPERTY_NAME, labels.data);
 	free(labels.data);
 	text_append(text, "\t\tindigo_planner_dispatch_defined = true;\n");
 	text_append(text, "\t} else {\n");
@@ -283,6 +288,7 @@ void planner_dispatch_set(planner_dispatch *dispatch, const char *item, const ch
 	} fields[] = {
 		{ "OWNER", offsetof(planner_dispatch, owner), sizeof(((planner_dispatch *)0)->owner) },
 		{ "TOKEN", offsetof(planner_dispatch, token), sizeof(((planner_dispatch *)0)->token) },
+		{ "RUN", offsetof(planner_dispatch, run), sizeof(((planner_dispatch *)0)->run) },
 		{ "KIND", offsetof(planner_dispatch, kind), sizeof(((planner_dispatch *)0)->kind) },
 		{ "RESULT", offsetof(planner_dispatch, result), sizeof(((planner_dispatch *)0)->result) },
 		{ "WARNING", offsetof(planner_dispatch, warning), sizeof(((planner_dispatch *)0)->warning) },
@@ -305,6 +311,12 @@ void planner_dispatch_set(planner_dispatch *dispatch, const char *item, const ch
 			return;
 		}
 	}
+}
+
+// 11.3: the marker names the execution uuid of owner as the run of the current sequence. A property an earlier version of the
+// planner defined has no RUN; there the last answer has to be that of the run.
+bool planner_dispatch_runs(const planner_dispatch *dispatch, const char *owner, const char *uuid) {
+	return !strcmp(dispatch->run, uuid) || (!strcmp(dispatch->owner, owner) && !strcmp(dispatch->token, uuid) && !*dispatch->result);
 }
 
 // -------------------------------------------------------------------------------- Estimation (6.6)

@@ -86,7 +86,8 @@ typedef enum {
 	PLANNER_FINAL,
 	PLANNER_RETRIED,
 	PLANNER_PENDING,
-	PLANNER_EXPIRED
+	PLANNER_EXPIRED,
+	PLANNER_CANCELLED									// by ABORT_TASK: counts towards N and is never retried
 } planner_disposition;
 
 typedef enum {
@@ -282,6 +283,7 @@ extern void planner_task_withdraw(planner_task *task, int index);
 extern void planner_task_withdraw_surplus(planner_task *task);
 extern void planner_task_fail(planner_task *task, int index, const char *reason, time_t now, bool window_can_host);
 extern void planner_task_abort_by_user(planner_task *task, int index, time_t now);
+extern void planner_task_cancel(planner_task *task, int index, time_t now);
 extern void planner_task_settle_pending(planner_task *task, bool window_can_host);
 extern bool planner_task_window_expired(const planner_task *task, time_t now);
 extern bool planner_task_apply_expiry(planner_task *task, time_t now);
@@ -517,6 +519,7 @@ typedef struct {
 	bool defined;
 	char owner[INDIGO_NAME_SIZE];
 	char token[INDIGO_VALUE_SIZE];
+	char run[INDIGO_VALUE_SIZE];					// the run whose sequence the sequencer ran at the last answer, also of an estimate
 	char kind[INDIGO_NAME_SIZE];
 	char result[INDIGO_VALUE_SIZE];
 	char warning[INDIGO_VALUE_SIZE];
@@ -535,6 +538,7 @@ extern char *planner_script_prepare(const char *owner, const char *token, const 
 extern char *planner_script_clear_offset(const char *owner, const char *mount, bool has_dec);
 extern char *planner_script_release(const char *owner);
 extern void planner_dispatch_set(planner_dispatch *dispatch, const char *item, const char *value);
+extern bool planner_dispatch_runs(const planner_dispatch *dispatch, const char *owner, const char *uuid);
 
 // -------------------------------------------------------------------------------- Estimation (6.6)
 
@@ -559,7 +563,8 @@ typedef enum {
 	PLANNER_CAUSE_NONE = 0,
 	PLANNER_CAUSE_USER,
 	PLANNER_CAUSE_URGENT,
-	PLANNER_CAUSE_UNSAFE
+	PLANNER_CAUSE_UNSAFE,
+	PLANNER_CAUSE_CANCEL
 } planner_cause;
 
 typedef enum {
@@ -567,7 +572,7 @@ typedef enum {
 	PLANNER_OUTCOME_FAILED,								// a failure with its message, or a sequence that failed without one: retry rules
 	PLANNER_OUTCOME_EXTERNAL,							// aborted by another client: retry rules, and the executor pauses (Q4)
 	PLANNER_OUTCOME_INTERRUPTED,					// a confirmed urgent or unsafe interruption: UNPLANNED, no retry consumed
-	PLANNER_OUTCOME_KEPT									// a user ABORT already recorded the outcome
+	PLANNER_OUTCOME_KEPT									// a user ABORT or ABORT_TASK already recorded the outcome
 } planner_outcome;
 
 #define PLANNER_RUN_END_TOLERANCE				10					// seconds a run may end away from its planned end without making the plan dirty (6.5, 6.9)

@@ -157,6 +157,74 @@ static void urgent_aborts_a_foreign_sequence(void) {
 	stop_agents();
 }
 
+static void request_abort_task(void) {
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_PLANNER_ABORT_TASK_ITEM_NAME, true);
+}
+
+// 9.7 of DESIGN.md: ABORT_TASK cancels an urgent execution like an ordinary one: the other owed execution of the urgent task runs, then
+// the ordinary one it had interrupted, which keeps its record, without another EXECUTE_PLAN and with both strategies.
+static void abort_task_cancels_an_urgent_execution(void) {
+	for (int strategy = 0; strategy < 2; strategy++) {
+		ASSERT_TRUE(start_agents_at(0, false));
+		ASSERT_TRUE(set_feature(AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, strategy == 1));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Long", 4, NULL));
+		ASSERT_TRUE(estimated("Long", "00:00:04"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_task("Long", " RUNNING ", 20));
+		ASSERT_TRUE(wait_phase("RUNNING", 5));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_urgent("Now", 3, "// @duration 3\n// @executions 2\n// @retry 3\n// @interrupt abort_current\n"));
+		ASSERT_TRUE(wait_task("Now", " RUNNING ", 15));
+		ASSERT_TRUE(wait_phase("RUNNING", 5));
+		request_abort_task();
+		ASSERT_TRUE(wait_message("The execution is cancelled, the plan execution continues", 10));
+		ASSERT_TRUE(record_description_is("Now", 0, "cancelled: aborted by user"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(60));
+		ASSERT_TRUE(end_message_is("All tasks finished"));
+		ASSERT_TRUE(hook_log_is("Long;Now;Now;Long;"));
+		ASSERT_EQ_INT(2, records("Now"));
+		ASSERT_TRUE(record_description_is("Now", 0, "cancelled: aborted by user"));
+		ASSERT_EQ_INT(1, count_lines("Now", " SUCCEEDED "));
+		ASSERT_EQ_INT(1, records("Long"));
+		ASSERT_TRUE(task_contains("Long", " SUCCEEDED "));
+		stop_agents();
+	}
+}
+
+// 9.7 of DESIGN.md: a hook is not aborted: ABORT_TASK is refused, the hook finishes and its occurrence goes on. During a STOP the
+// refusal leaves the STOP in progress. After the last cancelled execution the SHUTDOWN hook runs as always.
+static void abort_task_leaves_hooks_alone(void) {
+	ASSERT_TRUE(start_agents_at(0, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Up", "STARTUP", 2, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 3, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 30, NULL));
+	ASSERT_TRUE(estimated("T", "00:00:30"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Up", " RUNNING ", 20));
+	ASSERT_TRUE(wait_phase("HOOK", 5));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, change_switch(AGENT, ABORT, AGENT_PLANNER_ABORT_TASK_ITEM_NAME, true));
+	ASSERT_TRUE(has_message("ABORT_TASK does not abort a hook"));
+	ASSERT_FALSE(switch_value(AGENT, ABORT, AGENT_PLANNER_ABORT_TASK_ITEM_NAME));
+	ASSERT_TRUE(wait_succeeded("Up", 1, 20));
+	ASSERT_TRUE(wait_task("T", " RUNNING ", 20));
+	ASSERT_TRUE(wait_phase("RUNNING", 5));
+	request_abort_task();
+	ASSERT_TRUE(wait_task("Down", " RUNNING ", 20));
+	ASSERT_TRUE(wait_phase("HOOK", 5));
+	request_stop();
+	ASSERT_TRUE(wait_phase("STOPPING", 5));
+	request_abort_task();
+	ASSERT_TRUE(wait_message_count("ABORT_TASK does not abort a hook", 2, 5));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, ABORT));
+	ASSERT_TRUE(switch_value(AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(task_contains("Down", " SUCCEEDED "));
+	ASSERT_TRUE(record_description_is("T", 0, "cancelled: aborted by user"));
+	ASSERT_TRUE(hook_log_is("Up;T;Down;"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, property_state(AGENT, ABORT));
+	ASSERT_FALSE(switch_value(AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME));
+	stop_agents();
+}
+
 // 8.1: urgent tasks never start while paused or during the execution a STOP lets finish.
 static void urgent_waits_while_paused_and_during_stop(void) {
 	ASSERT_TRUE(start_agents_at(0, false));
@@ -1491,6 +1559,8 @@ int main(void) {
 		{ "urgent_tasks_queued_and_after_current", urgent_tasks_queued_and_after_current },
 		{ "urgent_abort_current_interrupts_and_the_task_runs_again", urgent_abort_current_interrupts_and_the_task_runs_again },
 		{ "urgent_aborts_a_foreign_sequence", urgent_aborts_a_foreign_sequence },
+		{ "abort_task_cancels_an_urgent_execution", abort_task_cancels_an_urgent_execution },
+		{ "abort_task_leaves_hooks_alone", abort_task_leaves_hooks_alone },
 		{ "urgent_waits_while_paused_and_during_stop", urgent_waits_while_paused_and_during_stop },
 		{ "predictable_urgent_start_is_kept_free", predictable_urgent_start_is_kept_free },
 		{ "delayed_dispatch_is_checked_against_the_urgent_start", delayed_dispatch_is_checked_against_the_urgent_start },

@@ -197,7 +197,12 @@ static void cache_store(indigo_property *property, bool define) {
 	pthread_mutex_unlock(&cache_mutex);
 }
 
+static indigo_device *planner_device;
+
 static indigo_result client_define_property(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->device, AGENT)) {
+		planner_device = device;
+	}
 	if (observed(property->device)) {
 		cache_store(property, true);
 	}
@@ -748,10 +753,11 @@ typedef enum {
 static fake_mode fake_modes[8];
 static int fake_mode_count = 0, fake_mode_next = 0;
 static int fake_aborts = 0;
+static bool fake_ignores_abort = false;		// an abort is counted, but the sequence goes on
 static int fake_estimates_ignored = 0;		// estimates the stand-in leaves without an answer
 static int fake_estimates = 0;						// estimates it received
 static char fake_waits[16] = "2";						// the waits, in seconds, of every estimate it answers
-static fake_mode fake_flush_mode = FAKE_START;	// how fake_flush() answers a held dispatch: FAKE_START or FAKE_ANOTHER
+static fake_mode fake_flush_mode = FAKE_START;	// how fake_flush() answers a held dispatch
 static indigo_device *fake_device = NULL;
 // A remote Scripting Agent behind a slow link: the requests it receives are held and processed later in the order they
 // were sent, so the planner sees neither the answer nor the BUSY of a start before its own next requests are on the way.
@@ -912,7 +918,7 @@ static void fake_run_script(const char *script, bool flushing) {
 
 static void fake_abort_request(void) {
 	fake_aborts++;
-	if (fake_state->state == INDIGO_BUSY_STATE) {
+	if (fake_state->state == INDIGO_BUSY_STATE && !fake_ignores_abort) {
 		fake_set_state(INDIGO_ALERT_STATE, "");
 	}
 	indigo_update_property(fake_device, fake_abort, NULL);
@@ -1230,6 +1236,11 @@ static bool wait_planner_idle(void) {
 	return false;
 }
 
+// CONFIG is hidden, so the restore is followed in the context of the device; Busy while it runs.
+static indigo_property_state planner_config_state(void) {
+	return ((indigo_device_context *)planner_device->device_context)->configuration_property->state;
+}
+
 static bool start_planner(void) {
 	REQUIRE(indigo_agent_planner(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
 	REQUIRE(wait_planner_idle());
@@ -1261,7 +1272,7 @@ static bool start_agents(scripting_kind scripting, bool stand_ins) {
 		free(fake_held[i].script);
 	}
 	fake_held_count = fake_releases_while_busy = 0;
-	fake_holding = fake_hold_prepare = false;
+	fake_holding = fake_hold_prepare = fake_ignores_abort = false;
 	fake_flush_mode = FAKE_START;
 	snprintf(fake_waits, sizeof(fake_waits), "%s", "2");
 	REQUIRE(indigo_start() == INDIGO_OK);
@@ -1858,9 +1869,9 @@ static void abort_and_stop_while_the_prepare_is_unanswered(void) {
 static void stop_and_abort_items(void) {
 	ASSERT_TRUE(start_agents(REAL_SCRIPTING, true));
 	indigo_property *abort = snapshot(AGENT, ABORT);
-	ASSERT_TRUE(abort != NULL && abort->rule == INDIGO_AT_MOST_ONE_RULE && abort->count == 2);
+	ASSERT_TRUE(abort != NULL && abort->rule == INDIGO_AT_MOST_ONE_RULE && abort->count == 3);
 	indigo_release_property(abort);
-	ASSERT_TRUE(has_item(AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME) && has_item(AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME));
+	ASSERT_TRUE(has_item(AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME) && has_item(AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME) && has_item(AGENT, ABORT, AGENT_PLANNER_ABORT_TASK_ITEM_NAME));
 	// STOP without a process is refused.
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, change_switch(AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME, true));
 	// STOP lets the running execution finish, BUSY with STOP on, then ends OK.
@@ -2222,6 +2233,8 @@ static void multi_night_continuation_and_automatic_stop(void) {
 
 // -------------------------------------------------------------------------------- Restart reconciliation (11.3)
 
+static bool wait_record_state(const char *name, int n, const char *state, record_line *record, double seconds);
+
 static bool restart_planner(void) {
 	indigo_agent_planner(INDIGO_DRIVER_SHUTDOWN, NULL);
 	REQUIRE(start_planner());
@@ -2287,7 +2300,7 @@ static void restart_reconciliation(void) {
 	// The marker names another dispatch: the same.
 	ASSERT_TRUE(running_execution("Other token", 6, uuid));
 	ASSERT_TRUE(restart_planner());
-	ASSERT_TRUE(run_script("indigo_update_text_property('Scripting Agent', 'AGENT_PLANNER_DISPATCH', { TOKEN: 'another dispatch' }, 'Ok');"));
+	ASSERT_TRUE(run_script("indigo_update_text_property('Scripting Agent', 'AGENT_PLANNER_DISPATCH', { TOKEN: 'another dispatch', RUN: 'another dispatch' }, 'Ok');"));
 	ASSERT_TRUE(wait_text(SCRIPTING, DISPATCH, "TOKEN", "another dispatch", 5));
 	ASSERT_TRUE(relate(SCRIPTING));
 	ASSERT_TRUE(wait_task("Other token", " FAILED ", 5));
@@ -2378,6 +2391,153 @@ static void estimate_during_a_run_keeps_planner_task(void) {
 	ASSERT_TRUE(js_equals("JSON.stringify(planner_task)", expected));
 	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(20));
+	stop_agents();
+}
+
+// The answer of an estimate names its own token, but it still names the run whose sequence goes on, so a restarted planner
+// monitors that execution, adopts it and does not run it again: after the estimate of a task added during the run, of a body
+// edited during it, of a task added while a hook runs, and with an estimate on its way at the restart.
+static void restart_after_an_estimate_during_a_run(void) {
+	for (int i = 0; i < 4; i++) {
+		ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+		if (i == 2) {
+			ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Long\n// @kind hook\n// @trigger STARTUP\n\nvar s = new Sequence(planner_task.name);\ns.wait(12);\ns.start();"));
+		} else {
+			ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Long", 12));
+			ASSERT_TRUE(estimated("Long", "00:00:12"));
+		}
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		record_line running, record;
+		ASSERT_TRUE(wait_record_state("Long", 0, "RUNNING", &running, 10));
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, i == 2 ? "HOOK" : "RUNNING", 5));
+		if (i == 1) {
+			char uuid[64], text[512];
+			free(task_named("Long", uuid));
+			snprintf(text, sizeof(text), WAIT_TASK, "Long", 3);
+			ASSERT_EQ_INT(INDIGO_OK_STATE, edit_task(uuid, text));
+			ASSERT_TRUE(estimated("Long", "00:00:03"));
+		} else {
+			ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Added\n// @twilight none\n// @kind urgent\n\nvar s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+			if (i < 3) {
+				ASSERT_TRUE(estimated("Added", "00:00:01"));
+			}
+		}
+		// The duration is known while the sequence still runs.
+		ASSERT_TRUE(task_contains("Long", " RUNNING "));
+		ASSERT_TRUE(restart_planner());
+		ASSERT_TRUE(wait_task("Long", " RUNNING ", 5));
+		ASSERT_TRUE(relate(SCRIPTING));
+		ASSERT_TRUE(wait_message("still runs after the restart and is monitored", 5));
+		ASSERT_TRUE(record_of("Long", 0, &record));
+		ASSERT_STREQ(running.uuid, record.uuid);
+		ASSERT_STREQ("RUNNING", record.state);
+		if (i == 3) {
+			ASSERT_TRUE(estimated("Added", "00:00:01"));
+		}
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_message("the running execution", 5));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(SCRIPTING, STATE));
+		ASSERT_TRUE(wait_record_state("Long", 0, "SUCCEEDED", &record, 20));
+		ASSERT_STREQ(running.uuid, record.uuid);
+		ASSERT_EQ_INT(0, count_messages("outcome is unknown"));
+		if (i == 2) {
+			// The adopted STARTUP hook is followed by the start, which may run STARTUP again.
+			indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+			ASSERT_TRUE(wait_process_end(10) != INDIGO_BUSY_STATE);
+		} else {
+			ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+			ASSERT_EQ_INT(1, count_lines("Long", "// @execution "));
+			if (i != 1) {
+				ASSERT_TRUE(task_contains("Added", " SUCCEEDED "));
+			}
+		}
+		stop_agents();
+	}
+}
+
+// The planner restarts, the agents are related at once and the start is requested when the restore has ended or, with early,
+// without waiting for it. CONFIG leaves Busy for a moment before a restore too, so its end is awaited after the message of
+// the replayed task. The task is published only by the load finalizer, on its next 0.1 s poll, so a task still missing from
+// the property proves that the start is requested before it; otherwise the planner restarts again.
+static bool start_around_the_restore(const char *item, const char *name, bool early) {
+	for (int attempt = 0; attempt < 20; attempt++) {
+		indigo_agent_planner(INDIGO_DRIVER_SHUTDOWN, NULL);
+		planner_device = NULL;
+		int added = count_messages(" added");
+		REQUIRE(indigo_agent_planner(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+		REQUIRE(planner_device != NULL);
+		indigo_change_switch_property_1(&test_client, AGENT, RELATED, MOUNT_AGENT, true);
+		indigo_change_switch_property_1(&test_client, AGENT, RELATED, SCRIPTING, true);
+		for (int i = 0; i < 20000 && !early && (count_messages(" added") == added || planner_config_state() == INDIGO_BUSY_STATE); i++) {
+			indigo_usleep(500);
+		}
+		char uuid[64];
+		char *text = task_named(name, uuid);
+		free(text);
+		if (text == NULL) {
+			start_process(item);
+			return true;
+		}
+	}
+	return false;
+}
+
+// A start requested between the end of the configuration restore and the load finalizer reads the dispatch marker as any
+// other start: the execution that still runs is monitored by RESCHEDULE_PLAN and adopted by EXECUTE_PLAN. When its sequence
+// has ended the record fails and the start goes on. A start requested before the records are replayed keeps the run too.
+static void start_right_after_the_restore(void) {
+	for (int i = 0; i < 4; i++) {
+		ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+		char uuid[64];
+		record_line record;
+		ASSERT_TRUE(running_execution("Long", i == 2 ? 2 : 15, uuid));
+		if (i == 2) {
+			indigo_agent_planner(INDIGO_DRIVER_SHUTDOWN, NULL);
+			ASSERT_TRUE(sequence_state_is(INDIGO_OK_STATE, 10));
+		}
+		ASSERT_TRUE(start_around_the_restore(i == 1 ? AGENT_PLANNER_RESCHEDULE_PLAN_ITEM_NAME : AGENT_PLANNER_EXECUTE_PLAN_ITEM_NAME, "Long", i == 3));
+		if (i == 2) {
+			ASSERT_TRUE(wait_task("Long", "interrupted by planner restart, outcome unknown", 5));
+			ASSERT_EQ_INT(0, count_messages("still runs after the restart"));
+			ASSERT_TRUE(wait_process_end(20) != INDIGO_BUSY_STATE);
+		} else {
+			ASSERT_TRUE(wait_message("still runs after the restart and is monitored", 5));
+			ASSERT_TRUE(wait_process_end(30) != INDIGO_BUSY_STATE);
+			ASSERT_TRUE(wait_record_state("Long", 0, "SUCCEEDED", &record, 20));
+			ASSERT_STREQ(uuid, record.uuid);
+			ASSERT_EQ_INT(0, count_messages("outcome is unknown"));
+			ASSERT_EQ_INT(1, count_lines("Long", "// @execution "));
+		}
+		stop_agents();
+	}
+}
+
+// An estimate does not make a run look alive: when its sequence ended while the planner was down, the record fails as before,
+// and the answer of an estimate names no run while no sequence or a foreign one runs.
+static void restart_after_an_estimate_and_the_end_of_the_run(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	char uuid[64];
+	ASSERT_TRUE(running_execution("Ended", 3, uuid));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Later\n// @twilight none\n// @enabled no\n\nvar s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+	ASSERT_TRUE(estimated("Later", "00:00:01"));
+	ASSERT_TRUE(wait_text(SCRIPTING, DISPATCH, "RUN", uuid, 5));
+	ASSERT_TRUE(task_contains("Ended", " RUNNING "));
+	ASSERT_TRUE(restart_planner());
+	ASSERT_TRUE(sequence_state_is(INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(relate(SCRIPTING));
+	ASSERT_TRUE(wait_task("Ended", " final: interrupted by planner restart, outcome unknown\n", 5));
+	ASSERT_EQ_INT(0, count_messages("still runs after the restart"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Idle", 2));
+	ASSERT_TRUE(estimated("Idle", "00:00:02"));
+	ASSERT_TRUE(wait_text(SCRIPTING, DISPATCH, "RUN", "", 5));
+	ASSERT_TRUE(running_execution("Named", 1, uuid));
+	ASSERT_TRUE(wait_text(SCRIPTING, DISPATCH, "RUN", uuid, 5));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	ASSERT_TRUE(start_foreign_sequence(5));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Foreign", 3));
+	ASSERT_TRUE(estimated("Foreign", "00:00:03"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(SCRIPTING, STATE));
+	ASSERT_TRUE(wait_text(SCRIPTING, DISPATCH, "RUN", "", 5));
 	stop_agents();
 }
 
@@ -2927,6 +3087,516 @@ static void edit_of_a_running_task(void) {
 	stop_agents();
 }
 
+// -------------------------------------------------------------------------------- ABORT_TASK (9.7 of DESIGN.md)
+
+#define CANCELLED			"cancelled: aborted by user"
+#define CONTINUES			"The execution is cancelled, the plan execution continues"
+
+static void request_abort_item(const char *item) {
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, item, true);
+}
+
+static bool abort_items_are(bool abort, bool stop, bool cancel) {
+	bool result = switch_value(AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME) == abort && switch_value(AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME) == stop && switch_value(AGENT, ABORT, AGENT_PLANNER_ABORT_TASK_ITEM_NAME) == cancel;
+	if (!result) {
+		fprintf(stderr, "ABORT %d, STOP %d, ABORT_TASK %d\n", switch_value(AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME), switch_value(AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME), switch_value(AGENT, ABORT, AGENT_PLANNER_ABORT_TASK_ITEM_NAME));
+	}
+	return result;
+}
+
+// The answer of a refused ABORT_TASK: ALERT, every item off, and the reason.
+static bool abort_task_is_refused(const char *reason) {
+	REQUIRE(change_switch(AGENT, ABORT, AGENT_PLANNER_ABORT_TASK_ITEM_NAME, true) == INDIGO_ALERT_STATE);
+	REQUIRE(abort_items_are(false, false, false));
+	char message[INDIGO_VALUE_SIZE];
+	last_message(AGENT, ABORT, message, sizeof(message));
+	if (strcmp(reason, message)) {
+		fprintf(stderr, "refused with \"%s\"\n", message);
+		return false;
+	}
+	return true;
+}
+
+static bool record_is_cancelled(const char *name, int n, const char *uuid) {
+	record_line record;
+	REQUIRE(record_of(name, n, &record));
+	if (strcmp(record.state, "FAILED") || strcmp(record.description, CANCELLED) || (uuid != NULL && strcmp(record.uuid, uuid))) {
+		fprintf(stderr, "record %d of %s: %s %s %s\n", n, name, record.uuid, record.state, record.description);
+		return false;
+	}
+	return true;
+}
+
+static bool ends_with(indigo_property_state state, const char *expected, double seconds) {
+	indigo_property_state end = wait_process_end(seconds);
+	char message[INDIGO_VALUE_SIZE];
+	start_message(message, sizeof(message));
+	if (end != state || strcmp(message, expected)) {
+		fprintf(stderr, "ended %d \"%s\"\n", end, message);
+		return false;
+	}
+	REQUIRE(property_state(AGENT, ABORT) == INDIGO_OK_STATE);
+	return abort_items_are(false, false, false);
+}
+
+static void hold_guider(void) {
+	guider_behaviour = GUIDER_NEVER;
+	guider_process->items[0].sw.value = true;
+	guider_process->state = INDIGO_BUSY_STATE;
+	indigo_update_property(guider_device, guider_process, NULL);
+}
+
+// The running execution is cancelled, not its task: the other execution of the task and the next task start without
+// another EXECUTE_PLAN, with both strategies. No retry is made although @retry allows one, the
+// records stay cancelled after a restart, and the task runs again once @executions is raised.
+static void abort_task_cancels_one_execution_and_continues(void) {
+	for (int strategy = 0; strategy < 2; strategy++) {
+		ASSERT_TRUE(start_agents(REAL_SCRIPTING, true));
+		ASSERT_TRUE(set_feature(AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, strategy == 1));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name First\n// @twilight none\n// @priority 9\n// @executions 2\n// @retry 5 after 120\n\nvar s = new Sequence(planner_task.name);\ns.wait(30);\ns.start();"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Next", 1));
+		ASSERT_TRUE(estimated("First", "00:00:30"));
+		ASSERT_TRUE(estimated("Next", "00:00:01"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		record_line first, second;
+		ASSERT_TRUE(wait_record_state("First", 0, "RUNNING", &first, 10));
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+		request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+		ASSERT_TRUE(wait_state(AGENT, ABORT, INDIGO_BUSY_STATE, 5));
+		ASSERT_TRUE(abort_items_are(false, false, true));
+		ASSERT_TRUE(wait_state(AGENT, ABORT, INDIGO_OK_STATE, 10));
+		ASSERT_TRUE(abort_items_are(false, false, false));
+		ASSERT_TRUE(wait_message(CONTINUES, 1));
+		ASSERT_TRUE(has_message("was cancelled by the user"));
+		ASSERT_EQ_INT(1, guider_aborts);
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, START));
+		ASSERT_TRUE(record_is_cancelled("First", 0, first.uuid));
+		ASSERT_TRUE(wait_record_state("First", 1, "RUNNING", &second, 10));
+		ASSERT_TRUE(strcmp(first.uuid, second.uuid) != 0);
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+		ASSERT_TRUE(sequence_state_is(INDIGO_BUSY_STATE, 5));
+		// The last owed execution: nothing of the task is left, and the next task runs.
+		request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+		ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 20));
+		ASSERT_EQ_INT(2, count_messages(CONTINUES));
+		ASSERT_TRUE(task_contains("Next", " SUCCEEDED "));
+		ASSERT_EQ_INT(2, count_lines("First", "// @execution "));
+		ASSERT_TRUE(record_is_cancelled("First", 0, first.uuid) && record_is_cancelled("First", 1, second.uuid));
+		ASSERT_TRUE(task_contains("First", "// @state FAILED succeeded 0/2"));
+		ASSERT_FALSE(task_contains("First", "// @enabled no"));
+		// Neither a restart nor another planning run brings a cancelled execution back.
+		ASSERT_TRUE(restart_planner());
+		ASSERT_TRUE(relate(SCRIPTING));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+		ASSERT_EQ_INT(2, count_lines("First", "// @execution "));
+		ASSERT_TRUE(record_is_cancelled("First", 0, first.uuid) && record_is_cancelled("First", 1, second.uuid));
+		char uuid[64];
+		free(task_named("First", uuid));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, edit_task(uuid, "// @name First\n// @twilight none\n// @executions 3\n\nvar s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+		ASSERT_TRUE(estimated("First", "00:00:01"));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 20));
+		ASSERT_TRUE(task_contains("First", " SUCCEEDED "));
+		ASSERT_EQ_INT(3, count_lines("First", "// @execution "));
+		stop_agents();
+	}
+}
+
+// Without AUTO_RESCHEDULE nothing is planned again: the cancelled time stays free and the next execution keeps its start.
+static void abort_task_keeps_a_manual_plan(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	ASSERT_TRUE(set_feature(AGENT_PLANNER_AUTO_RESCHEDULE_FEATURE_ITEM_NAME, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name First\n// @twilight none\n// @priority 9\n\nvar s = new Sequence(planner_task.name);\ns.wait(10);\ns.start();"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Next", 1));
+	ASSERT_TRUE(estimated("First", "00:00:10"));
+	ASSERT_TRUE(estimated("Next", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+	record_line planned, record;
+	ASSERT_TRUE(record_of("Next", 0, &planned));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("First", " RUNNING ", 10));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+	request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+	ASSERT_TRUE(wait_message(CONTINUES, 10));
+	indigo_usleep(1500000);
+	ASSERT_TRUE(record_of("Next", 0, &record));
+	ASSERT_STREQ("PLANNED", record.state);
+	ASSERT_STREQ(planned.start, record.start);
+	ASSERT_TRUE(wait_task("Next", " SUCCEEDED ", 30));
+	ASSERT_TRUE(record_of("Next", 0, &record));
+	ASSERT_STREQ(planned.uuid, record.uuid);
+	ASSERT_TRUE(record_is_cancelled("First", 0, NULL));
+	stop_agents();
+}
+
+// Nothing eligible runs: without a process, before the start, with a foreign sequence, which goes on, paused between
+// executions, and with nothing to run. No record is touched and the property ends ALERT with every item off.
+static void abort_task_without_an_execution_is_refused(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, true));
+	ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Mine", 1));
+	ASSERT_TRUE(estimated("Mine", "00:00:01"));
+	// Postponed start: a foreign sequence runs.
+	ASSERT_TRUE(start_foreign_sequence(5));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, "another sequence is running", 5));
+	ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(SCRIPTING, STATE));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, START));
+	indigo_change_switch_property_1(&test_client, AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "PAUSED", 15));
+	// The foreign sequence was not aborted.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, property_state(SCRIPTING, STATE));
+	ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, PAUSE));
+	// During EXECUTE_PLAN a foreign sequence is left alone too.
+	ASSERT_TRUE(start_foreign_sequence(3));
+	ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(SCRIPTING, STATE));
+	ASSERT_TRUE(sequence_state_is(INDIGO_OK_STATE, 10));
+	ASSERT_EQ_INT(0, guider_aborts);
+	ASSERT_EQ_INT(0, count_lines("Mine", " FAILED "));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, false));
+	ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 20));
+	ASSERT_TRUE(task_contains("Mine", " SUCCEEDED "));
+	ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+	stop_agents();
+	// The wait for the mount before a run has no execution yet; it goes on after the refusal.
+	ASSERT_TRUE(start_waiting_for_the_offset(60));
+	ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, OFFSET_REASON));
+	mount_offset_reject = false;
+	ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 20));
+	ASSERT_TRUE(task_contains("Mine", " SUCCEEDED "));
+	stop_agents();
+}
+
+// The planner stays paused: the paused sequence is stopped, nothing starts until the user resumes, and the next sequence
+// does not start paused.
+static void abort_task_preserves_the_pause(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name First\n// @twilight none\n// @priority 9\n\nvar s = new Sequence(planner_task.name);\ns.wait(30);\ns.start();"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Next", 1));
+	ASSERT_TRUE(estimated("First", "00:00:30"));
+	ASSERT_TRUE(estimated("Next", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("First", " RUNNING ", 10));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+	indigo_change_switch_property_1(&test_client, AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
+	ASSERT_TRUE(wait_state(SCRIPTING, PAUSE, INDIGO_BUSY_STATE, 5));
+	request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+	ASSERT_TRUE(wait_message(CONTINUES, 10));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "PAUSED", 5));
+	indigo_usleep(1500000);
+	ASSERT_TRUE(switch_value(AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, PAUSE));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, START));
+	ASSERT_FALSE(task_contains("Next", " RUNNING ") || task_contains("Next", " SUCCEEDED "));
+	ASSERT_TRUE(record_is_cancelled("First", 0, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, PAUSE, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, false));
+	ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 15));
+	ASSERT_TRUE(task_contains("Next", " SUCCEEDED "));
+	stop_agents();
+}
+
+// ABORT_TASK while the dispatch is unanswered: the record is cancelled at once, but nothing is sent before the answer. A
+// confirmed run is stopped then; a refused one leaves the sequence of the other client alone and the plan goes on after
+// it; without an answer or without the library the process ends as always. The record stays cancelled in every case.
+static void abort_task_while_the_dispatch_is_unanswered(void) {
+	const fake_mode answers[] = { FAKE_START, FAKE_ANOTHER, FAKE_NO_LIBRARY, FAKE_SILENT };
+	for (int i = 0; i < 4; i++) {
+		ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Late\n// @twilight none\n// @priority 9\n// @retry 3\n\nvar s = new Sequence(planner_task.name);\ns.wait(2);\ns.start();"));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Next", 2));
+		ASSERT_TRUE(estimated("Late", "00:00:02"));
+		ASSERT_TRUE(estimated("Next", "00:00:02"));
+		fake_modes[0] = answers[i] == FAKE_SILENT ? FAKE_SILENT : FAKE_HELD;
+		fake_mode_count = 1;
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		record_line late;
+		ASSERT_TRUE(wait_record_state("Late", 0, "RUNNING", &late, 10));
+		if (answers[i] != FAKE_SILENT) {
+			ASSERT_TRUE(wait_held(1, 5));
+		}
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STARTING", 5));
+		request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+		ASSERT_TRUE(wait_state(AGENT, ABORT, INDIGO_BUSY_STATE, 5));
+		ASSERT_TRUE(wait_task("Late", CANCELLED, 5));
+		indigo_usleep(300000);
+		ASSERT_EQ_INT(0, fake_aborts);
+		ASSERT_TRUE(abort_items_are(false, false, true));
+		// The task can't be deleted under its dispatch, and a second ABORT_TASK changes nothing.
+		char uuid[64];
+		free(task_named("Late", uuid));
+		ASSERT_EQ_INT(INDIGO_ALERT_STATE, edit_task(uuid, ""));
+		request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+		ASSERT_TRUE(wait_message("The execution is already being cancelled", 5));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, ABORT));
+		if (answers[i] != FAKE_SILENT) {
+			fake_flush_mode = answers[i];
+			fake_flush();
+		}
+		if (answers[i] == FAKE_NO_LIBRARY) {
+			ASSERT_TRUE(ends_with(INDIGO_ALERT_STATE, NO_LIBRARY, 10));
+			ASSERT_EQ_INT(0, fake_aborts);
+		} else if (answers[i] == FAKE_SILENT) {
+			ASSERT_TRUE(ends_with(INDIGO_ALERT_STATE, "Sequence start not confirmed", 15));
+		} else {
+			ASSERT_TRUE(wait_message(CONTINUES, 10));
+			if (answers[i] == FAKE_ANOTHER) {
+				indigo_usleep(1500000);
+				ASSERT_EQ_INT(0, fake_aborts);
+				ASSERT_EQ_INT(INDIGO_BUSY_STATE, fake_state->state);
+				ASSERT_FALSE(task_contains("Next", " RUNNING "));
+				fake_set_state(INDIGO_OK_STATE, "");
+			} else {
+				ASSERT_EQ_INT(1, fake_aborts);
+			}
+			ASSERT_TRUE(wait_task("Next", " RUNNING ", 10));
+			ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+			fake_set_state(INDIGO_OK_STATE, "");
+			ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 10));
+			ASSERT_TRUE(task_contains("Next", " SUCCEEDED "));
+		}
+		ASSERT_TRUE(record_is_cancelled("Late", 0, late.uuid));
+		ASSERT_EQ_INT(1, count_lines("Late", "// @execution "));
+		stop_agents();
+	}
+}
+
+// STOP and ABORT keep their meaning before, after and together with an ABORT_TASK, while the Guider Agent holds the
+// stopping procedure. The record keeps the cancellation, also when an ABORT follows it.
+static void abort_task_with_stop_and_abort(void) {
+	const char *abort_item = AGENT_ABORT_PROCESS_ITEM_NAME, *stop_item = AGENT_PLANNER_STOP_ITEM_NAME, *cancel_item = AGENT_PLANNER_ABORT_TASK_ITEM_NAME;
+	const struct {
+		const char *first, *second;
+		bool abort, stop, cancelled;
+	} cases[] = {
+		{ cancel_item, stop_item, false, true, true },
+		{ stop_item, cancel_item, false, true, true },
+		{ cancel_item, abort_item, true, false, true },
+		{ abort_item, cancel_item, true, false, false }
+	};
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, true));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Never", 1));
+	ASSERT_TRUE(estimated("Never", "00:00:01"));
+	for (int i = 0; i < 6; i++) {
+		char name[32], text[512];
+		snprintf(name, sizeof(name), "Case %d", i);
+		snprintf(text, sizeof(text), "// @name %s\n// @twilight none\n// @priority 9\n\n" WAIT_BODY, name, 30);
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_task(text));
+		ASSERT_TRUE(estimated(name, "00:00:30"));
+		hold_guider();
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_task(name, " RUNNING ", 15));
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+		bool abort = i == 4, stop = i == 5, cancelled = false;
+		if (i < 4) {
+			request_abort_item(cases[i].first);
+			ASSERT_TRUE(wait_state(AGENT, ABORT, INDIGO_BUSY_STATE, 5));
+			unsigned before = revision(AGENT, ABORT);
+			request_abort_item(cases[i].second);
+			for (int j = 0; j < 100 && revision(AGENT, ABORT) == before; j++) {
+				indigo_usleep(STEP);
+			}
+			abort = cases[i].abort;
+			stop = cases[i].stop;
+			cancelled = cases[i].cancelled;
+		} else {
+			// Together in one request ABORT comes before STOP and STOP before ABORT_TASK.
+			const char *items[] = { cancel_item, i == 4 ? abort_item : stop_item };
+			const bool values[] = { true, true };
+			indigo_change_switch_property(&test_client, AGENT, ABORT, 2, items, values);
+			ASSERT_TRUE(wait_state(AGENT, ABORT, INDIGO_BUSY_STATE, 5));
+		}
+		if (i == 5) {
+			// The STOP lets the execution finish, until the user cancels it after all.
+			ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING", 5));
+			ASSERT_TRUE(task_contains(name, " RUNNING "));
+			ASSERT_TRUE(abort_items_are(false, true, false));
+			request_abort_item(cancel_item);
+			cancelled = true;
+		}
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING_SEQUENCE", 5));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, ABORT));
+		ASSERT_TRUE(abort_items_are(abort, stop, false));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, START));
+		guider_stop(guider_device);
+		ASSERT_TRUE(ends_with(abort ? INDIGO_ALERT_STATE : INDIGO_OK_STATE, abort ? "Plan execution aborted" : "Plan execution stopped", 10));
+		if (cancelled) {
+			ASSERT_TRUE(record_is_cancelled(name, 0, NULL));
+		} else {
+			ASSERT_TRUE(task_contains(name, " retry pending: aborted by user\n"));
+		}
+		ASSERT_FALSE(task_contains("Never", " RUNNING ") || task_contains("Never", " SUCCEEDED "));
+		char uuid[64];
+		free(task_named(name, uuid));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, edit_task(uuid, ""));
+	}
+	// No flag is left behind: the next process runs the plan to its end.
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 15));
+	ASSERT_TRUE(task_contains("Never", " SUCCEEDED "));
+	ASSERT_EQ_INT(0, count_messages(CONTINUES));
+	stop_agents();
+}
+
+// The agents do not stop within STOP_TIMEOUT, the Scripting Agent is lost, or the planner is shut down during the
+// stopping procedure: the process ends as without the request and the record stays cancelled.
+static void abort_task_that_can_not_finish(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, true));
+	hold_guider();
+	char uuid[64];
+	ASSERT_TRUE(running_execution("Restarted", 30, uuid));
+	request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING_SEQUENCE", 5));
+	ASSERT_TRUE(restart_planner());
+	ASSERT_TRUE(relate(SCRIPTING));
+	ASSERT_TRUE(wait_task("Restarted", " FAILED ", 10));
+	ASSERT_TRUE(record_is_cancelled("Restarted", 0, uuid));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, property_state(AGENT, ABORT));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 1));
+	ASSERT_TRUE(running_execution("Stuck", 30, uuid));
+	request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+	ASSERT_TRUE(ends_with(INDIGO_ALERT_STATE, "The running sequence did not stop in time", 10));
+	ASSERT_TRUE(record_is_cancelled("Stuck", 0, uuid));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 30));
+	ASSERT_TRUE(running_execution("Lost", 30, uuid));
+	request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING_SEQUENCE", 5));
+	indigo_agent_scripting(INDIGO_DRIVER_SHUTDOWN, NULL);
+	ASSERT_TRUE(ends_with(INDIGO_ALERT_STATE, "Scripting Agent lost", 10));
+	ASSERT_TRUE(record_is_cancelled("Lost", 0, uuid));
+	ASSERT_EQ_INT(0, count_messages(CONTINUES));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL));
+	stop_agents();
+}
+
+// The execution is being stopped for an urgent task or the unsafe hold, or its sequence ends OK after the request: until
+// the sequence has ended ABORT_TASK cancels the record, which is then neither returned to UNPLANNED nor SUCCEEDED, and the
+// urgent task or the hold follows as without it.
+static void abort_task_of_an_execution_being_stopped(void) {
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+		indigo_device *auxiliary = attach_extra_agent("Auxiliary Agent");
+		ASSERT_TRUE(auxiliary != NULL);
+		ASSERT_TRUE(relate("Auxiliary Agent"));
+		ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+		extra_agent_data *data = auxiliary->private_data;
+		char uuid[64];
+		snprintf(fake_waits, sizeof(fake_waits), "%s", "30");
+		ASSERT_TRUE(running_execution("Stopped", 30, uuid));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Next", 30));
+		fake_ignores_abort = true;
+		if (i == 0) {
+			ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Burst\n// @kind urgent\n// @interrupt abort_current\n// @twilight none\n// @duration 1\n\n" "var s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+		} else if (i == 1) {
+			data->safety->items[0].light.value = INDIGO_ALERT_STATE;
+			indigo_update_property(auxiliary, data->safety, NULL);
+		}
+		if (i < 2) {
+			ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING_SEQUENCE", 10));
+			ASSERT_TRUE(task_contains("Stopped", " RUNNING "));
+		}
+		request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+		ASSERT_TRUE(wait_state(AGENT, ABORT, INDIGO_BUSY_STATE, 5));
+		ASSERT_TRUE(wait_task("Stopped", CANCELLED, 5));
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING_SEQUENCE", 5));
+		indigo_usleep(300000);
+		// One abort of the sequence, whoever asked first, and nothing starts before it has ended.
+		ASSERT_EQ_INT(1, fake_aborts);
+		ASSERT_TRUE(abort_items_are(false, false, true));
+		ASSERT_FALSE(task_contains("Next", " RUNNING "));
+		fake_ignores_abort = false;
+		fake_set_state(i == 2 ? INDIGO_OK_STATE : INDIGO_ALERT_STATE, "");
+		ASSERT_TRUE(wait_message(CONTINUES, 10));
+		ASSERT_TRUE(record_is_cancelled("Stopped", 0, uuid));
+		if (i == 0) {
+			ASSERT_TRUE(wait_task("Burst", " RUNNING ", 10));
+			ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+			fake_set_state(INDIGO_OK_STATE, "");
+		} else if (i == 1) {
+			ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "UNSAFE_HOLD", 10));
+			ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+			data->safety->items[0].light.value = INDIGO_OK_STATE;
+			indigo_update_property(auxiliary, data->safety, NULL);
+		}
+		ASSERT_TRUE(wait_task("Next", " RUNNING ", 15));
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+		fake_set_state(INDIGO_OK_STATE, "");
+		ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 10));
+		ASSERT_TRUE(record_is_cancelled("Stopped", 0, uuid));
+		ASSERT_EQ_INT(1, count_lines("Stopped", "// @execution "));
+		stop_agents();
+	}
+}
+
+// The sequence interrupted for an urgent task has ended and its record is back at UNPLANNED, only the Guider Agent is still
+// being stopped: no execution runs any more, so the request is refused and the interrupted execution runs again.
+static void abort_task_after_the_interrupted_sequence_ended(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, true));
+	hold_guider();
+	char uuid[64];
+	ASSERT_TRUE(running_execution("Interrupted", 30, uuid));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Burst\n// @kind urgent\n// @interrupt abort_current\n// @twilight none\n// @duration 1\n\nvar s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING_SEQUENCE", 10));
+	record_line record;
+	ASSERT_TRUE(wait_record_state("Interrupted", 0, "UNPLANNED", &record, 5));
+	ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+	guider_stop(guider_device);
+	ASSERT_TRUE(wait_task("Burst", " SUCCEEDED ", 15));
+	ASSERT_TRUE(wait_record_state("Interrupted", 0, "RUNNING", &record, 15));
+	ASSERT_STREQ(uuid, record.uuid);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+	request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+	ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 15));
+	ASSERT_TRUE(record_is_cancelled("Interrupted", 0, uuid));
+	stop_agents();
+}
+
+// An execution adopted after a restart is cancelled like any other; the start it held up continues.
+static void abort_task_of_an_adopted_execution(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	char uuid[64];
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Orphan\n// @twilight none\n// @priority 9\n\nvar s = new Sequence(planner_task.name);\ns.wait(30);\ns.start();"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Next", 1));
+	ASSERT_TRUE(estimated("Orphan", "00:00:30"));
+	ASSERT_TRUE(estimated("Next", "00:00:01"));
+	ASSERT_TRUE(running_execution_of("Orphan", uuid));
+	ASSERT_TRUE(wait_text(SCRIPTING, DISPATCH, "TOKEN", uuid, 5));
+	ASSERT_TRUE(restart_planner());
+	ASSERT_TRUE(relate(SCRIPTING));
+	ASSERT_TRUE(wait_message("still runs after the restart and is monitored", 5));
+	// Without a process there is nothing the planner owns.
+	ASSERT_TRUE(abort_task_is_refused("No execution is running"));
+	ASSERT_TRUE(task_contains("Orphan", " RUNNING "));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_message("the running execution", 5));
+	request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+	ASSERT_TRUE(wait_message(CONTINUES, 10));
+	ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 20));
+	ASSERT_TRUE(record_is_cancelled("Orphan", 0, uuid));
+	ASSERT_TRUE(task_contains("Next", " SUCCEEDED "));
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
+	stop_agents();
+}
+
+// The offset a cancelled run leaves is cleared before the next run, as after every other end.
+static void abort_task_clears_the_track_offset(void) {
+	ASSERT_TRUE(start_offset_agents(2, 0, 0));
+	mount_offset_delay = 0.3;
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_motion_task("Comet", "// @twilight none\n// @priority 9\n", "s.wait(30);\n"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Next\n// @twilight none\n// @duration 1\n\n" OFFSET_AT_START "var s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(motion_received());
+	request_abort_item(AGENT_PLANNER_ABORT_TASK_ITEM_NAME);
+	ASSERT_TRUE(ends_with(INDIGO_OK_STATE, "All tasks finished", 20));
+	ASSERT_TRUE(record_is_cancelled("Comet", 0, NULL));
+	ASSERT_TRUE(task_contains("Next", " SUCCEEDED "));
+	ASSERT_TRUE(js_equals(NO_OFFSET, "Ok 0 0"));
+	stop_agents();
+}
+
 // -------------------------------------------------------------------------------- Related agents and namespaces (2.3)
 
 #define REMOTE_SCRIPTING	"Scripting Agent @ obs"
@@ -3268,6 +3938,9 @@ int main(void) {
 		{ "multi_night_continuation_and_automatic_stop", multi_night_continuation_and_automatic_stop },
 		{ "restart_reconciliation", restart_reconciliation },
 		{ "estimate_during_a_run_keeps_planner_task", estimate_during_a_run_keeps_planner_task },
+		{ "restart_after_an_estimate_during_a_run", restart_after_an_estimate_during_a_run },
+		{ "start_right_after_the_restore", start_right_after_the_restore },
+		{ "restart_after_an_estimate_and_the_end_of_the_run", restart_after_an_estimate_and_the_end_of_the_run },
 		{ "estimate_sent_again_after_relating_again", estimate_sent_again_after_relating_again },
 		{ "scripting_agent_lost", scripting_agent_lost },
 		{ "track_offset_is_cleared_around_runs", track_offset_is_cleared_around_runs },
@@ -3284,6 +3957,17 @@ int main(void) {
 		{ "track_offset_without_dec_or_without_property", track_offset_without_dec_or_without_property },
 		{ "track_offset_of_a_foreign_run_is_left_alone", track_offset_of_a_foreign_run_is_left_alone },
 		{ "edit_of_a_running_task", edit_of_a_running_task },
+		{ "abort_task_cancels_one_execution_and_continues", abort_task_cancels_one_execution_and_continues },
+		{ "abort_task_keeps_a_manual_plan", abort_task_keeps_a_manual_plan },
+		{ "abort_task_without_an_execution_is_refused", abort_task_without_an_execution_is_refused },
+		{ "abort_task_preserves_the_pause", abort_task_preserves_the_pause },
+		{ "abort_task_while_the_dispatch_is_unanswered", abort_task_while_the_dispatch_is_unanswered },
+		{ "abort_task_with_stop_and_abort", abort_task_with_stop_and_abort },
+		{ "abort_task_that_can_not_finish", abort_task_that_can_not_finish },
+		{ "abort_task_of_an_execution_being_stopped", abort_task_of_an_execution_being_stopped },
+		{ "abort_task_after_the_interrupted_sequence_ended", abort_task_after_the_interrupted_sequence_ended },
+		{ "abort_task_of_an_adopted_execution", abort_task_of_an_adopted_execution },
+		{ "abort_task_clears_the_track_offset", abort_task_clears_the_track_offset },
 		{ "additional_agent_instances_are_accepted", additional_agent_instances_are_accepted },
 		{ "take_script_strips_the_scripting_agent_suffix", take_script_strips_the_scripting_agent_suffix },
 		{ "remote_solver_busy_is_tracked", remote_solver_busy_is_tracked },

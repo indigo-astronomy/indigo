@@ -116,8 +116,8 @@ static const struct {
 
 static const char *kind_names[] = { "ordinary", "urgent", "hook" };
 static const char *state_names[] = { "UNPLANNED", "PLANNED", "RUNNING", "SUCCEEDED", "FAILED" };
-static const char *disposition_names[] = { "none", "final", "retried", "pending", "expired" };
-static const char *disposition_texts[] = { "", "final", "retried", "retry pending", "window expired" };
+static const char *disposition_names[] = { "none", "final", "retried", "pending", "expired", "cancelled" };
+static const char *disposition_texts[] = { "", "final", "retried", "retry pending", "window expired", "cancelled" };
 static const char *twilight_names[] = { "none", "civil", "nautical", "astronomical" };
 static const char *interrupt_names[] = { "after_current", "abort_current" };
 static const char *trigger_names[PLANNER_TRIGGER_COUNT] = { "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE" };
@@ -874,7 +874,7 @@ static bool parse_record_line(char *value, planner_task *task, bool *seen, int l
 		bool ok = true;
 		if (!strcmp(field, "disposition")) {
 			ok = false;
-			for (int d = 0; d < 5; d++) {
+			for (int d = 0; d <= PLANNER_CANCELLED; d++) {
 				if (!strcmp(field_value, disposition_names[d])) {
 					execution->disposition = (planner_disposition)d;
 					ok = true;
@@ -1764,6 +1764,13 @@ void planner_task_abort_by_user(planner_task *task, int index, time_t now) {
 	} else {
 		copy_description(execution->description, "aborted by user");
 	}
+}
+
+// ABORT_TASK cancels one ordinary or urgent execution: its record counts towards N for good, so neither a planning run nor
+// the retry budget brings it back, and the other executions of the task are not affected.
+void planner_task_cancel(planner_task *task, int index, time_t now) {
+	planner_task_abort_by_user(task, index, now);
+	task->execution[index].disposition = PLANNER_CANCELLED;
 }
 
 void planner_task_settle_pending(planner_task *task, bool window_can_host) {

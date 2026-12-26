@@ -537,6 +537,8 @@ static void store_form_round_trip(void) {
 	planner_execution *expired = add_record(task, PLANNER_FAILED, PLANNER_EXPIRED);
 	expired->started = expired->start = 0;
 	strcpy(expired->description, "window ended");
+	planner_execution *cancelled = add_record(task, PLANNER_FAILED, PLANNER_CANCELLED);
+	strcpy(cancelled->description, "aborted by user");
 	planner_execution *unplanned = add_record(task, PLANNER_UNPLANNED, PLANNER_NONE);
 	unplanned->returns = 1;
 	unplanned->timestamp = unplanned->returned = 1764370000;
@@ -547,7 +549,7 @@ static void store_form_round_trip(void) {
 	strcpy(planned->description, "dispatch refused: Another sequence is running");
 	add_record(task, PLANNER_RUNNING, PLANNER_NONE);
 	char *stored = planner_task_serialize(task, true);
-	ASSERT_EQ_INT(6, count_lines_with(stored, "// @record "));
+	ASSERT_EQ_INT(7, count_lines_with(stored, "// @record "));
 	ASSERT_EQ_INT(1, count_lines_with(stored, "// @estimate "));
 	planner_task *restored = parse(stored, PLANNER_PARSE_STORE);
 	if (restored == NULL) {
@@ -891,6 +893,36 @@ static void automatic_failures_and_user_abort(void) {
 	planner_task_settle_pending(task, true);
 	ASSERT_EQ_INT(PLANNER_FINAL, task->execution[0].disposition);
 	ASSERT_EQ_INT(PLANNER_FAILED, planner_task_state(task));
+	planner_task_free(task);
+	// ABORT_TASK: the record counts for good; neither a planning run nor the retry budget brings the execution back.
+	task = new_task(2, 5);
+	ASSERT_TRUE(task != NULL);
+	add_record(task, PLANNER_RUNNING, PLANNER_NONE);
+	planner_task_cancel(task, 0, 1764370000);
+	planner_task_settle_pending(task, true);
+	ASSERT_EQ_INT(PLANNER_CANCELLED, task->execution[0].disposition);
+	planner_counts counts;
+	planner_task_counts(task, &counts);
+	ASSERT_EQ_INT(1, counts.counting_failed);
+	ASSERT_EQ_INT(1, counts.outstanding);
+	ASSERT_EQ_INT(PLANNER_UNPLANNED, planner_task_state(task));
+	text = published(task);
+	ASSERT_TRUE(strstr(text, " FAILED 2025-11-28T20:00:00Z 2025-11-28T22:46:40Z - - cancelled: aborted by user\n") != NULL);
+	free(text);
+	add_record(task, PLANNER_RUNNING, PLANNER_NONE);
+	planner_task_cancel(task, 1, 1764370000);
+	planner_task_counts(task, &counts);
+	ASSERT_EQ_INT(0, counts.outstanding);
+	ASSERT_EQ_INT(PLANNER_FAILED, planner_task_state(task));
+	planner_task_free(task);
+	// The retry budget is not used: a failure of the next execution is still retried.
+	task = new_task(2, 1);
+	ASSERT_TRUE(task != NULL);
+	add_record(task, PLANNER_RUNNING, PLANNER_NONE);
+	planner_task_cancel(task, 0, 1764370000);
+	add_record(task, PLANNER_RUNNING, PLANNER_NONE);
+	planner_task_fail(task, 1, "Sequence failed", 1764370000, true);
+	ASSERT_EQ_INT(PLANNER_RETRIED, task->execution[1].disposition);
 	planner_task_free(task);
 	// User ABORT with another execution planned stays PLANNED.
 	task = new_task(2, 1);
