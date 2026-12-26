@@ -33,7 +33,7 @@
 #include <indigo/indigo_driver.h>
 
 #define PRIVATE_DATA                ((ptp_private_data *)device->private_data)
-#define DRIVER_VERSION 							0x03000040
+#define DRIVER_VERSION 							0x03000041
 #define DRIVER_NAME                 "indigo_ccd_ptp"
 
 #define PTP_TIMEOUT                 10000
@@ -405,6 +405,8 @@ typedef struct {
 	bool (* fix_property)(indigo_device *device, ptp_property *property);
 	bool (* set_property)(indigo_device *device, ptp_property *property);
 	bool (* refresh_properties)(indigo_device *device);
+	// frees what a vendor keeps allocated in vendor_private_data, which may be NULL
+	void (* release_vendor_data)(indigo_device *device);
 	bool (* exposure)(indigo_device *device);
 	bool (* liveview)(indigo_device *device);
 	bool (* capture_stop)(indigo_device *device);
