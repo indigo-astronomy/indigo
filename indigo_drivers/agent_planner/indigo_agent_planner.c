@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000017
+#define DRIVER_VERSION 0x03000018
 #define DRIVER_NAME	"indigo_agent_planner"
 #define CONFLICTING_DRIVER	"indigo_agent_scheduler"
 
@@ -256,6 +256,8 @@ typedef struct {
 	bool abort_observed;										// the Scripting Agent's AGENT_ABORT_PROCESS turned BUSY while it ran
 	bool run_busy;													// SEQUENCE_STATE was seen BUSY since the dispatch of the record
 	double deadline;												// indigo_monotonic_time() of the timeout of the current wait
+	char defaults_sent[PLANNER_UUID_SIZE];	// the setup in the wrapper of the last run, empty without one (11.3 of DESIGN.md)
+	uint32_t defaults_body;									// and the hash of the text that was sent
 	char stop_message[INDIGO_VALUE_SIZE];		// the ALERT that ends the process after the stopping procedure
 	time_t horizon_end;											// of the last planning run (7.2 step 11)
 	char reserved_urgent[PLANNER_UUID_SIZE];	// the urgent task that plan expects to run first, empty without one (6.1)
@@ -560,6 +562,7 @@ static indigo_property *create_tasks_property(indigo_device *device) {
 // built before the lock; under it only the item values are set or the property pointer is swapped (locking rule above).
 static void publish_tasks(indigo_device *device) {
 	planner_store *store = &DEVICE_PRIVATE_DATA->store;
+	planner_defaults_reasons(store);
 	indigo_property *property = AGENT_PLANNER_TASKS_PROPERTY;
 	bool same_items = property->count == store->count;
 	for (int i = 0; same_items && i < store->count; i++) {
@@ -1377,6 +1380,7 @@ static void scripting_changed(indigo_device *device, const char *previous) {
 	}
 	DEVICE_PRIVATE_DATA->reconcile_until = 0;
 	DEVICE_PRIVATE_DATA->release_sent = false;
+	planner_defaults_forget(&DEVICE_PRIVATE_DATA->store);
 	if (*DEVICE_PRIVATE_DATA->scripting_agent) {
 		scripting_appeared(device);
 	}
@@ -1798,13 +1802,19 @@ static bool estimator_available(indigo_device *device) {
 	return *DEVICE_PRIVATE_DATA->scripting_agent != 0;
 }
 
-// Sends the estimate of the next task that needs one, one at a time; its answer or its timeout sends the next one.
+// Sends the estimate of the next task that needs one, one at a time; its answer or its timeout sends the next one. The
+// validation of task defaults goes first, because the runs wait for it (11.3 of DESIGN.md).
 static void estimator_kick(indigo_device *device) {
 	if (*DEVICE_PRIVATE_DATA->estimate_token || !estimator_available(device) || CONFIG_PROPERTY->state == INDIGO_BUSY_STATE) {
 		return;
 	}
 	planner_store *store = &DEVICE_PRIVATE_DATA->store;
 	planner_task *task = NULL;
+	for (int i = 0; i < store->count && task == NULL; i++) {
+		if (planner_defaults_declared(store->task[i]) && planner_estimate_needed(store->task[i])) {
+			task = store->task[i];
+		}
+	}
 	for (int i = 0; i < store->count && task == NULL; i++) {
 		if (planner_estimate_needed(store->task[i])) {
 			task = store->task[i];
@@ -1817,7 +1827,7 @@ static void estimator_kick(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->estimate_until = indigo_monotonic_time() + PLANNER_ESTIMATE_WAIT;
 	indigo_cancel_pending_handler(device, estimate_timeout);
 	queue_handler(device, INDIGO_TASK_PRIORITY_TIME, PLANNER_ESTIMATE_WAIT, estimate_timeout);
-	char *script = planner_script_run(task, -1, device->name, DEVICE_PRIVATE_DATA->estimate_token);
+	char *script = planner_script_run(task, -1, device->name, DEVICE_PRIVATE_DATA->estimate_token, NULL);
 	send_script(device, script);
 	indigo_safe_free(script);
 }
@@ -1841,13 +1851,21 @@ static void estimate_event(indigo_device *device, planner_task *task, const char
 	planner_copy_text(task->last_event, event);
 }
 
+// The task defaults were found invalid, by their validation or by a run.
+static void defaults_event(indigo_device *device, planner_task *task) {
+	char event[INDIGO_VALUE_SIZE];
+	snprintf(event, sizeof(event), "invalid defaults: %s", task->estimate_message);
+	estimate_event(device, task, event);
+	indigo_send_message(device, NULL, "The task defaults %s are invalid: %s", task->uuid, task->estimate_message);
+}
+
 // The estimate is over: what changed is saved and published at once, also when a planning run waiting for it is then
 // aborted, and the next estimate is sent.
 static void estimate_done(indigo_device *device, planner_task *task, double duration_before) {
 	DEVICE_PRIVATE_DATA->estimate_token[0] = 0;
 	indigo_cancel_pending_handler(device, estimate_timeout);
 	if (task != NULL) {
-		if (planner_task_duration(task, NULL) != duration_before || task->estimate_state == PLANNER_ESTIMATE_SCRIPT_ERROR) {
+		if (planner_task_duration(task, NULL) != duration_before || (task->kind != PLANNER_HOOK && task->estimate_state == PLANNER_ESTIMATE_SCRIPT_ERROR)) {
 			DEVICE_PRIVATE_DATA->plan_dirty = true;
 		}
 		save_config(device, false);
@@ -1872,11 +1890,21 @@ static void estimate_answer(indigo_device *device, const planner_dispatch *dispa
 				indigo_send_message(device, NULL, "Task %s: the body has steps of unknown length, the default of 60 min is used; set @duration in its header", task->uuid);
 				break;
 			case PLANNER_ESTIMATED_SCRIPT_ERROR:
+				if (task->kind == PLANNER_HOOK) {
+					defaults_event(device, task);
+					break;
+				}
 				snprintf(event, sizeof(event), "estimate failed: script error: %s", task->estimate_message);
 				estimate_event(device, task, event);
 				indigo_send_message(device, NULL, "Task %s: script error: %s; the task is not planned until an edit", task->uuid, task->estimate_message);
 				break;
 			case PLANNER_ESTIMATED_ENVIRONMENT:
+				if (task->kind == PLANNER_HOOK) {
+					snprintf(event, sizeof(event), "defaults not validated: %s", task->estimate_message);
+					estimate_event(device, task, event);
+					indigo_send_message(device, NULL, "The task defaults %s are not validated: %s", task->uuid, task->estimate_message);
+					break;
+				}
 				snprintf(event, sizeof(event), "estimate failed: %s", task->estimate_message);
 				estimate_event(device, task, event);
 				indigo_send_message(device, NULL, "Task %s: no duration estimate, %s; the default of 60 min is used; set @duration in its header", task->uuid, task->estimate_message);
@@ -1894,8 +1922,13 @@ static void estimate_timeout(indigo_device *device) {
 	double before = task != NULL ? planner_task_duration(task, NULL) : 0;
 	if (task != NULL) {
 		planner_estimate_fail(task, "no answer within 10 s");
-		estimate_event(device, task, "estimate failed: no answer within 10 s");
-		indigo_send_message(device, NULL, "Task %s: no duration estimate within 10 s, the default of 60 min is used; set @duration in its header", task->uuid);
+		if (task->kind == PLANNER_HOOK) {
+			estimate_event(device, task, "defaults not validated: no answer within 10 s");
+			indigo_send_message(device, NULL, "The task defaults %s are not validated: no answer within 10 s", task->uuid);
+		} else {
+			estimate_event(device, task, "estimate failed: no answer within 10 s");
+			indigo_send_message(device, NULL, "Task %s: no duration estimate within 10 s, the default of 60 min is used; set @duration in its header", task->uuid);
+		}
 	}
 	estimate_done(device, task, before);
 }
@@ -2695,6 +2728,10 @@ static bool end_dirties(indigo_device *device, planner_task *task) {
 	return task->kind == PLANNER_URGENT;
 }
 
+static void defaults_left_out(indigo_device *device, planner_task *task, int index, const char *reason) {
+	indigo_send_message(device, NULL, "Execution %s of task %s runs without the task defaults, they are invalid: %s", task->execution[index].uuid, task->uuid, reason);
+}
+
 // 7.4: a dispatch answered with a result that started no sequence.
 static void dispatch_refused(indigo_device *device, planner_task *task, int index, const char *result) {
 	time_t now = planner_time();
@@ -2745,6 +2782,19 @@ static void dispatch_refused(indigo_device *device, planner_task *task, int inde
 static void dispatch_answer(indigo_device *device, const planner_dispatch *dispatch) {
 	int index;
 	planner_task *task = current_task(device, &index);
+	char reason[INDIGO_VALUE_SIZE], warning[INDIGO_VALUE_SIZE];
+	if (planner_defaults_verdict(dispatch->warning, reason, warning)) {
+		// 11.3 of DESIGN.md: the wrapper left the invalid defaults out; the verdict stays with the text that was sent.
+		if (task != NULL) {
+			defaults_left_out(device, task, index, reason);
+		}
+		planner_task *defaults = planner_defaults_refute(&DEVICE_PRIVATE_DATA->store, DEVICE_PRIVATE_DATA->defaults_sent, DEVICE_PRIVATE_DATA->defaults_body, reason);
+		if (defaults != NULL) {
+			defaults_event(device, defaults);
+			save_config(device, false);
+			publish(device, false);
+		}
+	}
 	if (task == NULL) {
 		after_execution(device);
 		return;
@@ -2753,8 +2803,8 @@ static void dispatch_answer(indigo_device *device, const planner_dispatch *dispa
 		dispatch_refused(device, task, index, dispatch->result);
 		return;
 	}
-	if (*dispatch->warning) {
-		indigo_send_message(device, NULL, "Task %s: %s", task->uuid, dispatch->warning);
+	if (*warning) {
+		indigo_send_message(device, NULL, "Task %s: %s", task->uuid, warning);
 	}
 	if (DEVICE_PRIVATE_DATA->aborting) {
 		// The ABORT waited for this answer (execute_abort()): the run started and is aborted now.
@@ -2852,7 +2902,14 @@ static void dispatch(indigo_device *device, planner_task *task, int index, time_
 	DEVICE_PRIVATE_DATA->phase = "STARTING";
 	DEVICE_PRIVATE_DATA->exec_reason[0] = 0;
 	record_changed(device);
-	char *script = planner_script_run(task, index, device->name, execution->uuid);
+	planner_task *defaults = task->kind != PLANNER_HOOK && task->defaults ? planner_defaults_select(&DEVICE_PRIVATE_DATA->store) : NULL;
+	if (defaults != NULL && planner_defaults_invalid(defaults)) {
+		defaults_left_out(device, task, index, defaults->estimate_message);
+		defaults = NULL;
+	}
+	snprintf(DEVICE_PRIVATE_DATA->defaults_sent, sizeof(DEVICE_PRIVATE_DATA->defaults_sent), "%s", defaults != NULL ? defaults->uuid : "");
+	DEVICE_PRIVATE_DATA->defaults_body = defaults != NULL ? defaults->body_hash : 0;
+	char *script = planner_script_run(task, index, device->name, execution->uuid, defaults != NULL ? defaults->body : NULL);
 	send_script(device, script);
 	indigo_safe_free(script);
 	schedule_tick(device, SETTING(SETTING_START_TIMEOUT));
@@ -3089,6 +3146,22 @@ static step_result offset_step(indigo_device *device, bool closing) {
 	}
 }
 
+// 11.3 of DESIGN.md: a run that gets the task defaults starts only when their present text was validated, at most 10 s after
+// the validation was sent. Hooks and tasks with @defaults no never wait.
+static step_result defaults_step(indigo_device *device, planner_task *task) {
+	planner_task *defaults = task->defaults ? planner_defaults_select(&DEVICE_PRIVATE_DATA->store) : NULL;
+	if (defaults == NULL || !planner_estimate_needed(defaults)) {
+		return STEP_ON;
+	}
+	estimator_kick(device);
+	if (!*DEVICE_PRIVATE_DATA->estimate_token) {
+		return STEP_ON;
+	}
+	set_phase(device, waiting_phase(device), "validating the task defaults");
+	schedule_tick(device, SETTING(SETTING_CHECK_INTERVAL));
+	return STEP_DONE;
+}
+
 // 7.2 step 4: the occurrence in progress continues, otherwise the next pending one by precedence starts. In the unsafe
 // hold and while paused only UNSAFE and NIGHT_END start; while the process ends only UNSAFE, NIGHT_END and SHUTDOWN. A
 // STOP never reaches this step: it ends the process when the running record ends (finish_stop()).
@@ -3258,7 +3331,10 @@ static void decide(indigo_device *device) {
 				DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_RESUME);
 				continue;
 			}
-			step = offset_step(device, false);
+			step = defaults_step(device, urgent);
+			if (step == STEP_ON) {
+				step = offset_step(device, false);
+			}
 			if (step == STEP_ON) {
 				dispatch(device, urgent, planner_urgent_record(urgent), now);
 			}
@@ -3356,7 +3432,10 @@ static void decide(indigo_device *device) {
 				continue;
 			}
 			if (execution->start <= now) {
-				step = offset_step(device, false);
+				step = defaults_step(device, task);
+				if (step == STEP_ON) {
+					step = offset_step(device, false);
+				}
 				if (step == STEP_ON) {
 					dispatch(device, task, index, now);
 				}
@@ -3890,6 +3969,11 @@ static void execute_start(indigo_device *device, planner_request *request) {
 		REJECT(AGENT_START_PROCESS_PROPERTY, "No site: relate a Mount Agent with a valid site");
 		return;
 	}
+	planner_task *defaults = planner_defaults_select(&DEVICE_PRIVATE_DATA->store);
+	if (defaults != NULL && planner_defaults_invalid(defaults)) {
+		REJECT(AGENT_START_PROCESS_PROPERTY, "The task defaults %s are invalid: %s", defaults->uuid, defaults->estimate_message);
+		return;
+	}
 	PROPERTY_LOCK;
 	AGENT_PLANNER_RESCHEDULE_PLAN_ITEM->sw.value = false;
 	AGENT_PLANNER_EXECUTE_PLAN_ITEM->sw.value = true;
@@ -3934,7 +4018,7 @@ static void execute_start(indigo_device *device, planner_request *request) {
 			// edited store) takes the task's declared triggers: one exempt trigger among them keeps the hook unpaused.
 			DEVICE_PRIVATE_DATA->hook_triggers = planner_trigger_parse(task->execution[index].description);
 			if (DEVICE_PRIVATE_DATA->hook_triggers == 0) {
-				DEVICE_PRIVATE_DATA->hook_triggers = task->trigger_mask;
+				DEVICE_PRIVATE_DATA->hook_triggers = task->trigger_mask & ~PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_DEFAULTS);
 			}
 		}
 		DEVICE_PRIVATE_DATA->orphan[0] = 0;

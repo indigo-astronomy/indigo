@@ -45,6 +45,7 @@ See also: [Sequencer.md](../indigo_drivers/agent_scripting/library/Sequencer.md)
 - Plans ahead and re-plans automatically between executions, over as many nights as needed. See [Executing the plan](#executing-the-plan).
 - Pause, a graceful stop, an immediate abort, and an abort of the running execution only. See [Pause, stop and abort](#pause-stop-and-abort).
 - Urgent tasks that wait for the running execution or interrupt it. See [Urgent tasks](#urgent-tasks).
+- A common equipment setup that every ordinary and urgent run starts from. See [Task defaults](#task-defaults).
 - Hooks for the observatory routine: start-up, shut-down, night start and end, idle, resume, unsafe and safe. See [Hooks](#hooks).
 - An unsafe hold driven by the Auxiliary Agent, with a delay before work resumes. See [Unsafe conditions](#unsafe-conditions).
 - Durations taken from the header, from the last successful run or from an estimate of the program. See [Durations](#durations).
@@ -348,6 +349,8 @@ A body that throws during the estimate, or that never calls `start()`, is a **sc
 
 The duration is a planning value only. It does not limit a run. A run that should stop at a limit uses its own steps, such as `break_if_target_altitude_below()`.
 
+The estimate leaves the [task defaults](#task-defaults) out.
+
 Hooks get no estimate. Give a hook `@duration` when its time matters: only a hook with `@duration` reserves time at the ends of the night or starts `RESUME` ahead of the planned start. Without it the hook reserves nothing, and its `@effective_duration` shows the default of 60 minutes, or the measured length of its last successful run.
 
 ### The night
@@ -517,6 +520,37 @@ sequence.start();
 
 When several events are due at the same time they run in this order: `UNSAFE`, `NIGHT_END`, `SHUTDOWN`, `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME`, `IDLE`.
 
+### Task defaults
+
+Settings of the equipment carry over from one execution to the next: a gain or a frame that one task sets is still set when the next one starts. Task defaults (driver version 3.0.0.24 and later) are a common setup that is applied before the body of every ordinary and urgent execution, also of every repeat and retry. They are a hook with the trigger `DEFAULTS`:
+
+```js
+// @name Common setup
+// @kind hook
+// @trigger DEFAULTS
+
+var defaults = new Sequence();
+defaults.select_frame_type("Light");
+defaults.set_frame(0, 0, 4144, 2822);
+defaults.set_gain(100);
+defaults.set_offset(10);
+defaults.disable_dithering();
+defaults.start();
+```
+
+`DEFAULTS` is not an event: the hook never runs on its own and gets no records. Its steps are put in front of the steps of the task, in the same sequence, and the task then changes what it needs. Without such a hook, or with a disabled one, tasks run as they are.
+
+- **Opt out** of the defaults for one task with `@defaults no` in its header.
+- **Allowed steps** are quick settings only: the selection of devices and of the camera mode, frame type and image format, frame, gain, offset, gamma, the DSLR settings, dithering, filter offsets and other imager features, the file name template, tracking and its rate, the solver filter and FITS headers. Captures, waits, slews, focusing, cooling, a filter change, folders, the object name and loops are refused. Set those in the body of the task, or in a `STARTUP` hook.
+- **Checked** on the Scripting Agent when the hook is added or its body changes, after a restart, and whenever another Scripting Agent is related. An unusable setup shows `invalid defaults: <reason>` in `@reason`, for example `invalid defaults: step 'select_filter' is not allowed`, and is reported in a message. `planner_task` describes the hook itself during the check, without `ra` and `dec`; in a run it describes the task that runs.
+- **Invalid defaults** refuse `EXECUTE_PLAN` with `The task defaults <uuid> are invalid: <reason>`: correct or disable the hook. When you make them invalid while the plan is executed, the process goes on and each run without the defaults is reported. The same happens when the check got no answer and the first run finds the defaults invalid: the run is not a failure, and the next `EXECUTE_PLAN` is refused.
+- **Failures.** A setting the equipment does not have is skipped with a message. A step that fails, fails the execution with a reason that starts with `Defaults: `, under the retry rules of the task.
+- **One setup.** With several enabled `DEFAULTS` hooks the first by `@priority` (higher first), then the oldest is used; the others show `defaults not used: task <uuid> provides them`.
+- **Hooks** run without the defaults. A hook that names `DEFAULTS` and an event, for example `@trigger STARTUP DEFAULTS`, also runs as a whole at that event.
+- **Time.** The time of the defaults is not part of the estimate or of `@duration`, and nothing is reserved for it; it is part of a measured run. The steps usually take a few seconds. When they take longer, include them in `@duration`, above all when a predictable urgent start must be kept.
+
+`RESET` keeps the setup, like every task. On the web page switch on **Common setup before every task (not an event)** in the form of a hook, and switch off **Use the task defaults** in the form of a task that opts out.
+
 ### Unsafe conditions
 
 With an Auxiliary Agent related, its `AGENT_AUX_SAFETY.SAFE` light is the safety source. `AGENT_PLANNER_STATUS.LAST_UNSAFE` shows when the conditions last changed.
@@ -662,7 +696,8 @@ Kinds: O ordinary, U urgent, H hook.
 | `@twilight` | `civil`, `nautical`, `astronomical`, `none` or degrees | `astronomical` with `@target`, else `none` | the Sun below −6°, −12°, −18° or the altitude given (−90..90) | O U |
 | `@window` | `<start> <end>` | open | absolute times or `-`; or `HH:MM HH:MM` daily in UTC | O U |
 | `@interrupt` | `after_current`, `abort_current` | `after_current` | what an urgent task does to the running execution | U |
-| `@trigger` | trigger names | none | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | H |
+| `@defaults` | `yes`, `no` | `yes` | `no` runs the task without the [task defaults](#task-defaults) | O U |
+| `@trigger` | trigger names | none | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE`, and `DEFAULTS` for the [task defaults](#task-defaults) | H |
 
 **Errors.** An unknown key, a repeated key, a key that is not allowed for the kind, a key that needs `@target` without one, a malformed or out-of-range value (an absolute window whose end is not after its start, a nightly window with equal ends, ends of different forms), an empty body, or a text over 16 KiB as counted under **Limits**. Only the first error is reported, as `line <n>: @<key>: <problem>`; an error of an edit starts with `task <uuid>: `.
 
@@ -825,6 +860,10 @@ indigo_prop_tool get "Planner Agent.AGENT_PLANNER_TASK_PROGRESS.PROGRESS"
 | `The Sun does not rise above the night limit, the night does not end` | polar winter |
 | `<TRIGGER> hook <uuid> is disabled` | a disabled hook was skipped |
 | `The <triggers> hook <uuid> failed` | a hook failed |
+| `The task defaults <uuid> are invalid: <reason>` | the check of the task defaults, or that of a run, failed; also the answer to a refused `EXECUTE_PLAN` |
+| `The task defaults <uuid> are not validated: <reason>` | the check could not be made, for example no answer within 10 s; the next run checks them itself |
+| `Execution <uuid> of task <uuid> runs without the task defaults, they are invalid: <reason>` | the defaults became invalid, or were found invalid, while the plan is executed |
+| `Task <uuid>: Defaults: the Sequencer library of the Scripting Agent does not support them, the task runs without them` | the Scripting Agent is too old for task defaults |
 | `Unsafe conditions, the unsafe hold starts` | the hold started |
 | `The conditions are safe, the unsafe hold ends` | the hold ended |
 | `Unsafe conditions, the start waits for safe conditions` | `EXECUTE_PLAN` waits for safety |

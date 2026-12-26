@@ -44,7 +44,7 @@ extern "C" {
 #define PLANNER_MAX_TASK_TEXT						16384
 #define PLANNER_MAX_NAME_LENGTH					127
 #define PLANNER_DEFAULT_DURATION				3600.0
-#define PLANNER_TRIGGER_COUNT						8
+#define PLANNER_TRIGGER_COUNT						9
 // The XML parser reads a text value into a buffer of 512 KiB and cuts a longer one (BUFFER_SIZE in
 // indigo_libs/indigo_xml.c:49; entities are decoded before the buffer, so the limit counts the unescaped text). A task is
 // saved as one replayed ADD (13.1), so its stored form is written only up to PLANNER_STORED_TASK_LIMIT, and a replayed
@@ -142,7 +142,8 @@ typedef enum {
 	PLANNER_TRIGGER_IDLE,
 	PLANNER_TRIGGER_RESUME,
 	PLANNER_TRIGGER_UNSAFE,
-	PLANNER_TRIGGER_SAFE
+	PLANNER_TRIGGER_SAFE,
+	PLANNER_TRIGGER_DEFAULTS		// not an event: the body goes in front of ordinary and urgent runs (11.3 of DESIGN.md)
 } planner_trigger;
 
 typedef enum {
@@ -206,6 +207,7 @@ typedef struct {
 	time_t window_start, window_end;
 	int nightly_start, nightly_end;	// minutes after UTC midnight
 	planner_interrupt interrupt;
+	bool defaults;				// ordinary and urgent: the runs start from the task defaults (11.3 of DESIGN.md)
 	bool has_trigger;
 	unsigned trigger_mask;	// 1 << planner_trigger
 	time_t created;
@@ -510,6 +512,8 @@ extern time_t planner_time(void);
 #define PLANNER_RESULT_NO_SEQUENCE								"The task did not start a sequence"
 #define PLANNER_RESULT_OWNED_BY										"The sequencer is owned by "
 #define PLANNER_RESULT_SCRIPT_ERROR								"Script error: "
+#define PLANNER_RESULT_DEFAULTS										"Defaults: "
+#define PLANNER_WARNING_DEFAULTS_INVALID					"Defaults: invalid: "	// the verdict of a run, one line in front of its other warning
 #define PLANNER_TOKEN_PREPARE											"prepare:"
 #define PLANNER_TOKEN_ESTIMATE										"estimate:"
 
@@ -533,7 +537,7 @@ typedef struct {
 } planner_dispatch;
 
 extern char *planner_script_json(const char *text);
-extern char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token);
+extern char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token, const char *defaults);
 extern char *planner_script_prepare(const char *owner, const char *token, const char *imager, const char *mount, const char *guider, const char *solver);
 extern char *planner_script_clear_offset(const char *owner, const char *mount, bool has_dec);
 extern char *planner_script_release(const char *owner);
@@ -631,6 +635,16 @@ extern int planner_hook_select(const planner_store *store, planner_trigger trigg
 extern bool planner_hook_declared(const planner_store *store, planner_trigger trigger);
 extern double planner_hook_lead(const planner_store *store, planner_trigger trigger);
 extern int planner_hook_add_record(planner_task *task);
+
+// -------------------------------------------------------------------------------- Task defaults (11.3 of DESIGN.md)
+
+extern bool planner_defaults_declared(const planner_task *task);
+extern bool planner_defaults_invalid(const planner_task *task);
+extern bool planner_defaults_verdict(const char *warning, char reason[INDIGO_VALUE_SIZE], char rest[INDIGO_VALUE_SIZE]);
+extern planner_task *planner_defaults_refute(const planner_store *store, const char *uuid, uint32_t body, const char *reason);
+extern planner_task *planner_defaults_select(const planner_store *store);
+extern void planner_defaults_forget(planner_store *store);
+extern void planner_defaults_reasons(planner_store *store);
 
 // -------------------------------------------------------------------------------- Safety (10)
 

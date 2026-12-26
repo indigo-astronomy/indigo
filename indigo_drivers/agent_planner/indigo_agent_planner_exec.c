@@ -153,14 +153,26 @@ static void append_dispatch(script_text *text, const char *owner) {
 	text_append(text, "\t}\n");
 }
 
+// Evaluates the text of the task defaults in the variable setup with start() capturing their sequence instead of starting
+// it, and checks the sequence. The result is empty for usable defaults.
+static void append_defaults(script_text *text) {
+	text_append(text, "\t\t\tSequence.prototype.start = function() { defaults = this; };\n");
+	text_append(text, "\t\t\ttry { (0, eval)(setup); result = defaults == null ? \"the defaults did not build a sequence\" : defaults.check_defaults() || \"\"; } catch (error) { result = \"script error: \" + error; }\n");
+	text_append(text, "\t\t\tSequence.prototype.start = start;\n");
+}
+
 // The dispatch wrapper of 2.6 for the record index, or the estimate wrapper for index -1. It loads the embedded library
 // into an idle sequencer, defines planner_task (7.11) and evaluates the body in global scope; in estimation mode
 // Sequence.prototype.start() only takes the counts of estimate(). planner_task is a global, not a variable of the
 // wrapper's function as in the sketch of 2.6, because the indirect eval of the body does not see the function's variables.
 // An estimate may run while a sequence of the planner runs and reads planner_task in its steps, so the estimate wrapper
 // restores the previous value when it ends, also after a throw.
-char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token) {
+// A run with the text of the task defaults builds their sequence first, and the start() of the body puts its steps in front
+// of its own; the text is checked again, because the validation may have failed for lack of an answer. An estimate of a hook
+// is the validation of its body as task defaults (11.3 of DESIGN.md); estimates of the other tasks never get the defaults.
+char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token, const char *defaults) {
 	bool estimate = index < 0;
+	bool validation = estimate && task->kind == PLANNER_HOOK;
 	script_text text = { 0 };
 	text_append(&text, "(function() {\n");
 	// The body is evaluated in global scope, so planner_task is a global of the interpreter.
@@ -196,13 +208,34 @@ char *planner_script_run(const planner_task *task, int index, const char *owner,
 	text_append(&text, "\t\tvar body = ");
 	text_append_json(&text, task->body);
 	text_append(&text, ";\n");
-	if (estimate) {
+	if (validation) {
+		text_append(&text, "\t\tsupported = typeof Sequence === \"function\" && typeof Sequence.prototype.prepend_defaults === \"function\" ? \"true\" : \"false\";\n");
+		text_append(&text, "\t\tif (supported == \"true\") {\n");
+		text_append(&text, "\t\t\tvar start = Sequence.prototype.start, defaults = null, setup = body;\n");
+		append_defaults(&text);
+		text_append(&text, "\t\t}\n");
+	} else if (estimate) {
 		text_append(&text, "\t\tsupported = typeof Sequence === \"function\" && typeof Sequence.prototype.estimate === \"function\" ? \"true\" : \"false\";\n");
 		text_append(&text, "\t\tvar start = Sequence.prototype.start, started = false;\n");
 		text_append(&text, "\t\tSequence.prototype.start = function() { started = true; counts = typeof this.estimate === \"function\" ? this.estimate() : null; };\n");
 		text_append(&text, "\t\ttry { (0, eval)(body); } catch (error) { result = \"%s\" + error; }\n", PLANNER_RESULT_SCRIPT_ERROR);
 		text_append(&text, "\t\tSequence.prototype.start = start;\n");
 		text_append(&text, "\t\tif (result == \"\" && !started) { result = \"%s\"; }\n", PLANNER_RESULT_NO_SEQUENCE);
+	} else if (defaults != NULL) {
+		text_append(&text, "\t\tvar start = Sequence.prototype.start, defaults = null, invalid = \"\", setup = ");
+		text_append_json(&text, defaults);
+		text_append(&text, ";\n");
+		text_append(&text, "\t\tif (typeof Sequence.prototype.prepend_defaults === \"function\") {\n");
+		append_defaults(&text);
+		text_append(&text, "\t\t\tif (result != \"\") { invalid = \"%s\" + result.replace(/\\s+/g, \" \"); defaults = null; result = \"\"; }\n", PLANNER_WARNING_DEFAULTS_INVALID);
+		text_append(&text, "\t\t} else {\n");
+		text_append(&text, "\t\t\twarning = \"%sthe Sequencer library of the Scripting Agent does not support them, the task runs without them\";\n", PLANNER_RESULT_DEFAULTS);
+		text_append(&text, "\t\t}\n");
+		text_append(&text, "\t\tif (defaults != null) { Sequence.prototype.start = function() { this.prepend_defaults(defaults); return start.apply(this, arguments); }; }\n");
+		text_append(&text, "\t\ttry { (0, eval)(body); } catch (error) { warning = \"%s\" + error; }\n", PLANNER_RESULT_SCRIPT_ERROR);
+		text_append(&text, "\t\tSequence.prototype.start = start;\n");
+		text_append(&text, "\t\tif (indigo_sequencer.sequence == null) { result = warning.indexOf(\"%s\") == 0 ? warning : \"%s\"; warning = \"\"; }\n", PLANNER_RESULT_SCRIPT_ERROR, PLANNER_RESULT_NO_SEQUENCE);
+		text_append(&text, "\t\tif (invalid != \"\") { warning = invalid + (warning != \"\" ? \"\\n\" + warning : \"\"); }\n");
 	} else {
 		text_append(&text, "\t\ttry { (0, eval)(body); } catch (error) { warning = \"%s\" + error; }\n", PLANNER_RESULT_SCRIPT_ERROR);
 		text_append(&text, "\t\tif (indigo_sequencer.sequence == null) { result = warning != \"\" ? warning : \"%s\"; warning = \"\"; }\n", PLANNER_RESULT_NO_SEQUENCE);
@@ -322,9 +355,10 @@ bool planner_dispatch_runs(const planner_dispatch *dispatch, const char *owner, 
 // -------------------------------------------------------------------------------- Estimation (6.6)
 
 // An ordinary or urgent task needs an estimate when none of its current body exists. A failure of the environment is
-// not retried by this rule; it is retried when a Scripting Agent appears (planner_estimate_retry_environment()).
+// not retried by this rule; it is retried when a Scripting Agent appears (planner_estimate_retry_environment()). The
+// estimate of a hook is the validation of its body as task defaults, so only a hook that declares them needs one.
 bool planner_estimate_needed(const planner_task *task) {
-	if (task->kind == PLANNER_HOOK) {
+	if (task->kind == PLANNER_HOOK && !planner_defaults_declared(task)) {
 		return false;
 	}
 	if (task->estimate_state == PLANNER_ESTIMATE_NONE) {
@@ -382,7 +416,7 @@ planner_estimate_result planner_estimate_apply(planner_task *task, const planner
 	}
 	if (strcmp(dispatch->supported, "true")) {
 		task->estimate_state = PLANNER_ESTIMATE_FAILED;
-		planner_copy_text(task->estimate_message, "the loaded Sequencer library has no estimate()");
+		planner_copy_text(task->estimate_message, task->kind == PLANNER_HOOK ? "the Sequencer library of the Scripting Agent does not support task defaults" : "the loaded Sequencer library has no estimate()");
 		return PLANNER_ESTIMATED_ENVIRONMENT;
 	}
 	if (!strcmp(dispatch->unknown, "true")) {
@@ -1009,8 +1043,8 @@ int planner_urgent_record(planner_task *task) {
 
 // -------------------------------------------------------------------------------- Hooks (9)
 
-// Precedence of simultaneous occurrences (9.3).
-static const planner_trigger trigger_precedence[PLANNER_TRIGGER_COUNT] = { PLANNER_TRIGGER_UNSAFE, PLANNER_TRIGGER_NIGHT_END, PLANNER_TRIGGER_SHUTDOWN, PLANNER_TRIGGER_SAFE, PLANNER_TRIGGER_STARTUP, PLANNER_TRIGGER_NIGHT_START, PLANNER_TRIGGER_RESUME, PLANNER_TRIGGER_IDLE };
+// Precedence of simultaneous occurrences (9.3). DEFAULTS is not an event and has none.
+static const planner_trigger trigger_precedence[] = { PLANNER_TRIGGER_UNSAFE, PLANNER_TRIGGER_NIGHT_END, PLANNER_TRIGGER_SHUTDOWN, PLANNER_TRIGGER_SAFE, PLANNER_TRIGGER_STARTUP, PLANNER_TRIGGER_NIGHT_START, PLANNER_TRIGGER_RESUME, PLANNER_TRIGGER_IDLE };
 
 // The triggers of a mask in the canonical order of the @trigger line, joined by blanks.
 void planner_trigger_text(unsigned mask, char *buffer, size_t size) {
@@ -1053,7 +1087,7 @@ unsigned planner_trigger_parse(const char *text) {
 
 // The next pending occurrence by precedence among the allowed triggers, -1 without one.
 int planner_trigger_next(unsigned pending, unsigned allowed) {
-	for (int i = 0; i < PLANNER_TRIGGER_COUNT; i++) {
+	for (int i = 0; i < (int)(sizeof(trigger_precedence) / sizeof(trigger_precedence[0])); i++) {
 		if (pending & allowed & PLANNER_TRIGGER_BIT(trigger_precedence[i])) {
 			return trigger_precedence[i];
 		}
@@ -1128,6 +1162,82 @@ int planner_hook_add_record(planner_task *task) {
 	}
 	planner_task_add_execution(task, PLANNER_UNPLANNED);
 	return task->execution_count - 1;
+}
+
+// -------------------------------------------------------------------------------- Task defaults (11.3 of DESIGN.md)
+
+bool planner_defaults_declared(const planner_task *task) {
+	return task->kind == PLANNER_HOOK && task->has_trigger && (task->trigger_mask & PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_DEFAULTS));
+}
+
+// The present text was validated and can't serve as task defaults; the reason is its estimate_message.
+bool planner_defaults_invalid(const planner_task *task) {
+	return planner_defaults_declared(task) && task->estimate_state == PLANNER_ESTIMATE_SCRIPT_ERROR && task->estimate_body == task->body_hash;
+}
+
+// The verdict in the WARNING of a run whose wrapper found the task defaults invalid and went on without them: its reason,
+// and in rest the other warning of the run; false without a verdict, rest is the whole warning then.
+bool planner_defaults_verdict(const char *warning, char reason[INDIGO_VALUE_SIZE], char rest[INDIGO_VALUE_SIZE]) {
+	size_t prefix = strlen(PLANNER_WARNING_DEFAULTS_INVALID);
+	if (strncmp(warning, PLANNER_WARNING_DEFAULTS_INVALID, prefix)) {
+		reason[0] = 0;
+		planner_copy_value(rest, INDIGO_VALUE_SIZE, warning);
+		return false;
+	}
+	const char *end = strchr(warning, '\n');
+	planner_copy_value(rest, INDIGO_VALUE_SIZE, end != NULL ? end + 1 : "");
+	planner_copy_value(reason, INDIGO_VALUE_SIZE, warning + prefix);
+	reason[strcspn(reason, "\n")] = 0;
+	return true;
+}
+
+// Keeps the verdict of a run like that of a validation and returns the setup it marks. NULL when the setup was deleted or its
+// text edited since the run was sent, when it is already invalid, and when its validation found it valid: then it is
+// unusable for that run only, because it reads planner_task.
+planner_task *planner_defaults_refute(const planner_store *store, const char *uuid, uint32_t body, const char *reason) {
+	planner_task *task = *uuid ? planner_store_find(store, uuid) : NULL;
+	if (task == NULL || task->body_hash != body || !planner_defaults_declared(task)) {
+		return NULL;
+	}
+	if (task->estimate_state != PLANNER_ESTIMATE_FAILED && !planner_estimate_needed(task)) {
+		return NULL;
+	}
+	planner_estimate_fail(task, reason);
+	task->estimate_state = PLANNER_ESTIMATE_SCRIPT_ERROR;
+	return task;
+}
+
+// The one hook whose body is the task defaults: the first enabled one in the order of planner_hook_select(), NULL without one.
+planner_task *planner_defaults_select(const planner_store *store) {
+	planner_task *hooks[PLANNER_MAX_TASKS];
+	return planner_hook_select(store, PLANNER_TRIGGER_DEFAULTS, true, hooks, PLANNER_MAX_TASKS) > 0 ? hooks[0] : NULL;
+}
+
+// Another Scripting Agent is related: its library validates the task defaults anew, whatever the result was.
+void planner_defaults_forget(planner_store *store) {
+	for (int i = 0; i < store->count; i++) {
+		planner_task *task = store->task[i];
+		if (task->kind == PLANNER_HOOK) {
+			task->estimate_state = PLANNER_ESTIMATE_NONE;
+			task->estimate_message[0] = 0;
+		}
+	}
+}
+
+// The @reason of the hooks: an enabled one that declares DEFAULTS but isn't the one in use names the one that is.
+void planner_defaults_reasons(planner_store *store) {
+	const planner_task *used = planner_defaults_select(store);
+	for (int i = 0; i < store->count; i++) {
+		planner_task *task = store->task[i];
+		if (task->kind != PLANNER_HOOK) {
+			continue;
+		}
+		if (used != NULL && task != used && task->enabled && planner_defaults_declared(task)) {
+			snprintf(task->reason, sizeof(task->reason), "defaults not used: task %s provides them", used->uuid);
+		} else {
+			strcpy(task->reason, "-");
+		}
+	}
 }
 
 // -------------------------------------------------------------------------------- Safety (10)

@@ -58,6 +58,7 @@ typedef enum {
 	KEY_PRIORITY,
 	KEY_EXECUTIONS,
 	KEY_RETRY,
+	KEY_DEFAULTS,
 	KEY_DURATION,
 	KEY_TARGET,
 	KEY_ALTITUDE,
@@ -93,6 +94,7 @@ static const struct {
 	{ "priority", KIND_ALL, KEY_EDITABLE },
 	{ "executions", KIND_OU, KEY_EDITABLE },
 	{ "retry", KIND_OU, KEY_EDITABLE },
+	{ "defaults", KIND_OU, KEY_EDITABLE },
 	{ "duration", KIND_ALL, KEY_EDITABLE },
 	{ "target", KIND_OU, KEY_EDITABLE },
 	{ "altitude", KIND_OU, KEY_EDITABLE },
@@ -120,7 +122,7 @@ static const char *disposition_names[] = { "none", "final", "retried", "pending"
 static const char *disposition_texts[] = { "", "final", "retried", "retry pending", "window expired", "cancelled" };
 static const char *twilight_names[] = { "none", "civil", "nautical", "astronomical" };
 static const char *interrupt_names[] = { "after_current", "abort_current" };
-static const char *trigger_names[PLANNER_TRIGGER_COUNT] = { "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE" };
+static const char *trigger_names[PLANNER_TRIGGER_COUNT] = { "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE", "DEFAULTS" };
 static const char *duration_source_names[] = { "set", "measured", "estimated", "default" };
 
 typedef struct {
@@ -611,6 +613,7 @@ static void task_defaults(planner_task *task) {
 	task->executions = 1;
 	task->twilight = PLANNER_TWILIGHT_NONE;
 	task->interrupt = PLANNER_INTERRUPT_AFTER_CURRENT;
+	task->defaults = true;
 	strcpy(task->reason, "-");
 }
 
@@ -1118,6 +1121,16 @@ static bool parse_editable(key_id key, char *value, planner_task *task, int line
 				task->enabled = true;
 			} else if (equals_ignore_case(value, "no")) {
 				task->enabled = false;
+			} else {
+				set_error(error, error_size, line, name, "expected yes or no");
+				return false;
+			}
+			return true;
+		case KEY_DEFAULTS:
+			if (equals_ignore_case(value, "yes")) {
+				task->defaults = true;
+			} else if (equals_ignore_case(value, "no")) {
+				task->defaults = false;
 			} else {
 				set_error(error, error_size, line, name, "expected yes or no");
 				return false;
@@ -1658,7 +1671,8 @@ double planner_task_duration(const planner_task *task, planner_duration_source *
 				break;
 			}
 		}
-		if (!measured && task->estimate_state == PLANNER_ESTIMATE_KNOWN && task->estimate_body == task->body_hash) {
+		// The estimate of a hook is only the validation of its task defaults, not a duration.
+		if (!measured && task->kind != PLANNER_HOOK && task->estimate_state == PLANNER_ESTIMATE_KNOWN && task->estimate_body == task->body_hash) {
 			result = PLANNER_DURATION_ESTIMATED;
 			duration = task->estimate;
 		}
@@ -1671,7 +1685,11 @@ double planner_task_duration(const planner_task *task, planner_duration_source *
 
 void planner_task_reason(const planner_task *task, char *buffer, size_t size) {
 	if (task->kind == PLANNER_HOOK) {
-		snprintf(buffer, size, "%s", task->has_trigger ? task->reason : "no trigger");
+		if (planner_defaults_invalid(task)) {
+			snprintf(buffer, size, "invalid defaults: %s", task->estimate_message);
+		} else {
+			snprintf(buffer, size, "%s", task->has_trigger ? task->reason : "no trigger");
+		}
 		return;
 	}
 	planner_counts counts;
@@ -1858,8 +1876,8 @@ static bool same_double(double a, double b) {
 	return a == b;
 }
 
-// Attributes that affect planning: everything except @name, and the @priority of a hook, which only orders the hooks of
-// an occurrence when they run.
+// Attributes that affect planning: everything except @name, @defaults, whose steps no duration counts, and the @priority of
+// a hook, which only orders the hooks of an occurrence when they run.
 static bool same_plan_attributes(const planner_task *a, const planner_task *b) {
 	bool hooks = a->kind == PLANNER_HOOK && b->kind == PLANNER_HOOK;
 	if (a->enabled != b->enabled || (a->priority != b->priority && !hooks) || a->executions != b->executions || a->retry != b->retry) {
@@ -1951,6 +1969,7 @@ unsigned planner_task_edit(planner_task *task, planner_task *edited, time_t now)
 	task->nightly_start = edited->nightly_start;
 	task->nightly_end = edited->nightly_end;
 	task->interrupt = edited->interrupt;
+	task->defaults = edited->defaults;
 	task->has_trigger = edited->has_trigger;
 	task->trigger_mask = edited->trigger_mask;
 	char *body = task->body;
@@ -2040,6 +2059,9 @@ static void append_editable(text_buffer *buffer, const planner_task *task) {
 			} else {
 				append_header(buffer, "retry", "%d", task->retry);
 			}
+		}
+		if (!task->defaults) {
+			append_header(buffer, "defaults", "no");
 		}
 	}
 	if (task->duration_set > 0) {
@@ -2191,7 +2213,8 @@ char *planner_task_serialize(const planner_task *task, bool store) {
 			}
 			buffer_append(&buffer, "// @record %s disposition=%s started=%s latest=%s returned=%s returns=%d ran=%s body=%08x\n", execution->uuid, disposition_names[execution->disposition], a, b, c, execution->returns, d, execution->body);
 		}
-		if (task->estimate_state == PLANNER_ESTIMATE_KNOWN || task->estimate_state == PLANNER_ESTIMATE_UNKNOWN || task->estimate_state == PLANNER_ESTIMATE_SCRIPT_ERROR) {
+		// The validation of task defaults is not stored: it belongs to the library of the present Scripting Agent.
+		if (task->kind != PLANNER_HOOK && (task->estimate_state == PLANNER_ESTIMATE_KNOWN || task->estimate_state == PLANNER_ESTIMATE_UNKNOWN || task->estimate_state == PLANNER_ESTIMATE_SCRIPT_ERROR)) {
 			if (task->estimate_state == PLANNER_ESTIMATE_KNOWN) {
 				char e[32], f[32], o[32], w[32];
 				format_number(task->estimate, a, sizeof(a));

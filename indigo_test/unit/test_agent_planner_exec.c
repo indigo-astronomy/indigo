@@ -89,7 +89,7 @@ static void run_wrapper_defines_planner_task(void) {
 	ASSERT_TRUE(task != NULL);
 	planner_execution *execution = planner_task_add_execution(task, PLANNER_PLANNED);
 	planner_task_add_execution(task, PLANNER_PLANNED);
-	char *script = planner_script_run(task, 1, "Planner Agent", task->execution[1].uuid);
+	char *script = planner_script_run(task, 1, "Planner Agent", task->execution[1].uuid, NULL);
 	char expected[512];
 	snprintf(expected, sizeof(expected), "planner_global.planner_task = { task: \"0f8c2a4e-5b1d-4c7a-9f3e-2a6b8c1d4e5f\", execution: \"%s\", name: \"M42 \\\"LRGB\\\"\", ra: 5.588138889, dec: -5.391111111, run: 2, estimate: false };", task->execution[1].uuid);
 	ASSERT_TRUE(strstr(script, expected) != NULL);
@@ -119,7 +119,7 @@ static void run_wrapper_defines_planner_task(void) {
 	planner_estimate_token(task, token, sizeof(token));
 	snprintf(expected, sizeof(expected), "%s%s:%08x", PLANNER_TOKEN_ESTIMATE, task->uuid, task->body_hash);
 	ASSERT_STREQ(expected, token);
-	script = planner_script_run(task, -1, "Planner Agent", token);
+	script = planner_script_run(task, -1, "Planner Agent", token, NULL);
 	ASSERT_TRUE(strstr(script, "execution: \"\", name: \"M42 \\\"LRGB\\\"\", ra: 5.588138889, dec: -5.391111111, run: 3, estimate: true };") != NULL);
 	ASSERT_TRUE(strstr(script, "Sequence.prototype.start = function() { started = true; counts = typeof this.estimate === \"function\" ? this.estimate() : null; };") != NULL);
 	ASSERT_TRUE(strstr(script, "Sequence.prototype.start = start;") != NULL);
@@ -134,7 +134,7 @@ static void run_wrapper_defines_planner_task(void) {
 	// Without @target there are no coordinates, and an empty name is the task UUID.
 	task = parse("// @task 1f8c2a4e-5b1d-4c7a-9f3e-2a6b8c1d4e5f\n" BODY);
 	ASSERT_TRUE(task != NULL);
-	script = planner_script_run(task, -1, "Planner Agent", "estimate:x");
+	script = planner_script_run(task, -1, "Planner Agent", "estimate:x", NULL);
 	ASSERT_TRUE(strstr(script, "name: \"1f8c2a4e-5b1d-4c7a-9f3e-2a6b8c1d4e5f\", run: 1, estimate: true };") != NULL);
 	ASSERT_TRUE(strstr(script, " ra: ") == NULL);
 	free(script);
@@ -820,15 +820,18 @@ static void trigger_precedence_and_rules(void) {
 	// UNSAFE, NIGHT_END, SHUTDOWN, SAFE, STARTUP, NIGHT_START, RESUME, IDLE.
 	static const planner_trigger order[] = { PLANNER_TRIGGER_UNSAFE, PLANNER_TRIGGER_NIGHT_END, PLANNER_TRIGGER_SHUTDOWN, PLANNER_TRIGGER_SAFE, PLANNER_TRIGGER_STARTUP, PLANNER_TRIGGER_NIGHT_START, PLANNER_TRIGGER_RESUME, PLANNER_TRIGGER_IDLE };
 	unsigned pending = all;
-	for (int i = 0; i < PLANNER_TRIGGER_COUNT; i++) {
+	for (int i = 0; i < (int)(sizeof(order) / sizeof(order[0])); i++) {
 		ASSERT_EQ_INT(order[i], planner_trigger_next(pending, all));
 		pending &= ~PLANNER_TRIGGER_BIT(order[i]);
 	}
+	// DEFAULTS is not an event: it never starts a hook.
+	ASSERT_EQ_INT((int)PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_DEFAULTS), (int)pending);
+	ASSERT_EQ_INT(-1, planner_trigger_next(pending, all));
 	// Only the allowed triggers start: UNSAFE and NIGHT_END in the hold.
 	ASSERT_EQ_INT(PLANNER_TRIGGER_NIGHT_END, planner_trigger_next(PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_END) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_STARTUP), PLANNER_TRIGGERS_IN_HOLD));
 	ASSERT_EQ_INT(-1, planner_trigger_next(PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_STARTUP) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_IDLE), PLANNER_TRIGGERS_IN_HOLD));
 	// UNSAFE cancels SAFE, STARTUP, NIGHT_START, RESUME and IDLE, and spares SHUTDOWN, NIGHT_END and UNSAFE hooks.
-	ASSERT_EQ_INT((int)(all & ~(PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_UNSAFE) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_END) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN))), (int)PLANNER_TRIGGERS_UNSAFE_CANCELS);
+	ASSERT_EQ_INT((int)(all & ~(PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_DEFAULTS) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_UNSAFE) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_END) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN))), (int)PLANNER_TRIGGERS_UNSAFE_CANCELS);
 	ASSERT_EQ_INT((int)(PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_END) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_UNSAFE)), (int)PLANNER_TRIGGERS_SPARED);
 	// Failure rules: NIGHT_END and IDLE are reported, every other trigger stops; a hook of two triggers follows the stricter.
 	for (int i = 0; i < PLANNER_TRIGGER_COUNT; i++) {
@@ -911,6 +914,124 @@ static void hook_selection_and_lead(void) {
 	ASSERT_EQ_INT(5, planner_hook_select(&ordered, PLANNER_TRIGGER_NIGHT_END, true, hooks, 8));
 	ASSERT_TRUE(hooks[0] == later && hooks[1] == late);
 	planner_store_clear(&ordered);
+}
+
+#define SETUP(uuid, lines) "// @task 00000000-0000-4000-8000-0000000000" uuid "\n// @kind hook\n" lines BODY
+
+static void task_defaults_selection_and_validation(void) {
+	planner_task *low = parse(SETUP("d1", "// @trigger DEFAULTS\n"));
+	planner_task *high = parse(SETUP("d2", "// @trigger STARTUP DEFAULTS\n// @priority 5\n"));
+	planner_task *off = parse(SETUP("d3", "// @trigger DEFAULTS\n// @priority 9\n// @enabled no\n"));
+	planner_task *event = parse(SETUP("d4", "// @trigger STARTUP\n// @priority 9\n"));
+	planner_task *ordinary = parse("// @name T\n" BODY);
+	ASSERT_TRUE(low != NULL && high != NULL && off != NULL && event != NULL && ordinary != NULL);
+	planner_store store = { { low, high, off, event, ordinary }, 5 };
+	ASSERT_TRUE(planner_defaults_select(&store) == high);
+	planner_defaults_reasons(&store);
+	ASSERT_STREQ("defaults not used: task 00000000-0000-4000-8000-0000000000d2 provides them", low->reason);
+	ASSERT_STREQ("-", high->reason);
+	ASSERT_STREQ("-", off->reason);
+	ASSERT_STREQ("-", event->reason);
+	high->enabled = false;
+	ASSERT_TRUE(planner_defaults_select(&store) == low);
+	planner_defaults_reasons(&store);
+	ASSERT_STREQ("-", low->reason);
+	low->enabled = false;
+	ASSERT_TRUE(planner_defaults_select(&store) == NULL);
+	// Only hooks with DEFAULTS are validated; the validation is never a duration and never stored.
+	ASSERT_TRUE(planner_estimate_needed(low));
+	ASSERT_FALSE(planner_estimate_needed(event));
+	double durations_before = planner_task_duration(low, NULL);
+	planner_dispatch valid = counts("", "", "", "", "");
+	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(low, &valid, 5, 5, durations));
+	ASSERT_FALSE(planner_estimate_needed(low));
+	ASSERT_FALSE(planner_defaults_invalid(low));
+	ASSERT_NEAR(durations_before, planner_task_duration(low, NULL), 0);
+	char *text = planner_task_serialize(low, true);
+	ASSERT_TRUE(text != NULL && strstr(text, "@estimate") == NULL);
+	free(text);
+	// Invalid defaults name the reason; the next Scripting Agent validates them again, whatever the result was.
+	planner_dispatch_set(&valid, "RESULT", "step 'wait' is not allowed");
+	ASSERT_EQ_INT(PLANNER_ESTIMATED_SCRIPT_ERROR, planner_estimate_apply(low, &valid, 5, 5, durations));
+	ASSERT_TRUE(planner_defaults_invalid(low));
+	char reason[INDIGO_VALUE_SIZE];
+	low->enabled = true;
+	planner_task_reason(low, reason, sizeof(reason));
+	ASSERT_STREQ("invalid defaults: step 'wait' is not allowed", reason);
+	ASSERT_EQ_INT(0, planner_estimate_retry_environment(&store));
+	ASSERT_TRUE(planner_defaults_invalid(low));
+	planner_defaults_forget(&store);
+	ASSERT_TRUE(planner_estimate_needed(low));
+	ASSERT_FALSE(planner_defaults_invalid(low));
+	planner_store_clear(&store);
+}
+
+// The verdict of a run on defaults that no validation answered for: it marks the text that was sent and nothing else.
+static void task_defaults_verdict_of_a_run(void) {
+	char reason[INDIGO_VALUE_SIZE], rest[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(planner_defaults_verdict("Defaults: invalid: step 'wait' is not allowed", reason, rest));
+	ASSERT_STREQ("step 'wait' is not allowed", reason);
+	ASSERT_STREQ("", rest);
+	ASSERT_TRUE(planner_defaults_verdict("Defaults: invalid: step 'wait' is not allowed\nScript error: late", reason, rest));
+	ASSERT_STREQ("step 'wait' is not allowed", reason);
+	ASSERT_STREQ("Script error: late", rest);
+	ASSERT_FALSE(planner_defaults_verdict("Defaults: the Sequencer library is too old", reason, rest));
+	ASSERT_STREQ("", reason);
+	ASSERT_STREQ("Defaults: the Sequencer library is too old", rest);
+	ASSERT_FALSE(planner_defaults_verdict("", reason, rest));
+	ASSERT_STREQ("", rest);
+	planner_task *setup = parse(SETUP("d1", "// @trigger DEFAULTS\n"));
+	planner_task *event = parse(SETUP("d4", "// @trigger STARTUP\n"));
+	ASSERT_TRUE(setup != NULL && event != NULL);
+	planner_store store = { { setup, event }, 2 };
+	uint32_t body = setup->body_hash;
+	planner_estimate_fail(setup, "no answer within 10 s");
+	ASSERT_TRUE(planner_defaults_refute(&store, "", body, "wrong") == NULL);
+	ASSERT_TRUE(planner_defaults_refute(&store, "00000000-0000-4000-8000-0000000000d9", body, "wrong") == NULL);
+	ASSERT_TRUE(planner_defaults_refute(&store, setup->uuid, body + 1, "wrong") == NULL);
+	ASSERT_TRUE(planner_defaults_refute(&store, event->uuid, event->body_hash, "wrong") == NULL);
+	ASSERT_FALSE(planner_defaults_invalid(setup));
+	ASSERT_TRUE(planner_defaults_refute(&store, setup->uuid, body, "wrong") == setup);
+	ASSERT_TRUE(planner_defaults_invalid(setup));
+	ASSERT_STREQ("wrong", setup->estimate_message);
+	ASSERT_FALSE(planner_estimate_needed(setup));
+	// Told once, and a setup whose validation found it valid stays valid.
+	ASSERT_TRUE(planner_defaults_refute(&store, setup->uuid, body, "again") == NULL);
+	ASSERT_STREQ("wrong", setup->estimate_message);
+	planner_dispatch valid = counts("", "", "", "", "");
+	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(setup, &valid, 5, 5, durations));
+	ASSERT_TRUE(planner_defaults_refute(&store, setup->uuid, body, "wrong") == NULL);
+	ASSERT_FALSE(planner_defaults_invalid(setup));
+	planner_store_clear(&store);
+}
+
+static void task_defaults_in_the_wrappers(void) {
+	planner_task *task = parse("// @name T\n" BODY);
+	planner_task *setup = parse(SETUP("d1", "// @trigger DEFAULTS\n"));
+	ASSERT_TRUE(task != NULL && setup != NULL);
+	planner_task_add_execution(task, PLANNER_PLANNED);
+	char *plain = planner_script_run(task, 0, "Planner Agent", "t", NULL);
+	ASSERT_TRUE(strstr(plain, "defaults") == NULL);
+	free(plain);
+	char *script = planner_script_run(task, 0, "Planner Agent", "t", "setup \"x\"");
+	ASSERT_TRUE(strstr(script, "defaults = null, invalid = \"\", setup = \"setup \\\"x\\\"\";") != NULL);
+	const char *check = strstr(script, "defaults.check_defaults()");
+	const char *prepend = strstr(script, "this.prepend_defaults(defaults); return start.apply(this, arguments);");
+	const char *body = strstr(script, "(0, eval)(body)");
+	ASSERT_TRUE(check != NULL && prepend != NULL && body != NULL && check < prepend && prepend < body);
+	ASSERT_TRUE(strstr(body, "Sequence.prototype.start = start;") != NULL);
+	// Invalid defaults are left out and reported in front of the warning of the body, the task isn't at fault for them.
+	ASSERT_TRUE(strstr(script, "invalid = \"" PLANNER_WARNING_DEFAULTS_INVALID "\" + result.replace(/\\s+/g, \" \"); defaults = null; result = \"\";") != NULL);
+	ASSERT_TRUE(strstr(body, "warning = invalid + (warning != \"\" ? \"\\n\" + warning : \"\");") != NULL);
+	free(script);
+	// The validation builds and checks the setup and neither starts nor estimates it.
+	script = planner_script_run(setup, -1, "Planner Agent", "estimate:x", NULL);
+	ASSERT_TRUE(strstr(script, "defaults.check_defaults()") != NULL);
+	ASSERT_TRUE(strstr(script, "prepend_defaults(defaults)") == NULL);
+	ASSERT_TRUE(strstr(script, "this.estimate()") == NULL);
+	free(script);
+	planner_task_free(task);
+	planner_task_free(setup);
 }
 
 static void hook_records(void) {
@@ -1054,6 +1175,9 @@ int main(void) {
 		{ "urgent_selection_matches_full_checks", urgent_selection_matches_full_checks },
 		{ "trigger_precedence_and_rules", trigger_precedence_and_rules },
 		{ "hook_selection_and_lead", hook_selection_and_lead },
+		{ "task_defaults_selection_and_validation", task_defaults_selection_and_validation },
+		{ "task_defaults_verdict_of_a_run", task_defaults_verdict_of_a_run },
+		{ "task_defaults_in_the_wrappers", task_defaults_in_the_wrappers },
 		{ "hook_records", hook_records },
 		{ "safety_states_and_hold", safety_states_and_hold },
 		{ "clock_seam", clock_seam }

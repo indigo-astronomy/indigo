@@ -192,9 +192,48 @@ test('the form offers what the kind allows and cleans a new draft when the kind 
 	assert.equal(field(text.replace('urgent', 'ordinary'), 'Interrupt policy'), undefined);
 	assert.equal(field('x', 'Minimum altitude (°)'), undefined);
 	const hook = '// @kind hook\n// @trigger UNSAFE STARTUP\n\nx';
-	assert.deepEqual(plain(js.plannerSections(hook, 'hook')).map(section => section.title), ['Task', 'Hook events']);
+	assert.deepEqual(plain(js.plannerSections(hook, 'hook')).map(section => section.title), ['Task', 'Hook events', 'Task defaults']);
 	assert.equal(js.plannerValue(field(hook, 'Night start').write(true), 'trigger'), 'STARTUP NIGHT_START UNSAFE');
 	assert.equal(js.plannerValue(field('// @kind hook\n// @trigger SAFE\n\nx', 'Safe').write(false), 'trigger'), null);
+});
+
+test('the task defaults of a hook are kept and set by the form', () => {
+	const label = 'Common setup before every task (not an event)';
+	const setup = '// @name Setup\n// @kind hook\n// @trigger DEFAULTS\n\nx';
+	assert.equal(field(setup, 'Startup', 'hook').write(true), setup.replace('DEFAULTS', 'STARTUP DEFAULTS'));
+	const both = setup.replace('DEFAULTS', 'STARTUP DEFAULTS');
+	assert.equal(field(both, 'Startup', 'hook').write(false), setup);
+	assert.equal(field(setup, label, 'hook').value, true);
+	assert.equal(field(both, label, 'hook').write(false), setup.replace('DEFAULTS', 'STARTUP'));
+	const event = '// @kind hook\n// @trigger unsafe\n\nx';
+	assert.equal(field(event, label, 'hook').value, false);
+	assert.equal(js.plannerValue(field(event, label, 'hook').write(true), 'trigger'), 'UNSAFE DEFAULTS');
+	assert.equal(js.plannerSections(setup, 'hook')[1].fields.length, 8);
+	assert.equal(field('x', label), undefined);
+});
+
+test('the form keeps triggers and header lines it does not know', () => {
+	const text = '// @kind hook\n// @trigger LATER SAFE\n// @future 1  2\n// note\n\nx';
+	assert.equal(field(text, 'Startup', 'hook').write(true), text.replace('LATER SAFE', 'STARTUP SAFE LATER'));
+	assert.equal(field(text, 'Priority', 'hook').write('5'), text.replace('// note', '// @priority 5\n// note'));
+	assert.equal(field('// @future 1\n\nx', 'Kind').write('hook'), '// @future 1\n// @kind hook\n\nx');
+});
+
+test('the opt-out from the task defaults round-trips and is written only for no', () => {
+	for (const kind of ['ordinary', 'urgent']) {
+		const text = `// @name A\n// @kind ${kind}\n\nx`, out = `// @name A\n// @kind ${kind}\n// @defaults no\n\nx`;
+		assert.equal(field(text, 'Use the task defaults', kind).value, true);
+		assert.equal(field(text, 'Use the task defaults', kind).write(false), out);
+		assert.equal(field(out, 'Use the task defaults', kind).value, false);
+		assert.equal(field(out, 'Use the task defaults', kind).write(true), text);
+		assert.equal(js.plannerValue(field(text, 'Enabled', kind).write(false), 'defaults'), null);
+		assert.equal(js.plannerValue(field(out, 'Priority', kind).write('5'), 'defaults'), 'no');
+	}
+	assert.equal(field('// @kind hook\n\nx', 'Use the task defaults'), undefined);
+	assert.equal(field('// @defaults no\n\nx', 'Kind').write('hook'), '// @kind hook\n\nx');
+	// The agent does not publish the default, so an own yes is not a conflict, an own no is.
+	assert.equal(js.plannerComparable('// @name A\n// @defaults YES\n\nx'), js.plannerComparable('// @name A\n\nx'));
+	assert.notEqual(js.plannerComparable('// @name A\n// @defaults no\n\nx'), js.plannerComparable('// @name A\n\nx'));
 });
 
 test('a new task is accepted when it is published and refused by the alert of the add property', () => {

@@ -6053,6 +6053,7 @@
 		C0DE20261128000000000005 /* test_ccd_sbig_ethsim.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_sbig_ethsim.c; sourceTree = "<group>"; };
 		C0DE20261128000000000007 /* original_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = original_reference_trace.txt; sourceTree = "<group>"; };
 		C0DE20261128000000000008 /* generated_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = generated_reference_trace.txt; sourceTree = "<group>"; };
+		C0DE20261226A00100000001 /* test_agent_planner_defaults.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_defaults.c; sourceTree = "<group>"; };
 		C0DE20261129A00100000001 /* test_agent_planner_hooks.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_hooks.c; sourceTree = "<group>"; };
 		C0DE20261129A00100000002 /* test_agent_planner_safety.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_safety.c; sourceTree = "<group>"; };
 		C0DE20261216CF7000000001 /* test_agent_scheduler_planner_exclusion.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_planner_exclusion.c; sourceTree = "<group>"; };
@@ -14754,6 +14755,7 @@
 				DE789DA58B36D74959386E25 /* test_agent_planner_config.c */,
 				EEE1C872DDF5A9D6775A6AF3 /* test_agent_planner_reschedule.c */,
 				EE41C298BAD3032B57FFF6EF /* test_agent_planner_scripting.c */,
+				C0DE20261226A00100000001 /* test_agent_planner_defaults.c */,
 				C0DE20261129A00100000001 /* test_agent_planner_hooks.c */,
 				C0DE20261129A00100000002 /* test_agent_planner_safety.c */,
 				C0DE20261216CF7000000001 /* test_agent_scheduler_planner_exclusion.c */,

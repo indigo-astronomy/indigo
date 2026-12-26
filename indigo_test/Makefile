@@ -196,6 +196,7 @@ INTEGRATION_TESTS = $(INTEGRATION_BUILD)/test_additional_instances \
 	$(INTEGRATION_BUILD)/test_agent_planner_reschedule \
 	$(INTEGRATION_BUILD)/test_agent_planner_scripting \
 	$(INTEGRATION_BUILD)/test_agent_planner_hooks \
+	$(INTEGRATION_BUILD)/test_agent_planner_defaults \
 	$(INTEGRATION_BUILD)/test_agent_planner_safety \
 	$(INTEGRATION_BUILD)/test_agent_scheduler_planner_exclusion \
 	$(INTEGRATION_BUILD)/test_agent_imager_guider_mount \
@@ -2893,6 +2894,14 @@ $(INTEGRATION_BUILD)/test_agent_planner_hooks: integration/test_agent_planner_ho
 .PHONY: test-agent-planner-hooks
 test-agent-planner-hooks: check-lib $(INTEGRATION_BUILD)/test_agent_planner_hooks
 	$(INTEGRATION_BUILD)/test_agent_planner_hooks
+
+# The task defaults of the Planner Agent, with the same build of the Scripting Agent.
+$(INTEGRATION_BUILD)/test_agent_planner_defaults: integration/test_agent_planner_defaults.c integration/planner_test_common.h test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a $(TEST_LDFLAGS) -lindigocat
+
+.PHONY: test-agent-planner-defaults
+test-agent-planner-defaults: check-lib $(INTEGRATION_BUILD)/test_agent_planner_defaults
+	$(INTEGRATION_BUILD)/test_agent_planner_defaults
 
 $(INTEGRATION_BUILD)/test_agent_planner_safety: integration/test_agent_planner_safety.c integration/planner_test_common.h test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a $(TEST_LDFLAGS) -lindigocat

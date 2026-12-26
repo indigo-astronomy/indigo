@@ -757,6 +757,7 @@ static bool fake_ignores_abort = false;		// an abort is counted, but the sequenc
 static int fake_estimates_ignored = 0;		// estimates the stand-in leaves without an answer
 static int fake_estimates = 0;						// estimates it received
 static char fake_waits[16] = "2";						// the waits, in seconds, of every estimate it answers
+static const char *fake_warning = "";			// the WARNING of every run it starts
 static fake_mode fake_flush_mode = FAKE_START;	// how fake_flush() answers a held dispatch
 static indigo_device *fake_device = NULL;
 // A remote Scripting Agent behind a slow link: the requests it receives are held and processed later in the order they
@@ -823,7 +824,7 @@ static void fake_set_state(indigo_property_state state, const char *message) {
 }
 
 static void fake_answer(const char *token, const char *kind, const char *result, bool estimate) {
-	const char *values[] = { AGENT, token, kind, result, "", estimate ? "0" : "", estimate ? "0" : "", estimate ? "0" : "", estimate ? fake_waits : "", estimate ? "false" : "", estimate ? "true" : "" };
+	const char *values[] = { AGENT, token, kind, result, !strcmp(kind, "run") ? fake_warning : "", estimate ? "0" : "", estimate ? "0" : "", estimate ? "0" : "", estimate ? fake_waits : "", estimate ? "false" : "", estimate ? "true" : "" };
 	for (int i = 0; i < 11; i++) {
 		indigo_set_text_item_value(fake_dispatch->items + i, values[i]);
 	}
@@ -2560,6 +2561,119 @@ static void estimate_sent_again_after_relating_again(void) {
 	stop_agents();
 }
 
+// A run waits for the validation of the task defaults, without an answer for PLANNER_ESTIMATE_WAIT seconds; then it goes on
+// with them, its wrapper checks them again.
+static void run_waits_for_the_validation_of_the_defaults(void) {
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Held", 2));
+	ASSERT_TRUE(estimated("Held", "00:00:02"));
+	int before = fake_estimates;
+	fake_estimates_ignored = 1;
+	double started = indigo_monotonic_time();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Setup\n// @kind hook\n// @trigger DEFAULTS\n\nvar d = new Sequence();\nd.set_gain(10);\nd.start();"));
+	fake_modes[0] = FAKE_HELD;
+	fake_mode_count = 1;
+	fake_mode_next = 0;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_REASON_ITEM_NAME, "validating the task defaults", 5));
+	ASSERT_FALSE(task_contains("Held", " RUNNING "));
+	ASSERT_TRUE(wait_task("Held", " RUNNING ", 15));
+	ASSERT_TRUE(indigo_monotonic_time() - started > PLANNER_ESTIMATE_WAIT - 1);
+	ASSERT_EQ_INT(before + 1, fake_estimates);
+	ASSERT_TRUE(task_contains("Setup", " defaults not validated: no answer within 10 s\n"));
+	ASSERT_TRUE(wait_held(1, 5));
+	pthread_mutex_lock(&fake_mutex);
+	bool prepended = fake_held[0].script != NULL && strstr(fake_held[0].script, "this.prepend_defaults(defaults)") != NULL;
+	pthread_mutex_unlock(&fake_mutex);
+	ASSERT_TRUE(prepended);
+	fake_flush();
+	ASSERT_TRUE(wait_state(SCRIPTING, STATE, INDIGO_BUSY_STATE, 5));
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	stop_agents();
+}
+
+// The setup got no answer to its validation and the wrapper of the run finds it invalid: that verdict is kept like that of
+// a validation, the run goes on without the setup, and so do the later ones, until the next start is refused.
+static void verdict_of_the_wrapper_marks_the_defaults(void) {
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("First", 2));
+	ASSERT_TRUE(estimated("First", "00:00:02"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Second", 2));
+	ASSERT_TRUE(estimated("Second", "00:00:02"));
+	fake_estimates_ignored = 1;
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Setup\n// @kind hook\n// @trigger DEFAULTS\n\nvar d = new Sequence();\nd.select_filter(\"R\");\nd.start();"));
+	ASSERT_TRUE(wait_task("Setup", " defaults not validated: no answer within 10 s\n", 15));
+	fake_modes[0] = fake_modes[1] = FAKE_HELD;
+	fake_mode_count = 2;
+	fake_mode_next = 0;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_held(1, 10));
+	fake_warning = PLANNER_RESULT_DEFAULTS "invalid: step 'select_filter' is not allowed\n" PLANNER_RESULT_SCRIPT_ERROR "late";
+	fake_flush();
+	fake_warning = "";
+	ASSERT_TRUE(wait_task("Setup", "// @reason invalid defaults: step 'select_filter' is not allowed\n", 5));
+	ASSERT_TRUE(task_contains("Setup", " invalid defaults: step 'select_filter' is not allowed\n"));
+	ASSERT_TRUE(wait_message(" are invalid: step 'select_filter' is not allowed", 5));
+	ASSERT_TRUE(wait_message(" runs without the task defaults, they are invalid: step 'select_filter' is not allowed", 5));
+	ASSERT_TRUE(wait_message(": " PLANNER_RESULT_SCRIPT_ERROR "late", 5));
+	ASSERT_TRUE(task_contains("First", " RUNNING "));
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_TRUE(wait_task("First", "// @state SUCCEEDED ", 5));
+	ASSERT_TRUE(wait_held(1, 10));
+	pthread_mutex_lock(&fake_mutex);
+	bool prepended = fake_held[0].script != NULL && strstr(fake_held[0].script, "prepend_defaults") != NULL;
+	pthread_mutex_unlock(&fake_mutex);
+	ASSERT_FALSE(prepended);
+	fake_flush();
+	ASSERT_TRUE(wait_state(SCRIPTING, STATE, INDIGO_BUSY_STATE, 5));
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	ASSERT_EQ_INT(1, count_messages(" are invalid: ") - count_messages(" they are invalid: "));
+	ASSERT_EQ_INT(2, count_messages(" runs without the task defaults, they are invalid: "));
+	char message[INDIGO_VALUE_SIZE];
+	unsigned before = revision(AGENT, START);
+	start_process(AGENT_PLANNER_EXECUTE_PLAN_ITEM_NAME);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_settled(AGENT, START, before, 5));
+	start_message(message, sizeof(message));
+	ASSERT_TRUE(strstr(message, " are invalid: step 'select_filter' is not allowed") != NULL);
+	stop_agents();
+}
+
+// The verdict belongs to the text that was sent: a setup edited or deleted before the answer arrives is not marked.
+static void verdict_on_an_edited_or_deleted_setup(void) {
+	for (int deleted = 0; deleted < 2; deleted++) {
+		ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Held", 2));
+		ASSERT_TRUE(estimated("Held", "00:00:02"));
+		fake_estimates_ignored = 1;
+		ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Setup\n// @kind hook\n// @trigger DEFAULTS\n\nvar d = new Sequence();\nd.select_filter(\"R\");\nd.start();"));
+		ASSERT_TRUE(wait_task("Setup", " defaults not validated: no answer within 10 s\n", 15));
+		fake_modes[0] = FAKE_HELD;
+		fake_mode_count = 1;
+		fake_mode_next = 0;
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_held(1, 10));
+		char uuid[64];
+		free(task_named("Setup", uuid));
+		ASSERT_EQ_INT(INDIGO_OK_STATE, edit_task(uuid, deleted ? "" : "// @name Setup\n// @kind hook\n// @trigger DEFAULTS\n\nvar d = new Sequence();\nd.set_gain(10);\nd.start();"));
+		fake_warning = PLANNER_RESULT_DEFAULTS "invalid: step 'select_filter' is not allowed";
+		fake_flush();
+		fake_warning = "";
+		ASSERT_TRUE(wait_message(" runs without the task defaults, they are invalid: step 'select_filter' is not allowed", 5));
+		ASSERT_TRUE(wait_state(SCRIPTING, STATE, INDIGO_BUSY_STATE, 5));
+		fake_set_state(INDIGO_OK_STATE, "");
+		ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+		ASSERT_TRUE(task_contains("Held", "// @state SUCCEEDED "));
+		ASSERT_EQ_INT(0, count_messages(" are invalid: ") - count_messages(" they are invalid: "));
+		if (!deleted) {
+			ASSERT_TRUE(wait_task("Setup", "// @reason -\n", 5));
+			ASSERT_FALSE(task_contains("Setup", "invalid defaults"));
+		}
+		stop_agents();
+	}
+}
+
 // 7.10: the Scripting Agent disappears while a sequence runs.
 static void scripting_agent_lost(void) {
 	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
@@ -2998,7 +3112,7 @@ static void track_offset_of_a_foreign_run_is_left_alone(void) {
 	planner_task *task = planner_task_new();
 	ASSERT_TRUE(planner_task_parse(text, PLANNER_PARSE_CLIENT, task, error, sizeof(error)));
 	planner_execution *execution = planner_task_add_execution(task, PLANNER_PLANNED);
-	char *script = planner_script_run(task, 0, AGENT, execution->uuid);
+	char *script = planner_script_run(task, 0, AGENT, execution->uuid, NULL);
 	ASSERT_TRUE(run_script(script));
 	free(script);
 	planner_task_free(task);
@@ -3942,6 +4056,9 @@ int main(void) {
 		{ "start_right_after_the_restore", start_right_after_the_restore },
 		{ "restart_after_an_estimate_and_the_end_of_the_run", restart_after_an_estimate_and_the_end_of_the_run },
 		{ "estimate_sent_again_after_relating_again", estimate_sent_again_after_relating_again },
+		{ "run_waits_for_the_validation_of_the_defaults", run_waits_for_the_validation_of_the_defaults },
+		{ "verdict_of_the_wrapper_marks_the_defaults", verdict_of_the_wrapper_marks_the_defaults },
+		{ "verdict_on_an_edited_or_deleted_setup", verdict_on_an_edited_or_deleted_setup },
 		{ "scripting_agent_lost", scripting_agent_lost },
 		{ "track_offset_is_cleared_around_runs", track_offset_is_cleared_around_runs },
 		{ "track_offset_is_cleared_after_interruptions", track_offset_is_cleared_after_interruptions },

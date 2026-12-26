@@ -6,7 +6,7 @@ Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000017`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000018`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -138,7 +138,8 @@ All times are UTC `time_t` from `planner_time()`, which the unit tests replace t
 | `@twilight` | `civil`, `nautical`, `astronomical`, `none`, degrees | `astronomical` with `@target`, else `none` | degrees −90..90 | O U |
 | `@window` | `<start\|-> <end\|->` or `HH:MM HH:MM` | open | absolute end after start; nightly UTC window, `HH:MM` only, ends not equal, `end < start` crosses midnight; both ends of the same form | O U |
 | `@interrupt` | `after_current`, `abort_current` | `after_current` | | U |
-| `@trigger` | trigger list | none | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE`; unknown or repeated names refused; written uppercase in this order | H |
+| `@defaults` | `yes`, `no` | `yes` | `no` runs the task without the task defaults (11.3) | O U |
+| `@trigger` | trigger list | none | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE`, `DEFAULTS` (11.3); unknown or repeated names refused; written uppercase in this order | H |
 
 ### 4.3 Published form
 
@@ -166,7 +167,7 @@ Timestamps are `YYYY-MM-DDTHH:MM:SSZ`, written with `indigo_timetoisogm()` plus 
 // @estimate <body hash> <unknown|error> <message>
 ```
 
-All `@record` lines follow all `@execution` lines (`after a @record line` otherwise). `@estimate` is written only for a known estimate, `unknown` or a script error; an environment failure is not stored, so it is retried after a restart. A known estimate keeps the counts of `estimate()`; `slow=` holds the counts of the slow steps by type (the items of `AGENT_PLANNER_OPERATION_DURATIONS`), `-` when there are none. Its seconds are informative, the duration is computed again from the counts, the current overheads and the operation durations when the task is restored (7.9). A known estimate without counts, or without `slow=`, written by an earlier version whose `operations` included the slow steps, is read as no estimate, so the body is estimated again.
+All `@record` lines follow all `@execution` lines (`after a @record line` otherwise). `@estimate` is written only for a known estimate, `unknown` or a script error; an environment failure is not stored, so it is retried after a restart, and neither is the validation of task defaults (11.3). A known estimate keeps the counts of `estimate()`; `slow=` holds the counts of the slow steps by type (the items of `AGENT_PLANNER_OPERATION_DURATIONS`), `-` when there are none. Its seconds are informative, the duration is computed again from the counts, the current overheads and the operation durations when the task is restored (7.9). A known estimate without counts, or without `slow=`, written by an earlier version whose `operations` included the slow steps, is read as no estimate, so the body is estimated again.
 
 ### 4.5 Parse modes
 
@@ -366,7 +367,7 @@ Both strategies set each record's start, end (start plus effective duration), la
 
 `planner_task_duration()` returns the first of: `@duration` (`set`); the run length of the latest `SUCCEEDED` record whose body hash equals the current body, without the time it was paused (`measured`, 9.6); the estimate of the current body (`estimated`); 3600 s (`default`).
 
-Estimates (`estimator_kick()`, `planner_estimate_needed()`) run one at a time whenever a Scripting Agent is related, also during a running sequence, because an urgent task added then needs its duration at once (the marker keeps the run in `RUN`, 8.2): at ADD and body edit, at any edit of a task with a script error or a failed estimate, after the configuration restore for a task without an estimate of its body, and, for environment failures, when a Scripting Agent appears (`planner_estimate_retry_environment()`). Hooks get none.
+Estimates (`estimator_kick()`, `planner_estimate_needed()`) run one at a time whenever a Scripting Agent is related, also during a running sequence, because an urgent task added then needs its duration at once (the marker keeps the run in `RUN`, 8.2): at ADD and body edit, at any edit of a task with a script error or a failed estimate, after the configuration restore for a task without an estimate of its body, and, for environment failures, when a Scripting Agent appears (`planner_estimate_retry_environment()`). Hooks get none; the estimate of a hook with `DEFAULTS` is its validation (11.3), is sent before the others and is never a duration.
 
 `planner_estimate_apply()` keeps the counts of `Sequence.prototype.estimate()` and `planner_estimate_overheads()` turns them into
 
@@ -410,9 +411,10 @@ The planner never relies on a library loaded by a client. It loads the embedded 
 2. for a run, refuses when `indigo_sequencer.sequence` is not null (`Another sequence is running`);
 3. loads the embedded library when no sequence runs;
 4. defines the global `planner_task` (`task`, `execution`, `name`, `run`, `estimate`, and `ra`, `dec` with `@target`; strings as JSON literals, `planner_script_json()`); an estimate restores the previous value, or deletes it, when it ends, also after a throw;
-5. evaluates the escaped body with indirect `eval` in global scope; for an estimate `Sequence.prototype.start` is replaced by a function that stores `this.estimate()` and restored afterwards;
-6. for a run, reports `The task did not start a sequence` when `indigo_sequencer.sequence` is still null, or the script error;
-7. defines or updates `AGENT_PLANNER_DISPATCH` (text, RO, group `Planner`) with `OWNER`, `TOKEN`, `RUN`, `KIND` (`run`, `estimate`, `prepare`), `RESULT`, `WARNING`, `EXPOSURE`, `FRAMES`, `OPERATIONS`, `WAITS`, `UNKNOWN`, `SUPPORTED` and one item per slow step type with its count of `estimate().slow`.
+5. for a run with task defaults, builds and checks their sequence and puts it in front of the one of the body (11.3); without them the script is the same as before they existed;
+6. evaluates the escaped body with indirect `eval` in global scope; for an estimate `Sequence.prototype.start` is replaced by a function that stores `this.estimate()` and restored afterwards;
+7. for a run, reports `The task did not start a sequence` when `indigo_sequencer.sequence` is still null, or the script error;
+8. defines or updates `AGENT_PLANNER_DISPATCH` (text, RO, group `Planner`) with `OWNER`, `TOKEN`, `RUN`, `KIND` (`run`, `estimate`, `prepare`), `RESULT`, `WARNING`, `EXPOSURE`, `FRAMES`, `OPERATIONS`, `WAITS`, `UNKNOWN`, `SUPPORTED` and one item per slow step type with its count of `estimate().slow`.
 
 Tokens: the execution UUID for a run, `estimate:<task uuid>:<body hash %08x>` for an estimate, `prepare:<process start>#<n>` for the start (the counter keeps a late answer of an earlier attempt from confirming a later one). `TOKEN` names the last answer, so an estimate during a run replaces it. `RUN` names the run whose sequence is the current one at every answer, also of an estimate: a confirmed run keeps its token together with its `indigo_sequencer.sequence` in the global `indigo_planner_run`, and `RUN` is empty while no sequence or another one runs. The property outlives library reloads and planner restarts, which reconciliation needs. The planner relies on `indigo_sequencer.sequence` being non-null exactly while a sequence runs; an integration test pins this.
 
@@ -441,7 +443,7 @@ A clearing ends at the latest after `STOP_TIMEOUT` with the message `The track r
 
 ### 9.1 Start (`execute_start()`, `execute_started()`)
 
-1. Refused at once: `No Scripting Agent is related`, `Agents must be on the host of the Scripting Agent`, `No site: relate a Mount Agent with a valid site`, `A process is already running`.
+1. Refused at once: `No Scripting Agent is related`, `Agents must be on the host of the Scripting Agent`, `No site: relate a Mount Agent with a valid site`, `The task defaults <uuid> are invalid: <reason>` (11.3), `A process is already running`.
 2. An orphan of a restart (9.11) is adopted first (`Plan execution started, the running execution <uuid> is adopted`); prepare follows when its sequence ends.
 3. Prepare and take (8.3). A foreign sequence postpones the start: PHASE `STARTING`, REASON `another sequence is running`, prepare again when `SEQUENCE_STATE` leaves Busy. `The sequencer is taken, the plan is executed` confirms.
 4. Stale `PLANNED` records become missed windows and window expiry is applied; reachability is applied by the next planning run.
@@ -466,7 +468,7 @@ Called from `executor_tick()`; the first step that applies acts:
 
 ### 9.3 Dispatch (`dispatch()`)
 
-The record becomes `RUNNING` (`planner_exec_run()`; an urgent dispatch takes or creates its record), the `.config` is saved, the task item and the status are published, and the wrapper is sent with `START_TIMEOUT` (`start_timed_out()`). A slip beyond `SLIP_TOLERANCE` dirties the plan.
+Before an ordinary or urgent dispatch the executor waits for a pending validation of the task defaults (`defaults_step()`, 11.3) and for the track rate offset (8.4). The record becomes `RUNNING` (`planner_exec_run()`; an urgent dispatch takes or creates its record), the `.config` is saved, the task item and the status are published, and the wrapper is sent with `START_TIMEOUT` (`start_timed_out()`). A slip beyond `SLIP_TOLERANCE` dirties the plan.
 
 ### 9.4 Outcome (`dispatch_answer()`, `sequence_event()`, `sequence_outcome()`, `planner_exec_outcome()`)
 
@@ -520,7 +522,7 @@ For user ABORT and ABORT_TASK, urgent and unsafe interruptions, aborted foreign 
 
 ### 9.10 State between executions
 
-The planner sets nothing on the Imager Agent and resets nothing between executions except the track rate offset of the mount (8.4). Bodies label their data (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_subdirectory()`) and set up the state they need; shared settings such as the storage root (`set_directory()`) and the meridian flip belong in a `STARTUP` hook. While the planner owns the sequencer, `Sequencer.js` sends a warning for a `set_directory()` step that changes the storage root, because the images under the previous root drop out of `AGENT_IMAGER_DOWNLOAD_FILES`; the folder of a task or execution is chosen with `set_subdirectory()`, relative to the root.
+The planner itself sets nothing on the Imager Agent and resets nothing between executions except the track rate offset of the mount (8.4); quick settings that every task should start from belong in the task defaults (11.3). Bodies label their data (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_subdirectory()`) and set up the state they need; shared settings such as the storage root (`set_directory()`) and the meridian flip belong in a `STARTUP` hook. While the planner owns the sequencer, `Sequencer.js` sends a warning for a `set_directory()` step that changes the storage root, because the images under the previous root drop out of `AGENT_IMAGER_DOWNLOAD_FILES`; the folder of a task or execution is chosen with `set_subdirectory()`, relative to the root.
 
 ### 9.11 Restart reconciliation (`reconcile()`, `try_reconcile()`, `orphan_outcome()`)
 
@@ -571,6 +573,30 @@ A failure of a stopping trigger (`planner_trigger_stops()`) skips the remaining 
 - **Precedence**: `UNSAFE`, `NIGHT_END`, `SHUTDOWN`, `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME`, `IDLE` (`planner_trigger_next()`); at most one pending occurrence per trigger; `UNSAFE` cancels pending `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME` and `IDLE` (`PLANNER_TRIGGERS_UNSAFE_CANCELS`).
 - **In the hold** only `UNSAFE` and `NIGHT_END` occurrences start, plus `SHUTDOWN` (`PLANNER_TRIGGERS_IN_HOLD`, `hold_spares()`). A hook aborted by the hold becomes `UNPLANNED` with `<triggers>: aborted: unsafe`, no failure; an aborted `STARTUP` runs again after the hold, an aborted `NIGHT_START` does not.
 
+### 11.3 Task defaults (`planner_defaults_*`, `defaults_step()`)
+
+A common equipment setup in front of every ordinary and urgent execution. It is a hook with the trigger `DEFAULTS`, so storage, edit, `@enabled`, `@priority`, the restore and `RESET`, which keeps the tasks, are those of every hook. `DEFAULTS` is not an event: it is never pending and has no precedence, it is not in the triggers of an adopted hook, and a hook that declares it together with events runs as a whole, without the defaults, for the events only.
+
+- **Selection** (`planner_defaults_select()`): the first enabled hook with `DEFAULTS` in the order of 11.1. The others get the `@reason` `defaults not used: task <uuid> provides them` (`planner_defaults_reasons()`, at every publication of the tasks). They are not concatenated, because `prepend_defaults()` merges once.
+- **Validation**: the estimate channel (7.9) with a wrapper that captures the sequence in `start()` and reports `check_defaults()`; `SUPPORTED` says whether the library has `prepend_defaults()`. `ESTIMATE_KNOWN` is valid, `ESTIMATE_SCRIPT_ERROR` invalid with the reason in `estimate_message`, `ESTIMATE_FAILED` not validated. It is requested at ADD, at an edit of the body and after the restore, and again when another Scripting Agent is related (`planner_defaults_forget()`).
+- **Run**: `planner_script_run()` gets the text of the setup. The wrapper builds and checks it once more. When it is invalid, the run goes on without it and `WARNING` starts with the line `Defaults: invalid: <reason>`; an error of the body follows on the next line. Otherwise it replaces `Sequence.prototype.start` by one that calls `prepend_defaults()` first, evaluates the body and restores `start`. `planner_task` is that of the run. The run has one sequence, one dispatch marker and one record, so `RUN`, ABORT_TASK and the reconciliation after a restart (9.11) also hold while the default steps run.
+- **Verdict of a run** (`planner_defaults_verdict()`, `planner_defaults_refute()`): `dispatch_answer()` reports the run without defaults and keeps the verdict like that of a validation: `ESTIMATE_SCRIPT_ERROR` with the reason, `@last_event`, the message and the refusal of the next `EXECUTE_PLAN`. It is read whatever `RESULT` is. It applies only to the setup and body hash that were sent, so a setup edited or deleted in the meantime is not marked, and only without a finished validation: a setup that was validated and is unusable for one run, because it reads `planner_task`, stays valid. The execution uses no retry for it. The validation is not repeated before the first run, that would delay it by up to 10 s for the same result.
+- **Waiting** (`defaults_step()`): an execution that gets the defaults waits for a validation that is due or in flight, REASON `validating the task defaults`, at most 10 s per estimate. Hooks and `@defaults no` do not wait.
+
+| Setup | `EXECUTE_PLAN` | A run during the process |
+| --- | --- | --- |
+| none, or all disabled | starts | without defaults, unchanged script |
+| valid | starts | with the defaults |
+| invalid | refused with Alert, `The task defaults <uuid> are invalid: <reason>` | without the defaults, `Execution <uuid> of task <uuid> runs without the task defaults, they are invalid: <reason>` |
+| not validated, no answer | starts | the wrapper checks: valid ones are applied, invalid ones are left out with the same message as above, and the setup becomes invalid |
+| not supported by the library | starts | without the defaults, with a warning |
+
+As in the Scheduler Agent, an edit during the night does not stop the observatory, and a start with a setup that is known to be wrong does not begin. A default step that fails fails the execution with `Defaults: <message>` and the rules of 5.5; a property or item the equipment does not have is skipped by `Sequencer.js` with a message.
+
+`@defaults` is not plan-affecting: no duration counts the defaults.
+
+The form of `indigo_server/resource/planner.html` sets the trigger with a switch of its own, apart from the events, and `@defaults` with a switch that writes only `no`; triggers it does not know are kept behind the known ones (`test_planner_page.js`).
+
 ## 12. Safety (`safety_update()`, `enter_hold()`, `leave_hold()`, `planner_safety_*`)
 
 - **Source**: `AGENT_AUX_SAFETY.SAFE` of the related Auxiliary Agent. States: `NOT_MONITORED` (no agent; safe), `SAFE`, `UNSAFE`, `MISSING` (no property, Idle or Busy light, or the property in Alert). `MISSING` is unsafe unless `MISSING_SAFETY_IS_SAFE`, and counts as an unsafe report only after the light was Ok or Alert once since attach (`planner_safety_report()`).
@@ -610,11 +636,12 @@ The process state is not persisted: after a restart the agent is `IDLE`, `EXECUT
 | `indigo_test/unit/test_agent_planner_sky.c` | ephemeris against independent reference values (Sun of date, Moon of Meeus ch. 47, a target precessed to the grid date), nights at southern sites and across the date line, reference times around 00:00 UTC, offsets that remove the night, horizon, constraints, reachability |
 | `indigo_test/unit/test_agent_planner_plan.c` | candidates, COMPACT, ordering, reasons, the forecast of urgent runs under both strategies |
 | `indigo_test/unit/test_agent_planner_altitude.c` | ALTITUDE, flip rule, stability, budget, forecast urgent runs left free |
-| `indigo_test/unit/test_agent_planner_exec.c` | wrapper scripts, estimates, outcomes, paused time in the run length, urgent selection, the next urgent start and the tasks it holds, hooks, safety helpers |
+| `indigo_test/unit/test_agent_planner_exec.c` | wrapper scripts, estimates, outcomes, paused time in the run length, urgent selection, the next urgent start and the tasks it holds, hooks, selection, validation and wrapper of the task defaults, safety helpers |
 | `indigo_test/integration/test_agent_planner_config.c` | properties, ADD/edit/delete, persistence and replay, CONFIG and PROFILE, `RESET` |
 | `indigo_test/integration/test_agent_planner_reschedule.c` | `RESCHEDULE_PLAN` on the bus, `RESET` refused while it runs, `MERIDIAN_FLIP` changed or deleted |
-| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, also after an estimate during a run, edits of a running task, the track rate offset cleared around runs with a stand-in Mount Agent (slow, refusing, disappearing, interrupted while Busy, a pause, a STOP and a foreign sequence during the wait), library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: ABORT while a dispatch is unanswered (confirmed, refused, never answered), ABORT_TASK (both strategies, the next execution and the restart, without `AUTO_RESCHEDULE`, paused, an unanswered dispatch, before, after and together with STOP and ABORT, a stop timeout, a lost agent, an interruption in progress, an adopted execution, the track rate offset, refusals), paused time left out of the measured duration, `AGENT_PLANNER_TASK_PROGRESS`, related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver |
+| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, also after an estimate during a run, edits of a running task, the track rate offset cleared around runs with a stand-in Mount Agent (slow, refusing, disappearing, interrupted while Busy, a pause, a STOP and a foreign sequence during the wait), library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: ABORT while a dispatch is unanswered (confirmed, refused, never answered), ABORT_TASK (both strategies, the next execution and the restart, without `AUTO_RESCHEDULE`, paused, an unanswered dispatch, before, after and together with STOP and ABORT, a stop timeout, a lost agent, an interruption in progress, an adopted execution, the track rate offset, refusals), paused time left out of the measured duration, `AGENT_PLANNER_TASK_PROGRESS`, related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver, a dispatch that waits for the validation of the task defaults |
 | `indigo_test/integration/test_agent_planner_hooks.c` | urgent tasks, their predictable starts kept free (both strategies, a delayed dispatch with and without `AUTO_RESCHEDULE`, a missed urgent start, `IDLE`), an urgent execution cancelled by ABORT_TASK, hooks left alone by it, hooks and their failures, standby, STOP |
+| `indigo_test/integration/test_agent_planner_defaults.c` | task defaults with the gain of a stand-in Imager Agent: consecutive tasks with different settings, `@defaults no`, a disabled setup, repeats, a retry, urgent tasks, event hooks, estimates, invalid defaults at the start and during the process, several setups, a failing default step, a library without support, a restart with `RESET`, a restart and an ABORT_TASK while the default steps run |
 | `indigo_test/integration/test_agent_planner_safety.c` | unsafe hold with a stand-in Auxiliary Agent publishing `AGENT_AUX_SAFETY`, an urgent execution interrupted by the hold, a failing `SAFE` hook |
 | `indigo_test/integration/run_planner_simulators.py` | opt-in (`make -C indigo_test test-planner-simulators`): a private `indigo_server` with the real Scripting, Imager, Mount, Guider and Auxiliary agents and the CCD, mount and aux simulators; the embedded library loaded by the planner, guider calibration and a guided capture with the pointing in the frames, an `abort_current` urgent task interrupting a guided capture that then runs again, and the unsafe hold driven by the wind of the weather station with `UNSAFE` and `SAFE` hooks |
 | `indigo_test/integration/run_planner_two_servers.py` | opt-in (`make -C indigo_test test-planner-two-servers`): the planner on one server, the Scripting, Imager and Mount agents and the CCD simulator on a second one reached through a relay as `<agent> @ localhost:<relay>`; a queue of captures, and the link cut during an execution (`Scripting Agent lost`, the process ends Alert, the retry runs after the reconnection once the cut-off sequence, which goes on in the second server, has ended); both servers exit cleanly |
@@ -631,6 +658,8 @@ The shared integration helpers are in `indigo_test/integration/planner_test_comm
 - The planner relies on the state the mount publishes. With a mount driver on another INDIGO server than the Mount Agent, a change that was sent just before an abort and is not yet shown as Busy is seen only once the mount publishes it.
 - The wrapper depends on the documented internal `indigo_sequencer.sequence` and on `Sequence.prototype.estimate()`; both are pinned by integration tests.
 - Estimates run user code up to `start()`; a body that acts before `start()` has side effects at ADD and edit. This is documented, not enforced.
+- No duration estimate and no reservation counts the time of the task defaults, only a measured run length contains it; an execution planned to end right at a predictable urgent start, or at the end of its window, can overrun it by that time. The defaults hold quick settings only, so this is a few seconds; a longer time belongs in `@duration`.
+- `check_defaults()` of `Sequencer.js` refuses the object name, the folders, the filter, the cooler and the agent selections, some of them for reasons of the Scheduler Agent, which sets them for every run. The planner does not set them, so these still carry over between its executions and belong in the bodies.
 - Constraints are sampled every 60 s with exact interval ends; a boundary between samples can be crossed by up to a minute. The Moon altitude is geocentric, without parallax (about 0.2° at the horizon, about 1° in separation).
 - ALTITUDE is a deterministic local search with a budget, not an optimum; tasks without `@target` (quality 0) are placed by COMPACT only and never inserted by the search.
 - The forecast of urgent runs is as good as their durations and the `CHECK_INTERVAL`: it assumes that every run succeeds and lasts its effective duration, and it does not add the `RESUME` hooks an urgent dispatch in standby runs first, only those before an ordinary execution. The `RESUME` lead is the sum of the explicit `@duration`s; hooks that take longer delay the start, which the dispatch checks again. In standby the plan compares each execution before the first urgent start with it on its own, as if it were the first after the `RESUME` hooks, so of several short ones planned in a row the last ones may not fit any more when the hooks take their whole time; the dispatch holds those, and they are planned again. A window shorter than the 60 s sampling step can be missed, and an urgent start beyond the horizon of the plan is only seen by the check at the dispatch.

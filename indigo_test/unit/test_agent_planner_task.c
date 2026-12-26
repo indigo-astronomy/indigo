@@ -212,6 +212,37 @@ static void every_key_is_parsed(void) {
 	planner_task_free(task);
 }
 
+static void task_defaults_keys(void) {
+	planner_task *task = parse_client("// @defaults NO\n\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	ASSERT_FALSE(task->defaults);
+	char value[256];
+	char *text = published(task);
+	ASSERT_TRUE(header_value(text, "defaults", value, sizeof(value)));
+	ASSERT_STREQ("no", value);
+	free(text);
+	planner_task_free(task);
+	// yes, the default, is not written.
+	task = parse_client("// @defaults yes\n\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	ASSERT_TRUE(task->defaults);
+	text = published(task);
+	ASSERT_FALSE(header_value(text, "defaults", value, sizeof(value)));
+	free(text);
+	planner_task_free(task);
+	task = parse_client("// @kind urgent\n// @defaults no\n\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	ASSERT_FALSE(task->defaults);
+	planner_task_free(task);
+	task = parse_client("// @kind hook\n// @trigger defaults STARTUP\n\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	text = published(task);
+	ASSERT_TRUE(header_value(text, "trigger", value, sizeof(value)));
+	ASSERT_STREQ("STARTUP DEFAULTS", value);
+	free(text);
+	planner_task_free(task);
+}
+
 static void twilight_default_follows_the_target(void) {
 	planner_task *task = parse_client("// @target 12 45\n\n" BODY);
 	ASSERT_TRUE(task != NULL);
@@ -287,6 +318,7 @@ static void invalid_values_report_line_and_key(void) {
 		{ "// @window 2026-11-28 18:00:00\n\n" BODY, "line 1: @window: " },
 		{ "// @window 22:00 22:00\n\n" BODY, "line 1: @window: " },
 		{ "// @kind urgent\n// @interrupt now\n\n" BODY, "line 2: @interrupt: " },
+		{ "// @defaults maybe\n\n" BODY, "line 1: @defaults: expected yes or no" },
 		{ "// @kind hook\n// @trigger DAWN\n\n" BODY, "line 2: @trigger: unknown trigger" },
 		{ "// @kind hook\n// @trigger IDLE idle\n\n" BODY, "line 2: @trigger: repeated trigger" },
 		{ "// @kind hook\n// @trigger\n\n" BODY, "line 2: @trigger: " },
@@ -312,6 +344,7 @@ static void keys_not_allowed_for_the_kind(void) {
 		{ "// @kind hook\n// @window - -\n\n" BODY, "line 2: @window: not allowed for a hook task" },
 		{ "// @interrupt abort_current\n\n" BODY, "line 1: @interrupt: not allowed for an ordinary task" },
 		{ "// @trigger IDLE\n\n" BODY, "line 1: @trigger: not allowed for an ordinary task" },
+		{ "// @kind hook\n// @defaults no\n\n" BODY, "line 2: @defaults: not allowed for a hook task" },
 		{ "// @trigger IDLE\n// @kind urgent\n\n" BODY, "line 1: @trigger: not allowed for an urgent task" }
 	};
 	for (int i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
@@ -1069,6 +1102,11 @@ static void metadata_edit_keeps_the_plan(void) {
 	ASSERT_EQ_INT(0, (int)(result & PLANNER_EDIT_PLAN_AFFECTING));
 	ASSERT_STREQ("Renamed", task->name);
 	ASSERT_EQ_INT(PLANNER_PLANNED, task->execution[0].state);
+	// The opt-out from the task defaults changes no duration, so no plan either.
+	result = edit_with(task, "// @name Renamed\n// @executions 2\n// @defaults no\n\n" BODY);
+	ASSERT_EQ_INT(0, (int)(result & PLANNER_EDIT_PLAN_AFFECTING));
+	ASSERT_FALSE(task->defaults);
+	ASSERT_EQ_INT(PLANNER_PLANNED, task->execution[0].state);
 	// Any other edit withdraws the planned records; disabling is such an edit.
 	result = edit_with(task, "// @name Renamed\n// @enabled no\n// @executions 2\n\n" BODY);
 	ASSERT_TRUE(result & PLANNER_EDIT_PLAN_AFFECTING);
@@ -1329,6 +1367,7 @@ int main(void) {
 	const indigo_test_case tests[] = {
 		{ "defaults_of_a_minimal_task", defaults_of_a_minimal_task },
 		{ "every_key_is_parsed", every_key_is_parsed },
+		{ "task_defaults_keys", task_defaults_keys },
 		{ "twilight_default_follows_the_target", twilight_default_follows_the_target },
 		{ "windows_absolute_open_and_nightly", windows_absolute_open_and_nightly },
 		{ "invalid_values_report_line_and_key", invalid_values_report_line_and_key },

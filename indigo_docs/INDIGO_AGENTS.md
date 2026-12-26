@@ -90,7 +90,8 @@ A task is one text: a header of `// @key value` lines (empty `//` lines are allo
 | `@twilight` | `civil`, `nautical`, `astronomical`, `none` or degrees −90..90 | `astronomical` with `@target`, otherwise `none` | the Sun must be below −6°, −12°, −18° or the given altitude | O U |
 | `@window` | `<start> <end>` | open | absolute `YYYY-MM-DDTHH:MM:SSZ` times, either one `-` for an open end, or `HH:MM HH:MM` for a window in UTC that repeats every day (an end before the start crosses midnight); both ends use the same form | O U |
 | `@interrupt` | `after_current` or `abort_current` | `after_current` | what an urgent task does to the running execution | U |
-| `@trigger` | trigger names | none | the events a hook serves: `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE`; written in this order | H |
+| `@defaults` | `yes` or `no` | `yes` | `no` runs the task without the task defaults | O U |
+| `@trigger` | trigger names | none | the events a hook serves: `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE`, and `DEFAULTS` for the [task defaults](#task-defaults); written in this order | H |
 
 Every constraint must hold for the whole run of an execution, not only at its start; a task with `@target` also needs the target above the horizon and within the altitude band of the settings. A task whose target never reaches that band is not planned, and its `@reason` says why, for example `unreachable: culminates at 15.3°, below the minimum altitude 20°`.
 
@@ -130,6 +131,10 @@ Planning runs by `AGENT_START_PROCESS.RESCHEDULE_PLAN`, and with the `AUTO_RESCH
 ### Urgent tasks
 
 An urgent task (`@kind urgent`) is a stored task like any other, but it is never planned. During `EXECUTE_PLAN`, and not while paused, in the unsafe hold or during the execution a `STOP` lets finish, the first eligible urgent task by `@priority` runs ahead of the plan: it must be enabled, have outstanding executions, have its retry delay and `@executions` spacing passed, have a known duration (`@duration`, a measured run, an estimate, or the 60 min default after an estimate with steps of unknown length or one that failed because of the environment; never after a script error), and its window and constraints must hold for the whole run. With `@interrupt after_current` the running execution or hook finishes first; with `abort_current` a running ordinary execution is aborted and returns to `UNPLANNED` with its UUID and no retry consumed, and a sequence started by hand is aborted too. An urgent task or a hook is never interrupted. An urgent task added while `EXECUTE_PLAN` does not run waits, with the message `Urgent task queued, but EXECUTE_PLAN is not running`.
+
+### Task defaults
+
+A hook with the trigger `DEFAULTS` holds a common equipment setup: its steps are put in front of the body of every ordinary and urgent execution, also of repeats and retries, unless the task has `@defaults no`. `DEFAULTS` is not an event, so the hook never runs on its own. Only quick settings that `Sequence.prototype.check_defaults()` of `Sequencer.js` accepts are allowed; the setup is checked when it is added or edited and when a Scripting Agent is related, and an invalid one shows `invalid defaults: <reason>` in `@reason` and refuses `EXECUTE_PLAN`. When it becomes invalid during the process, the runs go on without it and say so. Event hooks run without the defaults, and estimates leave them out. See [Task defaults](INDIGO_PLANNER_GUIDE.md#task-defaults).
 
 ### Hooks
 

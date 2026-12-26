@@ -103,9 +103,20 @@ static time_t test_clock(void) {
 	return time(NULL) + clock_offset;
 }
 
+static bool library_without_defaults = false;	// a Scripting Agent started now has a library without prepend_defaults()
+
 // The Scripting Agent is compiled for the planner suites with duk_def_prop renamed to this function; these suites always
-// keep the embedded library.
+// keep the embedded library, library_without_defaults renames prepend_defaults() in it.
 void planner_test_def_prop(duk_context *ctx, duk_idx_t obj_idx, duk_uint_t flags) {
+	if (library_without_defaults && duk_is_string(ctx, -2) && !strcmp(duk_get_string(ctx, -2), "indigo_sequencer_source")) {
+		char *source = strdup(duk_get_string(ctx, -1));
+		for (char *p = source; (p = strstr(p, "prepend_defaults")) != NULL; p++) {
+			memcpy(p, "removed", 7);
+		}
+		duk_pop(ctx);
+		duk_push_string(ctx, source);
+		free(source);
+	}
 	duk_def_prop(ctx, obj_idx, flags);
 }
 

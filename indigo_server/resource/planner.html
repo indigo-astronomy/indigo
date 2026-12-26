@@ -188,9 +188,10 @@
 		var plannerForbiddenKeys = {
 			ordinary: [ "trigger", "interrupt" ],
 			urgent: [ "trigger" ],
-			hook: [ "executions", "retry", "target", "altitude", "airmass", "hour_angle", "moon_separation", "moon_illumination", "twilight", "window", "interrupt" ]
+			hook: [ "executions", "retry", "defaults", "target", "altitude", "airmass", "hour_angle", "moon_separation", "moon_illumination", "twilight", "window", "interrupt" ]
 		};
 		var plannerTriggers = [ "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE" ];
+		var plannerDefaultsTrigger = "DEFAULTS"; /* not an event: the hook is the setup put in front of every ordinary and urgent run */
 
 		/* Splits a text as the agent does. A line keeps its "\r", a header line has a key unless it is an empty
 		   comment, and a malformed key is kept verbatim. Any other comment already belongs to the body. */
@@ -331,7 +332,7 @@
 		/* The fingerprint without the differences between a written text and the form in which the agent
 		   publishes it: the order of the keys, the defaults and the notation of values. */
 		function plannerComparable(text) {
-			var defaults = [ "kind ordinary", "enabled yes", "priority 0", "executions 1", "retry 0", "interrupt after_current", plannerValue(text, "target") != null ? "twilight astronomical" : "twilight none" ];
+			var defaults = [ "kind ordinary", "enabled yes", "priority 0", "executions 1", "retry 0", "defaults yes", "interrupt after_current", plannerValue(text, "target") != null ? "twilight astronomical" : "twilight none" ];
 			var fingerprint = plannerFingerprint(text), end = fingerprint.indexOf("\n\n");
 			var lines = fingerprint.substring(0, end).split("\n").map(function(line) {
 				var words = line.split(/\s+/);
@@ -622,14 +623,20 @@
 			task.push(duration);
 			if (kind == "urgent")
 				task.push(keyField("interrupt", { label: "Interrupt policy", wide: true, fallback: "after_current", presets: [ { value: "after_current", label: "After current" }, { value: "abort_current", label: "Abort current" } ] }));
+			if (kind != "hook")
+				task.push({ label: "Use the task defaults", type: "switch", wide: true, value: (plannerValue(text, "defaults") || "").toLowerCase() != "no", write: function(value) { return set("defaults", value ? null : "no"); } });
 			if (kind == "hook") {
 				var triggers = (plannerValue(text, "trigger") || "").toUpperCase().split(/\s+/);
+				/* The triggers in the order of the agent; names this page does not know stay behind them. */
+				var known = plannerTriggers.concat(plannerDefaultsTrigger);
+				var setTrigger = function(trigger, value) {
+					var names = known.filter(function(other) { return other == trigger ? value : triggers.includes(other); });
+					return set("trigger", names.concat(triggers.filter(function(other) { return !known.includes(other); })).join(" "));
+				};
 				return [ { title: "Task", fields: task }, { title: "Hook events", fields: plannerTriggers.map(function(trigger) {
 					var label = trigger.charAt(0) + trigger.substring(1).toLowerCase().replace("_", " ");
-					return { label: label, type: "switch", value: triggers.includes(trigger), write: function(value) {
-						return set("trigger", plannerTriggers.filter(function(other) { return other == trigger ? value : triggers.includes(other); }).join(" "));
-					} };
-				}) } ];
+					return { label: label, type: "switch", value: triggers.includes(trigger), write: function(value) { return setTrigger(trigger, value); } };
+				}) }, { title: "Task defaults", fields: [ { label: "Common setup before every task (not an event)", type: "switch", wide: true, value: triggers.includes(plannerDefaultsTrigger), write: function(value) { return setTrigger(plannerDefaultsTrigger, value); } } ] } ];
 			}
 			var target = keyField("target", { label: "RA / Dec (J2000)", type: "text", coordinates: true, labels: [ "RA (h)", "Dec (°)" ], tooltips: [ "Target Right Ascension (J2000)", "Target Declination (J2000)" ], wide: true });
 			target.write = function(value) { return value != null ? set("target", value) : plannerRemoveKeys(text, plannerTargetKeys.concat("target")); };
