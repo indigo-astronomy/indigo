@@ -1,0 +1,1020 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1dbbc285-3861-4d15-b25d-2674c44a7171",
+  "revision": 53,
+  "title": "indigo_agent_planner: Abort one execution and continue the plan",
+  "description": "Add AGENT_ABORT_PROCESS.ABORT_TASK to stop only the current Planner-owned ordinary or urgent execution while keeping EXECUTE_PLAN active. Use Scheduler commit 8ca0d4301 for comparison. Preserve the Planner distinction between an execution and a task. Record the user cancellation against the execution UUID and specify its effect on counts, retries and remaining executions without implicitly disabling the entire task.\n\nPreserve global STOP and ABORT semantics and pause state. Do not abort hooks or foreign sequences. Test cancellation, the next execution starting without a new EXECUTE_PLAN, and refusal when no eligible execution is running. Update the property reference and Planner guide.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-25T20:45:19.452942Z",
+  "status": "closed",
+  "branch": "ticket/1dbbc285-3861-4d15-b25d-2674c44a7171",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2827a546-dfb3-4e78-836c-a790c1570e46",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T02:19:15.979047Z",
+          "last_activity_at": "2026-12-26T02:54:12.071888Z",
+          "ended_at": "2026-12-26T02:54:12.071888Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2096092.841,
+          "tokens": null
+        },
+        {
+          "attempt_id": "97dd2ad7-34e7-4940-81f2-8d98bb4f58cf",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T08:37:50.263874Z",
+          "last_activity_at": "2026-12-26T08:57:30.700762Z",
+          "ended_at": "2026-12-26T08:57:30.700762Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1180436.888,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T02:19:15.979047Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/1dbbc285-3861-4d15-b25d-2674c44a7171"
+        },
+        {
+          "at": "2026-12-26T02:54:12.071888Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T08:37:50.263874Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T08:57:30.700762Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3276529.729,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2cffafc8-549c-47c4-9c68-5da938a81083",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T02:54:12.072043Z",
+          "last_activity_at": "2026-12-26T03:01:10.988507Z",
+          "ended_at": "2026-12-26T03:01:10.988507Z",
+          "outcome": {
+            "summary": "Read the full diff and the executor paths around it; ran the 13 abort_task integration cases and two probes in an isolated build (arm64, private HOME). A request handled behind a planning run cancels the next execution, as DESIGN.md 9.7 states; the gap measured 0.08 s with 101 tasks on a Mac. Not verified: live server, hardware, remote Scripting Agent, Linux, Windows, planning time on a Raspberry Pi, web clients.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 418916.464,
+          "tokens": null
+        },
+        {
+          "attempt_id": "6f954e2c-6fbd-4bb7-bf80-66c566645c50",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T08:33:15.456514Z",
+          "last_activity_at": "2026-12-26T08:37:50.263774Z",
+          "ended_at": "2026-12-26T08:37:50.263774Z",
+          "outcome": {
+            "summary": "indigo_docs/PROPERTIES.md:750 still states the old recognition rule: 'after a restart a stored RUNNING record whose TOKEN is the last dispatch with an empty RESULT while SEQUENCE_STATE is Busy is monitored until its sequence ends, otherwise it fails'. Since b5f0ed5d2 the record is recognised by RUN, also when TOKEN names an estimate; TOKEN/OWNER/RESULT is only the fallback for a property without RUN (planner_dispatch_runs(), indigo_agent_planner_exec.c:318). The sentence contradicts the RUN description earlier in the same paragraph and DESIGN.md 11.3. Say that the record named by RUN is monitored, and TOKEN only for a property that an older planner defined. No code defect found; no code or test change requested.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 274807.26,
+          "tokens": null
+        },
+        {
+          "attempt_id": "af2ef0cc-af23-45d0-958c-7d2d17813db1",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T08:57:30.701128Z",
+          "last_activity_at": "2026-12-26T09:00:32.257562Z",
+          "ended_at": "2026-12-26T09:00:32.257562Z",
+          "outcome": {
+            "summary": "The previous PROPERTIES.md finding is resolved. Own probes: start_right_after_the_restore rounds EXECUTE_PLAN and RESCHEDULE_PLAN fail with only the reconcile_at_start() condition reverted and pass with it (repeated 5 more times); the ended-run and early-start rounds pass either way. Second RESCHEDULE_PLAN, adoption, ABORT_TASK or ABORT and a new start, and a start long after the restore all behave correctly. Known limit, reproduced with a stand-in agent, present before this change: a start handled before SEQUENCE_STATE and AGENT_PLANNER_DISPATCH of a just related Scripting Agent are observed fails the running record; DESIGN.md 9.11 covers it only in general words, the user guide does not mention it. Not verified: a real remote server, hardware, a start during a restore that ends with Alert (read only), full suites (the implementer's logs were checked).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 181556.434,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T02:54:12.072043Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T03:01:10.988507Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Read the full diff and the executor paths around it; ran the 13 abort_task integration cases and two probes in an isolated build (arm64, private HOME). A request handled behind a planning run cancels the next execution, as DESIGN.md 9.7 states; the gap measured 0.08 s with 101 tasks on a Mac. Not verified: live server, hardware, remote Scripting Agent, Linux, Windows, planning time on a Raspberry Pi, web clients."
+        },
+        {
+          "at": "2026-12-26T08:33:15.456514Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T08:37:50.263774Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "indigo_docs/PROPERTIES.md:750 still states the old recognition rule: 'after a restart a stored RUNNING record whose TOKEN is the last dispatch with an empty RESULT while SEQUENCE_STATE is Busy is monitored until its sequence ends, otherwise it fails'. Since b5f0ed5d2 the record is recognised by RUN, also when TOKEN names an estimate; TOKEN/OWNER/RESULT is only the fallback for a property without RUN (planner_dispatch_runs(), indigo_agent_planner_exec.c:318). The sentence contradicts the RUN description earlier in the same paragraph and DESIGN.md 11.3. Say that the record named by RUN is monitored, and TOKEN only for a property that an older planner defined. No code defect found; no code or test change requested."
+        },
+        {
+          "at": "2026-12-26T08:57:30.701128Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T09:00:32.257562Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "The previous PROPERTIES.md finding is resolved. Own probes: start_right_after_the_restore rounds EXECUTE_PLAN and RESCHEDULE_PLAN fail with only the reconcile_at_start() condition reverted and pass with it (repeated 5 more times); the ended-run and early-start rounds pass either way. Second RESCHEDULE_PLAN, adoption, ABORT_TASK or ABORT and a new start, and a start long after the restore all behave correctly. Known limit, reproduced with a stand-in agent, present before this change: a start handled before SEQUENCE_STATE and AGENT_PLANNER_DISPATCH of a just related Scripting Agent are observed fails the running record; DESIGN.md 9.11 covers it only in general words, the user guide does not mention it. Not verified: a real remote server, hardware, a start during a restore that ends with Alert (read only), full suites (the implementer's logs were checked)."
+        }
+      ],
+      "result": {
+        "summary": "The previous PROPERTIES.md finding is resolved. Own probes: start_right_after_the_restore rounds EXECUTE_PLAN and RESCHEDULE_PLAN fail with only the reconcile_at_start() condition reverted and pass with it (repeated 5 more times); the ended-run and early-start rounds pass either way. Second RESCHEDULE_PLAN, adoption, ABORT_TASK or ABORT and a new start, and a start long after the restore all behave correctly. Known limit, reproduced with a stand-in agent, present before this change: a start handled before SEQUENCE_STATE and AGENT_PLANNER_DISPATCH of a just related Scripting Agent are observed fails the running record; DESIGN.md 9.11 covers it only in general words, the user guide does not mention it. Not verified: a real remote server, hardware, a start during a restore that ends with Alert (read only), full suites (the implementer's logs were checked).",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 875280.158,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "685b6d7a-491c-4a59-bfc5-f3867beda2ba",
+      "event": "ticket/created",
+      "at": "2026-12-25T20:45:19.453771Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bebd34cd-e6b2-4973-b989-3615492040bf",
+      "event": "ticket/confirmed",
+      "at": "2026-12-25T20:47:14.706321Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "87587169-2ec7-467f-bc1f-428be22c2a76",
+      "event": "task/progress",
+      "at": "2026-12-26T02:19:15.979352Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Implementation started on branch ticket/1dbbc285-3861-4d15-b25d-2674c44a7171"
+    },
+    {
+      "event_id": "4ad51a03-3771-4fb2-b6ed-ff8443ad80a6",
+      "event": "ticket/started",
+      "at": "2026-12-26T02:19:15.980897Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/1dbbc285-3861-4d15-b25d-2674c44a7171",
+      "base": "master"
+    },
+    {
+      "event_id": "a39f453b-aeaf-4211-acc4-d762018f1d30",
+      "event": "task/progress",
+      "at": "2026-12-26T02:19:38.463973Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Implementer launched; reading the design and the executor",
+      "attempt_id": "2827a546-dfb3-4e78-836c-a790c1570e46",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "43537176-dbbe-487b-94d3-9987effce6c3",
+      "event": "task/progress",
+      "at": "2026-12-26T02:23:14.793796Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Implementing ABORT_TASK in the executor and the cancelled disposition"
+    },
+    {
+      "event_id": "7cca640d-997e-4be9-9e9b-38085751f148",
+      "event": "task/progress",
+      "at": "2026-12-26T02:28:12.482258Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Driver change done; building and running unit and integration tests with the new ABORT_TASK cases"
+    },
+    {
+      "event_id": "302e4af3-5b8f-4e13-82c2-73910c88720c",
+      "event": "task/progress",
+      "at": "2026-12-26T02:35:20.167825Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "New ABORT_TASK cases pass; running all five planner integration suites one after another on the final tree, then flow check"
+    },
+    {
+      "event_id": "2faa2282-8d05-46b7-8fef-43eb89384251",
+      "event": "ticket/note",
+      "at": "2026-12-26T02:46:41.895329Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Design decisions (implementer): (1) ABORT_TASK cancels the RUNNING record of an ordinary or urgent execution, also an adopted orphan. The record becomes FAILED with the new disposition 'cancelled' (cancelled: aborted by user) and is saved at once, so restart, reload or a late Ok do not revise it. FAILED plus a disposition was chosen over a sixth state so that clients keep working; an older planner refuses a stored task with this disposition. (2) Counts: a cancelled record counts towards @executions, uses no retry and no retry delay, and is never settled or retried; otherwise the execution would be owed again and start at once. Other executions stay owed, the task stays enabled; raising @executions runs it again. (3) The plan becomes dirty: with AUTO_RESCHEDULE the freed time is planned again, without it the planned starts stand. (4) Unanswered dispatch: record cancelled at once, nothing sent before the answer; confirmed run stopped, refused run aborts nothing. Stopping for an urgent task or the hold: cancelled instead of UNPLANNED until the sequence has ended, afterwards refused. (5) STOP and ABORT before, after or together keep their effect; precedence ABORT, STOP, ABORT_TASK. (6) Refused Alert with items off: 'No execution is running', 'ABORT_TASK does not abort a hook'; during a STOP the property stays Busy with STOP on. (7) A pause stays on. (8) A task whose cancelled sequence is still being stopped can not be deleted.",
+      "tokens": null
+    },
+    {
+      "event_id": "4c9f95ac-82a3-4c8b-bd5c-5c140752384d",
+      "event": "task/progress",
+      "at": "2026-12-26T02:50:34.396304Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e6d54f67-ec1c-433a-b488-c19c8d30822a",
+      "event": "task/progress",
+      "at": "2026-12-26T02:50:34.424026Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a33b82c7-d71e-4924-936c-fd90ea490335",
+      "event": "task/progress",
+      "at": "2026-12-26T02:50:34.425826Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "2ba88e42-ddee-4147-a3c2-f1299078f66a",
+      "event": "task/progress",
+      "at": "2026-12-26T02:53:35.385863Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "b6f6602e-0ff3-4f27-8cb1-c324d44303e6",
+      "event": "check/passed",
+      "at": "2026-12-26T02:53:35.389000Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "17ff4ccca25508dec45fd1503a9d57b8502d251a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "85dc02a2-f6ba-44ea-bd28-dd0505dfe0f1",
+      "event": "ticket/note",
+      "at": "2026-12-26T02:53:44.035528Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Evidence: on the final tree, one suite after another with a private HOME: planner integration config 19, reschedule 8, scripting 58, hooks 43, safety 15, all passed (143, was 130; 13 new abort_task_* cases). Planner unit suites 127 passed. The 11 scripting abort_task cases also pass with AddressSanitizer. Plain flow check (whitespace, unit) passed on tree 204ab637. No hardware or live server run.",
+      "tokens": null
+    },
+    {
+      "event_id": "b60ae4fd-ee71-4c3a-9e81-91eef156de4f",
+      "event": "task/progress",
+      "at": "2026-12-26T02:53:44.126161Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Implementation finished, checks pass"
+    },
+    {
+      "event_id": "254b6169-c735-4be5-b602-da1c266c860c",
+      "event": "ticket/note",
+      "at": "2026-12-26T02:54:11.975141Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Side finding by the implementer, not investigated, possibly predating this ticket: when a task is added during a run and the planner is then restarted, the still running sequence was not recognised as running; the suspected cause is that the duration estimate of the new task overwrites the marker used for that check. The new test was ordered to avoid it. To be confirmed or refuted against master before close.",
+      "tokens": null
+    },
+    {
+      "event_id": "3f131f30-4077-4312-bfd7-5abf3087990d",
+      "event": "task/progress",
+      "at": "2026-12-26T02:54:12.072105Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5bfdc554-df67-4c32-85e7-1ac5f9975be2",
+      "event": "review/started",
+      "at": "2026-12-26T02:54:12.073198Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "2736ec3c-886a-477b-91d7-918360896da8",
+      "event": "task/progress",
+      "at": "2026-12-26T02:54:17.784652Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Independent review started",
+      "attempt_id": "2cffafc8-549c-47c4-9c68-5da938a81083",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "378ef92e-34f0-4edb-91a4-dceebf4188e1",
+      "event": "task/progress",
+      "at": "2026-12-26T02:55:49.995984Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Building isolated probes of the branch and master planner in a temporary directory"
+    },
+    {
+      "event_id": "d6ed5139-683a-4ce8-91c9-5e3ea15a8fc0",
+      "event": "task/progress",
+      "at": "2026-12-26T02:56:49.407082Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Running the 13 abort_task cases from an isolated build with a private HOME"
+    },
+    {
+      "event_id": "5b1ff40e-4cf4-4698-9636-5ee228aab4b5",
+      "event": "task/progress",
+      "at": "2026-12-26T03:01:10.988615Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "268738ed-805e-4c28-8b9f-e70191a5beff",
+      "event": "review/passed",
+      "at": "2026-12-26T03:01:10.989938Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "17ff4ccca25508dec45fd1503a9d57b8502d251a",
+      "returned": 0
+    },
+    {
+      "event_id": "01c4772d-88e3-4105-8848-2259bd7568f5",
+      "event": "ticket/note",
+      "at": "2026-12-26T03:01:34.644667Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The side finding is confirmed by the reviewer and exists on master, so ABORT_TASK did not introduce it: estimator_kick() also sends duration estimates during a run, the answer overwrites the token in the Scripting Agent's AGENT_PLANNER_DISPATCH that reconcile() compares with the execution UUID, and after a planner restart the running execution is recorded FAILED (or retried) instead of being monitored.",
+      "tokens": null
+    },
+    {
+      "event_id": "700c7f65-8f4a-429b-b410-84e7b8bbb2b7",
+      "event": "question/asked",
+      "at": "2026-12-26T03:01:34.737397Z",
+      "actor": "human/Peter Polakovic",
+      "text": "1) Is it right that a cancelled execution counts towards @executions, is not retried, and is recorded as FAILED with the reason 'cancelled: aborted by user'? 2) Fix the older restart defect (a running sequence is not recognised after a planner restart when an estimate ran meanwhile) in this ticket, or leave it for a separate bug ticket?"
+    },
+    {
+      "event_id": "bb6a8feb-e556-44e4-a550-411e55b2ca1d",
+      "event": "question/answered",
+      "at": "2026-12-26T08:14:09.481592Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decided: keep the behaviour of an aborted execution as implemented (counts towards @executions, not retried, FAILED with 'cancelled: aborted by user'), and fix the older restart defect in this ticket."
+    },
+    {
+      "event_id": "8397e415-c657-43c3-89ca-915431321b50",
+      "event": "ticket/note",
+      "at": "2026-12-26T08:14:09.585501Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Scope added by the owner: fix the older defect where an estimate requested during a run overwrites the token in the Scripting Agent's AGENT_PLANNER_DISPATCH, so that after a planner restart reconcile() does not recognise the execution that is still running and records it FAILED or schedules it again. After the fix a restarted planner must keep monitoring the running execution, whether the estimate came from an added task or from an edited task body.",
+      "tokens": null
+    },
+    {
+      "event_id": "85ae7324-cd59-4f1a-b06f-45aefbd82b2c",
+      "event": "task/progress",
+      "at": "2026-12-26T08:16:36.933770Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Restart tests fail on the present code for a task added, a body edited, a hook running and an estimate in flight; fixing the dispatch marker"
+    },
+    {
+      "event_id": "3de7596e-d64d-45f9-91bd-5a423bd14199",
+      "event": "task/progress",
+      "at": "2026-12-26T08:18:45.982657Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Marker fix passes the new restart tests; running all five planner integration suites on the final tree"
+    },
+    {
+      "event_id": "34cf83e5-e94e-44f0-816c-f11db8fb5b22",
+      "event": "task/progress",
+      "at": "2026-12-26T08:30:13.162930Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d1ed811c-afa9-445d-afcc-f51c89ae369f",
+      "event": "task/progress",
+      "at": "2026-12-26T08:30:13.193151Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6ff386d9-6583-41d0-b909-64ec4ce3ee1a",
+      "event": "task/progress",
+      "at": "2026-12-26T08:30:13.195210Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0c0cb4c6-35b6-4535-8fa5-8c83ebfec4b2",
+      "event": "task/progress",
+      "at": "2026-12-26T08:32:39.844319Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7c766627-38b5-49c4-9312-2277df906c81",
+      "event": "check/passed",
+      "at": "2026-12-26T08:32:39.846717Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b5f0ed5d29dfd1dbbac800997019b75886ad9eca",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d4a0d799-dc4b-4bb8-ab1a-d585af0b6d56",
+      "event": "task/progress",
+      "at": "2026-12-26T08:32:54.582297Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Restart fix finished: suites and flow check passed on tree 67c09fed; reporting",
+      "attempt_id": "2827a546-dfb3-4e78-836c-a790c1570e46",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "efb8a721-87c7-4ab2-8c57-10fb920744ee",
+      "event": "ticket/note",
+      "at": "2026-12-26T08:32:54.673718Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Restart after an estimate during a run. Cause: AGENT_PLANNER_DISPATCH.TOKEN names the last answer, and an estimate answered during a run replaced the execution UUID that reconcile() compares. Design: a new item RUN names the planner run whose sequence is the current indigo_sequencer.sequence (same object), refreshed with every answer; reconcile() uses planner_dispatch_runs(): RUN == UUID, or the former TOKEN/OWNER/RESULT rule for a property without RUN. Estimates keep running during a run, so urgent tasks have their duration at once. Rejected: deferring estimates (urgent tasks without a duration), restoring TOKEN after the answer (a window with a wrong marker), a separate property or a Scripting Agent change. Limits: a property defined by an older planner has no RUN until the Scripting Agent restarts; a run that ended while the planner was down, followed by a foreign sequence, is still taken for the run (a probe confirmed it on the new code; the old rule has the same condition). Evidence: 4 variants of the new restart test failed on 17ff4ccca and pass now; integration config 19, reschedule 8, scripting 60, hooks 43, safety 15; unit 127; ASan 2 new cases; flow check passed on tree 67c09fed. Config case replay_over_the_task_limit failed once in the parallel run (expected 128 tasks, got 0) and intermittently in parallel repeats, also with the 17ff4ccca driver (6 of 24); it passed in both full reruns; cause not established.",
+      "tokens": null
+    },
+    {
+      "event_id": "88264e59-fdac-4aed-af3a-d83eec3e3f41",
+      "event": "task/progress",
+      "at": "2026-12-26T08:33:15.456705Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6125848e-3360-4f4a-a611-1bb21d0df045",
+      "event": "review/started",
+      "at": "2026-12-26T08:33:15.458039Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "6a6751be-ee7c-4785-ac4b-5ee731ef4c83",
+      "event": "task/progress",
+      "at": "2026-12-26T08:33:30.705917Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Reviewer started",
+      "attempt_id": "6f954e2c-6fbd-4bb7-bf80-66c566645c50",
+      "worker": {
+        "provider": null,
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "59b02b92-5474-4a4e-8aa1-0588e6e3c438",
+      "event": "task/progress",
+      "at": "2026-12-26T08:34:58.223051Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Running probes: flaky config case, mixed marker versions, two planners"
+    },
+    {
+      "event_id": "9dd21990-459b-47df-95f8-30ae23889b66",
+      "event": "task/progress",
+      "at": "2026-12-26T08:37:50.263870Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "6f28e62d-4a51-462c-802a-f270618390a6",
+      "event": "task/progress",
+      "at": "2026-12-26T08:37:50.263892Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "fd23feb3-a86f-480e-9bbe-abd91918dd73",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T08:37:50.266268Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b5f0ed5d29dfd1dbbac800997019b75886ad9eca",
+      "returned": 0
+    },
+    {
+      "event_id": "c07ae2fc-f904-4759-b392-c92ebfc10be4",
+      "event": "task/progress",
+      "at": "2026-12-26T08:38:22.614432Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Second review: verifying the start race after the configuration restore, then test, fix and docs",
+      "attempt_id": "97dd2ad7-34e7-4940-81f2-8d98bb4f58cf",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9bc46feb-0602-43fe-a8f6-dd417de828a5",
+      "event": "task/progress",
+      "at": "2026-12-26T08:53:08.726593Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ab9ea69f-4b8b-43cc-89c4-9622623cc887",
+      "event": "task/progress",
+      "at": "2026-12-26T08:53:08.751990Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e8f1faaf-6787-4103-800c-2b9bbc781e8f",
+      "event": "task/progress",
+      "at": "2026-12-26T08:53:08.754534Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "718e24e3-0712-48f2-b455-6b11bbe9ce98",
+      "event": "task/progress",
+      "at": "2026-12-26T08:55:45.351611Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8dc3e60e-1ea2-408c-9710-7060732697c3",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "59dc7226-2089-4ca1-858c-acd6b7275485",
+      "event": "check/passed",
+      "at": "2026-12-26T08:55:45.355113Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "98f8825c8467d5b1c76d6ca40f92bf9fc981fc8a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "fa166617-0c94-4103-8133-60398fc0241f",
+      "event": "ticket/note",
+      "at": "2026-12-26T08:57:13.368767Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Second review handled. Start race: reconcile_at_start() read the dispatch marker only with reconcile_pending, which config_load_finalizer() sets up to 0.1 s after the end of the restore; a start in between went straight to reconcile(device, true) and failed the run. Fix: the marker is read whenever a Scripting Agent is related; no wait is added. New case start_right_after_the_restore: its EXECUTE_PLAN and RESCHEDULE_PLAN rounds failed twice each on b5f0ed5d2 and pass now. PROPERTIES.md names RUN as the rule, the user guide names the foreign sequence limit. Evidence on tree 7438f02e: integration config 19, reschedule 8, scripting 61, hooks 43, safety 15; unit 127; ASan 4 cases; flow check passed. Open by reading only: a start sent before the properties of a just related (remote) Scripting Agent were observed still fails the record, the existing rule.",
+      "tokens": null
+    },
+    {
+      "event_id": "4074c89b-5c73-4cfe-9fb4-4dd07000354f",
+      "event": "task/progress",
+      "at": "2026-12-26T08:57:30.701227Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6722ea54-20ce-4a05-9879-b039e4c8955c",
+      "event": "review/started",
+      "at": "2026-12-26T08:57:30.703349Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ba8de23e-6ec3-4c61-ae49-e3ff7d7b81cf",
+      "event": "task/progress",
+      "at": "2026-12-26T08:57:43.405660Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Reviewer started",
+      "attempt_id": "af2ef0cc-af23-45d0-958c-7d2d17813db1",
+      "worker": {
+        "provider": null,
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "f9b85131-1c1f-4ba2-89a2-a3a00ed962e0",
+      "event": "task/progress",
+      "at": "2026-12-26T08:58:47.205580Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Building probes: test against reverted fix, second start, unobserved agent"
+    },
+    {
+      "event_id": "22da3c4d-0532-4a17-a4c5-81c89b9924db",
+      "event": "task/progress",
+      "at": "2026-12-26T09:00:32.257672Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5fffcea2-7f37-46e6-8bfd-e78dab2c374f",
+      "event": "review/passed",
+      "at": "2026-12-26T09:00:32.260138Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "eec9a201-f2c1-46f9-bcbf-994a8c249c6c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "98f8825c8467d5b1c76d6ca40f92bf9fc981fc8a",
+      "returned": 0
+    },
+    {
+      "event_id": "0b111d30-5bab-4940-befb-dc04c9887cfd",
+      "event": "question/asked",
+      "at": "2026-12-26T09:00:50.703488Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The third review passed at 98f8825c8. Two points stay open: (1) a start that arrives before the planner has seen the properties of a just-related Scripting Agent still records the running execution FAILED, and with retries left it may run again (reproduced, older than this ticket, low likelihood); closing the gap means a start that waits with a timeout. (2) The config test replay_over_the_task_limit failed intermittently (6 of 24 runs, also without the restart fix), cause unknown. Close the ticket with both left as they are?"
+    },
+    {
+      "event_id": "dd73f9cc-fa23-4c51-8848-90de8d917eb9",
+      "event": "question/answered",
+      "at": "2026-12-26T09:06:45.283121Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decided: close the ticket and push; leave both open points (start before the properties of a just-related Scripting Agent are seen, intermittent replay_over_the_task_limit) as they are."
+    },
+    {
+      "event_id": "ab468278-8f1c-4f17-b12c-6e5e8da36887",
+      "event": "ticket/closed",
+      "at": "2026-12-26T09:06:45.749742Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T09:06:45.749713Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "93f5a031493d298c74194b6864ae9377d6452dab"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "17ff4ccca25508dec45fd1503a9d57b8502d251a",
+        "tree": "204ab637aaa0e8337c77b12d6af26c40c84749f0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T02:50:34.423311Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1dbbc285-3861-4d15-b25d-2674c44a7171/204ab637aaa0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "17ff4ccca25508dec45fd1503a9d57b8502d251a",
+        "tree": "204ab637aaa0e8337c77b12d6af26c40c84749f0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T02:53:35.384194Z",
+        "duration_s": 181.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1dbbc285-3861-4d15-b25d-2674c44a7171/204ab637aaa0-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b5f0ed5d29dfd1dbbac800997019b75886ad9eca",
+        "tree": "67c09fed26defe6e489038b528056330ced5fae3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T08:30:13.192235Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1dbbc285-3861-4d15-b25d-2674c44a7171/67c09fed26de-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b5f0ed5d29dfd1dbbac800997019b75886ad9eca",
+        "tree": "67c09fed26defe6e489038b528056330ced5fae3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T08:32:39.842828Z",
+        "duration_s": 146.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1dbbc285-3861-4d15-b25d-2674c44a7171/67c09fed26de-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "98f8825c8467d5b1c76d6ca40f92bf9fc981fc8a",
+        "tree": "7438f02e19ee89f8c238014984813c91963d56e3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T08:53:08.750944Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1dbbc285-3861-4d15-b25d-2674c44a7171/7438f02e19ee-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "98f8825c8467d5b1c76d6ca40f92bf9fc981fc8a",
+        "tree": "7438f02e19ee89f8c238014984813c91963d56e3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T08:55:45.349405Z",
+        "duration_s": 156.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1dbbc285-3861-4d15-b25d-2674c44a7171/7438f02e19ee-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff and the executor paths around it; ran the 13 abort_task integration cases and two probes in an isolated build (arm64, private HOME). A request handled behind a planning run cancels the next execution, as DESIGN.md 9.7 states; the gap measured 0.08 s with 101 tasks on a Mac. Not verified: live server, hardware, remote Scripting Agent, Linux, Windows, planning time on a Raspberry Pi, web clients.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "17ff4ccca25508dec45fd1503a9d57b8502d251a",
+        "tree": "204ab637aaa0e8337c77b12d6af26c40c84749f0",
+        "at": "2026-12-26T03:01:10.988341Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_docs/PROPERTIES.md:750 still states the old recognition rule: 'after a restart a stored RUNNING record whose TOKEN is the last dispatch with an empty RESULT while SEQUENCE_STATE is Busy is monitored until its sequence ends, otherwise it fails'. Since b5f0ed5d2 the record is recognised by RUN, also when TOKEN names an estimate; TOKEN/OWNER/RESULT is only the fallback for a property without RUN (planner_dispatch_runs(), indigo_agent_planner_exec.c:318). The sentence contradicts the RUN description earlier in the same paragraph and DESIGN.md 11.3. Say that the record named by RUN is monitored, and TOKEN only for a property that an older planner defined. No code defect found; no code or test change requested.",
+        "coverage": "Read the whole diff; probes with the real Scripting Agent in a private HOME: marker without RUN with and without an estimate, a second planner's answer during the run, ABORT_TASK of an execution adopted after an estimate, restart after ABORT_TASK. Not verified: hardware, a live or remote server, a Scripting Agent on another host, ASan. An execution starting while an estimate is in flight was judged by reading only. replay_over_the_task_limit did not fail in 56 parallel runs, cause still unknown.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "b5f0ed5d29dfd1dbbac800997019b75886ad9eca",
+        "tree": "67c09fed26defe6e489038b528056330ced5fae3",
+        "at": "2026-12-26T08:37:50.263606Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "The previous PROPERTIES.md finding is resolved. Own probes: start_right_after_the_restore rounds EXECUTE_PLAN and RESCHEDULE_PLAN fail with only the reconcile_at_start() condition reverted and pass with it (repeated 5 more times); the ended-run and early-start rounds pass either way. Second RESCHEDULE_PLAN, adoption, ABORT_TASK or ABORT and a new start, and a start long after the restore all behave correctly. Known limit, reproduced with a stand-in agent, present before this change: a start handled before SEQUENCE_STATE and AGENT_PLANNER_DISPATCH of a just related Scripting Agent are observed fails the running record; DESIGN.md 9.11 covers it only in general words, the user guide does not mention it. Not verified: a real remote server, hardware, a start during a restore that ends with Alert (read only), full suites (the implementer's logs were checked).",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "98f8825c8467d5b1c76d6ca40f92bf9fc981fc8a",
+        "tree": "7438f02e19ee89f8c238014984813c91963d56e3",
+        "at": "2026-12-26T09:00:32.257404Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T02:46:41.893808Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Design decisions (implementer): (1) ABORT_TASK cancels the RUNNING record of an ordinary or urgent execution, also an adopted orphan. The record becomes FAILED with the new disposition 'cancelled' (cancelled: aborted by user) and is saved at once, so restart, reload or a late Ok do not revise it. FAILED plus a disposition was chosen over a sixth state so that clients keep working; an older planner refuses a stored task with this disposition. (2) Counts: a cancelled record counts towards @executions, uses no retry and no retry delay, and is never settled or retried; otherwise the execution would be owed again and start at once. Other executions stay owed, the task stays enabled; raising @executions runs it again. (3) The plan becomes dirty: with AUTO_RESCHEDULE the freed time is planned again, without it the planned starts stand. (4) Unanswered dispatch: record cancelled at once, nothing sent before the answer; confirmed run stopped, refused run aborts nothing. Stopping for an urgent task or the hold: cancelled instead of UNPLANNED until the sequence has ended, afterwards refused. (5) STOP and ABORT before, after or together keep their effect; precedence ABORT, STOP, ABORT_TASK. (6) Refused Alert with items off: 'No execution is running', 'ABORT_TASK does not abort a hook'; during a STOP the property stays Busy with STOP on. (7) A pause stays on. (8) A task whose cancelled sequence is still being stopped can not be deleted.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T02:53:44.034297Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Evidence: on the final tree, one suite after another with a private HOME: planner integration config 19, reschedule 8, scripting 58, hooks 43, safety 15, all passed (143, was 130; 13 new abort_task_* cases). Planner unit suites 127 passed. The 11 scripting abort_task cases also pass with AddressSanitizer. Plain flow check (whitespace, unit) passed on tree 204ab637. No hardware or live server run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T02:54:11.973910Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Side finding by the implementer, not investigated, possibly predating this ticket: when a task is added during a run and the planner is then restarted, the still running sequence was not recognised as running; the suspected cause is that the duration estimate of the new task overwrites the marker used for that check. The new test was ordered to avoid it. To be confirmed or refuted against master before close.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T03:01:34.643437Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The side finding is confirmed by the reviewer and exists on master, so ABORT_TASK did not introduce it: estimator_kick() also sends duration estimates during a run, the answer overwrites the token in the Scripting Agent's AGENT_PLANNER_DISPATCH that reconcile() compares with the execution UUID, and after a planner restart the running execution is recorded FAILED (or retried) instead of being monitored.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T08:14:09.584261Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Scope added by the owner: fix the older defect where an estimate requested during a run overwrites the token in the Scripting Agent's AGENT_PLANNER_DISPATCH, so that after a planner restart reconcile() does not recognise the execution that is still running and records it FAILED or schedules it again. After the fix a restarted planner must keep monitoring the running execution, whether the estimate came from an added task or from an edited task body.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T08:32:54.672498Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Restart after an estimate during a run. Cause: AGENT_PLANNER_DISPATCH.TOKEN names the last answer, and an estimate answered during a run replaced the execution UUID that reconcile() compares. Design: a new item RUN names the planner run whose sequence is the current indigo_sequencer.sequence (same object), refreshed with every answer; reconcile() uses planner_dispatch_runs(): RUN == UUID, or the former TOKEN/OWNER/RESULT rule for a property without RUN. Estimates keep running during a run, so urgent tasks have their duration at once. Rejected: deferring estimates (urgent tasks without a duration), restoring TOKEN after the answer (a window with a wrong marker), a separate property or a Scripting Agent change. Limits: a property defined by an older planner has no RUN until the Scripting Agent restarts; a run that ended while the planner was down, followed by a foreign sequence, is still taken for the run (a probe confirmed it on the new code; the old rule has the same condition). Evidence: 4 variants of the new restart test failed on 17ff4ccca and pass now; integration config 19, reschedule 8, scripting 60, hooks 43, safety 15; unit 127; ASan 2 new cases; flow check passed on tree 67c09fed. Config case replay_over_the_task_limit failed once in the parallel run (expected 128 tasks, got 0) and intermittently in parallel repeats, also with the 17ff4ccca driver (6 of 24); it passed in both full reruns; cause not established.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T08:57:13.366314Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Second review handled. Start race: reconcile_at_start() read the dispatch marker only with reconcile_pending, which config_load_finalizer() sets up to 0.1 s after the end of the restore; a start in between went straight to reconcile(device, true) and failed the run. Fix: the marker is read whenever a Scripting Agent is related; no wait is added. New case start_right_after_the_restore: its EXECUTE_PLAN and RESCHEDULE_PLAN rounds failed twice each on b5f0ed5d2 and pass now. PROPERTIES.md names RUN as the rule, the user guide names the foreign sequence limit. Evidence on tree 7438f02e: integration config 19, reschedule 8, scripting 61, hooks 43, safety 15; unit 127; ASan 4 cases; flow check passed. Open by reading only: a start sent before the properties of a just related (remote) Scripting Agent were observed still fails the record, the existing rule.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "1) Is it right that a cancelled execution counts towards @executions, is not retried, and is recorded as FAILED with the reason 'cancelled: aborted by user'? 2) Fix the older restart defect (a running sequence is not recognised after a planner restart when an estimate ran meanwhile) in this ticket, or leave it for a separate bug ticket?",
+        "at": "2026-12-26T03:01:34.736187Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner decided: keep the behaviour of an aborted execution as implemented (counts towards @executions, not retried, FAILED with 'cancelled: aborted by user'), and fix the older restart defect in this ticket.",
+        "answered_at": "2026-12-26T08:14:09.480029Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": "The third review passed at 98f8825c8. Two points stay open: (1) a start that arrives before the planner has seen the properties of a just-related Scripting Agent still records the running execution FAILED, and with retries left it may run again (reproduced, older than this ticket, low likelihood); closing the gap means a start that waits with a timeout. (2) The config test replay_over_the_task_limit failed intermittently (6 of 24 runs, also without the restart fix), cause unknown. Close the ticket with both left as they are?",
+        "at": "2026-12-26T09:00:50.701740Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner decided: close the ticket and push; leave both open points (start before the properties of a just-related Scripting Agent are seen, intermittent replay_over_the_task_limit) as they are.",
+        "answered_at": "2026-12-26T09:06:45.281008Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "93f5a031493d298c74194b6864ae9377d6452dab",
+      "tree": "7438f02e19ee89f8c238014984813c91963d56e3",
+      "base": "master",
+      "at": "2026-12-26T09:06:45.586620Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-25T20:45:19.452942Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-25T20:47:14.706180Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 4151809.887,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 70,
+    "sha256": "040461d1d869f8cd1bdd2f2419cd3667f34e03ea93c0bbd58337e6f0c715622a"
+  }
+}
