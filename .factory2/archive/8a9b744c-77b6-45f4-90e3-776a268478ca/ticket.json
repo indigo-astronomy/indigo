@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "ticket_id": "8a9b744c-77b6-45f4-90e3-776a268478ca",
+  "revision": 14,
+  "title": "Planner page sends a half-typed settings value when the panel is redrawn",
+  "description": "In indigo_server/resource/planner.html the Settings panel is keyed by planner.revision, so every relevant property update recreates its fields. When a numeric field is focused and holds an uncommitted value, removing it makes the browser fire change and the partial number is written, e.g. typing 3 of 35 into Minimum altitude sends MIN_ALTITUDE = 3. A redraw must never send an uncommitted value, and should not lose what the user is typing where that is practical. A value committed with Enter or by leaving the field must still be sent exactly once. Add a regression test to indigo_test/unit/test_planner_page.js that fails before the fix. Check every field in the settings panel, not only Minimum altitude.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-26T19:42:31.156437Z",
+  "status": "closed",
+  "branch": "ticket/8a9b744c-77b6-45f4-90e3-776a268478ca",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "e20081a0-0de3-46a8-9d3f-4cea4b7141df",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "92924cac-ca08-4c11-b657-733937cc8567",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T19:42:43.510799Z",
+          "last_activity_at": "2026-12-26T19:47:37.265336Z",
+          "ended_at": "2026-12-26T19:47:37.265336Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 293754.537,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T19:42:43.510799Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/8a9b744c-77b6-45f4-90e3-776a268478ca"
+        },
+        {
+          "at": "2026-12-26T19:47:37.265336Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 293754.537,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "b2742e53-7f66-4cd8-98f6-08dd43e475c4",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "394f8bbe-7dbe-4881-8dc1-e5fad1764fde",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T19:47:37.265508Z",
+          "last_activity_at": "2026-12-26T19:49:22.443279Z",
+          "ended_at": "2026-12-26T19:49:22.443279Z",
+          "outcome": {
+            "summary": "Read the whole diff, both field components, all settings fields and every revision++ site. Unit file: 84/84 pass on the branch; with the old components.js the removal test fails, with the old planner.html the key test fails. Real page in Chromium with a stubbed bus: old code sent MIN_ALTITUDE=3 on a redraw; new code keeps the text and focus on Ok updates and a task revision, sends nothing on Alert, device loss or closing the panel by state although the browser still fires change, and sends once on Enter and on blur by clicking the Settings button. Limits: Safari and Firefox, a live planner agent and the task form were not run (task form read only). An Alert for one setting still drops, unsent, text being typed in another. No documentation describes this behaviour.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 105177.771,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T19:47:37.265508Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T19:49:22.443279Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Read the whole diff, both field components, all settings fields and every revision++ site. Unit file: 84/84 pass on the branch; with the old components.js the removal test fails, with the old planner.html the key test fails. Real page in Chromium with a stubbed bus: old code sent MIN_ALTITUDE=3 on a redraw; new code keeps the text and focus on Ok updates and a task revision, sends nothing on Alert, device loss or closing the panel by state although the browser still fires change, and sends once on Enter and on blur by clicking the Settings button. Limits: Safari and Firefox, a live planner agent and the task form were not run (task form read only). An Alert for one setting still drops, unsent, text being typed in another. No documentation describes this behaviour."
+        }
+      ],
+      "result": {
+        "summary": "Read the whole diff, both field components, all settings fields and every revision++ site. Unit file: 84/84 pass on the branch; with the old components.js the removal test fails, with the old planner.html the key test fails. Real page in Chromium with a stubbed bus: old code sent MIN_ALTITUDE=3 on a redraw; new code keeps the text and focus on Ok updates and a task revision, sends nothing on Alert, device loss or closing the panel by state although the browser still fires change, and sends once on Enter and on blur by clicking the Settings button. Limits: Safari and Firefox, a live planner agent and the task form were not run (task form read only). An Alert for one setting still drops, unsent, text being typed in another. No documentation describes this behaviour.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 105177.771,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "9ec01b95-c8c9-43f9-954c-fdd65c2f9c9d",
+      "event": "ticket/created",
+      "at": "2026-12-26T19:42:31.157544Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3babdfb0-0124-48a9-b5c8-00d4d9452c1b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-26T19:42:37.379683Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d35bcffe-179d-4d70-954a-443a6154ce00",
+      "event": "task/progress",
+      "at": "2026-12-26T19:42:43.511219Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e20081a0-0de3-46a8-9d3f-4cea4b7141df",
+      "text": "Implementation started on branch ticket/8a9b744c-77b6-45f4-90e3-776a268478ca"
+    },
+    {
+      "event_id": "4501a202-4e68-4302-94c4-904cca6e9d80",
+      "event": "ticket/started",
+      "at": "2026-12-26T19:42:43.513469Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/8a9b744c-77b6-45f4-90e3-776a268478ca",
+      "base": "master"
+    },
+    {
+      "event_id": "64575918-dd19-4b64-b4af-1cd4628314f5",
+      "event": "task/progress",
+      "at": "2026-12-26T19:43:28.405896Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e20081a0-0de3-46a8-9d3f-4cea4b7141df",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "96ceadb3-6017-47b1-aed0-2ba5e328d033",
+      "event": "task/progress",
+      "at": "2026-12-26T19:43:28.429107Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e20081a0-0de3-46a8-9d3f-4cea4b7141df",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "79571b1a-d07f-4b55-a7ca-52e328b43d74",
+      "event": "task/progress",
+      "at": "2026-12-26T19:43:28.430896Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e20081a0-0de3-46a8-9d3f-4cea4b7141df",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4674de61-7401-48ef-9030-6bb2c9b07735",
+      "event": "task/progress",
+      "at": "2026-12-26T19:43:59.114837Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e20081a0-0de3-46a8-9d3f-4cea4b7141df",
+      "text": "Fields drop the change sent while they are removed; verified in a real browser before and after the fix",
+      "attempt_id": "92924cac-ca08-4c11-b657-733937cc8567",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "38b3c7ec-e1ce-4d21-b951-f4292115b5e3",
+      "event": "task/progress",
+      "at": "2026-12-26T19:47:33.819994Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e20081a0-0de3-46a8-9d3f-4cea4b7141df",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "6f64e5a6-9f74-40fa-baf8-5f7fc7e28c72",
+      "event": "check/passed",
+      "at": "2026-12-26T19:47:33.823761Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4223dfe0330d1b12e709ea0bf20e4383110833b0",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a0c8b806-1889-422d-a48c-2cea26c9958a",
+      "event": "task/progress",
+      "at": "2026-12-26T19:47:37.265588Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2742e53-7f66-4cd8-98f6-08dd43e475c4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c239c5af-f39b-4c97-b8ad-8d3747c9a2a5",
+      "event": "review/started",
+      "at": "2026-12-26T19:47:37.267152Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "c43093da-0a67-47ba-ab3a-86d9033e96d7",
+      "event": "task/progress",
+      "at": "2026-12-26T19:47:46.052624Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2742e53-7f66-4cd8-98f6-08dd43e475c4",
+      "text": "Review started",
+      "attempt_id": "394f8bbe-7dbe-4881-8dc1-e5fad1764fde",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "bfda4718-7ab8-4193-8a7a-083ed437bb69",
+      "event": "task/progress",
+      "at": "2026-12-26T19:49:22.443371Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2742e53-7f66-4cd8-98f6-08dd43e475c4",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "004d3141-d88c-4bae-b7c6-8d34d2c9f5a5",
+      "event": "review/passed",
+      "at": "2026-12-26T19:49:22.444986Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2742e53-7f66-4cd8-98f6-08dd43e475c4",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4223dfe0330d1b12e709ea0bf20e4383110833b0",
+      "returned": 0
+    },
+    {
+      "event_id": "acfb1b91-d9da-4992-97a4-7725c58dc8fc",
+      "event": "ticket/closed",
+      "at": "2026-12-26T20:27:50.824810Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T20:27:50.824775Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6b1a309c5dd8b9b285b6db82d31df38374f211e3"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-26T19:42:31.156437Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-26T19:42:37.379561Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 398932.308,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "49176b2274465aff5306221e0a901df8eee5e4a7015d908c35ab61eba009dc1f"
+  },
+  "flow": {
+    "profile": null,
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4223dfe0330d1b12e709ea0bf20e4383110833b0",
+        "tree": "a50377cc3056894e8c6b8a1220ef8033ebec2c93",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T19:43:28.428423Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/8a9b744c-77b6-45f4-90e3-776a268478ca/a50377cc3056-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4223dfe0330d1b12e709ea0bf20e4383110833b0",
+        "tree": "a50377cc3056894e8c6b8a1220ef8033ebec2c93",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T19:47:33.816523Z",
+        "duration_s": 245.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/8a9b744c-77b6-45f4-90e3-776a268478ca/a50377cc3056-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the whole diff, both field components, all settings fields and every revision++ site. Unit file: 84/84 pass on the branch; with the old components.js the removal test fails, with the old planner.html the key test fails. Real page in Chromium with a stubbed bus: old code sent MIN_ALTITUDE=3 on a redraw; new code keeps the text and focus on Ok updates and a task revision, sends nothing on Alert, device loss or closing the panel by state although the browser still fires change, and sends once on Enter and on blur by clicking the Settings button. Limits: Safari and Firefox, a live planner agent and the task form were not run (task form read only). An Alert for one setting still drops, unsent, text being typed in another. No documentation describes this behaviour.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4223dfe0330d1b12e709ea0bf20e4383110833b0",
+        "tree": "a50377cc3056894e8c6b8a1220ef8033ebec2c93",
+        "at": "2026-12-26T19:49:22.443123Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6b1a309c5dd8b9b285b6db82d31df38374f211e3",
+      "tree": "a50377cc3056894e8c6b8a1220ef8033ebec2c93",
+      "base": "master",
+      "at": "2026-12-26T20:27:50.741353Z"
+    }
+  }
+}
