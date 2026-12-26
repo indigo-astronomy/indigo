@@ -2433,7 +2433,7 @@ app.component('indigo-preset-select', {
 	},
 	emits: [ 'change' ],
 	data: function() {
-		return { text: this.display(this.value) };
+		return { text: this.display(this.value), removed: false };
 	},
 	watch: {
 		value: function(value) {
@@ -2441,6 +2441,10 @@ app.component('indigo-preset-select', {
 				this.text = this.display(value);
 			}
 		}
+	},
+	/* The browser sends the change of a focused input also when the input is being removed; the text was not finished then. */
+	beforeUnmount: function() {
+		this.removed = true;
 	},
 	methods: {
 		isNumber: function(text) {
@@ -2492,7 +2496,7 @@ app.component('indigo-preset-select', {
 		},
 		write: function() {
 			var value = this.read();
-			if (!this.disabled && value !== undefined && this.normalized(value) != this.normalized(this.value)) {
+			if (!this.removed && !this.disabled && value !== undefined && this.normalized(value) != this.normalized(this.value)) {
 				this.$emit('change', value);
 			}
 		},
