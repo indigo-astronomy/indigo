@@ -1407,6 +1407,47 @@ static void measured_duration_rechecked(void) {
 	planner_store_clear(&store);
 }
 
+// -------------------------------------------------------------------------------- Orbits
+
+// Both strategies place the runs of a fast object where it is above the limit, and ALTITUDE finds the higher part.
+static void orbit_with_both_strategies(void) {
+	const char *header = "// @executions 2\n// @duration 10\n// @orbit q 0.825136838422188 e 0.0922349270992782 i 12.6617419387261 node 147.10696806858 peri 197.51679712582 T 2456199.434292656 epoch 2456339.5\n";
+	time_t t0 = at("2013-02-15T15:00:00Z"), first[2];
+	double quality[2];
+	for (int altitude = 0; altitude < 2; altitude++) {
+		planner_store store = { 0 };
+		planner_task *task = make_task(&store, 1, "2013-02-01T00:00:00Z", header);
+		ASSERT_TRUE(task != NULL);
+		planner_plan_settings settings = settings_of(altitude == 1);
+		planner_plan_result result;
+		ASSERT_TRUE(plan_with(&store, &settings, t0, &result));
+		ASSERT_EQ_INT(2, planned_count(task));
+		ASSERT_TRUE(result.altitude_used == (altitude == 1));
+		first[altitude] = first_planned(task)->start;
+		quality[altitude] = 0;
+		for (int i = 0; i < task->execution_count; i++) {
+			const planner_execution *execution = task->execution + i;
+			for (time_t time = execution->start; time <= execution->end; time += 300) {
+				planner_sky_target target;
+				planner_sky_state state;
+				planner_sky_sample sample;
+				planner_sky_target_prepare(task, &bratislava, time, &target);
+				planner_sky_state_at(&bratislava, time, &state);
+				planner_sky_sample_at(&bratislava, &target, &state, &sample);
+				ASSERT_TRUE(sample.altitude > 19.99);
+				quality[altitude] += sample.altitude;
+			}
+			planner_position position;
+			planner_sky_position(task, &bratislava, execution->start, false, &position);
+			ASSERT_NEAR(position.dec, execution->dec, 0.6 / 3600);
+			ASSERT_NEAR(position.ra, execution->ra, 0.06 / 3600);
+		}
+		planner_store_clear(&store);
+	}
+	ASSERT_TRUE(first[1] > first[0]);
+	ASSERT_TRUE(quality[1] > quality[0]);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1434,7 +1475,8 @@ int main(void) {
 		{ "shift_keeps_the_spacing", shift_keeps_the_spacing },
 		{ "kept_order_after_a_late_end", kept_order_after_a_late_end },
 		{ "measured_duration_rechecked", measured_duration_rechecked },
-		{ "drift_after_hook_and_run_ends", drift_after_hook_and_run_ends }
+		{ "drift_after_hook_and_run_ends", drift_after_hook_and_run_ends },
+		{ "orbit_with_both_strategies", orbit_with_both_strategies }
 	};
 	int result = indigo_run_tests("Planner Agent ALTITUDE planning unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	indigo_test_remove_private_home();

@@ -42,6 +42,7 @@
 #include <indigo/indigo_driver.h>
 #include <indigo/indigo_names.h>
 #include <indigo/indigo_uni_io.h>
+#include <indigo/indigocat/indigocat_dynamical_time.h>
 
 #include <indigo_drivers/agent_planner/indigo_agent_planner.h>
 #include <indigo_drivers/agent_mount/indigo_agent_mount.h>
@@ -2597,7 +2598,8 @@ static void run_waits_for_the_validation_of_the_defaults(void) {
 // a validation, the run goes on without the setup, and so do the later ones, until the next start is refused.
 static void verdict_of_the_wrapper_marks_the_defaults(void) {
 	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
-	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("First", 2));
+	// The priority keeps the order when both tasks are created in the same second, which their UUIDs would decide.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name First\n// @priority 1\n// @twilight none\n\nvar s = new Sequence(planner_task.name);\ns.wait(2);\ns.start();"));
 	ASSERT_TRUE(estimated("First", "00:00:02"));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Second", 2));
 	ASSERT_TRUE(estimated("Second", "00:00:02"));
@@ -3112,7 +3114,7 @@ static void track_offset_of_a_foreign_run_is_left_alone(void) {
 	planner_task *task = planner_task_new();
 	ASSERT_TRUE(planner_task_parse(text, PLANNER_PARSE_CLIENT, task, error, sizeof(error)));
 	planner_execution *execution = planner_task_add_execution(task, PLANNER_PLANNED);
-	char *script = planner_script_run(task, 0, AGENT, execution->uuid, NULL);
+	char *script = planner_script_run(task, 0, AGENT, execution->uuid, NULL, NULL);
 	ASSERT_TRUE(run_script(script));
 	free(script);
 	planner_task_free(task);
@@ -4022,6 +4024,98 @@ static void requests_during_execution_do_not_hang(void) {
 	stop_agents();
 }
 
+// -------------------------------------------------------------------------------- Moving targets
+
+// A body on a circular orbit through the pole of the ecliptic that is there now: from latitude 75 it never sets.
+#define ORBIT_LINE			"// @orbit q 2 e 0 i 90 node 0 peri 90 T %.5f epoch %.5f\n"
+// Every run adds "execution ra dec ra_rate dec_rate rate_unit" to a list; the estimate passes the rates to the Sequencer.
+#define ORBIT_BODY			"\nif (!planner_task.estimate) { runs = typeof runs === 'undefined' ? [] : runs; runs.push([ planner_task.execution, planner_task.ra, planner_task.dec, planner_task.ra_rate, planner_task.dec_rate, planner_task.rate_unit ].join(' ')); }\nvar s = new Sequence(planner_task.name);\nif (planner_task.estimate) { s.set_object_motion(planner_task.ra_rate, planner_task.dec_rate, planner_task.rate_unit); }\ns.wait(%d);\n%ss.start();"
+
+static bool add_orbit_task(const char *header, int seconds, const char *step) {
+	char text[4096];
+	double now = indigocat_jd_to_jde(UT2JD(time(NULL)));
+	size_t length = snprintf(text, sizeof(text), "%s// @twilight none\n// @duration %.4f\n" ORBIT_LINE, header, seconds / 60.0, now, now);
+	snprintf(text + length, sizeof(text) - length, ORBIT_BODY, seconds, step);
+	REQUIRE(add_task(text) == INDIGO_OK_STATE);
+	return true;
+}
+
+// The position and rates that the script of the n-th run of a task got: they are those of the orbit at the start of the
+// record from this site, and the record holds the same position in the format of @target.
+static bool run_values_match(const char *name, int n, double *ra) {
+	record_line record;
+	char expression[256], line[INDIGO_VALUE_SIZE], needle[128], ra_text[32], dec_text[32], unit[16], uuid[64], parse_error[INDIGO_VALUE_SIZE];
+	double values[4];
+	REQUIRE(record_of(name, n, &record));
+	snprintf(expression, sizeof(expression), "runs.filter(function(run) { return run.indexOf('%s') == 0; }).join(';')", record.uuid);
+	REQUIRE(js_value(expression, line, sizeof(line)));
+	REQUIRE(strchr(line, ';') == NULL);
+	REQUIRE(sscanf(line, "%63s %lf %lf %lf %lf %15s", uuid, values, values + 1, values + 2, values + 3, unit) == 6);
+	REQUIRE(!strcmp(unit, "h"));
+	char *text = task_named(name, NULL);
+	snprintf(needle, sizeof(needle), "// @position %s ", record.uuid);
+	const char *position_line = strstr(text, needle);
+	bool found = position_line != NULL && sscanf(position_line + strlen(needle), "%31s %31s", ra_text, dec_text) == 2;
+	planner_task *task = planner_task_new();
+	bool parsed = planner_task_parse(text, PLANNER_PARSE_CLIENT, task, parse_error, sizeof(parse_error));
+	free(text);
+	const planner_site site = { 75, 17.11, 140 };
+	planner_position position;
+	time_t start = 0;
+	planner_parse_timestamp(record.start, &start);
+	planner_sky_position(task, &site, start, true, &position);
+	planner_task_free(task);
+	REQUIRE(found && parsed && start > 0);
+	*ra = values[0];
+	REQUIRE(fabs(position.ra - values[0]) < 2e-8 && fabs(position.dec - values[1]) < 2e-7);
+	REQUIRE(fabs(position.ra_rate - values[2]) < 1e-5 && fabs(position.dec_rate - values[3]) < 1e-5);
+	REQUIRE(fabs(indigo_stod(ra_text) - values[0]) < 0.0501 / 3600 && fabs(indigo_stod(dec_text) - values[1]) < 0.501 / 3600);
+	return true;
+}
+
+static void orbit_values_of_the_script_and_the_record(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	ASSERT_TRUE(set_site(75, 17.11, 140));
+	ASSERT_TRUE(add_orbit_task("// @name Repeat\n// @executions 2\n", 1, ""));
+	ASSERT_TRUE(add_orbit_task("// @name Retry\n// @retry 1\n", 1, "if (!planner_task.estimate && typeof failed_once === 'undefined') { failed_once = true; s.evaluate(\"throw 'boom'\"); }\n"));
+	ASSERT_TRUE(add_orbit_task("// @name Burst\n// @kind urgent\n// @executions 2\n", 1, ""));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(60));
+	static const char *names[] = { "Repeat", "Retry", "Burst" };
+	double ra[3][2];
+	for (int i = 0; i < 3; i++) {
+		for (int n = 0; n < 2; n++) {
+			ASSERT_TRUE(run_values_match(names[i], n, &ra[i][n]));
+		}
+		// The second start got its own values.
+		ASSERT_TRUE(ra[i][0] != ra[i][1]);
+		ASSERT_EQ_INT(2, count_lines(names[i], "// @position "));
+	}
+	ASSERT_TRUE(task_contains("Repeat", "// @state SUCCEEDED succeeded 2/2"));
+	ASSERT_TRUE(task_contains("Retry", " retried: Step failed: boom\n"));
+	ASSERT_TRUE(task_contains("Retry", "// @state SUCCEEDED succeeded 1/1"));
+	stop_agents();
+	// The position is stored before the script runs: a restarted planner that adopts the run still has it.
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	ASSERT_TRUE(set_site(75, 17.11, 140));
+	ASSERT_TRUE(add_orbit_task("// @name Adopted\n", 5, ""));
+	char uuid[64], line[128];
+	double value;
+	ASSERT_TRUE(running_execution_of("Adopted", uuid));
+	ASSERT_TRUE(run_values_match("Adopted", 0, &value));
+	char *text = task_named("Adopted", NULL);
+	const char *position = strstr(text, "// @position ");
+	ASSERT_TRUE(position != NULL);
+	snprintf(line, sizeof(line), "%.*s\n", (int)strcspn(position, "\n"), position);
+	free(text);
+	ASSERT_TRUE(restart_planner());
+	ASSERT_TRUE(wait_task("Adopted", line, 10));
+	ASSERT_TRUE(relate(SCRIPTING));
+	ASSERT_TRUE(wait_task("Adopted", " SUCCEEDED ", 15));
+	ASSERT_TRUE(task_contains("Adopted", line));
+	stop_agents();
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -4093,7 +4187,8 @@ int main(void) {
 		{ "library_reload_keeps_scheduled_task", library_reload_keeps_scheduled_task },
 		{ "shutdown_during_a_running_execution", shutdown_during_a_running_execution },
 		{ "repeated_shutdown_during_executor_ticks", repeated_shutdown_during_executor_ticks },
-		{ "requests_during_execution_do_not_hang", requests_during_execution_do_not_hang }
+		{ "requests_during_execution_do_not_hang", requests_during_execution_do_not_hang },
+		{ "orbit_values_of_the_script_and_the_record", orbit_values_of_the_script_and_the_record }
 	};
 	int result = indigo_run_tests("Planner Agent scripting and executor integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	if (agents_running) {

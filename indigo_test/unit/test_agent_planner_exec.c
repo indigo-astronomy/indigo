@@ -89,7 +89,9 @@ static void run_wrapper_defines_planner_task(void) {
 	ASSERT_TRUE(task != NULL);
 	planner_execution *execution = planner_task_add_execution(task, PLANNER_PLANNED);
 	planner_task_add_execution(task, PLANNER_PLANNED);
-	char *script = planner_script_run(task, 1, "Planner Agent", task->execution[1].uuid, NULL);
+	planner_position position;
+	planner_sky_position(task, NULL, 0, true, &position);
+	char *script = planner_script_run(task, 1, "Planner Agent", task->execution[1].uuid, NULL, &position);
 	char expected[512];
 	snprintf(expected, sizeof(expected), "planner_global.planner_task = { task: \"0f8c2a4e-5b1d-4c7a-9f3e-2a6b8c1d4e5f\", execution: \"%s\", name: \"M42 \\\"LRGB\\\"\", ra: 5.588138889, dec: -5.391111111, run: 2, estimate: false };", task->execution[1].uuid);
 	ASSERT_TRUE(strstr(script, expected) != NULL);
@@ -119,7 +121,7 @@ static void run_wrapper_defines_planner_task(void) {
 	planner_estimate_token(task, token, sizeof(token));
 	snprintf(expected, sizeof(expected), "%s%s:%08x", PLANNER_TOKEN_ESTIMATE, task->uuid, task->body_hash);
 	ASSERT_STREQ(expected, token);
-	script = planner_script_run(task, -1, "Planner Agent", token, NULL);
+	script = planner_script_run(task, -1, "Planner Agent", token, NULL, &position);
 	ASSERT_TRUE(strstr(script, "execution: \"\", name: \"M42 \\\"LRGB\\\"\", ra: 5.588138889, dec: -5.391111111, run: 3, estimate: true };") != NULL);
 	ASSERT_TRUE(strstr(script, "Sequence.prototype.start = function() { started = true; counts = typeof this.estimate === \"function\" ? this.estimate() : null; };") != NULL);
 	ASSERT_TRUE(strstr(script, "Sequence.prototype.start = start;") != NULL);
@@ -134,7 +136,7 @@ static void run_wrapper_defines_planner_task(void) {
 	// Without @target there are no coordinates, and an empty name is the task UUID.
 	task = parse("// @task 1f8c2a4e-5b1d-4c7a-9f3e-2a6b8c1d4e5f\n" BODY);
 	ASSERT_TRUE(task != NULL);
-	script = planner_script_run(task, -1, "Planner Agent", "estimate:x", NULL);
+	script = planner_script_run(task, -1, "Planner Agent", "estimate:x", NULL, NULL);
 	ASSERT_TRUE(strstr(script, "name: \"1f8c2a4e-5b1d-4c7a-9f3e-2a6b8c1d4e5f\", run: 1, estimate: true };") != NULL);
 	ASSERT_TRUE(strstr(script, " ra: ") == NULL);
 	free(script);
@@ -1010,10 +1012,10 @@ static void task_defaults_in_the_wrappers(void) {
 	planner_task *setup = parse(SETUP("d1", "// @trigger DEFAULTS\n"));
 	ASSERT_TRUE(task != NULL && setup != NULL);
 	planner_task_add_execution(task, PLANNER_PLANNED);
-	char *plain = planner_script_run(task, 0, "Planner Agent", "t", NULL);
+	char *plain = planner_script_run(task, 0, "Planner Agent", "t", NULL, NULL);
 	ASSERT_TRUE(strstr(plain, "defaults") == NULL);
 	free(plain);
-	char *script = planner_script_run(task, 0, "Planner Agent", "t", "setup \"x\"");
+	char *script = planner_script_run(task, 0, "Planner Agent", "t", "setup \"x\"", NULL);
 	ASSERT_TRUE(strstr(script, "defaults = null, invalid = \"\", setup = \"setup \\\"x\\\"\";") != NULL);
 	const char *check = strstr(script, "defaults.check_defaults()");
 	const char *prepend = strstr(script, "this.prepend_defaults(defaults); return start.apply(this, arguments);");
@@ -1025,7 +1027,7 @@ static void task_defaults_in_the_wrappers(void) {
 	ASSERT_TRUE(strstr(body, "warning = invalid + (warning != \"\" ? \"\\n\" + warning : \"\");") != NULL);
 	free(script);
 	// The validation builds and checks the setup and neither starts nor estimates it.
-	script = planner_script_run(setup, -1, "Planner Agent", "estimate:x", NULL);
+	script = planner_script_run(setup, -1, "Planner Agent", "estimate:x", NULL, NULL);
 	ASSERT_TRUE(strstr(script, "defaults.check_defaults()") != NULL);
 	ASSERT_TRUE(strstr(script, "prepend_defaults(defaults)") == NULL);
 	ASSERT_TRUE(strstr(script, "this.estimate()") == NULL);
@@ -1154,7 +1156,72 @@ static void clock_seam(void) {
 	ASSERT_TRUE(planner_time() >= now && planner_time() <= now + 1);
 }
 
+// The values of planner_task for every kind of a position (design of moving targets).
+static void script_values_of_positions(void) {
+	static const planner_site site = { 48.15, 17.11, 140 };
+	static const char *orbit = "// @name P\n// @orbit q 0.1399074219294295 e 0.8899526239277108 i 22.25675203274872 node 265.2284064571861 peri 322.1740999244608 T 2458143.844134943 epoch 2458104.5\n" BODY;
+	planner_task *task = parse("// @name P\n// @target 05:35:17.3 -05:23:28\n// @motion 1.25 -3 arcsec/min\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	planner_task_add_execution(task, PLANNER_PLANNED);
+	planner_position position;
+	planner_sky_position(task, &site, 1513500000, true, &position);
+	char *script = planner_script_run(task, 0, "Planner Agent", "t", NULL, &position);
+	ASSERT_TRUE(strstr(script, "name: \"P\", ra: 5.588138889, dec: -5.391111111, ra_rate: 1.25, dec_rate: -3, rate_unit: \"min\", run: 1, estimate: false };") != NULL);
+	free(script);
+	planner_task_free(task);
+	task = parse(orbit);
+	ASSERT_TRUE(task != NULL);
+	planner_task_add_execution(task, PLANNER_PLANNED);
+	// 2017-12-17T00:00:00Z, two starts an hour apart and the estimate without a site
+	double ra[3];
+	for (int i = 0; i < 3; i++) {
+		planner_sky_position(task, i < 2 ? &site : NULL, 1513468800 + (i == 1 ? 3600 : 0), true, &position);
+		script = planner_script_run(task, i < 2 ? 0 : -1, "Planner Agent", "t", NULL, &position);
+		double values[4];
+		const char *fields = strstr(script, "name: \"P\", ra: ");
+		ASSERT_TRUE(fields != NULL);
+		ASSERT_EQ_INT(4, sscanf(fields, "name: \"P\", ra: %lf, dec: %lf, ra_rate: %lf, dec_rate: %lf, rate_unit: \"h\"", values, values + 1, values + 2, values + 3));
+		ASSERT_TRUE(strstr(fields, ", rate_unit: \"h\", run: ") != NULL);
+		ASSERT_NEAR(position.ra, values[0], 1e-8);
+		ASSERT_NEAR(position.dec, values[1], 1e-7);
+		ASSERT_NEAR(position.ra_rate, values[2], 1e-5);
+		ASSERT_NEAR(position.dec_rate, values[3], 1e-5);
+		ra[i] = values[0];
+		free(script);
+	}
+	ASSERT_TRUE(ra[0] - ra[1] > 0.03 && ra[0] - ra[1] < 0.05);
+	// Horizons, geocentric at the epoch: 6.630447617 degrees
+	ASSERT_NEAR(6.630447617 / 15.0, ra[2], 2.0 / 3600 / 15.0 * 1.2);
+	planner_task_free(task);
+}
+
+// What the start, the end and the return of a run do to the position of its record.
+static void positions_of_started_records(void) {
+	planner_task *task = parse("// @executions 3\n// @target 1 2\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	planner_position predicted = { true, 1, 2 }, supplied = { true, 1.5, 2.5 };
+	for (int i = 0; i < 4; i++) {
+		planner_execution_set_position(planner_task_add_execution(task, PLANNER_PLANNED), &predicted);
+		planner_exec_run(task, i, 1000);
+		planner_execution_set_position(task->execution + i, &supplied);
+	}
+	planner_exec_fail(task, 0, "failed", 2000);
+	planner_task_abort_by_user(task, 1, 2000);
+	ASSERT_TRUE(task->execution[0].has_position && task->execution[0].ra == 1.5 && task->execution[0].dec == 2.5);
+	ASSERT_TRUE(task->execution[1].has_position && task->execution[1].ra == 1.5 && task->execution[1].dec == 2.5);
+	planner_task_cancel(task, 3, 2000);
+	ASSERT_EQ_INT(PLANNER_CANCELLED, task->execution[3].disposition);
+	ASSERT_TRUE(task->execution[3].has_position && task->execution[3].ra == 1.5 && task->execution[3].dec == 2.5);
+	planner_exec_return(task, 2, "interrupted: unsafe", 2000);
+	ASSERT_EQ_INT(PLANNER_UNPLANNED, task->execution[2].state);
+	ASSERT_FALSE(task->execution[2].has_position);
+	planner_task_free(task);
+}
+
 int main(void) {
+	if (!indigo_test_use_private_home()) {
+		return 1;
+	}
 	const indigo_test_case tests[] = {
 		{ "json_strings_cannot_break_the_script", json_strings_cannot_break_the_script },
 		{ "run_wrapper_defines_planner_task", run_wrapper_defines_planner_task },
@@ -1180,7 +1247,11 @@ int main(void) {
 		{ "task_defaults_in_the_wrappers", task_defaults_in_the_wrappers },
 		{ "hook_records", hook_records },
 		{ "safety_states_and_hold", safety_states_and_hold },
-		{ "clock_seam", clock_seam }
+		{ "clock_seam", clock_seam },
+		{ "script_values_of_positions", script_values_of_positions },
+		{ "positions_of_started_records", positions_of_started_records }
 	};
-	return indigo_run_tests("Planner Agent executor unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
+	int result = indigo_run_tests("Planner Agent executor unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
+	indigo_test_remove_private_home();
+	return result;
 }

@@ -206,8 +206,8 @@ For algorithms and index construction, see the optional external [native INDIGO 
 | --- | --- | --- |
 | `planner.load` | Server `DRIVERS.indigo_agent_planner`, plus `indigo_agent_scripting` and `indigo_agent_mount` | Load the planner and the agents it needs; the agent works at once, its CONNECTION is hidden. |
 | `planner.relate` | `FILTER_RELATED_AGENT_LIST.<exact agent name>` | At most one agent per role (Scripting, Mount, Auxiliary, Imager, Guider, solver); frozen while a process runs; not saved. |
-| `planner.add-task` | `AGENT_PLANNER_ADD_TASK.TASK` | Add one task text (`// @key value` header, empty line, Sequencer.js body); Ok with `Task <uuid> added` or Alert with the first error. |
-| `planner.inspect` | `AGENT_PLANNER_TASKS.<task uuid>` | Published task with derived `@state`, `@reason`, `@effective_duration` and `@execution` records; the plan is the set of `PLANNED` records. |
+| `planner.add-task` | `AGENT_PLANNER_ADD_TASK.TASK` | Add one task text (`// @key value` header, empty line, Sequencer.js body), its position from `@target`, `@target` with `@motion`, or `@orbit`; Ok with `Task <uuid> added` or Alert with the first error. |
+| `planner.inspect` | `AGENT_PLANNER_TASKS.<task uuid>` | Published task with derived `@state`, `@reason`, `@effective_duration`, `@execution` records and their `@position`; the plan is the set of `PLANNED` records. |
 | `planner.edit-task` | `AGENT_PLANNER_TASKS.<task uuid> = <changed text>` | Replace editable keys and body; records kept; `@kind` cannot change. |
 | `planner.delete-task` | `AGENT_PLANNER_TASKS.<task uuid> = ""` | Delete; refused for a running task; the property is redefined. |
 | `planner.plan` | `AGENT_START_PROCESS.RESCHEDULE_PLAN` | Plan only; Ok with `Planned <p> of <q> outstanding executions until <time>` or Alert (`No site: ...`, `Planning aborted`). |

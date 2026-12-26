@@ -131,13 +131,13 @@
 										<div v-for="record in window.plannerSelected().executions" :key="record.uuid" class="d-flex align-items-baseline gap-2 p-1" :title="window.plannerExecutionTooltip(record)">
 											<span class="glyphicons" :class="window.plannerStateInfo(record.state).icon" aria-hidden="true"></span>
 											<span class="text-nowrap">{{window.plannerShort(record.time)}}</span>
-											<span class="text-break"><b>{{window.plannerStateInfo(record.state).word}}</b><template v-if="record.description != ''"> ({{record.description}})</template></span>
+											<span class="text-break"><b>{{window.plannerStateInfo(record.state).word}}</b><template v-if="record.description != ''"> ({{record.description}})</template><template v-if="record.position != null"><br>{{window.plannerPositionText(record)}}</template></span>
 										</div>
 									</template>
 								</div>
 								<template v-else>
-									<div v-for="section in window.plannerSections(window.plannerText(), window.plannerStoredKind())" :key="(window.planner.selected != null ? window.planner.selected : window.planner.newUuid) + section.title + window.planner.revision" class="card p-1 m-1 mt-2 bg-light" role="group" :aria-label="section.title">
-										<div v-if="section.fields.some(field => field.label == 'RA / Dec (J2000)')" class="card-body d-flex flex-wrap">
+									<div v-for="section in window.plannerSections(window.plannerText(), window.plannerStoredKind(), window.planner.forms[window.plannerKey()])" :key="(window.planner.selected != null ? window.planner.selected : window.planner.newUuid) + section.title + window.planner.revision" class="card p-1 m-1 mt-2 bg-light" role="group" :aria-label="section.title">
+										<div v-if="section.search" class="card-body d-flex flex-wrap">
 											<fieldset class="w-100" :disabled="!window.plannerCanSelectObject()">
 												<indigo-query-db :dark="dark"></indigo-query-db>
 											</fieldset>
@@ -183,12 +183,13 @@
 		/* ---- Task text: a header of "// @key value" lines, one blank separator line and the body ---- */
 
 		var plannerTemplate = "// @name New task\n// @kind ordinary\n// @enabled yes\n// @executions 1\n\nvar sequence = new Sequence(planner_task.name);\nsequence.start();\n";
-		var plannerReadOnlyKeys = [ "created", "state", "effective_duration", "reason", "last_event", "execution" ];
+		var plannerReadOnlyKeys = [ "created", "state", "effective_duration", "reason", "last_event", "execution", "position" ];
+		var plannerMotionUnits = [ "arcsec/s", "arcsec/min", "arcsec/h" ];
 		var plannerTargetKeys = [ "altitude", "airmass", "hour_angle", "moon_separation" ];
 		var plannerForbiddenKeys = {
 			ordinary: [ "trigger", "interrupt" ],
 			urgent: [ "trigger" ],
-			hook: [ "executions", "retry", "defaults", "target", "altitude", "airmass", "hour_angle", "moon_separation", "moon_illumination", "twilight", "window", "interrupt" ]
+			hook: [ "executions", "retry", "defaults", "target", "motion", "orbit", "altitude", "airmass", "hour_angle", "moon_separation", "moon_illumination", "twilight", "window", "interrupt" ]
 		};
 		var plannerTriggers = [ "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE" ];
 		var plannerDefaultsTrigger = "DEFAULTS"; /* not an event: the hook is the setup put in front of every ordinary and urgent run */
@@ -315,6 +316,9 @@
 					return seconds > 0 && seconds <= 86400 ? String(seconds) : "invalid:" + word;
 				}
 			}
+			if (key == "motion" && /^[+-]?(\d+\.?\d*|\.\d+)$/.test(word) && word.replace(/\D/g, "").length <= 18) {
+				return String(Number(Number(word).toFixed(6)));
+			}
 			if (key == "window")
 				return word.replace(/^\d:/, "0$&");
 			if (index == 1 && [ "priority", "executions", "retry" ].includes(key) && !/^[+-]?\d{1,9}$/.test(word)) {
@@ -329,14 +333,19 @@
 			return word.toLowerCase();
 		}
 
+		/* A place in the sky, by coordinates or by an orbit. */
+		function plannerHasPosition(text) {
+			return plannerValue(text, "target") != null || plannerValue(text, "orbit") != null;
+		}
+
 		/* The fingerprint without the differences between a written text and the form in which the agent
 		   publishes it: the order of the keys, the defaults and the notation of values. */
 		function plannerComparable(text) {
-			var defaults = [ "kind ordinary", "enabled yes", "priority 0", "executions 1", "retry 0", "defaults yes", "interrupt after_current", plannerValue(text, "target") != null ? "twilight astronomical" : "twilight none" ];
+			var defaults = [ "kind ordinary", "enabled yes", "priority 0", "executions 1", "retry 0", "defaults yes", "interrupt after_current", plannerHasPosition(text) ? "twilight astronomical" : "twilight none" ];
 			var fingerprint = plannerFingerprint(text), end = fingerprint.indexOf("\n\n");
 			var lines = fingerprint.substring(0, end).split("\n").map(function(line) {
 				var words = line.split(/\s+/);
-				return words[0] == "name" ? line : words.map(function(word, index) { return index > 0 ? plannerComparableWord(words[0], word, index) : word; }).join(" ");
+				return words[0] == "name" || words[0] == "orbit" ? line : words.map(function(word, index) { return index > 0 ? plannerComparableWord(words[0], word, index) : word; }).join(" ");
 			});
 			return lines.filter(function(line) { return !defaults.includes(line); }).sort().join("\n") + fingerprint.substring(end);
 		}
@@ -494,6 +503,12 @@
 			var counts = state.match(/ succeeded (\d+)\/(\d+) planned (\d+) outstanding (\d+)/);
 			var event = (plannerValue(text, "last_event") || "-").match(/^(\S+) ?(.*)$/);
 			var executions = plannerValues(text, "execution").map(plannerParseExecution).filter(function(record) { return record != null; });
+			plannerValues(text, "position").forEach(function(value) {
+				var fields = value.split(/\s+/);
+				var record = executions.find(function(record) { return record.uuid.toLowerCase() == fields[0].toLowerCase(); });
+				if (record != null && fields.length == 3)
+					record.position = fields[1] + " " + fields[2];
+			});
 			executions.sort(function(a, b) { return plannerCompareTimes(a.time, b.time) || plannerCompare(a.uuid, b.uuid); });
 			return Object.freeze({
 				uuid: uuid,
@@ -607,8 +622,37 @@
 			return field;
 		}
 
-		/* The sections of the form; storedKind is null for a new task. */
-		function plannerSections(text, storedKind) {
+		/* The switch of @motion, its rates and their unit, each a part of one value. Only the switch removes the key. A rate is
+		   written when its entry is finished, so that no part of a number gets into the text; an empty or incomplete one is
+		   marked as invalid and the text keeps the previous rate. */
+		function plannerMotionFields(text) {
+			var value = plannerValue(text, "motion");
+			var words = value != null ? value.split(/\s+/) : [];
+			var unit = (words[2] || "arcsec/h").toLowerCase();
+			var limit = unit == "arcsec/s" ? 3600 : unit == "arcsec/min" ? 216000 : 12960000;
+			var write = function(index, word) {
+				var changed = [ words[0] || "0", words[1] || "0", words[2] || "arcsec/h" ];
+				changed[index] = word;
+				return plannerSetValue(text, "motion", changed.join(" "));
+			};
+			var rate = function(index, label, shortLabel) {
+				return { label: label, shortLabel: shortLabel, value: words[index] || "", lazy: true, presets: plannerOptions([ 0 ]), initial: "0", min: -limit, max: limit, write: function(word) { return write(index, word); } };
+			};
+			var fields = [ { label: "Constant motion of the target", type: "switch", wide: true, value: value != null, write: function(on) { return plannerSetValue(text, "motion", on ? "0 0 arcsec/h" : null); } } ];
+			if (value != null)
+				fields.push(rate(0, "Motion in RA, multiplied by cos(Dec)", "RA rate"), rate(1, "Motion in Dec", "Dec rate"), { label: "Unit of the rates", wide: true, value: unit, presets: plannerMotionUnits.map(function(name) { return { value: name, label: name }; }), write: function(word) { return write(2, word); } });
+			return fields;
+		}
+
+		/* The sections of the form; storedKind is null for a new task. A text without a position shows the form chosen last,
+		   "target" for coordinates or "orbit" for orbital elements. Every field knows the text it was made from. */
+		function plannerSections(text, storedKind, form) {
+			var sections = plannerFormSections(text, storedKind, form);
+			sections.forEach(function(section) { section.fields.forEach(function(field) { field.source = text; }); });
+			return sections;
+		}
+
+		function plannerFormSections(text, storedKind, form) {
 			var kind = storedKind != null ? storedKind : plannerKind(text);
 			var set = function(key, value) { return plannerSetValue(text, key, value); };
 			var keyField = function(key, field) { return plannerKeyField(text, key, field); };
@@ -640,8 +684,13 @@
 			}
 			var target = keyField("target", { label: "RA / Dec (J2000)", type: "text", coordinates: true, labels: [ "RA (h)", "Dec (°)" ], tooltips: [ "Target Right Ascension (J2000)", "Target Declination (J2000)" ], wide: true });
 			target.write = function(value) { return value != null ? set("target", value) : plannerRemoveKeys(text, plannerTargetKeys.concat("target")); };
+			target.form = "target";
+			var byOrbit = plannerValue(text, "orbit") != null || (target.value == null && form == "orbit");
+			var choice = { label: "Position by", wide: true, form: true, value: byOrbit ? "orbit" : "target", presets: [ { value: "target", label: "coordinates" }, { value: "orbit", label: "orbital elements" } ], write: function(value) { return plannerRemoveKeys(text, value == "orbit" ? [ "target", "motion" ] : [ "orbit" ]); } };
+			var orbit = keyField("orbit", { label: "Orbital elements", type: "text", form: "orbit", labels: [ "MPC line, or q AU e ecc i deg node deg peri deg T date" ], tooltips: [ "One line of MPCORB.DAT or CometEls.txt, or elements by name: q or a, e, i, node, peri, T or M, epoch" ], wide: true });
+			var position = byOrbit ? { title: "Target, orbital elements", fields: [ choice, orbit ], search: true } : { title: "Target, RA / Dec (J2000)", fields: [ choice, target ].concat(target.value != null || plannerValue(text, "motion") != null ? plannerMotionFields(text) : []), search: true };
 			var sky = [];
-			if (target.value != null) {
+			if (plannerHasPosition(text) || plannerTargetKeys.some(function(key) { return plannerValue(text, key) != null; })) {
 				var altitude = (plannerValue(text, "altitude") || "").split(/\s+/);
 				var min = altitude[0] || null, max = altitude[1] || null;
 				sky.push({ label: "Minimum altitude (°)", shortLabel: "Min alt (°)", value: min, inactive: "Off", presets: plannerOptions([ 10, 20, 25, 30, 45, 60 ].filter(function(value) { return max == null || value < Number(max); })), initial: "20", min: 0, max: 90, write: function(value) { return set("altitude", value != null && max != null ? value + " " + max : value); } });
@@ -669,7 +718,7 @@
 			};
 			var executions = counted("executions", "every", "1", { label: "Successful executions", shortLabel: "Runs", presets: plannerOptions([ 1, 2, 3, 5, 10, 20, 30, 50, 100 ]), initial: "1", min: 1, max: 1000, integer: true }, { label: "Interval between starts (min)", shortLabel: "Interval (min)" });
 			var retries = counted("retry", "after", "0", { label: "Retries", shortLabel: "Retries", presets: plannerOptions([ 0, 1, 2, 3, 5, 10 ]), initial: "0", min: 0, max: 100, integer: true }, { label: "Delay after failure (min)", shortLabel: "Delay (min)" });
-			return [ { title: "Task", fields: task }, { title: "Target, RA / Dec (J2000)", fields: [ target ] }, { title: "Sky constraints", fields: sky }, { title: "Observing window", fields: observing }, { title: "Executions and retries", fields: executions.concat(retries) } ];
+			return [ { title: "Task", fields: task }, position, { title: "Sky constraints", fields: sky }, { title: "Observing window", fields: observing }, { title: "Executions and retries", fields: executions.concat(retries) } ];
 		}
 
 		/* ---- State of the page ---- */
@@ -681,6 +730,7 @@
 			settings: false,
 			newUuid: plannerUuid(),
 			newText: plannerTemplate,
+			forms: {}, /* selection key: how the position is entered while the text has none, target or orbit */
 			drafts: {}, /* UUID: { text, base }, base is the fingerprint the draft started from */
 			pending: null, /* { type: add, edit or delete, uuid, key, seen } */
 			notices: {}, /* selection key: why the last write failed */
@@ -793,10 +843,17 @@
 				return;
 			}
 			var ra = Number(object.ra.toFixed(8)) % 24;
-			plannerSetText(plannerSetValue(plannerText(), "target", ra.toFixed(8) + " " + (Object.is(object.dec, -0) ? "-0.00000000" : object.dec.toFixed(8))));
+			plannerSetText(plannerSetValue(plannerRemoveKeys(plannerText(), [ "orbit" ]), "target", ra.toFixed(8) + " " + (Object.is(object.dec, -0) ? "-0.00000000" : object.dec.toFixed(8))));
 		}
 
+		/* The browser sends the change of a focused input also when the input is being removed, after the selection or its text
+		   was replaced. The field would then write the text it was made from over another one, so its change is dropped. The text
+		   tells the tasks apart, since a stored one names its UUID. */
 		function plannerChangeField(field, value) {
+			if (field.source != plannerText())
+				return;
+			if (field.form != null && !plannerWriting())
+				planner.forms[plannerKey()] = field.form === true ? value : field.form;
 			plannerSetText(field.write(value));
 		}
 
@@ -845,6 +902,7 @@
 				planner.newText = plannerTemplate;
 			else
 				delete planner.drafts[planner.selected];
+			delete planner.forms[plannerKey()];
 			delete planner.notices[plannerKey()];
 			planner.revision++;
 			plannerHideTooltips();
@@ -916,6 +974,7 @@
 			});
 			for (var uuid in known) {
 				delete planner.drafts[uuid];
+				delete planner.forms[uuid];
 				delete planner.notices[uuid];
 				if (planner.selected == uuid)
 					planner.selected = null;
@@ -938,6 +997,7 @@
 				planner.newUuid = plannerUuid();
 				planner.newText = plannerTemplate;
 				planner.revision++;
+				delete planner.forms["new"];
 				delete planner.notices["new"];
 				if (pending != null && pending.type == "add")
 					planner.pending = null;
@@ -1099,6 +1159,11 @@
 			if (task.eventTime != null)
 				lines.push("Last event " + plannerShort(task.eventTime) + " · " + task.event);
 			return lines;
+		}
+
+		/* The predicted position of a planned execution, or the one its script got at the start. */
+		function plannerPositionText(record) {
+			return (record.state == "PLANNED" ? "Planned position " : "Position at start ") + record.position + " (J2000)";
 		}
 
 		function plannerExecutionTooltip(record) {

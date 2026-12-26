@@ -1616,6 +1616,43 @@ static void cut_stored_task_is_reported_at_the_restore(void) {
 	stop_planner();
 }
 
+// The elements and the positions of the records through a save and a restart; the records of a file without @position, as
+// earlier versions stored it, come back without one. An edit of the target changes no position of a run that started.
+static void positions_and_orbits_are_stored(void) {
+	static const char *orbit = "0012P         2024 04 21.2225  0.782051  0.954755  199.0392  255.8698   74.1364  20261221   5.0  6.0  12P/Pons-Brooks                                          MPEC 2026-TI5";
+	static const char *records = "// @execution " UUID_DONE_RECORD " 2026-01-03T03:00:00Z SUCCEEDED 2026-01-03T02:00:00Z 2026-01-03T03:00:00Z - -\n// @execution " UUID_LATE_RECORD " 2030-01-01T20:00:00Z PLANNED 2030-01-01T20:00:00Z 2030-01-01T21:00:00Z 2030-01-01T20:30:00Z -\n";
+	static const char *positions = "// @position " UUID_DONE_RECORD " 07:11:04.0 +20:06:41\n// @position " UUID_LATE_RECORD " 07:12:05.5 -00:06:41\n";
+	char text[4096], line[1024];
+	snprintf(text, sizeof(text), "// @task " UUID_LATE_TASK "\n// @name Moving\n// @executions 3\n// @orbit %s\n// @created 2026-01-04T00:00:00Z\n%s%s\n" BODY, orbit, records, positions);
+	const char *stored[] = { early_task, text };
+	remove_config_files();
+	ASSERT_TRUE(write_config(0, NULL, stored, 2));
+	ASSERT_TRUE(start_planner());
+	ASSERT_EQ_INT(2, task_count());
+	snprintf(line, sizeof(line), "\n// @orbit %s\n", orbit);
+	char *moving = task_text(UUID_LATE_TASK), *early = task_text(UUID_EARLY_TASK);
+	ASSERT_TRUE(moving != NULL && strstr(moving, line) != NULL && strstr(moving, positions) != NULL);
+	ASSERT_TRUE(early != NULL && strstr(early, "@position") == NULL);
+	free(early);
+	free(moving);
+	// The published text sent back changes nothing, a new target withdraws the planned record only.
+	const char *names[] = { UUID_LATE_TASK };
+	snprintf(text, sizeof(text), "// @name Moving\n// @executions 3\n// @target 1 2\n// @motion 45.2 -12.8 arcsec/h\n// @position " UUID_DONE_RECORD " 1 2\n\n" BODY);
+	const char *values[] = { text };
+	ASSERT_EQ_INT(INDIGO_OK_STATE, write_tasks(1, names, values));
+	stop_planner();
+	char *config = read_config(0);
+	ASSERT_TRUE(config != NULL);
+	ASSERT_TRUE(strstr(config, "// @position " UUID_DONE_RECORD " 07:11:04.0 +20:06:41\n") != NULL && strstr(config, "// @position " UUID_LATE_RECORD) == NULL);
+	free(config);
+	ASSERT_TRUE(start_planner());
+	moving = task_text(UUID_LATE_TASK);
+	ASSERT_TRUE(moving != NULL && strstr(moving, "// @target 01:00:00.0 +02:00:00\n// @motion 45.2 -12.8 arcsec/h\n") != NULL && strstr(moving, "@orbit") == NULL);
+	ASSERT_TRUE(strstr(moving, "// @position " UUID_DONE_RECORD " 07:11:04.0 +20:06:41\n") != NULL && strstr(moving, UUID_LATE_RECORD) == NULL);
+	free(moving);
+	stop_planner();
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1641,7 +1678,8 @@ int main(void) {
 		{ "features_and_settings", features_and_settings },
 		{ "reset_restores_defaults_and_keeps_tasks", reset_restores_defaults_and_keeps_tasks },
 		{ "enumeration_during_changes", enumeration_during_changes },
-		{ "requests_queued_at_shutdown_are_released", requests_queued_at_shutdown_are_released }
+		{ "requests_queued_at_shutdown_are_released", requests_queued_at_shutdown_are_released },
+		{ "positions_and_orbits_are_stored", positions_and_orbits_are_stored }
 	};
 	int result = indigo_run_tests("Planner Agent configuration integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	if (planner_running) {

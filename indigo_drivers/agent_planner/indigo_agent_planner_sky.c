@@ -35,6 +35,7 @@
 #include <indigo/indigo_align.h>
 #include <indigo/indigocat/indigocat_solar_system.h>
 #include <indigo/indigocat/indigocat_precession.h>
+#include <indigo/indigocat/indigocat_dynamical_time.h>
 
 #include "indigo_agent_planner_internal.h"
 
@@ -189,14 +190,151 @@ bool planner_sky_twilight_limit(const planner_task *task, double *limit) {
 	}
 }
 
-void planner_sky_target_prepare(const planner_task *task, const planner_site *site, time_t time, planner_sky_target *target) {
-	memset(target, 0, sizeof(*target));
-	if (!task->has_target) {
+// -------------------------------------------------------------------------------- Orbits (7.3 of DESIGN.md)
+
+static void earth_at(double jd, cartesian_coords_s *earth) {
+	indigocat_earth_heliocentric_j2000(indigocat_jd_to_jde(jd), earth);
+}
+
+static void observer_at(const planner_site *site, double jd, cartesian_coords_s *position) {
+	indigocat_observer_s observer = { site->latitude, site->longitude, site->elevation };
+	indigocat_observer_geocentric(&observer, jd, position);
+}
+
+// Makes the hourly positions from start to end, or adds those missing to an ephemeris of the same start; the last point is
+// at or after end.
+void planner_sky_ephemeris_cover(planner_sky_ephemeris *ephemeris, const planner_site *site, time_t start, time_t end) {
+	int needed = end > start ? (int)((end - start + PLANNER_SKY_ORBIT_STEP - 1) / PLANNER_SKY_ORBIT_STEP) + 1 : 1;
+	if (ephemeris->count == 0) {
+		ephemeris->site = *site;
+		ephemeris->start = start;
+	}
+	if (needed <= ephemeris->count) {
 		return;
 	}
+	ephemeris->earth = indigo_safe_realloc(ephemeris->earth, needed * sizeof(cartesian_coords_s));
+	ephemeris->observer = indigo_safe_realloc(ephemeris->observer, needed * sizeof(cartesian_coords_s));
+	for (int i = ephemeris->count; i < needed; i++) {
+		double jd = UT2JD(ephemeris->start + (time_t)i * PLANNER_SKY_ORBIT_STEP);
+		earth_at(jd, ephemeris->earth + i);
+		observer_at(&ephemeris->site, jd, ephemeris->observer + i);
+	}
+	ephemeris->count = needed;
+}
+
+void planner_sky_ephemeris_free(planner_sky_ephemeris *ephemeris) {
+	indigo_safe_free(ephemeris->earth);
+	indigo_safe_free(ephemeris->observer);
+	memset(ephemeris, 0, sizeof(*ephemeris));
+}
+
+// The topocentric position of date of the task's orbit.
+static void orbit_of_date(const planner_task *task, time_t time, const cartesian_coords_s *earth, const cartesian_coords_s *observer, double *ra, double *dec) {
+	double jd = UT2JD(time);
+	indigocat_orbit_position_s position;
+	indigocat_orbit_astrometric(&task->orbit, jd, earth, observer, &position);
+	precess_to_date(position.ra / 15.0, position.dec, jd, ra, dec);
+}
+
+static void orbit_at_point(const planner_task *task, const planner_sky_ephemeris *ephemeris, int i, double *ra, double *dec) {
+	orbit_of_date(task, ephemeris->start + (time_t)i * PLANNER_SKY_ORBIT_STEP, ephemeris->earth + i, ephemeris->observer + i, ra, dec);
+}
+
+static void orbit_direct(const planner_task *task, const planner_site *site, time_t time, double *ra, double *dec) {
+	cartesian_coords_s observer;
+	observer_at(site, UT2JD(time), &observer);
+	orbit_of_date(task, time, NULL, &observer, ra, dec);
+}
+
+// Extends the culminations of the target by those of a declination that changed from before to after.
+static void add_culminations(planner_sky_target *target, double latitude, double before, double after) {
+	double upper_before = latitude - before, upper_after = latitude - after, lower_before = latitude + before, lower_after = latitude + after;
+	double zenith = (upper_before < 0) != (upper_after < 0) ? 0 : fmin(fabs(upper_before), fabs(upper_after));
+	double nadir = (lower_before < 0) != (lower_after < 0) ? 0 : fmin(fabs(lower_before), fabs(lower_after));
+	target->transit_altitude = fmax(target->transit_altitude, 90.0 - zenith);
+	target->lower_altitude = fmin(target->lower_altitude, nadir - 90.0);
+}
+
+// The target at one declination with its two culminations.
+static void set_target(planner_sky_target *target, double latitude, double ra, double dec) {
 	target->valid = true;
-	precess_to_date(task->ra, task->dec, UT2JD(time), &target->ra, &target->dec);
-	target->transit_altitude = 90.0 - fabs(site->latitude - target->dec);
+	target->ra = ra;
+	target->dec = dec;
+	target->transit_altitude = 90.0 - fabs(latitude - dec);
+	target->lower_altitude = fabs(latitude + dec) - 90.0;
+}
+
+// The culminations over the hourly positions of an orbit from start to end, interpolated at the end.
+static void set_orbit_target(planner_sky_target *target, double latitude, const double *ra, const double *dec, int count, time_t start, time_t end) {
+	set_target(target, latitude, ra[0], dec[0]);
+	for (int i = 0; i + 1 < count && start + (time_t)i * PLANNER_SKY_ORBIT_STEP < end; i++) {
+		double f = fmin((double)(end - start - (time_t)i * PLANNER_SKY_ORBIT_STEP) / PLANNER_SKY_ORBIT_STEP, 1.0);
+		add_culminations(target, latitude, dec[i], dec[i] + f * (dec[i + 1] - dec[i]));
+	}
+}
+
+// The target of an @orbit at the start of the ephemeris, with its culminations from there to end.
+void planner_sky_orbit_prepare(const planner_task *task, const planner_sky_ephemeris *ephemeris, time_t end, planner_sky_target *target) {
+	double *ra = indigo_safe_malloc(ephemeris->count * sizeof(double)), *dec = indigo_safe_malloc(ephemeris->count * sizeof(double));
+	memset(target, 0, sizeof(*target));
+	for (int i = 0; i < ephemeris->count; i++) {
+		orbit_at_point(task, ephemeris, i, ra + i, dec + i);
+	}
+	set_orbit_target(target, ephemeris->site.latitude, ra, dec, ephemeris->count, ephemeris->start, end);
+	indigo_safe_free(ra);
+	indigo_safe_free(dec);
+}
+
+// The J2000 position a run of the task gets at the time, and its motion: the header values of @target and @motion, or the
+// astrometric position and the rates of the orbit, topocentric with a site and geocentric without one. The
+// rates of an orbit cost more than its position and are left out without rates.
+void planner_sky_position(const planner_task *task, const planner_site *site, time_t time, bool rates, planner_position *position) {
+	memset(position, 0, sizeof(*position));
+	if (task->has_target) {
+		position->valid = true;
+		position->ra = task->ra;
+		position->dec = task->dec;
+		position->has_rates = task->has_motion;
+		position->ra_rate = task->ra_rate;
+		position->dec_rate = task->dec_rate;
+		position->rate_unit = task->rate_unit;
+	} else if (task->has_orbit) {
+		indigocat_observer_s observer = { 0 };
+		indigocat_orbit_position_s orbit;
+		if (site != NULL) {
+			observer.latitude = site->latitude;
+			observer.longitude = site->longitude;
+			observer.elevation = site->elevation;
+		}
+		if (rates) {
+			indigocat_orbit_motion(&task->orbit, UT2JD(time), site != NULL ? &observer : NULL, &orbit);
+		} else {
+			cartesian_coords_s place;
+			indigocat_observer_geocentric(&observer, UT2JD(time), &place);
+			indigocat_orbit_astrometric(&task->orbit, UT2JD(time), NULL, site != NULL ? &place : NULL, &orbit);
+		}
+		position->valid = true;
+		position->has_rates = rates;
+		position->ra = orbit.ra / 15.0;
+		position->dec = orbit.dec;
+		position->ra_rate = orbit.ra_rate;
+		position->dec_rate = orbit.dec_rate;
+		position->rate_unit = "h";
+	}
+}
+
+void planner_sky_target_prepare(const planner_task *task, const planner_site *site, time_t time, planner_sky_target *target) {
+	memset(target, 0, sizeof(*target));
+	if (!planner_task_has_position(task)) {
+		return;
+	}
+	double ra, dec;
+	if (task->has_orbit) {
+		orbit_direct(task, site, time, &ra, &dec);
+	} else {
+		precess_to_date(task->ra, task->dec, UT2JD(time), &ra, &dec);
+	}
+	set_target(target, site->latitude, ra, dec);
 }
 
 void planner_sky_sample_at(const planner_site *site, const planner_sky_target *target, const planner_sky_state *state, planner_sky_sample *sample) {
@@ -240,7 +378,8 @@ planner_sky_check planner_sky_check_point(const planner_task *task, const planne
 	if (planner_sky_twilight_limit(task, &limit) && state->sun_altitude >= limit) {
 		return PLANNER_SKY_SUN_ABOVE;
 	}
-	if (task->has_target && sample != NULL) {
+	bool positioned = planner_task_has_position(task) && sample != NULL;
+	if (positioned) {
 		if (sample->altitude <= 0) {
 			return PLANNER_SKY_BELOW_HORIZON;
 		}
@@ -270,7 +409,7 @@ planner_sky_check planner_sky_check_point(const planner_task *task, const planne
 		}
 	}
 	bool moon_up = state->moon_altitude > 0;
-	if (moon_up && task->has_target && sample != NULL && task->has_moon_separation) {
+	if (moon_up && positioned && task->has_moon_separation) {
 		if (sample->moon_separation < planner_sky_moon_limit(task->moon_separation, task->has_moon_width, task->moon_width, state->moon_age)) {
 			return PLANNER_SKY_MOON_SEPARATION;
 		}
@@ -350,7 +489,7 @@ bool planner_sky_reachable(const planner_task *task, const planner_sky_target *t
 	if (reason != NULL && size > 0) {
 		reason[0] = 0;
 	}
-	if (!task->has_target || target == NULL || !target->valid) {
+	if (!planner_task_has_position(task) || target == NULL || !target->valid) {
 		return true;
 	}
 	double minimum = settings->min_altitude;
@@ -361,8 +500,9 @@ bool planner_sky_reachable(const planner_task *task, const planner_sky_target *t
 	if (task->has_altitude_max && task->altitude_max < maximum) {
 		maximum = task->altitude_max;
 	}
-	double upper = 90.0 - fabs(latitude - target->dec);
-	double lower = fabs(latitude + target->dec) - 90.0;
+	// An orbit has the highest upper and the lowest lower culmination of its horizon.
+	double upper = task->has_orbit ? target->transit_altitude : 90.0 - fabs(latitude - target->dec);
+	double lower = task->has_orbit ? target->lower_altitude : fabs(latitude + target->dec) - 90.0;
 	if (maximum <= minimum) {
 		if (reason != NULL) {
 			snprintf(reason, size, "unreachable: the maximum altitude %g° is not above the minimum altitude %g°", maximum, minimum);
@@ -549,6 +689,7 @@ planner_sky_grid *planner_sky_grid_new(const planner_site *site, time_t start, t
 	grid->site = *site;
 	grid->start = start;
 	grid->count = end > start ? (int)((end - start) / PLANNER_SKY_STEP) + 1 : 1;
+	grid->horizon_end = end;
 	grid->state = indigo_safe_malloc(grid->count * sizeof(planner_sky_state));
 	for (int k = 0; k < grid->count; k++) {
 		planner_sky_state_at(site, start + (time_t)k * PLANNER_SKY_STEP, grid->state + k);
@@ -556,8 +697,14 @@ planner_sky_grid *planner_sky_grid_new(const planner_site *site, time_t start, t
 	return grid;
 }
 
+// Makes the hourly positions of the Earth and the site for the whole grid, which the tracks of all its orbits share.
+void planner_sky_grid_orbits(planner_sky_grid *grid) {
+	planner_sky_ephemeris_cover(&grid->ephemeris, &grid->site, grid->start, grid->start + (time_t)(grid->count - 1) * PLANNER_SKY_STEP);
+}
+
 void planner_sky_grid_free(planner_sky_grid *grid) {
 	if (grid != NULL) {
+		planner_sky_ephemeris_free(&grid->ephemeris);
 		indigo_safe_free(grid->state);
 		indigo_safe_free(grid);
 	}
@@ -572,12 +719,66 @@ static bool track_needs_sun(const planner_sky_track *track) {
 	return planner_sky_twilight_limit(track->task, &limit) || track_needs_moon(track);
 }
 
+// The hourly positions of the track's orbit over the grid, with the shared ephemeris of the grid or, when it does not cover
+// the grid, with one of its own.
+static void track_orbit(planner_sky_track *track) {
+	const planner_sky_grid *grid = track->grid;
+	time_t end = grid->start + (time_t)(grid->count - 1) * PLANNER_SKY_STEP;
+	int count = (int)((end - grid->start + PLANNER_SKY_ORBIT_STEP - 1) / PLANNER_SKY_ORBIT_STEP) + 1;
+	planner_sky_ephemeris own = { 0 };
+	const planner_sky_ephemeris *ephemeris = &grid->ephemeris;
+	if (ephemeris->count < count) {
+		planner_sky_ephemeris_cover(&own, &grid->site, grid->start, end);
+		ephemeris = &own;
+	}
+	track->orbit_ra = indigo_safe_malloc(count * sizeof(double));
+	track->orbit_dec = indigo_safe_malloc(count * sizeof(double));
+	track->orbit_count = count;
+	for (int i = 0; i < count; i++) {
+		orbit_at_point(track->task, ephemeris, i, track->orbit_ra + i, track->orbit_dec + i);
+	}
+	planner_sky_ephemeris_free(&own);
+	set_orbit_target(&track->target, grid->site.latitude, track->orbit_ra, track->orbit_dec, count, grid->start, grid->horizon_end);
+}
+
+// The position of date of the track's target at a time: constant for @target, for an orbit interpolated linearly between
+// the hourly positions and computed outside of them.
+void planner_sky_track_position(const planner_sky_track *track, time_t time, double *ra, double *dec) {
+	*ra = track->target.ra;
+	*dec = track->target.dec;
+	if (track->orbit_ra == NULL) {
+		return;
+	}
+	time_t offset = time - track->grid->start;
+	int i = (int)(offset / PLANNER_SKY_ORBIT_STEP);
+	double f = (double)(offset % PLANNER_SKY_ORBIT_STEP) / PLANNER_SKY_ORBIT_STEP;
+	if (offset < 0 || i >= track->orbit_count || (i == track->orbit_count - 1 && f > 0)) {
+		orbit_direct(track->task, &track->grid->site, time, ra, dec);
+	} else if (f == 0) {
+		*ra = track->orbit_ra[i];
+		*dec = track->orbit_dec[i];
+	} else {
+		*ra = interpolate_hours(track->orbit_ra[i], track->orbit_ra[i + 1], f);
+		*dec = track->orbit_dec[i] + f * (track->orbit_dec[i + 1] - track->orbit_dec[i]);
+	}
+}
+
+static void track_sample(const planner_sky_track *track, const planner_sky_state *state, planner_sky_sample *sample) {
+	planner_sky_target target = track->target;
+	planner_sky_track_position(track, state->time, &target.ra, &target.dec);
+	planner_sky_sample_at(&track->grid->site, &target, state, sample);
+}
+
 planner_sky_track *planner_sky_track_new(const planner_sky_grid *grid, const planner_task *task, const planner_sky_settings *settings) {
 	planner_sky_track *track = indigo_safe_malloc(sizeof(planner_sky_track));
 	track->grid = grid;
 	track->task = task;
 	track->settings = *settings;
-	planner_sky_target_prepare(task, &grid->site, grid->start, &track->target);
+	if (task->has_orbit) {
+		track_orbit(track);
+	} else {
+		planner_sky_target_prepare(task, &grid->site, grid->start, &track->target);
+	}
 	if (track->target.valid) {
 		track->sample = indigo_safe_malloc(grid->count * sizeof(planner_sky_sample));
 	}
@@ -586,7 +787,7 @@ planner_sky_track *planner_sky_track_new(const planner_sky_grid *grid, const pla
 		planner_sky_sample *sample = NULL;
 		if (track->sample != NULL) {
 			sample = track->sample + k;
-			planner_sky_sample_at(&grid->site, &track->target, grid->state + k, sample);
+			track_sample(track, grid->state + k, sample);
 		}
 		track->check[k] = (unsigned char)planner_sky_check_point(task, settings, grid->state + k, sample);
 	}
@@ -595,6 +796,8 @@ planner_sky_track *planner_sky_track_new(const planner_sky_grid *grid, const pla
 
 void planner_sky_track_free(planner_sky_track *track) {
 	if (track != NULL) {
+		indigo_safe_free(track->orbit_ra);
+		indigo_safe_free(track->orbit_dec);
 		indigo_safe_free(track->sample);
 		indigo_safe_free(track->check);
 		indigo_safe_free(track);
@@ -630,7 +833,7 @@ static planner_sky_check track_check_at(const planner_sky_track *track, time_t t
 	}
 	planner_sky_sample sample = { 0 };
 	if (track->target.valid) {
-		planner_sky_sample_at(&grid->site, &track->target, &state, &sample);
+		track_sample(track, &state, &sample);
 	}
 	if (altitude != NULL) {
 		*altitude = sample.altitude;

@@ -45,6 +45,7 @@
 
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_align.h>
+#include <indigo/indigocat/indigocat_dynamical_time.h>
 
 #include "indigo_agent_planner_internal.h"
 
@@ -93,6 +94,7 @@ typedef struct {
 	const planner_plan_settings *settings;
 	time_t t0;
 	planner_horizon horizon;
+	planner_sky_ephemeris ephemeris;	// for the reachability of the orbits, then taken over by the grid
 	planner_sky_grid *grid;
 	plan_interval *occupied;			// sorted by start
 	int occupied_count, occupied_allocated;
@@ -596,11 +598,23 @@ static long long micro_hours(double hours) {
 	return llround(hours * 1e6);
 }
 
+// Hours in (-12, 12].
+static double half_day(double hours) {
+	hours = fmod(hours, 24.0);
+	if (hours > 12.0) {
+		hours -= 24.0;
+	} else if (hours <= -12.0) {
+		hours += 24.0;
+	}
+	return hours;
+}
+
 // The pause before the meridian of a run in millionths of an hour, or -1 when the run does not flip. A run flips when its
 // hour angle at the start is negative and its hour angle at the end reaches the offset; under a negative offset the
-// Imager Agent pauses from max(HA_start, OFFSET) until the meridian.
-static long long flip_pause(long long ha_start, time_t duration, long long offset) {
-	long long ha_end = ha_start + micro_hours((double)duration * PLANNER_SIDEREAL_RATE / 3600.0);
+// Imager Agent pauses from max(HA_start, OFFSET) until the meridian. ra_change is the change of the target's RA during the
+// run, 0 for a fixed target.
+static long long flip_pause(long long ha_start, time_t duration, long long ra_change, long long offset) {
+	long long ha_end = ha_start + micro_hours((double)duration * PLANNER_SIDEREAL_RATE / 3600.0) - ra_change;
 	if (ha_start >= 0 || ha_end < offset) {
 		return -1;
 	}
@@ -611,7 +625,7 @@ static long long flip_pause(long long ha_start, time_t duration, long long offse
 }
 
 bool planner_plan_flip(double ha_start, double duration, double offset, double penalty, double *loss) {
-	long long pause = flip_pause(micro_hours(ha_start), (time_t)llround(duration), micro_hours(offset));
+	long long pause = flip_pause(micro_hours(ha_start), (time_t)llround(duration), 0, micro_hours(offset));
 	if (loss != NULL) {
 		*loss = pause < 0 ? 0 : penalty / 60.0 + (double)pause / 1e6;
 	}
@@ -623,13 +637,11 @@ static long long run_flip(const plan_run *run, const plan_candidate *candidate, 
 	if (!run->settings->meridian_flip || !candidate->track->target.valid) {
 		return -1;
 	}
-	double hour_angle = fmod(indigo_lst(&start, run->settings->site.longitude) - candidate->track->target.ra, 24.0);
-	if (hour_angle > 12.0) {
-		hour_angle -= 24.0;
-	} else if (hour_angle <= -12.0) {
-		hour_angle += 24.0;
-	}
-	return flip_pause(micro_hours(hour_angle), candidate->duration, micro_hours(run->settings->meridian_offset));
+	double ra, dec, end_ra, end_dec;
+	planner_sky_track_position(candidate->track, start, &ra, &dec);
+	planner_sky_track_position(candidate->track, start + candidate->duration, &end_ra, &end_dec);
+	double hour_angle = half_day(indigo_lst(&start, run->settings->site.longitude) - ra);
+	return flip_pause(micro_hours(hour_angle), candidate->duration, micro_hours(half_day(end_ra - ra)), micro_hours(run->settings->meridian_offset));
 }
 
 // -------------------------------------------------------------------------------- ALTITUDE (6.5)
@@ -1302,6 +1314,9 @@ static void assign(planner_execution *execution, const plan_run *run, const plan
 	execution->latest = candidate->latest[slot];
 	execution->flip = run_flip(run, candidate, candidate->start[slot]) >= 0;
 	execution->body = candidate->task->body_hash;
+	planner_position position;
+	planner_sky_position(candidate->task, &run->settings->site, candidate->start[slot], false, &position);
+	planner_execution_set_position(execution, &position);
 }
 
 // The next slot in time order that no kept record holds, or placed when none is left.
@@ -1466,6 +1481,7 @@ static void free_run(plan_run *run) {
 	indigo_safe_free(run->reserved);
 	indigo_safe_free(run->occupied);
 	indigo_safe_free(run->fixed);
+	planner_sky_ephemeris_free(&run->ephemeris);
 	planner_sky_grid_free(run->grid);
 }
 
@@ -1482,6 +1498,16 @@ static void settle(planner_store *store, time_t t0) {
 	}
 }
 
+// The target of the task for its reachability: of an orbit over the horizon of the run.
+static void prepare_target(plan_run *run, const planner_task *task, planner_sky_target *target) {
+	if (task->has_orbit) {
+		planner_sky_ephemeris_cover(&run->ephemeris, &run->settings->site, run->t0, run->horizon.end);
+		planner_sky_orbit_prepare(task, &run->ephemeris, run->horizon.end, target);
+	} else {
+		planner_sky_target_prepare(task, &run->settings->site, run->t0, target);
+	}
+}
+
 // The urgent tasks whose runs are forecast: those the executor will start once their constraints hold (8.1). A disabled,
 // finished, expired or unreachable one, and one whose script fails, reserves nothing. Returns the longest duration.
 static time_t prepare_urgent(plan_run *run, planner_store *store) {
@@ -1495,7 +1521,7 @@ static time_t prepare_urgent(plan_run *run, planner_store *store) {
 		if (!planner_urgent_possible(task, run->t0)) {
 			continue;
 		}
-		planner_sky_target_prepare(task, &settings->site, run->t0, &target);
+		prepare_target(run, task, &target);
 		if (!planner_sky_reachable(task, &target, &settings->sky, settings->site.latitude, reason, sizeof(reason))) {
 			continue;
 		}
@@ -1536,7 +1562,7 @@ static void prepare(plan_run *run, planner_store *store) {
 			continue;
 		}
 		planner_sky_target target;
-		planner_sky_target_prepare(task, &settings->site, run->t0, &target);
+		prepare_target(run, task, &target);
 		char reason[INDIGO_VALUE_SIZE];
 		if (!planner_sky_reachable(task, &target, &settings->sky, settings->site.latitude, reason, sizeof(reason))) {
 			// 4.7: a message when the condition appears or its reason changes; the executions stay outstanding.
@@ -1566,6 +1592,12 @@ static void prepare(plan_run *run, planner_store *store) {
 	}
 	time_t longest_urgent = prepare_urgent(run, store);
 	run->grid = planner_sky_grid_new(&settings->site, run->t0, run->horizon.end + (longest_urgent > longest ? longest_urgent : longest));
+	run->grid->horizon_end = run->horizon.end;
+	if (run->ephemeris.count > 0) {
+		run->grid->ephemeris = run->ephemeris;
+		memset(&run->ephemeris, 0, sizeof(run->ephemeris));
+		planner_sky_grid_orbits(run->grid);
+	}
 	for (int i = 0; i < run->urgent_count; i++) {
 		plan_candidate *urgent = run->urgent + i;
 		urgent->track = planner_sky_track_new(run->grid, urgent->task, &settings->sky);
@@ -1606,6 +1638,36 @@ static void derive_reasons(plan_run *run, planner_store *store) {
 	indigo_safe_free(unreserved.occupied);
 }
 
+// Tells once about the elements of an orbit that are far from t0; again only after an edit of the elements or a restart.
+static void report_old_elements(planner_store *store, time_t t0, planner_plan_result *result) {
+	for (int i = 0; i < store->count; i++) {
+		planner_task *task = store->task[i];
+		if (!task->enabled || !task->has_orbit || task->orbit_reported || task->orbit.elements.epoch <= 0) {
+			continue;
+		}
+		planner_counts counts;
+		planner_task_counts(task, &counts);
+		double days = fabs(indigocat_jd_to_jde(UT2JD(t0)) - task->orbit.elements.epoch);
+		if (counts.planned + counts.outstanding <= 0 || days <= PLANNER_ORBIT_MAX_AGE) {
+			continue;
+		}
+		double epoch = task->orbit.elements.epoch;
+		char text[INDIGO_VALUE_SIZE], date[32];
+		if (epoch >= 2440587.5 && epoch < 2816787.5) {
+			time_t time = (time_t)llround((epoch - 2440587.5) * 86400.0);
+			struct tm tm;
+			indigo_gmtime(&time, &tm);
+			strftime(date, sizeof(date), "%Y-%m-%d", &tm);
+		} else {
+			// Not every C library converts times before 1970 or after 3000.
+			snprintf(date, sizeof(date), "JD %.1f", epoch);
+		}
+		snprintf(text, sizeof(text), "its orbital elements are for %s, %lld days from now; the computed positions may be off, update the elements", date, llround(days));
+		add_message(result, "Task %s: %s", task->uuid, text);
+		task->orbit_reported = true;
+	}
+}
+
 bool planner_plan(planner_store *store, const planner_plan_settings *settings, time_t t0, planner_plan_abort aborted, void *context, planner_plan_result *result) {
 	memset(result, 0, sizeof(planner_plan_result));
 	plan_run run;
@@ -1636,6 +1698,7 @@ bool planner_plan(planner_store *store, const planner_plan_settings *settings, t
 			commit(&run, run.candidate + i);
 		}
 		derive_reasons(&run, store);
+		report_old_elements(store, t0, result);
 		for (int i = 0; i < store->count; i++) {
 			planner_task *task = store->task[i];
 			planner_counts counts;

@@ -1107,6 +1107,210 @@ static void results_do_not_depend_on_the_time_zone(void) {
 	planner_task_free(task);
 }
 
+// -------------------------------------------------------------------------------- Orbits and moving targets
+
+// Every reference value comes from JPL Horizons: the positions and rates are those stored in test_indigocat_orbit.c, with
+// the elements they belong to; Phaethon over a night and the Moon were retrieved once for this test.
+
+static const planner_site mauna_kea = { 19.8261, 204.5278, 4200 };
+
+// q, e, i, node, peri, Tp (TDB) of the osculating elements
+static const double vesta_elements[] = { 2.148040755430176, 9.024701887713554E-02, 7.143885596905464, 103.6994018208318, 151.4059312253719, 2460901.409957505 };
+static const double pons_brooks_elements[] = { 7.807881368566426E-01, 9.546113351638524E-01, 74.19156125607012, 255.8558154527279, 198.9887356689979, 2460421.624385622 };
+static const double apophis_elements[] = { 7.433907048895902E-01, 1.934294984850384E-01, 3.380784296023131, 203.7999962043444, 126.7246391942147, 2462336.773720651 };
+static const double phaethon_elements[] = { 1.399074219294295E-01, 8.899526239277108E-01, 22.25675203274872, 265.2284064571861, 322.1740999244608, 2458143.844134943 };
+// Duende passed the Earth on 2013-02-15 at 19:25 UT from the far south to the far north. The elements give the real place
+// only roughly at that time, which does not matter for tests that compare plans with the same orbit.
+static const double duende_elements[] = { 8.251368384221880E-01, 9.223492709927816E-02, 12.66174193872614, 147.1069680685800, 197.5167971258197, 2456199.434292656 };
+
+static bool set_orbit(planner_task *task, const double *values) {
+	indigocat_orbit_elements_s elements;
+	memset(&elements, 0, sizeof(elements));
+	elements.q = values[0];
+	elements.e = values[1];
+	elements.i = values[2];
+	elements.node = values[3];
+	elements.peri = values[4];
+	elements.tp = values[5];
+	task->has_target = task->has_motion = false;
+	task->has_orbit = indigocat_orbit_prepare(&elements, &task->orbit);
+	return task->has_orbit;
+}
+
+static double degrees_apart(double ra1, double dec1, double ra2, double dec2) {
+	double c = sin(dec1 * DEG2RAD) * sin(dec2 * DEG2RAD) + cos(dec1 * DEG2RAD) * cos(dec2 * DEG2RAD) * cos((ra1 - ra2) * DEG2RAD);
+	return acos(fmax(-1, fmin(1, c))) * RAD2DEG;
+}
+
+// JD (UT), astrometric RA and Dec (degrees), dRA*cosD and dDec/dt (arcsec/h), then the tolerance (arcsec)
+static void check_supplied(const double *elements, const planner_site *site, const double (*reference)[6], int count) {
+	planner_task *task = planner_task_new();
+	ASSERT_TRUE(set_orbit(task, elements));
+	for (int i = 0; i < count; i++) {
+		const double *r = reference[i];
+		planner_position position;
+		planner_sky_position(task, site, (time_t)llround((r[0] - 2440587.5) * 86400.0), true, &position);
+		ASSERT_TRUE(position.valid && position.has_rates);
+		ASSERT_STREQ("h", position.rate_unit);
+		ASSERT_TRUE(degrees_apart(position.ra * 15.0, position.dec, r[1], r[2]) * 3600.0 < r[5]);
+		ASSERT_NEAR(r[3], position.ra_rate, 0.5 + 0.005 * fabs(r[3]) + 0.005 * fabs(r[4]));
+		ASSERT_NEAR(r[4], position.dec_rate, 0.5 + 0.005 * fabs(r[3]) + 0.005 * fabs(r[4]));
+	}
+	planner_task_free(task);
+}
+
+static void orbit_positions_and_rates_match_horizons(void) {
+	static const double vesta[][6] = { { 2461335.5, 20.447564546, -4.012284458, -34.7781, -9.30852, 30 }, { 2461365.5, 15.424869499, -4.330034245, -11.7511, 6.268157, 2 }, { 2461395.5, 16.032045635, -1.849440689, 16.86881, 17.41012, 30 } };
+	static const double pons_brooks[][6] = { { 2460401.5, 32.307434667, 23.061141692, 150.0297, -88.0294, 60 }, { 2460421.5, 51.916017102, 9.926930789, 130.4896, -105.899, 2 }, { 2460441.5, 68.671811875, -4.284253126, 122.7539, -105.902, 60 } };
+	static const double apophis[][6] = { { 2462238.25, 211.513391558, -29.714494808, -146.438, 73.11290, 15 }, { 2462238.5, 211.196470363, -29.575469315, -186.785, 94.42803, 15 }, { 2462238.75, 210.786340168, -29.392962156, -246.038, 126.0324, 15 } };
+	static const double apophis_topocentric[][6] = { { 2462238.25, 211.169691352, -29.774733299, -100.414, 209.6664, 15 }, { 2462238.5, 211.287974761, -29.516735408, 136.4007, 61.26862, 15 }, { 2462238.75, 211.228482439, -29.563959711, -300.615, -70.4621, 15 } };
+	static const double phaethon[][6] = { { 2458099.5, 71.261899157, 45.366911709, -833.398, 56.48537, 5 }, { 2458104.5, 6.630447617, 27.073845978, -1805.26, -1418.04, 2 }, { 2458109.5, 327.204524849, -9.409768988, -585.323, -579.667, 4 } };
+	static const double phaethon_topocentric[][6] = { { 2458099.5, 71.277838831, 45.350034532, -817.330, 63.81720, 5 }, { 2458104.5, 6.666896533, 27.066768061, -1813.41, -1403.81, 2 }, { 2458109.5, 327.215276760, -9.419561235, -601.618, -581.283, 4 } };
+	check_supplied(vesta_elements, NULL, vesta, 3);
+	check_supplied(pons_brooks_elements, NULL, pons_brooks, 3);
+	check_supplied(apophis_elements, NULL, apophis, 3);
+	check_supplied(apophis_elements, &mauna_kea, apophis_topocentric, 3);
+	check_supplied(phaethon_elements, NULL, phaethon, 3);
+	check_supplied(phaethon_elements, &mauna_kea, phaethon_topocentric, 3);
+}
+
+// The values of the header, and none for a task without a place in the sky.
+static void header_positions_and_rates(void) {
+	planner_task *task = parse(M42);
+	planner_position position;
+	planner_sky_position(task, &bratislava, at("2026-11-28T16:00:00Z"), true, &position);
+	ASSERT_TRUE(position.valid && !position.has_rates);
+	ASSERT_TRUE(position.ra == task->ra && position.dec == task->dec);
+	task->has_motion = true;
+	task->ra_rate = 45.2;
+	task->dec_rate = -12.8;
+	strcpy(task->rate_unit, "min");
+	planner_sky_position(task, NULL, at("2026-11-29T16:00:00Z"), true, &position);
+	ASSERT_TRUE(position.valid && position.has_rates && position.ra == task->ra);
+	ASSERT_TRUE(position.ra_rate == 45.2 && position.dec_rate == -12.8);
+	ASSERT_STREQ("min", position.rate_unit);
+	planner_task_free(task);
+	task = parse("// @duration 5\n");
+	planner_sky_position(task, &bratislava, at("2026-11-28T16:00:00Z"), true, &position);
+	ASSERT_FALSE(position.valid || position.has_rates);
+	planner_task_free(task);
+}
+
+// 3200 Phaethon from Mauna Kea on 2017-12-17: hours UT, airless apparent RA and Dec (degrees), elevation (degrees) and
+// local apparent hour angle (hours)
+static const double phaethon_night[][5] = {
+	{ 5.0, 4.099336693, 25.184403484, 84.477829278, 0.096409880 },
+	{ 7.5, 2.734928639, 24.169860062, 52.404486722, 2.694215325 },
+	{ 10.0, 1.409565737, 23.145025962, 17.055864848, 5.289417764 },
+	{ 12.5, 0.128641980, 22.116082063, -16.527492026, 7.881657596 },
+	{ 15.0, 358.890334619, 21.088964290, -43.337967993, 10.471056340 }
+};
+// The geocentric apparent RA and Dec of the Moon at the same times, the frame of the planner's Moon
+static const double moon_night[][2] = { { 253.10053, -17.97834 }, { 254.38726, -18.16851 }, { 255.67610, -18.35005 }, { 256.96699, -18.52287 }, { 258.25987, -18.68688 } };
+
+static void orbit_constraints_match_horizons(void) {
+	planner_task *task = parse("// @duration 5\n");
+	ASSERT_TRUE(set_orbit(task, phaethon_elements));
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	time_t midnight = at("2017-12-17T00:00:00Z"), t0 = midnight + 4 * 3600 + 1200;
+	planner_sky_grid *grid = planner_sky_grid_new(&mauna_kea, t0, t0 + 12 * 3600);
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	ASSERT_TRUE(track->sample != NULL && track->target.valid);
+	for (int i = 0; i < 5; i++) {
+		const double *r = phaethon_night[i];
+		time_t time = midnight + (time_t)(r[0] * 3600);
+		const planner_sky_sample *sample = track->sample + (time - t0) / PLANNER_SKY_STEP;
+		double ra, dec;
+		planner_sky_track_position(track, time, &ra, &dec);
+		// Horizons includes the aberration, up to 20", which the planner leaves out.
+		ASSERT_TRUE(degrees_apart(ra * 15.0, dec, r[1], r[2]) < 0.01);
+		ASSERT_NEAR(r[3], sample->altitude, 0.02);
+		ASSERT_NEAR(r[4], sample->hour_angle, 0.001);
+		ASSERT_NEAR(indigo_airmass(sample->altitude), sample->airmass, 1e-12);
+		ASSERT_NEAR(degrees_apart(r[1], r[2], moon_night[i][0], moon_night[i][1]), sample->moon_separation, 0.2);
+	}
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
+// The hourly positions with an interpolation differ from the exact position by less than 5" for Phaethon at 0.07 AU, on
+// the grid, off the grid and outside of it, with the ephemeris of the grid and without it.
+static void orbit_interpolation_and_shared_ephemeris(void) {
+	planner_task *task = parse("// @duration 5\n");
+	ASSERT_TRUE(set_orbit(task, phaethon_elements));
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	time_t t0 = at("2017-12-17T03:20:00Z");
+	planner_sky_grid *shared = planner_sky_grid_new(&mauna_kea, t0, t0 + 10 * 3600 + 1500), *plain = planner_sky_grid_new(&mauna_kea, t0, t0 + 10 * 3600 + 1500);
+	// An ephemeris made shorter first is completed, as the planner does it.
+	planner_sky_ephemeris_cover(&shared->ephemeris, &mauna_kea, t0, t0 + 2 * 3600);
+	ASSERT_EQ_INT(3, shared->ephemeris.count);
+	planner_sky_grid_orbits(shared);
+	ASSERT_EQ_INT(12, shared->ephemeris.count);
+	ASSERT_EQ_INT(0, plain->ephemeris.count);
+	planner_sky_track *a = planner_sky_track_new(shared, task, &settings), *b = planner_sky_track_new(plain, task, &settings);
+	ASSERT_EQ_INT(0, memcmp(a->sample, b->sample, shared->count * sizeof(planner_sky_sample)));
+	ASSERT_EQ_INT(0, memcmp(a->check, b->check, shared->count));
+	for (time_t time = t0 - 7200; time < t0 + 14 * 3600; time += 797) {
+		planner_sky_target exact;
+		planner_sky_target_prepare(task, &mauna_kea, time, &exact);
+		double ra, dec;
+		planner_sky_track_position(a, time, &ra, &dec);
+		ASSERT_TRUE(degrees_apart(ra * 15.0, dec, exact.ra * 15.0, exact.dec) * 3600.0 < 5.0);
+	}
+	planner_sky_track_free(a);
+	planner_sky_track_free(b);
+	planner_sky_grid_free(shared);
+	planner_sky_grid_free(plain);
+	planner_task_free(task);
+}
+
+// The culminations of an orbit are the extremes over the horizon, and the quality is relative to the highest one.
+static void orbit_reachability_and_quality(void) {
+	time_t t0 = at("2013-02-15T15:00:00Z");
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_task *task = parse("// @duration 5\n// @twilight none\n");
+	ASSERT_TRUE(set_orbit(task, duende_elements));
+	planner_sky_ephemeris ephemeris = { 0 };
+	planner_sky_target start, target;
+	char reason[INDIGO_VALUE_SIZE];
+	planner_sky_target_prepare(task, &bratislava, t0, &start);
+	// At the start it is below the horizon for good and only later in the night above it.
+	ASSERT_TRUE(start.transit_altitude < 0);
+	ASSERT_FALSE(planner_sky_reachable(task, &start, &settings, bratislava.latitude, reason, sizeof(reason)));
+	planner_sky_ephemeris_cover(&ephemeris, &bratislava, t0, t0 + 3600);
+	planner_sky_orbit_prepare(task, &ephemeris, t0 + 3600, &target);
+	ASSERT_FALSE(planner_sky_reachable(task, &target, &settings, bratislava.latitude, reason, sizeof(reason)));
+	ASSERT_TRUE(!strncmp(reason, "unreachable: ", 13));
+	planner_sky_ephemeris_cover(&ephemeris, &bratislava, t0, t0 + 14 * 3600);
+	planner_sky_orbit_prepare(task, &ephemeris, t0 + 14 * 3600, &target);
+	ASSERT_TRUE(planner_sky_reachable(task, &target, &settings, bratislava.latitude, reason, sizeof(reason)));
+	ASSERT_EQ_TIME(t0, ephemeris.start);
+	ASSERT_NEAR(start.ra, target.ra, 1e-9);
+	ASSERT_NEAR(start.dec, target.dec, 1e-9);
+	// It crossed the zenith's declination, so a culmination there is possible, and the lowest one is that of the start.
+	ASSERT_NEAR(90.0, target.transit_altitude, 1e-9);
+	ASSERT_NEAR(fmax(fabs(bratislava.latitude + start.dec) - 90.0, -90.0), start.lower_altitude, 1e-9);
+	planner_sky_ephemeris_free(&ephemeris);
+	ASSERT_EQ_INT(0, ephemeris.count);
+	// The quality of a slow part: the altitude over the highest culmination of the whole horizon.
+	ASSERT_TRUE(set_orbit(task, phaethon_elements));
+	t0 = at("2017-12-17T05:00:00Z");
+	planner_sky_grid *grid = planner_sky_grid_new(&mauna_kea, t0, t0 + 10 * 3600);
+	grid->horizon_end = t0 + 6 * 3600;
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	planner_sky_target first, last;
+	planner_sky_target_prepare(task, &mauna_kea, t0, &first);
+	planner_sky_target_prepare(task, &mauna_kea, t0 + 6 * 3600, &last);
+	ASSERT_TRUE(first.dec > last.dec && last.dec > mauna_kea.latitude);
+	ASSERT_NEAR(last.transit_altitude, track->target.transit_altitude, 0.01);
+	double middle = planner_sky_quality(track, t0 + 3 * 3600, t0 + 3 * 3600 + 60);
+	ASSERT_NEAR(100.0 * track->sample[180].altitude / track->target.transit_altitude, middle, 0.2);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1136,7 +1340,12 @@ int main(void) {
 		{ "target_geometry_on_the_grid", target_geometry_on_the_grid },
 		{ "runs_hold_every_constraint_for_the_whole_run", runs_hold_every_constraint_for_the_whole_run },
 		{ "spans_match_runs_and_the_series", spans_match_runs_and_the_series },
-		{ "results_do_not_depend_on_the_time_zone", results_do_not_depend_on_the_time_zone }
+		{ "results_do_not_depend_on_the_time_zone", results_do_not_depend_on_the_time_zone },
+		{ "orbit_positions_and_rates_match_horizons", orbit_positions_and_rates_match_horizons },
+		{ "header_positions_and_rates", header_positions_and_rates },
+		{ "orbit_constraints_match_horizons", orbit_constraints_match_horizons },
+		{ "orbit_interpolation_and_shared_ephemeris", orbit_interpolation_and_shared_ephemeris },
+		{ "orbit_reachability_and_quality", orbit_reachability_and_quality }
 	};
 	int result = indigo_run_tests("Planner Agent sky unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	indigo_test_remove_private_home();

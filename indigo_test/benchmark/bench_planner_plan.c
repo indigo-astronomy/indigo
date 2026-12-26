@@ -48,7 +48,8 @@
 // budget, ALTITUDE at the full budget (PLANNER_ALTITUDE_BUDGET evaluated
 // starts), and the latency of an ABORT requested in the middle of the COMPACT
 // placement and of the ALTITUDE search. The same with every second task made
-// urgent shows the cost of the forecast of their runs.
+// urgent shows the cost of the forecast of their runs, and with 128 @orbit
+// tasks near the pole of the ecliptic that of the moving targets.
 
 #include <math.h>
 #include <stdio.h>
@@ -154,10 +155,18 @@ static void measure_urgent(urgent_scenario scenario, int repetitions) {
 
 // -------------------------------------------------------------------------------- Worst-case planning
 
+static bool orbits;
+
 static void fill_worst(planner_store *store) {
 	for (int i = 0; i < PLANNER_MAX_TASKS; i++) {
-		char header[512];
-		snprintf(header, sizeof(header), "// @priority %d\n// @target %.4f %.3f\n// @executions 1000 every 1\n// @duration 1\n// @twilight civil\n%s", i % 3, fmod(i * 24.0 / 128.0 * 7.0, 24.0), 40.0 + (i * 13) % 45, i % 4 == 0 ? "// @moon_separation 30 width 7\n" : "");
+		char header[512], target[256];
+		if (orbits) {
+			// at 60 to 120 degrees from the node of an orbit through the pole of the ecliptic at 2 AU
+			snprintf(target, sizeof(target), "@orbit q 2 e 0.1 i 90 node %.2f peri %d T 2026-12-21.5 epoch 2026-12-21.5", i * 360.0 / 128.0, 60 + (i * 13) % 61);
+		} else {
+			snprintf(target, sizeof(target), "@target %.4f %.3f", fmod(i * 24.0 / 128.0 * 7.0, 24.0), 40.0 + (i * 13) % 45);
+		}
+		snprintf(header, sizeof(header), "// @priority %d\n// %s\n// @executions 1000 every 1\n// @duration 1\n// @twilight civil\n%s", i % 3, target, i % 4 == 0 ? "// @moon_separation 30 width 7\n" : "");
 		make_task(store, 1000 + i, header);
 	}
 }
@@ -253,6 +262,10 @@ int main(int argc, char **argv) {
 	printf("One urgent run in 20 min, RESUME time of 1 h in standby\n");
 	half_urgent = false;
 	resume = true;
+	measure_worst();
+	printf("128 orbits\n");
+	resume = false;
+	orbits = true;
 	measure_worst();
 	return 0;
 }

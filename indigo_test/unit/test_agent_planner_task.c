@@ -1360,6 +1360,347 @@ static void task_text_limit_counts_the_written_form(void) {
 	planner_task_free(task);
 }
 
+// -------------------------------------------------------------------------------- Moving targets: @motion, @orbit, @position
+
+#define VESTA_LINE			"00004    3.25  0.15 K2669  81.19019  151.46856  103.70135    7.14393  0.0902037  0.27161836   2.3613660  0 E2026-U73  7672 113 1821-2026 0.84 M-p 18k MPCORBFIT  4000      (4) Vesta              20261023"
+#define PONS_BROOKS_LINE	"0012P         2024 04 21.2225  0.782051  0.954755  199.0392  255.8698   74.1364  20261221   5.0  6.0  12P/Pons-Brooks                                          MPEC 2026-TI5"
+#define PONS_BROOKS_PAIRS	"q 0.782051 e 0.954755 i 74.1364 node 255.8698 peri 199.0392 T 2024-04-21.2225 epoch 2026-12-21"
+#define VESTA_PAIRS			"a 2.3613660 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856 M 81.19019 epoch 2026-06-09"
+#define ORBIT_EXPECTED	"expected an MPC one-line orbit (MPCORB.DAT or CometEls.txt), 'q AU e ecc i deg node deg peri deg T date [epoch date]' or 'a AU e ecc i deg node deg peri deg M deg epoch date'"
+#define MOTION_EXPECTED	"expected '<ra_rate> <dec_rate> <unit>' with rates of at most 3600 arcsec/s and the unit arcsec/s, arcsec/min or arcsec/h"
+#define ORBIT_AND_TARGET	"@orbit and @target are exclusive"
+#define ORBIT_AND_MOTION	"@orbit and @motion are exclusive, the motion is computed from the orbit"
+
+static planner_task *parse_with(const char *header) {
+	char text[4096];
+	snprintf(text, sizeof(text), "%s\n" BODY, header);
+	return parse_client(text);
+}
+
+// The canonical text of a header value written as given.
+static bool canonical(const char *header, const char *key, const char *expected) {
+	char value[1024] = "";
+	planner_task *task = parse_with(header);
+	if (task == NULL) {
+		fprintf(stderr, "refused '%s': %s\n", header, error);
+		return false;
+	}
+	strcpy(task->uuid, UUID_A);
+	char *text = published(task);
+	bool found = header_value(text, key, value, sizeof(value));
+	planner_task *again = parse_client(text);
+	char *second = again != NULL ? published(again) : NULL;
+	bool stable = second != NULL && !strcmp(text, second);
+	if (!found || strcmp(value, expected) || !stable) {
+		fprintf(stderr, "'%s' became '%s', %s\n", header, value, stable ? "stable" : "not stable");
+	}
+	free(text);
+	free(second);
+	planner_task_free(again);
+	planner_task_free(task);
+	return found && !strcmp(value, expected) && stable;
+}
+
+static void motion_values_and_units(void) {
+	planner_task *task = parse_with("// @kind urgent\n// @target 10:25:55.6 +35:07:23\n// @motion 45.2 -12.8 arcsec/h\n");
+	ASSERT_TRUE(task != NULL && task->has_target && task->has_motion && !task->has_orbit);
+	ASSERT_NEAR(45.2, task->ra_rate, 0);
+	ASSERT_NEAR(-12.8, task->dec_rate, 0);
+	ASSERT_STREQ("h", task->rate_unit);
+	planner_task_free(task);
+	ASSERT_TRUE(canonical("// @motion +1.50 -0 ArcSec/Min\n// @target 1 2\n", "motion", "1.5 0 arcsec/min"));
+	ASSERT_TRUE(canonical("// @target 1 2\n// @motion 0.12345678 -0.0000001 ARCSEC/S\n", "motion", "0.123457 0 arcsec/s"));
+	ASSERT_TRUE(canonical("// @target 1 2\n// @motion 0 0 arcsec/h\n", "motion", "0 0 arcsec/h"));
+	ASSERT_TRUE(canonical("// @target 1 2\n// @motion 3600 -3600 arcsec/s\n", "motion", "3600 -3600 arcsec/s"));
+	ASSERT_TRUE(canonical("// @target 1 2\n// @motion 216000 -216000 arcsec/min\n", "motion", "216000 -216000 arcsec/min"));
+	ASSERT_TRUE(canonical("// @target 1 2\n// @motion 12960000 -12960000 arcsec/h\n", "motion", "12960000 -12960000 arcsec/h"));
+}
+
+static void orbit_forms_give_the_same_elements(void) {
+	static const char *comet[] = {
+		PONS_BROOKS_LINE,
+		PONS_BROOKS_PAIRS,
+		"q 0.782051 T 2024-04-21.2225 PERI 199.0392 Node 255.8698 I 74.1364 E 0.954755 Epoch 2461395.5",
+		"q\t0.782051  e 0.954755   i 74.1364 node -104.1302 peri -160.9608 t 2460421.7225 epoch 2026-12-21.0"
+	};
+	for (int i = 0; i < 4; i++) {
+		char header[1024];
+		snprintf(header, sizeof(header), "// @orbit   %s  \n", comet[i]);
+		planner_task *task = parse_with(header);
+		if (task == NULL) {
+			fprintf(stderr, "%s: %s\n", comet[i], error);
+		}
+		ASSERT_TRUE(task != NULL && task->has_orbit && !task->has_target && !task->has_motion);
+		ASSERT_STREQ(comet[i], task->orbit_text);
+		const indigocat_orbit_elements_s *elements = &task->orbit.elements;
+		ASSERT_NEAR(0.782051, elements->q, 0);
+		ASSERT_NEAR(0.954755, elements->e, 0);
+		ASSERT_NEAR(74.1364, elements->i, 0);
+		ASSERT_NEAR(0, remainder(elements->node - 255.8698, 360), 1e-9);
+		ASSERT_NEAR(0, remainder(elements->peri - 199.0392, 360), 1e-9);
+		// 2024-04-21.2225 TT and 2026-12-21.0 TT
+		ASSERT_NEAR(2460421.7225, elements->tp, 1e-8);
+		ASSERT_NEAR(2461395.5, elements->epoch, 0);
+		planner_task_free(task);
+		ASSERT_TRUE(canonical(header, "orbit", comet[i]));
+	}
+	// JPL Horizons, geocentric, at the epoch of the elements of Vesta, 2026-06-09.0 UT: 11.708067569, -1.367001050 degrees
+	static const char *vesta[] = { VESTA_LINE, VESTA_PAIRS, "a 2.3613660 epoch 2461200.5 M 81.19019 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856" };
+	for (int i = 0; i < 3; i++) {
+		char header[1024];
+		snprintf(header, sizeof(header), "// @kind urgent\n// @orbit %s\n", vesta[i]);
+		planner_task *task = parse_with(header);
+		ASSERT_TRUE(task != NULL && task->has_orbit);
+		planner_position position;
+		planner_sky_position(task, NULL, 1780963200, true, &position);
+		ASSERT_NEAR(11.708067569, position.ra * 15.0, 2.0 / 3600);
+		ASSERT_NEAR(-1.367001050, position.dec, 2.0 / 3600);
+		planner_task_free(task);
+		ASSERT_TRUE(canonical(header, "orbit", vesta[i]));
+	}
+	// A comet without an epoch and a hyperbolic orbit
+	ASSERT_TRUE(canonical("// @orbit q 1 e 3.4 i 0 node 0 peri 0 T 2024-02-29\n", "orbit", "q 1 e 3.4 i 0 node 0 peri 0 T 2024-02-29"));
+}
+
+static void moving_target_errors(void) {
+	static const error_case cases[] = {
+		{ "// @target 1 2\n// @motion 1 2\n\n" BODY, "line 2: @motion: " MOTION_EXPECTED },
+		{ "// @target 1 2\n// @motion 1 2 arcsec/d\n\n" BODY, "line 2: @motion: " MOTION_EXPECTED },
+		{ "// @target 1 2\n// @motion 1 2 arcsec/h x\n\n" BODY, "line 2: @motion: " MOTION_EXPECTED },
+		{ "// @target 1 2\n// @motion 1e2 2 arcsec/h\n\n" BODY, "line 2: @motion: " MOTION_EXPECTED },
+		{ "// @target 1 2\n// @motion 3600.000001 2 arcsec/s\n\n" BODY, "line 2: @motion: " MOTION_EXPECTED },
+		{ "// @target 1 2\n// @motion 1 -216000.1 arcsec/min\n\n" BODY, "line 2: @motion: " MOTION_EXPECTED },
+		{ "// @target 1 2\n// @motion 12960001 0 arcsec/h\n\n" BODY, "line 2: @motion: " MOTION_EXPECTED },
+		{ "// @target 1 2\n// @motion\n\n" BODY, "line 2: @motion: " MOTION_EXPECTED },
+		{ "// @motion 1 2 arcsec/h\n\n" BODY, "line 1: @motion: requires @target" },
+		{ "// @orbit\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit 12P/Pons-Brooks\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit 0012P         2024 13 21.2225  0.782051  0.954755  199.0392  255.8698   74.1364  20261221   5.0  6.0  12P\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit e 0.954755 q 0.782051 i 74.1364 node 255.8698 peri 199.0392 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 0.782051 e 0.954755 i 74.1364 node 255.8698 peri 199.0392\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 0.782051 e 0.954755 i 74.1364 node 255.8698 peri 199.0392 T\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 0.782051 q 0.782051 e 0.9 i 74.1364 node 255.8698 peri 199.0392 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 0.782051 e 0.9 i 74.1364 node 255.8698 peri 199.0392 T 2024-04-21 M 5\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 0.782051 e 0.9 i 74.1364 node 255.8698 peri 199.0392 T 2024-04-21 w 5\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 0 e 0.9 i 74 node 255 peri 199 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1000001 e 0.9 i 74 node 255 peri 199 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 7.8e-1 e 0.9 i 74 node 255 peri 199 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 100 i 74 node 255 peri 199 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 100.1 i 74 node 255 peri 199 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e -0.1 i 74 node 255 peri 199 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 0.9 i 180.1 node 255 peri 199 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 0.9 i 74 node 361 peri 199 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 0.9 i 74 node 255 peri -361 T 2024-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 0.9 i 74 node 255 peri 199 T 2023-02-29\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 0.9 i 74 node 255 peri 199 T 2024-04-31.0\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 0.9 i 74 node 255 peri 199 T 0999-04-21\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit q 1 e 0.9 i 74 node 255 peri 199 T 1999999\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit a 2.36 e 1 i 7 node 103 peri 151 M 81 epoch 2026-06-09\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit a 2.36 e 0.1 i 7 node 103 peri 151 M 81\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit a 2.36 e 0.1 i 7 node 103 peri 151 M 81 epoch 2026-06-09 T 2026-06-09\n\n" BODY, "line 1: @orbit: " ORBIT_EXPECTED },
+		{ "// @orbit " VESTA_PAIRS "\n// @target 1 2\n\n" BODY, "line 2: @target: " ORBIT_AND_TARGET },
+		{ "// @target 1 2\n// @orbit " VESTA_PAIRS "\n\n" BODY, "line 2: @orbit: " ORBIT_AND_TARGET },
+		{ "// @motion 1 2 arcsec/h\n// @orbit " VESTA_PAIRS "\n\n" BODY, "line 2: @orbit: " ORBIT_AND_MOTION },
+		{ "// @orbit " VESTA_PAIRS "\n// @motion 1 2 arcsec/h\n\n" BODY, "line 2: @motion: " ORBIT_AND_MOTION },
+		{ "// @altitude 30\n\n" BODY, "line 1: @altitude: requires @target or @orbit" },
+		{ "// @airmass 2\n\n" BODY, "line 1: @airmass: requires @target or @orbit" },
+		{ "// @hour_angle -2 2\n\n" BODY, "line 1: @hour_angle: requires @target or @orbit" },
+		{ "// @moon_separation 30\n\n" BODY, "line 1: @moon_separation: requires @target or @orbit" },
+		{ "// @kind hook\n// @motion 1 2 arcsec/h\n\n" BODY, "line 2: @motion: not allowed for a hook task" },
+		{ "// @kind hook\n// @orbit " VESTA_PAIRS "\n\n" BODY, "line 2: @orbit: not allowed for a hook task" },
+		{ "// @orbit " VESTA_PAIRS "\n// @orbit " VESTA_PAIRS "\n\n" BODY, "line 2: @orbit: duplicated key" }
+	};
+	for (int i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
+		planner_task *task = parse_client(cases[i].text);
+		if (task != NULL || strcmp(error, cases[i].error)) {
+			fprintf(stderr, "case %d: expected '%s', got '%s'\n", i, cases[i].error, task ? "(accepted)" : error);
+		}
+		ASSERT_TRUE(task == NULL);
+		ASSERT_STREQ(cases[i].error, error);
+	}
+}
+
+// 511 bytes of @orbit are kept to the last one, 512 are refused; the header counts towards the limit of a task.
+static void orbit_length_limits(void) {
+	static char text[PLANNER_MAX_TASK_TEXT + 1024], orbit[600];
+	snprintf(orbit, sizeof(orbit), "%s", PONS_BROOKS_LINE " ");
+	memset(orbit + strlen(orbit), 'x', PLANNER_MAX_ORBIT_LENGTH - strlen(orbit));
+	ASSERT_EQ_INT(511, (int)strlen(orbit));
+	snprintf(text, sizeof(text), "// @orbit %s\n", orbit);
+	ASSERT_TRUE(canonical(text, "orbit", orbit));
+	const char *header = "// @task " UUID_A "\n// @name\n// @kind ordinary\n// @enabled yes\n// @executions 1\n// @orbit %s\n\n//";
+	snprintf(text, sizeof(text), header, orbit);
+	size_t length = strlen(text);
+	memset(text + length, 'y', PLANNER_MAX_TASK_TEXT - length);
+	text[PLANNER_MAX_TASK_TEXT] = 0;
+	planner_task *task = parse_client(text);
+	ASSERT_TRUE(task != NULL);
+	task->created = 1767225600;
+	for (int i = 0; i < 1000; i++) {
+		planner_position position = { true, 7.18444, 20.11 };
+		planner_execution_set_position(add_record(task, PLANNER_SUCCEEDED, PLANNER_NONE), &position);
+	}
+	char *stored = planner_task_serialize(task, true);
+	planner_task *restored = parse(stored, PLANNER_PARSE_STORE);
+	ASSERT_TRUE(restored != NULL);
+	char *again = planner_task_serialize(restored, true);
+	ASSERT_STREQ(stored, again);
+	ASSERT_EQ_INT(1000, count_lines_with(stored, "// @position "));
+	free(again);
+	free(stored);
+	planner_task_free(restored);
+	planner_task_free(task);
+	strcat(text, "y");
+	ASSERT_TRUE(parse_client(text) == NULL);
+	ASSERT_STREQ("line 1: task: header and body longer than 16384 bytes", error);
+	strcat(orbit, "x");
+	snprintf(text, sizeof(text), "// @orbit %s\n\n" BODY, orbit);
+	ASSERT_TRUE(parse_client(text) == NULL);
+	ASSERT_STREQ("line 1: @orbit: " ORBIT_EXPECTED, error);
+}
+
+static void orbit_accepts_the_constraints_of_a_target(void) {
+	planner_task *task = parse_with("// @orbit " VESTA_PAIRS "\n// @altitude 30\n// @airmass 2\n// @hour_angle -2 2\n// @moon_separation 30\n");
+	ASSERT_TRUE(task != NULL && task->has_altitude && task->has_airmass && task->has_hour_angle && task->has_moon_separation);
+	ASSERT_EQ_INT(PLANNER_TWILIGHT_ASTRONOMICAL, task->twilight);
+	char *text = published(task), value[64];
+	ASSERT_FALSE(header_value(text, "twilight", value, sizeof(value)));
+	free(text);
+	planner_task_free(task);
+	ASSERT_TRUE(canonical("// @orbit " VESTA_PAIRS "\n// @twilight none\n", "twilight", "none"));
+}
+
+static void positions_of_records(void) {
+	planner_task *task = new_task(5, 0);
+	ASSERT_TRUE(task != NULL);
+	// Rounded to the precision of the line, with the wrap at 24 h and the poles.
+	static const struct {
+		double ra, dec;
+		const char *text;
+	} cases[] = { { 7.184444444, 20.1113888, "07:11:04.0 +20:06:41" }, { 23.99999999, -89.99999, "00:00:00.0 -90:00:00" }, { 0, -0.0001, "00:00:00.0 +00:00:00" }, { 5.588138889, -5.391111111, "05:35:17.3 -05:23:28" } };
+	for (int i = 0; i < 4; i++) {
+		planner_position position = { true, cases[i].ra, cases[i].dec };
+		planner_execution_set_position(add_record(task, i == 0 ? PLANNER_RUNNING : i == 1 ? PLANNER_PLANNED : PLANNER_SUCCEEDED, PLANNER_NONE), &position);
+	}
+	add_record(task, PLANNER_UNPLANNED, PLANNER_NONE);
+	for (int store = 0; store < 2; store++) {
+		char *text = planner_task_serialize(task, store == 1);
+		ASSERT_EQ_INT(4, count_lines_with(text, "// @position "));
+		for (int i = 0; i < 4; i++) {
+			char line[128];
+			snprintf(line, sizeof(line), "\n// @position %s %s\n", task->execution[i].uuid, cases[i].text);
+			ASSERT_TRUE(strstr(text, line) != NULL);
+		}
+		// After the last @execution and before the first @record line.
+		const char *first = strstr(text, "// @position "), *record = strstr(text, "// @record ");
+		ASSERT_TRUE(strstr(first, "// @execution ") == NULL);
+		ASSERT_TRUE(store ? record != NULL && strstr(record, "// @position ") == NULL : record == NULL);
+		free(text);
+	}
+	char *stored = planner_task_serialize(task, true);
+	planner_task *restored = parse(stored, PLANNER_PARSE_STORE);
+	ASSERT_TRUE(restored != NULL);
+	for (int i = 0; i < 5; i++) {
+		ASSERT_TRUE(restored->execution[i].has_position == (i < 4));
+		ASSERT_TRUE(restored->execution[i].ra == task->execution[i].ra && restored->execution[i].dec == task->execution[i].dec);
+	}
+	char *again = planner_task_serialize(restored, true);
+	ASSERT_STREQ(stored, again);
+	free(again);
+	planner_task_free(restored);
+	// A client's own lines are ignored, also malformed ones.
+	char *client = published(task);
+	planner_task *typed = parse_client(client);
+	ASSERT_TRUE(typed != NULL && typed->execution_count == 0);
+	planner_task_free(typed);
+	free(client);
+	typed = parse_with("// @position nonsense\n// @position nonsense\n");
+	ASSERT_TRUE(typed != NULL);
+	planner_task_free(typed);
+	free(stored);
+	planner_task_free(task);
+}
+
+#define EXECUTION_ONE		"// @execution 7b1e0000-0000-4000-8000-000000000001 2020-01-01T00:00:00Z SUCCEEDED 2020-01-01T00:00:00Z 2020-01-01T01:00:00Z - -\n"
+
+static void positions_in_a_stored_file(void) {
+	// Without @position lines, as every earlier version stored it: the position stays unknown and is not made up.
+	planner_task *task = parse("// @task " UUID_A "\n// @target 1 2\n" EXECUTION_ONE "// @record 7b1e0000-0000-4000-8000-000000000001 disposition=none\n\n" BODY, PLANNER_PARSE_STORE);
+	ASSERT_TRUE(task != NULL && task->execution_count == 1 && !task->execution[0].has_position);
+	char *text = published(task);
+	ASSERT_EQ_INT(0, count_lines_with(text, "// @position"));
+	free(text);
+	planner_task_free(task);
+	static const error_case cases[] = {
+		{ "// @position 7b1e0000-0000-4000-8000-000000000001 1 2\n\n" BODY, "line 1: @position: no execution 7b1e0000-0000-4000-8000-000000000001" },
+		{ EXECUTION_ONE "// @position 7b1e0000-0000-4000-8000-000000000002 1 2\n\n" BODY, "line 2: @position: no execution 7b1e0000-0000-4000-8000-000000000002" },
+		{ EXECUTION_ONE "// @position 7b1e0000-0000-4000-8000-000000000001 1 2\n// @position 7b1e0000-0000-4000-8000-000000000001 1 2\n\n" BODY, "line 3: @position: duplicate position 7b1e0000-0000-4000-8000-000000000001" },
+		{ EXECUTION_ONE "// @position 7b1e0000-0000-4000-8000-000000000001 24 2\n\n" BODY, "line 2: @position: invalid position '24 2'" },
+		{ EXECUTION_ONE "// @position 7b1e0000-0000-4000-8000-000000000001 1 -91\n\n" BODY, "line 2: @position: invalid position '1 -91'" },
+		{ EXECUTION_ONE "// @position 7b1e0000-0000-4000-8000-000000000001 1\n\n" BODY, "line 2: @position: expected <uuid> <ra> <dec>" },
+		{ EXECUTION_ONE "// @position 7b1e 1 2\n\n" BODY, "line 2: @position: invalid UUID '7b1e'" }
+	};
+	for (int i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
+		ASSERT_TRUE(parse(cases[i].text, PLANNER_PARSE_STORE) == NULL);
+		ASSERT_STREQ(cases[i].error, error);
+	}
+}
+
+static bool position_is(const planner_execution *execution, bool present) {
+	return execution->has_position == present && (present || (execution->ra == 0 && execution->dec == 0));
+}
+
+// What an edit, a withdrawal and an expiry do to the positions of the records; the starts are in the executor tests.
+static void positions_after_edits_and_expiry(void) {
+	planner_task *task = parse_with("// @executions 6\n// @target 1 2\n");
+	ASSERT_TRUE(task != NULL);
+	planner_position position = { true, 1, 2 };
+	planner_execution *execution = add_record(task, PLANNER_SUCCEEDED, PLANNER_NONE);
+	planner_execution_set_position(execution, &position);
+	execution = add_record(task, PLANNER_RUNNING, PLANNER_NONE);
+	planner_execution_set_position(execution, &position);
+	execution = add_record(task, PLANNER_FAILED, PLANNER_CANCELLED);
+	planner_execution_set_position(execution, &position);
+	execution = add_record(task, PLANNER_PLANNED, PLANNER_NONE);
+	execution->started = execution->returned = 1764370000;
+	planner_execution_set_position(execution, &position);
+	// @motion alone keeps the plan and every position.
+	ASSERT_EQ_INT(0, edit_with(task, "// @executions 6\n// @target 1 2\n// @motion 1 2 arcsec/h\n\n" BODY) & PLANNER_EDIT_PLAN_AFFECTING);
+	ASSERT_TRUE(task->has_motion && task->ra_rate == 1 && task->dec_rate == 2 && !strcmp(task->rate_unit, "h"));
+	ASSERT_EQ_INT(PLANNER_PLANNED, task->execution[3].state);
+	ASSERT_TRUE(position_is(task->execution + 3, true));
+	// The change to an orbit withdraws the planned record and leaves the started ones.
+	ASSERT_TRUE(edit_with(task, "// @executions 6\n// @orbit " VESTA_PAIRS "\n\n" BODY) & PLANNER_EDIT_PLAN_AFFECTING);
+	ASSERT_TRUE(task->has_orbit && !task->has_target && !task->has_motion);
+	ASSERT_NEAR(0.0902037, task->orbit.elements.e, 0);
+	ASSERT_EQ_INT(4, task->execution_count);
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(position_is(task->execution + i, true));
+		ASSERT_NEAR(1, task->execution[i].ra, 0);
+		ASSERT_NEAR(2, task->execution[i].dec, 0);
+	}
+	ASSERT_EQ_INT(PLANNER_UNPLANNED, task->execution[3].state);
+	ASSERT_TRUE(position_is(task->execution + 3, false));
+	// The same elements change nothing, other elements do, and the message about them may come again.
+	task->orbit_reported = true;
+	ASSERT_EQ_INT(0, edit_with(task, "// @executions 6\n// @orbit " VESTA_PAIRS "\n\n" BODY) & PLANNER_EDIT_PLAN_AFFECTING);
+	ASSERT_TRUE(task->orbit_reported);
+	ASSERT_TRUE(edit_with(task, "// @executions 6\n// @orbit " PONS_BROOKS_PAIRS "\n\n" BODY) & PLANNER_EDIT_PLAN_AFFECTING);
+	ASSERT_FALSE(task->orbit_reported);
+	ASSERT_NEAR(0.954755, task->orbit.elements.e, 0);
+	ASSERT_TRUE(edit_with(task, "// @executions 6\n// @target 1 2\n// @window - 2026-01-01T00:00:00Z\n\n" BODY) & PLANNER_EDIT_PLAN_AFFECTING);
+	ASSERT_TRUE(!task->has_orbit && task->orbit_text[0] == 0);
+	// The end of the window: a planned record expires without a position.
+	execution = task->execution + 3;
+	execution->state = PLANNER_PLANNED;
+	planner_execution_set_position(execution, &position);
+	ASSERT_TRUE(planner_task_apply_expiry(task, 1777000000));
+	ASSERT_EQ_INT(PLANNER_EXPIRED, task->execution[3].disposition);
+	ASSERT_TRUE(position_is(task->execution + 3, false));
+	ASSERT_TRUE(position_is(task->execution, true));
+	planner_task_free(task);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1394,7 +1735,15 @@ int main(void) {
 		{ "situations_left_by_an_edit", situations_left_by_an_edit },
 		{ "uuids_and_timestamps", uuids_and_timestamps },
 		{ "store_keeps_creation_order_and_limit", store_keeps_creation_order_and_limit },
-		{ "replay_is_recognised_only_from_the_restore", replay_is_recognised_only_from_the_restore }
+		{ "replay_is_recognised_only_from_the_restore", replay_is_recognised_only_from_the_restore },
+		{ "motion_values_and_units", motion_values_and_units },
+		{ "orbit_forms_give_the_same_elements", orbit_forms_give_the_same_elements },
+		{ "moving_target_errors", moving_target_errors },
+		{ "orbit_length_limits", orbit_length_limits },
+		{ "orbit_accepts_the_constraints_of_a_target", orbit_accepts_the_constraints_of_a_target },
+		{ "positions_of_records", positions_of_records },
+		{ "positions_in_a_stored_file", positions_in_a_stored_file },
+		{ "positions_after_edits_and_expiry", positions_after_edits_and_expiry }
 	};
 	int result = indigo_run_tests("Planner Agent task model unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	indigo_test_remove_private_home();

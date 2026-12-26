@@ -32,6 +32,7 @@
 #include <time.h>
 
 #include <indigo/indigo_bus.h>
+#include <indigo/indigocat/indigocat_orbit.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -44,6 +45,9 @@ extern "C" {
 #define PLANNER_MAX_TASK_TEXT						16384
 #define PLANNER_MAX_NAME_LENGTH					127
 #define PLANNER_DEFAULT_DURATION				3600.0
+#define PLANNER_MAX_ORBIT_LENGTH				511				// the limit of indigocat_orbit_parse_mpc()
+#define PLANNER_ORBIT_MAX_AGE						120.0			// days from the epoch of the elements of an @orbit without a message
+#define PLANNER_MAX_RATE								3600.0		// arcsec/s, the range of MOUNT_TRACK_RATE_OFFSET
 #define PLANNER_TRIGGER_COUNT						9
 // The XML parser reads a text value into a buffer of 512 KiB and cuts a longer one (BUFFER_SIZE in
 // indigo_libs/indigo_xml.c:49; entities are decoded before the buffer, so the limit counts the unescaped text). A task is
@@ -169,6 +173,8 @@ typedef struct {
 	time_t started;			// first actual start
 	time_t returned;		// time of the last return to UNPLANNED
 	bool flip;					// the planned or running run is expected to flip
+	bool has_position;		// @position: predicted for the planned start, then the one supplied to the script
+	double ra, dec;				// J2000, hours and degrees
 	int returns;				// returns to UNPLANNED
 	double ran;					// run length of a SUCCEEDED record without the time it was paused, seconds
 	time_t pause_start;	// while a RUNNING record is paused, the start of the pause, otherwise 0; not stored
@@ -190,6 +196,13 @@ typedef struct {
 	double duration_set;	// seconds, 0 when @duration is not set
 	bool has_target;
 	double ra, dec;				// J2000, hours and degrees
+	bool has_motion;			// with has_target only
+	double ra_rate, dec_rate;	// dRA*cos(Dec) and dDec in arcsec per rate_unit
+	char rate_unit[4];		// "s", "min" or "h", as Sequence.set_object_motion() takes it
+	bool has_orbit;				// excludes has_target and has_motion
+	indigocat_orbit_s orbit;
+	char orbit_text[PLANNER_MAX_ORBIT_LENGTH + 1];	// the value of @orbit as written
+	bool orbit_reported;	// the message about old elements was sent; not stored
 	bool has_altitude, has_altitude_max;
 	double altitude_min, altitude_max;
 	bool has_airmass;
@@ -227,6 +240,15 @@ typedef struct {
 	int task_line, kind_line;	// lines of @task and @kind in the parsed text, 0 when absent
 	bool not_saved;						// the last save left the task out, its stored form exceeds PLANNER_STORED_TASK_LIMIT
 } planner_task;
+
+// The position and the motion of a task for its script and its record.
+typedef struct {
+	bool valid;													// the task has @target or @orbit
+	double ra, dec;											// J2000, hours and degrees; topocentric for an orbit, as the header has it for @target
+	bool has_rates;											// @motion or @orbit
+	double ra_rate, dec_rate;						// dRA*cos(Dec) and dDec in arcsec per rate_unit
+	const char *rate_unit;							// "s", "min" or "h"
+} planner_position;
 
 // Counts of an ordinary or urgent task (4.2).
 typedef struct {
@@ -274,6 +296,8 @@ extern planner_execution_state planner_task_state(const planner_task *task);
 extern double planner_task_duration(const planner_task *task, planner_duration_source *source);
 extern void planner_task_reason(const planner_task *task, char *buffer, size_t size);
 extern bool planner_task_is_running(const planner_task *task);
+extern void planner_execution_set_position(planner_execution *execution, const planner_position *position);
+extern bool planner_task_has_position(const planner_task *task);
 extern bool planner_record_has_data(const planner_execution *execution);
 extern const char *planner_state_text(planner_execution_state state);
 
@@ -309,6 +333,7 @@ extern bool planner_is_replay(const indigo_client *client, bool config_busy);
 
 #define PLANNER_SKY_STEP								60					// grid and scan step, seconds
 #define PLANNER_SKY_DAY									86400				// seconds
+#define PLANNER_SKY_ORBIT_STEP					3600				// step of the positions of an orbit interpolated by a track, seconds
 #define PLANNER_SKY_CIVIL								-6.0				// Sun altitudes, degrees
 #define PLANNER_SKY_NAUTICAL						-12.0
 #define PLANNER_SKY_ASTRONOMICAL				-18.0
@@ -342,11 +367,23 @@ typedef struct {
 	double moon_age;										// A, days from full moon, 29.53 * (180 - psi) / 360
 } planner_sky_state;
 
-// The target of a task, precessed once from J2000 to the equinox of date.
+// The hourly positions of the Earth and of the site from start on, common to every orbit computed on them. Without points
+// it is empty, and a position is computed with an Earth of its own.
 typedef struct {
-	bool valid;													// the task has @target
+	planner_site site;
+	time_t start;
+	int count;
+	cartesian_coords_s *earth;					// heliocentric, J2000 equatorial, AU
+	cartesian_coords_s *observer;				// the site, geocentric, J2000 equatorial, AU
+} planner_sky_ephemeris;
+
+// The target of a task in coordinates of date. A fixed @target is precessed once from J2000; the position of an @orbit is
+// that of the time it was prepared for, and its culminations are the extremes over the time given then.
+typedef struct {
+	bool valid;													// the task has @target or @orbit
 	double ra, dec;											// of date, hours and degrees
-	double transit_altitude;						// 90 - |latitude - dec|, degrees
+	double transit_altitude;						// the highest upper culmination, 90 - |latitude - dec|, degrees
+	double lower_altitude;							// the lowest lower culmination, |latitude + dec| - 90, degrees
 } planner_sky_target;
 
 // The target at one instant.
@@ -396,6 +433,8 @@ typedef struct {
 	time_t start;
 	int count;
 	planner_sky_state *state;
+	time_t horizon_end;									// the end of the time whose culminations count for the quality of an orbit
+	planner_sky_ephemeris ephemeris;		// made by planner_sky_grid_orbits() for the orbits of a planning run
 } planner_sky_grid;
 
 // A task on a grid: its target samples and the point check of each grid point.
@@ -404,7 +443,9 @@ typedef struct {
 	const planner_task *task;
 	planner_sky_settings settings;
 	planner_sky_target target;
-	planner_sky_sample *sample;					// NULL without @target
+	double *orbit_ra, *orbit_dec;				// @orbit: hourly positions of date from the grid start, NULL otherwise
+	int orbit_count;
+	planner_sky_sample *sample;					// NULL without @target and @orbit
 	unsigned char *check;								// planner_sky_check of each grid point
 } planner_sky_track;
 
@@ -418,6 +459,10 @@ extern double planner_sky_sun_altitude(const planner_site *site, time_t time);
 extern double planner_sky_moon_limit(double separation, bool has_width, double width, double moon_age);
 extern bool planner_sky_twilight_limit(const planner_task *task, double *limit);
 extern void planner_sky_target_prepare(const planner_task *task, const planner_site *site, time_t time, planner_sky_target *target);
+extern void planner_sky_orbit_prepare(const planner_task *task, const planner_sky_ephemeris *ephemeris, time_t end, planner_sky_target *target);
+extern void planner_sky_position(const planner_task *task, const planner_site *site, time_t time, bool rates, planner_position *position);
+extern void planner_sky_ephemeris_cover(planner_sky_ephemeris *ephemeris, const planner_site *site, time_t start, time_t end);
+extern void planner_sky_ephemeris_free(planner_sky_ephemeris *ephemeris);
 extern void planner_sky_sample_at(const planner_site *site, const planner_sky_target *target, const planner_sky_state *state, planner_sky_sample *sample);
 extern bool planner_sky_in_nightly_window(const planner_task *task, time_t time);
 extern planner_sky_check planner_sky_check_point(const planner_task *task, const planner_sky_settings *settings, const planner_sky_state *state, const planner_sky_sample *sample);
@@ -427,8 +472,10 @@ extern bool planner_sky_find_night(const planner_site *site, const planner_sky_s
 extern bool planner_sky_same_night(const planner_night *night, time_t start, time_t end);
 extern void planner_sky_horizon(const planner_site *site, const planner_sky_settings *settings, time_t t0, planner_horizon *horizon);
 extern planner_sky_grid *planner_sky_grid_new(const planner_site *site, time_t start, time_t end);
+extern void planner_sky_grid_orbits(planner_sky_grid *grid);
 extern void planner_sky_grid_free(planner_sky_grid *grid);
 extern planner_sky_track *planner_sky_track_new(const planner_sky_grid *grid, const planner_task *task, const planner_sky_settings *settings);
+extern void planner_sky_track_position(const planner_sky_track *track, time_t time, double *ra, double *dec);
 extern void planner_sky_track_free(planner_sky_track *track);
 extern planner_sky_check planner_sky_check_run(const planner_sky_track *track, time_t start, time_t end, time_t horizon_end, bool *later);
 extern time_t planner_sky_latest_start(const planner_sky_track *track, time_t start, time_t duration, time_t horizon_end);
@@ -537,7 +584,7 @@ typedef struct {
 } planner_dispatch;
 
 extern char *planner_script_json(const char *text);
-extern char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token, const char *defaults);
+extern char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token, const char *defaults, const planner_position *position);
 extern char *planner_script_prepare(const char *owner, const char *token, const char *imager, const char *mount, const char *guider, const char *solver);
 extern char *planner_script_clear_offset(const char *owner, const char *mount, bool has_dec);
 extern char *planner_script_release(const char *owner);

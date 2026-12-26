@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000018
+#define DRIVER_VERSION 0x03000019
 #define DRIVER_NAME	"indigo_agent_planner"
 #define CONFLICTING_DRIVER	"indigo_agent_scheduler"
 
@@ -1802,6 +1802,11 @@ static bool estimator_available(indigo_device *device) {
 	return *DEVICE_PRIVATE_DATA->scripting_agent != 0;
 }
 
+// The position and the rates the script of a task gets at a time, topocentric when the site is known.
+static void script_position(indigo_device *device, const planner_task *task, time_t time, planner_position *position) {
+	planner_sky_position(task, DEVICE_PRIVATE_DATA->site_valid ? &DEVICE_PRIVATE_DATA->site : NULL, time, true, position);
+}
+
 // Sends the estimate of the next task that needs one, one at a time; its answer or its timeout sends the next one. The
 // validation of task defaults goes first, because the runs wait for it (11.3 of DESIGN.md).
 static void estimator_kick(indigo_device *device) {
@@ -1827,7 +1832,9 @@ static void estimator_kick(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->estimate_until = indigo_monotonic_time() + PLANNER_ESTIMATE_WAIT;
 	indigo_cancel_pending_handler(device, estimate_timeout);
 	queue_handler(device, INDIGO_TASK_PRIORITY_TIME, PLANNER_ESTIMATE_WAIT, estimate_timeout);
-	char *script = planner_script_run(task, -1, device->name, DEVICE_PRIVATE_DATA->estimate_token, NULL);
+	planner_position position;
+	script_position(device, task, planner_time(), &position);
+	char *script = planner_script_run(task, -1, device->name, DEVICE_PRIVATE_DATA->estimate_token, NULL, &position);
 	send_script(device, script);
 	indigo_safe_free(script);
 }
@@ -2882,6 +2889,10 @@ static void dispatch(indigo_device *device, planner_task *task, int index, time_
 	DEVICE_PRIVATE_DATA->planned_end = execution->end;
 	DEVICE_PRIVATE_DATA->held_replanned = false;
 	planner_exec_run(task, index, now);
+	// The record and the script get the same position; the record is saved with it before the script is sent.
+	planner_position position;
+	script_position(device, task, now, &position);
+	planner_execution_set_position(execution, &position);
 	if (task->kind == PLANNER_HOOK) {
 		planner_trigger_text(DEVICE_PRIVATE_DATA->hook_triggers, execution->description, sizeof(execution->description));
 	} else {
@@ -2909,7 +2920,7 @@ static void dispatch(indigo_device *device, planner_task *task, int index, time_
 	}
 	snprintf(DEVICE_PRIVATE_DATA->defaults_sent, sizeof(DEVICE_PRIVATE_DATA->defaults_sent), "%s", defaults != NULL ? defaults->uuid : "");
 	DEVICE_PRIVATE_DATA->defaults_body = defaults != NULL ? defaults->body_hash : 0;
-	char *script = planner_script_run(task, index, device->name, execution->uuid, defaults != NULL ? defaults->body : NULL);
+	char *script = planner_script_run(task, index, device->name, execution->uuid, defaults != NULL ? defaults->body : NULL, &position);
 	send_script(device, script);
 	indigo_safe_free(script);
 	schedule_tick(device, SETTING(SETTING_START_TIMEOUT));

@@ -1,6 +1,6 @@
 # INDIGO Planner Agent - User Guide
 
-Revision: 30.11.2026 (draft)
+Revision: 26.12.2026 (draft)
 
 Author: **Peter Polakovic**
 
@@ -36,6 +36,7 @@ See also: [Sequencer.md](../indigo_drivers/agent_scripting/library/Sequencer.md)
 **When a task runs**
 
 - Constraints on altitude, airmass, hour angle, Moon separation (also one that relaxes away from the full Moon), Moon illumination, twilight and time windows, all checked for the whole run. See [Constraints](#constraints).
+- Comets, asteroids and other moving targets, by coordinates and rates or by orbital elements. See [Moving targets](#moving-targets).
 - A global altitude band for every target, and a choice of the night: civil, nautical or astronomical, with offsets. See [The night](#the-night).
 - Priorities that are absolute: higher priority work is planned first. See [Priorities and strategies](#priorities-and-strategies).
 - Two planning strategies: COMPACT (as early as possible) and ALTITUDE (as high in the sky as possible, with a cost for meridian flips). See [Priorities and strategies](#priorities-and-strategies).
@@ -237,11 +238,11 @@ sequence.start();
 - **The header** is the run of `// @key value` lines at the top. Empty `//` lines may be mixed in. Keys are case-insensitive.
 - **One empty line** separates the header from the body.
 - **The body** is a `Sequencer.js` program that builds a `Sequence` and calls `start()`. It is kept as written, except that line ends become LF and trailing white space is dropped.
-- **Limits:** header and body together at most 16 KiB in the form the planner writes them: the header lines it writes, which always include `@task`, `@name`, `@kind`, `@enabled` and `@executions` (about 110 bytes), each with its line feed, the empty line and the body. The read-only lines and the `@execution` lines the planner adds do not count. The body must not be empty, and there are at most 128 tasks. A task with its records is saved as one configuration entry of at most 512 KiB less 1 KiB (about 660 records with failure messages of the longest length); a task that grows beyond that is not saved and is missing after a restart, see [What happens when the server restarts](#what-happens-when-the-server-restarts).
+- **Limits:** header and body together at most 16 KiB in the form the planner writes them: the header lines it writes, which always include `@task`, `@name`, `@kind`, `@enabled` and `@executions` (about 110 bytes), each with its line feed, the empty line and the body. The read-only lines and the `@execution` lines the planner adds do not count. The body must not be empty, and there are at most 128 tasks. A task with its records is saved as one configuration entry of at most 512 KiB less 1 KiB (about 610 records with failure messages of the longest length); a task that grows beyond that is not saved and is missing after a restart, see [What happens when the server restarts](#what-happens-when-the-server-restarts).
 
 The planner identifies a task by its UUID, `@task`. A text without `@task` gets a new one when it is added. `@name` is only a label: two tasks may have the same name, and nothing is looked up by it.
 
-The planner adds read-only lines to every task it publishes: `@created`, `@state`, `@effective_duration`, `@reason`, `@last_event` and one `@execution` line per execution record. It ignores these lines when you send the text back, so you can edit the published text and write it back as it is. See [The published task](#the-published-task).
+The planner adds read-only lines to every task it publishes: `@created`, `@state`, `@effective_duration`, `@reason`, `@last_event`, one `@execution` line per execution record and one `@position` line per record with a position. It ignores these lines when you send the text back, so you can edit the published text and write it back as it is. See [The published task](#the-published-task).
 
 ### Task kinds
 
@@ -317,14 +318,87 @@ A constraint must hold for the **whole run** of an execution, not only at its st
 | `@window` | `@window 2026-12-01T18:00:00Z 2026-12-08T06:00:00Z` | only within this time; `-` leaves an end open |
 | `@window` | `@window 20:00 02:30` | only between 20:00 and 02:30 UTC, every day |
 
-- **Targets.** `@target` is the J2000 position, RA in hours and Dec in degrees, sexagesimal (`05:35:17.3 -05:23:28`) or decimal. The planner precesses it to the date. `@altitude`, `@airmass`, `@hour_angle` and `@moon_separation` need `@target`.
-- **The altitude band.** Every task with `@target` must also stay above the horizon and within the global band `MIN_ALTITUDE`..`MAX_ALTITUDE` of `AGENT_PLANNER_SETTINGS` (20° and 90° by default). `@altitude` narrows the band for one task; it never widens it.
-- **Twilight.** A task with `@target` has `astronomical` twilight by default, a task without one `none`.
+- **Targets.** `@target` is the J2000 position, RA in hours and Dec in degrees, sexagesimal (`05:35:17.3 -05:23:28`) or decimal. The planner precesses it to the date. `@altitude`, `@airmass`, `@hour_angle` and `@moon_separation` need `@target` or `@orbit`. For a body of the solar system see [Moving targets](#moving-targets).
+- **The altitude band.** Every task with `@target` or `@orbit` must also stay above the horizon and within the global band `MIN_ALTITUDE`..`MAX_ALTITUDE` of `AGENT_PLANNER_SETTINGS` (20° and 90° by default). `@altitude` narrows the band for one task; it never widens it.
+- **Twilight.** A task with `@target` or `@orbit` has `astronomical` twilight by default, a task without one `none`.
 - **The Moon** counts only while it is above the horizon. With `width W`, the separation limit falls off with the days A from full Moon as `D / (1 + (A / W)²)`: `@moon_separation 40 width 7` asks for 40° at full Moon, 20° seven days from it, and 8° fourteen days from it.
 - **Unreachable targets.** A target that can never stand within the altitude band at the site is not planned. Its `@reason` gives the numbers, for example `unreachable: culminates at 15.3°, below the minimum altitude 20°`. A change of the band, the site or the task can make it reachable again.
 - **An absolute window that ends** before the outstanding executions can run makes them `FAILED` with `window expired`, and the task ends `FAILED`. An edit that moves the end into the future undoes this. A nightly window never expires.
 
 > **Tip:** The duration matters for constraints. A two-hour task with `@altitude 40` needs two hours in a row above 40°. Split long work into several executions (`@executions`) when the target is high for a short time only.
+
+### Moving targets
+
+A comet or an asteroid moves against the stars. There are two ways to describe it, for ordinary and urgent tasks:
+
+| | `@target` with `@motion` | `@orbit` |
+| --- | --- | --- |
+| You give | the position at the start and constant rates | the orbital elements |
+| Planning uses | the fixed `@target` | the position at every time of the night |
+| The script gets | the header values | the position and the rates computed for its start |
+| Another night | **needs a new `@target` and new rates** | works as it is, while the elements are recent |
+
+**`@motion`** takes the rates in RA, multiplied by cos(Dec), and in Dec, and their unit, `arcsec/s`, `arcsec/min` or `arcsec/h`:
+
+```js
+// @target 10:25:55.6 +35:07:23
+// @motion 45.2 -12.8 arcsec/h
+```
+
+> **Important:** With `@motion`, `@target` is the position of the object **at the start of the execution**. The planner does not move it: a repeat, a retry or a run in another night gets the same coordinates. Update `@target`, and the rates when they changed, for another night or another start time.
+
+**`@orbit`** takes the elements in one of three forms: a line copied from `MPCORB.DAT` or from `CometEls.txt` of the Minor Planet Center, or pairs of a name and a value, for a comet with `q` and `T` or for an asteroid with `a` and `M`:
+
+```js
+// @orbit 0012P         2024 04 21.2225  0.782051  0.954755  199.0392  255.8698   74.1364  20261221   5.0  6.0  12P/Pons-Brooks
+```
+
+```js
+// @orbit 00004    3.25  0.15 K2669  81.19019  151.46856  103.70135    7.14393  0.0902037  0.27161836   2.3613660  0 E2026-U73
+```
+
+```js
+// @orbit q 0.782051 e 0.954755 i 74.1364 node 255.8698 peri 199.0392 T 2024-04-21.2225 epoch 2026-12-21
+```
+
+```js
+// @orbit a 2.3613660 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856 M 81.19019 epoch 2026-06-09
+```
+
+The planner separates the fields of an MPC line by their blanks, so their number does not matter, and it keeps the text as you wrote it. Distances are in AU, angles in degrees for the ecliptic and equinox J2000, dates are `YYYY-MM-DD.ddd` or a Julian date (TT). The pairs after the first may be in any order. `@orbit` can't be combined with `@target` or `@motion`.
+
+**The body** slews to the position and then tells the mount the rates. The same body works for both ways:
+
+```js
+var sequence = new Sequence(planner_task.name);
+sequence.set_track_rate("SIDEREAL");
+sequence.precise_goto(5, planner_task.ra, planner_task.dec);
+sequence.set_object_motion(planner_task.ra_rate, planner_task.dec_rate, planner_task.rate_unit);
+sequence.capture_batch("12P", 20, 120);
+sequence.reset_track_rate_offset();
+sequence.start();
+```
+
+- **Put `set_object_motion()` right after the slew.** The position is that of the start of the execution. Until the rates are applied the object moves on, so it stands off by its rate × the delay: after 5 minutes 1″ for Vesta, 14″ for 12P/Pons-Brooks at 169″/h, 190″ for Phaethon at 2300″/h. This shifts the object in the frame and does not trail it.
+- **The mount must have a track rate offset** (`MOUNT_TRACK_RATE_OFFSET`), and the target must be more than 1° from a pole. Otherwise `set_object_motion()` fails, and with it the execution.
+- The planner clears the offset around every run, see [Where the data goes](#where-the-data-goes).
+
+**Accuracy of the elements.** The planner computes a two-body orbit, without the pull of the planets. Compared with JPL Horizons the position is within 2″ at the epoch of the elements for objects farther than about 0.07 AU. 60 days from the epoch it was up to 17″ off for Eros and Phaethon, and up to about 2′ for 1994 PC1 at 0.013 AU from the Earth. For a very close approach such elements are useless. Use elements with a recent epoch. When it is more than 120 days away, the planner reports `its orbital elements are for <date>, <n> days from now` and runs the task anyway.
+
+**Constant rates drift.** The rates are those of the start of the execution, for your site, and they do not change while it runs. The object therefore slowly leaves its place in the frame. The largest drift over all start times of a day at a site in Bratislava:
+
+| Object, distance | Motion | after 1 h | 2 h | 4 h | 8 h |
+| --- | --- | --- | --- | --- | --- |
+| Vesta, 1.7 AU | 14″/h | 0.1″ | 0.6″ | 2.2″ | 8″ |
+| 12P/Pons-Brooks, 1.6 AU | 169″/h | 0.1″ | 0.6″ | 2.3″ | 9″ |
+| C/2023 A3, 0.5 AU | 686″/h | 1.7″ | 7″ | 27″ | 108″ |
+| Eros, 0.21 AU | 149″/h | 1.0″ | 4″ | 16″ | 57″ |
+| Phaethon, 0.07 AU | 2300″/h | 11″ | 45″ | 178″ | 699″ |
+| 1994 PC1, 0.013 AU | 7365″/h | 82″ | 330″ | 1342″ | 5432″ |
+
+> **Tip:** Use several short executions instead of one long one. With `@orbit`, `// @executions 8` and a body of 30 minutes get a new position and new rates every half an hour. This doesn't help with `@motion`, whose values stay those of the header. For an object as near as 1994 PC1 even short executions drift visibly.
+
+**The positions of the executions.** Every execution of a task with a position has a line `// @position <execution uuid> <ra> <dec>`, also for a fixed `@target`. For a planned execution it is the position predicted for its planned start, for one that has started it is the position its script got, and it stays in the history when you edit the target later. Executions recorded by an earlier version of the planner have no such line.
 
 ### Durations
 
@@ -585,7 +659,9 @@ The planner sets nothing on the Imager Agent: no object name, no FITS keyword, n
 | `planner_task.name` | `@name`, or the task UUID when it is empty |
 | `planner_task.run` | the number of the execution among the task's records, from 1 |
 | `planner_task.estimate` | `true` during an estimate |
-| `planner_task.ra`, `planner_task.dec` | the `@target` coordinates (J2000, hours and degrees), only with `@target` |
+| `planner_task.ra`, `planner_task.dec` | the J2000 coordinates in hours and degrees: `@target`, or the position of the `@orbit` at the start of the execution; only with one of them |
+| `planner_task.ra_rate`, `planner_task.dec_rate` | the rates of the object, RA multiplied by cos(Dec): of `@motion`, or of the `@orbit` at the start; only with one of them |
+| `planner_task.rate_unit` | the unit of the rates for `set_object_motion()`, `s`, `min` or `h` (arcsec per it); `h` with `@orbit` |
 
 For example:
 
@@ -624,6 +700,7 @@ There is no command property. Every action is a write of text:
 **Editing.** The editable keys and the body are replaced, and a key you leave out returns to its default. That includes `@kind`: an edit of an urgent task or a hook must repeat its `@kind` line, otherwise it is read as an ordinary task and refused with `@kind: cannot change after ADD`. Editing the published text keeps every line it needs. The planner keeps the records and the read-only lines, so an older copy of the text can't remove history. `@task`, when present, must name the edited item, and `@kind` can't change.
 
 - An edit of `@name` alone, and of `@priority` of a hook, keeps the plan.
+- An edit of `@motion` alone keeps the planned executions too.
 - Any other edit withdraws the task's planned executions; the next planning run plans them again.
 - A running execution keeps the body it started with. A changed body is estimated again, and its old measured duration no longer applies.
 
@@ -688,22 +765,24 @@ Kinds: O ordinary, U urgent, H hook.
 | `@retry` | `<count> [after <minutes>]` | `0` | count 0..100 retried failures; delay after a retried failure | O U |
 | `@duration` | `<minutes>` or `HH:MM[:SS]` | measured, estimated or 60 min | above 0, at most 24 h | O U H |
 | `@target` | `<ra> <dec>` | none | J2000; RA in hours 0..24, Dec in degrees | O U |
-| `@altitude` | `<min> [<max>]` | none | degrees 0..90; needs `@target` | O U |
-| `@airmass` | `<max>` | none | at least 1; needs `@target` | O U |
-| `@hour_angle` | `<from> <to>` | none | hours −12..12, `from` above `to` wraps; needs `@target` | O U |
-| `@moon_separation` | `<degrees> [width <days>]` | none | 0..180; width 0.5..30; needs `@target` | O U |
+| `@motion` | `<ra_rate> <dec_rate> <unit>` | none | constant rates of a [moving target](#moving-targets), RA multiplied by cos(Dec); `arcsec/s`, `arcsec/min` or `arcsec/h`, at most 3600 arcsec/s; needs `@target` | O U |
+| `@orbit` | one line of `MPCORB.DAT` or `CometEls.txt`, `q <AU> e <ecc> i <deg> node <deg> peri <deg> T <date> [epoch <date>]` or `a <AU> e <ecc> i <deg> node <deg> peri <deg> M <deg> epoch <date>` | none | orbital elements of a [moving target](#moving-targets), at most 511 bytes; not with `@target` or `@motion` | O U |
+| `@altitude` | `<min> [<max>]` | none | degrees 0..90; needs `@target` or `@orbit` | O U |
+| `@airmass` | `<max>` | none | at least 1; needs `@target` or `@orbit` | O U |
+| `@hour_angle` | `<from> <to>` | none | hours −12..12, `from` above `to` wraps; needs `@target` or `@orbit` | O U |
+| `@moon_separation` | `<degrees> [width <days>]` | none | 0..180; width 0.5..30; needs `@target` or `@orbit` | O U |
 | `@moon_illumination` | `<percent>` | none | 0..100 | O U |
-| `@twilight` | `civil`, `nautical`, `astronomical`, `none` or degrees | `astronomical` with `@target`, else `none` | the Sun below −6°, −12°, −18° or the altitude given (−90..90) | O U |
+| `@twilight` | `civil`, `nautical`, `astronomical`, `none` or degrees | `astronomical` with `@target` or `@orbit`, else `none` | the Sun below −6°, −12°, −18° or the altitude given (−90..90) | O U |
 | `@window` | `<start> <end>` | open | absolute times or `-`; or `HH:MM HH:MM` daily in UTC | O U |
 | `@interrupt` | `after_current`, `abort_current` | `after_current` | what an urgent task does to the running execution | U |
 | `@defaults` | `yes`, `no` | `yes` | `no` runs the task without the [task defaults](#task-defaults) | O U |
 | `@trigger` | trigger names | none | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE`, and `DEFAULTS` for the [task defaults](#task-defaults) | H |
 
-**Errors.** An unknown key, a repeated key, a key that is not allowed for the kind, a key that needs `@target` without one, a malformed or out-of-range value (an absolute window whose end is not after its start, a nightly window with equal ends, ends of different forms), an empty body, or a text over 16 KiB as counted under **Limits**. Only the first error is reported, as `line <n>: @<key>: <problem>`; an error of an edit starts with `task <uuid>: `.
+**Errors.** An unknown key, a repeated key, a key that is not allowed for the kind, a key that needs a position without one, `@orbit` together with `@target` or `@motion`, a malformed or out-of-range value (an absolute window whose end is not after its start, a nightly window with equal ends, ends of different forms), an empty body, or a text over 16 KiB as counted under **Limits**. Only the first error is reported, as `line <n>: @<key>: <problem>`; an error of an edit starts with `task <uuid>: `.
 
 ### The published task
 
-The item of a task in `AGENT_PLANNER_TASKS` lists, in this order: `@task`, `@name`, `@kind`, `@enabled`; the other keys that differ from their default (`@executions` always, `@duration` when set); the read-only lines; the `@execution` lines; an empty line; the body. Keys are written in lowercase, RA as `HH:MM:SS.s`, Dec as `±DD:MM:SS`, durations as `HH:MM:SS`.
+The item of a task in `AGENT_PLANNER_TASKS` lists, in this order: `@task`, `@name`, `@kind`, `@enabled`; the other keys that differ from their default (`@executions` always, `@duration` when set); the read-only lines; the `@execution` lines; the `@position` lines; an empty line; the body. Keys are written in lowercase, RA as `HH:MM:SS.s`, Dec as `±DD:MM:SS`, durations as `HH:MM:SS`.
 
 | Read-only line | Content |
 | --- | --- |
@@ -739,6 +818,12 @@ The item of a task in `AGENT_PLANNER_TASKS` lists, in this order: `@task`, `@nam
 | `UNPLANNED` | the reason and the number of returns, for example `missed window, latest start 21:30 (1 return)`, `interrupted by urgent task <uuid> (2 returns)`, `interrupted: unsafe (1 return)`, `dispatch refused: Another sequence is running (1 return)`; `not required` after `@executions` was lowered |
 
 Failure reasons include the message of the failed sequence step, `aborted by user`, `aborted externally`, `Script error: ...`, `Sequence failed`, `Sequence start not confirmed`, `Scripting Agent lost`, `did not stop in time`, `interrupted by planner restart, outcome unknown` and `window ended`.
+
+```text
+// @position <uuid> <ra> <dec>
+```
+
+One line follows for every execution with a position: J2000, RA to 0.1 s and Dec to 1″, predicted for the planned start while the execution is `PLANNED`, and the position its script got once it has started. An execution that returns to `UNPLANNED` loses its line. See [Moving targets](#moving-targets).
 
 **The plan** is the set of `PLANNED` lines of all tasks, ordered by their start. A client that shows a plan or a timeline builds it from the task items.
 
@@ -864,6 +949,7 @@ indigo_prop_tool get "Planner Agent.AGENT_PLANNER_TASK_PROGRESS.PROGRESS"
 | `The task defaults <uuid> are not validated: <reason>` | the check could not be made, for example no answer within 10 s; the next run checks them itself |
 | `Execution <uuid> of task <uuid> runs without the task defaults, they are invalid: <reason>` | the defaults became invalid, or were found invalid, while the plan is executed |
 | `Task <uuid>: Defaults: the Sequencer library of the Scripting Agent does not support them, the task runs without them` | the Scripting Agent is too old for task defaults |
+| `Task <uuid>: its orbital elements are for <date>, <n> days from now; the computed positions may be off, update the elements` | the epoch of `@orbit` is more than 120 days away; the task still runs |
 | `Unsafe conditions, the unsafe hold starts` | the hold started |
 | `The conditions are safe, the unsafe hold ends` | the hold ended |
 | `Unsafe conditions, the start waits for safe conditions` | `EXECUTE_PLAN` waits for safety |
@@ -895,6 +981,8 @@ indigo_prop_tool get "Planner Agent.AGENT_PLANNER_TASK_PROGRESS.PROGRESS"
 | a task stays `UNPLANNED` | its `@reason` |
 | a task is planned later than expected | its constraints for the whole run, `@twilight` (astronomical by default with a target), the priority of other tasks |
 | the duration is 60 min | `@effective_duration ... default`: set `@duration` |
+| a comet is not in the frame | with `@motion`, `@target` must be the position at the start of this run; with `@orbit`, the epoch of the elements |
+| a comet drifts during a run | the body calls `set_object_motion()`; shorter executions with `@orbit`, see [Moving targets](#moving-targets) |
 | the planner paused itself | another client aborted its sequence; turn `PAUSE_WAIT` off |
 | nothing runs and `PHASE` is `UNSAFE_HOLD` | the Auxiliary Agent's `AGENT_AUX_SAFETY`; missing information counts as unsafe unless `MISSING_SAFETY_IS_SAFE` is on |
 | changes are not saved after a restart | a message that automatic saving is suspended: check the configuration file, then `CONFIG.SAVE` |

@@ -881,3 +881,313 @@ test('new-task Kind is beside Enabled while Priority and Duration remain a paire
 		}
 	}
 });
+
+const VESTA = '00004    3.25  0.15 K2669  81.19019  151.46856  103.70135    7.14393  0.0902037  0.27161836   2.3613660  0 E2026-U73';
+
+test('positions of the records are read-only and shown as planned or at start', () => {
+	const lines = `// @execution ${E}1 2026-11-29T20:00:00Z SUCCEEDED 2026-11-29T19:00:00Z 2026-11-29T20:00:00Z - -\n// @execution ${E}2 2026-11-29T21:00:00Z PLANNED 2026-11-29T21:00:00Z 2026-11-29T22:00:00Z 2026-11-29T23:00:00Z -\n// @execution ${E}3 - UNPLANNED - - - -\n`;
+	const positions = `// @position ${E}1 07:11:04.0 +20:06:41\n// @position ${E}2 07:12:05.5 -00:06:41\n`;
+	const with_positions = PUBLISHED.replace('// @created', lines + positions + '// @created'), without = PUBLISHED.replace('// @created', lines + '// @created');
+	assert.equal(js.plannerFingerprint(with_positions), js.plannerFingerprint(PUBLISHED));
+	assert.equal(js.plannerCommitText(with_positions, null, 'ordinary'), js.plannerCommitText(PUBLISHED, null, 'ordinary'));
+	assert.doesNotMatch(js.plannerCommitText(with_positions, null, 'ordinary'), /@position/);
+	const records = js.plannerParseTask(A, with_positions).executions.filter(record => record.uuid.startsWith(E));
+	assert.deepEqual(plain(records).filter(record => record.position != null).map(record => js.plannerPositionText(record)), ['Position at start 07:11:04.0 +20:06:41 (J2000)', 'Planned position 07:12:05.5 -00:06:41 (J2000)']);
+	assert.equal(records.find(record => record.uuid == E + '3').position, undefined);
+	assert.ok(js.plannerParseTask(A, without).executions.every(record => record.position == null));
+	assert.match(page, /<template v-if="record\.position != null"><br>{{window\.plannerPositionText\(record\)}}<\/template>/);
+});
+
+test('the form switches between coordinates and orbital elements', () => {
+	const sections = (text, form) => js.plannerSections(text, null, form), labels = section => plain(section.fields).map(field => field.label);
+	const text = '// @target 1 2\n// @motion 3 4 arcsec/min\n// @altitude 30\n// @executions 2\n\nx';
+	let section = sections(text)[1];
+	assert.deepEqual(labels(section), ['Position by', 'RA / Dec (J2000)', 'Constant motion of the target', 'Motion in RA, multiplied by cos(Dec)', 'Motion in Dec', 'Unit of the rates']);
+	assert.equal(section.search, true);
+	const switched = section.fields[0].write('orbit');
+	assert.equal(switched, '// @altitude 30\n// @executions 2\n\nx');
+	assert.deepEqual(labels(sections(switched)[1]), ['Position by', 'RA / Dec (J2000)']);
+	section = sections(switched, 'orbit')[1];
+	assert.deepEqual(labels(section), ['Position by', 'Orbital elements']);
+	assert.equal(section.search, true);
+	assert.equal(section.fields[0].value, 'orbit');
+	const written = section.fields[1].write(VESTA);
+	assert.equal(js.plannerValue(written, 'orbit'), VESTA);
+	assert.equal(js.plannerValue(written, 'altitude'), '30');
+	assert.equal(field(written, 'Minimum altitude (°)').value, '30');
+	assert.equal(sections(written, 'target')[1].fields[0].value, 'orbit');
+	assert.equal(field(written, 'Orbital elements').write(null), switched);
+	assert.equal(sections(written)[1].fields[0].write('target'), switched);
+	assert.equal(field(text, 'RA / Dec (J2000)').write(null), '// @motion 3 4 arcsec/min\n// @executions 2\n\nx');
+	// The kind of a hook allows neither key.
+	assert.equal(field(text, 'Kind').write('hook'), '// @kind hook\n\nx');
+	assert.equal(field(written, 'Kind').write('hook'), '// @kind hook\n\nx');
+});
+
+// The fields of the selection as the page shows them: a keystroke goes through the component of the field, its change
+// through plannerChangeField(), and the new values back into every component, as Vue passes them.
+function form(f) {
+	const shown = {};
+	const fields = () => f.js.plannerSections(f.js.plannerText(), f.js.plannerStoredKind(), f.state.forms[f.js.plannerKey()]).flatMap(section => section.fields);
+	const find = label => fields().find(field => field.label === label);
+	const update = () => {
+		for (const label in shown) {
+			const field = find(label), input = shown[label];
+			if (field == null) {
+				delete shown[label];
+				continue;
+			}
+			const { type, write, ...props } = field, changed = props.value !== input.instance.value;
+			Object.assign(input.instance, { inactive: undefined }, props);
+			if (changed) {
+				input.definition.watch.value.call(input.instance, props.value);
+			}
+		}
+	};
+	const input = label => {
+		if (shown[label] == null) {
+			const { type, write, ...props } = find(label);
+			shown[label] = component(type == 'text' ? 'indigo-planner-text' : 'indigo-preset-select', { ...props, disabled: false });
+		}
+		return shown[label];
+	};
+	const change = (label, act) => {
+		const { instance, changes } = input(label), count = changes.length;
+		act(instance);
+		for (const value of changes.slice(count)) {
+			f.js.plannerChangeField(find(label), value);
+			update();
+		}
+	};
+	const enter = (label, text, index) => change(label, instance => instance.texts == null ? instance.onInput({ target: { value: text } }) : instance.onInput(index || 0, { target: { value: text } }));
+	return {
+		find, input,
+		text: (label, index) => input(label).instance.texts == null ? input(label).instance.text : input(label).instance.texts[index || 0],
+		valid: label => input(label).instance.read() !== undefined,
+		select: (label, value) => change(label, instance => instance.select(value)),
+		// Removes the text with Backspace, then types the new one.
+		erase(label, index) {
+			for (let text = this.text(label, index); text != ''; text = this.text(label, index)) {
+				enter(label, text.slice(0, -1), index);
+			}
+		},
+		type(label, text, index) {
+			for (const character of text) {
+				enter(label, this.text(label, index) + character, index);
+			}
+		},
+		// Enter or leaving the field, the change event of the input.
+		commit(label) { change(label, instance => instance.write()); },
+		press(label) { f.js.plannerChangeField(find(label), !find(label).value); update(); }
+	};
+}
+
+function editing(header) {
+	const f = fixture();
+	f.planner('AGENT_PLANNER_ADD_TASK', { TASK: '' });
+	f.planner('AGENT_PLANNER_TASKS', { [A]: PUBLISHED.replace('// @created', header + '// @created') });
+	f.js.plannerSelect(A);
+	return { f, page: form(f), value: key => f.js.plannerValue(f.js.plannerText(), key) };
+}
+
+const MOTION = 'Constant motion of the target', RA_RATE = 'Motion in RA, multiplied by cos(Dec)', DEC_RATE = 'Motion in Dec', RATE_UNIT = 'Unit of the rates';
+
+test('retyping one rate keeps the other rate and the unit', () => {
+	for (const [label, other, expected] of [[RA_RATE, '-12.8', '50 -12.8 arcsec/min'], [DEC_RATE, '45.2', '45.2 50 arcsec/min']]) {
+		const { f, page, value } = editing('// @target 1 2\n// @motion 45.2 -12.8 arcsec/min\n');
+		page.input(RA_RATE);
+		page.input(DEC_RATE);
+		page.erase(label);
+		page.commit(label);
+		assert.equal(page.text(label), '');
+		assert.equal(page.valid(label), false);
+		assert.equal(value('motion'), '45.2 -12.8 arcsec/min', 'no part of the erased number is written');
+		assert.ok(value('motion').split(' ').includes(other));
+		page.type(label, '50');
+		page.commit(label);
+		assert.equal(page.valid(label), true);
+		assert.equal(value('motion'), expected);
+		f.js.plannerSave();
+		assert.match(f.changes[0].values[A], new RegExp('^// @motion ' + expected + '$', 'm'));
+	}
+});
+
+test('an incomplete rate is marked and never written, also while the unit changes', () => {
+	const { page, value } = editing('// @target 1 2\n// @motion 45.2 -12.8 arcsec/min\n');
+	for (const label of [RA_RATE, DEC_RATE]) {
+		for (const text of ['-', '.', '1e', '+', 'off', '1 2', '-.']) {
+			page.erase(label);
+			page.type(label, text);
+			page.commit(label);
+			assert.equal(page.valid(label), false, text);
+			assert.equal(page.text(label), text);
+			assert.equal(value('motion'), '45.2 -12.8 arcsec/min', text);
+		}
+	}
+	// Both fields are empty while the unit is chosen: the values stay in the text and the fields stay marked.
+	page.erase(RA_RATE);
+	page.erase(DEC_RATE);
+	page.select(RATE_UNIT, 'arcsec/s');
+	assert.equal(value('motion'), '45.2 -12.8 arcsec/s');
+	assert.deepEqual([page.text(RA_RATE), page.text(DEC_RATE), page.valid(RA_RATE), page.valid(DEC_RATE)], ['', '', false, false]);
+	page.type(DEC_RATE, '-0.5');
+	page.commit(DEC_RATE);
+	page.type(RA_RATE, '+.25');
+	page.commit(RA_RATE);
+	assert.equal(value('motion'), '0.25 -0.5 arcsec/s');
+	assert.equal(page.valid(RA_RATE) && page.valid(DEC_RATE), true);
+});
+
+test('only the switch adds and removes the motion', () => {
+	const { page, value } = editing('// @target 1 2\n');
+	assert.equal(page.find(RA_RATE), undefined);
+	assert.equal(page.find(MOTION).type, 'switch');
+	assert.equal(page.find(MOTION).value, false);
+	page.press(MOTION);
+	assert.equal(value('motion'), '0 0 arcsec/h');
+	assert.deepEqual([page.find(RA_RATE), page.find(DEC_RATE), page.find(RATE_UNIT)].map(field => field.inactive), [undefined, undefined, undefined]);
+	page.erase(RA_RATE);
+	page.type(RA_RATE, '45.2');
+	page.commit(RA_RATE);
+	page.erase(DEC_RATE);
+	page.type(DEC_RATE, '-7');
+	page.commit(DEC_RATE);
+	assert.equal(value('motion'), '45.2 -7 arcsec/h');
+	page.press(MOTION);
+	assert.equal(value('motion'), null);
+	assert.equal(page.find(RA_RATE), undefined);
+	assert.equal(value('target'), '1 2');
+	assert.deepEqual(['s', 'min', 'h'].map(name => field(`// @target 1 2\n// @motion 0 0 arcsec/${name}\n\nx`, RA_RATE).max), [3600, 216000, 12960000]);
+});
+
+// A browser sends the change event of a focused input that is being removed, with the field of its last rendering.
+function unfinished(f, label, text) {
+	const made = field(f.js.plannerText(), label, f.js.plannerStoredKind()), { type, write, ...props } = made;
+	const { instance, changes } = component('indigo-preset-select', { ...props, disabled: false });
+	instance.onInput({ target: { value: text } });
+	assert.deepEqual(changes, []);
+	return () => {
+		instance.write();
+		assert.equal(changes.length, 1, 'the removed input sends its change');
+		f.js.plannerChangeField(made, changes[0]);
+	};
+}
+
+const MOVING = PUBLISHED.replace('// @created', '// @target 1 2\n// @motion 45.2 -12.8 arcsec/min\n// @created');
+
+test('an unfinished rate of a deleted task does not replace the draft of the new task', () => {
+	const { f } = editing('// @target 1 2\n// @motion 45.2 -12.8 arcsec/min\n');
+	f.js.plannerSelect(null);
+	f.js.plannerChangeField(field(f.js.plannerText(), 'Task name'), 'Precious new draft');
+	const draft = f.js.plannerText();
+	f.js.plannerSelect(A);
+	const removed = unfinished(f, RA_RATE, '50');
+	f.planner('AGENT_PLANNER_TASKS', {});
+	assert.equal(f.state.selected, null);
+	removed();
+	assert.equal(f.state.newText, draft);
+	assert.deepEqual(plain([f.state.drafts, f.state.forms]), [{}, {}]);
+});
+
+test('an unfinished rate does not reach the task whose add is confirmed', () => {
+	const { f } = editing('// @target 1 2\n// @motion 45.2 -12.8 arcsec/min\n');
+	f.js.plannerSelect(null);
+	f.js.plannerSave();
+	const added = f.js.plannerValue(f.changes[0].values.TASK, 'task');
+	f.js.plannerSelect(A);
+	const removed = unfinished(f, DEC_RATE, '50');
+	f.planner('AGENT_PLANNER_TASKS', { [A]: MOVING, [added]: PUBLISHED.replace(A, added) });
+	assert.equal(f.state.selected, added);
+	removed();
+	assert.deepEqual(plain(f.state.drafts), {});
+	assert.equal(f.js.plannerText(), PUBLISHED.replace(A, added));
+});
+
+test('an unfinished rate does not bring back the text another client replaced', () => {
+	const { f } = editing('// @target 1 2\n// @motion 45.2 -12.8 arcsec/min\n');
+	const removed = unfinished(f, RA_RATE, '50');
+	const replaced = MOVING.replace('// @motion 45.2 -12.8 arcsec/min\n', '').replace('@target 1 2', '@target 3 4');
+	f.planner('AGENT_PLANNER_TASKS', { [A]: replaced });
+	removed();
+	assert.deepEqual(plain(f.state.drafts), {});
+	assert.equal(f.js.plannerText(), replaced);
+	// A change of a field made from the present text is taken, also after an update.
+	f.js.plannerChangeField(field(f.js.plannerText(), 'Priority'), '7');
+	assert.equal(f.js.plannerValue(f.js.plannerText(), 'priority'), '7');
+	assert.equal(f.js.plannerValue(f.js.plannerText(), 'target'), '3 4');
+});
+
+test('retyping the coordinates keeps the motion, retyping the elements keeps the constraints', () => {
+	let { page, value } = editing('// @target 1 2\n// @motion 45.2 -12.8 arcsec/min\n');
+	const coordinates = 'RA / Dec (J2000)';
+	page.erase(coordinates, 0);
+	page.erase(coordinates, 1);
+	assert.equal(value('target'), null);
+	assert.equal(value('motion'), '45.2 -12.8 arcsec/min');
+	page.type(coordinates, '3:30', 0);
+	page.type(coordinates, '-4:15', 1);
+	assert.equal(value('target'), '3:30 -4:15');
+	assert.equal(value('motion'), '45.2 -12.8 arcsec/min');
+	({ page, value } = editing(`// @orbit ${VESTA}\n// @altitude 30 70\n// @moon_separation 40 width 7\n`));
+	page.erase('Orbital elements');
+	assert.equal(value('orbit'), null);
+	assert.equal(page.find('Position by').value, 'orbit');
+	page.type('Orbital elements', VESTA);
+	assert.deepEqual([value('orbit'), value('altitude'), value('moon_separation')], [VESTA, '30 70', '40 width 7']);
+});
+
+test('the chosen form of the position ends with the task it was chosen for', () => {
+	const f = fixture(), choice = () => form(f).find('Position by').value;
+	f.planner('AGENT_PLANNER_ADD_TASK', { TASK: '' });
+	f.planner('AGENT_PLANNER_TASKS', { [A]: PUBLISHED });
+	const page = form(f);
+	page.select('Position by', 'orbit');
+	page.type('Orbital elements', VESTA);
+	f.js.plannerSave();
+	const added = f.js.plannerValue(f.changes[0].values.TASK, 'task');
+	f.planner('AGENT_PLANNER_TASKS', { [A]: PUBLISHED, [added]: PUBLISHED.replace(A, added).replace('// @created', `// @orbit ${VESTA}\n// @created`) });
+	assert.equal(f.state.selected, added);
+	f.js.plannerSelect(null);
+	assert.equal(choice(), 'target');
+	for (const key of [null, A]) {
+		f.js.plannerSelect(key);
+		const page = form(f);
+		page.select('Position by', 'orbit');
+		page.type('Orbital elements', 'q');
+		assert.equal(choice(), 'orbit');
+		f.js.plannerReset();
+		assert.equal(choice(), 'target');
+	}
+	assert.deepEqual(plain(f.state.forms), {});
+});
+
+test('a moving target is recognized in the notation of the agent', () => {
+	const same = (a, b) => js.plannerComparable(`// @${a}\n// @target 1 2\n\nx`) === js.plannerComparable(`// @${b}\n// @target 1 2\n\nx`);
+	assert.ok(same('motion +1.50 -0 ArcSec/H', 'motion 1.5 0 arcsec/h'));
+	assert.ok(same('motion 0.12345678 2 arcsec/h', 'motion 0.123457 2 arcsec/h'));
+	assert.ok(!same('motion 1.5 0 arcsec/h', 'motion 1.500001 0 arcsec/h'));
+	assert.ok(!same('motion 1.5 0 arcsec/h', 'motion 1.5 0 arcsec/min'));
+	const orbit = value => js.plannerComparable(`// @orbit ${value}\n// @twilight astronomical\n\nx`);
+	assert.equal(orbit(VESTA), js.plannerComparable(`// @orbit ${VESTA}\n\nx`));
+	assert.notEqual(orbit(VESTA), orbit(VESTA.replace(/ +/g, ' ')));
+	assert.notEqual(orbit(VESTA), orbit(VESTA.toLowerCase()));
+});
+
+test('choosing an object replaces the orbit by coordinates, and the chosen form stays while the text has no position', () => {
+	const f = fixture();
+	f.planner('AGENT_PLANNER_TASKS', { [A]: PUBLISHED });
+	f.js.plannerSelect(A);
+	const section = () => f.js.plannerSections(f.js.plannerText(), 'ordinary', f.state.forms[f.js.plannerKey()])[1];
+	f.js.plannerChangeField(section().fields[0], 'orbit');
+	assert.equal(section().fields[0].value, 'orbit');
+	f.js.plannerChangeField(section().fields[1], VESTA);
+	assert.equal(f.js.plannerValue(f.js.plannerText(), 'orbit'), VESTA);
+	f.js.plannerChangeField(section().fields[1], null);
+	assert.equal(section().fields[0].value, 'orbit');
+	f.js.plannerChangeField(section().fields[1], VESTA);
+	f.js.selectObject({ name: 'Catalog object', ra: 5.5, dec: -5.25 });
+	assert.equal(f.js.plannerValue(f.js.plannerText(), 'orbit'), null);
+	assert.equal(f.js.plannerValue(f.js.plannerText(), 'target'), '5.50000000 -5.25000000');
+	assert.equal(section().fields[0].value, 'target');
+	assert.deepEqual(f.changes, []);
+});

@@ -82,18 +82,22 @@ A task is one text: a header of `// @key value` lines (empty `//` lines are allo
 | `@retry` | `<count> [after <minutes>]` | `0` | count 0..100 failures of the task that are retried; `after` delays the next execution after a retried failure | O U |
 | `@duration` | `<minutes>` or `HH:MM[:SS]` | measured, estimated or 60 min | above 0 and at most 24 h; overrides the other sources; for a hook it is the time reserved for it (see [Hooks](#hooks)) | O U H |
 | `@target` | `<ra> <dec>` | none | J2000; RA in hours 0..24, Dec in degrees, sexagesimal (`05:35:17.3 -05:23:28`) or decimal | O U |
-| `@altitude` | `<min> [<max>]` | none | degrees 0..90, combined with `MIN_ALTITUDE` and `MAX_ALTITUDE`; needs `@target` | O U |
-| `@airmass` | `<max>` | none | at least 1; needs `@target` | O U |
-| `@hour_angle` | `<from> <to>` | none | hours −12..12; `from` above `to` wraps across 12 h; needs `@target` | O U |
-| `@moon_separation` | `<degrees> [width <days>]` | none | minimum separation from the Moon in degrees 0..180, checked while the Moon is up; with `width` (0.5..30 days) the limit falls off with the days from full moon as `degrees / (1 + (days / width)²)`; needs `@target` | O U |
+| `@motion` | `<ra_rate> <dec_rate> <unit>` | none | constant rates of a moving target whose `@target` is the position at the start of the run; RA rate multiplied by cos(Dec), unit `arcsec/s`, `arcsec/min` or `arcsec/h`, at most 3600 arcsec/s; needs `@target` | O U |
+| `@orbit` | one line of `MPCORB.DAT` or `CometEls.txt`, `q <AU> e <ecc> i <deg> node <deg> peri <deg> T <date> [epoch <date>]` or `a <AU> e <ecc> i <deg> node <deg> peri <deg> M <deg> epoch <date>` | none | orbital elements of a comet or an asteroid (J2000 ecliptic, dates TT), at most 511 bytes, kept as written; not with `@target` or `@motion` | O U |
+| `@altitude` | `<min> [<max>]` | none | degrees 0..90, combined with `MIN_ALTITUDE` and `MAX_ALTITUDE`; needs `@target` or `@orbit` | O U |
+| `@airmass` | `<max>` | none | at least 1; needs `@target` or `@orbit` | O U |
+| `@hour_angle` | `<from> <to>` | none | hours −12..12; `from` above `to` wraps across 12 h; needs `@target` or `@orbit` | O U |
+| `@moon_separation` | `<degrees> [width <days>]` | none | minimum separation from the Moon in degrees 0..180, checked while the Moon is up; with `width` (0.5..30 days) the limit falls off with the days from full moon as `degrees / (1 + (days / width)²)`; needs `@target` or `@orbit` | O U |
 | `@moon_illumination` | `<percent>` | none | maximum Moon illumination in percent 0..100, checked while the Moon is up | O U |
-| `@twilight` | `civil`, `nautical`, `astronomical`, `none` or degrees −90..90 | `astronomical` with `@target`, otherwise `none` | the Sun must be below −6°, −12°, −18° or the given altitude | O U |
+| `@twilight` | `civil`, `nautical`, `astronomical`, `none` or degrees −90..90 | `astronomical` with `@target` or `@orbit`, otherwise `none` | the Sun must be below −6°, −12°, −18° or the given altitude | O U |
 | `@window` | `<start> <end>` | open | absolute `YYYY-MM-DDTHH:MM:SSZ` times, either one `-` for an open end, or `HH:MM HH:MM` for a window in UTC that repeats every day (an end before the start crosses midnight); both ends use the same form | O U |
 | `@interrupt` | `after_current` or `abort_current` | `after_current` | what an urgent task does to the running execution | U |
 | `@defaults` | `yes` or `no` | `yes` | `no` runs the task without the task defaults | O U |
 | `@trigger` | trigger names | none | the events a hook serves: `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE`, and `DEFAULTS` for the [task defaults](#task-defaults); written in this order | H |
 
-Every constraint must hold for the whole run of an execution, not only at its start; a task with `@target` also needs the target above the horizon and within the altitude band of the settings. A task whose target never reaches that band is not planned, and its `@reason` says why, for example `unreachable: culminates at 15.3°, below the minimum altitude 20°`.
+Every constraint must hold for the whole run of an execution, not only at its start; a task with `@target` or `@orbit` also needs the target above the horizon and within the altitude band of the settings. A task whose target never reaches that band is not planned, and its `@reason` says why, for example `unreachable: culminates at 15.3°, below the minimum altitude 20°`.
+
+An `@orbit` is planned with its position at every time of the night and gets a new position and new rates at every start. It is a two-body orbit, so the elements should have a recent epoch; the agent reports an epoch more than 120 days away. The rates of a run are constant, so a fast object drifts in a long run: use several short executions. With `@motion` the coordinates and rates are those of the header at every start, so `@target` must be updated for another night. Accuracy, drift and examples are in the [Planner User Guide](INDIGO_PLANNER_GUIDE.md#moving-targets). Every execution of a task with a position has a line `// @position <execution uuid> <ra> <dec>`: predicted for the planned start, or the position its script got.
 
 The agent adds read-only lines to the published task, which it ignores when a client sends them back: `@created` (the time of ADD), `@state <STATE> succeeded <S>/<N> planned <P> outstanding <O>` (only `@state <STATE>` for a hook), `@effective_duration <HH:MM:SS> set|measured|estimated|default`, `@reason` (why outstanding executions are not planned, or `-`), `@last_event` and one line per execution record:
 
@@ -106,7 +110,7 @@ An execution is `PLANNED` (with its planned start, end and latest admissible sta
 ### Adding, editing, deleting and disabling tasks
 
 - **Add:** write the text into `AGENT_PLANNER_ADD_TASK.TASK`. A text without `@task` gets a new UUID; a given one must not be in use. The kind comes only from `@kind` in the text. The task appears as a new item of `AGENT_PLANNER_TASKS`, and the message `Task <uuid> added` names it. An invalid text is refused with Alert and the first error, for example `line 2: @trigger: not allowed for an ordinary task`.
-- **Edit:** write the changed text into the task's item of `AGENT_PLANNER_TASKS` (the item is named by the UUID). The editable keys and the body are replaced, and a key that is left out returns to its default. The records and the read-only lines are kept by the agent, so an older copy cannot remove history. `@task`, when present, must equal the item, and `@kind` cannot change. An edit other than of `@name` withdraws the task's planned executions, which the next planning run plans again; a running execution keeps the body it started with.
+- **Edit:** write the changed text into the task's item of `AGENT_PLANNER_TASKS` (the item is named by the UUID). The editable keys and the body are replaced, and a key that is left out returns to its default. The records and the read-only lines are kept by the agent, so an older copy cannot remove history. `@task`, when present, must equal the item, and `@kind` cannot change. An edit other than of `@name` or `@motion` withdraws the task's planned executions, which the next planning run plans again; a running execution keeps the body it started with.
 - **Delete:** write the item empty (or blanks only). A running task can't be deleted. One write may delete or edit several items; it is applied as a whole or not at all.
 - **Enable or disable:** edit `@enabled`. Disabling withdraws the planned executions and does not stop a running one.
 - **Run more:** raise `@executions`; the earlier records still count. For a clean start, delete the task and add its text again without `@task`.
@@ -172,7 +176,7 @@ With an Auxiliary Agent related, `AGENT_AUX_SAFETY.SAFE` is the safety source (m
 
 | Item | Unit | Default | Range | Meaning |
 | --- | --- | --- | --- | --- |
-| `MIN_ALTITUDE`, `MAX_ALTITUDE` | ° | 20, 90 | 0..90 | altitude band of every task with `@target`; the minimum must stay below the maximum |
+| `MIN_ALTITUDE`, `MAX_ALTITUDE` | ° | 20, 90 | 0..90 | altitude band of every task with `@target` or `@orbit`; the minimum must stay below the maximum |
 | `NIGHT_START_OFFSET`, `NIGHT_END_OFFSET` | min | 0 | −240..240 | shift of the night ends, negative is earlier |
 | `FLIP_PENALTY` | min | 10 | 0..120 | cost of one expected meridian flip, used by ALTITUDE |
 | `FRAME_OVERHEAD` | s | 10 | 0..600 | added per frame to an estimate |
@@ -216,7 +220,8 @@ The planner runs a body on the Scripting Agent after it loaded the embedded `Seq
 | `planner_task.name` | `@name`, or the task UUID when it is empty |
 | `planner_task.run` | the ordinal of the execution among the task's records, from 1; for an estimate the number of records plus 1 |
 | `planner_task.estimate` | `true` when the body runs for an estimate |
-| `planner_task.ra`, `planner_task.dec` | the `@target` coordinates (hours, degrees), only with `@target` |
+| `planner_task.ra`, `planner_task.dec` | the J2000 coordinates (hours, degrees): `@target`, or the position of the `@orbit` at the start; only with one of them |
+| `planner_task.ra_rate`, `planner_task.dec_rate`, `planner_task.rate_unit` | the rates for `set_object_motion()` and their unit (`s`, `min` or `h`): of `@motion`, or of the `@orbit` at the start in `h`; only with one of them |
 
 The planner sets nothing on the Imager Agent: no object name, FITS keyword or folder, and it restores nothing after a run. A body labels its data with its own steps (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_subdirectory()`), and must set up every other state it relies on (filter, binning, cooling) as well, because the previous execution may have changed it. The storage root (`set_directory()`) or the meridian flip is best set once, in a `STARTUP` hook; a `set_directory()` step that changes the root while the planner controls the sequencer sends a warning, because the images under the previous root are no longer listed for download. FITS string values carry their own quotes.
 

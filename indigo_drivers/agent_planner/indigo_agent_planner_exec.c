@@ -170,7 +170,8 @@ static void append_defaults(script_text *text) {
 // A run with the text of the task defaults builds their sequence first, and the start() of the body puts its steps in front
 // of its own; the text is checked again, because the validation may have failed for lack of an answer. An estimate of a hook
 // is the validation of its body as task defaults (11.3 of DESIGN.md); estimates of the other tasks never get the defaults.
-char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token, const char *defaults) {
+// position is that of planner_sky_position() for the time of the call, NULL for none.
+char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token, const char *defaults, const planner_position *position) {
 	bool estimate = index < 0;
 	bool validation = estimate && task->kind == PLANNER_HOOK;
 	script_text text = { 0 };
@@ -186,8 +187,12 @@ char *planner_script_run(const planner_task *task, int index, const char *owner,
 	text_append_json(&text, estimate ? "" : task->execution[index].uuid);
 	text_append(&text, ", name: ");
 	text_append_json(&text, *task->name ? task->name : task->uuid);
-	if (task->has_target) {
-		text_append(&text, ", ra: %.10g, dec: %.10g", task->ra, task->dec);
+	if (position != NULL && position->valid) {
+		text_append(&text, ", ra: %.10g, dec: %.10g", position->ra, position->dec);
+		if (position->has_rates) {
+			text_append(&text, ", ra_rate: %.10g, dec_rate: %.10g, rate_unit: ", position->ra_rate, position->dec_rate);
+			text_append_json(&text, position->rate_unit);
+		}
 	}
 	text_append(&text, ", run: %d, estimate: %s };\n", estimate ? task->execution_count + 1 : index + 1, estimate ? "true" : "false");
 	text_append(&text, "\tvar token = ");
@@ -569,6 +574,7 @@ void planner_exec_return(planner_task *task, int index, const char *reason, time
 	execution->timestamp = execution->returned = now;
 	execution->start = execution->end = execution->latest = 0;
 	execution->flip = false;
+	planner_execution_set_position(execution, NULL);
 	planner_copy_text(execution->description, reason);
 }
 
@@ -789,6 +795,13 @@ static int compare_urgent(const urgent_candidate *a, const urgent_candidate *b) 
 	return strcmp(a->task->uuid, b->task->uuid);
 }
 
+// The tracks of several orbits on one grid share its hourly positions of the Earth, made for the first of them.
+static void shared_orbits(planner_sky_grid *grid, const planner_task *task) {
+	if (task->has_orbit) {
+		planner_sky_grid_orbits(grid);
+	}
+}
+
 // The setting time, quality and slack of the candidates of the highest priority, over a horizon of 24 h from now.
 static void rank_urgent(urgent_candidate *candidates, int count, const planner_site *site, const planner_sky_settings *settings, time_t now) {
 	time_t longest = 0;
@@ -797,8 +810,10 @@ static void rank_urgent(urgent_candidate *candidates, int count, const planner_s
 	}
 	time_t horizon_end = now + PLANNER_SKY_DAY;
 	planner_sky_grid *grid = planner_sky_grid_new(site, now, horizon_end + longest + PLANNER_SKY_STEP);
+	grid->horizon_end = horizon_end;
 	for (int i = 0; i < count; i++) {
 		urgent_candidate *candidate = candidates + i;
+		shared_orbits(grid, candidate->task);
 		planner_sky_track *track = planner_sky_track_new(grid, candidate->task, settings);
 		planner_sky_span *spans = NULL;
 		int span_count = planner_sky_track_spans(track, horizon_end + candidate->duration, &spans);
@@ -887,6 +902,7 @@ planner_task *planner_urgent_select(const planner_store *store, const planner_si
 			left--;
 			// the runnable ones move to the front, over candidates of this pass already checked or of a lower priority,
 			// which are not needed once one is runnable
+			shared_orbits(grid, candidate->task);
 			if (runnable_on(grid, candidate->task, settings, now, candidate->duration)) {
 				candidates[count++] = *candidate;
 			}
@@ -931,6 +947,7 @@ planner_task *planner_urgent_next(const planner_store *store, const planner_site
 				longest = duration > longest ? duration : longest;
 				continue;
 			}
+			shared_orbits(grid, task);
 			planner_sky_track *track = planner_sky_track_new(grid, task, settings);
 			planner_sky_span *spans = NULL;
 			int count = planner_sky_track_spans(track, until + duration, &spans);
@@ -1018,6 +1035,7 @@ planner_task *planner_exec_held(const planner_store *store, const planner_site *
 		if (grid == NULL) {
 			grid = planner_sky_grid_new(site, begin, begin + longest + PLANNER_SKY_STEP);
 		}
+		shared_orbits(grid, task);
 		if (runnable_on(grid, task, settings, begin, duration)) {
 			held = task;
 			if (fits) {

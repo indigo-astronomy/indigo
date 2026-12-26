@@ -6,7 +6,7 @@ Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000018`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000019`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -55,6 +55,10 @@ Limits (internal header):
 | `PLANNER_ALTITUDE_BUDGET` | 20,000,000 | evaluated starts of one ALTITUDE search |
 | `PLANNER_RUN_END_TOLERANCE` | 10 s | run end that does not change the plan |
 | `PLANNER_TRIGGERS_DIRTY` | `STARTUP`, `NIGHT_START`, `SHUTDOWN` | hook occurrences whose end dirties the plan |
+| `PLANNER_MAX_ORBIT_LENGTH` | 511 | bytes of an `@orbit` value, the limit of the MPC parser |
+| `PLANNER_MAX_RATE` | 3600 arcsec/s | largest rate of `@motion`, the range of `MOUNT_TRACK_RATE_OFFSET` |
+| `PLANNER_ORBIT_MAX_AGE` | 120 days | age of orbital elements that is reported |
+| `PLANNER_SKY_ORBIT_STEP` | 3600 s | step of the positions of moving targets in planning (7.13) |
 | `PLANNER_SIDEREAL_RATE` | 1.0027379 | sidereal hours per solar hour |
 
 ## 3. Architecture
@@ -115,7 +119,7 @@ All times are UTC `time_t` from `planner_time()`, which the unit tests replace t
 
 - **The header**: the maximal run of leading lines that are `// @key value` lines or empty comment lines. A key is separated from its value by blanks (`malformed key` otherwise), keys are case-insensitive, trailing blanks are trimmed.
 - **One empty line**, then **the body**. CRLF becomes LF, a leading UTF-8 byte-order mark is dropped, and trailing white space of the body is dropped, because the XML adapters and the configuration reader trim text values.
-- **Errors**, first one wins, as `line <n>: @<key>: <problem>`: an unknown key, a duplicated key other than `@execution`, a key not allowed for the kind, a target constraint without `@target` (`requires @target`), a malformed or out-of-range value, `line <n>: body: empty body`, and `line 1: task: header and body longer than 16384 bytes`. The size is that of the task text as the planner writes it (`text_size()`): the editable header lines in their written form (4.3: `@task`, `@name`, `@kind`, `@enabled` and, for an ordinary or urgent task, `@executions` always, the other keys when they differ from their default, values in canonical form), each with its line feed, the empty line and the body without its trailing white space. Keys the client omitted count with their written defaults, and a task without `@task` counts the 36 characters of the UUID it gets. The read-only lines, the records and the store lines do not count, so a published item with a long history can exceed 16 KiB. The size is computed the same way in client and store mode, so every task that ADD or an edit accepts is accepted again from its stored form at the restore (`largest_task_text_is_stored_and_restored` in `test_agent_planner_config.c`).
+- **Errors**, first one wins, as `line <n>: @<key>: <problem>`: an unknown key, a duplicated key other than `@execution` and, in store mode, `@position` and `@record`, which repeat for every record, a key not allowed for the kind, a target constraint without a position (`requires @target or @orbit`), `@motion` without `@target` (`requires @target`), `@orbit` together with `@target` or `@motion` (at the later of the two lines), a malformed or out-of-range value, `line <n>: body: empty body`, and `line 1: task: header and body longer than 16384 bytes`. The size is that of the task text as the planner writes it (`text_size()`): the editable header lines in their written form (4.3: `@task`, `@name`, `@kind`, `@enabled` and, for an ordinary or urgent task, `@executions` always, the other keys when they differ from their default, values in canonical form), each with its line feed, the empty line and the body without its trailing white space. Keys the client omitted count with their written defaults, and a task without `@task` counts the 36 characters of the UUID it gets. The read-only lines, the records and the store lines do not count, so a published item with a long history can exceed 16 KiB. The size is computed the same way in client and store mode, so every task that ADD or an edit accepts is accepted again from its stored form at the restore (`largest_task_text_is_stored_and_restored` in `test_agent_planner_config.c`).
 
 ### 4.2 Keys
 
@@ -130,12 +134,14 @@ All times are UTC `time_t` from `planner_time()`, which the unit tests replace t
 | `@retry` | `<count> [after <minutes>]` | 0 | 0..100 per task; delay after a retried failure | O U |
 | `@duration` | minutes or `HH:MM[:SS]` | derived | > 0, ≤ 24 h | O U H |
 | `@target` | `<ra> <dec>` | none | J2000, RA hours, Dec degrees; sexagesimal through `indigo_stod()` | O U |
-| `@altitude` | `<min> [<max>]` | none | degrees; needs `@target` | O U |
-| `@airmass` | `<max>` | none | ≥ 1; needs `@target` | O U |
-| `@hour_angle` | `<from> <to>` | none | −12..12 h, `from > to` wraps; needs `@target` | O U |
-| `@moon_separation` | `<deg> [width <days>]` | none | 0..180, width 0.5..30; needs `@target` | O U |
+| `@motion` | `<ra_rate> <dec_rate> <unit>` | none | constant rates in `arcsec/s`, `arcsec/min` or `arcsec/h`, the RA rate multiplied by cos(Dec), at most 3600 arcsec/s, 6 decimals; needs `@target` (`parse_motion()`) | O U |
+| `@orbit` | one line of `MPCORB.DAT` or `CometEls.txt`, `q <AU> e <ecc> i <deg> node <deg> peri <deg> T <date> [epoch <date>]` or `a <AU> e <ecc> i <deg> node <deg> peri <deg> M <deg> epoch <date>` | none | at most 511 bytes; excludes `@target` and `@motion` (4.7) | O U |
+| `@altitude` | `<min> [<max>]` | none | degrees; needs a position | O U |
+| `@airmass` | `<max>` | none | ≥ 1; needs a position | O U |
+| `@hour_angle` | `<from> <to>` | none | −12..12 h, `from > to` wraps; needs a position | O U |
+| `@moon_separation` | `<deg> [width <days>]` | none | 0..180, width 0.5..30; needs a position | O U |
 | `@moon_illumination` | `<max>` | none | 0..100 % | O U |
-| `@twilight` | `civil`, `nautical`, `astronomical`, `none`, degrees | `astronomical` with `@target`, else `none` | degrees −90..90 | O U |
+| `@twilight` | `civil`, `nautical`, `astronomical`, `none`, degrees | `astronomical` with `@target` or `@orbit`, else `none` | degrees −90..90 | O U |
 | `@window` | `<start\|-> <end\|->` or `HH:MM HH:MM` | open | absolute end after start; nightly UTC window, `HH:MM` only, ends not equal, `end < start` crosses midnight; both ends of the same form | O U |
 | `@interrupt` | `after_current`, `abort_current` | `after_current` | | U |
 | `@defaults` | `yes`, `no` | `yes` | `no` runs the task without the task defaults (11.3) | O U |
@@ -149,11 +155,14 @@ All times are UTC `time_t` from `planner_time()`, which the unit tests replace t
 2. the planning, constraint and trigger keys that differ from their default, `@executions` always, `@duration` when set; RA as `HH:MM:SS.s`, Dec as `±DD:MM:SS`, durations as `HH:MM:SS`, other numbers as the shortest decimal with at most 6 decimals that reads back to the same value (`format_number()`);
 3. the read-only lines `@created`, `@state`, `@effective_duration`, `@reason`, `@last_event` (`-` when there is none);
 4. one `@execution` line per record, in creation order;
-5. an empty line and the body.
+5. one `@position` line per record that has a position, in the same order;
+6. an empty line and the body.
 
 ```text
 // @execution <uuid> <timestamp> <STATE> <start> <end> <latest> <flags> <description>
 ```
+
+`// @position <uuid> <ra> <dec>` is the position of an execution in the format of `@target` (J2000, RA to 0.1 s, Dec to 1″): the predicted one of a `PLANNED` record, the one its script got for a started record (5.7). It is a line of its own because the last field of `@execution` is free text and clients split that line by position.
 
 Timestamps are `YYYY-MM-DDTHH:MM:SSZ`, written with `indigo_timetoisogm()` plus `Z` and parsed strictly (`planner_format_timestamp()`, `planner_parse_timestamp()`); `-` is none. The timestamp is the planned start for `PLANNED`, the start for `RUNNING`, the end for `SUCCEEDED` and `FAILED`, and the last return for `UNPLANNED`. `flags` is `flip` or `-`. A description is one line, control characters become blanks, and it is cut to 511 bytes at a UTF-8 character boundary (`copy_description()`): a partial character at the end is dropped. The status texts, messages and reasons the agent copies into fixed buffers (`STATUS.REASON`, the end, stop and failure messages, the dispatch answer, the texts of observed properties) are cut the same way by `planner_copy_value()`, which keeps control characters.
 
@@ -166,6 +175,8 @@ Timestamps are `YYYY-MM-DDTHH:MM:SSZ`, written with `indigo_timetoisogm()` plus 
 // @estimate <body hash> <seconds> exposure=<s> frames=<n> operations=<n> waits=<s> slow=<-|TYPE:<n>[,TYPE:<n>...]>
 // @estimate <body hash> <unknown|error> <message>
 ```
+
+A `@position` line of an unknown UUID, a second one for the same UUID and an invalid position are refused. The planner writes them before the `@record` lines, but accepts them after those as well. A file of an earlier version has none: its records come back without a position, which is not filled in from the present `@target`, since that may have been edited since. An earlier version of the planner refuses a stored task with a `@position` line as an unknown key; it keeps the text, suspends automatic saving, and the task returns with the next upgrade.
 
 All `@record` lines follow all `@execution` lines (`after a @record line` otherwise). `@estimate` is written only for a known estimate, `unknown` or a script error; an environment failure is not stored, so it is retried after a restart, and neither is the validation of task defaults (11.3). A known estimate keeps the counts of `estimate()`; `slow=` holds the counts of the slow steps by type (the items of `AGENT_PLANNER_OPERATION_DURATIONS`), `-` when there are none. Its seconds are informative, the duration is computed again from the counts, the current overheads and the operation durations when the task is restored (7.9). A known estimate without counts, or without `slow=`, written by an earlier version whose `operations` included the slow steps, is read as no estimate, so the body is estimated again.
 
@@ -188,15 +199,23 @@ All `@record` lines follow all `@execution` lines (`after a @record line` otherw
 - any other item is an edit, parsed in client mode: `@task`, when present, must equal the item (`@task: must equal the edited task`), and the parsed `@kind` must equal the stored one (`@kind: cannot change after ADD`). Because a missing key returns to its default, an edit of an urgent task or a hook must repeat `@kind`;
 - an unknown item or an item written twice refuses the write (`unknown task <uuid>`, `task <uuid> is written twice`); an edit error is prefixed with `task <uuid>: `;
 - a refused write republishes the current items with Alert through `indigo_reject_change()`;
-- `planner_task_edit()` replaces the editable attributes and the body and keeps the records and read-only lines. It returns `PLANNER_EDIT_PLAN_AFFECTING`, `PLANNER_EDIT_BODY_CHANGED` and `PLANNER_EDIT_ESTIMATE_REQUESTED`. Only an edit of `@name`, or of a hook's `@priority`, is not plan-affecting (`same_plan_attributes()`). A plan-affecting edit withdraws the task's `PLANNED` records and dirties the plan; a body change requests an estimate; any edit of a task with a script error or a failed estimate requests one.
+- `planner_task_edit()` replaces the editable attributes and the body and keeps the records and read-only lines. It returns `PLANNER_EDIT_PLAN_AFFECTING`, `PLANNER_EDIT_BODY_CHANGED` and `PLANNER_EDIT_ESTIMATE_REQUESTED`. Only an edit of `@name`, or of a hook's `@priority`, is not plan-affecting (`same_plan_attributes()`), and neither is one of `@motion`, because planning does not use the rates. A plan-affecting edit withdraws the task's `PLANNED` records and dirties the plan; a body change requests an estimate; any edit of a task with a script error or a failed estimate requests one.
+
+### 4.7 Orbital elements (`parse_orbit()`)
+
+The value is one of three forms: a line of the Minor Planet Center (`indigocat_orbit_parse_mpc()`, which splits a line of `MPCORB.DAT` or `CometEls.txt` at its blanks and recognizes the format by its dates, not by its columns), or pairs of a name and a value that start with `q` or `a` (`parse_orbit_pairs()`). The pairs after the first may be in any order, each once, in any letter case.
+
+- `q` and `a` are above 0 and at most 1000000 AU, `e` from 0 to below 100 with `q` and to below 1 with `a`, `i` 0..180°, `node`, `peri` and `M` −360..360°, plain decimals without an exponent. A date is `YYYY-MM-DD.ddd` (TT, years 1000 to 2999) or a JD (TT) 2000000..4000000. The angles refer to the ecliptic and equinox J2000.
+- The published and the store form hold the text as written, without blanks at both ends (`orbit_text`): 6 decimals of `format_number()` are too few for some elements, and an MPC line stays usable elsewhere, in programs that read it by its columns.
+- The parser of the pairs is the planner's own; the positions come from the shared `indigocat_orbit_*()` functions, and the planner has no orbit mathematics of its own.
 
 ## 5. Data model
 
 ### 5.1 Structures
 
-`planner_execution` (one record): UUID, state (`PLANNER_UNPLANNED`, `PLANNER_PLANNED`, `PLANNER_RUNNING`, `PLANNER_SUCCEEDED`, `PLANNER_FAILED`), disposition of a failure (`PLANNER_NONE`, `PLANNER_FINAL`, `PLANNER_RETRIED`, `PLANNER_PENDING`, `PLANNER_EXPIRED`, `PLANNER_CANCELLED`), timestamp, first start (`started`), latest admissible start, last return (`returned`), number of returns, run length (`ran`, without the time it was paused), hash of the body it ran or was planned with, description; while it runs, also the start of a pause in progress (`pause_start`) and the seconds it was paused before (`paused`), which are not stored.
+`planner_execution` (one record): UUID, state (`PLANNER_UNPLANNED`, `PLANNER_PLANNED`, `PLANNER_RUNNING`, `PLANNER_SUCCEEDED`, `PLANNER_FAILED`), disposition of a failure (`PLANNER_NONE`, `PLANNER_FINAL`, `PLANNER_RETRIED`, `PLANNER_PENDING`, `PLANNER_EXPIRED`, `PLANNER_CANCELLED`), timestamp, first start (`started`), latest admissible start, last return (`returned`), number of returns, run length (`ran`, without the time it was paused), hash of the body it ran or was planned with, description, position (`has_position`, `ra`, `dec`, 5.7); while it runs, also the start of a pause in progress (`pause_start`) and the seconds it was paused before (`paused`), which are not stored.
 
-`planner_task`: identity, kind, enabled, priority, executions, spacing, retry count and delay, set duration, target and constraints, window, interrupt policy, trigger mask, created time, last event, body and its hash, estimate (value, state, message), derived reason, and the array of records. `planner_store` holds up to 128 tasks in `@created` order.
+`planner_task`: identity, kind, enabled, priority, executions, spacing, retry count and delay, set duration, target with its motion or orbital elements, constraints, window, interrupt policy, trigger mask, created time, last event, body and its hash, estimate (value, state, message), derived reason, and the array of records. `planner_store` holds up to 128 tasks in `@created` order.
 
 ### 5.2 Records and derived executions
 
@@ -254,6 +273,20 @@ A `PLANNED` record exists only while `S + C + R < N`, because surplus records ar
 - An event that concerns a record goes into its description and timestamp; repeated interruptions keep the UUID, count `returns` and keep the first `started`.
 - An event that concerns no record goes into `@last_event` and an agent message.
 - `@reason` (`planner_task_reason()`) is `-`, `disabled`, `script error: <message>`, `no trigger` for a hook, or the reason the last planning run derived for an unplaced execution (6.8).
+
+### 5.7 Position of an execution (`planner_execution_set_position()`)
+
+| Event | Position |
+| --- | --- |
+| planned or planned again (`assign()`) | predicted for the planned start; for a fixed target `@target` |
+| withdrawn, or its window expired before a start | cleared |
+| started (`dispatch()`, `planner_exec_run()`) | replaced by the position its script gets |
+| succeeded, failed, cancelled by ABORT_TASK | kept, never changed again |
+| returned to the plan after a refused start or an interruption (`planner_exec_return()`) | cleared together with its start; the next start sets a new one |
+| edit of the task | started records keep theirs; planned ones are withdrawn when the edit affects the plan |
+| hook, or a task without a position | never set |
+
+The record holds the position rounded as it is written, so a restart does not change it; the script gets the unrounded one. An urgent task is not planned and gets its position at the start.
 
 ## 6. Properties and publishing
 
@@ -315,7 +348,7 @@ Urgent tasks and hooks are never planned, they only occupy time. `RESCHEDULE_PLA
 ### 7.3 Grid and samples
 
 - `planner_sky_grid_new()` builds points every 60 s from `t0` to the horizon end plus the longest duration. Per point: Sun altitude, Moon RA/Dec of date and altitude, elongation ψ, illumination `(1 − cos ψ) / 2`, days from full Moon `A = 29.53 × (180° − ψ) / 360°`, and LST. Sun and Moon come from `indigocat_sun_equatorial_coords()` and `indigocat_moon_equatorial_coords_coarse()`; the Moon altitude is geocentric.
-- `planner_sky_track_new()` precesses a task's J2000 target to the equinox of date once (`indigocat_precess()`) and computes per point the altitude (`indigo_radec_to_altaz()`), airmass (`indigo_airmass()`), hour angle normalized to (−12, 12], and Moon separation. Between points Sun and Moon positions are interpolated linearly.
+- `planner_sky_track_new()` precesses a task's J2000 `@target` to the equinox of date once (`indigocat_precess()`), or interpolates the position of date of an `@orbit` for every time (7.13), and computes per point the altitude (`indigo_radec_to_altaz()`), airmass (`indigo_airmass()`), hour angle normalized to (−12, 12], and Moon separation. Between points Sun and Moon positions are interpolated linearly.
 
 ### 7.4 Constraints (`planner_sky_check_point()`)
 
@@ -327,13 +360,13 @@ Urgent tasks and hooks are never planned, they only occupy time. `RESCHEDULE_PLA
 
 A start `s` for duration `d` is feasible when `[s, s + d]` lies in the horizon and the window, every constraint holds at all grid points inside and at both ends (`planner_sky_check_run()`), and `s` is at or after the retry delay and the previous start plus the spacing. Feasible starts form runs (`planner_sky_track_spans()`); the latest admissible start of `s` is the last start of its run, found by bisection to 1 s (`planner_sky_latest_start()`).
 
-**Quality** of a run (`planner_sky_quality()`): the mean over its grid points of `100 × max(0, alt) / alt_transit`, clamped to 0..100, with `alt_transit = 90° − |φ − δ|`; 0 without `@target`.
+**Quality** of a run (`planner_sky_quality()`): the mean over its grid points of `100 × max(0, alt) / alt_transit`, clamped to 0..100, with `alt_transit = 90° − |φ − δ|`, for an `@orbit` the highest culmination from `t0` to the end of the horizon; 0 without a position.
 
 **Reachability** (`planner_sky_reachable()`): unreachable when the upper culmination `90° − |φ − δ|` is at or below 0 or below the effective minimum, when the lower culmination `|φ + δ| − 90°` is above the effective maximum, or when the maximum is not above the minimum. The reason gives the numbers (`unreachable: culminates at 15.3°, below the minimum altitude 20°`, `unreachable: lower culmination at ...`, `unreachable: the maximum altitude ... is not above the minimum altitude ...`), and a message `Task <uuid> is <reason>` is sent when it appears or changes.
 
 ### 7.5 Meridian flip (`planner_plan_flip()`)
 
-With `MERIDIAN_FLIP.ENABLED` on, a run flips when its hour angle at the start is negative and `HA_start + d × 1.0027379 / 3600 ≥ OFFSET`. Its loss is `FLIP_PENALTY` minutes plus, under a negative offset, the pause before the meridian, `−max(HA_start, OFFSET)` hours. The record gets the flag `flip`.
+With `MERIDIAN_FLIP.ENABLED` on, a run flips when its hour angle at the start is negative and `HA_start + d × 1.0027379 / 3600 ≥ OFFSET`. Its loss is `FLIP_PENALTY` minutes plus, under a negative offset, the pause before the meridian, `−max(HA_start, OFFSET)` hours. The record gets the flag `flip`. For an `@orbit` the hour angle at the end is reduced by the change of the RA during the run.
 
 ### 7.6 Ordering
 
@@ -395,6 +428,17 @@ The plan is dirty after: a task added, deleted or edited in a plan-affecting way
 
 Every end of the standby goes through `end_standby()`: `RESUME`, `SAFE` or `NIGHT_START` hooks that succeeded, an ordinary or urgent dispatch, and every end and start of the process (`reset_hooks()`: `STOP`, `ABORT`, a failed hook, a lost agent). While the `RESUME` time the plan counted from `t0` against a forecast urgent start (7.1, `resume_end`) is not over, it makes the plan dirty, because an execution placed after the urgent run may fit before it now; the next plan is made without the standby and counts none, so this plans again once (`resume_hook_shorter_than_its_duration`, `stopped_resume_hook_frees_its_time` in `test_agent_planner_hooks.c`, `safe_hook_frees_the_resume_time` in `test_agent_planner_safety.c`). After a restart the plan is dirty anyway. With `AUTO_RESCHEDULE` off the plan stays dirty and its starts stand until `RESCHEDULE_PLAN`, which is refused while `EXECUTE_PLAN` runs, so it never plans in standby. Any other end of an `IDLE`, `RESUME`, `SAFE`, `UNSAFE` or `NIGHT_END` occurrence that ran to its end changes no planning input and leaves the plan as it is: nothing is planned again, so the next execution keeps its start (`idle_hook_keeps_the_altitude_plan` in `test_agent_planner_hooks.c`). An ordinary run that ends 10 s or more away from its planned end, but at most `SLIP_TOLERANCE` (and was neither retried nor interrupted), is progress (`plan_progress`, `progress_end` = its planned end): with `AUTO_RESCHEDULE` the next decision plans with the plan kept (`keep_planned`, `progress_end`, `shift_limit`, 7.8; `late_end_progress_replan_starts_the_successor` in `test_agent_planner_hooks.c`), without it nothing is planned and the late dispatch or the planned start applies; STATUS.PLAN stays `VALID`. A slip at the dispatch is not progress: within `SLIP_TOLERANCE` it changes nothing, and the end of that run is then progress or not by the same rule; beyond it the plan is dirty, since the executor is farther off the plan than any shift it keeps.
 
+### 7.13 Moving targets (`planner_sky_position()`, `planner_sky_ephemeris_cover()`)
+
+- **Definition.** The position of an `@orbit` is the astrometric J2000 position of `indigocat_orbit_astrometric()`: two-body motion with light time, without aberration, the frame of `@target`. It is topocentric when the site is known, else geocentric; planning always has a site, so only an estimate can be made without one. The rates come from `indigocat_orbit_motion()`, topocentric as well, in arcsec/h. They need no limit: the function takes the difference of two positions 600 s apart, so no rate can exceed 180° in that time, 1080 arcsec/s, which is within the range of the mount property.
+- **In planning** the grid holds hourly positions of the Earth and the site, common to all orbits (`planner_sky_ephemeris`). A track has hourly positions of the body precessed to date and interpolates RA and Dec linearly between them, so altitude, airmass, hour angle and Moon separation follow the motion, also at the exact ends of runs. The largest error of the interpolation was 0.04″ for Vesta and 12P (1.6 to 1.7 AU), 0.25″ for Eros (0.21 AU), 2.8″ for Phaethon (0.07 AU) and 20″ for 1994 PC1 (0.013 AU), far below the step of the constraints of 60 s, in which the sky turns 15′.
+- **Reachability** and the divisor of the quality use the highest upper and the lowest lower culmination between `t0` and the end of the horizon (`planner_sky_orbit_prepare()`). `unreachable` therefore holds for this horizon only; the next planning run judges the task again.
+- **The coordinates** of a record and of `planner_task` are computed directly for their time, not interpolated.
+- **`@motion`** does not enter planning: its `@target` is the position at the start of a run, whenever that is.
+- **Old elements.** Elements whose epoch is more than 120 days from the start of the plan (`PLANNER_ORBIT_MAX_AGE`) are reported once, `Task <uuid>: its orbital elements are for <date>, <n> days from now; the computed positions may be off, update the elements` (`report_old_elements()`), again after an edit of them or a restart. An epoch outside the years 1970 to 3000 is written as `JD <number>`, because not every C library converts it. Elements without an epoch give no message, and the task runs in any case.
+- **Cost.** 128 orbits instead of fixed targets add about 11 ms to the worst case of 137 ms under COMPACT (`bench_planner_plan`, Apple M3 Pro).
+- **Fixed targets** use the same code with one position for all times and get the same numbers as before.
+
 ## 8. Scripting protocol
 
 ### 8.1 Embedded library
@@ -410,7 +454,7 @@ The planner never relies on a library loaded by a client. It loads the embedded 
 1. checks `indigo_sequencer_source` (`The Scripting Agent has no embedded Sequencer library`);
 2. for a run, refuses when `indigo_sequencer.sequence` is not null (`Another sequence is running`);
 3. loads the embedded library when no sequence runs;
-4. defines the global `planner_task` (`task`, `execution`, `name`, `run`, `estimate`, and `ra`, `dec` with `@target`; strings as JSON literals, `planner_script_json()`); an estimate restores the previous value, or deletes it, when it ends, also after a throw;
+4. defines the global `planner_task` (`task`, `execution`, `name`, `run`, `estimate`, `ra`, `dec` with `@target` or `@orbit`, and `ra_rate`, `dec_rate`, `rate_unit` with `@motion` or `@orbit`; strings as JSON literals, `planner_script_json()`); an estimate restores the previous value, or deletes it, when it ends, also after a throw;
 5. for a run with task defaults, builds and checks their sequence and puts it in front of the one of the body (11.3); without them the script is the same as before they existed;
 6. evaluates the escaped body with indirect `eval` in global scope; for an estimate `Sequence.prototype.start` is replaced by a function that stores `this.estimate()` and restored afterwards;
 7. for a run, reports `The task did not start a sequence` when `indigo_sequencer.sequence` is still null, or the script error;
@@ -468,7 +512,9 @@ Called from `executor_tick()`; the first step that applies acts:
 
 ### 9.3 Dispatch (`dispatch()`)
 
-Before an ordinary or urgent dispatch the executor waits for a pending validation of the task defaults (`defaults_step()`, 11.3) and for the track rate offset (8.4). The record becomes `RUNNING` (`planner_exec_run()`; an urgent dispatch takes or creates its record), the `.config` is saved, the task item and the status are published, and the wrapper is sent with `START_TIMEOUT` (`start_timed_out()`). A slip beyond `SLIP_TOLERANCE` dirties the plan.
+Before an ordinary or urgent dispatch the executor waits for a pending validation of the task defaults (`defaults_step()`, 11.3) and for the track rate offset (8.4). The record becomes `RUNNING` (`planner_exec_run()`; an urgent dispatch takes or creates its record), the position of the task at that time (`script_position()`, 7.13) is stored in it, the `.config` is saved, the task item and the status are published, and the wrapper is sent with `START_TIMEOUT` (`start_timed_out()`). A slip beyond `SLIP_TOLERANCE` dirties the plan.
+
+**Values of the script.** `planner_task` gets the position the record holds, from the same computation: with `@target` the header value, with `@motion` also the rates and the unit of the header, with `@orbit` the position and the rates, in arcsec/h, at the time of the dispatch. They are computed again for every first start, repeat, retry, urgent start and start after an interruption, after the waits above. The slew and the default steps still pass before the body applies the rates; the object then stands off by rate × delay, which is a constant pointing error and no trailing. The planner does not predict the end of the slew, because it does not know what the body does first. An estimate gets the values for its own time and stores nothing; it needs the rates, because `set_object_motion()` throws without them when the sequence is built.
 
 ### 9.4 Outcome (`dispatch_answer()`, `sequence_event()`, `sequence_outcome()`, `planner_exec_outcome()`)
 
@@ -632,20 +678,20 @@ The process state is not persisted: after a restart the agent is `IDLE`, `EXECUT
 
 | Suite | Scope |
 | --- | --- |
-| `indigo_test/unit/test_agent_planner_task.c` | parser, serializer, store form, edit merge, counts and state, retries, cancelled executions, expiry |
-| `indigo_test/unit/test_agent_planner_sky.c` | ephemeris against independent reference values (Sun of date, Moon of Meeus ch. 47, a target precessed to the grid date), nights at southern sites and across the date line, reference times around 00:00 UTC, offsets that remove the night, horizon, constraints, reachability |
-| `indigo_test/unit/test_agent_planner_plan.c` | candidates, COMPACT, ordering, reasons, the forecast of urgent runs under both strategies |
+| `indigo_test/unit/test_agent_planner_task.c` | parser, serializer, store form, edit merge, counts and state, retries, cancelled executions, expiry, `@motion`, the forms of `@orbit`, `@position` lines |
+| `indigo_test/unit/test_agent_planner_sky.c` | ephemeris against independent reference values (Sun of date, Moon of Meeus ch. 47, a target precessed to the grid date), nights at southern sites and across the date line, reference times around 00:00 UTC, offsets that remove the night, horizon, constraints, reachability, positions and rates of moving targets against JPL Horizons values, an orbit through the Moon and altitude limits |
+| `indigo_test/unit/test_agent_planner_plan.c` | candidates, COMPACT, ordering, reasons, the forecast of urgent runs under both strategies, orbits reachable only late or flipping by their own motion, positions of the records |
 | `indigo_test/unit/test_agent_planner_altitude.c` | ALTITUDE, flip rule, stability, budget, forecast urgent runs left free |
 | `indigo_test/unit/test_agent_planner_exec.c` | wrapper scripts, estimates, outcomes, paused time in the run length, urgent selection, the next urgent start and the tasks it holds, hooks, selection, validation and wrapper of the task defaults, safety helpers |
 | `indigo_test/integration/test_agent_planner_config.c` | properties, ADD/edit/delete, persistence and replay, CONFIG and PROFILE, `RESET` |
 | `indigo_test/integration/test_agent_planner_reschedule.c` | `RESCHEDULE_PLAN` on the bus, `RESET` refused while it runs, `MERIDIAN_FLIP` changed or deleted |
-| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, also after an estimate during a run, edits of a running task, the track rate offset cleared around runs with a stand-in Mount Agent (slow, refusing, disappearing, interrupted while Busy, a pause, a STOP and a foreign sequence during the wait), library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: ABORT while a dispatch is unanswered (confirmed, refused, never answered), ABORT_TASK (both strategies, the next execution and the restart, without `AUTO_RESCHEDULE`, paused, an unanswered dispatch, before, after and together with STOP and ABORT, a stop timeout, a lost agent, an interruption in progress, an adopted execution, the track rate offset, refusals), paused time left out of the measured duration, `AGENT_PLANNER_TASK_PROGRESS`, related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver, a dispatch that waits for the validation of the task defaults |
+| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, also after an estimate during a run, edits of a running task, the track rate offset cleared around runs with a stand-in Mount Agent (slow, refusing, disappearing, interrupted while Busy, a pause, a STOP and a foreign sequence during the wait), library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: ABORT while a dispatch is unanswered (confirmed, refused, never answered), the position and the rates of an orbit in the script and the record at a repeat, a retry, an urgent start and a restart, ABORT_TASK (both strategies, the next execution and the restart, without `AUTO_RESCHEDULE`, paused, an unanswered dispatch, before, after and together with STOP and ABORT, a stop timeout, a lost agent, an interruption in progress, an adopted execution, the track rate offset, refusals), paused time left out of the measured duration, `AGENT_PLANNER_TASK_PROGRESS`, related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver, a dispatch that waits for the validation of the task defaults |
 | `indigo_test/integration/test_agent_planner_hooks.c` | urgent tasks, their predictable starts kept free (both strategies, a delayed dispatch with and without `AUTO_RESCHEDULE`, a missed urgent start, `IDLE`), an urgent execution cancelled by ABORT_TASK, hooks left alone by it, hooks and their failures, standby, STOP |
 | `indigo_test/integration/test_agent_planner_defaults.c` | task defaults with the gain of a stand-in Imager Agent: consecutive tasks with different settings, `@defaults no`, a disabled setup, repeats, a retry, urgent tasks, event hooks, estimates, invalid defaults at the start and during the process, several setups, a failing default step, a library without support, a restart with `RESET`, a restart and an ABORT_TASK while the default steps run |
 | `indigo_test/integration/test_agent_planner_safety.c` | unsafe hold with a stand-in Auxiliary Agent publishing `AGENT_AUX_SAFETY`, an urgent execution interrupted by the hold, a failing `SAFE` hook |
 | `indigo_test/integration/run_planner_simulators.py` | opt-in (`make -C indigo_test test-planner-simulators`): a private `indigo_server` with the real Scripting, Imager, Mount, Guider and Auxiliary agents and the CCD, mount and aux simulators; the embedded library loaded by the planner, guider calibration and a guided capture with the pointing in the frames, an `abort_current` urgent task interrupting a guided capture that then runs again, and the unsafe hold driven by the wind of the weather station with `UNSAFE` and `SAFE` hooks |
 | `indigo_test/integration/run_planner_two_servers.py` | opt-in (`make -C indigo_test test-planner-two-servers`): the planner on one server, the Scripting, Imager and Mount agents and the CCD simulator on a second one reached through a relay as `<agent> @ localhost:<relay>`; a queue of captures, and the link cut during an execution (`Scripting Agent lost`, the process ends Alert, the retry runs after the reconnection once the cut-off sequence, which goes on in the second server, has ended); both servers exit cleanly |
-| `indigo_test/benchmark/bench_planner_plan.c` | measurement only (`make -C indigo_test benchmark`): the urgent selection and the next urgent start with 128 long urgent tasks, and the worst case of planning, 128 tasks with `@executions 1000 every 1` on a 24 h polar horizon under COMPACT and ALTITUDE, with the ABORT latency, also with every second task urgent and with a `RESUME` time that needs the second plan (7.1) |
+| `indigo_test/benchmark/bench_planner_plan.c` | measurement only (`make -C indigo_test benchmark`): the urgent selection and the next urgent start with 128 long urgent tasks, and the worst case of planning, 128 tasks with `@executions 1000 every 1` on a 24 h polar horizon under COMPACT and ALTITUDE, with the ABORT latency, also with every second task urgent and with a `RESUME` time that needs the second plan (7.1) and with 128 orbits instead of fixed targets |
 
 The shared integration helpers are in `indigo_test/integration/planner_test_common.h`. The opt-in scripts reuse the client, relay and server helpers of the Scheduler Agent's scripts. The recorded run is made with `python3 tools/run_driver_test.py agent_planner`; it includes the two opt-in scripts, which need `indigo_server` and the dynamic drivers they load.
 
@@ -661,10 +707,11 @@ The shared integration helpers are in `indigo_test/integration/planner_test_comm
 - No duration estimate and no reservation counts the time of the task defaults, only a measured run length contains it; an execution planned to end right at a predictable urgent start, or at the end of its window, can overrun it by that time. The defaults hold quick settings only, so this is a few seconds; a longer time belongs in `@duration`.
 - `check_defaults()` of `Sequencer.js` refuses the object name, the folders, the filter, the cooler and the agent selections, some of them for reasons of the Scheduler Agent, which sets them for every run. The planner does not set them, so these still carry over between its executions and belong in the bodies.
 - Constraints are sampled every 60 s with exact interval ends; a boundary between samples can be crossed by up to a minute. The Moon altitude is geocentric, without parallax (about 0.2° at the horizon, about 1° in separation).
-- ALTITUDE is a deterministic local search with a budget, not an optimum; tasks without `@target` (quality 0) are placed by COMPACT only and never inserted by the search.
+- ALTITUDE is a deterministic local search with a budget, not an optimum; tasks without `@target` or `@orbit` (quality 0) are placed by COMPACT only and never inserted by the search.
 - The forecast of urgent runs is as good as their durations and the `CHECK_INTERVAL`: it assumes that every run succeeds and lasts its effective duration, and it does not add the `RESUME` hooks an urgent dispatch in standby runs first, only those before an ordinary execution. The `RESUME` lead is the sum of the explicit `@duration`s; hooks that take longer delay the start, which the dispatch checks again. In standby the plan compares each execution before the first urgent start with it on its own, as if it were the first after the `RESUME` hooks, so of several short ones planned in a row the last ones may not fit any more when the hooks take their whole time; the dispatch holds those, and they are planned again. A window shorter than the 60 s sampling step can be missed, and an urgent start beyond the horizon of the plan is only seen by the check at the dispatch.
+- **Moving targets.** Orbits are two-body orbits: compared with JPL Horizons they are within 2″ at the epoch for objects farther than about 0.07 AU, within 17″ 60 days from it for Eros and Phaethon, within about 2′ for 1994 PC1 (0.013 AU), and useless around a grazing approach. The rates given to the script are those of the start and stay constant during the run. The User Guide has the table of the resulting drift; the remedy is several short executions. Whether a mount applies the offset exactly as sent was not measured.
 - Related-agent selection is not persisted. `RESCHEDULE_PLAN` needs a site even for tasks without `@target`.
-- A task is saved as one replayed ADD, whose text the restore reads into the XML parser's value buffer of 512 KiB (`BUFFER_SIZE`, `indigo_libs/indigo_xml.c`), which cuts a longer value. A task whose store form exceeds `PLANNER_STORED_TASK_LIMIT` (512 KiB less 1 KiB) is therefore not saved and is missing after a restart (13.1, 13.2). A record takes about 280 bytes in the store form plus its description of up to 511 bytes, so about 660 records with descriptions of the longest length fit; `@executions 1000` with `@retry 100` could produce 1100, which the owner considers unrealistic, so the limit is reported, not lifted.
+- A task is saved as one replayed ADD, whose text the restore reads into the XML parser's value buffer of 512 KiB (`BUFFER_SIZE`, `indigo_libs/indigo_xml.c`), which cuts a longer value. A task whose store form exceeds `PLANNER_STORED_TASK_LIMIT` (512 KiB less 1 KiB) is therefore not saved and is missing after a restart (13.1, 13.2). A record takes about 280 bytes in the store form, 351 with its `@position` line, plus its description of up to 511 bytes, so about 610 records with descriptions of the longest length fit; `@executions 1000` with `@retry 100` could produce 1100, which the owner considers unrealistic, so the limit is reported, not lifted.
 - Persistence through the standard `.config` has no protection against an interrupted write; every save rewrites the whole file; a restore slower than 120 s, or an entry that misses its 5 s acknowledgement, leaves the restore incomplete and suspends saving until `CONFIG.SAVE`.
 - The replay test trusts in-process code that names itself `CONFIG_READER`.
 - Two copies of `Sequencer.js` can differ: the embedded one and one a client loads. Each reload by the planner replaces the client's idle definitions and enumerates the sequencer's properties again.

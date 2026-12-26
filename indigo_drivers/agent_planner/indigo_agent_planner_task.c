@@ -33,6 +33,7 @@
 
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_driver.h>
+#include <indigo/indigocat/indigocat_orbit.h>
 
 #include "indigo_agent_planner_internal.h"
 
@@ -61,6 +62,8 @@ typedef enum {
 	KEY_DEFAULTS,
 	KEY_DURATION,
 	KEY_TARGET,
+	KEY_MOTION,
+	KEY_ORBIT,
 	KEY_ALTITUDE,
 	KEY_AIRMASS,
 	KEY_HOUR_ANGLE,
@@ -76,6 +79,7 @@ typedef enum {
 	KEY_REASON,
 	KEY_LAST_EVENT,
 	KEY_EXECUTION,
+	KEY_POSITION,
 	KEY_RECORD,
 	KEY_ESTIMATE,
 	KEY_COUNT,
@@ -97,6 +101,8 @@ static const struct {
 	{ "defaults", KIND_OU, KEY_EDITABLE },
 	{ "duration", KIND_ALL, KEY_EDITABLE },
 	{ "target", KIND_OU, KEY_EDITABLE },
+	{ "motion", KIND_OU, KEY_EDITABLE },
+	{ "orbit", KIND_OU, KEY_EDITABLE },
 	{ "altitude", KIND_OU, KEY_EDITABLE },
 	{ "airmass", KIND_OU, KEY_EDITABLE },
 	{ "hour_angle", KIND_OU, KEY_EDITABLE },
@@ -112,6 +118,7 @@ static const struct {
 	{ "reason", KIND_ALL, KEY_READ_ONLY },
 	{ "last_event", KIND_ALL, KEY_READ_ONLY },
 	{ "execution", KIND_ALL, KEY_READ_ONLY },
+	{ "position", KIND_OU, KEY_READ_ONLY },
 	{ "record", KIND_ALL, KEY_STORE_ONLY },
 	{ "estimate", KIND_ALL, KEY_STORE_ONLY }
 };
@@ -120,6 +127,8 @@ static const char *kind_names[] = { "ordinary", "urgent", "hook" };
 static const char *state_names[] = { "UNPLANNED", "PLANNED", "RUNNING", "SUCCEEDED", "FAILED" };
 static const char *disposition_names[] = { "none", "final", "retried", "pending", "expired", "cancelled" };
 static const char *disposition_texts[] = { "", "final", "retried", "retry pending", "window expired", "cancelled" };
+static const char *rate_units[] = { "s", "min", "h" };
+static const double rate_unit_seconds[] = { 1, 60, 3600 };
 static const char *twilight_names[] = { "none", "civil", "nautical", "astronomical" };
 static const char *interrupt_names[] = { "after_current", "abort_current" };
 static const char *trigger_names[PLANNER_TRIGGER_COUNT] = { "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE", "DEFAULTS" };
@@ -836,6 +845,58 @@ static bool parse_execution_line(char *value, planner_task *task, int line, char
 	return true;
 }
 
+// Coordinates at the precision of their canonical output, so a value does not change across a save and load.
+static void round_position(double *ra, double *dec) {
+	*ra = (double)(llround(*ra * 36000.0) % 864000) / 36000.0;
+	*dec = (double)llround(*dec * 3600.0) / 3600.0;
+}
+
+// The position of an execution as its @position line keeps it, or none with NULL or without a position.
+void planner_execution_set_position(planner_execution *execution, const planner_position *position) {
+	execution->has_position = position != NULL && position->valid;
+	execution->ra = execution->has_position ? position->ra : 0;
+	execution->dec = execution->has_position ? position->dec : 0;
+	round_position(&execution->ra, &execution->dec);
+}
+
+// @position <uuid> <ra> <dec>, once for an execution that is already read.
+static bool parse_position_line(char *value, planner_task *task, int line, char *error, size_t error_size) {
+	char *tokens[3];
+	char uuid[PLANNER_UUID_SIZE];
+	if (split_tokens(value, tokens, 3) != 3) {
+		set_error(error, error_size, line, "@position", "expected <uuid> <ra> <dec>");
+		return false;
+	}
+	if (!planner_parse_uuid(tokens[0], uuid)) {
+		set_error(error, error_size, line, "@position", "invalid UUID '%s'", tokens[0]);
+		return false;
+	}
+	planner_execution *execution = NULL;
+	for (int i = 0; i < task->execution_count && execution == NULL; i++) {
+		if (!strcmp(task->execution[i].uuid, uuid)) {
+			execution = task->execution + i;
+		}
+	}
+	if (execution == NULL) {
+		set_error(error, error_size, line, "@position", "no execution %s", uuid);
+		return false;
+	}
+	if (execution->has_position) {
+		set_error(error, error_size, line, "@position", "duplicate position %s", uuid);
+		return false;
+	}
+	double ra, dec;
+	if (!parse_sexagesimal(tokens[1], &ra) || ra < 0 || ra >= 24 || !parse_sexagesimal(tokens[2], &dec) || dec < -90 || dec > 90) {
+		set_error(error, error_size, line, "@position", "invalid position '%s %s'", tokens[1], tokens[2]);
+		return false;
+	}
+	execution->has_position = true;
+	execution->ra = ra;
+	execution->dec = dec;
+	round_position(&execution->ra, &execution->dec);
+	return true;
+}
+
 static bool parse_record_line(char *value, planner_task *task, bool *seen, int line, char *error, size_t error_size) {
 	char *tokens[10];
 	int count = split_tokens(value, tokens, 9);
@@ -1090,6 +1151,136 @@ static bool parse_number_in(const char *text, double min, double max, double *va
 	return parse_decimal(text, value) && *value >= min && *value <= max;
 }
 
+// @motion <ra_rate> <dec_rate> <unit>, the rates at the precision of their canonical output.
+static bool parse_motion(char *value, planner_task *task) {
+	char *tokens[3];
+	if (split_tokens(value, tokens, 3) != 3) {
+		return false;
+	}
+	double *rates[] = { &task->ra_rate, &task->dec_rate };
+	for (int unit = 0; unit < 3; unit++) {
+		char name[16], text[64];
+		snprintf(name, sizeof(name), "arcsec/%s", rate_units[unit]);
+		if (!equals_ignore_case(tokens[2], name)) {
+			continue;
+		}
+		double limit = PLANNER_MAX_RATE * rate_unit_seconds[unit];
+		for (int i = 0; i < 2; i++) {
+			if (!parse_number_in(tokens[i], -limit, limit, rates[i])) {
+				return false;
+			}
+			format_number(*rates[i], text, sizeof(text));
+			parse_decimal(text, rates[i]);
+		}
+		strcpy(task->rate_unit, rate_units[unit]);
+		task->has_motion = true;
+		return true;
+	}
+	return false;
+}
+
+// A date of @orbit in TT: YYYY-MM-DD with an optional fraction of the day, or a Julian day.
+static bool parse_orbit_date(const char *text, double *jd) {
+	const char *end;
+	if (count_digits(text, &end) != 4 || *end != '-') {
+		return parse_number_in(text, 2000000, 4000000, jd);
+	}
+	const char *month_text = end + 1, *day_text;
+	if (count_digits(month_text, &day_text) != 2 || *day_text != '-') {
+		return false;
+	}
+	day_text++;
+	if (count_digits(day_text, &end) != 2) {
+		return false;
+	}
+	static const int month_days[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+	int year = atoi(text), month = atoi(month_text);
+	double day;
+	if (year < 1000 || year > 2999 || month < 1 || month > 12) {
+		return false;
+	}
+	bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0 || year < 1583);
+	int days = month_days[month - 1] + (month == 2 && leap ? 1 : 0);
+	if (!parse_number_in(day_text, 1, days + 1, &day) || day >= days + 1) {
+		return false;
+	}
+	*jd = indigocat_calendar_to_jd(year, month, day);
+	return true;
+}
+
+// The keyword forms of @orbit: pairs of a name and a value, the first one q or a, the others in any order.
+static bool parse_orbit_pairs(char *value, indigocat_orbit_elements_s *elements) {
+	enum { ORBIT_Q = 0, ORBIT_A, ORBIT_E, ORBIT_I, ORBIT_NODE, ORBIT_PERI, ORBIT_T, ORBIT_M, ORBIT_EPOCH, ORBIT_COUNT };
+	static const struct {
+		const char *name;
+		double min, max;
+	} pairs[ORBIT_COUNT] = { { "q", 0, 1000000 }, { "a", 0, 1000000 }, { "e", 0, 100 }, { "i", 0, 180 }, { "node", -360, 360 }, { "peri", -360, 360 }, { "T", 0, 0 }, { "M", -360, 360 }, { "epoch", 0, 0 } };
+	const unsigned common = 1u << ORBIT_E | 1u << ORBIT_I | 1u << ORBIT_NODE | 1u << ORBIT_PERI;
+	const unsigned perihelion = common | 1u << ORBIT_Q | 1u << ORBIT_T, mean = common | 1u << ORBIT_A | 1u << ORBIT_M | 1u << ORBIT_EPOCH;
+	char *tokens[2 * ORBIT_COUNT];
+	double values[ORBIT_COUNT] = { 0 };
+	unsigned seen = 0;
+	int count = split_tokens(value, tokens, 2 * ORBIT_COUNT);
+	if (count > 2 * ORBIT_COUNT || count % 2 != 0) {
+		return false;
+	}
+	for (int i = 0; i < count; i += 2) {
+		int key = 0;
+		while (key < ORBIT_COUNT && !equals_ignore_case(tokens[i], pairs[key].name)) {
+			key++;
+		}
+		if (key == ORBIT_COUNT || (seen & 1u << key)) {
+			return false;
+		}
+		seen |= 1u << key;
+		if (key == ORBIT_T || key == ORBIT_EPOCH) {
+			if (!parse_orbit_date(tokens[i + 1], values + key)) {
+				return false;
+			}
+		} else if (!parse_number_in(tokens[i + 1], pairs[key].min, pairs[key].max, values + key)) {
+			return false;
+		}
+	}
+	if (seen == mean) {
+		return indigocat_orbit_from_mean_anomaly(values[ORBIT_A], values[ORBIT_E], values[ORBIT_I], values[ORBIT_NODE], values[ORBIT_PERI], values[ORBIT_M], values[ORBIT_EPOCH], elements);
+	}
+	if ((seen & ~(1u << ORBIT_EPOCH)) != perihelion) {
+		return false;
+	}
+	memset(elements, 0, sizeof(*elements));
+	elements->q = values[ORBIT_Q];
+	elements->e = values[ORBIT_E];
+	elements->i = values[ORBIT_I];
+	elements->node = values[ORBIT_NODE];
+	elements->peri = values[ORBIT_PERI];
+	elements->tp = values[ORBIT_T];
+	elements->epoch = values[ORBIT_EPOCH];
+	return true;
+}
+
+// @orbit: one line of MPCORB.DAT or CometEls.txt, or elements by keyword. The text is kept as written.
+static bool parse_orbit(const char *value, planner_task *task) {
+	char text[PLANNER_MAX_ORBIT_LENGTH + 1];
+	size_t length = strlen(value);
+	if (length > PLANNER_MAX_ORBIT_LENGTH) {
+		return false;
+	}
+	for (size_t i = 0; i <= length; i++) {
+		text[i] = value[i] == '\t' ? ' ' : value[i];
+	}
+	if (!valid_utf8_text(text)) {
+		return false;
+	}
+	indigocat_orbit_elements_s elements;
+	bool pairs = strchr("qQaA", *text) != NULL && text[0] != 0 && text[1] == ' ';
+	if (!(pairs ? parse_orbit_pairs(text, &elements) : indigocat_orbit_parse_mpc(text, &elements)) || !indigocat_orbit_prepare(&elements, &task->orbit)) {
+		return false;
+	}
+	strcpy(task->orbit_text, value);
+	task->has_orbit = true;
+	return true;
+}
+
 static bool parse_editable(key_id key, char *value, planner_task *task, int line, char *error, size_t error_size) {
 	char name[64];
 	snprintf(name, sizeof(name), "@%s", keys[key].name);
@@ -1198,10 +1389,20 @@ static bool parse_editable(key_id key, char *value, planner_task *task, int line
 				set_error(error, error_size, line, name, "Dec must be -90..90°");
 				return false;
 			}
-			// Kept at the precision of the canonical output, so the value does not change across a save and load.
-			task->ra = (double)(llround(task->ra * 36000.0) % 864000) / 36000.0;
-			task->dec = (double)llround(task->dec * 3600.0) / 3600.0;
+			round_position(&task->ra, &task->dec);
 			task->has_target = true;
+			return true;
+		case KEY_MOTION:
+			if (!parse_motion(value, task)) {
+				set_error(error, error_size, line, name, "expected '<ra_rate> <dec_rate> <unit>' with rates of at most 3600 arcsec/s and the unit arcsec/s, arcsec/min or arcsec/h");
+				return false;
+			}
+			return true;
+		case KEY_ORBIT:
+			if (!parse_orbit(value, task)) {
+				set_error(error, error_size, line, name, "expected an MPC one-line orbit (MPCORB.DAT or CometEls.txt), 'q AU e ecc i deg node deg peri deg T date [epoch date]' or 'a AU e ecc i deg node deg peri deg M deg epoch date'");
+				return false;
+			}
 			return true;
 		case KEY_ALTITUDE:
 			count = split_tokens(value, tokens, 2);
@@ -1338,6 +1539,8 @@ static bool parse_store_line(key_id key, char *value, planner_task *task, bool *
 		}
 		case KEY_EXECUTION:
 			return parse_execution_line(value, task, line, error, error_size);
+		case KEY_POSITION:
+			return parse_position_line(value, task, line, error, error_size);
 		case KEY_RECORD:
 			return parse_record_line(value, task, record_seen, line, error, error_size);
 		case KEY_ESTIMATE:
@@ -1431,8 +1634,20 @@ static int collect_header(char *text, header_line **lines, int *line_count, int 
 // Applies the defaults that depend on other keys.
 static void finish_defaults(planner_task *task, bool has_twilight) {
 	if (!has_twilight) {
-		task->twilight = task->has_target ? PLANNER_TWILIGHT_ASTRONOMICAL : PLANNER_TWILIGHT_NONE;
+		task->twilight = planner_task_has_position(task) ? PLANNER_TWILIGHT_ASTRONOMICAL : PLANNER_TWILIGHT_NONE;
 	}
+}
+
+// The problem of a key at a line that follows a key it excludes, or NULL.
+static const char *exclusive_keys(key_id key, int line, const int *first_line) {
+	int target = first_line[KEY_TARGET], motion = first_line[KEY_MOTION], orbit = first_line[KEY_ORBIT];
+	if ((key == KEY_ORBIT && target && target < line) || (key == KEY_TARGET && orbit && orbit < line)) {
+		return "@orbit and @target are exclusive";
+	}
+	if ((key == KEY_ORBIT && motion && motion < line) || (key == KEY_MOTION && orbit && orbit < line)) {
+		return "@orbit and @motion are exclusive, the motion is computed from the orbit";
+	}
+	return NULL;
 }
 
 static size_t text_size(const planner_task *task);
@@ -1506,7 +1721,7 @@ bool planner_task_parse(const char *source, planner_parse_mode mode, planner_tas
 		if (class == KEY_READ_ONLY && mode == PLANNER_PARSE_CLIENT) {
 			continue;
 		}
-		if (header->key != KEY_EXECUTION && header->key != KEY_RECORD && first_line[header->key] != header->line) {
+		if (header->key != KEY_EXECUTION && header->key != KEY_POSITION && header->key != KEY_RECORD && first_line[header->key] != header->line) {
 			set_error(error, error_size, header->line, name, "duplicated key");
 			continue;
 		}
@@ -1520,7 +1735,17 @@ bool planner_task_parse(const char *source, planner_parse_mode mode, planner_tas
 				continue;
 			}
 			bool needs_target = header->key == KEY_ALTITUDE || header->key == KEY_AIRMASS || header->key == KEY_HOUR_ANGLE || header->key == KEY_MOON_SEPARATION;
-			if (needs_target && !first_line[KEY_TARGET]) {
+			if (needs_target && !first_line[KEY_TARGET] && !first_line[KEY_ORBIT]) {
+				set_error(error, error_size, header->line, name, "requires @target or @orbit");
+				continue;
+			}
+			// Keys that exclude each other are reported at the later line.
+			const char *conflict = exclusive_keys(header->key, header->line, first_line);
+			if (conflict != NULL) {
+				set_error(error, error_size, header->line, name, "%s", conflict);
+				continue;
+			}
+			if (header->key == KEY_MOTION && !first_line[KEY_TARGET] && !first_line[KEY_ORBIT]) {
 				set_error(error, error_size, header->line, name, "requires @target");
 				continue;
 			}
@@ -1645,6 +1870,11 @@ planner_execution_state planner_task_state(const planner_task *task) {
 	return PLANNER_UNPLANNED;
 }
 
+// The task has a place in the sky, a fixed @target or an @orbit.
+bool planner_task_has_position(const planner_task *task) {
+	return task->has_target || task->has_orbit;
+}
+
 bool planner_task_is_running(const planner_task *task) {
 	for (int i = 0; i < task->execution_count; i++) {
 		if (task->execution[i].state == PLANNER_RUNNING) {
@@ -1721,6 +1951,7 @@ void planner_task_withdraw(planner_task *task, int index) {
 	execution->timestamp = execution->returned;
 	execution->start = execution->end = execution->latest = 0;
 	execution->flip = false;
+	planner_execution_set_position(execution, NULL);
 }
 
 // 4.7: while S + C + R + P > N, the PLANNED record with the latest start is withdrawn.
@@ -1824,6 +2055,7 @@ bool planner_task_apply_expiry(planner_task *task, time_t now) {
 			snprintf(execution->description, sizeof(execution->description), "missed window, latest start %02ld:%02ld", day_seconds / 3600, (day_seconds / 60) % 60);
 			execution->start = execution->end = execution->latest = 0;
 			execution->flip = false;
+			planner_execution_set_position(execution, NULL);
 			changed = true;
 		}
 	}
@@ -1876,7 +2108,7 @@ static bool same_double(double a, double b) {
 	return a == b;
 }
 
-// Attributes that affect planning: everything except @name, @defaults, whose steps no duration counts, and the @priority of
+// Attributes that affect planning: everything except @name, @motion, whose rates only the script gets, @defaults, whose steps no duration counts, and the @priority of
 // a hook, which only orders the hooks of an occurrence when they run.
 static bool same_plan_attributes(const planner_task *a, const planner_task *b) {
 	bool hooks = a->kind == PLANNER_HOOK && b->kind == PLANNER_HOOK;
@@ -1887,6 +2119,9 @@ static bool same_plan_attributes(const planner_task *a, const planner_task *b) {
 		return false;
 	}
 	if (a->has_target != b->has_target || (a->has_target && (!same_double(a->ra, b->ra) || !same_double(a->dec, b->dec)))) {
+		return false;
+	}
+	if (a->has_orbit != b->has_orbit || strcmp(a->orbit_text, b->orbit_text)) {
 		return false;
 	}
 	if (a->has_altitude != b->has_altitude || a->has_altitude_max != b->has_altitude_max || !same_double(a->altitude_min, b->altitude_min) || !same_double(a->altitude_max, b->altitude_max)) {
@@ -1944,6 +2179,16 @@ unsigned planner_task_edit(planner_task *task, planner_task *edited, time_t now)
 	task->has_target = edited->has_target;
 	task->ra = edited->ra;
 	task->dec = edited->dec;
+	task->has_motion = edited->has_motion;
+	task->ra_rate = edited->ra_rate;
+	task->dec_rate = edited->dec_rate;
+	strcpy(task->rate_unit, edited->rate_unit);
+	if (strcmp(task->orbit_text, edited->orbit_text)) {
+		task->orbit_reported = false;
+	}
+	task->has_orbit = edited->has_orbit;
+	task->orbit = edited->orbit;
+	strcpy(task->orbit_text, edited->orbit_text);
 	task->has_altitude = edited->has_altitude;
 	task->has_altitude_max = edited->has_altitude_max;
 	task->altitude_min = edited->altitude_min;
@@ -2074,6 +2319,14 @@ static void append_editable(text_buffer *buffer, const planner_task *task) {
 			format_dec(task->dec, b, sizeof(b));
 			append_header(buffer, "target", "%s %s", a, b);
 		}
+		if (task->has_motion) {
+			format_number(task->ra_rate, a, sizeof(a));
+			format_number(task->dec_rate, b, sizeof(b));
+			append_header(buffer, "motion", "%s %s arcsec/%s", a, b, task->rate_unit);
+		}
+		if (task->has_orbit) {
+			append_header(buffer, "orbit", "%s", task->orbit_text);
+		}
 		if (task->has_altitude) {
 			format_number(task->altitude_min, a, sizeof(a));
 			if (task->has_altitude_max) {
@@ -2105,7 +2358,7 @@ static void append_editable(text_buffer *buffer, const planner_task *task) {
 			format_number(task->moon_illumination, a, sizeof(a));
 			append_header(buffer, "moon_illumination", "%s", a);
 		}
-		planner_twilight default_twilight = task->has_target ? PLANNER_TWILIGHT_ASTRONOMICAL : PLANNER_TWILIGHT_NONE;
+		planner_twilight default_twilight = planner_task_has_position(task) ? PLANNER_TWILIGHT_ASTRONOMICAL : PLANNER_TWILIGHT_NONE;
 		if (task->twilight == PLANNER_TWILIGHT_DEGREES) {
 			format_number(task->twilight_altitude, a, sizeof(a));
 			append_header(buffer, "twilight", "%s", a);
@@ -2198,6 +2451,14 @@ char *planner_task_serialize(const planner_task *task, bool store) {
 			buffer_append(&buffer, "// @execution %s %s %s %s %s %s %s %s\n", execution->uuid, a, state_names[execution->state], b, c, d, flip ? "flip" : "-", description);
 		} else {
 			buffer_append(&buffer, "// @execution %s %s %s %s %s %s %s\n", execution->uuid, a, state_names[execution->state], b, c, d, flip ? "flip" : "-");
+		}
+	}
+	for (int i = 0; i < task->execution_count; i++) {
+		const planner_execution *execution = task->execution + i;
+		if (execution->has_position) {
+			format_ra(execution->ra, a, sizeof(a));
+			format_dec(execution->dec, b, sizeof(b));
+			buffer_append(&buffer, "// @position %s %s %s\n", execution->uuid, a, b);
 		}
 	}
 	if (store) {

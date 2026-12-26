@@ -33,6 +33,7 @@
 
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_driver.h>
+#include <indigo/indigo_align.h>
 
 #include "indigo_drivers/agent_planner/indigo_agent_planner_internal.h"
 #include "../test_runner.h"
@@ -1341,6 +1342,221 @@ static void worst_case_polar_horizon(void) {
 	}
 }
 
+// -------------------------------------------------------------------------------- Orbits
+
+// Duende on 2013-02-15: in the evening far below the southern horizon of Bratislava, at night high in the north. The plan
+// follows the elements, whose place near the approach is not that of the real object.
+#define DUENDE		"// @orbit q 0.825136838422188 e 0.0922349270992782 i 12.6617419387261 node 147.10696806858 peri 197.51679712582 T 2456199.434292656 epoch 2456339.5\n"
+#define DUENDE_T0	"2013-02-15T15:00:00Z"
+// Phaethon on 2017-12-17: its RA falls by half a degree per hour.
+#define PHAETHON	"// @orbit q 0.1399074219294295 e 0.8899526239277108 i 22.25675203274872 node 265.2284064571861 peri 322.1740999244608 T 2458143.844134943 epoch 2458104.5\n"
+
+static double altitude_at(const planner_task *task, time_t time) {
+	planner_sky_target target;
+	planner_sky_state state;
+	planner_sky_sample sample;
+	planner_sky_target_prepare(task, &bratislava, time, &target);
+	planner_sky_state_at(&bratislava, time, &state);
+	planner_sky_sample_at(&bratislava, &target, &state, &sample);
+	return sample.altitude;
+}
+
+// The record holds the position of the task at the time, at the precision of its line.
+static bool position_of(const planner_task *task, const planner_execution *execution, time_t time) {
+	planner_position position;
+	planner_execution expected;
+	planner_sky_position(task, &bratislava, time, true, &position);
+	planner_execution_set_position(&expected, &position);
+	return execution->has_position && expected.has_position && execution->ra == expected.ra && execution->dec == expected.dec;
+}
+
+static void orbit_reachable_only_late(void) {
+	planner_store store = { 0 };
+	planner_task *orbit = make_task(&store, 1, "2013-02-01T00:00:00Z", "// @priority 5\n// @duration 10\n" DUENDE);
+	planner_task *fixed = make_task(&store, 2, "2013-02-01T00:00:00Z", "// @duration 10\n// @target 1 2\n");
+	planner_task *anywhere = make_task(&store, 3, "2013-02-01T00:00:00Z", "// @duration 10\n// @twilight nautical\n");
+	ASSERT_TRUE(orbit != NULL && fixed != NULL && anywhere != NULL);
+	// A fixed target where the orbit is at the start of the plan can never be observed.
+	planner_position position;
+	planner_sky_position(orbit, &bratislava, at(DUENDE_T0), false, &position);
+	ASSERT_TRUE(position.valid && !position.has_rates && position.dec < -45);
+	fixed->ra = position.ra;
+	fixed->dec = position.dec;
+	planner_plan_result result;
+	ASSERT_TRUE(plan(&store, &bratislava, DUENDE_T0, &result));
+	char reason[INDIGO_VALUE_SIZE];
+	ASSERT_EQ_TIME(0, first_start(fixed));
+	ASSERT_TRUE(strstr(reason_of(fixed, reason), "unreachable") != NULL);
+	time_t start = first_start(orbit);
+	ASSERT_TRUE(start > first_start(anywhere) && first_start(anywhere) > 0);
+	ASSERT_TRUE(altitude_at(orbit, start) >= 19.99 && altitude_at(orbit, start + 600) >= 19.99);
+	ASSERT_TRUE(altitude_at(orbit, start - 60) < 20);
+	// The records hold the predicted positions, a task without a place has none.
+	ASSERT_EQ_INT(1, orbit->execution_count);
+	ASSERT_TRUE(position_of(orbit, orbit->execution, start));
+	ASSERT_FALSE(anywhere->execution[0].has_position);
+	double ra = orbit->execution[0].ra;
+	// The same plan again gives the same position, the plan of a task that must start later another one.
+	ASSERT_TRUE(plan(&store, &bratislava, DUENDE_T0, &result));
+	ASSERT_EQ_TIME(start, first_start(orbit));
+	ASSERT_TRUE(orbit->execution[0].ra == ra);
+	planner_plan_settings settings = settings_of(&bratislava);
+	planner_plan_result later;
+	ASSERT_TRUE(planner_plan(&store, &settings, start + 3600, NULL, NULL, &later));
+	planner_plan_result_free(&later);
+	ASSERT_TRUE(first_start(orbit) >= start + 3600);
+	ASSERT_TRUE(position_of(orbit, orbit->execution, first_start(orbit)));
+	ASSERT_TRUE(orbit->execution[0].ra != ra);
+	planner_store_clear(&store);
+}
+
+static void fixed_target_positions(void) {
+	planner_store store = { 0 };
+	planner_task *task = make_task(&store, 1, "2026-11-01T00:00:00Z", "// @executions 2\n// @duration 10\n// @target 05:35:17.3 -05:23:28\n");
+	planner_plan_result result;
+	ASSERT_TRUE(plan(&store, &bratislava, T0, &result));
+	ASSERT_EQ_INT(2, task->execution_count);
+	for (int i = 0; i < 2; i++) {
+		ASSERT_TRUE(task->execution[i].has_position && task->execution[i].ra == task->ra && task->execution[i].dec == task->dec);
+	}
+	// A record that keeps its data and is withdrawn by the next plan loses the position with its start.
+	task->execution[0].started = task->execution[0].returned = at(T0);
+	task->execution[0].returns = 1;
+	task->has_altitude = true;
+	task->altitude_min = 89;
+	ASSERT_TRUE(plan(&store, &bratislava, T0, &result));
+	ASSERT_EQ_INT(1, task->execution_count);
+	ASSERT_EQ_INT(PLANNER_UNPLANNED, task->execution[0].state);
+	ASSERT_FALSE(task->execution[0].has_position);
+	planner_store_clear(&store);
+}
+
+// The runs of a fixed target and of an orbit from the same place at the same time: only the falling RA of the orbit takes
+// the end of its run across the meridian.
+static void orbit_flips_because_its_ra_changes(void) {
+	planner_store store = { 0 };
+	time_t start = 0, t0 = at("2017-12-17T12:00:00Z");
+	planner_task *orbit = make_task(NULL, 1, "2017-12-01T00:00:00Z", "// @duration 180\n// @twilight none\n" PHAETHON);
+	ASSERT_TRUE(orbit != NULL);
+	// 3 h take a fixed target 3.008 h further; the orbit gets there about 0.11 h more.
+	for (time_t time = t0; time < t0 + PLANNER_SKY_DAY && start == 0; time += 60) {
+		planner_sky_target target;
+		planner_sky_target_prepare(orbit, &bratislava, time, &target);
+		double hour_angle = remainder(indigo_lst(&time, bratislava.longitude) - target.ra, 24.0);
+		if (hour_angle > -3.07 && hour_angle < -3.04) {
+			start = time;
+		}
+	}
+	ASSERT_TRUE(start > 0);
+	planner_position position;
+	planner_sky_position(orbit, &bratislava, start, false, &position);
+	planner_task_free(orbit);
+	char header[1024], from[32], to[32];
+	planner_format_timestamp(start, from, sizeof(from));
+	planner_format_timestamp(start + 3 * 3600 + 60, to, sizeof(to));
+	for (int moving = 0; moving < 2; moving++) {
+		snprintf(header, sizeof(header), "// @duration 180\n// @twilight none\n// @altitude 1\n// @window %s %s\n%s", from, to, moving ? PHAETHON : "// @target 1 2\n");
+		planner_task *task = make_task(&store, 1, "2017-12-01T00:00:00Z", header);
+		ASSERT_TRUE(task != NULL);
+		if (!moving) {
+			task->ra = position.ra;
+			task->dec = position.dec;
+		}
+		for (int enabled = 0; enabled < 2; enabled++) {
+			planner_plan_settings settings = settings_of(&bratislava);
+			settings.meridian_flip = enabled == 1;
+			planner_plan_result result;
+			ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+			planner_plan_result_free(&result);
+			ASSERT_EQ_TIME(start, first_start(task));
+			ASSERT_TRUE(task->execution[0].flip == (moving && enabled));
+		}
+		planner_store_clear(&store);
+	}
+}
+
+// The time of an urgent orbit is kept free from the minute it can be observed.
+static void orbit_urgent_reservation(void) {
+	planner_store store = { 0 };
+	planner_task *urgent = make_task(&store, 1, "2013-02-01T00:00:00Z", "// @kind urgent\n// @duration 20\n" DUENDE);
+	planner_task *ordinary = make_task(&store, 2, "2013-02-01T00:00:00Z", "// @executions 100\n// @duration 10\n// @twilight nautical\n");
+	ASSERT_TRUE(urgent != NULL && ordinary != NULL);
+	planner_plan_result result;
+	ASSERT_TRUE(plan(&store, &bratislava, DUENDE_T0, &result));
+	ASSERT_STREQ(urgent->uuid, result.reserved_urgent);
+	ASSERT_TRUE(altitude_at(urgent, result.reserved_start) >= 19.99 && altitude_at(urgent, result.reserved_start - 60) < 20);
+	ASSERT_EQ_TIME(result.reserved_start + 1200, result.reserved_end);
+	time_t starts[MAX_STARTS];
+	int count = planned_starts(ordinary, starts), before = 0;
+	for (int i = 0; i < count; i++) {
+		ASSERT_TRUE(starts[i] + 600 <= result.reserved_start || starts[i] >= result.reserved_end);
+		before += starts[i] < result.reserved_start;
+	}
+	ASSERT_TRUE(before > 0 && before < count);
+	// The executor finds the same first start, an urgent record is not planned and has no position yet.
+	planner_plan_settings settings = settings_of(&bratislava);
+	time_t next = 0;
+	ASSERT_TRUE(planner_urgent_next(&store, &bratislava, &settings.sky, at(DUENDE_T0), at(DUENDE_T0) + 12 * 3600, &next) == urgent);
+	ASSERT_TRUE(labs((long)(next - result.reserved_start)) <= 60);
+	ASSERT_TRUE(planner_urgent_select(&store, &bratislava, &settings.sky, result.reserved_start - 120) == NULL);
+	ASSERT_TRUE(planner_urgent_select(&store, &bratislava, &settings.sky, result.reserved_start + 60) == urgent);
+	ASSERT_EQ_INT(0, urgent->execution_count);
+	planner_store_clear(&store);
+}
+
+static int age_messages(planner_store *store, const char *t0, char *message) {
+	planner_plan_settings settings = settings_of(&bratislava);
+	planner_plan_result result;
+	int count = 0;
+	planner_plan(store, &settings, at(t0), NULL, NULL, &result);
+	for (int i = 0; i < result.message_count; i++) {
+		if (strstr(result.messages[i], "orbital elements") != NULL) {
+			snprintf(message, INDIGO_VALUE_SIZE, "%s", result.messages[i]);
+			count++;
+		}
+	}
+	planner_plan_result_free(&result);
+	return count;
+}
+
+static void old_elements_are_reported_once(void) {
+	planner_store store = { 0 };
+	char message[INDIGO_VALUE_SIZE] = "";
+	const char *vesta = "// @duration 10\n// @orbit a 2.3613660 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856 M 81.19019 epoch %s\n";
+	char header[512];
+	snprintf(header, sizeof(header), vesta, "2026-06-09");
+	planner_task *task = make_task(&store, 1, "2026-01-01T00:00:00Z", header);
+	ASSERT_TRUE(task != NULL);
+	// 120 days and less are fine, before the epoch as well as after it.
+	ASSERT_EQ_INT(0, age_messages(&store, "2026-10-06T12:00:00Z", message));
+	ASSERT_EQ_INT(0, age_messages(&store, "2026-02-09T12:00:00Z", message));
+	// Nothing for a task that is disabled or has nothing to do.
+	task->enabled = false;
+	ASSERT_EQ_INT(0, age_messages(&store, "2026-11-28T15:00:00Z", message));
+	task->enabled = true;
+	planner_task_add_execution(task, PLANNER_SUCCEEDED);
+	ASSERT_EQ_INT(0, age_messages(&store, "2026-11-28T15:00:00Z", message));
+	planner_task_remove_execution(task, 0);
+	ASSERT_EQ_INT(1, age_messages(&store, "2026-11-28T15:00:00Z", message));
+	ASSERT_STREQ("Task 00000000-0000-4000-8000-000000000001: its orbital elements are for 2026-06-09, 173 days from now; the computed positions may be off, update the elements", message);
+	ASSERT_EQ_INT(0, age_messages(&store, "2026-11-28T15:00:00Z", message));
+	// The next edit of the elements reports again.
+	snprintf(header, sizeof(header), vesta, "2027-06-09");
+	planner_task *edited = make_task(NULL, 1, "2026-01-01T00:00:00Z", header);
+	planner_task_edit(task, edited, at(T0));
+	planner_task_free(edited);
+	ASSERT_EQ_INT(1, age_messages(&store, "2026-11-28T15:00:00Z", message));
+	ASSERT_TRUE(strstr(message, "for 2027-06-09, 192 days from now") != NULL);
+	planner_store_clear(&store);
+	// Elements without an epoch give no message, an urgent task gives it, too.
+	ASSERT_TRUE(make_task(&store, 1, "2026-01-01T00:00:00Z", "// @orbit q 1 e 0.5 i 10 node 20 peri 30 T 2020-01-01\n") != NULL);
+	ASSERT_EQ_INT(0, age_messages(&store, "2026-11-28T15:00:00Z", message));
+	ASSERT_TRUE(make_task(&store, 2, "2026-01-01T00:00:00Z", "// @kind urgent\n// @orbit q 1 e 0.5 i 10 node 20 peri 30 T 2020-01-01 epoch 1950-01-01\n") != NULL);
+	ASSERT_EQ_INT(1, age_messages(&store, "2026-11-28T15:00:00Z", message));
+	ASSERT_TRUE(strstr(message, "for JD 2433282.5, ") != NULL);
+	planner_store_clear(&store);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1373,7 +1589,12 @@ int main(void) {
 		{ "pending_estimates", pending_estimates },
 		{ "abort_restores_the_records", abort_restores_the_records },
 		{ "plan_128_tasks_well_under_a_second", plan_128_tasks_well_under_a_second },
-		{ "worst_case_polar_horizon", worst_case_polar_horizon }
+		{ "worst_case_polar_horizon", worst_case_polar_horizon },
+		{ "orbit_reachable_only_late", orbit_reachable_only_late },
+		{ "fixed_target_positions", fixed_target_positions },
+		{ "orbit_flips_because_its_ra_changes", orbit_flips_because_its_ra_changes },
+		{ "orbit_urgent_reservation", orbit_urgent_reservation },
+		{ "old_elements_are_reported_once", old_elements_are_reported_once }
 	};
 	int result = indigo_run_tests("Planner Agent planning unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	indigo_test_remove_private_home();
