@@ -1,0 +1,1689 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a",
+  "revision": 83,
+  "title": "indigo_agent_planner: Reserve predictable urgent starts",
+  "description": "Planner currently considers urgent tasks only when they become runnable. An ordinary execution can be interrupted unnecessarily with abort_current or make an urgent task miss its window with after_current. Use Scheduler commit 49fbc54a7 as a behavioral reference.\n\nForecast the earliest feasible urgent start from the task duration, constraints, windows, repeat spacing and retry delays. Account for it in COMPACT and ALTITUDE and recheck at actual dispatch. Prefer a shorter ordinary execution that fits, allow an exact fit, otherwise wait and explain why. Do not reserve time for ineligible tasks. Keep existing @interrupt behavior for work already running and unexpected arrivals. Cover both strategies, a delayed dispatch and urgent arrivals in planner tests.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-25T20:45:17.979979Z",
+  "status": "closed",
+  "branch": "ticket/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1f4c10ea-b562-463d-aaea-87cb413638c4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T22:22:16.580552Z",
+          "last_activity_at": "2026-12-25T23:08:45.599976Z",
+          "ended_at": "2026-12-25T23:08:45.599976Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2789019.424,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fb950807-1050-4486-8715-3f3ead91cb36",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-25T23:16:54.637896Z",
+          "last_activity_at": "2026-12-25T23:39:53.602843Z",
+          "ended_at": "2026-12-25T23:39:53.602843Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1378964.947,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a918d2e1-e0ae-4287-80ba-073cb89cf002",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-25T23:51:45.586863Z",
+          "last_activity_at": "2026-12-26T00:19:54.233732Z",
+          "ended_at": "2026-12-26T00:19:54.233732Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1688646.869,
+          "tokens": null
+        },
+        {
+          "attempt_id": "17e8c08d-83a0-4fd0-be15-f837619f01f6",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T00:22:53.536420Z",
+          "last_activity_at": "2026-12-26T00:54:26.077273Z",
+          "ended_at": "2026-12-26T00:54:26.077273Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1892540.853,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0e1d5c60-9871-4665-b852-a7ffff9f72ae",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T01:01:07.206302Z",
+          "last_activity_at": "2026-12-26T01:21:03.859565Z",
+          "ended_at": "2026-12-26T01:21:03.859565Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1196653.263,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f5cb6931-985b-432d-8e42-02af2966a771",
+          "number": 6,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T01:32:08.015434Z",
+          "last_activity_at": "2026-12-26T02:04:31.784505Z",
+          "ended_at": "2026-12-26T02:04:31.784505Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1943769.071,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T22:22:16.580552Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a"
+        },
+        {
+          "at": "2026-12-25T23:08:45.599976Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-25T23:16:54.637896Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-25T23:39:53.602843Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-25T23:51:45.586863Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T00:19:54.233732Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T00:22:53.536420Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T00:54:26.077273Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T01:01:07.206302Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T01:21:03.859565Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T01:32:08.015434Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T02:04:31.784505Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 10889594.427,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 6
+        }
+      }
+    },
+    {
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6819c87f-86db-4add-80ce-020d20abe946",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-25T23:08:45.600154Z",
+          "last_activity_at": "2026-12-25T23:16:54.637800Z",
+          "ended_at": "2026-12-25T23:16:54.637800Z",
+          "outcome": {
+            "summary": "1. IDLE runs shortly before a predictable urgent start when no ordinary task can be planned. prepare() returns at candidate_count == 0 (indigo_agent_planner_plan.c:1459) before prepare_urgent(), so the plan result has no reserved_start; decide() step 11 (indigo_agent_planner.c, idle_due(device, now, reserved)) then passes 0. Reproduced with a probe built from test_agent_planner_hooks.c: IDLE_DELAY 1 min, an IDLE and a RESUME hook, one urgent task whose window opens in 110 s, no ordinary task: IDLE runs 40 s before the urgent start, the planner enters standby and the hook log is Idle;Wake;U;. This contradicts DESIGN.md 11 (table row IDLE), PROPERTIES.md and INDIGO_PLANNER_GUIDE.md ('not while the next planned or predictable urgent start is within IDLE_DELAY') and the ticket note. By reading, the same happens with AUTO_RESCHEDULE off once the plan is dirty, which the end of every urgent run makes it: reserved_start() returns 0. idle_hook_waits_for_an_urgent_start covers only a waiting ordinary task. Fix the code (or, if intended, the documents) and add the case.\n2. In standby with a RESUME hook that has @duration, a shorter execution that fits is not run. The dispatch check adds the RESUME lead to the run (indigo_agent_planner.c step 10, begin = now + lead) but the plan does not, so the repeated plan puts the same long execution first, and planner_exec_fitting() takes only records with start <= now, while the shorter one is planned after the long one. Reproduced: standby, RESUME hook @duration 10, urgent start in 15 min, Long (priority 5) 10 min, Short 2 min: Short would end after 12 min, but stays PLANNED behind Long and the planner reports Long as held (checked over the first 6 s); it cannot start later either, since when its record is due after 10 min the lead no longer fits. The ticket asks to prefer a shorter execution that fits and to wait only otherwise.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 489037.646,
+          "tokens": null
+        },
+        {
+          "attempt_id": "6322fe1b-3b76-4f58-8b4e-1e4b26e7bd7f",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-25T23:39:53.602980Z",
+          "last_activity_at": "2026-12-25T23:51:45.586763Z",
+          "ended_at": "2026-12-25T23:51:45.586763Z",
+          "outcome": {
+            "summary": "1. The RESUME time left free in a plan made in standby stays in the plan when the standby ends without RESUME, so ordinary work waits for up to the summed RESUME @duration for nothing. It is freed only in complete_occurrence(), case RESUME (indigo_agent_planner.c:2499-2505); resume_end is not looked at anywhere else. Introduced by the fix of finding 2 (4b60403fc). Both cases were reproduced with probes built from the hooks suite (RESUME hook @duration 10, IDLE_DELAY 1, AUTO_RESCHEDULE on, no urgent task needed); the same probes pass with the planner sources of 61626bfbe, where T runs at once.\n a) SAFE: standby after IDLE, unsafe conditions, a runnable task T, conditions safe again. The end of the hold plans while standby is still set (decide(), hold branch, about :3202-3215), so T is planned RESUME lead later; then leave_hold() runs SAFE instead of RESUME, and case SAFE (:2506) only clears standby. 8 s after SAFE succeeded the planner still reports WAITING, \"<T> starts at 16:40 UTC, as planned\", next start in 591 s; hook log Idle;Clear;.\n b) STOP and restart: standby, T added, RESUME hook running, STOP, EXECUTE_PLAN again. finish_execute()/reset_hooks() (:2175) clear standby and execute_started() (about :3476) keeps a plan that has PLANNED records, so the lead survives into a process that runs no RESUME. 8 s after the restart next start in 588 s; hook log Idle;Wake;.\n By reading, with a predictable urgent start the leftover lead also places after the urgent run an execution that would fit before it.\n DESIGN.md 7.12 and INDIGO_PLANNER_GUIDE.md (\"Late starts\": the end of a SAFE hook changes nothing in the plan) describe the behaviour that causes a).\n Suggested correction: whenever standby ends or is reset other than by RESUME while now < resume_end, make the plan dirty (or do not leave the lead when the hold end will run SAFE); correct the documents and add both cases to the integration suites.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 711983.783,
+          "tokens": null
+        },
+        {
+          "attempt_id": "818a7d97-d6ab-455c-a9a9-99ba749135ee",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T00:19:54.233857Z",
+          "last_activity_at": "2026-12-26T00:22:53.536323Z",
+          "ended_at": "2026-12-26T00:22:53.536323Z",
+          "outcome": {
+            "summary": "1. After an unsafe hold that began in standby, work that must start within the RESUME lead is lost for the night, although the SAFE hook makes RESUME unnecessary. Regression against master, introduced with the RESUME lead (4b60403fc); end_standby() cannot repair it, because SAFE never runs.\nCause: at the end of the hold decide() (indigo_agent_planner.c:3205-3221) plans while standby is still set, so plan_settings() (:1503) passes resume_lead and occupy_resume() (indigo_agent_planner_plan.c:317) blocks [now, now + lead]. An execution whose latest start lies in that interval gets no PLANNED record. leave_hold() (:3004) then finds no work in the night (work_in_night(), :2886), does not run SAFE and leaves standby set. Every later plan has the lead again, so the task never runs and the SAFE hooks are skipped too.\nReproduced with a probe built from the safety suite: IDLE hook, RESUME hook @duration 10, SAFE hook, SAFE_DELAY 0, AUTO_RESCHEDULE on; standby after IDLE, unsafe, task T added with @duration 2 and a window ending 8 min later, conditions safe again. Branch (afb80156e): T and SAFE have no record after 15 s, phase STANDBY, REASON \"nothing can run before 2026-12-27T06:41:26Z\". The same probe with the planner sources of master: SAFE runs, then T succeeds, RESUME does not run (hook log Idle;Clear;T;). By reading, the same happens without a @window when the end of the night leaves less than lead for the last possible start. No urgent task is involved.\nSuggested correction: leave no RESUME lead in the plan made at the end of the hold when leave_hold() would run SAFE for work in this night (in the night, startup_done, SAFE declared by an enabled hook); if the night has no work, nothing is lost, and the dispatch check still uses the real lead in standby. Add the case to test_agent_planner_safety.c and state the exception in DESIGN.md 7.1 and 12 and in the guide (\"Reserved time\").",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 179302.466,
+          "tokens": null
+        },
+        {
+          "attempt_id": "161ef08c-c503-4459-9d1f-39e580b6e063",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T00:54:26.077396Z",
+          "last_activity_at": "2026-12-26T01:01:07.206204Z",
+          "ended_at": "2026-12-26T01:01:07.206204Z",
+          "outcome": {
+            "summary": "In standby an execution whose only start lies before a forecast urgent run is still lost when its latest start is later than the end of that one urgent run. RESUME is not run, the executor waits in STANDBY and the window expires. Master runs RESUME and then the execution. This contradicts the guide (\"It never makes work impossible: an execution without another start is planned anyway, RESUME runs, and the execution starts if there is still time\", INDIGO_PLANNER_GUIDE.md \"Reserved time\"), DESIGN.md 7.1 (\"they never cost an execution its only start\") and the code comment in decide().\nCause: indigo_agent_planner.c:3301 takes \"execution->latest < urgent_start + duration of the urgent task\" as the test for \"has no start after the urgent run\". It looks at one urgent run only. The plan (place_before_urgent()) has already found that there is no start after it, but the time after that run may be taken by further urgent runs (@executions N without spacing, or another urgent task) or by ordinary work of higher priority.\nReproduced with probes built from the hooks suite, both strategies, AUTO_RESCHEDULE on: IDLE hook, RESUME hook @duration 10 (really 1 s), standby, urgent start 11 min ahead, T with @duration 2 added.\na) U @executions 3 @duration 10, window of T closing 28 min ahead: T is PLANNED at once, but PHASE STANDBY, REASON \"T would be interrupted by urgent task U at 16:41 UTC\", no RESUME record; after the three urgent runs T is FAILED \"window expired\" (log Idle;Wake;U;U;U;).\nb) U with one execution of 10 min, then H @priority 9 @duration 20 in the time after it, window of T closing 36 min ahead: T is not run before U, then U and H run and T expires.\nThe same probes with the planner sources of master: RESUME runs and T succeeds before U in every variant. The control with one urgent run and a window closing within it passes on the branch.\nSuggested correction: drop the condition on execution->latest. With AUTO_RESCHEDULE the plan is made again just before this check, so a ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 401128.808,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c896e275-a9a1-46d1-b91f-41e2a2166a2c",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T01:21:03.859707Z",
+          "last_activity_at": "2026-12-26T01:32:08.015335Z",
+          "ended_at": "2026-12-26T01:32:08.015335Z",
+          "outcome": {
+            "summary": "In standby the plan still gives up work because of the RESUME time when an execution, moved behind the urgent run only for that time, takes a place other work needs. place_before_urgent() (indigo_agent_planner_plan.c:595) places only what is left after the first COMPACT pass and never moves back what that pass put after the urgent run. The dispatch then has nothing due, RESUME is not run and the window expires. Master runs all of it. This contradicts the guide (\"It never makes work impossible\", INDIGO_PLANNER_GUIDE.md \"Reserved time\"), DESIGN.md 7.1 (\"they never cost an execution its only start\") and the comment above place_before_urgent(). It is a plan defect, not the dispatch condition of the previous round, and not the limitation in DESIGN 15 (that one concerns executions placed in a row before the urgent start).\na) A task with several executions. Standby, RESUME hook @duration 10 (really 1 s), urgent U @duration 10 starting in 11 min, T @duration 2 @executions 2, window of T closing 24 min ahead. The first execution goes to 21 min, after U; the second must follow it, so it has no start in either pass, although both fit before U. Reproduced in the executor with a probe from the hooks suite, both strategies, each run lasting its planned time: branch log Idle;Wake;U;T; with T[1] FAILED \"window expired\"; the same probe with the planner sources of master: both T SUCCEEDED before U. Two separate tasks instead of @executions 2 work on the branch.\nb) Two tasks. The same U and lead, H @priority 5 @duration 2 with the window closing at 24 min, L @duration 2 with the window from 15 to 24 min. H is moved to 21 min and takes the only start of L; L is unplanned. With resume_lead 0 the same plan places H at t0 and L after U. Reproduced with planner_plan(), both strategies.\nSuggested correction: when the pass with the RESUME time leaves an execution without a start, compare it with a complete COMPACT placement without that time and keep the one that places more, instead of only",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 664155.628,
+          "tokens": null
+        },
+        {
+          "attempt_id": "033174a9-e319-4064-8ff5-de23a627b5f9",
+          "number": 6,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T02:04:31.784638Z",
+          "last_activity_at": "2026-12-26T02:18:38.003742Z",
+          "ended_at": "2026-12-26T02:18:38.003742Z",
+          "outcome": {
+            "summary": "Read the whole driver diff, all test changes, benchmark, PROPERTIES.md, planner guide, mcp/agents/planner.md and DESIGN.md changes. Own planner probe, 300 seeds x 2 strategies x plan and replan: no lost execution, no overlap or start in the first urgent run, reasons consistent, 332 aborts restored every record; without the places_all() decision the probe lost 165 and the committed random test fails. Without urgent tasks 600 plans and replans are identical to master. ASAN/UBSAN clean on 26 seeds. Ran window_closing_within_the_resume_time and hold_end_starts_the_standby. Not verified: the full integration suites (the implementer's record is relied on), the benchmark times, Linux/Windows builds, real agents or hardware; dispatch together with plan was judged by reading and those two cases.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 846219.104,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:08:45.600154Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T23:16:54.637800Z",
+          "status": "failed",
+          "actor": "claude-opus-5-6",
+          "reason": "1. IDLE runs shortly before a predictable urgent start when no ordinary task can be planned. prepare() returns at candidate_count == 0 (indigo_agent_planner_plan.c:1459) before prepare_urgent(), so the plan result has no reserved_start; decide() step 11 (indigo_agent_planner.c, idle_due(device, now, reserved)) then passes 0. Reproduced with a probe built from test_agent_planner_hooks.c: IDLE_DELAY 1 min, an IDLE and a RESUME hook, one urgent task whose window opens in 110 s, no ordinary task: IDLE runs 40 s before the urgent start, the planner enters standby and the hook log is Idle;Wake;U;. This contradicts DESIGN.md 11 (table row IDLE), PROPERTIES.md and INDIGO_PLANNER_GUIDE.md ('not while the next planned or predictable urgent start is within IDLE_DELAY') and the ticket note. By reading, the same happens with AUTO_RESCHEDULE off once the plan is dirty, which the end of every urgent run makes it: reserved_start() returns 0. idle_hook_waits_for_an_urgent_start covers only a waiting ordinary task. Fix the code (or, if intended, the documents) and add the case.\n2. In standby with a RESUME hook that has @duration, a shorter execution that fits is not run. The dispatch check adds the RESUME lead to the run (indigo_agent_planner.c step 10, begin = now + lead) but the plan does not, so the repeated plan puts the same long execution first, and planner_exec_fitting() takes only records with start <= now, while the shorter one is planned after the long one. Reproduced: standby, RESUME hook @duration 10, urgent start in 15 min, Long (priority 5) 10 min, Short 2 min: Short would end after 12 min, but stays PLANNED behind Long and the planner reports Long as held (checked over the first 6 s); it cannot start later either, since when its record is due after 10 min the lead no longer fits. The ticket asks to prefer a shorter execution that fits and to wait only otherwise."
+        },
+        {
+          "at": "2026-12-25T23:39:53.602980Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-25T23:51:45.586763Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. The RESUME time left free in a plan made in standby stays in the plan when the standby ends without RESUME, so ordinary work waits for up to the summed RESUME @duration for nothing. It is freed only in complete_occurrence(), case RESUME (indigo_agent_planner.c:2499-2505); resume_end is not looked at anywhere else. Introduced by the fix of finding 2 (4b60403fc). Both cases were reproduced with probes built from the hooks suite (RESUME hook @duration 10, IDLE_DELAY 1, AUTO_RESCHEDULE on, no urgent task needed); the same probes pass with the planner sources of 61626bfbe, where T runs at once.\n a) SAFE: standby after IDLE, unsafe conditions, a runnable task T, conditions safe again. The end of the hold plans while standby is still set (decide(), hold branch, about :3202-3215), so T is planned RESUME lead later; then leave_hold() runs SAFE instead of RESUME, and case SAFE (:2506) only clears standby. 8 s after SAFE succeeded the planner still reports WAITING, \"<T> starts at 16:40 UTC, as planned\", next start in 591 s; hook log Idle;Clear;.\n b) STOP and restart: standby, T added, RESUME hook running, STOP, EXECUTE_PLAN again. finish_execute()/reset_hooks() (:2175) clear standby and execute_started() (about :3476) keeps a plan that has PLANNED records, so the lead survives into a process that runs no RESUME. 8 s after the restart next start in 588 s; hook log Idle;Wake;.\n By reading, with a predictable urgent start the leftover lead also places after the urgent run an execution that would fit before it.\n DESIGN.md 7.12 and INDIGO_PLANNER_GUIDE.md (\"Late starts\": the end of a SAFE hook changes nothing in the plan) describe the behaviour that causes a).\n Suggested correction: whenever standby ends or is reset other than by RESUME while now < resume_end, make the plan dirty (or do not leave the lead when the hold end will run SAFE); correct the documents and add both cases to the integration suites."
+        },
+        {
+          "at": "2026-12-26T00:19:54.233857Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T00:22:53.536323Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. After an unsafe hold that began in standby, work that must start within the RESUME lead is lost for the night, although the SAFE hook makes RESUME unnecessary. Regression against master, introduced with the RESUME lead (4b60403fc); end_standby() cannot repair it, because SAFE never runs.\nCause: at the end of the hold decide() (indigo_agent_planner.c:3205-3221) plans while standby is still set, so plan_settings() (:1503) passes resume_lead and occupy_resume() (indigo_agent_planner_plan.c:317) blocks [now, now + lead]. An execution whose latest start lies in that interval gets no PLANNED record. leave_hold() (:3004) then finds no work in the night (work_in_night(), :2886), does not run SAFE and leaves standby set. Every later plan has the lead again, so the task never runs and the SAFE hooks are skipped too.\nReproduced with a probe built from the safety suite: IDLE hook, RESUME hook @duration 10, SAFE hook, SAFE_DELAY 0, AUTO_RESCHEDULE on; standby after IDLE, unsafe, task T added with @duration 2 and a window ending 8 min later, conditions safe again. Branch (afb80156e): T and SAFE have no record after 15 s, phase STANDBY, REASON \"nothing can run before 2026-12-27T06:41:26Z\". The same probe with the planner sources of master: SAFE runs, then T succeeds, RESUME does not run (hook log Idle;Clear;T;). By reading, the same happens without a @window when the end of the night leaves less than lead for the last possible start. No urgent task is involved.\nSuggested correction: leave no RESUME lead in the plan made at the end of the hold when leave_hold() would run SAFE for work in this night (in the night, startup_done, SAFE declared by an enabled hook); if the night has no work, nothing is lost, and the dispatch check still uses the real lead in standby. Add the case to test_agent_planner_safety.c and state the exception in DESIGN.md 7.1 and 12 and in the guide (\"Reserved time\")."
+        },
+        {
+          "at": "2026-12-26T00:54:26.077396Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T01:01:07.206204Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "In standby an execution whose only start lies before a forecast urgent run is still lost when its latest start is later than the end of that one urgent run. RESUME is not run, the executor waits in STANDBY and the window expires. Master runs RESUME and then the execution. This contradicts the guide (\"It never makes work impossible: an execution without another start is planned anyway, RESUME runs, and the execution starts if there is still time\", INDIGO_PLANNER_GUIDE.md \"Reserved time\"), DESIGN.md 7.1 (\"they never cost an execution its only start\") and the code comment in decide().\nCause: indigo_agent_planner.c:3301 takes \"execution->latest < urgent_start + duration of the urgent task\" as the test for \"has no start after the urgent run\". It looks at one urgent run only. The plan (place_before_urgent()) has already found that there is no start after it, but the time after that run may be taken by further urgent runs (@executions N without spacing, or another urgent task) or by ordinary work of higher priority.\nReproduced with probes built from the hooks suite, both strategies, AUTO_RESCHEDULE on: IDLE hook, RESUME hook @duration 10 (really 1 s), standby, urgent start 11 min ahead, T with @duration 2 added.\na) U @executions 3 @duration 10, window of T closing 28 min ahead: T is PLANNED at once, but PHASE STANDBY, REASON \"T would be interrupted by urgent task U at 16:41 UTC\", no RESUME record; after the three urgent runs T is FAILED \"window expired\" (log Idle;Wake;U;U;U;).\nb) U with one execution of 10 min, then H @priority 9 @duration 20 in the time after it, window of T closing 36 min ahead: T is not run before U, then U and H run and T expires.\nThe same probes with the planner sources of master: RESUME runs and T succeeds before U in every variant. The control with one urgent run and a window closing within it passes on the branch.\nSuggested correction: drop the condition on execution->latest. With AUTO_RESCHEDULE the plan is made again just before this check, so a "
+        },
+        {
+          "at": "2026-12-26T01:21:03.859707Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T01:32:08.015335Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "In standby the plan still gives up work because of the RESUME time when an execution, moved behind the urgent run only for that time, takes a place other work needs. place_before_urgent() (indigo_agent_planner_plan.c:595) places only what is left after the first COMPACT pass and never moves back what that pass put after the urgent run. The dispatch then has nothing due, RESUME is not run and the window expires. Master runs all of it. This contradicts the guide (\"It never makes work impossible\", INDIGO_PLANNER_GUIDE.md \"Reserved time\"), DESIGN.md 7.1 (\"they never cost an execution its only start\") and the comment above place_before_urgent(). It is a plan defect, not the dispatch condition of the previous round, and not the limitation in DESIGN 15 (that one concerns executions placed in a row before the urgent start).\na) A task with several executions. Standby, RESUME hook @duration 10 (really 1 s), urgent U @duration 10 starting in 11 min, T @duration 2 @executions 2, window of T closing 24 min ahead. The first execution goes to 21 min, after U; the second must follow it, so it has no start in either pass, although both fit before U. Reproduced in the executor with a probe from the hooks suite, both strategies, each run lasting its planned time: branch log Idle;Wake;U;T; with T[1] FAILED \"window expired\"; the same probe with the planner sources of master: both T SUCCEEDED before U. Two separate tasks instead of @executions 2 work on the branch.\nb) Two tasks. The same U and lead, H @priority 5 @duration 2 with the window closing at 24 min, L @duration 2 with the window from 15 to 24 min. H is moved to 21 min and takes the only start of L; L is unplanned. With resume_lead 0 the same plan places H at t0 and L after U. Reproduced with planner_plan(), both strategies.\nSuggested correction: when the pass with the RESUME time leaves an execution without a start, compare it with a complete COMPACT placement without that time and keep the one that places more, instead of only"
+        },
+        {
+          "at": "2026-12-26T02:04:31.784638Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T02:18:38.003742Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Read the whole driver diff, all test changes, benchmark, PROPERTIES.md, planner guide, mcp/agents/planner.md and DESIGN.md changes. Own planner probe, 300 seeds x 2 strategies x plan and replan: no lost execution, no overlap or start in the first urgent run, reasons consistent, 332 aborts restored every record; without the places_all() decision the probe lost 165 and the committed random test fails. Without urgent tasks 600 plans and replans are identical to master. ASAN/UBSAN clean on 26 seeds. Ran window_closing_within_the_resume_time and hold_end_starts_the_standby. Not verified: the full integration suites (the implementer's record is relied on), the benchmark times, Linux/Windows builds, real agents or hardware; dispatch together with plan was judged by reading and those two cases."
+        }
+      ],
+      "result": {
+        "summary": "Read the whole driver diff, all test changes, benchmark, PROPERTIES.md, planner guide, mcp/agents/planner.md and DESIGN.md changes. Own planner probe, 300 seeds x 2 strategies x plan and replan: no lost execution, no overlap or start in the first urgent run, reasons consistent, 332 aborts restored every record; without the places_all() decision the probe lost 165 and the committed random test fails. Without urgent tasks 600 plans and replans are identical to master. ASAN/UBSAN clean on 26 seeds. Ran window_closing_within_the_resume_time and hold_end_starts_the_standby. Not verified: the full integration suites (the implementer's record is relied on), the benchmark times, Linux/Windows builds, real agents or hardware; dispatch together with plan was judged by reading and those two cases.",
+        "source": "review",
+        "recorded_by": "claude-opus-5-6"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3291827.435,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 6
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "59e7f036-ab4e-4984-b354-f50ecff577ad",
+      "event": "ticket/created",
+      "at": "2026-12-25T20:45:17.980783Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "31de8204-4124-46ab-b8a4-3b14e8ca2616",
+      "event": "ticket/confirmed",
+      "at": "2026-12-25T20:47:14.622401Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "bbbb37d7-1540-47bd-b958-cfbf08b3d65a",
+      "event": "task/progress",
+      "at": "2026-12-25T22:22:16.580842Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Implementation started on branch ticket/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a"
+    },
+    {
+      "event_id": "df9ee407-ad91-4b1e-85ba-d215abde7c85",
+      "event": "ticket/started",
+      "at": "2026-12-25T22:22:16.582340Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a",
+      "base": "master"
+    },
+    {
+      "event_id": "3b612615-78a3-4517-9603-84121d1fd74d",
+      "event": "task/progress",
+      "at": "2026-12-25T22:22:39.017604Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Reading the planner sources, design and the Scheduler reference",
+      "attempt_id": "1f4c10ea-b562-463d-aaea-87cb413638c4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "35a2fcb5-6871-4b17-a2d1-81f34edcc752",
+      "event": "task/progress",
+      "at": "2026-12-25T22:27:03.981674Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Design settled; implementing the urgent forecast in the planning module"
+    },
+    {
+      "event_id": "0a1f2725-c289-4963-9fb0-3b5863adf6c0",
+      "event": "task/progress",
+      "at": "2026-12-25T22:31:24.107081Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Forecast and dispatch recheck implemented and built; running planner unit tests, then writing new ones"
+    },
+    {
+      "event_id": "907ad0cd-f6bd-45dd-ab8a-a62c196fcb63",
+      "event": "task/progress",
+      "at": "2026-12-25T22:35:20.079249Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Running the planner hooks suite with the new urgent forecast cases"
+    },
+    {
+      "event_id": "32b959ee-fc2a-46ad-8c64-767af595347d",
+      "event": "task/progress",
+      "at": "2026-12-25T22:43:05.570287Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Final tree ready; running all five planner integration suites one after another"
+    },
+    {
+      "event_id": "544f958c-243a-40d3-96ae-fd9dc5728d44",
+      "event": "task/progress",
+      "at": "2026-12-25T23:01:34.050277Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Scripting suite 46/47: requests_during_execution_do_not_hang is a test race that also fails on the base (5 of 41 runs); rerunning the whole suite"
+    },
+    {
+      "event_id": "aca9d3b4-03b7-46a9-b6c8-04bdbacc89fb",
+      "event": "ticket/note",
+      "at": "2026-12-25T23:05:24.065904Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementation (0x03000016). Planning: _plan.c forecasts the runs of every urgent task that can run (prepare_urgent, reserve_urgent; duration, constraints, windows, spacing, retry delay, reachability, not during RUNNING work or reserved night hooks) and occupies their time like the night hook reservation, so COMPACT and ALTITUDE place ordinary executions around them. Dispatch: decide() step 10 forecasts again (planner_urgent_next) and holds a run that would still be active at an urgent start; with AUTO_RESCHEDULE it plans again once, otherwise another due record that fits runs, or it waits.\nDecisions, following Scheduler 49fbc54a7: strict comparison without tolerance (exact fit allowed); every urgent run is assumed to succeed; REASON \"<task> would be interrupted by urgent task <uuid> at HH:MM UTC\"; IDLE is not run within IDLE_DELAY of a forecast urgent start; planning waits (10 s at most each) for estimates of urgent tasks too; RESCHEDULE_PLAN outside EXECUTE_PLAN reserves as well. If the reserved urgent run does not start (pause, changed constraint), the rest of its time is planned again.\n@interrupt and running_checks() are unchanged. Unexpected arrivals with both modes stay covered by urgent_tasks_queued_and_after_current and urgent_abort_current_interrupts_and_the_task_runs_again.\nEvidence: 9 new test cases in the plan (5), altitude (2) and exec (2) unit suites, 4 in the hooks suite. A mutant without the dispatch check, the freeing of a missed reservation and the IDLE rule fails the 3 hooks cases for them. bench_planner_plan (M3 Pro): next urgent start 52 ms with 128 urgent tasks of 10 h; worst case plan unchanged at 129/138 ms, 100 ms with every second task urgent.\nIntegration on the final tree: config 19/19, reschedule 8/8, hooks 36/36, safety 12/12, scripting 46/47 then 47/47 on a full rerun. The failed case, requests_during_execution_do_not_hang (writes_are_answered(0), ADD not Ok), fails intermittently on the unmodified base too: 5 of 41 isolated runs agains",
+      "tokens": null
+    },
+    {
+      "event_id": "833947a4-8507-439d-9886-297ba6e8949c",
+      "event": "task/progress",
+      "at": "2026-12-25T23:05:24.523247Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8b94c317-4908-49cf-ae6d-8c300958709f",
+      "event": "task/progress",
+      "at": "2026-12-25T23:05:24.549885Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9e503e24-f218-47d4-a18f-354148f34a2d",
+      "event": "task/progress",
+      "at": "2026-12-25T23:05:24.551616Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bb4cbb7d-9054-48a4-8cfb-d2a77f047409",
+      "event": "task/progress",
+      "at": "2026-12-25T23:08:19.815934Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "04510803-55d0-411b-b86d-fb37693f0697",
+      "event": "check/passed",
+      "at": "2026-12-25T23:08:19.820630Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "61626bfbe6e0da61723b48e2b8692c2428355b95",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "71e36d07-5a2c-41a1-a789-3c0ace8e6e42",
+      "event": "task/progress",
+      "at": "2026-12-25T23:08:45.600237Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "02299ea9-1e90-4235-82e0-8cd1bcec9807",
+      "event": "review/started",
+      "at": "2026-12-25T23:08:45.601706Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "a909de88-0a01-46ad-95ca-83043ca8fb0d",
+      "event": "task/progress",
+      "at": "2026-12-25T23:08:49.319481Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Reviewer started: reading brief, notes and diff",
+      "attempt_id": "6819c87f-86db-4add-80ce-020d20abe946",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "bd485ad2-c72c-4264-8c23-54e67b1ea315",
+      "event": "task/progress",
+      "at": "2026-12-25T23:11:08.643863Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Probing IDLE with only urgent tasks left, exact fits and forecast boundaries outside the worktree"
+    },
+    {
+      "event_id": "b5e71fa6-e1e2-4a20-ae8f-a15a7b17bb26",
+      "event": "task/progress",
+      "at": "2026-12-25T23:16:54.637892Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "87350893-4cbf-4476-825b-b6005b947b8c",
+      "event": "task/progress",
+      "at": "2026-12-25T23:16:54.637913Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "79b61d2e-c9c9-49b5-b015-68281f66e284",
+      "event": "review/changes_requested",
+      "at": "2026-12-25T23:16:54.639156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "61626bfbe6e0da61723b48e2b8692c2428355b95",
+      "returned": 0
+    },
+    {
+      "event_id": "6fd578e7-240d-4a51-bebc-aad11f524537",
+      "event": "task/progress",
+      "at": "2026-12-25T23:18:35.749413Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Fixing the two review findings: failing tests first",
+      "attempt_id": "fb950807-1050-4486-8715-3f3ead91cb36",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "76242fe6-0920-4099-8027-e3a0115c9f93",
+      "event": "task/progress",
+      "at": "2026-12-25T23:25:50.108489Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Review fixes done; running the five planner integration suites one after another on the final tree"
+    },
+    {
+      "event_id": "89ddc9bd-5d30-4ef6-9ffd-4312231d2aac",
+      "event": "task/progress",
+      "at": "2026-12-25T23:37:17.667279Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "86342e90-d664-416f-a4f9-10677391d077",
+      "event": "task/progress",
+      "at": "2026-12-25T23:37:17.692969Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b8dface3-484d-4075-9f0b-fee355e19807",
+      "event": "task/progress",
+      "at": "2026-12-25T23:37:17.694831Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "8256a9ac-37e9-435f-bbd0-3a25aa0f7a3f",
+      "event": "task/progress",
+      "at": "2026-12-25T23:39:31.599229Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "4c94be72-cf5b-41cc-83ad-946c1afa6a67",
+      "event": "check/passed",
+      "at": "2026-12-25T23:39:31.601622Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4b60403fc914c166be5d948873e9ee7a60ae97e8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b26f4bb7-46fb-49df-a1ff-c765fbca1794",
+      "event": "ticket/note",
+      "at": "2026-12-25T23:39:33.768228Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review fixes. 1) IDLE: idle_due() forecasts the urgent starts itself (planner_urgent_next over IDLE_DELAY) once IDLE is otherwise due, so it depends neither on an ordinary candidate nor on a plan that is not dirty. 2) RESUME: a plan made in EXECUTE_PLAN in standby leaves the RESUME lead free from t0 (resume_lead, occupy_resume()), both strategies; the dispatch check, planner_exec_fitting() and planner_exec_held() (REASON) use the same begin = now + lead.\nDecisions: NIGHT_START hooks still to come end the standby themselves, so the lead reaches at most to the start of that night; the forecast urgent start does not wait for the lead; RESUME hooks that end before the time the plan left for them make the plan dirty, otherwise the first run would wait for the rest of that time.\nOther plan/dispatch differences checked: STARTUP and SAFE hooks after a planning run are not reserved, the dispatch check then uses the real time and plans again; an urgent dispatch in standby still runs its RESUME hooks unreserved (DESIGN 15).\nEvidence: idle_hook_waits_without_an_ordinary_task (AUTO_RESCHEDULE off with a dirty plan, and on) and resume_time_counts_before_an_urgent_start (both strategies) failed before the fix and pass now; new too: resume_hook_shorter_than_its_duration (guards the reservation, passed before as well), unit case resume_hooks_delay_the_first_start, extended held_and_fitting_tasks. Units plan, altitude, exec, sky, task pass. Integration on the final tree, one after another: config 19/19, reschedule 8/8, scripting 47/47 (requests_during_execution_do_not_hang passed), hooks 39/39, safety 12/12. flow check passed at 4b60403fc, tree 46f76c8ae.",
+      "tokens": null
+    },
+    {
+      "event_id": "c73bb9e6-9996-4937-ab28-d13f8c091619",
+      "event": "task/progress",
+      "at": "2026-12-25T23:39:53.603052Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "062bc509-3475-47b5-8b99-75ad8c2d1e71",
+      "event": "review/started",
+      "at": "2026-12-25T23:39:53.604240Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "2670e576-1b21-4bca-b29c-d2437d2cf9c0",
+      "event": "task/progress",
+      "at": "2026-12-25T23:39:58.123138Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Reviewer launched: reading brief, notes and diff",
+      "attempt_id": "6322fe1b-3b76-4f58-8b4e-1e4b26e7bd7f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "0d73de2f-b6fe-42fa-af35-7cc72269284d",
+      "event": "task/progress",
+      "at": "2026-12-25T23:41:27.205839Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Probing standby ended by SAFE and by STOP/restart with a RESUME lead in the plan"
+    },
+    {
+      "event_id": "65f14eb5-ada8-433d-96ca-3caa337ec088",
+      "event": "task/progress",
+      "at": "2026-12-25T23:51:45.586859Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f7471cd8-5313-45ec-b6fe-c506144c060e",
+      "event": "task/progress",
+      "at": "2026-12-25T23:51:45.586883Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "1c9046c5-7df6-48a1-87ce-59175062e3ba",
+      "event": "review/changes_requested",
+      "at": "2026-12-25T23:51:45.588235Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "4b60403fc914c166be5d948873e9ee7a60ae97e8",
+      "returned": 0
+    },
+    {
+      "event_id": "af1b62e1-66ae-4d32-9563-01fe313ae97a",
+      "event": "task/progress",
+      "at": "2026-12-25T23:53:11.312849Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Fixing the second review's finding: RESUME reservation kept after standby ends without RESUME"
+    },
+    {
+      "event_id": "a9b1392a-fb0e-45f5-8a42-ce7669718302",
+      "event": "task/progress",
+      "at": "2026-12-25T23:58:54.606283Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Standby fix done; running unit and the five planner integration suites on the final tree"
+    },
+    {
+      "event_id": "2b75500b-c41f-4495-920f-73c87a12e72f",
+      "event": "task/progress",
+      "at": "2026-12-26T00:17:13.160580Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3234a2dd-0896-45f4-b258-9e085a11f46d",
+      "event": "task/progress",
+      "at": "2026-12-26T00:17:13.188398Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "28f6153c-7f75-484c-b778-66731a9bd96c",
+      "event": "task/progress",
+      "at": "2026-12-26T00:17:13.190685Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ddfed8ec-c072-44af-ab60-b45e15122d21",
+      "event": "task/progress",
+      "at": "2026-12-26T00:19:28.001622Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ec8547c8-edc4-4d04-8689-8e18df848176",
+      "event": "check/passed",
+      "at": "2026-12-26T00:19:28.004550Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "afb80156e49387251ef571d1de58891fce0fb7aa",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "295a9f2f-463f-45e8-9d27-7a27485b4195",
+      "event": "ticket/note",
+      "at": "2026-12-26T00:19:34.887464Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Second review's finding fixed: every end of the standby goes through end_standby() (RESUME, SAFE and NIGHT_START that succeeded, an ordinary or urgent dispatch, reset_hooks() for STOP, ABORT, a failed hook, a lost agent and every process start). While the time the plan left for the RESUME hooks is not over it makes the plan dirty and forgets the reservation; the next plan is made outside the standby and leaves none, so it plans again once. Restart and detach: the plan is dirty after every attach. RESCHEDULE_PLAN is refused while EXECUTE_PLAN runs (A process is already running, covered in the reschedule suite), so the case for it in plan_settings() was dead and is removed. With AUTO_RESCHEDULE off the plan stays dirty and its starts stand until RESCHEDULE_PLAN.\nEvidence: safe_hook_frees_the_resume_time (safety suite, case a) and stopped_resume_hook_frees_its_time (hooks suite, case b with STOP and ABORT) failed on the previous code (the latter at its STOP pass; ABORT makes the plan dirty already) and pass now. The failing-hook, NIGHT_START and lost-agent ends are covered by the shared code, not by a case of their own. Units plan, altitude, exec, sky, task pass. Integration on the final tree, one after another, with a fresh private HOME: config 19/19, reschedule 8/8, scripting 47/47, hooks 40/40, safety 13/13. flow check passed at afb80156e, tree 79e7a9e88, also with a private HOME.",
+      "tokens": null
+    },
+    {
+      "event_id": "c120044b-fd68-4594-a427-030dcc515bce",
+      "event": "task/progress",
+      "at": "2026-12-26T00:19:54.233930Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "dc7324e9-56f6-4c62-88e7-17843e2542ae",
+      "event": "review/started",
+      "at": "2026-12-26T00:19:54.235159Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "e3203530-e48d-4342-baad-02c258ba9944",
+      "event": "task/progress",
+      "at": "2026-12-26T00:19:59.638485Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Independent review of the final diff started",
+      "attempt_id": "818a7d97-d6ab-455c-a9a9-99ba749135ee",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "7c7cf466-50c4-46cf-a10a-b49eaa0bd08b",
+      "event": "task/progress",
+      "at": "2026-12-26T00:21:25.640052Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Probing a hold end in standby with work that must start within the RESUME lead"
+    },
+    {
+      "event_id": "387f9061-1368-4fc8-a0b5-4b0a9e4912b5",
+      "event": "task/progress",
+      "at": "2026-12-26T00:22:53.536415Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "929f77e7-81ef-4520-90c9-0d5c32c1cce5",
+      "event": "task/progress",
+      "at": "2026-12-26T00:22:53.536438Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "43062480-e163-4392-8e6c-c6374b5d4264",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T00:22:53.537886Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "afb80156e49387251ef571d1de58891fce0fb7aa",
+      "returned": 0
+    },
+    {
+      "event_id": "89420a1e-9d56-42c3-8e78-617ae9a92810",
+      "event": "task/progress",
+      "at": "2026-12-26T00:24:01.998761Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Third review: redesigning the RESUME lead so that it only affects the comparison with urgent starts"
+    },
+    {
+      "event_id": "855b6aa4-64ac-4dd7-8475-d342331dd63d",
+      "event": "task/progress",
+      "at": "2026-12-26T00:34:33.225464Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "RESUME time reworked; running the five planner integration suites on the final tree"
+    },
+    {
+      "event_id": "3d672e3e-8c50-41bb-806b-c8cb76fd1fb5",
+      "event": "task/progress",
+      "at": "2026-12-26T00:51:41.357072Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a778b0da-05c0-467f-9c87-034fa2b85d49",
+      "event": "task/progress",
+      "at": "2026-12-26T00:51:41.384462Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "da67c2c9-df53-4d32-91b8-f90355e072c4",
+      "event": "task/progress",
+      "at": "2026-12-26T00:51:41.386851Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0d7e0923-b3c0-439b-90e2-d09ecf87e43d",
+      "event": "task/progress",
+      "at": "2026-12-26T00:53:56.351282Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1d0299e4-659f-4ab5-ac0d-e22222e18650",
+      "event": "check/passed",
+      "at": "2026-12-26T00:53:56.354611Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "17c9f94d7e7c09c1ff463cd0b5df06b9cfd79391",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "cf1a8e07-7902-4345-b7a6-16e59bb122bd",
+      "event": "ticket/note",
+      "at": "2026-12-26T00:54:02.552836Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Third review's finding fixed by changing the approach: the RESUME time occupies nothing in the plan any more. It counts only against the first forecast urgent start (clear_urgent()): an execution dispatched in standby begins after the lead but no later than its latest start, and is placed after the urgent run when it would still run at the urgent start. Executions left without a start are placed once more without the RESUME time (place_before_urgent()). The dispatch check and planner_exec_fitting() use the same begin (planner_exec_begin()). An execution that fits without the lead and has no start after the urgent run is not given up at the dispatch: RESUME runs at once and the check follows out of the standby. end_standby() makes the plan dirty only when the plan reserved an urgent run.\nEvidence: plain standby was affected as well. window_closing_within_the_resume_time (hooks suite; plain standby, both strategies, window closing within the lead and window reaching into the urgent run) and hold_in_standby_keeps_a_closing_window (safety suite) failed before their fixes and pass now. safe_hook_frees_the_resume_time extended with an urgent start; unit case resume_hooks_count_before_an_urgent_start replaces resume_hooks_delay_the_first_start. window_header() and add_future_task() moved to planner_test_common.h. The cases of the earlier findings pass unchanged. Units plan, altitude, exec, sky, task pass; worst plan 128/138 ms as before. Integration on the final tree, one after another, private HOME: config 19/19, reschedule 8/8, scripting 47/47, hooks 41/41, safety 14/14. flow check passed at 17c9f94d7, tree de5b58517.",
+      "tokens": null
+    },
+    {
+      "event_id": "5be4a0cd-458b-4163-aafa-f80d4e4bd922",
+      "event": "task/progress",
+      "at": "2026-12-26T00:54:26.077471Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "031ee13f-eba4-4103-b664-5101873c9039",
+      "event": "review/started",
+      "at": "2026-12-26T00:54:26.078767Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "03457876-7c5c-44a7-9949-c58f865b2db3",
+      "event": "task/progress",
+      "at": "2026-12-26T00:54:31.472834Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Independent review started",
+      "attempt_id": "161ef08c-c503-4459-9d1f-39e580b6e063",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "766cb809-ff7f-4627-8882-dff7874a4f3b",
+      "event": "task/progress",
+      "at": "2026-12-26T00:56:35.212897Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Probing standby with consecutive urgent runs, isolated HOME, branch against master sources"
+    },
+    {
+      "event_id": "2c05ff6f-003d-4368-9a50-12d85b2fd720",
+      "event": "task/progress",
+      "at": "2026-12-26T01:01:07.206298Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "3f6d44e3-0e0d-4ed2-92a5-43cc552371d0",
+      "event": "task/progress",
+      "at": "2026-12-26T01:01:07.206321Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "bb6d9699-a722-4e66-9ed1-5af2ad65ae81",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T01:01:07.207770Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "17c9f94d7e7c09c1ff463cd0b5df06b9cfd79391",
+      "returned": 0
+    },
+    {
+      "event_id": "b716bb18-1e4e-4e4b-9586-85248724c4ee",
+      "event": "task/progress",
+      "at": "2026-12-26T01:02:00.847119Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Fourth review: dispatch trusts the plan for executions placed before an urgent start; failing tests first"
+    },
+    {
+      "event_id": "bbf8971c-9519-4aac-a638-db6488556ae9",
+      "event": "task/progress",
+      "at": "2026-12-26T01:06:32.737581Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Dispatch fix done; running the five planner integration suites on the final tree"
+    },
+    {
+      "event_id": "83819d00-07bf-401f-aff4-c6bba6f7e83a",
+      "event": "task/progress",
+      "at": "2026-12-26T01:18:21.440743Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3d45519f-a0e9-47a1-9dc3-5ede7ca9ae8d",
+      "event": "task/progress",
+      "at": "2026-12-26T01:18:21.468983Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f7c720a0-3d53-4de3-94e1-1862b1bc9537",
+      "event": "task/progress",
+      "at": "2026-12-26T01:18:21.471765Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e3dc2dca-ca78-471f-9464-9003c7fe60d5",
+      "event": "task/progress",
+      "at": "2026-12-26T01:20:40.307870Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "baaa8c5b-dc2b-4edc-a650-dacb35265503",
+      "event": "check/passed",
+      "at": "2026-12-26T01:20:40.311406Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "31e29551e24813813c76d1e3aa2d8f403cf70c45",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "581af019-838e-424a-ba5f-75dd7bb350e3",
+      "event": "ticket/note",
+      "at": "2026-12-26T01:20:45.752644Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fourth review's finding fixed: the dispatch no longer looks at the latest start and one urgent run. In standby a held execution that fits before the urgent start without the RESUME lead wakes the planner when no other due record fits: a plan made in standby places it there only when it has no other start, and without AUTO_RESCHEDULE its planned start is the only one. leave_hold() clears held_replanned when it starts the standby, so a dispatch held there first plans again in standby and an execution with a later place does not wake anything (by reading, no case of its own).\nEvidence: window_closing_within_the_resume_time extended with (a) three urgent runs, (b) one urgent run and a 20 min task of higher priority after it, and (a) with AUTO_RESCHEDULE off, each under both strategies. Each failed on the previous code (first strategy, COMPACT) and passes now under both. Short before Long with RESUME not run while only Long is held: resume_time_counts_before_an_urgent_start, unchanged. DESIGN 9.2 step 10 corrected; the limitation about several short executions in a row in standby is in DESIGN 15 and in the guide's Reserved time. Number of cases unchanged (129). Integration on the final tree, one after another, private HOME: config 19/19, reschedule 8/8, scripting 47/47, hooks 41/41, safety 14/14. flow check passed at 31e29551e, tree 546c83cda.",
+      "tokens": null
+    },
+    {
+      "event_id": "008d01a9-8674-487b-b487-a71eeb67967d",
+      "event": "task/progress",
+      "at": "2026-12-26T01:21:03.859783Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "dd122e29-18b9-4de7-9c7b-d08ecec81f3a",
+      "event": "review/started",
+      "at": "2026-12-26T01:21:03.861119Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "eb467515-f57d-4ecd-8169-783f9fd2d05d",
+      "event": "task/progress",
+      "at": "2026-12-26T01:21:10.077583Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Independent reviewer started",
+      "attempt_id": "c896e275-a9a1-46d1-b91f-41e2a2166a2c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "3f096e77-b4f7-47a8-bfc1-34de499d7a68",
+      "event": "task/progress",
+      "at": "2026-12-26T01:22:22.811632Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Probing a task with several executions in standby before an urgent start"
+    },
+    {
+      "event_id": "6b9a1634-a699-416e-ba64-a7ce2c821690",
+      "event": "task/progress",
+      "at": "2026-12-26T01:32:08.015428Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a4920392-25f0-4d1e-a973-c51be20eeff3",
+      "event": "task/progress",
+      "at": "2026-12-26T01:32:08.015452Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "1e405ba9-a436-4db6-8e10-65d14b4c44a5",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T01:32:08.016969Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "31e29551e24813813c76d1e3aa2d8f403cf70c45",
+      "returned": 0
+    },
+    {
+      "event_id": "d7f5b49e-dca2-4b42-9a17-045a478e7537",
+      "event": "task/progress",
+      "at": "2026-12-26T01:33:12.298503Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Fifth review: two complete plans, the one with the RESUME time only when it loses nothing; failing tests first"
+    },
+    {
+      "event_id": "fe90ded0-621d-4fb8-a8ac-90859e1e4291",
+      "event": "task/progress",
+      "at": "2026-12-26T01:46:06.187591Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Two complete plans implemented; running unit and the five planner integration suites on the final tree"
+    },
+    {
+      "event_id": "27b907d8-e110-4bc5-b5d8-236cd262ef16",
+      "event": "task/progress",
+      "at": "2026-12-26T02:01:36.036772Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "32623dd7-2aab-4d4b-a1a7-d1d5760b31a4",
+      "event": "task/progress",
+      "at": "2026-12-26T02:01:36.065539Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9f48a2b5-50af-43cb-99f8-225a6fef7528",
+      "event": "task/progress",
+      "at": "2026-12-26T02:01:36.068551Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c7cd92ac-1573-4ad1-85ec-1364b0ba9808",
+      "event": "task/progress",
+      "at": "2026-12-26T02:03:57.246854Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddf06c35-26c8-4459-9a62-0df6164241ff",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "9dd0c373-235d-4b16-b6a7-75b32486f0a7",
+      "event": "check/passed",
+      "at": "2026-12-26T02:03:57.250219Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "dfaa11e0dd0bc4146916bf5733d1cfe174a9ef5f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "43709d40-c8a0-4e97-8a3c-e32583fc238c",
+      "event": "ticket/note",
+      "at": "2026-12-26T02:04:06.722035Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fifth review fixed (tree 95ffc7c425a1). The planner makes the complete plan without the RESUME time; only when an execution of it would meet the forecast urgent start with that time, a second complete plan is made with it, used only if every task has at least as many executions as in the first; otherwise the first stays unchanged and the dispatch decides. place_before_urgent() is deleted. Failing first on the old code: review cases a) and b) (unit), a) (hooks integration), and the fixed-seed random test resume_time_never_costs_an_execution (15 of its 64 pairs of plans lost executions). hold_end_starts_the_standby (replan after an unsafe hold) is added coverage and also passed on the old code. One-off sweep, not committed: 5600 random seeds in both strategies without a loss. Worst case 128 tasks x 1000 executions, 24 h, one run each: 138/148 ms COMPACT/ALTITUDE without, 166/185 ms with the second plan. Integration on the final tree: config 19, reschedule 8, scripting 47, hooks 41, safety 15, all passed; flow check passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "c5d86b73-fcf7-4085-b086-fbd2e93b342c",
+      "event": "ticket/note",
+      "at": "2026-12-26T02:04:10.517838Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Correction to the previous note: on the old code 21 (not 15) of the 64 random plans (32 seeds in both strategies) lost executions.",
+      "tokens": null
+    },
+    {
+      "event_id": "5d2ce27d-2b13-4537-aea1-b62d42858746",
+      "event": "task/progress",
+      "at": "2026-12-26T02:04:31.784712Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c66b2ea3-5a88-4bb1-90f3-0fc4e54be5f0",
+      "event": "review/started",
+      "at": "2026-12-26T02:04:31.786100Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "94aef001-1b75-4386-ad56-63d516fd104d",
+      "event": "task/progress",
+      "at": "2026-12-26T02:04:39.053184Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Independent review started",
+      "attempt_id": "033174a9-e319-4064-8ff5-de23a627b5f9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "c464e1e7-7949-4fb6-a0e7-efb6b92f5865",
+      "event": "task/progress",
+      "at": "2026-12-26T02:06:04.194364Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Read the diff; building isolated planner probes (mutant, abort, master comparison)"
+    },
+    {
+      "event_id": "09740037-77cf-4984-9321-db796d391c7b",
+      "event": "task/progress",
+      "at": "2026-12-26T02:16:16.689405Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Running the committed random test on a mutant and two targeted hooks/safety cases"
+    },
+    {
+      "event_id": "85e4b4d2-fd8b-447d-80cf-0966946d936f",
+      "event": "task/progress",
+      "at": "2026-12-26T02:18:38.003837Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "08ac694f-5b6b-40cf-a646-c469b7092128",
+      "event": "review/passed",
+      "at": "2026-12-26T02:18:38.005332Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "51c01676-4f2a-4697-b0f0-763c20058f8c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "dfaa11e0dd0bc4146916bf5733d1cfe174a9ef5f",
+      "returned": 0
+    },
+    {
+      "event_id": "540a1be7-95dc-4e7d-8172-e8345846eb68",
+      "event": "ticket/closed",
+      "at": "2026-12-26T02:19:01.134915Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T02:19:01.134883Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "428b393c9100ee2df9f08760da1eb03048ef67bf"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "61626bfbe6e0da61723b48e2b8692c2428355b95",
+        "tree": "0369d0105c986b48111f1c1f893b430c8e766ada",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T23:05:24.549195Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/0369d0105c98-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "61626bfbe6e0da61723b48e2b8692c2428355b95",
+        "tree": "0369d0105c986b48111f1c1f893b430c8e766ada",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T23:08:19.813654Z",
+        "duration_s": 175.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/0369d0105c98-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4b60403fc914c166be5d948873e9ee7a60ae97e8",
+        "tree": "46f76c8aeed24901d7bcc120c9b98f45714795f0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T23:37:17.692153Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/46f76c8aeed2-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4b60403fc914c166be5d948873e9ee7a60ae97e8",
+        "tree": "46f76c8aeed24901d7bcc120c9b98f45714795f0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-25T23:39:31.598013Z",
+        "duration_s": 133.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/46f76c8aeed2-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "afb80156e49387251ef571d1de58891fce0fb7aa",
+        "tree": "79e7a9e884482033b8031557eec9af8fe121ed9e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T00:17:13.187443Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/79e7a9e88448-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "afb80156e49387251ef571d1de58891fce0fb7aa",
+        "tree": "79e7a9e884482033b8031557eec9af8fe121ed9e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T00:19:27.999917Z",
+        "duration_s": 134.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/79e7a9e88448-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "17c9f94d7e7c09c1ff463cd0b5df06b9cfd79391",
+        "tree": "de5b5851786bc399130221356be6ca07cab339db",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T00:51:41.383364Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/de5b5851786b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "17c9f94d7e7c09c1ff463cd0b5df06b9cfd79391",
+        "tree": "de5b5851786bc399130221356be6ca07cab339db",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T00:53:56.349560Z",
+        "duration_s": 135.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/de5b5851786b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "31e29551e24813813c76d1e3aa2d8f403cf70c45",
+        "tree": "546c83cda451852b169d054587d02029a6f9b42f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T01:18:21.467736Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/546c83cda451-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "31e29551e24813813c76d1e3aa2d8f403cf70c45",
+        "tree": "546c83cda451852b169d054587d02029a6f9b42f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T01:20:40.305984Z",
+        "duration_s": 138.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/546c83cda451-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "dfaa11e0dd0bc4146916bf5733d1cfe174a9ef5f",
+        "tree": "95ffc7c425a1031156928a3de2336ed25a3580ff",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T02:01:36.064115Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/95ffc7c425a1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "dfaa11e0dd0bc4146916bf5733d1cfe174a9ef5f",
+        "tree": "95ffc7c425a1031156928a3de2336ed25a3580ff",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T02:03:57.245065Z",
+        "duration_s": 141.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5cd34d93-6c6b-414b-9e7e-5d5d07e1cf7a/95ffc7c425a1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. IDLE runs shortly before a predictable urgent start when no ordinary task can be planned. prepare() returns at candidate_count == 0 (indigo_agent_planner_plan.c:1459) before prepare_urgent(), so the plan result has no reserved_start; decide() step 11 (indigo_agent_planner.c, idle_due(device, now, reserved)) then passes 0. Reproduced with a probe built from test_agent_planner_hooks.c: IDLE_DELAY 1 min, an IDLE and a RESUME hook, one urgent task whose window opens in 110 s, no ordinary task: IDLE runs 40 s before the urgent start, the planner enters standby and the hook log is Idle;Wake;U;. This contradicts DESIGN.md 11 (table row IDLE), PROPERTIES.md and INDIGO_PLANNER_GUIDE.md ('not while the next planned or predictable urgent start is within IDLE_DELAY') and the ticket note. By reading, the same happens with AUTO_RESCHEDULE off once the plan is dirty, which the end of every urgent run makes it: reserved_start() returns 0. idle_hook_waits_for_an_urgent_start covers only a waiting ordinary task. Fix the code (or, if intended, the documents) and add the case.\n2. In standby with a RESUME hook that has @duration, a shorter execution that fits is not run. The dispatch check adds the RESUME lead to the run (indigo_agent_planner.c step 10, begin = now + lead) but the plan does not, so the repeated plan puts the same long execution first, and planner_exec_fitting() takes only records with start <= now, while the shorter one is planned after the long one. Reproduced: standby, RESUME hook @duration 10, urgent start in 15 min, Long (priority 5) 10 min, Short 2 min: Short would end after 12 min, but stays PLANNED behind Long and the planner reports Long as held (checked over the first 6 s); it cannot start later either, since when its record is due after 10 min the lead no longer fits. The ticket asks to prefer a shorter execution that fits and to wait only otherwise.",
+        "coverage": "Read the full diff, the ticket notes, decide(), the plan, exec and sky functions involved and the new tests; the scheduler reference 49fbc54a7 was compared by its documentation only, not its code. Probes outside the worktree: exact fit at the planned start ran before the urgent task in 12 of 12 runs; IDLE without ordinary tasks; standby with RESUME lead. Relied on the recorded unit and whitespace checks. Not run: integration suites, benchmark (52 ms not re-measured), hardware, the flaky requests_during_execution_do_not_hang; AUTO_RESCHEDULE off with a dirty plan was judged by reading.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "61626bfbe6e0da61723b48e2b8692c2428355b95",
+        "tree": "0369d0105c986b48111f1c1f893b430c8e766ada",
+        "at": "2026-12-25T23:16:54.637641Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. The RESUME time left free in a plan made in standby stays in the plan when the standby ends without RESUME, so ordinary work waits for up to the summed RESUME @duration for nothing. It is freed only in complete_occurrence(), case RESUME (indigo_agent_planner.c:2499-2505); resume_end is not looked at anywhere else. Introduced by the fix of finding 2 (4b60403fc). Both cases were reproduced with probes built from the hooks suite (RESUME hook @duration 10, IDLE_DELAY 1, AUTO_RESCHEDULE on, no urgent task needed); the same probes pass with the planner sources of 61626bfbe, where T runs at once.\n a) SAFE: standby after IDLE, unsafe conditions, a runnable task T, conditions safe again. The end of the hold plans while standby is still set (decide(), hold branch, about :3202-3215), so T is planned RESUME lead later; then leave_hold() runs SAFE instead of RESUME, and case SAFE (:2506) only clears standby. 8 s after SAFE succeeded the planner still reports WAITING, \"<T> starts at 16:40 UTC, as planned\", next start in 591 s; hook log Idle;Clear;.\n b) STOP and restart: standby, T added, RESUME hook running, STOP, EXECUTE_PLAN again. finish_execute()/reset_hooks() (:2175) clear standby and execute_started() (about :3476) keeps a plan that has PLANNED records, so the lead survives into a process that runs no RESUME. 8 s after the restart next start in 588 s; hook log Idle;Wake;.\n By reading, with a predictable urgent start the leftover lead also places after the urgent run an execution that would fit before it.\n DESIGN.md 7.12 and INDIGO_PLANNER_GUIDE.md (\"Late starts\": the end of a SAFE hook changes nothing in the plan) describe the behaviour that causes a).\n Suggested correction: whenever standby ends or is reset other than by RESUME while now < resume_end, make the plan dirty (or do not leave the lead when the hold end will run SAFE); correct the documents and add both cases to the integration suites.",
+        "coverage": "Whole diff read; focus on changes since 61626bfbe. Findings 1 and 2 of the previous round are fixed (code read, new tests read, recorded results relied on). Not rerun: unit and integration suites, benchmark. Not verified: other platforms, hardware; RESCHEDULE_PLAN while EXECUTE_PLAN runs in standby; NIGHT_START, urgent, pause and failing-hook ends of the standby by reading only.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4b60403fc914c166be5d948873e9ee7a60ae97e8",
+        "tree": "46f76c8aeed24901d7bcc120c9b98f45714795f0",
+        "at": "2026-12-25T23:51:45.586594Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. After an unsafe hold that began in standby, work that must start within the RESUME lead is lost for the night, although the SAFE hook makes RESUME unnecessary. Regression against master, introduced with the RESUME lead (4b60403fc); end_standby() cannot repair it, because SAFE never runs.\nCause: at the end of the hold decide() (indigo_agent_planner.c:3205-3221) plans while standby is still set, so plan_settings() (:1503) passes resume_lead and occupy_resume() (indigo_agent_planner_plan.c:317) blocks [now, now + lead]. An execution whose latest start lies in that interval gets no PLANNED record. leave_hold() (:3004) then finds no work in the night (work_in_night(), :2886), does not run SAFE and leaves standby set. Every later plan has the lead again, so the task never runs and the SAFE hooks are skipped too.\nReproduced with a probe built from the safety suite: IDLE hook, RESUME hook @duration 10, SAFE hook, SAFE_DELAY 0, AUTO_RESCHEDULE on; standby after IDLE, unsafe, task T added with @duration 2 and a window ending 8 min later, conditions safe again. Branch (afb80156e): T and SAFE have no record after 15 s, phase STANDBY, REASON \"nothing can run before 2026-12-27T06:41:26Z\". The same probe with the planner sources of master: SAFE runs, then T succeeds, RESUME does not run (hook log Idle;Clear;T;). By reading, the same happens without a @window when the end of the night leaves less than lead for the last possible start. No urgent task is involved.\nSuggested correction: leave no RESUME lead in the plan made at the end of the hold when leave_hold() would run SAFE for work in this night (in the night, startup_done, SAFE declared by an enabled hook); if the night has no work, nothing is lost, and the dispatch check still uses the real lead in standby. Add the case to test_agent_planner_safety.c and state the exception in DESIGN.md 7.1 and 12 and in the guide (\"Reserved time\").",
+        "coverage": "Read the whole diff master...afb80156e (planner sources, tests, documents). The previous finding is fixed: every end of standby goes through end_standby(), it plans again once, no replan loop found by reading; AUTO_RESCHEDULE off judged by reading. Ran one temporary probe on macOS arm64 against the branch and the master planner sources, each with a private HOME. Recorded checks and suites not rerun; no Linux, Windows or hardware run; benchmark figures not verified.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "afb80156e49387251ef571d1de58891fce0fb7aa",
+        "tree": "79e7a9e884482033b8031557eec9af8fe121ed9e",
+        "at": "2026-12-26T00:22:53.536168Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "In standby an execution whose only start lies before a forecast urgent run is still lost when its latest start is later than the end of that one urgent run. RESUME is not run, the executor waits in STANDBY and the window expires. Master runs RESUME and then the execution. This contradicts the guide (\"It never makes work impossible: an execution without another start is planned anyway, RESUME runs, and the execution starts if there is still time\", INDIGO_PLANNER_GUIDE.md \"Reserved time\"), DESIGN.md 7.1 (\"they never cost an execution its only start\") and the code comment in decide().\nCause: indigo_agent_planner.c:3301 takes \"execution->latest < urgent_start + duration of the urgent task\" as the test for \"has no start after the urgent run\". It looks at one urgent run only. The plan (place_before_urgent()) has already found that there is no start after it, but the time after that run may be taken by further urgent runs (@executions N without spacing, or another urgent task) or by ordinary work of higher priority.\nReproduced with probes built from the hooks suite, both strategies, AUTO_RESCHEDULE on: IDLE hook, RESUME hook @duration 10 (really 1 s), standby, urgent start 11 min ahead, T with @duration 2 added.\na) U @executions 3 @duration 10, window of T closing 28 min ahead: T is PLANNED at once, but PHASE STANDBY, REASON \"T would be interrupted by urgent task U at 16:41 UTC\", no RESUME record; after the three urgent runs T is FAILED \"window expired\" (log Idle;Wake;U;U;U;).\nb) U with one execution of 10 min, then H @priority 9 @duration 20 in the time after it, window of T closing 36 min ahead: T is not run before U, then U and H run and T expires.\nThe same probes with the planner sources of master: RESUME runs and T succeeds before U in every variant. The control with one urgent run and a window closing within it passes on the branch.\nSuggested correction: drop the condition on execution->latest. With AUTO_RESCHEDULE the plan is made again just before this check, so a due record that fits only without the lead has no other start in the plan; the urgent run needs RESUME anyway, and RESUME does not reset idle_ran, so IDLE follows at most once, so no loop follows. Without AUTO_RESCHEDULE the early RESUME is harmless for the same reason. Add cases a) and b) to window_closing_within_the_resume_time and correct the sentence \"whose latest start passes before the urgent run is over\" in DESIGN.md 9.2 step 10 (line 463).",
+        "coverage": "Whole diff read (planning, dispatch, hooks, tests, docs) at 17c9f94d7. Earlier findings (IDLE, RESUME lead, end of standby, unsafe hold in standby) are fixed by reading and by their cases, which were not rerun. Two probes were run on branch and master sources with a private HOME, plus a numeric check that 340 forecast urgent starts agree with eligibility to the second. Not verified: Windows and Linux builds, benchmark figures, the loss with AUTO_RESCHEDULE off (by reading only).",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "17c9f94d7e7c09c1ff463cd0b5df06b9cfd79391",
+        "tree": "de5b5851786bc399130221356be6ca07cab339db",
+        "at": "2026-12-26T01:01:07.206051Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "In standby the plan still gives up work because of the RESUME time when an execution, moved behind the urgent run only for that time, takes a place other work needs. place_before_urgent() (indigo_agent_planner_plan.c:595) places only what is left after the first COMPACT pass and never moves back what that pass put after the urgent run. The dispatch then has nothing due, RESUME is not run and the window expires. Master runs all of it. This contradicts the guide (\"It never makes work impossible\", INDIGO_PLANNER_GUIDE.md \"Reserved time\"), DESIGN.md 7.1 (\"they never cost an execution its only start\") and the comment above place_before_urgent(). It is a plan defect, not the dispatch condition of the previous round, and not the limitation in DESIGN 15 (that one concerns executions placed in a row before the urgent start).\na) A task with several executions. Standby, RESUME hook @duration 10 (really 1 s), urgent U @duration 10 starting in 11 min, T @duration 2 @executions 2, window of T closing 24 min ahead. The first execution goes to 21 min, after U; the second must follow it, so it has no start in either pass, although both fit before U. Reproduced in the executor with a probe from the hooks suite, both strategies, each run lasting its planned time: branch log Idle;Wake;U;T; with T[1] FAILED \"window expired\"; the same probe with the planner sources of master: both T SUCCEEDED before U. Two separate tasks instead of @executions 2 work on the branch.\nb) Two tasks. The same U and lead, H @priority 5 @duration 2 with the window closing at 24 min, L @duration 2 with the window from 15 to 24 min. H is moved to 21 min and takes the only start of L; L is unplanned. With resume_lead 0 the same plan places H at t0 and L after U. Reproduced with planner_plan(), both strategies.\nSuggested correction: when the pass with the RESUME time leaves an execution without a start, compare it with a complete COMPACT placement without that time and keep the one that places more, instead of only adding to the first; the dispatch already runs RESUME for an execution that fits without the lead. Add a) and b) to resume_hooks_count_before_an_urgent_start and a) to window_closing_within_the_resume_time.",
+        "coverage": "Previous finding rechecked and fixed: the dispatch no longer looks at latest and one urgent run; cases a), b) and AUTO_RESCHEDULE off are in window_closing_within_the_resume_time. leave_hold() replan, no wake for work with a later place, and no replan or wake/IDLE loop: judged by reading. Recorded unit and whitespace checks and the integration results in the notes relied on, not rerun. Not verified: hardware, Windows and Linux builds, benchmark figures.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "31e29551e24813813c76d1e3aa2d8f403cf70c45",
+        "tree": "546c83cda451852b169d054587d02029a6f9b42f",
+        "at": "2026-12-26T01:32:08.015167Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the whole driver diff, all test changes, benchmark, PROPERTIES.md, planner guide, mcp/agents/planner.md and DESIGN.md changes. Own planner probe, 300 seeds x 2 strategies x plan and replan: no lost execution, no overlap or start in the first urgent run, reasons consistent, 332 aborts restored every record; without the places_all() decision the probe lost 165 and the committed random test fails. Without urgent tasks 600 plans and replans are identical to master. ASAN/UBSAN clean on 26 seeds. Ran window_closing_within_the_resume_time and hold_end_starts_the_standby. Not verified: the full integration suites (the implementer's record is relied on), the benchmark times, Linux/Windows builds, real agents or hardware; dispatch together with plan was judged by reading and those two cases.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "dfaa11e0dd0bc4146916bf5733d1cfe174a9ef5f",
+        "tree": "95ffc7c425a1031156928a3de2336ed25a3580ff",
+        "at": "2026-12-26T02:18:38.003594Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-25T23:05:24.064175Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementation (0x03000016). Planning: _plan.c forecasts the runs of every urgent task that can run (prepare_urgent, reserve_urgent; duration, constraints, windows, spacing, retry delay, reachability, not during RUNNING work or reserved night hooks) and occupies their time like the night hook reservation, so COMPACT and ALTITUDE place ordinary executions around them. Dispatch: decide() step 10 forecasts again (planner_urgent_next) and holds a run that would still be active at an urgent start; with AUTO_RESCHEDULE it plans again once, otherwise another due record that fits runs, or it waits.\nDecisions, following Scheduler 49fbc54a7: strict comparison without tolerance (exact fit allowed); every urgent run is assumed to succeed; REASON \"<task> would be interrupted by urgent task <uuid> at HH:MM UTC\"; IDLE is not run within IDLE_DELAY of a forecast urgent start; planning waits (10 s at most each) for estimates of urgent tasks too; RESCHEDULE_PLAN outside EXECUTE_PLAN reserves as well. If the reserved urgent run does not start (pause, changed constraint), the rest of its time is planned again.\n@interrupt and running_checks() are unchanged. Unexpected arrivals with both modes stay covered by urgent_tasks_queued_and_after_current and urgent_abort_current_interrupts_and_the_task_runs_again.\nEvidence: 9 new test cases in the plan (5), altitude (2) and exec (2) unit suites, 4 in the hooks suite. A mutant without the dispatch check, the freeing of a missed reservation and the IDLE rule fails the 3 hooks cases for them. bench_planner_plan (M3 Pro): next urgent start 52 ms with 128 urgent tasks of 10 h; worst case plan unchanged at 129/138 ms, 100 ms with every second task urgent.\nIntegration on the final tree: config 19/19, reschedule 8/8, hooks 36/36, safety 12/12, scripting 46/47 then 47/47 on a full rerun. The failed case, requests_during_execution_do_not_hang (writes_are_answered(0), ADD not Ok), fails intermittently on the unmodified base too: 5 of 41 isolated runs against 3 of 36 with the change. Probable cause (not proven): the concurrent enumeration republishes the Alert left in ADD by the test's own barrier request before the new request is handled. The test was left unchanged.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-25T23:39:33.766949Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review fixes. 1) IDLE: idle_due() forecasts the urgent starts itself (planner_urgent_next over IDLE_DELAY) once IDLE is otherwise due, so it depends neither on an ordinary candidate nor on a plan that is not dirty. 2) RESUME: a plan made in EXECUTE_PLAN in standby leaves the RESUME lead free from t0 (resume_lead, occupy_resume()), both strategies; the dispatch check, planner_exec_fitting() and planner_exec_held() (REASON) use the same begin = now + lead.\nDecisions: NIGHT_START hooks still to come end the standby themselves, so the lead reaches at most to the start of that night; the forecast urgent start does not wait for the lead; RESUME hooks that end before the time the plan left for them make the plan dirty, otherwise the first run would wait for the rest of that time.\nOther plan/dispatch differences checked: STARTUP and SAFE hooks after a planning run are not reserved, the dispatch check then uses the real time and plans again; an urgent dispatch in standby still runs its RESUME hooks unreserved (DESIGN 15).\nEvidence: idle_hook_waits_without_an_ordinary_task (AUTO_RESCHEDULE off with a dirty plan, and on) and resume_time_counts_before_an_urgent_start (both strategies) failed before the fix and pass now; new too: resume_hook_shorter_than_its_duration (guards the reservation, passed before as well), unit case resume_hooks_delay_the_first_start, extended held_and_fitting_tasks. Units plan, altitude, exec, sky, task pass. Integration on the final tree, one after another: config 19/19, reschedule 8/8, scripting 47/47 (requests_during_execution_do_not_hang passed), hooks 39/39, safety 12/12. flow check passed at 4b60403fc, tree 46f76c8ae.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T00:19:34.886175Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Second review's finding fixed: every end of the standby goes through end_standby() (RESUME, SAFE and NIGHT_START that succeeded, an ordinary or urgent dispatch, reset_hooks() for STOP, ABORT, a failed hook, a lost agent and every process start). While the time the plan left for the RESUME hooks is not over it makes the plan dirty and forgets the reservation; the next plan is made outside the standby and leaves none, so it plans again once. Restart and detach: the plan is dirty after every attach. RESCHEDULE_PLAN is refused while EXECUTE_PLAN runs (A process is already running, covered in the reschedule suite), so the case for it in plan_settings() was dead and is removed. With AUTO_RESCHEDULE off the plan stays dirty and its starts stand until RESCHEDULE_PLAN.\nEvidence: safe_hook_frees_the_resume_time (safety suite, case a) and stopped_resume_hook_frees_its_time (hooks suite, case b with STOP and ABORT) failed on the previous code (the latter at its STOP pass; ABORT makes the plan dirty already) and pass now. The failing-hook, NIGHT_START and lost-agent ends are covered by the shared code, not by a case of their own. Units plan, altitude, exec, sky, task pass. Integration on the final tree, one after another, with a fresh private HOME: config 19/19, reschedule 8/8, scripting 47/47, hooks 40/40, safety 13/13. flow check passed at afb80156e, tree 79e7a9e88, also with a private HOME.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T00:54:02.551490Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Third review's finding fixed by changing the approach: the RESUME time occupies nothing in the plan any more. It counts only against the first forecast urgent start (clear_urgent()): an execution dispatched in standby begins after the lead but no later than its latest start, and is placed after the urgent run when it would still run at the urgent start. Executions left without a start are placed once more without the RESUME time (place_before_urgent()). The dispatch check and planner_exec_fitting() use the same begin (planner_exec_begin()). An execution that fits without the lead and has no start after the urgent run is not given up at the dispatch: RESUME runs at once and the check follows out of the standby. end_standby() makes the plan dirty only when the plan reserved an urgent run.\nEvidence: plain standby was affected as well. window_closing_within_the_resume_time (hooks suite; plain standby, both strategies, window closing within the lead and window reaching into the urgent run) and hold_in_standby_keeps_a_closing_window (safety suite) failed before their fixes and pass now. safe_hook_frees_the_resume_time extended with an urgent start; unit case resume_hooks_count_before_an_urgent_start replaces resume_hooks_delay_the_first_start. window_header() and add_future_task() moved to planner_test_common.h. The cases of the earlier findings pass unchanged. Units plan, altitude, exec, sky, task pass; worst plan 128/138 ms as before. Integration on the final tree, one after another, private HOME: config 19/19, reschedule 8/8, scripting 47/47, hooks 41/41, safety 14/14. flow check passed at 17c9f94d7, tree de5b58517.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T01:20:45.751195Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fourth review's finding fixed: the dispatch no longer looks at the latest start and one urgent run. In standby a held execution that fits before the urgent start without the RESUME lead wakes the planner when no other due record fits: a plan made in standby places it there only when it has no other start, and without AUTO_RESCHEDULE its planned start is the only one. leave_hold() clears held_replanned when it starts the standby, so a dispatch held there first plans again in standby and an execution with a later place does not wake anything (by reading, no case of its own).\nEvidence: window_closing_within_the_resume_time extended with (a) three urgent runs, (b) one urgent run and a 20 min task of higher priority after it, and (a) with AUTO_RESCHEDULE off, each under both strategies. Each failed on the previous code (first strategy, COMPACT) and passes now under both. Short before Long with RESUME not run while only Long is held: resume_time_counts_before_an_urgent_start, unchanged. DESIGN 9.2 step 10 corrected; the limitation about several short executions in a row in standby is in DESIGN 15 and in the guide's Reserved time. Number of cases unchanged (129). Integration on the final tree, one after another, private HOME: config 19/19, reschedule 8/8, scripting 47/47, hooks 41/41, safety 14/14. flow check passed at 31e29551e, tree 546c83cda.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T02:04:06.720598Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fifth review fixed (tree 95ffc7c425a1). The planner makes the complete plan without the RESUME time; only when an execution of it would meet the forecast urgent start with that time, a second complete plan is made with it, used only if every task has at least as many executions as in the first; otherwise the first stays unchanged and the dispatch decides. place_before_urgent() is deleted. Failing first on the old code: review cases a) and b) (unit), a) (hooks integration), and the fixed-seed random test resume_time_never_costs_an_execution (15 of its 64 pairs of plans lost executions). hold_end_starts_the_standby (replan after an unsafe hold) is added coverage and also passed on the old code. One-off sweep, not committed: 5600 random seeds in both strategies without a loss. Worst case 128 tasks x 1000 executions, 24 h, one run each: 138/148 ms COMPACT/ALTITUDE without, 166/185 ms with the second plan. Integration on the final tree: config 19, reschedule 8, scripting 47, hooks 41, safety 15, all passed; flow check passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T02:04:10.516394Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Correction to the previous note: on the old code 21 (not 15) of the 64 random plans (32 seeds in both strategies) lost executions.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "428b393c9100ee2df9f08760da1eb03048ef67bf",
+      "tree": "95ffc7c425a1031156928a3de2336ed25a3580ff",
+      "base": "master",
+      "at": "2026-12-26T02:19:01.051752Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-25T20:45:17.979979Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-25T20:47:14.622280Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 14181421.862,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 12
+    }
+  },
+  "journal": {
+    "entries": 124,
+    "sha256": "fc177849c9aef7a7c5e6f1d742c9ac5185a302c9c01e6b74413bdf8ca50eafad"
+  }
+}
