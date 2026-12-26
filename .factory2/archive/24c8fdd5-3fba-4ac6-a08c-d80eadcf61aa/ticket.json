@@ -1,0 +1,1009 @@
+{
+  "schema_version": 1,
+  "ticket_id": "24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa",
+  "revision": 62,
+  "title": "Fix #795: Restore unchanged PEC on parked LX200 OnStep mounts",
+  "description": "GitHub issue https://github.com/indigo-astronomy/indigo/issues/795 reports a regression after upgrading from INDIGO 2.0-374 to 3.0-12 on INDIGO Sky with a UMi 20S (OnStep) and A1 6.2.\n\nReproduced on macOS arm64 with the serial OnStep simulator, Mount Agent and Configuration Agent using the LX200 driver from tag 3.0-12 and from master. No physical hardware was tested. Save a profile with PEC disabled, park the mount and reload the profile. The driver rejects MOUNT_PEC even though PEC is already disabled, before sending a PEC command. CONFIG becomes ALERT, the Mount Agent filter deselects and disconnects the mount, and Configuration Agent reports failure. Unparked selection succeeds. Removing only MOUNT_PEC from the isolated device configuration lets the same profile load while parked. Saving the device again restores that entry.\n\nThe base mount driver saves MOUNT_PEC. The unconditional IS_PARKED rejection in indigo_drivers/mount_lx200/indigo_mount_lx200.driver prevents even an unchanged request from succeeding. Version 2.0-374 already rejected PEC while parked, but its filter did not wait for the outcome of each restored property.\n\nFix this locally in the LX200 driver. Accept an unchanged PEC request when it matches the known current state, publish OK and issue no PEC write. Preserve rejection of actual PEC changes while parked, including a differing saved value. Do not silently acknowledge an unknown or mismatched state. Leave policy for restoring a different value as a separate decision. Preserve unparked PEC changes, configuration persistence, other parked guards and shared CONFIG and agent error handling. Bump the driver version and regenerate the checked-in outputs with the existing generator.\n\nAdd simulator regression coverage for a saved profile reloaded while parked. Verify CONFIG and agent selection succeed, the mount stays connected and parked, and no PEC write or unpark command is sent. Cover matching disabled and enabled states, rejection of a real change while parked, and working PEC changes after unpark. Record reproduction and test results.",
+  "type": "bug",
+  "discovered_at": "2026-12-26T18:29:33Z",
+  "created_at": "2026-12-26T19:59:26.457120Z",
+  "status": "closed",
+  "branch": "ticket/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "22249f23-7074-4298-8a80-427226bdd164",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T20:00:23.467532Z",
+          "last_activity_at": "2026-12-26T20:47:58.034302Z",
+          "ended_at": "2026-12-26T20:47:58.034302Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2854566.77,
+          "tokens": null
+        },
+        {
+          "attempt_id": "77ec972b-fc59-4f32-a331-4e615f1b0816",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T20:49:53.518039Z",
+          "last_activity_at": "2026-12-26T22:10:47.103057Z",
+          "ended_at": "2026-12-26T22:10:47.103057Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 4853585.018,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:00:23.467532Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa"
+        },
+        {
+          "at": "2026-12-26T20:47:58.034302Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T20:49:53.518039Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T22:10:47.103057Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 7708151.788,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8d2ac602-b112-4d5b-8795-4ad6f0d4895b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T20:47:58.034443Z",
+          "last_activity_at": "2026-12-26T20:49:53.517910Z",
+          "ended_at": "2026-12-26T20:49:53.517910Z",
+          "outcome": {
+            "summary": "indigo_mount_lx200.driver:1271-1274 accepts an unterminated PEC status ending with a wire NUL. meade_counted_command replaces a received # with NUL but also returns partial byte counts on timeout. A temporary PTY probe on cc2e8aab41 sent bytes 49 00 without # in response to :$QZ?#. The actual onstep_read_pec returned 73 (confirmed idle) after timeout, so a parked disabled restore can report OK on unknown status. The probe wrapper recorded its output successfully and the inner assertion exited 1. Preserve whether # was received before stripping it, for example via an optional termination output from meade_counted_command, and require it in onstep_read_pec. Keep the existing Meade callers unchanged in behavior. Verify that the malformed reply returns unknown and valid I/P replies with or without the index dot still work.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 115483.467,
+          "tokens": null
+        },
+        {
+          "attempt_id": "22f06dcd-718a-438b-9fde-4b5da2aa55ca",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T22:10:47.103190Z",
+          "last_activity_at": "2026-12-26T22:11:15.964773Z",
+          "ended_at": "2026-12-26T22:11:15.964773Z",
+          "outcome": {
+            "summary": "Rechecked the raw PEC delimiter, preserved counted Meade responses, generated source and revised test records on de8ac40b4. Reviewed recorded 8/8 PTY replies, parked profile regressions and passing whitespace and unit checks. macOS arm64 serial simulator coverage was 208/209 with the independent ToupTek post-abort case tracked in f35ad3e0-a439-45bc-9367-1951f67ea253. No hardware, TCP or cross-platform verification.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 28861.583,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:47:58.034443Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T20:49:53.517910Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "indigo_mount_lx200.driver:1271-1274 accepts an unterminated PEC status ending with a wire NUL. meade_counted_command replaces a received # with NUL but also returns partial byte counts on timeout. A temporary PTY probe on cc2e8aab41 sent bytes 49 00 without # in response to :$QZ?#. The actual onstep_read_pec returned 73 (confirmed idle) after timeout, so a parked disabled restore can report OK on unknown status. The probe wrapper recorded its output successfully and the inner assertion exited 1. Preserve whether # was received before stripping it, for example via an optional termination output from meade_counted_command, and require it in onstep_read_pec. Keep the existing Meade callers unchanged in behavior. Verify that the malformed reply returns unknown and valid I/P replies with or without the index dot still work."
+        },
+        {
+          "at": "2026-12-26T22:10:47.103190Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T22:11:15.964773Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Rechecked the raw PEC delimiter, preserved counted Meade responses, generated source and revised test records on de8ac40b4. Reviewed recorded 8/8 PTY replies, parked profile regressions and passing whitespace and unit checks. macOS arm64 serial simulator coverage was 208/209 with the independent ToupTek post-abort case tracked in f35ad3e0-a439-45bc-9367-1951f67ea253. No hardware, TCP or cross-platform verification."
+        }
+      ],
+      "result": {
+        "summary": "Rechecked the raw PEC delimiter, preserved counted Meade responses, generated source and revised test records on de8ac40b4. Reviewed recorded 8/8 PTY replies, parked profile regressions and passing whitespace and unit checks. macOS arm64 serial simulator coverage was 208/209 with the independent ToupTek post-abort case tracked in f35ad3e0-a439-45bc-9367-1951f67ea253. No hardware, TCP or cross-platform verification.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 144345.05,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "51b00591-eab0-4c43-ad95-5dd23542dc13",
+      "event": "ticket/created",
+      "at": "2026-12-26T19:59:26.458353Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2458ed46-cd78-4f2a-8ac0-6a559a8b0061",
+      "event": "ticket/confirmed",
+      "at": "2026-12-26T20:00:11.482049Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "815ce986-cc80-4036-91c4-0a4eaffebe2e",
+      "event": "task/progress",
+      "at": "2026-12-26T20:00:23.467932Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Implementation started on branch ticket/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa"
+    },
+    {
+      "event_id": "ece48559-e5f2-4cf2-8ec1-9d079c839a22",
+      "event": "ticket/started",
+      "at": "2026-12-26T20:00:23.469595Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa",
+      "base": "master"
+    },
+    {
+      "event_id": "8de4a4ec-aad2-456e-b859-8d71c244b2cf",
+      "event": "task/progress",
+      "at": "2026-12-26T20:00:42.267498Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Implementer launched for LX200 PEC restore and OnStep simulator regression coverage.",
+      "attempt_id": "22249f23-7074-4298-8a80-427226bdd164",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0dcb0b46-5c07-44b3-bf14-9d0083ab5522",
+      "event": "task/progress",
+      "at": "2026-12-26T20:00:51.326492Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Inspecting PEC state handling and planning parked profile regression coverage",
+      "attempt_id": "22249f23-7074-4298-8a80-427226bdd164",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d9336767-ba0c-4856-949a-cda441112976",
+      "event": "task/progress",
+      "at": "2026-12-26T20:01:12.570930Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Building the baseline LX200 driver, agents and serial simulator on macOS arm64"
+    },
+    {
+      "event_id": "7d36894a-b877-47fe-a768-7be3d32f01e6",
+      "event": "task/progress",
+      "at": "2026-12-26T20:02:51.581659Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Adding saved-profile and differing PEC cases using real agents and simulator command counts"
+    },
+    {
+      "event_id": "50aff5ca-290c-493e-b95c-62cd527e0abd",
+      "event": "task/progress",
+      "at": "2026-12-26T20:03:12.131116Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Running existing OnStep option and parked-guard tests with version 3.0.0.100"
+    },
+    {
+      "event_id": "3a4cce82-62f1-4041-8375-9d1b69f7631f",
+      "event": "task/progress",
+      "at": "2026-12-26T20:04:21.856286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Linking agents through existing archive rules and registering two OnStep PEC profile cases"
+    },
+    {
+      "event_id": "6abceddb-e869-4fec-b370-3ff63d74c10f",
+      "event": "task/progress",
+      "at": "2026-12-26T20:04:31.206777Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Running both new parked profile tests on the unmodified driver to reproduce #795"
+    },
+    {
+      "event_id": "9a96cec9-1610-415f-90a5-06524386dd52",
+      "event": "ticket/note",
+      "at": "2026-12-26T20:05:03.221278Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Baseline on macOS arm64, non-interactive serial simulator only, zero hardware tests. make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator succeeded after retrying outside the sandbox for the bundled FTDI image and libusb build. From indigo_test, build/integration/test_mount_lx200_simulator onstep_options_and_partial_failures and park_rejects_motion_and_unpark_recovers each passed. On 3.0.0.100 the new onstep_parked_pec_ cases both failed at AGENT_CONFIG_LOAD after successful unparked selection and profile save. The generated parked rejection precedes the property copy and PEC write. Plan to retain that rejection for actual changes, check an apparent match against OnStep status on the queue, regenerate and run the same cases, recorded driver tests and configured checks.",
+      "tokens": null
+    },
+    {
+      "event_id": "0c4e1f96-b441-4fd0-b552-537904611e45",
+      "event": "task/progress",
+      "at": "2026-12-26T20:05:03.366005Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Keeping parked changes rejected and checking matching PEC against a fresh OnStep status"
+    },
+    {
+      "event_id": "0866989a-185d-459c-b104-f508becd8c07",
+      "event": "task/progress",
+      "at": "2026-12-26T20:05:40.756751Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Retesting both parked profile cases with PEC readback, mismatches and unparked writes"
+    },
+    {
+      "event_id": "d18b1ac4-62a5-463b-951a-ccda96a1a2e8",
+      "event": "task/progress",
+      "at": "2026-12-26T20:06:57.579995Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Reusing the validated connection status and checking for unknown PEC after unacknowledged writes"
+    },
+    {
+      "event_id": "5323fefc-9bba-469a-8429-a156247c3c77",
+      "event": "task/progress",
+      "at": "2026-12-26T20:07:34.301932Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Regenerating 3.0.0.101 and verifying agent restores use only the connection read"
+    },
+    {
+      "event_id": "c71e336a-9c98-4d8b-b08d-2868373a4586",
+      "event": "task/progress",
+      "at": "2026-12-26T20:07:44.924168Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Documenting parked PEC protocol behavior and updating the LX200 integration case count"
+    },
+    {
+      "event_id": "7380f119-8b66-46b4-b5d1-40b9efe2abc4",
+      "event": "task/progress",
+      "at": "2026-12-26T20:08:06.042266Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Running python3 tools/run_driver_test.py mount_lx200, all 209 serial simulator cases"
+    },
+    {
+      "event_id": "2ce06bd4-3d3a-47ad-a767-1552e5c806ad",
+      "event": "task/progress",
+      "at": "2026-12-26T20:08:35.559264Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Comparing all three generated outputs and confirming simulator and hardware case inventories"
+    },
+    {
+      "event_id": "a1fdaf77-6ac9-49fb-b991-71ec6dbdc307",
+      "event": "task/progress",
+      "at": "2026-12-26T20:44:14.632388Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "15c17dae-d00a-41b7-86f2-3acc7b31117a",
+      "event": "task/progress",
+      "at": "2026-12-26T20:44:14.657627Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e2578010-d434-4597-a288-346e844d771a",
+      "event": "task/progress",
+      "at": "2026-12-26T20:44:14.659660Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4f4c1510-ae20-44ef-9de8-1520263814ba",
+      "event": "task/progress",
+      "at": "2026-12-26T20:47:50.386869Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ede932ef-bf90-4be9-9653-a0774025e69e",
+      "event": "check/passed",
+      "at": "2026-12-26T20:47:50.390905Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "cc2e8aab412876ddf461f80b477eb93cc99618c4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b481b658-3886-4ebf-9107-16e771ad8881",
+      "event": "task/progress",
+      "at": "2026-12-26T20:47:56.571794Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Auditing the final tree and cleaning build products after 209 serial passes and both checks"
+    },
+    {
+      "event_id": "b0674bd3-091f-45a2-813d-fd71487267cb",
+      "event": "task/progress",
+      "at": "2026-12-26T20:47:58.034520Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2ea95f40-749e-4446-98fd-a5b6facf750a",
+      "event": "review/started",
+      "at": "2026-12-26T20:47:58.035803Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "4a7308a8-7d06-4160-af50-e995438968ba",
+      "event": "ticket/note",
+      "at": "2026-12-26T20:48:05.392865Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fix and verification on macOS arm64, driver 3.0.0.101. Validated OnStep idle or playing status (including optional index dot) from the connection is reused, so a matching parked restore does not send an extra PEC query, PEC write or unpark. The queued handler verifies an apparent match with a status query if the earlier response was unknown or a no-reply write invalidated it. Mismatches and unconfirmed states still report ALERT. The two before/after profile tests now pass with real Mount and Configuration Agents, fresh CONFIG and PEC results, retained parked selection, genuine changes rejected, real writes after unpark, malformed/armed replies refused and differing saved values rejected on the next park. Clean regeneration reproduced .c, .h and _main.c byte-for-byte. The existing test archive rules built both missing agent archives from the ticket worktree. python3 tools/run_driver_test.py mount_lx200 recorded 209/209 serial simulator cases passed. Inventory is 212 integration cases including 3 opt-in TCP cases and 35 hardware cases. Hardware run/passed 0/0. No TCP, Linux or Windows run. Factory flow check passed whitespace and unit on cc2e8aab4 with 1004 PASS and zero FAIL lines in the unit log. make -C indigo_test test-clean completed and the ticket worktree is clean.",
+      "tokens": null
+    },
+    {
+      "event_id": "ab1a7629-b8a9-4a09-82b3-5c3f9bd53ee4",
+      "event": "task/progress",
+      "at": "2026-12-26T20:48:11.796875Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Independent reviewer launched to check the LX200 driver, tests and documentation.",
+      "attempt_id": "8d2ac602-b112-4d5b-8795-4ad6f0d4895b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "143b6eb3-cb27-49b2-b3be-2e454d2706b6",
+      "event": "task/progress",
+      "at": "2026-12-26T20:48:19.360833Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Reviewing parked PEC dispatch, status validation and generated LX200 code",
+      "attempt_id": "8d2ac602-b112-4d5b-8795-4ad6f0d4895b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "75462a6e-7a5c-4446-93f8-389966f50c95",
+      "event": "task/progress",
+      "at": "2026-12-26T20:49:01.190382Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Checking profile regression assertions, test linkage and PEC protocol documentation"
+    },
+    {
+      "event_id": "64b14791-9274-4c80-bbea-feddaa28159f",
+      "event": "task/progress",
+      "at": "2026-12-26T20:49:29.011039Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Probing an untested unterminated PEC status ending in NUL through a temporary serial PTY"
+    },
+    {
+      "event_id": "6104ab8a-f361-4cb0-9ecc-60196aa7bc1c",
+      "event": "task/progress",
+      "at": "2026-12-26T20:49:40.010752Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Check command-1 started: python3 - <<'PY' import os,pty,tempfile,subprocess,select source=r\"\"\" #include \"indigo_drivers/mount_lx200/indigo_mount_lx200.c\" int main(int argc, ch"
+    },
+    {
+      "event_id": "2486ac20-1a52-4863-92e8-145cf5f4dd97",
+      "event": "task/progress",
+      "at": "2026-12-26T20:49:41.079791Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "21d3f2c7-9317-4548-8a8c-8c940606d78e",
+      "event": "check/passed",
+      "at": "2026-12-26T20:49:41.085138Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "cc2e8aab412876ddf461f80b477eb93cc99618c4",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "6134040b-4f94-4d45-a986-1dbdde5a19f6",
+      "event": "task/progress",
+      "at": "2026-12-26T20:49:53.518033Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "e8f9fd64-5af1-4cee-ab2f-d73a18a2e2e6",
+      "event": "task/progress",
+      "at": "2026-12-26T20:49:53.518072Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "17cf30a8-cf63-467a-a33a-20bf6511182a",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T20:49:53.519751Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "cc2e8aab412876ddf461f80b477eb93cc99618c4",
+      "returned": 0
+    },
+    {
+      "event_id": "df27d042-dbf6-44ba-a442-8a853a8e3b29",
+      "event": "task/progress",
+      "at": "2026-12-26T20:50:20.189162Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Implementer resumed to verify the PEC status delimiter before accepting a parked restore.",
+      "attempt_id": "77ec972b-fc59-4f32-a331-4e615f1b0816",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9f8f2e3f-49f5-45ac-9424-db41a4e197de",
+      "event": "task/progress",
+      "at": "2026-12-26T20:50:25.061913Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Reproducing the review finding with a PTY assertion for actual PEC frame termination",
+      "attempt_id": "77ec972b-fc59-4f32-a331-4e615f1b0816",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5ba6995d-18f6-4453-9a82-8980ac16f95b",
+      "event": "task/progress",
+      "at": "2026-12-26T20:50:50.868610Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Checking the original wire delimiter before any Meade response normalization"
+    },
+    {
+      "event_id": "3518d4c1-7e3d-4121-bd69-a1e5a100580e",
+      "event": "task/progress",
+      "at": "2026-12-26T20:50:56.054716Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Retesting the four NUL-ended replies and four correctly terminated PEC replies"
+    },
+    {
+      "event_id": "ccea47f4-f125-41fe-8c36-117d926c1a16",
+      "event": "task/progress",
+      "at": "2026-12-26T20:50:57.888451Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Repeating python3 tools/run_driver_test.py mount_lx200 after the PEC delimiter correction"
+    },
+    {
+      "event_id": "c4831c4b-39a5-44ea-a5df-b195e4123e90",
+      "event": "task/progress",
+      "at": "2026-12-26T20:51:13.235690Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Checking generated source reproducibility and reviewing both existing Meade call sites"
+    },
+    {
+      "event_id": "161a9f4d-5368-4995-9c7b-a1d5a5aaad8d",
+      "event": "ticket/note",
+      "at": "2026-12-26T21:27:28.967797Z",
+      "actor": "human/Peter Polakovic",
+      "text": "On cc2e8aab4 a revised PTY probe with a non-zero failure exit reproduced all four unterminated PEC status errors (I or P, with or without a dot, followed by a wire NUL). The new raw reader preserves the actual # delimiter for OnStep validation and the original counted wrapper for the two Meade call sites. After regeneration the same probe passed 8/8. The subsequent recorded serial run passed 208/209 including both new profile tests, with one failure in lx200_goto_abort_keeps_alert_while_decelerating on ToupTek. The assertion at test_mount_lx200_simulator.c:5056 checked the coordinates of the next goto after a successful stop. This model does not use either changed PEC or Meade response path. The earlier 209/209 run passed the same case. Rechecking without unrelated changes.",
+      "tokens": null
+    },
+    {
+      "event_id": "9b63fa7d-1f5c-4014-b78a-a5bd05520ad4",
+      "event": "task/progress",
+      "at": "2026-12-26T21:27:29.191559Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Repeating the failed cross-model abort case in isolation on the unchanged candidate"
+    },
+    {
+      "event_id": "1f305045-1ae8-4c27-bb00-578aa43c34f1",
+      "event": "task/progress",
+      "at": "2026-12-26T21:30:14.484514Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Comparing the isolated ToupTek abort on reviewed and original code in temporary binaries"
+    },
+    {
+      "event_id": "bd028ca2-9282-4958-ac06-05f188393fc0",
+      "event": "task/progress",
+      "at": "2026-12-26T21:31:09.683983Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Repeating the 209-case recorded run after reproducing the ToupTek failure on master"
+    },
+    {
+      "event_id": "db5eaabf-18c5-4888-b0b5-6ed54d8c5a55",
+      "event": "task/progress",
+      "at": "2026-12-26T21:31:33.072867Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Comparing the first OK coordinates with the next ToupTek position poll in temporary probes"
+    },
+    {
+      "event_id": "8f5ca91d-9f8f-4e46-8e9f-0ee020528e7d",
+      "event": "ticket/note",
+      "at": "2026-12-26T21:32:33.729737Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The isolated abort case repeated the ToupTek failure. Temporary diagnostic builds with the original driver from master and the candidate used the same ToupTek scenario. At first OK, master reported RA 6.473889 h and the candidate 6.456667 h, both DEC 12.5 degrees. Both reported the requested RA 6.25 h and DEC 12.5 degrees at the next poll. The status query GU followed the GR position sample by 159 ms on both. The simulator starts at a sidereal-time dependent home RA, so the slew can end between those reads. No ToupTek code or assertion changed in this PEC ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "5fffcc59-478c-44e9-910a-5fdc67eab366",
+      "event": "task/progress",
+      "at": "2026-12-26T22:07:06.946472Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check command-1 started: python3 - <<'PY' import os,pty,tempfile,subprocess,select source=r\"\"\" #include \"indigo_drivers/mount_lx200/indigo_mount_lx200.c\" int main(int argc, ch"
+    },
+    {
+      "event_id": "4b54a861-766e-4a91-b53f-273a6b963e11",
+      "event": "task/progress",
+      "at": "2026-12-26T22:07:08.711628Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "e1d953c9-42f6-4727-8d37-74b05bc41d02",
+      "event": "check/passed",
+      "at": "2026-12-26T22:07:08.716526Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "de8ac40b4052c380fada39a049f628f6aa899c34",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c2f02e84-a828-4581-964e-391a7c76d73f",
+      "event": "task/progress",
+      "at": "2026-12-26T22:07:15.796471Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3ce86d32-d547-4627-bf42-597da1b90732",
+      "event": "task/progress",
+      "at": "2026-12-26T22:07:15.837801Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a875201e-727e-4608-84f4-ed39fe5e6a73",
+      "event": "task/progress",
+      "at": "2026-12-26T22:07:15.840264Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5693ea6f-6e13-4f12-88bc-ca9d67e88128",
+      "event": "ticket/note",
+      "at": "2026-12-26T22:07:30.534708Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final recorded rerun after make -C indigo_test test-clean, using python3 tools/run_driver_test.py mount_lx200 and version 3.0.0.101 on macOS arm64, passed 208 of 209 serial simulator cases. Both new lx200_onstep_parked_pec_disabled and lx200_onstep_parked_pec_enabled passed, as did all other cases except the pre-existing ToupTek post-abort coordinate assertion in lx200_goto_abort_keeps_alert_while_decelerating. The owner authorized separate follow-up f35ad3e0-a439-45bc-9367-1951f67ea253 for this issue. The failed run is preserved in the driver README and TEST_SUMMARY. No hardware (0/0), TCP or additional platform tests. The final Factory PTY check on de8ac40b4 passed all eight cases and propagates probe failures. The generated source, header and main stub match clean regeneration.",
+      "tokens": null
+    },
+    {
+      "event_id": "8d74dae0-4abf-4c9c-9bf1-f41869dd5010",
+      "event": "task/progress",
+      "at": "2026-12-26T22:10:27.824200Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "91dfcda8-d156-43f5-9045-661e92b39e1d",
+      "event": "check/passed",
+      "at": "2026-12-26T22:10:27.830312Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "de8ac40b4052c380fada39a049f628f6aa899c34",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "16e0cd51-00f0-4b8f-9713-e83f3390bdae",
+      "event": "task/progress",
+      "at": "2026-12-26T22:10:36.084156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ee121634-bc4f-40aa-89ed-b7d64adb10ce",
+      "text": "Confirming only the known ToupTek case failed and cleaning the test build for handoff"
+    },
+    {
+      "event_id": "f5038812-da6e-4110-adb4-8e48c958a78d",
+      "event": "task/progress",
+      "at": "2026-12-26T22:10:47.103311Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c9584e81-92de-498c-af51-c4aea1ae8cab",
+      "event": "review/started",
+      "at": "2026-12-26T22:10:47.104886Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f25254b6-bdc2-4f1b-8b97-224893a762b2",
+      "event": "task/progress",
+      "at": "2026-12-26T22:10:58.182495Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Independent reviewer rechecking the PEC delimiter correction and final test evidence.",
+      "attempt_id": "22f06dcd-718a-438b-9fde-4b5da2aa55ca",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b7bb85e6-2ce7-43b8-bf4e-c984efa127ef",
+      "event": "task/progress",
+      "at": "2026-12-26T22:11:02.169865Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Rechecking wire delimiter validation, Meade compatibility and updated test evidence",
+      "attempt_id": "22f06dcd-718a-438b-9fde-4b5da2aa55ca",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c140504f-5b48-47cc-bdde-37eb5622e674",
+      "event": "task/progress",
+      "at": "2026-12-26T22:11:15.964888Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "138963dc-8c5f-418e-8159-11e96e476147",
+      "event": "review/passed",
+      "at": "2026-12-26T22:11:15.966221Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "93d8a17b-8102-4fe4-915e-c7c1400ff7dd",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "de8ac40b4052c380fada39a049f628f6aa899c34",
+      "returned": 0
+    },
+    {
+      "event_id": "6ca23400-0d57-46c7-a3e5-634a63cac70f",
+      "event": "ticket/closed",
+      "at": "2026-12-26T22:18:46.944175Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T22:18:46.944148Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "2f24c04006a4ed52d01f97316726ac936eeb2aa8"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cc2e8aab412876ddf461f80b477eb93cc99618c4",
+        "tree": "634046d66cb655af187e6e452e3cfe0cddeaadf5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T20:44:14.656801Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa/634046d66cb6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "cc2e8aab412876ddf461f80b477eb93cc99618c4",
+        "tree": "634046d66cb655af187e6e452e3cfe0cddeaadf5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T20:47:50.384301Z",
+        "duration_s": 215.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa/634046d66cb6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 - <<'PY'\nimport os,pty,tempfile,subprocess,select\nsource=r\"\"\"\n#include \"indigo_drivers/mount_lx200/indigo_mount_lx200.c\"\nint main(int argc, char **argv) {\n  lx200_private_data data = {0};\n  indigo_device dev = {0};\n  dev.private_data = &data;\n  data.timeout = 1;\n  data.handle = indigo_uni_open_serial(argv[1], 0);\n  if (!data.handle) return 2;\n  char status = onstep_read_pec(&dev);\n  printf(\"OnStep readback for I NUL without delimiter = %d (%s)\\n\", status, status == 'I' ? \"confirmed idle\" : \"unknown\");\n  indigo_uni_close(&data.handle);\n  return status != 0;\n}\n\"\"\"\nwith tempfile.TemporaryDirectory() as d:\n exe = d + \"/pec-probe\"\n subprocess.run([\"cc\",\"-x\",\"c\",\"-\",\"-I.\",\"-Iindigo_libs\",\"-Lbuild/lib\",\"-lindigo\",\"-lindigocat\",\"-o\",exe],input=source.encode(),check=True)\n master,slave=pty.openpty()\n proc=subprocess.Popen([exe,os.ttyname(slave)],env={**os.environ,\"DYLD_LIBRARY_PATH\":os.path.abspath(\"build/lib\")})\n if select.select([master],[],[],3)[0]:\n  req=os.read(master,128)\n  print(\"wire request\", req, flush=True)\n  if req==b\":$QZ?#\": os.write(master,b\"I\\0\")\n print(\"probe exit\",proc.wait(timeout=5))\nPY",
+        "commit": "cc2e8aab412876ddf461f80b477eb93cc99618c4",
+        "tree": "634046d66cb655af187e6e452e3cfe0cddeaadf5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T20:49:41.076856Z",
+        "duration_s": 1.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa/634046d66cb6-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "python3 - <<'PY'\nimport os,pty,tempfile,subprocess,select\nsource=r\"\"\"\n#include \"indigo_drivers/mount_lx200/indigo_mount_lx200.c\"\nint main(int argc, char **argv) {\n  lx200_private_data data = { 0 };\n  indigo_device dev = { 0 };\n  dev.private_data = &data;\n  data.timeout = 1;\n  data.handle = indigo_uni_open_serial(argv[1], 0);\n  if (!data.handle) return 2;\n  char status = onstep_read_pec(&dev);\n  printf(\"readback %d expected %d\\n\", status, argv[2][0]);\n  indigo_uni_close(&data.handle);\n  return status != argv[2][0];\n}\n\"\"\"\nwith tempfile.TemporaryDirectory() as d:\n exe = d + \"/pec-probe\"\n subprocess.run([\"cc\",\"-x\",\"c\",\"-\",\"-I.\",\"-Iindigo_libs\",\"-Lbuild/lib\",\"-lindigo\",\"-lindigocat\",\"-o\",exe],input=source.encode(),check=True)\n failed=0\n for reply,expected in [(b\"I\\0\",\"\"), (b\"P\\0\",\"\"), (b\"I.\\0\",\"\"), (b\"P.\\0\",\"\"), (b\"I#\",\"I\"), (b\"I.#\",\"I\"), (b\"P#\",\"P\"), (b\"P.#\",\"P\")]:\n  master,slave=pty.openpty()\n  with subprocess.Popen([exe,os.ttyname(slave),expected],env={**os.environ,\"DYLD_LIBRARY_PATH\":os.path.abspath(\"build/lib\")}) as proc:\n   req=os.read(master,128) if select.select([master],[],[],3)[0] else None\n   print(\"wire request\",req,\"reply\",reply,flush=True)\n   if req!=b\":$QZ?#\": raise RuntimeError(\"incorrect request or timeout\")\n   if os.write(master,reply)!=len(reply): raise RuntimeError(\"incomplete write\")\n   failed+=proc.wait(timeout=5)!=0\n  os.close(master)\n  os.close(slave)\n print(\"8 PTY tests,\",failed,\"failed\")\n raise SystemExit(bool(failed))\nPY",
+        "commit": "de8ac40b4052c380fada39a049f628f6aa899c34",
+        "tree": "695a24d51c7b8788e0eb317efe50d2cef6eb90ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T22:07:08.708908Z",
+        "duration_s": 1.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa/695a24d51c7b-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "de8ac40b4052c380fada39a049f628f6aa899c34",
+        "tree": "695a24d51c7b8788e0eb317efe50d2cef6eb90ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T22:07:15.836630Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa/695a24d51c7b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "de8ac40b4052c380fada39a049f628f6aa899c34",
+        "tree": "695a24d51c7b8788e0eb317efe50d2cef6eb90ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T22:10:27.821142Z",
+        "duration_s": 192.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa/695a24d51c7b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_mount_lx200.driver:1271-1274 accepts an unterminated PEC status ending with a wire NUL. meade_counted_command replaces a received # with NUL but also returns partial byte counts on timeout. A temporary PTY probe on cc2e8aab41 sent bytes 49 00 without # in response to :$QZ?#. The actual onstep_read_pec returned 73 (confirmed idle) after timeout, so a parked disabled restore can report OK on unknown status. The probe wrapper recorded its output successfully and the inner assertion exited 1. Preserve whether # was received before stripping it, for example via an optional termination output from meade_counted_command, and require it in onstep_read_pec. Keep the existing Meade callers unchanged in behavior. Verify that the malformed reply returns unknown and valid I/P replies with or without the index dot still work.",
+        "coverage": "Reviewed master...HEAD, generated dispatch and queue, agent integration cases, makefile linkage, documentation and recorded checks. Used one new temporary macOS PTY probe for incomplete input. No hardware, TCP, Linux or Windows run.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "cc2e8aab412876ddf461f80b477eb93cc99618c4",
+        "tree": "634046d66cb655af187e6e452e3cfe0cddeaadf5",
+        "at": "2026-12-26T20:49:53.517778Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Rechecked the raw PEC delimiter, preserved counted Meade responses, generated source and revised test records on de8ac40b4. Reviewed recorded 8/8 PTY replies, parked profile regressions and passing whitespace and unit checks. macOS arm64 serial simulator coverage was 208/209 with the independent ToupTek post-abort case tracked in f35ad3e0-a439-45bc-9367-1951f67ea253. No hardware, TCP or cross-platform verification.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "de8ac40b4052c380fada39a049f628f6aa899c34",
+        "tree": "695a24d51c7b8788e0eb317efe50d2cef6eb90ba",
+        "at": "2026-12-26T22:11:15.964678Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T20:05:03.219804Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Baseline on macOS arm64, non-interactive serial simulator only, zero hardware tests. make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/mount_lx200 -f ../../Makefile.drv all && make -C indigo_test build/integration/test_mount_lx200_simulator succeeded after retrying outside the sandbox for the bundled FTDI image and libusb build. From indigo_test, build/integration/test_mount_lx200_simulator onstep_options_and_partial_failures and park_rejects_motion_and_unpark_recovers each passed. On 3.0.0.100 the new onstep_parked_pec_ cases both failed at AGENT_CONFIG_LOAD after successful unparked selection and profile save. The generated parked rejection precedes the property copy and PEC write. Plan to retain that rejection for actual changes, check an apparent match against OnStep status on the queue, regenerate and run the same cases, recorded driver tests and configured checks.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T20:48:05.391508Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fix and verification on macOS arm64, driver 3.0.0.101. Validated OnStep idle or playing status (including optional index dot) from the connection is reused, so a matching parked restore does not send an extra PEC query, PEC write or unpark. The queued handler verifies an apparent match with a status query if the earlier response was unknown or a no-reply write invalidated it. Mismatches and unconfirmed states still report ALERT. The two before/after profile tests now pass with real Mount and Configuration Agents, fresh CONFIG and PEC results, retained parked selection, genuine changes rejected, real writes after unpark, malformed/armed replies refused and differing saved values rejected on the next park. Clean regeneration reproduced .c, .h and _main.c byte-for-byte. The existing test archive rules built both missing agent archives from the ticket worktree. python3 tools/run_driver_test.py mount_lx200 recorded 209/209 serial simulator cases passed. Inventory is 212 integration cases including 3 opt-in TCP cases and 35 hardware cases. Hardware run/passed 0/0. No TCP, Linux or Windows run. Factory flow check passed whitespace and unit on cc2e8aab4 with 1004 PASS and zero FAIL lines in the unit log. make -C indigo_test test-clean completed and the ticket worktree is clean.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T21:27:28.964755Z",
+        "actor": "human/Peter Polakovic",
+        "text": "On cc2e8aab4 a revised PTY probe with a non-zero failure exit reproduced all four unterminated PEC status errors (I or P, with or without a dot, followed by a wire NUL). The new raw reader preserves the actual # delimiter for OnStep validation and the original counted wrapper for the two Meade call sites. After regeneration the same probe passed 8/8. The subsequent recorded serial run passed 208/209 including both new profile tests, with one failure in lx200_goto_abort_keeps_alert_while_decelerating on ToupTek. The assertion at test_mount_lx200_simulator.c:5056 checked the coordinates of the next goto after a successful stop. This model does not use either changed PEC or Meade response path. The earlier 209/209 run passed the same case. Rechecking without unrelated changes.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T21:32:33.727761Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The isolated abort case repeated the ToupTek failure. Temporary diagnostic builds with the original driver from master and the candidate used the same ToupTek scenario. At first OK, master reported RA 6.473889 h and the candidate 6.456667 h, both DEC 12.5 degrees. Both reported the requested RA 6.25 h and DEC 12.5 degrees at the next poll. The status query GU followed the GR position sample by 159 ms on both. The simulator starts at a sidereal-time dependent home RA, so the slew can end between those reads. No ToupTek code or assertion changed in this PEC ticket.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T22:07:30.533246Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final recorded rerun after make -C indigo_test test-clean, using python3 tools/run_driver_test.py mount_lx200 and version 3.0.0.101 on macOS arm64, passed 208 of 209 serial simulator cases. Both new lx200_onstep_parked_pec_disabled and lx200_onstep_parked_pec_enabled passed, as did all other cases except the pre-existing ToupTek post-abort coordinate assertion in lx200_goto_abort_keeps_alert_while_decelerating. The owner authorized separate follow-up f35ad3e0-a439-45bc-9367-1951f67ea253 for this issue. The failed run is preserved in the driver README and TEST_SUMMARY. No hardware (0/0), TCP or additional platform tests. The final Factory PTY check on de8ac40b4 passed all eight cases and propagates probe failures. The generated source, header and main stub match clean regeneration.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "2f24c04006a4ed52d01f97316726ac936eeb2aa8",
+      "tree": "695a24d51c7b8788e0eb317efe50d2cef6eb90ba",
+      "base": "master",
+      "at": "2026-12-26T22:18:46.846612Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-26T19:59:26.457120Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-26T20:00:11.481697Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 7852496.838,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 75,
+    "sha256": "387e4b8115a05c9ac5484f349ecf02301c2c00279b43420f6d9c757372eddaca"
+  }
+}
