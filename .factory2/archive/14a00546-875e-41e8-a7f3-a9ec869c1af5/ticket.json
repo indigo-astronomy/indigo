@@ -1,0 +1,470 @@
+{
+  "schema_version": 1,
+  "ticket_id": "14a00546-875e-41e8-a7f3-a9ec869c1af5",
+  "revision": 21,
+  "title": "Update Factory and check redundant model overrides",
+  "description": "Upgrade the INDIGO Factory installation from the adjacent ai_factory_2 source using its supported upgrade procedure. Compare the four pre-existing uncommitted OpenAI and Anthropic model edits in .factory2/config.json with the upgraded defaults. Verify the effect of inheriting defaults versus reverting to the tracked values and report which overrides are redundant. Preserve the owner's uncommitted work, project-specific implementation tier, checks, rules and tickets.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-26T22:44:24.079002Z",
+  "status": "closed",
+  "branch": "ticket/14a00546-875e-41e8-a7f3-a9ec869c1af5",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "725cfdef-58f1-4bc9-a968-629e22766e89",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T22:45:20.481084Z",
+          "last_activity_at": "2026-12-26T22:47:24.657796Z",
+          "ended_at": "2026-12-26T22:47:24.657796Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 124176.712,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T22:45:20.481084Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/14a00546-875e-41e8-a7f3-a9ec869c1af5"
+        },
+        {
+          "at": "2026-12-26T22:47:24.657796Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 124176.712,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "94e0d44a-8c86-4980-b9c3-5d0e1c3d832f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9aafe9e0-527f-4929-a0cf-bdaca7d8bfb8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T22:47:24.657979Z",
+          "last_activity_at": "2026-12-26T22:48:09.283518Z",
+          "ended_at": "2026-12-26T22:48:09.283518Z",
+          "outcome": {
+            "summary": "Reviewed the two JSON diffs at e8e650261 against the owner's original edits, the source template at cf8ffca and the upstream model test. Traced project, local and ticket resolution, initialization, policy validation and tier selection. Relied on recorded upgrade, omission, policy and whitespace checks. No independent reruns or live provider calls.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 44625.539,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T22:47:24.657979Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T22:48:09.283518Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed the two JSON diffs at e8e650261 against the owner's original edits, the source template at cf8ffca and the upstream model test. Traced project, local and ticket resolution, initialization, policy validation and tier selection. Relied on recorded upgrade, omission, policy and whitespace checks. No independent reruns or live provider calls."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed the two JSON diffs at e8e650261 against the owner's original edits, the source template at cf8ffca and the upstream model test. Traced project, local and ticket resolution, initialization, policy validation and tier selection. Relied on recorded upgrade, omission, policy and whitespace checks. No independent reruns or live provider calls.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 44625.539,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ed26fb6f-5a08-4064-bd5a-3168124270ae",
+      "event": "ticket/created",
+      "at": "2026-12-26T22:44:24.080468Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3d0860c4-37ba-43e7-b5ad-6c98a158cf56",
+      "event": "ticket/confirmed",
+      "at": "2026-12-26T22:44:52.870032Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "0bd5065b-06fb-43e2-b290-341fc80b6090",
+      "event": "ticket/note",
+      "at": "2026-12-26T22:44:58.570627Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner confirmed the proposal and authorized starting the ticket and removing redundant model settings from .factory2/config.json. Remove model settings duplicated by the new defaults while preserving all effective model choices including the project implementation tier (strong), checks and unrelated settings. The four local edits are in scope and their effect must be preserved through inheritance. Verify before and after.",
+      "tokens": null
+    },
+    {
+      "event_id": "a994e084-4e63-4ff8-b05d-b83e3a33e0f7",
+      "event": "task/progress",
+      "at": "2026-12-26T22:45:20.481419Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "text": "Implementation started on branch ticket/14a00546-875e-41e8-a7f3-a9ec869c1af5"
+    },
+    {
+      "event_id": "9d26488a-b007-4c34-99ab-0675471df99d",
+      "event": "ticket/started",
+      "at": "2026-12-26T22:45:20.483133Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/14a00546-875e-41e8-a7f3-a9ec869c1af5",
+      "base": "master"
+    },
+    {
+      "event_id": "d29ba4b3-abc7-4480-bc72-2e8f299e0850",
+      "event": "task/progress",
+      "at": "2026-12-26T22:45:25.921078Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "text": "Launching implementer for the Factory upgrade and effective configuration comparison",
+      "attempt_id": "725cfdef-58f1-4bc9-a968-629e22766e89",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "75d9172c-c0f6-4c33-be4a-dc144afa2fcc",
+      "event": "task/progress",
+      "at": "2026-12-26T22:45:52.229124Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "text": "Previewing the Factory upgrade and comparing tracked and local models with new defaults",
+      "attempt_id": "725cfdef-58f1-4bc9-a968-629e22766e89",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "504737db-023d-4000-8875-4a4d205c3615",
+      "event": "task/progress",
+      "at": "2026-12-26T22:46:09.818941Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "text": "Applying the previewed defaults and retaining only the strong implementation override"
+    },
+    {
+      "event_id": "7074af75-02e6-4389-bffe-0a7f37c55bd9",
+      "event": "task/progress",
+      "at": "2026-12-26T22:46:31.861048Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "text": "Testing partial model settings and the four local model choices through config show"
+    },
+    {
+      "event_id": "e7f8b677-6dae-49f6-aae0-031d4aaf5073",
+      "event": "task/progress",
+      "at": "2026-12-26T22:46:49.197508Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "text": "Verifying the required explicit policy against the owner’s effective config and all providers"
+    },
+    {
+      "event_id": "2f74bcd4-303b-4f11-ae79-d9d156f139cc",
+      "event": "ticket/note",
+      "at": "2026-12-26T22:47:04.650070Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Source cf8ffca upgrade changed only default_config.json. Its verification passed status, config show and ticket list --archive for 734 tickets, and repeat preview found no replacements. In the upgraded worktree, config show with tracked config still selected the older four names. Keeping only implementation strong failed INVALID_POLICY (shared routing rules must be explicit), and deleting only the four model names failed INVALID_POLICY (every tier needs a model and reasoning). With no models block there was no effective policy. The defaults are an initialization template. Kept the complete policy including the four owner edits, since none can be removed while retaining behavior. The final effective config and policy show for OpenAI, Anthropic and DeepSeek match the primary checkout. The sole model difference from the new template is implementation strong versus balanced.",
+      "tokens": null
+    },
+    {
+      "event_id": "f517fb01-891a-49a0-b316-d721a39908f5",
+      "event": "task/progress",
+      "at": "2026-12-26T22:47:11.556884Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7f25e399-0eea-4da5-a1ec-e695f5ae6146",
+      "event": "task/progress",
+      "at": "2026-12-26T22:47:11.580885Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1170314f-32fd-46cf-86ca-9553cc514c0d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a70f532e-fa7d-464e-b5a1-ca1fb0225755",
+      "event": "check/passed",
+      "at": "2026-12-26T22:47:11.582876Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e8e650261b751a6135e5411bd7b90e48cc1caa65",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "33427ad0-f544-41e8-97f7-5b0533072d28",
+      "event": "task/progress",
+      "at": "2026-12-26T22:47:24.658067Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "94e0d44a-8c86-4980-b9c3-5d0e1c3d832f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d960edb9-f459-42cb-b7a4-9f5290395f62",
+      "event": "review/started",
+      "at": "2026-12-26T22:47:24.659547Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ab868bcc-3c03-4f23-9287-c3c2d962b228",
+      "event": "task/progress",
+      "at": "2026-12-26T22:47:27.586974Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "94e0d44a-8c86-4980-b9c3-5d0e1c3d832f",
+      "text": "Launching independent reviewer for upgrade diff and model policy requirements",
+      "attempt_id": "9aafe9e0-527f-4929-a0cf-bdaca7d8bfb8",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cf4a89aa-3038-4f8e-93b9-6dd8f6f87576",
+      "event": "task/progress",
+      "at": "2026-12-26T22:47:49.996297Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "94e0d44a-8c86-4980-b9c3-5d0e1c3d832f",
+      "text": "Reviewing the upgrade diff against the owner edits and Factory configuration loading.",
+      "attempt_id": "9aafe9e0-527f-4929-a0cf-bdaca7d8bfb8",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "646b24c2-b812-409b-bcc7-75fbc5f1a233",
+      "event": "task/progress",
+      "at": "2026-12-26T22:48:09.283611Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "94e0d44a-8c86-4980-b9c3-5d0e1c3d832f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6b55c65c-7fb1-4568-8ce9-0fac53d7a349",
+      "event": "review/passed",
+      "at": "2026-12-26T22:48:09.284961Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "94e0d44a-8c86-4980-b9c3-5d0e1c3d832f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e8e650261b751a6135e5411bd7b90e48cc1caa65",
+      "returned": 0
+    },
+    {
+      "event_id": "1be12a4e-3bfb-4b41-b4f4-61f293a34358",
+      "event": "question/asked",
+      "at": "2026-12-26T22:48:31.583101Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Automatic approval review blocked flow close because it merges into master and pushes to origin. Do you authorize closing this ticket, merging the reviewed upgrade and the four required config.json edits into master, and pushing the resulting commits to origin/master?"
+    },
+    {
+      "event_id": "cef8c5d4-555f-439a-86af-e1713b52ee3f",
+      "event": "question/answered",
+      "at": "2026-12-26T22:48:57.080202Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner explicitly approved closing this ticket, merging the reviewed upgrade and required model settings into master and pushing to origin/master."
+    },
+    {
+      "event_id": "a9acba83-d8dc-4fec-b7c9-9c48726349ae",
+      "event": "ticket/closed",
+      "at": "2026-12-26T22:49:04.771180Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T22:49:04.771157Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "1ae0ae502aaef98528f5f8b6158fd7d6766b9cf9"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e8e650261b751a6135e5411bd7b90e48cc1caa65",
+        "tree": "54bbb8475da9ad4049dba79dc7caaa0d45f73db0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T22:47:11.580205Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/14a00546-875e-41e8-a7f3-a9ec869c1af5/54bbb8475da9-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed the two JSON diffs at e8e650261 against the owner's original edits, the source template at cf8ffca and the upstream model test. Traced project, local and ticket resolution, initialization, policy validation and tier selection. Relied on recorded upgrade, omission, policy and whitespace checks. No independent reruns or live provider calls.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e8e650261b751a6135e5411bd7b90e48cc1caa65",
+        "tree": "54bbb8475da9ad4049dba79dc7caaa0d45f73db0",
+        "at": "2026-12-26T22:48:09.283399Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T22:44:58.569349Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The owner confirmed the proposal and authorized starting the ticket and removing redundant model settings from .factory2/config.json. Remove model settings duplicated by the new defaults while preserving all effective model choices including the project implementation tier (strong), checks and unrelated settings. The four local edits are in scope and their effect must be preserved through inheritance. Verify before and after.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T22:47:04.648831Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Source cf8ffca upgrade changed only default_config.json. Its verification passed status, config show and ticket list --archive for 734 tickets, and repeat preview found no replacements. In the upgraded worktree, config show with tracked config still selected the older four names. Keeping only implementation strong failed INVALID_POLICY (shared routing rules must be explicit), and deleting only the four model names failed INVALID_POLICY (every tier needs a model and reasoning). With no models block there was no effective policy. The defaults are an initialization template. Kept the complete policy including the four owner edits, since none can be removed while retaining behavior. The final effective config and policy show for OpenAI, Anthropic and DeepSeek match the primary checkout. The sole model difference from the new template is implementation strong versus balanced.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Automatic approval review blocked flow close because it merges into master and pushes to origin. Do you authorize closing this ticket, merging the reviewed upgrade and the four required config.json edits into master, and pushing the resulting commits to origin/master?",
+        "at": "2026-12-26T22:48:31.581397Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "The owner explicitly approved closing this ticket, merging the reviewed upgrade and required model settings into master and pushing to origin/master.",
+        "answered_at": "2026-12-26T22:48:57.078799Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "1ae0ae502aaef98528f5f8b6158fd7d6766b9cf9",
+      "tree": "54bbb8475da9ad4049dba79dc7caaa0d45f73db0",
+      "base": "master",
+      "at": "2026-12-26T22:49:04.688146Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-26T22:44:24.079002Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-26T22:44:52.869896Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 168802.251,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 27,
+    "sha256": "d2f38d6686abfa87576c633d15c0b2ed357d992215dd456fb7110f1efa3e5c4e"
+  }
+}
