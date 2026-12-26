@@ -1,0 +1,1179 @@
+{
+  "schema_version": 1,
+  "ticket_id": "bcc0460e-78b9-495c-a77f-0e4ac473dccb",
+  "revision": 58,
+  "title": "indigo_agent_planner: Support moving targets and per-execution coordinates",
+  "description": "Implement moving-target support as one coherent Planner change covering @motion, @orbit and per-execution J2000 coordinates. Use Scheduler commits 8d3368639, c53f47f11, 4e7fd5459 and 825ec5013 as references. Reuse the shared indigocat orbit solver and Sequencer.js motion steps. Tracking-offset cleanup is scoped separately.\n\nSupport fixed @target with @motion in arcsec/s, arcsec/min or arcsec/h. Support @orbit as an alternative using MPC comet and asteroid records or explicit orbital elements. Use time-dependent orbit positions for constraints, visibility, quality and meridian flips. Supply the run position and motion through planner_task.ra, dec, ra_rate, dec_rate and rate_unit for scripts to apply. Keep @target fixed for @motion alone.\n\nStore predicted coordinates for planned executions and the coordinates supplied at actual start for execution history, preserving past positions across task edits and compatibility with older saved records. Cover parsing and round trips, time-dependent placement, script values and history across edits and reloads. Document the task format, examples and accuracy limitations.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-25T20:45:22.575686Z",
+  "status": "closed",
+  "branch": "ticket/bcc0460e-78b9-495c-a77f-0e4ac473dccb",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1db6736d-be43-4c50-8928-8987c706b887",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T10:51:27.420597Z",
+          "last_activity_at": "2026-12-26T11:06:40.538436Z",
+          "ended_at": "2026-12-26T11:06:40.538436Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 913117.839,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T10:51:27.420597Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-26T11:06:40.538436Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 913117.839,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b2f6414c-0e15-45a6-8ab1-f0f936dc0866",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T11:06:48.867612Z",
+          "last_activity_at": "2026-12-26T11:42:17.264330Z",
+          "ended_at": "2026-12-26T11:42:17.264330Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2128396.718,
+          "tokens": null
+        },
+        {
+          "attempt_id": "62ffd33e-7e79-4ae3-b034-fd43d825303e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T11:52:22.442814Z",
+          "last_activity_at": "2026-12-26T12:27:55.469400Z",
+          "ended_at": "2026-12-26T12:27:55.469400Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2133026.586,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a16982aa-3d96-40c8-a3a5-0409b38a24fa",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T12:45:28.442722Z",
+          "last_activity_at": "2026-12-26T12:51:12.969641Z",
+          "ended_at": "2026-12-26T12:51:12.969641Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 344526.919,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T11:06:48.867612Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/bcc0460e-78b9-495c-a77f-0e4ac473dccb"
+        },
+        {
+          "at": "2026-12-26T11:42:17.264330Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T11:52:22.442814Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T12:27:55.469400Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T12:45:28.442722Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T12:51:12.969641Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 4605950.223,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e7503888-05bd-44d5-912b-4a04decbd3d3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T11:42:17.264511Z",
+          "last_activity_at": "2026-12-26T11:52:22.442684Z",
+          "ended_at": "2026-12-26T11:52:22.442684Z",
+          "outcome": {
+            "summary": "1. (user-visible, reproduced) indigo_server/resource/planner.html:626-645, plannerMotionFields(): emptying one rate field removes the whole @motion. The input writes on every keystroke, and an empty text with inactive \"Off\" emits null, for which write() deletes the key. With \"@motion 45.2 -12.8 arcsec/min\", emptying the RA rate to retype it gives no @motion, then \"5 0 arcsec/h\", then \"50 0 arcsec/h\": the Dec rate and the unit are lost silently and the saved rate is 60 times too small. Keep the other rate and the unit while one field is empty; remove @motion only by an explicit choice. Add a page test that goes through the input component, not only write().\n\n2. (user-visible, minor, reproduced) planner.html:728, 846, 884-898, 981-990: planner.forms[\"new\"] is never cleared when the new-task text is replaced by the template (task added, or Reset). After one @orbit task was added, the next new task opens with \"Position by: orbital elements\". Clear the entry where newText is set to the template, and on Reset of a stored task's draft.\n\n3. (documentation, reproduced) indigo_drivers/agent_planner/doc/DESIGN.md:179 says a @position line after a @record line is refused. planner_task_parse() refuses only @execution there; such a file is accepted and the position is kept. Correct the sentence. DESIGN.md:122 still says a duplicated key is an error \"other than @execution\"; @position is now exempt too, as @record already was.\n\n4. (dead code, shown by calculation) indigo_agent_planner_sky.c:314-324, planner_position.clamped, script_position() in indigo_agent_planner.c:1805-1811 and the sentence in DESIGN.md 7.13: the limit of 3600 arcsec/s cannot trigger. indigocat_orbit_motion() takes a difference over 600 s, so neither rate can exceed 180 degrees / 600 s = 1080 arcsec/s. That is why it could not be tested. Remove the limit, the field and the message, and note this deviation from design 4.1 in the ticket; PLANNER_MAX_RATE stays for @motion.\n\n5. (documentation, small) DESIGN.md 4.7",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 605178.173,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c125111c-8ec2-4fde-b0b2-c5d4481901a0",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T12:27:55.469528Z",
+          "last_activity_at": "2026-12-26T12:45:28.442628Z",
+          "ended_at": "2026-12-26T12:45:28.442628Z",
+          "outcome": {
+            "summary": "1. (user-visible data loss, reproduced in a browser, introduced by the lazy rates of 48346386c) indigo_server/resource/planner.html:639 (lazy: true) with 843-847 plannerChangeField(): an unfinished rate is written into whatever is selected when its field disappears. The browser sends change to a focused input that is removed from the page; the field still holds the text of its old task, but plannerSetText() writes to the present planner.selected.\n   a) The new-task form holds an unsaved draft \"Precious new draft\". Select a stored task with @motion, type a rate and stay in the field; another client deletes that task. plannerTasksChanged() sets selected = null, the field is removed, and newText becomes the whole text of the deleted task (its @task UUID included) with the typed rate. The unsaved draft is lost without a message, and Save would create the deleted task again.\n   b) Save a new task, select another task and type a rate before the add is confirmed: selected moves to the added task, which gets a draft with the text of the other task. The agent refuses its Save (@task must equal the edited task), so nothing is stored there, but the draft is wrong.\n   The same steps with Priority, which is not lazy, change nothing, because write() finds no difference.\n   Bind a change to the task whose text the field was made from, and drop it when the selection is another one, for example by keeping plannerKey() with the sections and comparing it in plannerChangeField(). Add a page test: a rate typed but not finished, the selection changed by onUpdateProperty, then the change event; newText and the drafts of the other tasks stay as they were.\n",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1052973.1,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5dc92d41-e74e-4b7d-8357-aa6a943e4ccb",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T12:51:12.969778Z",
+          "last_activity_at": "2026-12-26T12:54:22.704124Z",
+          "ended_at": "2026-12-26T12:54:22.704124Z",
+          "outcome": {
+            "summary": "Third round, tree 56349cb07: judged the diff 48346386c..56349cb07; the C code is unchanged since the second review and rests on it and on the recorded unit check. The previous finding (both scenarios) reproduces on 48346386c and is gone here, in headless Chrome with trusted key and mouse events and a mock bus; about 30 edit sequences checked. The three new page tests fail against the page of 48346386c. Drift table recomputed with start times 5 s apart, all rows agree. Coverage limits: Chrome only, no Safari or Firefox; mock bus, no live agent. A rate not yet finished by Enter or leaving the field is discarded, and the stored rate shown, when the fields are rebuilt by the confirmation of another task's save and the same update also changes the text of this task; the agent normally confirms within one short handler, so this was only produced with the mock.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 189734.346,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T11:42:17.264511Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T11:52:22.442684Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. (user-visible, reproduced) indigo_server/resource/planner.html:626-645, plannerMotionFields(): emptying one rate field removes the whole @motion. The input writes on every keystroke, and an empty text with inactive \"Off\" emits null, for which write() deletes the key. With \"@motion 45.2 -12.8 arcsec/min\", emptying the RA rate to retype it gives no @motion, then \"5 0 arcsec/h\", then \"50 0 arcsec/h\": the Dec rate and the unit are lost silently and the saved rate is 60 times too small. Keep the other rate and the unit while one field is empty; remove @motion only by an explicit choice. Add a page test that goes through the input component, not only write().\n\n2. (user-visible, minor, reproduced) planner.html:728, 846, 884-898, 981-990: planner.forms[\"new\"] is never cleared when the new-task text is replaced by the template (task added, or Reset). After one @orbit task was added, the next new task opens with \"Position by: orbital elements\". Clear the entry where newText is set to the template, and on Reset of a stored task's draft.\n\n3. (documentation, reproduced) indigo_drivers/agent_planner/doc/DESIGN.md:179 says a @position line after a @record line is refused. planner_task_parse() refuses only @execution there; such a file is accepted and the position is kept. Correct the sentence. DESIGN.md:122 still says a duplicated key is an error \"other than @execution\"; @position is now exempt too, as @record already was.\n\n4. (dead code, shown by calculation) indigo_agent_planner_sky.c:314-324, planner_position.clamped, script_position() in indigo_agent_planner.c:1805-1811 and the sentence in DESIGN.md 7.13: the limit of 3600 arcsec/s cannot trigger. indigocat_orbit_motion() takes a difference over 600 s, so neither rate can exceed 180 degrees / 600 s = 1080 arcsec/s. That is why it could not be tested. Remove the limit, the field and the message, and note this deviation from design 4.1 in the ticket; PLANNER_MAX_RATE stays for @motion.\n\n5. (documentation, small) DESIGN.md 4.7"
+        },
+        {
+          "at": "2026-12-26T12:27:55.469528Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T12:45:28.442628Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. (user-visible data loss, reproduced in a browser, introduced by the lazy rates of 48346386c) indigo_server/resource/planner.html:639 (lazy: true) with 843-847 plannerChangeField(): an unfinished rate is written into whatever is selected when its field disappears. The browser sends change to a focused input that is removed from the page; the field still holds the text of its old task, but plannerSetText() writes to the present planner.selected.\n   a) The new-task form holds an unsaved draft \"Precious new draft\". Select a stored task with @motion, type a rate and stay in the field; another client deletes that task. plannerTasksChanged() sets selected = null, the field is removed, and newText becomes the whole text of the deleted task (its @task UUID included) with the typed rate. The unsaved draft is lost without a message, and Save would create the deleted task again.\n   b) Save a new task, select another task and type a rate before the add is confirmed: selected moves to the added task, which gets a draft with the text of the other task. The agent refuses its Save (@task must equal the edited task), so nothing is stored there, but the draft is wrong.\n   The same steps with Priority, which is not lazy, change nothing, because write() finds no difference.\n   Bind a change to the task whose text the field was made from, and drop it when the selection is another one, for example by keeping plannerKey() with the sections and comparing it in plannerChangeField(). Add a page test: a rate typed but not finished, the selection changed by onUpdateProperty, then the change event; newText and the drafts of the other tasks stay as they were.\n"
+        },
+        {
+          "at": "2026-12-26T12:51:12.969778Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T12:54:22.704124Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Third round, tree 56349cb07: judged the diff 48346386c..56349cb07; the C code is unchanged since the second review and rests on it and on the recorded unit check. The previous finding (both scenarios) reproduces on 48346386c and is gone here, in headless Chrome with trusted key and mouse events and a mock bus; about 30 edit sequences checked. The three new page tests fail against the page of 48346386c. Drift table recomputed with start times 5 s apart, all rows agree. Coverage limits: Chrome only, no Safari or Firefox; mock bus, no live agent. A rate not yet finished by Enter or leaving the field is discarded, and the stored rate shown, when the fields are rebuilt by the confirmation of another task's save and the same update also changes the text of this task; the agent normally confirms within one short handler, so this was only produced with the mock."
+        }
+      ],
+      "result": {
+        "summary": "Third round, tree 56349cb07: judged the diff 48346386c..56349cb07; the C code is unchanged since the second review and rests on it and on the recorded unit check. The previous finding (both scenarios) reproduces on 48346386c and is gone here, in headless Chrome with trusted key and mouse events and a mock bus; about 30 edit sequences checked. The three new page tests fail against the page of 48346386c. Drift table recomputed with start times 5 s apart, all rows agree. Coverage limits: Chrome only, no Safari or Firefox; mock bus, no live agent. A rate not yet finished by Enter or leaving the field is discarded, and the stored rate shown, when the fields are rebuilt by the confirmation of another task's save and the same update also changes the text of this task; the agent normally confirms within one short handler, so this was only produced with the mock.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1847885.619,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c86e9030-6af3-4fa7-ae95-8c026e667c6b",
+      "event": "ticket/created",
+      "at": "2026-12-25T20:45:22.576511Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "84aab4e0-29f2-46f9-b6d3-3b65b28dc55e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-25T20:47:14.873030Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "d36ef5e9-7acb-44d1-b420-a049ecf92862",
+      "event": "task/progress",
+      "at": "2026-12-26T10:51:27.420784Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "text": "Design started"
+    },
+    {
+      "event_id": "19a77c75-54b8-42e5-8016-73fac82737d7",
+      "event": "stage/started",
+      "at": "2026-12-26T10:51:27.421937Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970"
+    },
+    {
+      "event_id": "6917c65b-8c64-420f-a156-e6886c1f2996",
+      "event": "task/progress",
+      "at": "2026-12-26T10:51:47.237140Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "text": "Design started",
+      "attempt_id": "1db6736d-be43-4c50-8928-8987c706b887",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "f87d7d41-15f1-41af-a9dc-319741dd9fa8",
+      "event": "task/progress",
+      "at": "2026-12-26T10:52:10.158185Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "text": "Reading Scheduler parser and sky code, then the Planner plan and executor"
+    },
+    {
+      "event_id": "77d2d112-f75e-4807-b5cb-4995a138bf64",
+      "event": "task/progress",
+      "at": "2026-12-26T10:55:58.296152Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "text": "Measuring orbit cost, interpolation accuracy and storage size"
+    },
+    {
+      "event_id": "0e2c43d1-71a9-41f8-9d83-f1a87afc482b",
+      "event": "task/progress",
+      "at": "2026-12-26T10:59:00.808684Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "text": "Measurements done, writing design.md"
+    },
+    {
+      "event_id": "1558cb65-97ef-4e66-be25-b9a9c853ea73",
+      "event": "task/progress",
+      "at": "2026-12-26T11:00:33.713733Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "text": "design.md written, handing back to the coordinator"
+    },
+    {
+      "event_id": "b58751ab-2481-42ce-b3fe-3acaf10909d9",
+      "event": "stage/presented",
+      "at": "2026-12-26T11:00:54.363462Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "1dc43b98-1e36-47b5-99e5-1a09f0cd8420",
+      "event": "task/progress",
+      "at": "2026-12-26T11:06:40.538529Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "c876f677-0476-4add-bf02-32b3150f79b0",
+      "event": "stage/approved",
+      "at": "2026-12-26T11:06:40.540869Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "5f054c80-97e0-4120-bae4-40735d6bd970",
+      "file": "design.md"
+    },
+    {
+      "event_id": "fc43c70d-b002-4bdb-ad88-0b9cac4d0d88",
+      "event": "ticket/note",
+      "at": "2026-12-26T11:06:40.739378Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner approved design.md with both recommendations: Q1 option A (the @position line for every execution of a task with a position, fixed @target included) and Q2 option A (the drift with constant rates is only documented, no message at the start). The owner asked how the Scheduler handles Q2: it documents the limit in the same way.",
+      "tokens": null
+    },
+    {
+      "event_id": "e26c1e9f-b96b-4dd0-86d2-61e7d1a63c8c",
+      "event": "task/progress",
+      "at": "2026-12-26T11:06:48.868884Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Implementation started on branch ticket/bcc0460e-78b9-495c-a77f-0e4ac473dccb"
+    },
+    {
+      "event_id": "d60195fb-b59b-4edb-99a3-8cd984df0fe1",
+      "event": "ticket/started",
+      "at": "2026-12-26T11:06:48.873695Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/bcc0460e-78b9-495c-a77f-0e4ac473dccb",
+      "base": "master"
+    },
+    {
+      "event_id": "a6643f72-e8af-48b8-850d-83febf14e1bb",
+      "event": "task/progress",
+      "at": "2026-12-26T11:07:07.400804Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Implementer started",
+      "attempt_id": "b2f6414c-0e15-45a6-8ab1-f0f936dc0866",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "7e2bcc4f-60e2-4549-ae8b-c8bd3b5e0ca6",
+      "event": "task/progress",
+      "at": "2026-12-26T11:12:16.342897Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Step 1: time-dependent target in the sky module"
+    },
+    {
+      "event_id": "d7b33c9d-5aff-4e74-954c-28c47a96bb23",
+      "event": "task/progress",
+      "at": "2026-12-26T11:18:18.518602Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Steps 2-4: @motion, @orbit, @position and the script values; their unit tests"
+    },
+    {
+      "event_id": "d869f77a-f029-45f1-a2f0-b53c8c1fc081",
+      "event": "task/progress",
+      "at": "2026-12-26T11:22:23.886075Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Step 5: planner page and its test"
+    },
+    {
+      "event_id": "23b48073-2627-4718-83dd-a33337f906d1",
+      "event": "task/progress",
+      "at": "2026-12-26T11:26:08.042585Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Step 5 done (page tests pass); step 6: documents, benchmark; integration suites still running"
+    },
+    {
+      "event_id": "c7860520-1ec4-49f0-b463-a9028f0b4cc1",
+      "event": "task/progress",
+      "at": "2026-12-26T11:31:44.102446Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Documents, benchmark, ASan/UBSan run and page rendering done; waiting for the last integration suites"
+    },
+    {
+      "event_id": "67a3fb59-d993-4cbb-bdb0-6a9fe0db9b66",
+      "event": "ticket/note",
+      "at": "2026-12-26T11:31:44.297734Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementer: small deviations from the design. (1) The message about old elements writes an epoch outside the years 1970 to 3000 as 'JD x', because not every C library converts it. (2) verdict_of_the_wrapper_marks_the_defaults fails intermittently on the base too (4 of 6 runs): two tasks created in the same second are ordered by their random UUIDs. The case now gives the first task a priority; the planner is unchanged. (3) No recorded test run and no README change, as instructed.",
+      "tokens": null
+    },
+    {
+      "event_id": "eb6c425f-26fa-4f72-b99a-bb496859e0b1",
+      "event": "task/progress",
+      "at": "2026-12-26T11:38:21.564539Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c1410092-5300-40d1-9e89-7908fff35763",
+      "event": "task/progress",
+      "at": "2026-12-26T11:38:21.608884Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4f05ef9c-37e6-4328-9692-5284e9b6eee5",
+      "event": "task/progress",
+      "at": "2026-12-26T11:38:21.611197Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "05e8fc01-3ef8-4839-92a5-a611dcc68193",
+      "event": "task/progress",
+      "at": "2026-12-26T11:41:43.504986Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "448c40d3-6fad-40e7-80a9-f8ba92d59460",
+      "event": "check/passed",
+      "at": "2026-12-26T11:41:43.509907Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "21ba76c05c9384cd71090471812cfd46f1f85ac5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b70efbe8-583c-4f29-8878-8a0046419a2c",
+      "event": "task/progress",
+      "at": "2026-12-26T11:41:52.527288Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Implementation finished, flow check passed on the final tree"
+    },
+    {
+      "event_id": "24e35485-5934-41e4-8f74-186b1a36b20a",
+      "event": "task/progress",
+      "at": "2026-12-26T11:42:17.264587Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8a928c34-a445-4662-81a3-a6eaecdaec20",
+      "event": "review/started",
+      "at": "2026-12-26T11:42:17.266014Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "61bb68fa-e38b-44e1-944e-b9442dcb79aa",
+      "event": "task/progress",
+      "at": "2026-12-26T11:42:35.218670Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Reviewer started",
+      "attempt_id": "e7503888-05bd-44d5-912b-4a04decbd3d3",
+      "worker": {
+        "provider": null,
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "740aa988-d82c-4991-88f1-8a0cb16866e8",
+      "event": "task/progress",
+      "at": "2026-12-26T11:44:19.053842Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Building probes: old/new fixed plans, Horizons at southern and western sites, parser"
+    },
+    {
+      "event_id": "bdf50b31-e25f-4450-8f8e-9aca070d2e65",
+      "event": "task/progress",
+      "at": "2026-12-26T11:52:22.442806Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "98c47897-f7ce-4dab-8130-2167be0b2bb6",
+      "event": "task/progress",
+      "at": "2026-12-26T11:52:22.442837Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "809a4a4c-dd34-47e2-9bdb-3869458954e5",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T11:52:22.444498Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "21ba76c05c9384cd71090471812cfd46f1f85ac5",
+      "returned": 0
+    },
+    {
+      "event_id": "88e4bcd8-0cfc-489a-96e8-858bc07bfe77",
+      "event": "task/progress",
+      "at": "2026-12-26T11:52:56.200043Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Fixing the five review findings"
+    },
+    {
+      "event_id": "8ad571d9-8ab7-4a90-99fc-afd0b23b04fd",
+      "event": "ticket/note",
+      "at": "2026-12-26T11:54:52.612203Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Deviation from design 4.1, review finding 4: the rates of an @orbit are not limited to 3600 arcsec/s and there is no log message about it. indigocat_orbit_motion() takes the difference of two positions 600 s apart, so a rate can not exceed 180 degrees / 600 s = 1080 arcsec/s and the limit could never apply. No visible effect. The limit of @motion stays.",
+      "tokens": null
+    },
+    {
+      "event_id": "4fd9ccd4-bff6-414e-8dab-1243d2151186",
+      "event": "ticket/note",
+      "at": "2026-12-26T11:54:52.707282Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Page, review finding 1: @motion is added and removed only by the switch 'Constant motion of the target'. An empty or incomplete rate is marked invalid and leaves the last valid value in the draft, as the other number fields of the page do. Clearing the coordinates keeps @motion, clearing the orbital elements keeps the constraints; the agent refuses a text that lacks a position with its reason.",
+      "tokens": null
+    },
+    {
+      "event_id": "6d3f8d48-78ff-443b-9ea8-b43d0dd07064",
+      "event": "ticket/note",
+      "at": "2026-12-26T11:58:49.166133Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Correction of the note on review finding 1: a rate of @motion is written when its entry is finished (Enter or leaving the field, the lazy mode of the component), not on every keystroke. An empty or incomplete rate is marked invalid and the draft keeps the rate it had before, not a prefix of the erased number. When a rate is the only edit, the Save button becomes active only once the field is left.",
+      "tokens": null
+    },
+    {
+      "event_id": "610e59cb-882b-4e47-a914-d8e3facb5b6a",
+      "event": "ticket/note",
+      "at": "2026-12-26T12:17:28.681638Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Scripting suite: requests_during_execution_do_not_hang fails now and then, 2 of 90 runs on the base 2ba308b6a too. It is a race of the test, not of the agent: an earlier step leaves AGENT_PLANNER_ADD_TASK in Alert and the enumeration thread republishes that state before the agent has answered, which wait_settled() takes for the answer. Not changed here.",
+      "tokens": null
+    },
+    {
+      "event_id": "cc121e6e-a864-460a-b20c-dddd2634ca01",
+      "event": "task/progress",
+      "at": "2026-12-26T12:17:29.699775Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "42ebe099-4b94-461e-bca9-303edc33a067",
+      "event": "task/progress",
+      "at": "2026-12-26T12:17:29.743761Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c4de0148-13bc-48fd-9741-445692aa8dab",
+      "event": "task/progress",
+      "at": "2026-12-26T12:17:29.746349Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "1c727cbd-f131-4b57-abc5-27ab59f37b5b",
+      "event": "task/progress",
+      "at": "2026-12-26T12:19:57.493709Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "6b500248-278d-4a72-a21c-02826adec859",
+      "event": "check/passed",
+      "at": "2026-12-26T12:19:57.496637Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "48346386cfaccea5fce4efc004cfa513f9bdc7ce",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "fa748f44-4bc4-49c0-a01b-f26237ccd58f",
+      "event": "task/progress",
+      "at": "2026-12-26T12:27:24.809192Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Five review findings fixed, checks run, reporting"
+    },
+    {
+      "event_id": "41bf9a29-81ad-40aa-9939-e287812dbad2",
+      "event": "task/progress",
+      "at": "2026-12-26T12:27:55.469623Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f5b3fe51-e8f1-4b13-8f1d-72649c72c8bf",
+      "event": "review/started",
+      "at": "2026-12-26T12:27:55.471448Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "df2d36a4-9d4f-472d-954b-10596278d6e5",
+      "event": "task/progress",
+      "at": "2026-12-26T12:27:59.749797Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Reviewer started",
+      "attempt_id": "c125111c-8ec2-4fde-b0b2-c5d4481901a0",
+      "worker": {
+        "provider": null,
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "2b98c043-5a05-42b1-8395-7a19e2efe259",
+      "event": "task/progress",
+      "at": "2026-12-26T12:29:16.704986Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Running reschedule, hooks, safety, defaults and sanitizer suites in a scratch copy"
+    },
+    {
+      "event_id": "bdfe8b22-03db-4a5a-b90a-b2440744a86a",
+      "event": "task/progress",
+      "at": "2026-12-26T12:45:28.442717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "b472051d-cbed-480d-a6e0-1899c8fb9678",
+      "event": "task/progress",
+      "at": "2026-12-26T12:45:28.442741Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "e3252fe2-f9f9-46fb-adc1-12d8e80393b6",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T12:45:28.444466Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "48346386cfaccea5fce4efc004cfa513f9bdc7ce",
+      "returned": 0
+    },
+    {
+      "event_id": "443229dd-9044-4d5a-9fb1-f70c45386644",
+      "event": "task/progress",
+      "at": "2026-12-26T12:45:59.496290Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Binding page changes to the task their field was made from"
+    },
+    {
+      "event_id": "097dd7ce-d055-4a5e-b6a5-2819f6aaacbf",
+      "event": "ticket/note",
+      "at": "2026-12-26T12:48:02.617331Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Page, second review: a field of the form carries the text it was made from, and plannerChangeField() drops a change when the editor shows another text by then. The browser sends the change of a focused input also while it is removed. Guide: the drift row of 1994 PC1 has the converged values of the same day (start times 5 s apart): 82, 330, 1342, 5432 arcsec.",
+      "tokens": null
+    },
+    {
+      "event_id": "a22ed89f-d24c-4d0b-943f-efe50dcfc2ae",
+      "event": "task/progress",
+      "at": "2026-12-26T12:48:03.209005Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d2d30f45-93a0-4144-bf67-806c33ad3427",
+      "event": "task/progress",
+      "at": "2026-12-26T12:48:03.260799Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "85445f08-bf05-4680-81f3-9ee8b60b7744",
+      "event": "task/progress",
+      "at": "2026-12-26T12:48:03.263539Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "21fc1b5c-28f4-4e72-92d7-99aaa2659d33",
+      "event": "task/progress",
+      "at": "2026-12-26T12:50:28.116950Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8da2788b-9095-423d-a6b1-3d9f0546d870",
+      "event": "check/passed",
+      "at": "2026-12-26T12:50:28.120268Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "56349cb076331a1b7b5da7b0f60deaf09ff07454",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f5f5ca30-3a9f-444b-a705-635edebf5c25",
+      "event": "task/progress",
+      "at": "2026-12-26T12:50:48.734907Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fbe66d05-c0bc-4e7c-8785-c7967591df98",
+      "text": "Change bound to the text of its field, page tests and check passed, reporting"
+    },
+    {
+      "event_id": "b92fc3df-814e-4544-8c35-d66fa4f54550",
+      "event": "task/progress",
+      "at": "2026-12-26T12:51:12.969852Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "cd44440c-f36a-490e-bfff-d2a1288f14fc",
+      "event": "review/started",
+      "at": "2026-12-26T12:51:12.971110Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "dac93e00-8205-49a2-893e-93cee678c776",
+      "event": "task/progress",
+      "at": "2026-12-26T12:51:16.944388Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Reviewer started",
+      "attempt_id": "5dc92d41-e74e-4b7d-8357-aa6a943e4ccb",
+      "worker": {
+        "provider": null,
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "9bdde909-d410-47bf-b0f4-d4663bc1433c",
+      "event": "task/progress",
+      "at": "2026-12-26T12:52:04.374404Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Exercising edit sequences of the page in a headless browser with mock data"
+    },
+    {
+      "event_id": "274d574f-72c8-4f6f-9776-1b5762543507",
+      "event": "task/progress",
+      "at": "2026-12-26T12:54:22.704217Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4e62a894-0800-4ad3-bbde-c4fb3334f877",
+      "event": "review/passed",
+      "at": "2026-12-26T12:54:22.706785Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dad97b5e-c54e-4177-9c46-d659e352fd8e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "56349cb076331a1b7b5da7b0f60deaf09ff07454",
+      "returned": 0
+    },
+    {
+      "event_id": "2cc94edf-34c4-4921-9f86-a323b61cd19f",
+      "event": "ticket/closed",
+      "at": "2026-12-26T12:54:43.546186Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T12:54:43.546166Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "f34143f8778bdc097fca7819a13f69d3c906b426"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "21ba76c05c9384cd71090471812cfd46f1f85ac5",
+        "tree": "f64f5c9c509c84ba22e087e2fca15297eadef29a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T11:38:21.607987Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcc0460e-78b9-495c-a77f-0e4ac473dccb/f64f5c9c509c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "21ba76c05c9384cd71090471812cfd46f1f85ac5",
+        "tree": "f64f5c9c509c84ba22e087e2fca15297eadef29a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T11:41:43.501184Z",
+        "duration_s": 201.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcc0460e-78b9-495c-a77f-0e4ac473dccb/f64f5c9c509c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "48346386cfaccea5fce4efc004cfa513f9bdc7ce",
+        "tree": "5b97f5a02c9fda5c0c289e1368c0ac0bc148bdd6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T12:17:29.742712Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcc0460e-78b9-495c-a77f-0e4ac473dccb/5b97f5a02c9f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "48346386cfaccea5fce4efc004cfa513f9bdc7ce",
+        "tree": "5b97f5a02c9fda5c0c289e1368c0ac0bc148bdd6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T12:19:57.492006Z",
+        "duration_s": 147.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcc0460e-78b9-495c-a77f-0e4ac473dccb/5b97f5a02c9f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "56349cb076331a1b7b5da7b0f60deaf09ff07454",
+        "tree": "3c4500af895ef2f54e9c97589dcedcc13bc5730c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T12:48:03.259608Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcc0460e-78b9-495c-a77f-0e4ac473dccb/3c4500af895e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "56349cb076331a1b7b5da7b0f60deaf09ff07454",
+        "tree": "3c4500af895ef2f54e9c97589dcedcc13bc5730c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T12:50:28.115204Z",
+        "duration_s": 144.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcc0460e-78b9-495c-a77f-0e4ac473dccb/3c4500af895e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. (user-visible, reproduced) indigo_server/resource/planner.html:626-645, plannerMotionFields(): emptying one rate field removes the whole @motion. The input writes on every keystroke, and an empty text with inactive \"Off\" emits null, for which write() deletes the key. With \"@motion 45.2 -12.8 arcsec/min\", emptying the RA rate to retype it gives no @motion, then \"5 0 arcsec/h\", then \"50 0 arcsec/h\": the Dec rate and the unit are lost silently and the saved rate is 60 times too small. Keep the other rate and the unit while one field is empty; remove @motion only by an explicit choice. Add a page test that goes through the input component, not only write().\n\n2. (user-visible, minor, reproduced) planner.html:728, 846, 884-898, 981-990: planner.forms[\"new\"] is never cleared when the new-task text is replaced by the template (task added, or Reset). After one @orbit task was added, the next new task opens with \"Position by: orbital elements\". Clear the entry where newText is set to the template, and on Reset of a stored task's draft.\n\n3. (documentation, reproduced) indigo_drivers/agent_planner/doc/DESIGN.md:179 says a @position line after a @record line is refused. planner_task_parse() refuses only @execution there; such a file is accepted and the position is kept. Correct the sentence. DESIGN.md:122 still says a duplicated key is an error \"other than @execution\"; @position is now exempt too, as @record already was.\n\n4. (dead code, shown by calculation) indigo_agent_planner_sky.c:314-324, planner_position.clamped, script_position() in indigo_agent_planner.c:1805-1811 and the sentence in DESIGN.md 7.13: the limit of 3600 arcsec/s cannot trigger. indigocat_orbit_motion() takes a difference over 600 s, so neither rate can exceed 180 degrees / 600 s = 1080 arcsec/s. That is why it could not be tested. Remove the limit, the field and the message, and note this deviation from design 4.1 in the ticket; PLANNER_MAX_RATE stays for @motion.\n\n5. (documentation, small) DESIGN.md 4.7: indigocat_orbit_parse_mpc() does not know the columns, it splits the line at blanks; e = 100 is refused, so the range is 0 to below 100.\n",
+        "coverage": "Read the whole source and page diff, documents and tests. Own probes: 480 plans of 240 random fixed-target sets, old against new planner sources, identical including quality bits and urgent selection; Horizons for Eros from Siding Spring and Apophis from La Silla (position, rates, altitude, hour angle); 1500 plans of random near-Earth orbits checked minute by minute without interpolation under ASan/UBSan; parser lines. Not verified: a real browser, Raspberry Pi, Linux or Windows builds, a real mount, the drift table beyond one plausibility check, INDIGO A1. Suites already passed on this tree were not repeated.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "21ba76c05c9384cd71090471812cfd46f1f85ac5",
+        "tree": "f64f5c9c509c84ba22e087e2fca15297eadef29a",
+        "at": "2026-12-26T11:52:22.442474Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. (user-visible data loss, reproduced in a browser, introduced by the lazy rates of 48346386c) indigo_server/resource/planner.html:639 (lazy: true) with 843-847 plannerChangeField(): an unfinished rate is written into whatever is selected when its field disappears. The browser sends change to a focused input that is removed from the page; the field still holds the text of its old task, but plannerSetText() writes to the present planner.selected.\n   a) The new-task form holds an unsaved draft \"Precious new draft\". Select a stored task with @motion, type a rate and stay in the field; another client deletes that task. plannerTasksChanged() sets selected = null, the field is removed, and newText becomes the whole text of the deleted task (its @task UUID included) with the typed rate. The unsaved draft is lost without a message, and Save would create the deleted task again.\n   b) Save a new task, select another task and type a rate before the add is confirmed: selected moves to the added task, which gets a draft with the text of the other task. The agent refuses its Save (@task must equal the edited task), so nothing is stored there, but the draft is wrong.\n   The same steps with Priority, which is not lazy, change nothing, because write() finds no difference.\n   Bind a change to the task whose text the field was made from, and drop it when the selection is another one, for example by keeping plannerKey() with the sections and comparing it in plannerChangeField(). Add a page test: a rate typed but not finished, the selection changed by onUpdateProperty, then the change event; newText and the drafts of the other tasks stay as they were.\n",
+        "coverage": "The five earlier findings are fixed. Page driven in one Chromium browser with a mock bus, not with a real agent or in Safari or Firefox. Reschedule, hooks, safety and defaults and the sanitizer builds of all planner suites passed on a scratch copy of the final tree. Not covered: Linux, Windows, Raspberry Pi, a real mount, INDIGO A1. LeakSanitizer is not available on macOS.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "48346386cfaccea5fce4efc004cfa513f9bdc7ce",
+        "tree": "5b97f5a02c9fda5c0c289e1368c0ac0bc148bdd6",
+        "at": "2026-12-26T12:45:28.442280Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Third round, tree 56349cb07: judged the diff 48346386c..56349cb07; the C code is unchanged since the second review and rests on it and on the recorded unit check. The previous finding (both scenarios) reproduces on 48346386c and is gone here, in headless Chrome with trusted key and mouse events and a mock bus; about 30 edit sequences checked. The three new page tests fail against the page of 48346386c. Drift table recomputed with start times 5 s apart, all rows agree. Coverage limits: Chrome only, no Safari or Firefox; mock bus, no live agent. A rate not yet finished by Enter or leaving the field is discarded, and the stored rate shown, when the fields are rebuilt by the confirmation of another task's save and the same update also changes the text of this task; the agent normally confirms within one short handler, so this was only produced with the mock.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "56349cb076331a1b7b5da7b0f60deaf09ff07454",
+        "tree": "3c4500af895ef2f54e9c97589dcedcc13bc5730c",
+        "at": "2026-12-26T12:54:22.703964Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "9a654577600d13998a3c811a0ff5e701f6997bbb862a831caa9cf1d91558589b",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-26T11:06:40.536743Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-26T11:06:40.736873Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The owner approved design.md with both recommendations: Q1 option A (the @position line for every execution of a task with a position, fixed @target included) and Q2 option A (the drift with constant rates is only documented, no message at the start). The owner asked how the Scheduler handles Q2: it documents the limit in the same way.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T11:31:44.296227Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementer: small deviations from the design. (1) The message about old elements writes an epoch outside the years 1970 to 3000 as 'JD x', because not every C library converts it. (2) verdict_of_the_wrapper_marks_the_defaults fails intermittently on the base too (4 of 6 runs): two tasks created in the same second are ordered by their random UUIDs. The case now gives the first task a priority; the planner is unchanged. (3) No recorded test run and no README change, as instructed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T11:54:52.610959Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Deviation from design 4.1, review finding 4: the rates of an @orbit are not limited to 3600 arcsec/s and there is no log message about it. indigocat_orbit_motion() takes the difference of two positions 600 s apart, so a rate can not exceed 180 degrees / 600 s = 1080 arcsec/s and the limit could never apply. No visible effect. The limit of @motion stays.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T11:54:52.706036Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Page, review finding 1: @motion is added and removed only by the switch 'Constant motion of the target'. An empty or incomplete rate is marked invalid and leaves the last valid value in the draft, as the other number fields of the page do. Clearing the coordinates keeps @motion, clearing the orbital elements keeps the constraints; the agent refuses a text that lacks a position with its reason.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T11:58:49.164491Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Correction of the note on review finding 1: a rate of @motion is written when its entry is finished (Enter or leaving the field, the lazy mode of the component), not on every keystroke. An empty or incomplete rate is marked invalid and the draft keeps the rate it had before, not a prefix of the erased number. When a rate is the only edit, the Save button becomes active only once the field is left.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T12:17:28.680065Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Scripting suite: requests_during_execution_do_not_hang fails now and then, 2 of 90 runs on the base 2ba308b6a too. It is a race of the test, not of the agent: an earlier step leaves AGENT_PLANNER_ADD_TASK in Alert and the enumeration thread republishes that state before the agent has answered, which wait_settled() takes for the answer. Not changed here.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T12:48:02.615948Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Page, second review: a field of the form carries the text it was made from, and plannerChangeField() drops a change when the editor shows another text by then. The browser sends the change of a focused input also while it is removed. Guide: the drift row of 1994 PC1 has the converged values of the same day (start times 5 s apart): 82, 330, 1342, 5432 arcsec.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-26T11:00:54.361559Z"
+      }
+    ],
+    "landing": {
+      "commit": "f34143f8778bdc097fca7819a13f69d3c906b426",
+      "tree": "3c4500af895ef2f54e9c97589dcedcc13bc5730c",
+      "base": "master",
+      "at": "2026-12-26T12:54:43.416104Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-12-25T20:45:22.575686Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-25T20:47:14.872874Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 7366953.681,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 7
+    }
+  },
+  "journal": {
+    "entries": 82,
+    "sha256": "db328d33a7f67f5e0c945b9752ae3232e49dd32f264c7ca56a6e464a526c366e"
+  }
+}
