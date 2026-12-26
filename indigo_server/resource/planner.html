@@ -95,7 +95,7 @@
 						<div class="col-xl-8">
 							<template v-if="window.planner.settings">
 								<div v-for="section in window.plannerSettingsSections()" class="card p-1 m-1 mt-2 bg-light" role="group" :aria-label="section.title">
-									<indigo-planner-fields :key="window.planner.revision" :fields="section.fields" :disabled="section.disabled" @change="window.plannerChangeSetting"></indigo-planner-fields>
+									<indigo-planner-fields :key="window.planner.settingsRevision" :fields="section.fields" :disabled="section.disabled" @change="window.plannerChangeSetting"></indigo-planner-fields>
 								</div>
 								<div class="card p-1 m-1 mt-2 bg-light">
 									<div class="card-body d-flex flex-wrap">
@@ -735,7 +735,8 @@
 			pending: null, /* { type: add, edit or delete, uuid, key, seen } */
 			notices: {}, /* selection key: why the last write failed */
 			deleting: null,
-			revision: 0, /* recreates the fields, which drops text they keep locally */
+			revision: 0, /* recreates the task fields, which drops text they keep locally */
+			settingsRevision: 0, /* the same for the settings fields */
 			relate: false, /* the agents are to be related when no process runs */
 			checked: false, /* the properties of the server have arrived */
 			utc: localStorage.getItem("planner_utc") != null,
@@ -1269,7 +1270,7 @@
 				} else if (property.name == "AGENT_PLANNER_SETTINGS") {
 					/* A refused number is replaced by the published one. */
 					if (property.state == "Alert")
-						planner.revision++;
+						planner.settingsRevision++;
 				} else if (property.name == "AGENT_START_PROCESS") {
 					plannerHideTooltips();
 					if (planner.relate)

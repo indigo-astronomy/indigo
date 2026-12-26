@@ -567,6 +567,47 @@ test('inline numeric controls preserve pairs, categorical presets, inactive valu
 });
 
 
+test('a settings number that is not finished when its field is removed is not sent', () => {
+	const names = ['MIN_ALTITUDE', 'MAX_ALTITUDE', 'NIGHT_START_OFFSET', 'NIGHT_END_OFFSET', 'FLIP_PENALTY', 'FRAME_OVERHEAD', 'OPERATION_OVERHEAD', 'SAFE_DELAY', 'IDLE_DELAY', 'SLIP_TOLERANCE', 'CHECK_INTERVAL', 'START_TIMEOUT', 'STOP_TIMEOUT'];
+	const f = fixture();
+	f.planner('AGENT_PLANNER_SETTINGS', Object.fromEntries(names.map(name => [name, 20])));
+	const settings = f.js.plannerSettingsSections().find(section => section.title == 'Planner settings').fields;
+	assert.equal(settings.length, names.length);
+	for (const [index, made] of settings.entries()) {
+		const { type, write, ...props } = made;
+		const typed = () => {
+			const c = component('indigo-preset-select', { ...props, disabled: false });
+			c.instance.onInput({ target: { value: '3' } });
+			assert.deepEqual(c.changes, [], made.label);
+			return c;
+		};
+		// Enter or leaving the field sends the number once.
+		const finished = typed();
+		finished.instance.write();
+		assert.deepEqual(finished.changes, ['3'], made.label);
+		f.changes.length = 0;
+		f.js.plannerChangeSetting(made, finished.changes[0]);
+		assert.deepEqual(f.changes, [{ device: 'Planner Agent', name: 'AGENT_PLANNER_SETTINGS', values: { [names[index]]: 3 } }]);
+		// The browser sends the change of a focused input also when it is being removed, after beforeUnmount.
+		const removed = typed();
+		removed.definition.beforeUnmount?.call(removed.instance);
+		removed.instance.write();
+		assert.deepEqual(removed.changes, [], made.label);
+	}
+});
+
+test('only refused settings recreate the settings fields', () => {
+	assert.match(page, /<indigo-planner-fields :key="window\.planner\.settingsRevision" [^>]*plannerChangeSetting/);
+	const f = fixture(), before = f.state.settingsRevision;
+	f.planner('AGENT_PLANNER_SETTINGS', { MIN_ALTITUDE: 20 });
+	f.planner('AGENT_PLANNER_TASKS', { [A]: PUBLISHED });
+	f.js.plannerSelect(A);
+	f.js.plannerReset();
+	assert.equal(f.state.settingsRevision, before);
+	f.planner('AGENT_PLANNER_SETTINGS', { MIN_ALTITUDE: 20 }, 'Alert');
+	assert.equal(f.state.settingsRevision, before + 1);
+});
+
 test('Enabled uses the Scripting checkbox and follows draft, Source, pending and Reset state', () => {
 	const c = component('indigo-planner-fields', {});
 	assert.match(c.definition.template, /form-check form-check-inline mb-0 text-nowrap/);
