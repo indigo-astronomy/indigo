@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "24c8fdd5-3fba-4ac6-a08c-d80eadcf61aa",
+  "revision": 1,
+  "title": "Fix #795: Restore unchanged PEC on parked LX200 OnStep mounts",
+  "description": "GitHub issue https://github.com/indigo-astronomy/indigo/issues/795 reports a regression after upgrading from INDIGO 2.0-374 to 3.0-12 on INDIGO Sky with a UMi 20S (OnStep) and A1 6.2.\n\nReproduced on macOS arm64 with the serial OnStep simulator, Mount Agent and Configuration Agent using the LX200 driver from tag 3.0-12 and from master. No physical hardware was tested. Save a profile with PEC disabled, park the mount and reload the profile. The driver rejects MOUNT_PEC even though PEC is already disabled, before sending a PEC command. CONFIG becomes ALERT, the Mount Agent filter deselects and disconnects the mount, and Configuration Agent reports failure. Unparked selection succeeds. Removing only MOUNT_PEC from the isolated device configuration lets the same profile load while parked. Saving the device again restores that entry.\n\nThe base mount driver saves MOUNT_PEC. The unconditional IS_PARKED rejection in indigo_drivers/mount_lx200/indigo_mount_lx200.driver prevents even an unchanged request from succeeding. Version 2.0-374 already rejected PEC while parked, but its filter did not wait for the outcome of each restored property.\n\nFix this locally in the LX200 driver. Accept an unchanged PEC request when it matches the known current state, publish OK and issue no PEC write. Preserve rejection of actual PEC changes while parked, including a differing saved value. Do not silently acknowledge an unknown or mismatched state. Leave policy for restoring a different value as a separate decision. Preserve unparked PEC changes, configuration persistence, other parked guards and shared CONFIG and agent error handling. Bump the driver version and regenerate the checked-in outputs with the existing generator.\n\nAdd simulator regression coverage for a saved profile reloaded while parked. Verify CONFIG and agent selection succeed, the mount stays connected and parked, and no PEC write or unpark command is sent. Cover matching disabled and enabled states, rejection of a real change while parked, and working PEC changes after unpark. Record reproduction and test results.",
+  "type": "bug",
+  "discovered_at": "2026-12-26T18:29:33Z",
+  "created_at": "2026-12-26T19:59:26.457120Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "51b00591-eab0-4c43-ad95-5dd23542dc13",
+      "event": "ticket/created",
+      "at": "2026-12-26T19:59:26.458353Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-26T19:59:26.457120Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "a093994ede50994fbcb8952a110e0cb493d331df4f4a471d2659aba62c5d8904"
+  }
+}
