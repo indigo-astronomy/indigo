@@ -378,11 +378,17 @@ static void goto_refusals(void) {
 	double ra = ra_value(), dec = dec_value();
 	for (int i = 0; i < ARRAY_SIZE(reasons); i++) {
 		char reply[16];
-		snprintf(reply, sizeof(reply), "%d#", i + 1);
+		// with and without the #
+		snprintf(reply, sizeof(reply), i % 2 == 0 ? "%d#" : "%d", i + 1);
 		clear_messages();
-		CHECK(inject("MS", reply, 1));
+		// a mount in motion is asked again for a while, every other refusal is final
+		bool repeated = i + 1 == 8;
+		int slews = commands("MS");
+		CHECK(inject("MS", reply, repeated ? 0 : 1));
 		CHECK(change_coordinates(ra_at(2), 30, INDIGO_ALERT_STATE));
 		CHECK(wait_for_message(reasons[i]));
+		CHECK(repeated ? commands("MS") > slews + 1 : commands("MS") == slews + 1);
+		CHECK(!repeated || control("!CLEAR", "", 0));
 		CHECK(at(ra, dec, 0.01));
 	}
 	int slews = commands("MS");
@@ -1432,6 +1438,13 @@ static void parked_at_connect(void) {
 	CHECK(change_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME, true, INDIGO_ALERT_STATE));
 	CHECK(switch_is(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME));
 	CHECK(change_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME, true, INDIGO_OK_STATE));
+	// parked again elsewhere where it stands, a moment after it told that it is not parked
+	CHECK(wait_for_poll());
+	CHECK(control("!PARK", "", 0));
+	double started = now();
+	CHECK(wait_for_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(now() - started < 3);
+	CHECK(change_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME, true, INDIGO_OK_STATE));
 	CHECK(goto_and_wait(ra_at(1), 40));
 }
 
@@ -1456,10 +1469,121 @@ static void park_failures(void) {
 	double started = now();
 	revision = property_revision(MOUNT_PARK_PROPERTY_NAME);
 	CHECK(change_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	indigo_usleep(7000000);
+	CHECK_EQ(INDIGO_BUSY_STATE, property_state(MOUNT_PARK_PROPERTY_NAME));
 	CHECK(wait_for_property_state_seen_after(MOUNT_PARK_PROPERTY_NAME, INDIGO_ALERT_STATE, revision));
-	CHECK(now() - started > 4 && now() - started < 9);
+	CHECK(now() - started > 9 && now() - started < 14);
 	// the F left from the failed park does not end the next one
 	CHECK(park_and_wait());
+}
+
+// The mount takes its time to start an accepted park, a goto may not take as long (goto_never_starts).
+static void defect_park_starts_late(void) {
+	CHECK(connect_mount());
+	CHECK(goto_and_wait(ra_at(1), 40));
+	double started = now();
+	unsigned int alerts = property_state_revision(MOUNT_PARK_PROPERTY_NAME, INDIGO_ALERT_STATE);
+	CHECK(change_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	indigo_usleep(6500000);
+	CHECK_EQ(INDIGO_BUSY_STATE, property_state(MOUNT_PARK_PROPERTY_NAME));
+	CHECK(wait_for_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(now() - started > 8);
+	CHECK_EQ(alerts, property_state_revision(MOUNT_PARK_PROPERTY_NAME, INDIGO_ALERT_STATE));
+	CHECK_EQ(0, count_messages("Park failed"));
+	CHECK_EQ(1, commands("hP"));
+}
+
+// ----------------------------------------------------------------- the state after an unpark
+
+// How often MOUNT_PARK was published with PARKED on.
+static atomic_int parked_updates;
+
+static indigo_result watch_park(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->name, MOUNT_PARK_PROPERTY_NAME)) {
+		atomic_fetch_add(&parked_updates, indigo_get_switch(property, MOUNT_PARK_PARKED_ITEM_NAME));
+	}
+	return simulator_client_update_property(client, device, property, message);
+}
+
+static bool unpark(void) {
+	return change_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME, true, INDIGO_OK_STATE);
+}
+
+static bool park_is(const char *item) {
+	return switch_is(MOUNT_PARK_PROPERTY_NAME, item) && property_state(MOUNT_PARK_PROPERTY_NAME) == INDIGO_OK_STATE;
+}
+
+// The mount says that it is parked for a while after it has accepted the unpark. It can be moved and guided all the same.
+static void defect_late_unpark_status(void) {
+	CHECK(connect_mount());
+	CHECK(connect_guider());
+	follow(&nyx_mount);
+	CHECK(park_is(MOUNT_PARK_PARKED_ITEM_NAME));
+	CHECK(unpark());
+	atomic_store(&parked_updates, 0);
+	simulator_test_client.update_property = watch_park;
+	CHECK(wait_for_poll());
+	CHECK(park_is(MOUNT_PARK_UNPARKED_ITEM_NAME));
+	follow(&nyx_guider);
+	CHECK(guide(GUIDER_GUIDE_DEC_PROPERTY_NAME, GUIDER_GUIDE_SOUTH_ITEM_NAME, 100, INDIGO_OK_STATE));
+	follow(&nyx_mount);
+	CHECK(change_switch(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(change_switch(MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_SOUTH_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	CHECK(change_switch(MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_SOUTH_ITEM_NAME, false, INDIGO_OK_STATE));
+	CHECK(goto_and_wait(ra_at(1), 40));
+	indigo_usleep(4000000);
+	CHECK(wait_for_poll());
+	CHECK(park_is(MOUNT_PARK_UNPARKED_ITEM_NAME));
+	CHECK_EQ(0, atomic_load(&parked_updates));
+	// the wait is over since the mount said so, a park seen now is shown at once
+	CHECK(control("!PARK", "", 0));
+	CHECK(wait_for_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(assert_rejected_switch_change(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+}
+
+// The mount accepted the unpark and is parked all the same.
+static void unpark_without_effect_is_shown(void) {
+	CHECK(connect_mount());
+	CHECK(unpark());
+	CHECK(wait_for_poll());
+	skip_time(4);
+	CHECK(wait_for_poll());
+	CHECK(park_is(MOUNT_PARK_UNPARKED_ITEM_NAME));
+	skip_time(6);
+	CHECK(wait_for_poll());
+	CHECK(park_is(MOUNT_PARK_PARKED_ITEM_NAME));
+	CHECK(assert_rejected_switch_change(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	// it can be tried again, this time for good
+	CHECK(control("!PARK", "", 0));
+	CHECK(wait_for_poll());
+	CHECK(wait_for_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(unpark());
+	CHECK_EQ(2, commands("hR"));
+}
+
+// While the mount still tells the old state after an unpark: a new park counts at once, made by the driver (the mount stands
+// at its park position, so it is parked again before the next poll) or elsewhere. A new session takes what the mount tells.
+static void unpark_wait_ends_with_a_park_or_session(void) {
+	CHECK(connect_mount());
+	CHECK(unpark());
+	CHECK(wait_for_poll());
+	CHECK(park_is(MOUNT_PARK_UNPARKED_ITEM_NAME));
+	double started = now();
+	CHECK(park_and_wait());
+	CHECK(now() - started < 3);
+	CHECK(unpark());
+	CHECK(goto_and_wait(ra_at(1), 40));
+	CHECK(park_is(MOUNT_PARK_UNPARKED_ITEM_NAME));
+	CHECK(control("!PARK", "", 0));
+	CHECK(wait_for_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	CHECK(wait_for_switch(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_OK_STATE));
+	CHECK(unpark());
+	CHECK(wait_for_poll());
+	CHECK(park_is(MOUNT_PARK_UNPARKED_ITEM_NAME));
+	disconnect_serial_device(&nyx_mount);
+	CHECK(connect_mount());
+	CHECK(wait_for_poll());
+	CHECK(park_is(MOUNT_PARK_PARKED_ITEM_NAME));
 }
 
 static void abort_park_and_home(void) {
@@ -2189,6 +2313,101 @@ static void guider_refuses_pulse_before_queued_goto(void) {
 	CHECK_EQ(0, count_events("CMD", "Mg*"));
 }
 
+static bool guide_and_wait(int duration) {
+	follow(&nyx_guider);
+	bool result = guide(GUIDER_GUIDE_RA_PROPERTY_NAME, GUIDER_GUIDE_WEST_ITEM_NAME, duration, INDIGO_OK_STATE);
+	follow(&nyx_mount);
+	return result;
+}
+
+// The mount is still in motion for a moment after a pulse, the goto sent then is accepted a little later.
+static void defect_goto_right_after_a_pulse(void) {
+	CHECK(connect_mount());
+	CHECK(connect_guider());
+	follow(&nyx_mount);
+	double ra = ra_at(1);
+	CHECK(guide_and_wait(100));
+	unsigned int alerts = property_state_revision(EQUATORIAL, INDIGO_ALERT_STATE);
+	CHECK(change_coordinates(ra, 60, INDIGO_BUSY_STATE));
+	CHECK(wait_for_property_state(EQUATORIAL, INDIGO_OK_STATE));
+	CHECK(at(ra, 60, 0.02));
+	CHECK(commands("MS") > 1);
+	CHECK_EQ(alerts, property_state_revision(EQUATORIAL, INDIGO_ALERT_STATE));
+	CHECK_EQ(0, count_messages("already in motion"));
+}
+
+static void goto_is_not_repeated_forever(void) {
+	CHECK(connect_mount());
+	CHECK(connect_guider());
+	follow(&nyx_mount);
+	double ra = ra_at(1), dec = dec_value();
+	CHECK(guide_and_wait(100));
+	CHECK(change_coordinates(ra, 60, INDIGO_ALERT_STATE));
+	CHECK(wait_for_message("already in motion"));
+	int slews = commands("MS");
+	double lasted = command_time("MS", slews) - command_time("MS", 1);
+	fprintf(stderr, "Repeated %d times in %.3f s\n", slews - 1, lasted);
+	CHECK(slews >= 4 && slews <= 12);
+	CHECK(lasted > 0.3 && lasted < 0.7);
+	CHECK(wait_for_poll());
+	CHECK_EQ(slews, commands("MS"));
+	CHECK(fabs(dec_value() - dec) < 0.01);
+	indigo_usleep(4000000);
+	CHECK(goto_and_wait(ra, 60));
+}
+
+// A goto while the driver moves the mount by hand can not succeed: it is refused at once, so the release of the arrow
+// key that follows is not held up. Right after the release the mount may still be in motion, the goto is repeated then.
+static void defect_goto_during_manual_motion(void) {
+	const char *properties[] = { MOUNT_MOTION_DEC_PROPERTY_NAME, MOUNT_MOTION_RA_PROPERTY_NAME };
+	const char *items[] = { MOUNT_MOTION_NORTH_ITEM_NAME, MOUNT_MOTION_WEST_ITEM_NAME };
+	const char *stops[] = { "Qn", "Qw" };
+	CHECK(connect_mount());
+	CHECK(change_switch(MOUNT_SLEW_RATE_PROPERTY_NAME, MOUNT_SLEW_RATE_FIND_ITEM_NAME, true, INDIGO_OK_STATE));
+	for (int i = 0; i < 2; i++) {
+		clear_messages();
+		int slews = commands("MS");
+		CHECK(change_switch(properties[i], items[i], true, INDIGO_BUSY_STATE));
+		double ra = ra_at(1);
+		CHECK(change_coordinates(ra, 50, INDIGO_BUSY_STATE));
+		CHECK(wait_for_commands("MS", slews + 1));
+		CHECK(change_switch(properties[i], items[i], false, INDIGO_OK_STATE));
+		CHECK_EQ(slews + 1, commands("MS"));
+		double held = command_time(stops[i], 1) - command_time("MS", slews + 1);
+		fprintf(stderr, "Stopped %.3f s after the refused goto\n", held);
+		CHECK(held < 0.25);
+		CHECK_EQ(INDIGO_ALERT_STATE, property_state(EQUATORIAL));
+		CHECK(wait_for_message("already in motion"));
+		CHECK(goto_and_wait(ra, 50 + i));
+	}
+}
+
+// An abort that comes while the goto is repeated: it is not sent any more, although the mount would take it soon.
+static void abort_ends_the_repeated_goto(void) {
+	CHECK(connect_mount());
+	CHECK(connect_guider());
+	follow(&nyx_mount);
+	double ra = ra_at(1), dec = dec_value();
+	CHECK(guide_and_wait(100));
+	CHECK(change_coordinates(ra, 60, INDIGO_BUSY_STATE));
+	CHECK(wait_for_commands("MS", 1));
+	int slews = commands("MS");
+	CHECK(abort_motion());
+	CHECK_EQ(1, commands("Q"));
+	CHECK_EQ(INDIGO_ALERT_STATE, property_state(EQUATORIAL));
+	CHECK(wait_for_message("Slew aborted"));
+	CHECK_EQ(1, count_messages("Slew aborted"));
+	// one may have been on its way
+	CHECK(commands("MS") <= slews + 1);
+	slews = commands("MS");
+	CHECK(command_time("Q", 1) - command_time("MS", slews) < 0.2);
+	CHECK(wait_for_poll());
+	CHECK_EQ(slews, commands("MS"));
+	CHECK_EQ(INDIGO_ALERT_STATE, property_state(EQUATORIAL));
+	CHECK(fabs(dec_value() - dec) < 0.01);
+	CHECK(goto_and_wait(ra, 60));
+}
+
 // A mount that was parked when its device was disconnected does not block the guider.
 static void guider_after_parked_mount(void) {
 	CHECK(connect_mount());
@@ -2374,8 +2593,8 @@ int main(void) {
 		{ "tracking_changed_elsewhere_firmware_1", tracking_changed_elsewhere, FIRMWARE_1 },
 		{ "tracking_holds_the_sky", tracking_holds_the_sky, FIRMWARE_2 "--speed 40" },
 		{ "defect_refused_tracking_shows_mount_state", defect_refused_tracking_shows_mount_state, FIRMWARE_2 },
-		{ "defect_goto_starts_tracking", defect_goto_starts_tracking, FIRMWARE_2 "--goto-no-tracking --speed 10" },
-		{ "defect_goto_starts_tracking_firmware_1", defect_goto_starts_tracking, FIRMWARE_1 "--goto-no-tracking --speed 10" },
+		{ "defect_goto_starts_tracking", defect_goto_starts_tracking, FIRMWARE_2 "--goto-no-tracking --speed 10 --point 75,60" },
+		{ "defect_goto_starts_tracking_firmware_1", defect_goto_starts_tracking, FIRMWARE_1 "--goto-no-tracking --speed 10 --point 75,60" },
 		{ "defect_goto_tracking_reported_late", defect_goto_tracking_reported_late, FIRMWARE_2 "--tracking-report-delay 600 --speed 40" },
 		{ "defect_goto_tracking_reported_late_firmware_1", defect_goto_tracking_reported_late, FIRMWARE_1 "--tracking-report-delay 600 --speed 40" },
 		{ "defect_goto_tracking_refused", defect_goto_tracking_refused, FIRMWARE_2 "--goto-no-tracking --speed 40" },
@@ -2386,8 +2605,8 @@ int main(void) {
 		{ "no_tracking_after_park_or_home_during_goto_firmware_1", no_tracking_after_park_or_home_during_goto, FIRMWARE_1 "--goto-no-tracking --speed 10" },
 		{ "no_tracking_after_an_unfinished_goto", no_tracking_after_an_unfinished_goto, FIRMWARE_2 "--goto-no-tracking --speed 10" },
 		{ "no_tracking_after_an_unfinished_goto_firmware_1", no_tracking_after_an_unfinished_goto, FIRMWARE_1 "--goto-no-tracking --speed 10" },
-		{ "tracking_request_during_goto", tracking_request_during_goto, FIRMWARE_2 "--goto-no-tracking --speed 10" },
-		{ "tracking_request_during_goto_firmware_1", tracking_request_during_goto, FIRMWARE_1 "--goto-no-tracking --speed 10" },
+		{ "tracking_request_during_goto", tracking_request_during_goto, FIRMWARE_2 "--goto-no-tracking --speed 10 --point 75,60" },
+		{ "tracking_request_during_goto_firmware_1", tracking_request_during_goto, FIRMWARE_1 "--goto-no-tracking --speed 10 --point 75,60" },
 		{ "tracking_request_while_goto_starts_tracking", tracking_request_while_goto_starts_tracking, FIRMWARE_2 "--goto-no-tracking --speed 40" },
 		{ "tracking_request_while_goto_starts_tracking_firmware_1", tracking_request_while_goto_starts_tracking, FIRMWARE_1 "--goto-no-tracking --speed 40" },
 		{ "tracking_requests_survive_polls", tracking_requests_survive_polls, FIRMWARE_2 },
@@ -2402,6 +2621,14 @@ int main(void) {
 		{ "park_and_unpark", park_and_unpark, FIRMWARE_2 },
 		{ "parked_at_connect", parked_at_connect, FIRMWARE_2 "--parked --speed 40" },
 		{ "park_failures", park_failures, FIRMWARE_2 },
+		{ "defect_park_starts_late", defect_park_starts_late, FIRMWARE_2 "--park-start-delay 8000 --speed 40" },
+		{ "defect_park_starts_late_firmware_1", defect_park_starts_late, FIRMWARE_1 "--park-start-delay 8000 --speed 40" },
+		{ "defect_late_unpark_status", defect_late_unpark_status, FIRMWARE_2 "--parked --unpark-report-delay 7000 --speed 40" },
+		{ "defect_late_unpark_status_firmware_1", defect_late_unpark_status, FIRMWARE_1 "--parked --unpark-report-delay 7000 --speed 40" },
+		{ "unpark_without_effect_is_shown", unpark_without_effect_is_shown, FIRMWARE_2 "--parked --unpark-report-delay 60000 --speed 40" },
+		{ "unpark_without_effect_is_shown_firmware_1", unpark_without_effect_is_shown, FIRMWARE_1 "--parked --unpark-report-delay 60000 --speed 40" },
+		{ "unpark_wait_ends_with_a_park_or_session", unpark_wait_ends_with_a_park_or_session, FIRMWARE_2 "--parked --unpark-report-delay 60000 --speed 40" },
+		{ "unpark_wait_ends_with_a_park_or_session_firmware_1", unpark_wait_ends_with_a_park_or_session, FIRMWARE_1 "--parked --unpark-report-delay 60000 --speed 40" },
 		{ "abort_park_and_home", abort_park_and_home, FIRMWARE_2 "--speed 10" },
 		{ "abort_queued_requests", abort_queued_requests, FIRMWARE_2 "--speed 40" },
 		{ "park_and_home_made_elsewhere", park_and_home_made_elsewhere, FIRMWARE_2 },
@@ -2434,6 +2661,15 @@ int main(void) {
 		{ "guider_moves_the_mount", guider_moves_the_mount, FIRMWARE_2 "--speed 40" },
 		{ "guider_shares_the_connection", guider_shares_the_connection, FIRMWARE_2 "--speed 20" },
 		{ "guider_refuses_pulse_before_queued_goto", guider_refuses_pulse_before_queued_goto, FIRMWARE_2 "--speed 40" },
+		{ "defect_goto_right_after_a_pulse", defect_goto_right_after_a_pulse, FIRMWARE_2 "--tracking --pulse-end-delay 350 --speed 40" },
+		{ "defect_goto_right_after_a_pulse_firmware_1", defect_goto_right_after_a_pulse, FIRMWARE_1 "--tracking --pulse-end-delay 350 --speed 40" },
+		{ "defect_goto_right_after_a_pulse_digit_only", defect_goto_right_after_a_pulse, FIRMWARE_2 "--goto-digit-only --tracking --pulse-end-delay 350 --speed 40" },
+		{ "goto_is_not_repeated_forever", goto_is_not_repeated_forever, FIRMWARE_2 "--tracking --pulse-end-delay 4000 --speed 40" },
+		{ "goto_is_not_repeated_forever_firmware_1", goto_is_not_repeated_forever, FIRMWARE_1 "--tracking --pulse-end-delay 4000 --speed 40" },
+		{ "defect_goto_during_manual_motion", defect_goto_during_manual_motion, FIRMWARE_2 "--tracking --point 15,45 --speed 40" },
+		{ "defect_goto_during_manual_motion_firmware_1", defect_goto_during_manual_motion, FIRMWARE_1 "--tracking --point 15,45 --speed 40" },
+		{ "abort_ends_the_repeated_goto", abort_ends_the_repeated_goto, FIRMWARE_2 "--tracking --pulse-end-delay 450 --speed 40" },
+		{ "abort_ends_the_repeated_goto_firmware_1", abort_ends_the_repeated_goto, FIRMWARE_1 "--tracking --pulse-end-delay 450 --speed 40" },
 		{ "guider_after_parked_mount", guider_after_parked_mount, FIRMWARE_2 "--parked" },
 		{ "guider_timing_alone", guider_timing_alone, FIRMWARE_2 },
 		{ "guider_timing_with_polled_mount", guider_timing_with_polled_mount, FIRMWARE_2 },

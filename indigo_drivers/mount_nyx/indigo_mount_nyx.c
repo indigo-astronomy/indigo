@@ -41,7 +41,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000002
+#define DRIVER_VERSION       0x03000003
 #define DRIVER_NAME          "indigo_mount_nyx"
 #define DRIVER_LABEL         "PegasusAstro NYX Mount"
 #define MOUNT_DEVICE_NAME    "Mount PegasusAstro NYX"
@@ -61,8 +61,15 @@
 #define FIRMWARE_1_DELAY     50000
 // how often an open port is checked for removal [s]
 #define PORT_WATCH_INTERVAL  0.1
-// a goto, park or home the mount accepted but did not start within this time failed [s]
+// a goto or home the mount accepted but did not start within this time failed, a park may need longer [s]
 #define START_TIMEOUT        5.0
+#define PARK_START_TIMEOUT   10.0
+// The mount may be in motion for a moment after a guide pulse has ended and refuses a goto then (seen 7 ms after the
+// end, it was free after 19 ms). The goto is repeated every GOTO_RETRY_DELAY for GOTO_RETRY_TIME. [us, s]
+#define GOTO_RETRY_DELAY     50000
+#define GOTO_RETRY_TIME      0.5
+// how long after an accepted unpark the mount may still tell that it is parked [s]
+#define UNPARK_TIME          10.0
 // A slew has to move the reported position by SLEW_PROGRESS in every SLEW_PROGRESS_TIME and to end within SLEW_LIMIT.
 // The progress is twice what the sky adds to the position of a mount that stands with its tracking off (0.25 deg), and
 // any goto speed and home search is far above it, also with the goto speed set to one half. SLEW_LIMIT is more than
@@ -118,6 +125,8 @@ typedef struct {
 	bool firmware_1;
 	// the last :GU# state, slewing is a goto, park or home in progress
 	bool tracking, at_home, parked, parking, slewing;
+	// an unpark was accepted and the mount has not told yet that it is not parked, it is believed until then (0 for none)
+	double unpark_deadline;
 	// a meridian flip pauses at home until the user continues it, firmware 1 only
 	bool waiting;
 	// the tracking rate (Q, S, L or K) in that state, 0 if it does not tell
@@ -463,7 +472,14 @@ static bool nyx_read_state(indigo_device *device) {
 	state[length - 3] = 0;
 	PRIVATE_DATA->tracking = strchr(state, 'n') == NULL;
 	PRIVATE_DATA->at_home = strchr(state, 'H') != NULL;
-	PRIVATE_DATA->parked = strchr(state, 'P') != NULL;
+	// the guider reads parked on another thread, so it is set once
+	bool parked = strchr(state, 'P') != NULL;
+	if (!parked || indigo_monotonic_time() > PRIVATE_DATA->unpark_deadline) {
+		PRIVATE_DATA->unpark_deadline = 0;
+	} else {
+		parked = false;
+	}
+	PRIVATE_DATA->parked = parked;
 	PRIVATE_DATA->parking = strchr(state, 'I') != NULL;
 	PRIVATE_DATA->waiting = PRIVATE_DATA->firmware_1 && strchr(state, 'w') != NULL;
 	PRIVATE_DATA->slewing = strchr(state, 'N') == NULL || strchr(state, 'h') != NULL || PRIVATE_DATA->parking || PRIVATE_DATA->waiting;
@@ -486,12 +502,24 @@ static bool nyx_set_target(indigo_device *device, double ra, double dec) {
 	return nyx_digit(device, ":Sr%s#", indigo_dtos_r(ra, "%02d:%02d:%02.0f", text, sizeof(text))) == 1 && nyx_digit(device, ":Sd%s#", indigo_dtos_r(dec, "%+03d*%02d:%02.0f", text, sizeof(text))) == 1;
 }
 
-// :MS# answers 0 when the goto starts, otherwise the reason it was refused. Returns the reason or NULL.
+// :MS# answers 0 when the goto starts, otherwise the reason it was refused. A mount in motion (8) is asked again for a
+// while, see GOTO_RETRY_TIME, but not when the driver itself moves it by hand: that ends only after this handler, which
+// would hold up the stop. Returns the reason or NULL.
 static const char *nyx_goto(indigo_device *device, double ra, double dec) {
 	if (!nyx_set_target(device, ra, dec)) {
 		return "Target refused by the mount";
 	}
+	bool manual = PRIVATE_DATA->motion_ra != 0 || PRIVATE_DATA->motion_dec != 0;
+	double deadline = indigo_monotonic_time() + GOTO_RETRY_TIME;
 	int result = nyx_digit(device, ":MS#");
+	while (result == 8 && !manual && indigo_monotonic_time() < deadline) {
+		indigo_usleep(GOTO_RETRY_DELAY);
+		// an abort requested meanwhile waits for the end of this handler, the goto must not start any more
+		if (MOUNT_ABORT_MOTION_PROPERTY->state == INDIGO_BUSY_STATE && MOUNT_ABORT_MOTION_ITEM->sw.value) {
+			return "Slew aborted";
+		}
+		result = nyx_digit(device, ":MS#");
+	}
 	return result == 0 ? NULL : nyx_refusal(result < 0 ? 0 : result);
 }
 
@@ -1201,6 +1229,7 @@ static void mount_connection_handler(indigo_device *device) {
 		PRIVATE_DATA->slew_started = 0;
 		// the state is not followed any more, the guider is not refused because of it
 		PRIVATE_DATA->parked = PRIVATE_DATA->parking = PRIVATE_DATA->slewing = false;
+		PRIVATE_DATA->unpark_deadline = 0;
 		PRIVATE_DATA->position_failures = PRIVATE_DATA->state_failures = 0;
 		PRIVATE_DATA->position_failed = false;
 		PRIVATE_DATA->motion_ra = PRIVATE_DATA->motion_dec = 0;
@@ -1277,8 +1306,8 @@ static void mount_park_handler(indigo_device *device) {
 				MOUNT_PARK_PROPERTY->state = INDIGO_BUSY_STATE;
 				PRIVATE_DATA->park_issued = PRIVATE_DATA->slewing = true;
 				PRIVATE_DATA->goto_tracks = PRIVATE_DATA->park_moving = PRIVATE_DATA->stopping = PRIVATE_DATA->stop_failed = PRIVATE_DATA->abandoned = false;
-				PRIVATE_DATA->slew_started = 0;
-				PRIVATE_DATA->park_deadline = indigo_monotonic_time() + START_TIMEOUT;
+				PRIVATE_DATA->slew_started = PRIVATE_DATA->unpark_deadline = 0;
+				PRIVATE_DATA->park_deadline = indigo_monotonic_time() + PARK_START_TIMEOUT;
 			} else {
 				MOUNT_PARK_PROPERTY->state = INDIGO_ALERT_STATE;
 				indigo_send_message(device, MOUNT_PARK_PROPERTY, "Park refused by the mount");
@@ -1287,6 +1316,7 @@ static void mount_park_handler(indigo_device *device) {
 	} else if (PRIVATE_DATA->parked) {
 		if (nyx_digit(device, ":hR#") == 1) {
 			PRIVATE_DATA->parked = false;
+			PRIVATE_DATA->unpark_deadline = indigo_monotonic_time() + UNPARK_TIME;
 		} else {
 			MOUNT_PARK_PROPERTY->state = INDIGO_ALERT_STATE;
 			indigo_send_message(device, MOUNT_PARK_PROPERTY, "Unpark refused by the mount");
