@@ -660,7 +660,7 @@ passes such a code to the client. ✓ marks the commands the driver sends.
 | Hand controller | `:GMVP#`, `:GMV#` | Model and firmware of the hand controller, over Wi-Fi only. |
 | Coordinates | `:GR#` ✓ → `HH:MM:SS#`, `:GD#` ✓ → `sDD*MM:SS#` | |
 | Target | `:SrHH:MM:SS#` ✓ → `1#`, `:SdsDD*MM:SS#` ✓ → `1#` | |
-| Goto | `:MS#` ✓ → `1#` accepted, `0#` rejected | `1#` means accepted, not arrived. Firmware before V1.3 answered `0#` for success, as TMount reads it. |
+| Goto | `:MS#` ✓ → `1#` accepted, `0#` rejected | `1#` means accepted, not arrived. Firmware before V1.3 answered `0#` for success, as TMount reads it. During a goto the driver reads `:GU#` before `:GR#` and `:GD#` so the first `OK` reports the position sampled after the slew stopped. |
 | Sync | `:CM#` ✓ → `1#` | Earlier firmware answered `N/A#`. |
 | Goto and sync in one command | `:SMeqHH:MM:SS&sDD*MM:SS#`, `:SMMCHH:MM:SS&sDD*MM:SS#` → `1#` / `0#` | V1.3; not sent by the driver. |
 | Stop | `:Q#` ✓, `:Qn#` `:Qs#` `:Qe#` `:Qw#` ✓ → ∅ | |

@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000065
+#define DRIVER_VERSION       0x03000066
 #define DRIVER_NAME          "indigo_mount_lx200"
 #define DRIVER_LABEL         "LX200 Mount"
 #define MOUNT_DEVICE_NAME    "Mount LX200"
@@ -4427,7 +4427,7 @@ static void meade_init_mount(indigo_device *device) {
 	meade_settle_state(device);
 }
 
-static void meade_update_mount_state(indigo_device *device) {
+static void meade_poll_position(indigo_device *device) {
 	if (PRIVATE_DATA->meade_park_silent) {
 		// A parked Meade that stopped answering is not asked anything, the last position read stands.
 		PRIVATE_DATA->coordinate_read_failed = false;
@@ -4440,6 +4440,15 @@ static void meade_update_mount_state(indigo_device *device) {
 	} else {
 		PRIVATE_DATA->coordinate_read_failed = true;
 		PRIVATE_DATA->position_failures++;
+	}
+}
+
+static void meade_update_mount_state(indigo_device *device) {
+	// An SH20 can finish a goto between :GR# and :GU#. Sample the position after the
+	// status during the slew so the first OK carries the position after arrival.
+	bool touptek_goto = MOUNT_TYPE_TOUPTEK_ITEM->sw.value && PRIVATE_DATA->goto_issued;
+	if (!touptek_goto) {
+		meade_poll_position(device);
 	}
 	bool ap_parked = MOUNT_TYPE_AP_ITEM->sw.value && PRIVATE_DATA->parked;
 	PRIVATE_DATA->slewing = PRIVATE_DATA->tracking = PRIVATE_DATA->parking = PRIVATE_DATA->parked = PRIVATE_DATA->homing = PRIVATE_DATA->homed = false;
@@ -4471,6 +4480,9 @@ static void meade_update_mount_state(indigo_device *device) {
 		meade_update_esp32go_state(device);
 	} else if (MOUNT_TYPE_TOUPTEK_ITEM->sw.value) {
 		meade_update_touptek_state(device);
+		if (touptek_goto) {
+			meade_poll_position(device);
+		}
 		if (PRIVATE_DATA->touptek_status_changed) {
 			PRIVATE_DATA->touptek_status_changed = false;
 			indigo_update_property(device, TOUPTEK_STATUS_PROPERTY, NULL);

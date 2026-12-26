@@ -4850,7 +4850,7 @@ cleanup:
 }
 
 // The dialects whose polls read the position through the shared readback, with the mount type the case selects (NULL
-// autodetects, as check_profile() does) and the position query that opens their poll. Every dialect the simulator
+// autodetects, as check_profile() does) and the position query used in their poll. Every dialect the simulator
 // serves except "asi", which belongs to the mount_asi driver.
 typedef struct {
 	const char *model, *type, *position;
@@ -4878,7 +4878,7 @@ static const lx_readback_dialect readback_dialects[] = {
 	{ "classic", "CLASSIC", "GR", false }
 };
 
-// Waits for the given number of polling cycles of a dialect whose poll opens with the given position query.
+// Waits for the given number of polling cycles of a dialect that uses the given position query.
 static bool wait_position_polls(external_serial_simulator *simulator, const char *command, int polls) {
 	int before = event_count(simulator, command, NULL);
 	for (int i = 0; i < 1500; i++) {
@@ -4921,6 +4921,37 @@ static bool targets_at(double ra, double dec) {
 	return fabs(find_cached_item(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_RA_ITEM_NAME)->number.target - ra) < 1e-6 && fabs(find_cached_item(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_EQUATORIAL_COORDINATES_DEC_ITEM_NAME)->number.target - dec) < 1e-6;
 }
 
+// End a slow SH20 goto exactly when :GU# reports it stopped. A position sampled before that
+// status is still on the way. Check the first OK publication, before a later poll can correct it.
+static void lx200_touptek_goto_arrival_during_poll(void) {
+	static coordinates_publication events[COORDINATES_PUBLICATIONS_SIZE];
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_profile(&simulator, "touptek", NULL));
+	online = true;
+	start_coordinates_publications(lx200_mount.device_name);
+	arm_slew_light_capture();
+	SERIAL_CHECK_TRUE(start_creeping_goto(&simulator, "GR"));
+	SERIAL_CHECK_TRUE(send_control(&simulator, "GU\tGN#\tarrive"));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(1, event_count(&simulator, "fault GU", NULL));
+	int count = stop_coordinates_publications(events);
+	SERIAL_CHECK_TRUE(lx_request_published_busy_until_ok("SH20 arrival during status poll", events, count, 22, -60));
+	int busy = find_coordinates_publication(events, count, 0, 'E', INDIGO_BUSY_STATE);
+	int first_ok = find_coordinates_publication(events, count, busy + 1, 'E', INDIGO_OK_STATE);
+	SERIAL_CHECK_TRUE(first_ok >= 0);
+	printf("    First SH20 OK at RA %.6f DEC %.6f, target RA 22 DEC -60\n", events[first_ok].value[0], events[first_ok].value[1]);
+	SERIAL_CHECK_TRUE(fabs(events[first_ok].value[0] - 22) < 0.01 && fabs(events[first_ok].value[1] + 60) < 0.01);
+	SERIAL_CHECK_EQ_INT(INDIGO_IDLE_STATE, wait_slew_light_at_ok());
+cleanup:
+	atomic_store(&slew_light_armed, false);
+	stop_coordinates_publications(NULL);
+	if (online) {
+		stop_serial_driver(&lx200_mount);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
 static void check_goto_survives_failed_readback(const lx_readback_dialect *dialect) {
 	external_serial_simulator simulator = { 0 };
 	bool online = false;
@@ -4937,6 +4968,11 @@ static void check_goto_survives_failed_readback(const lx_readback_dialect *diale
 		SERIAL_CHECK_TRUE(send_control(&simulator, "D\tCOMPLETE\nGR\tinvalid#"));
 		SERIAL_CHECK_TRUE(wait_for_property_not_busy(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME));
 		SERIAL_CHECK_EQ_INT(1, event_count(&simulator, "fault D", NULL));
+	} else if (!strcmp(dialect->model, "touptek")) {
+		// During a goto the SH20 reads the position after :GU#. Fail that read as the slew ends.
+		SERIAL_CHECK_TRUE(send_control(&simulator, "GU\tGN#\tarrive\nGR\tinvalid#"));
+		SERIAL_CHECK_TRUE(wait_for_property_not_busy(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME));
+		SERIAL_CHECK_EQ_INT(1, event_count(&simulator, "fault GU", NULL));
 	} else {
 		// The readback that opens the next poll fails, and the slew ends right there, so the status read later in the
 		// same poll already reports it ended: the goto cannot complete before the failed readback.
@@ -7276,6 +7312,7 @@ int main(int argc, char **argv) {
 		{ "lx200_disconnect_cancels_pulses_and_reconnects", lx200_disconnect_cancels_pulses_and_reconnects },
 		{ "lx200_zwo_rates_and_buzzer", lx200_zwo_rates_and_buzzer },
 		{ "lx200_touptek_profile", lx200_touptek_profile },
+		{ "lx200_touptek_goto_arrival_during_poll", lx200_touptek_goto_arrival_during_poll },
 		{ "lx200_home_touptek", lx200_home_touptek },
 		{ "lx200_park_touptek", lx200_park_touptek },
 		{ "lx200_touptek_connect_publishes_the_device_state", lx200_touptek_connect_publishes_the_device_state },
