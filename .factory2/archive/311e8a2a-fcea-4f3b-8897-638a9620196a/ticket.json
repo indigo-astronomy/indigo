@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "ticket_id": "311e8a2a-fcea-4f3b-8897-638a9620196a",
-  "revision": 3,
+  "revision": 4,
   "title": "indigo_ccd_atik: verify generalized USB identity on multiple physical Atik cameras",
   "description": "Hardware verification specific to ticket d2f4f8a3-515b-4d1b-96c1-2c516750f984. Registered individual macOS arm64 physical acceptance runs with driver 3.0.0.53 / SDK 20250630 passed for Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), 11000, One, ArtemisCCD VS and Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The latter ticket documents discovery timing, the VS capability-query opens and the power-interrupted Horizon attempt followed by a passing retry. Individual USB-identified camera paths are covered; confirmed hardware serial fallback, simultaneous identical/mixed-camera association, and deliberate physical hotplug/replug scenarios remain unverified. The owner has no additional models available at present. Coordinate remaining scenarios with reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f and reuse evidence. The same five models subsequently passed registered individual hardware acceptance with driver 3.0.0.54 and new SDK/API 20260908 on macOS arm64 (SDK update ticket edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c). Remaining physical-only scenarios are unchanged.",
   "type": "reservation",
   "discovered_at": null,
   "created_at": "2026-12-19T18:19:10.316012Z",
-  "status": "open",
+  "status": "closed",
   "branch": null,
   "related_ticket_id": null,
   "config_overrides": {},
@@ -36,9 +36,24 @@
       "actor": "human/Peter Polakovic",
       "previous_description": "Hardware verification specific to ticket d2f4f8a3-515b-4d1b-96c1-2c516750f984. Registered individual macOS arm64 physical acceptance runs with driver 3.0.0.53 / SDK 20250630 passed for Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), 11000, One, ArtemisCCD VS and Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The latter ticket documents discovery timing, the VS capability-query opens and the power-interrupted Horizon attempt followed by a passing retry. Individual USB-identified camera paths are covered; confirmed hardware serial fallback, simultaneous identical/mixed-camera association, and deliberate physical hotplug/replug scenarios remain unverified. The owner has no additional models available at present. Coordinate remaining scenarios with reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f and reuse evidence.",
       "description": "Hardware verification specific to ticket d2f4f8a3-515b-4d1b-96c1-2c516750f984. Registered individual macOS arm64 physical acceptance runs with driver 3.0.0.53 / SDK 20250630 passed for Titan (ticket dd77f6ef-501b-43e8-bb6d-d80bbd217c60, commit 137e57e22), 11000, One, ArtemisCCD VS and Horizon (ticket 93b5c3b4-be7a-4bde-8c1c-f520218e3c0e). The latter ticket documents discovery timing, the VS capability-query opens and the power-interrupted Horizon attempt followed by a passing retry. Individual USB-identified camera paths are covered; confirmed hardware serial fallback, simultaneous identical/mixed-camera association, and deliberate physical hotplug/replug scenarios remain unverified. The owner has no additional models available at present. Coordinate remaining scenarios with reservation daecd8a5-f5e7-4ab0-8272-c296c04d159f and reuse evidence. The same five models subsequently passed registered individual hardware acceptance with driver 3.0.0.54 and new SDK/API 20260908 on macOS arm64 (SDK update ticket edeeaa3d-c7bf-4d61-9bd8-d158b2ffbb3c). Remaining physical-only scenarios are unchanged."
+    },
+    {
+      "event_id": "d06eaa07-0c8e-4f52-8b22-f4cdaa745563",
+      "event": "ticket/closed",
+      "at": "2026-12-26T23:04:20.566742Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Closed by owner decision based on the available hardware tests. Atik Titan, 11000, One, ArtemisCCD VS and Horizon passed individual macOS arm64 tests with driver 3.0.0.53 (SDK 20250630) and 3.0.0.54 (SDK 20260908). The following scenarios remain unverified on physical hardware: fallback to ArtemisDeviceSerial, simultaneous use of identical or mixed models in different attachment orders, independent unplug and same-port replug, topology-based naming, and correct CCD, guider and wheel association and exposures with multiple cameras attached.",
+      "resolution": "resolved"
     }
   ],
-  "closure": null,
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-26T23:04:20.566615Z",
+    "reason": "Closed by owner decision based on the available hardware tests. Atik Titan, 11000, One, ArtemisCCD VS and Horizon passed individual macOS arm64 tests with driver 3.0.0.53 (SDK 20250630) and 3.0.0.54 (SDK 20260908). The following scenarios remain unverified on physical hardware: fallback to ArtemisDeviceSerial, simultaneous use of identical or mixed models in different attachment orders, independent unplug and same-port replug, topology-based naming, and correct CCD, guider and wheel association and exposures with multiple cameras attached.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
   "origin": {
     "ticket_id": "d2f4f8a3-515b-4d1b-96c1-2c516750f984"
   },
@@ -65,7 +80,7 @@
     }
   },
   "journal": {
-    "entries": 3,
-    "sha256": "7cfdfe0256f1051a2793a5c46616f7b5327648c5caa5240c172c385e9a4cb65b"
+    "entries": 4,
+    "sha256": "711f4781ba5901015d9e626edbb65c0c35a8cae2f19874e73d90b7a642a60dd6"
   }
 }
