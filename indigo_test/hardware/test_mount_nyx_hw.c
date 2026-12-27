@@ -92,6 +92,7 @@
 #include <math.h>
 #include <signal.h>
 #include <stdatomic.h>
+#include <indigo/indigo_align.h>
 #include <indigo_drivers/mount_nyx/indigo_mount_nyx.h>
 #include "hardware_test_common.h"
 
@@ -650,6 +651,38 @@ static bool motion_allowed(void) {
 	return true;
 }
 
+// The same with the devices disconnected for it and connected again. read_at is when it was read, on the monotonic clock.
+static bool read_sidereal_time_between_connections(double *hours, double *read_at, bool *read) {
+	bool guiding = hw_connected(guider);
+	if (!hw_disconnect(guider, SHORT_TIMEOUT) || !disconnect_mount()) {
+		return false;
+	}
+	*read = read_mount_sidereal_time(hours);
+	hold_when_interrupted();
+	*read_at = indigo_monotonic_time();
+	return connect_mount() && (!guiding || hw_connect(guider, CONNECT_TIMEOUT)) && wait_for_poll();
+}
+
+// The mount shows a wrong time: tells whether it counts its sidereal time with the date it shows or with the right one. Six
+// years are 107 s of sidereal time. After a lost connection there is nothing to tell.
+static void report_wrong_clock(void) {
+	if (!hw_connected(mount) || atomic_load(&ended) != NULL) {
+		return;
+	}
+	double shown = clock_difference(), reported = 0, read_at = 0, longitude = number(SITE, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME);
+	bool read = false;
+	fprintf(stderr, "    the clock of the mount is %.0f s ahead of this computer\n", shown);
+	// what was read is told even if the mount can not be connected again
+	read_sidereal_time_between_connections(&reported, &read_at, &read);
+	if (!read) {
+		fprintf(stderr, "    the mount does not tell its sidereal time\n");
+		return;
+	}
+	time_t right_time = time(NULL), shown_time = right_time + (time_t)shown;
+	reported += (indigo_monotonic_time() - read_at) / 3600;
+	fprintf(stderr, "    its sidereal time is %+.0f s from that of the date it shows and %+.0f s from that of the right date\n", hours_between(reported, indigo_lst(&shown_time, longitude)) * 3600, hours_between(reported, indigo_lst(&right_time, longitude)) * 3600);
+}
+
 // Gives the mount the time of this computer and compares its sidereal time with that of the driver, made of this time and
 // the longitude of the site. It is done once, before the first motion.
 static bool check_clock_and_site(void) {
@@ -659,6 +692,7 @@ static bool check_clock_and_site(void) {
 	sky.done = true;
 	if (!set_mount_switch(MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_ITEM_NAME) || !wait_for_poll() || fabs(clock_difference()) > CLOCK_TOLERANCE) {
 		fprintf(stderr, "    the mount did not take the time of this computer\n");
+		report_wrong_clock();
 		return motion_allowed();
 	}
 	sky.latitude = latitude();
@@ -667,15 +701,9 @@ static bool check_clock_and_site(void) {
 		fprintf(stderr, "    the site of the mount is not set\n");
 		return motion_allowed();
 	}
-	bool guiding = hw_connected(guider);
-	double reported = 0;
-	if (!hw_disconnect(guider, SHORT_TIMEOUT) || !disconnect_mount()) {
-		return motion_allowed();
-	}
-	bool read = read_mount_sidereal_time(&reported);
-	hold_when_interrupted();
-	double read_at = indigo_monotonic_time();
-	if (!connect_mount() || (guiding && !hw_connect(guider, CONNECT_TIMEOUT)) || !wait_for_poll()) {
+	double reported = 0, read_at = 0;
+	bool read = false;
+	if (!read_sidereal_time_between_connections(&reported, &read_at, &read)) {
 		return motion_allowed();
 	}
 	if (!read) {

@@ -288,7 +288,7 @@ UTC (UTC+2 is `-02`).
 
 | Command | Reply | What |
 |---|---|---|
-| `:SCMM/DD/YY#` | 1 / 0 | local date; `MM/DD/YYYY` works too |
+| `:SCMM/DD/YY#` | 1 / 0 | local date; `MM/DD/YYYY` works too, but firmware 1 (seen on 1.32.1) then shows 2026 as 2020 |
 | `:SLHH:MM:SS#` | 1 / 0 | local time |
 | `:SGsHH:MM#` | 1 / 0 | UTC offset; `sHH` and `sHH.H` work too; minutes 00, 30 or 45. Saved |
 | `:SUs.s#` | 1 / 0 | UT1 - UTC in seconds, ±0.9 |

@@ -29,7 +29,10 @@
 //   - :MS# answers the digit alone on firmware 1 and, as documented, the digit and # on firmware 2; the log of a real
 //     mount does not show whether the # comes, --goto-digit-only leaves it out,
 //   - the :R0# .. :R9# presets select different speeds,
-//   - firmware 2 answers :GX89# without the #.
+//   - firmware 2 answers :GX89# without the #,
+//   - after :SC12/27/2026# firmware 1 answers :GC# with 12/27/20#, firmware 2 with 12/27/26# (seen on a NYX-101 with 1.32.1
+//     and a NYX-88 with 2.1.1). Assumed: firmware 1 takes the first two digits of the year only, so its clock is in 2020
+//     then. It may as well have the right year and show it wrongly. :SC12/27/26# was not seen on firmware 1 yet.
 // Seen on a NYX-88 with firmware 2.1.1, not as documented or not documented, and done so for firmware 2 only:
 //   - G of :GU# is a guide pulse or the arrow keys at preset 3 (assumed for 0 to 2), g the arrow keys at a faster preset,
 //   - g stays for a moment (24 ms, less than 1 s) after the end of such a fast motion, error 8 for a goto during that
@@ -1014,7 +1017,7 @@ static void handle_command(const char *command) {
 		write_result(valid);
 	} else if (!strncmp(command, "SC", 2)) {
 		int month = 0, day = 0, year = 0;
-		bool valid = sscanf(command + 2, "%2d/%2d/%4d", &month, &day, &year) == 3 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
+		bool valid = sscanf(command + 2, firmware_1() ? "%2d/%2d/%2d" : "%2d/%2d/%4d", &month, &day, &year) == 3 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
 		if (valid) {
 			struct tm local;
 			get_mount_local(&local);

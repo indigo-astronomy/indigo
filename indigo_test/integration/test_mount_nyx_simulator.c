@@ -237,6 +237,8 @@ static void refused_clock_at_connect(void) {
 	CHECK(change_coordinates(ra_at(1), 40, INDIGO_ALERT_STATE));
 	CHECK(wait_for_message("date and time are not set"));
 	CHECK(change_switch(MOUNT_SET_HOST_TIME_PROPERTY_NAME, MOUNT_SET_HOST_TIME_ITEM_NAME, true, INDIGO_OK_STATE));
+	// the next poll publishes the sidereal time of the new clock
+	CHECK(wait_for_poll());
 	CHECK(goto_and_wait(ra_at(1), 40));
 }
 
@@ -979,7 +981,7 @@ static void defect_utc_request_survives_poll(void) {
 		CHECK(request_during_poll(command[i], UTC_TIME_PROPERTY_NAME, request_utc));
 		CHECK_EQ(i + 1, commands("SL*"));
 		CHECK_EQ(i + 1, commands("SG-05:45"));
-		CHECK_EQ(i + 1, commands("SC09/16/2026"));
+		CHECK_EQ(i + 1, commands("SC09/16/26"));
 		CHECK_EQ(i + 1, commands("SL18:19:56"));
 		CHECK(!strcmp(first_ok_value, "2026-09-16T12:34:56"));
 	}
@@ -1931,16 +1933,17 @@ static void defect_site_keeps_seconds(void) {
 	CHECK(fabs(number_value(SITE, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME) - (23 + 19 / 60.0 + 18 / 3600.0)) < 0.0002);
 }
 
+// The year has two digits, firmware 1 reads 2026 as 2020.
 static void utc_and_offsets(void) {
 	static const struct {
 		char *utc;
 		const char *offset, *commands[3];
 	} times[] = {
-		{ "2026-09-16T12:34:56", "2", { "SG-02:00", "SC09/16/2026", "SL14:34:56" } },
-		{ "2026-09-16T22:34:56", "5.75", { "SG-05:45", "SC09/17/2026", "SL04:19:56" } },
-		{ "2027-01-01T01:15:00", "-3.5", { "SG+03:30", "SC12/31/2026", "SL21:45:00" } },
-		{ "2026-10-01T00:00:00", "0", { "SG+00:00", "SC10/01/2026", "SL00:00:00" } },
-		{ "2026-10-01T00:00:00", "-0.5", { "SG+00:30", "SC09/30/2026", "SL23:30:00" } }
+		{ "2026-09-16T12:34:56", "2", { "SG-02:00", "SC09/16/26", "SL14:34:56" } },
+		{ "2026-09-16T22:34:56", "5.75", { "SG-05:45", "SC09/17/26", "SL04:19:56" } },
+		{ "2027-01-01T01:15:00", "-3.5", { "SG+03:30", "SC12/31/26", "SL21:45:00" } },
+		{ "2026-10-01T00:00:00", "0", { "SG+00:00", "SC10/01/26", "SL00:00:00" } },
+		{ "2026-10-01T00:00:00", "-0.5", { "SG+00:30", "SC09/30/26", "SL23:30:00" } }
 	};
 	CHECK(connect_mount());
 	for (int i = 0; i < ARRAY_SIZE(times); i++) {
@@ -2845,6 +2848,7 @@ int main(void) {
 		{ "utc_and_offsets", utc_and_offsets, FIRMWARE_2 },
 		{ "utc_and_offsets_firmware_1", utc_and_offsets, FIRMWARE_1 },
 		{ "host_time", host_time, FIRMWARE_2 },
+		{ "host_time_firmware_1", host_time, FIRMWARE_1 },
 		{ "defect_refused_host_time", defect_refused_host_time, FIRMWARE_2 },
 		{ "meridian_limits", meridian_limits, FIRMWARE_2 },
 		{ "guide_rate", guide_rate, FIRMWARE_2 "--motors-on" },

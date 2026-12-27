@@ -41,7 +41,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000004
+#define DRIVER_VERSION       0x03000005
 #define DRIVER_NAME          "indigo_mount_nyx"
 #define DRIVER_LABEL         "PegasusAstro NYX Mount"
 #define MOUNT_DEVICE_NAME    "Mount PegasusAstro NYX"
@@ -697,11 +697,12 @@ static int nyx_host_utc_offset(void) {
 }
 
 // :SG goes first, the mount converts the local date and time it is given to UTC with the offset it holds.
+// The year has two digits, firmware 1.32.1 shows 2020 after a four digit 2026.
 static bool nyx_set_utc(indigo_device *device, time_t secs, int offset) {
 	time_t local = secs + offset * 60;
 	struct tm tm;
 	indigo_gmtime(&local, &tm);
-	return nyx_digit(device, ":SG%c%02d:%02d#", offset > 0 ? '-' : '+', abs(offset) / 60, abs(offset) % 60) == 1 && nyx_digit(device, ":SC%02d/%02d/%04d#", tm.tm_mon + 1, tm.tm_mday, tm.tm_year + 1900) == 1 && nyx_digit(device, ":SL%02d:%02d:%02d#", tm.tm_hour, tm.tm_min, tm.tm_sec) == 1;
+	return nyx_digit(device, ":SG%c%02d:%02d#", offset > 0 ? '-' : '+', abs(offset) / 60, abs(offset) % 60) == 1 && nyx_digit(device, ":SC%02d/%02d/%02d#", tm.tm_mon + 1, tm.tm_mday, tm.tm_year % 100) == 1 && nyx_digit(device, ":SL%02d:%02d:%02d#", tm.tm_hour, tm.tm_min, tm.tm_sec) == 1;
 }
 
 static bool nyx_get_utc(indigo_device *device, time_t *secs, int *offset) {
