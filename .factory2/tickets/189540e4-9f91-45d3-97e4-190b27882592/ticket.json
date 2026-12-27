@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "189540e4-9f91-45d3-97e4-190b27882592",
+  "revision": 1,
+  "title": "indigo_mount_nyx: firmware 1 sets its clock to 2020, the date is sent with a four digit year",
+  "description": "The hardware suite fails on a NYX-101 with firmware 1.32.1 (USB, linux arm64): nyx_reads_the_clock, nyx_keeps_utc_offsets and nyx_starts_with_a_goto_without_tracking fail, 19 cases that move the mount are not run.\n\nCause: nyx_set_utc() sends :SCMM/DD/YYYY#. Firmware 1 accepts it with 1, but reads two digits of the year only. Seen on the mount: :SC12/27/2026# -> 1, :GC# -> 12/27/20#; :SC12/27/26# -> 1, :GC# -> 12/27/26#. The clock of the mount is 6 years behind, and so its sidereal time is wrong. The documented form is :SCMM/DD/YY#, YYYY is an extra of firmware 2 (docs/serial-commands.md); indigo_mount_lx200 sends YY.\n\nChange: send the two digit year with both firmwares; the simulator reads only two digits of the year with firmware 1, as the mount does; regression test; driver version 5; note in docs/serial-commands.md.\n\nAcceptance: a new regression test fails with the old driver and passes with the new one, the simulator suite passes, the hardware suite on the NYX-101 is run with the owner's consent because it moves the mount.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-27T08:59:22.182558Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "423c7d83-6621-4148-91fb-cc4b67e47c64",
+      "event": "ticket/created",
+      "at": "2026-12-27T08:59:22.184355Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-27T08:59:22.182558Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "6e2b9f5e2d84f9332861575b65640f83eeb208ce67dd01fb66983922ce524572"
+  }
+}
