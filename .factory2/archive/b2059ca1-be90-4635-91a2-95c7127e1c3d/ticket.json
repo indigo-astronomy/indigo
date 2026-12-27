@@ -1,0 +1,545 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b2059ca1-be90-4635-91a2-95c7127e1c3d",
+  "revision": 21,
+  "title": "libindigo on macOS: clock_gettime() override ignores the clock and a closed pseudo-terminal is not reported as lost",
+  "description": "Found through 4 cases of test_mount_nyx_simulator that fail on macOS only. 1) indigo_bus.c defines clock_gettime() on macOS (4aa7ea07b, for El Capitan and older) and returns gettimeofday() for every clock, so CLOCK_MONOTONIC, indigo_monotonic_time() and the timers follow the wall clock and jump with it; processes not linked with libindigo see another clock (guider_timing_alone, guider_timing_with_polled_mount, guider_timing_firmware_1). Fix: use the system function where it exists (macOS 10.12), keep a replacement that honours the clock for older systems (deployment target 10.10). Code that relied on both clocks being equal, such as pthread_cond_timedwait() with a CLOCK_MONOTONIC deadline, has to be fixed with it. 2) indigo_uni_is_connection_lost() does not notice a closed pseudo-terminal on macOS, TIOCMGET answers ENOTTY as for an open one (lost_port_of_idle_guider). Fix: check POLLHUP of a serial handle. Test on macOS and Linux.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-27T11:48:18.102299Z",
+  "status": "closed",
+  "branch": "ticket/b2059ca1-be90-4635-91a2-95c7127e1c3d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "bff84eba-5d1a-4754-8a57-f4dd088bcbae",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fb10a87f-5aac-41b9-9488-621ebe4a7796",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T11:48:24.115764Z",
+          "last_activity_at": "2026-12-27T12:50:02.041621Z",
+          "ended_at": "2026-12-27T12:50:02.041621Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3697925.857,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T11:48:24.115764Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/b2059ca1-be90-4635-91a2-95c7127e1c3d"
+        },
+        {
+          "at": "2026-12-27T12:50:02.041621Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3697925.857,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "d53c9f31-4990-45f1-9368-05ae38941f4c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "68c238d6-d3a4-4602-975f-2172326857e2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T12:50:02.041943Z",
+          "last_activity_at": "2026-12-27T12:51:57.727385Z",
+          "ended_at": "2026-12-27T12:51:57.727385Z",
+          "outcome": {
+            "summary": "Read the diff, all users of the monotonic clock and every timed wait. Probed on macOS 27 arm64 and x86_64 (Rosetta): dlsym(RTLD_NEXT) with static, dynamic, dlopened and mixed linking; the fallback with the lookup forced to fail; poll() on pseudo-terminals. Not run: real macOS 10.10/10.11, a physical serial port, Linux (no Linux run of the two new unit tests is recorded in the ticket), long suites. Not blocking: comments in guider_cases.h:553, test_mount_ioptron_simulator.c:269, test_mount_lx200_simulator.c:106 and mountsim/test_mount_synscan_mountsim.c:75 still say libindigo returns wall time.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 115685.442,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1f70638d-8685-4821-bfcf-f27059d89f2a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-27T12:56:13.028895Z",
+          "last_activity_at": "2026-12-27T12:56:13.028930Z",
+          "ended_at": "2026-12-27T12:56:13.028930Z",
+          "outcome": {
+            "summary": "Second review: the difference from 3b8fa9a83 is four test comments only, now accurate; the review of the library change at 3b8fa9a83 still applies. The ticket note agrees with the case counts in the sources and the boot time of this Mac. Its Linux and pre-fix results are taken from the note, no log was seen. Not tested: macOS 10.10/10.11, unplugging a real serial adapter.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 0.035,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T12:50:02.041943Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T12:51:57.727385Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Read the diff, all users of the monotonic clock and every timed wait. Probed on macOS 27 arm64 and x86_64 (Rosetta): dlsym(RTLD_NEXT) with static, dynamic, dlopened and mixed linking; the fallback with the lookup forced to fail; poll() on pseudo-terminals. Not run: real macOS 10.10/10.11, a physical serial port, Linux (no Linux run of the two new unit tests is recorded in the ticket), long suites. Not blocking: comments in guider_cases.h:553, test_mount_ioptron_simulator.c:269, test_mount_lx200_simulator.c:106 and mountsim/test_mount_synscan_mountsim.c:75 still say libindigo returns wall time."
+        },
+        {
+          "at": "2026-12-27T12:56:13.028895Z",
+          "status": "running",
+          "actor": "claude-opus-5-6",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T12:56:13.028930Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Second review: the difference from 3b8fa9a83 is four test comments only, now accurate; the review of the library change at 3b8fa9a83 still applies. The ticket note agrees with the case counts in the sources and the boot time of this Mac. Its Linux and pre-fix results are taken from the note, no log was seen. Not tested: macOS 10.10/10.11, unplugging a real serial adapter."
+        }
+      ],
+      "result": {
+        "summary": "Second review: the difference from 3b8fa9a83 is four test comments only, now accurate; the review of the library change at 3b8fa9a83 still applies. The ticket note agrees with the case counts in the sources and the boot time of this Mac. Its Linux and pre-fix results are taken from the note, no log was seen. Not tested: macOS 10.10/10.11, unplugging a real serial adapter.",
+        "source": "review",
+        "recorded_by": "claude-opus-5-6"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 115685.477,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ad53699a-69bc-4dad-8e82-b2efd1246a46",
+      "event": "ticket/created",
+      "at": "2026-12-27T11:48:18.103540Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "017dfdb1-e71f-496a-a247-b2143844d53c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T11:48:18.266484Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "92620886-c6b4-4792-b228-456cea63c7a5",
+      "event": "task/progress",
+      "at": "2026-12-27T11:48:24.116102Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bff84eba-5d1a-4754-8a57-f4dd088bcbae",
+      "text": "Implementation started on branch ticket/b2059ca1-be90-4635-91a2-95c7127e1c3d"
+    },
+    {
+      "event_id": "03b21bd3-382f-4858-8ddf-86e1c1b614cc",
+      "event": "ticket/started",
+      "at": "2026-12-27T11:48:24.117661Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/b2059ca1-be90-4635-91a2-95c7127e1c3d",
+      "base": "master"
+    },
+    {
+      "event_id": "1695bec7-ba0e-4fd0-8984-444aaab8a730",
+      "event": "task/progress",
+      "at": "2026-12-27T12:46:26.626118Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bff84eba-5d1a-4754-8a57-f4dd088bcbae",
+      "text": "macOS: 16 timing and serial suites passed, 1152 cases, among them mount_nyx 158/158; running the configured checks",
+      "attempt_id": "fb10a87f-5aac-41b9-9488-621ebe4a7796",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "34a4da39-b250-46d8-81dd-b757299859e4",
+      "event": "task/progress",
+      "at": "2026-12-27T12:46:27.031789Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bff84eba-5d1a-4754-8a57-f4dd088bcbae",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dfd69aa4-822b-4d48-8040-83d208a6212e",
+      "event": "task/progress",
+      "at": "2026-12-27T12:46:27.055630Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bff84eba-5d1a-4754-8a57-f4dd088bcbae",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "db10c063-7971-4692-bfe6-885ccdb3f714",
+      "event": "task/progress",
+      "at": "2026-12-27T12:46:27.057135Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bff84eba-5d1a-4754-8a57-f4dd088bcbae",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "47c1c1ad-bdab-4ab8-a39a-27fcd7311479",
+      "event": "task/progress",
+      "at": "2026-12-27T12:49:46.865813Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bff84eba-5d1a-4754-8a57-f4dd088bcbae",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "b74db453-17f5-465d-a23e-fbeb0982b5a9",
+      "event": "check/passed",
+      "at": "2026-12-27T12:49:46.872068Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "3b8fa9a8304ac29c6f4f764b4cb7538afabcbffc",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0b86efc3-7673-48c4-9ef5-24f5a0ea19dc",
+      "event": "task/progress",
+      "at": "2026-12-27T12:50:02.042013Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d53c9f31-4990-45f1-9368-05ae38941f4c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8b2bdb0d-60e1-4da4-a0bc-715bd356fa5d",
+      "event": "review/started",
+      "at": "2026-12-27T12:50:02.043644Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "a70904a4-98ea-43a0-9f9b-0ce3c400f747",
+      "event": "task/progress",
+      "at": "2026-12-27T12:50:40.863599Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d53c9f31-4990-45f1-9368-05ae38941f4c",
+      "text": "Reviewing the diff and callers of the monotonic clock",
+      "attempt_id": "68c238d6-d3a4-4602-975f-2172326857e2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "3587eae5-85bd-470b-a5a1-26fede9fb756",
+      "event": "task/progress",
+      "at": "2026-12-27T12:51:57.727507Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "d53c9f31-4990-45f1-9368-05ae38941f4c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3f68357d-2900-4bff-8481-9c920f9459c8",
+      "event": "review/passed",
+      "at": "2026-12-27T12:51:57.729788Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d53c9f31-4990-45f1-9368-05ae38941f4c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3b8fa9a8304ac29c6f4f764b4cb7538afabcbffc",
+      "returned": 0
+    },
+    {
+      "event_id": "7a8b985c-68e3-40ec-8fec-d437d7c8bf4a",
+      "event": "task/progress",
+      "at": "2026-12-27T12:53:13.260260Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "98411572-587d-4694-83a1-553b6db0c494",
+      "event": "task/progress",
+      "at": "2026-12-27T12:53:13.305943Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f1cc5b33-81a6-4904-b399-63e58059ac59",
+      "event": "task/progress",
+      "at": "2026-12-27T12:53:13.307920Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c3d9d1cb-84a4-4502-99e7-d10dfbf42cef",
+      "event": "task/progress",
+      "at": "2026-12-27T12:55:46.329229Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f6d1af53-5661-40bf-ba42-dc57b3f2cc9c",
+      "event": "check/passed",
+      "at": "2026-12-27T12:55:46.331333Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "06440b7f2c89632bd2e135c0897a8a9bf56c4815",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b1fed45d-301d-4d52-9d0a-d7c2c830fc0e",
+      "event": "ticket/note",
+      "at": "2026-12-27T12:55:52.803570Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduced on macOS arm64 before the fix: test_mount_nyx_simulator 154/158, failed guider_timing_alone, guider_timing_with_polled_mount, guider_timing_firmware_1 (the test read 1798371933 s, the simulator 3422693 s for the same clock) and lost_port_of_idle_guider (TIOCMGET answers ENOTTY for a closed pseudo-terminal). After the fix on macOS: mount_nyx 158/158, 16 timing and serial suites with 1152 cases passed (mount_lx200, mount_nexstar, mount_synscan, imager, guider and mount agents, camera, mount and focuser simulators), configured unit check passed, the replacement for systems without clock_gettime() checked in a separate program on arm64 and x86_64. Linux arm64 (Raspberry Pi): test_timer 91 and test_uni_io 34 cases passed with the changed library sources. Not tested: macOS 10.10/10.11, unplugging a real serial adapter. After the first review only four outdated test comments were changed.",
+      "tokens": null
+    },
+    {
+      "event_id": "22044c57-3683-4ee3-9c20-d712f034cdf9",
+      "event": "task/progress",
+      "at": "2026-12-27T12:56:13.029002Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "d53c9f31-4990-45f1-9368-05ae38941f4c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5c1b346f-55d0-4ee8-a6ad-445a515efb4a",
+      "event": "review/passed",
+      "at": "2026-12-27T12:56:13.030322Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d53c9f31-4990-45f1-9368-05ae38941f4c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "06440b7f2c89632bd2e135c0897a8a9bf56c4815",
+      "returned": 0
+    },
+    {
+      "event_id": "af25cace-0a54-4e7a-94b4-0f92a91733e0",
+      "event": "ticket/closed",
+      "at": "2026-12-27T12:56:25.572004Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-27T12:56:25.571973Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "2e80c651ab89640a416c572b78617ed2fbf5d9ae"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3b8fa9a8304ac29c6f4f764b4cb7538afabcbffc",
+        "tree": "12e0fb5b12ab77a505631e11011b2bc693996324",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T12:46:27.054850Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b2059ca1-be90-4635-91a2-95c7127e1c3d/12e0fb5b12ab-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3b8fa9a8304ac29c6f4f764b4cb7538afabcbffc",
+        "tree": "12e0fb5b12ab77a505631e11011b2bc693996324",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T12:49:46.860016Z",
+        "duration_s": 199.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b2059ca1-be90-4635-91a2-95c7127e1c3d/12e0fb5b12ab-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "06440b7f2c89632bd2e135c0897a8a9bf56c4815",
+        "tree": "56fc97a39675d9f12f97b0f67421939bf1a10340",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T12:53:13.305099Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b2059ca1-be90-4635-91a2-95c7127e1c3d/56fc97a39675-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "06440b7f2c89632bd2e135c0897a8a9bf56c4815",
+        "tree": "56fc97a39675d9f12f97b0f67421939bf1a10340",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T12:55:46.327850Z",
+        "duration_s": 153.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b2059ca1-be90-4635-91a2-95c7127e1c3d/56fc97a39675-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the diff, all users of the monotonic clock and every timed wait. Probed on macOS 27 arm64 and x86_64 (Rosetta): dlsym(RTLD_NEXT) with static, dynamic, dlopened and mixed linking; the fallback with the lookup forced to fail; poll() on pseudo-terminals. Not run: real macOS 10.10/10.11, a physical serial port, Linux (no Linux run of the two new unit tests is recorded in the ticket), long suites. Not blocking: comments in guider_cases.h:553, test_mount_ioptron_simulator.c:269, test_mount_lx200_simulator.c:106 and mountsim/test_mount_synscan_mountsim.c:75 still say libindigo returns wall time.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "3b8fa9a8304ac29c6f4f764b4cb7538afabcbffc",
+        "tree": "12e0fb5b12ab77a505631e11011b2bc693996324",
+        "at": "2026-12-27T12:51:57.727150Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second review: the difference from 3b8fa9a83 is four test comments only, now accurate; the review of the library change at 3b8fa9a83 still applies. The ticket note agrees with the case counts in the sources and the boot time of this Mac. Its Linux and pre-fix results are taken from the note, no log was seen. Not tested: macOS 10.10/10.11, unplugging a real serial adapter.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "06440b7f2c89632bd2e135c0897a8a9bf56c4815",
+        "tree": "56fc97a39675d9f12f97b0f67421939bf1a10340",
+        "at": "2026-12-27T12:56:13.028752Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T12:55:52.802247Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduced on macOS arm64 before the fix: test_mount_nyx_simulator 154/158, failed guider_timing_alone, guider_timing_with_polled_mount, guider_timing_firmware_1 (the test read 1798371933 s, the simulator 3422693 s for the same clock) and lost_port_of_idle_guider (TIOCMGET answers ENOTTY for a closed pseudo-terminal). After the fix on macOS: mount_nyx 158/158, 16 timing and serial suites with 1152 cases passed (mount_lx200, mount_nexstar, mount_synscan, imager, guider and mount agents, camera, mount and focuser simulators), configured unit check passed, the replacement for systems without clock_gettime() checked in a separate program on arm64 and x86_64. Linux arm64 (Raspberry Pi): test_timer 91 and test_uni_io 34 cases passed with the changed library sources. Not tested: macOS 10.10/10.11, unplugging a real serial adapter. After the first review only four outdated test comments were changed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "2e80c651ab89640a416c572b78617ed2fbf5d9ae",
+      "tree": "56fc97a39675d9f12f97b0f67421939bf1a10340",
+      "base": "master",
+      "at": "2026-12-27T12:56:25.448358Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-27T11:48:18.102299Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-27T11:48:18.266364Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 3813611.334,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 29,
+    "sha256": "113126f58d76d416db79ef5f85efdb1c6e795b451f167322b795f7e6c70687ba"
+  }
+}
