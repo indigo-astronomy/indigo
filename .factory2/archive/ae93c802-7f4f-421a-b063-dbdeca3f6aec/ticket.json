@@ -1,0 +1,709 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ae93c802-7f4f-421a-b063-dbdeca3f6aec",
+  "revision": 32,
+  "title": "indigo_agent_scheduler: add a TARGET_TYPE column (radec, orbit) to the task list, plan, timeline and history",
+  "description": "Clients of the Scheduler Agent cannot tell whether a task or a run has a @target, an @orbit (orbital elements) or no target. The TARGET column of the plan, timeline and history holds a J2000 position for both @target and @orbit runs, and AGENT_SCHEDULER_TASKS publishes nothing about the target.\n\nRequested change (decided by the owner): add one column, TARGET_TYPE, with the same name and values to all four tables: AGENT_SCHEDULER_TASKS, AGENT_SCHEDULER_PLAN, AGENT_SCHEDULER_TIMELINE and AGENT_SCHEDULER_HISTORY, including the history log file.\n\nValues:\n- radec: the task has @target, with or without @motion\n- orbit: the task has @orbit\n- -: no target, a hook or an event\n\nPlacement: directly before TARGET in the plan, timeline and history; directly before REASON in AGENT_SCHEDULER_TASKS. REASON stays the last column. TARGET keeps its present content.\n\nRequirements:\n- The type is stored in the run record when the run is planned or started, so the history stays correct after the task is edited or deleted. A hook run shows -, also when its task has a target; a hook task shows - in the task list.\n- The history log uses the existing header-based layout handling: rows of a log written before this change still load, with TARGET_TYPE -, also when they have a TARGET. The current header line is written before the first new row.\n- One-off urgent tasks and their runs show the type like any other task.\n- indigo_server/resource/scheduler.html: show the column in the task, plan/timeline and history tables. The task editor must not say \"The task has no target\" for an @orbit task.\n- Increase the driver version.\n- Update the unit, integration and page tests: all three values in every table, a hook, loading an old log, and a finished run whose task was edited or deleted.\n- Update indigo_docs/PROPERTIES.md, indigo_docs/INDIGO_SCHEDULER_GUIDE.md, doc/SCHEDULER.md and doc/SCHEDULER_DATA_MODEL.md of the driver, and other documents that show the row format.\n\nOut of scope: drawing @orbit tasks in the altitude chart of scheduler.html; the Planner Agent.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-26T23:05:31.762721Z",
+  "status": "closed",
+  "branch": "ticket/ae93c802-7f4f-421a-b063-dbdeca3f6aec",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "dd512dc7-55bf-4cd4-842b-0b78c5ed79b1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T23:06:58.761454Z",
+          "last_activity_at": "2026-12-26T23:40:15.779278Z",
+          "ended_at": "2026-12-26T23:40:15.779278Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1997017.824,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ec8cbdc0-b042-4174-83df-368e56deedae",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T23:42:17.577741Z",
+          "last_activity_at": "2026-12-26T23:59:45.047147Z",
+          "ended_at": "2026-12-26T23:59:45.047147Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1047469.406,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T23:06:58.761454Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/ae93c802-7f4f-421a-b063-dbdeca3f6aec"
+        },
+        {
+          "at": "2026-12-26T23:40:15.779278Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T23:42:17.577741Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T23:59:45.047147Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3044487.23,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "918df059-3ee5-4a5f-a7b6-3bcb0305344a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T23:40:15.779317Z",
+          "last_activity_at": "2026-12-26T23:42:17.577658Z",
+          "ended_at": "2026-12-26T23:42:17.577658Z",
+          "outcome": {
+            "summary": "1. indigo_drivers/agent_scheduler/doc/SCHEDULER_COMPARISON.md:132: the quoted AGENT_SCHEDULER_TASKS row still has the old 11 columns: '#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 1 | 1h00 set | - | - | sun above -18°'. The document says it describes the agent as it is implemented now, and this change made the row stale: split by the current HEADER, 'sun above -18°' lands in TARGET_TYPE and REASON is missing. Correction: insert the type before the reason, '| - | - | radec | sun above -18°'. No defect found in the code, the web page, the tests or the other documents.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 121798.341,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ddcd5330-91e3-42bf-9ff8-dcce8bef959c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-26T23:59:45.047170Z",
+          "last_activity_at": "2026-12-26T23:59:54.953755Z",
+          "ended_at": "2026-12-26T23:59:54.953755Z",
+          "outcome": {
+            "summary": "Second round: the only change since tree 37397f6f948a is SCHEDULER_COMPARISON.md:132, whose row now has radec before the reason and matches the current HEADER; the rest was reviewed in the first round. Not verified: the page in a browser, run_scheduler_simulators.py and run_scheduler_two_servers.py (read only), macOS and Windows builds.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 9906.585,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T23:40:15.779317Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T23:42:17.577658Z",
+          "status": "failed",
+          "actor": "claude-opus-5-6",
+          "reason": "1. indigo_drivers/agent_scheduler/doc/SCHEDULER_COMPARISON.md:132: the quoted AGENT_SCHEDULER_TASKS row still has the old 11 columns: '#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 1 | 1h00 set | - | - | sun above -18°'. The document says it describes the agent as it is implemented now, and this change made the row stale: split by the current HEADER, 'sun above -18°' lands in TARGET_TYPE and REASON is missing. Correction: insert the type before the reason, '| - | - | radec | sun above -18°'. No defect found in the code, the web page, the tests or the other documents."
+        },
+        {
+          "at": "2026-12-26T23:59:45.047170Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T23:59:54.953755Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Second round: the only change since tree 37397f6f948a is SCHEDULER_COMPARISON.md:132, whose row now has radec before the reason and matches the current HEADER; the rest was reviewed in the first round. Not verified: the page in a browser, run_scheduler_simulators.py and run_scheduler_two_servers.py (read only), macOS and Windows builds."
+        }
+      ],
+      "result": {
+        "summary": "Second round: the only change since tree 37397f6f948a is SCHEDULER_COMPARISON.md:132, whose row now has radec before the reason and matches the current HEADER; the rest was reviewed in the first round. Not verified: the page in a browser, run_scheduler_simulators.py and run_scheduler_two_servers.py (read only), macOS and Windows builds.",
+        "source": "review",
+        "recorded_by": "claude-opus-5-6"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 131704.926,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4c18c8aa-e122-47d6-8bae-0988ccac752a",
+      "event": "ticket/created",
+      "at": "2026-12-26T23:05:31.763480Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "67c50b1a-d6a6-45a8-b593-9d9ac4032101",
+      "event": "ticket/confirmed",
+      "at": "2026-12-26T23:06:48.328811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "1cac27a7-b720-40da-b969-e1c75e879efb",
+      "event": "task/progress",
+      "at": "2026-12-26T23:06:58.761590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Implementation started on branch ticket/ae93c802-7f4f-421a-b063-dbdeca3f6aec"
+    },
+    {
+      "event_id": "953a1615-f741-46d1-aeae-3a29cfd31fd4",
+      "event": "ticket/started",
+      "at": "2026-12-26T23:06:58.762394Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/ae93c802-7f4f-421a-b063-dbdeca3f6aec",
+      "base": "master"
+    },
+    {
+      "event_id": "da62ddd2-0a4f-4322-a7fc-43870a14f4b0",
+      "event": "task/progress",
+      "at": "2026-12-26T23:07:41.072921Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Reading the row formats, their consumers and the page",
+      "attempt_id": "dd512dc7-55bf-4cd4-842b-0b78c5ed79b1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "3b351848-7ce4-474e-999c-9984a0adbe94",
+      "event": "task/progress",
+      "at": "2026-12-26T23:08:17.273749Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Changing the driver and the page"
+    },
+    {
+      "event_id": "0c93242e-aedc-4391-b8e4-810d4cdf89b3",
+      "event": "task/progress",
+      "at": "2026-12-26T23:10:06.527475Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Writing the unit, page and integration tests"
+    },
+    {
+      "event_id": "baa39dc8-d98c-4918-9d15-7c54e21229ed",
+      "event": "task/progress",
+      "at": "2026-12-26T23:10:14.746018Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Building the library, the server and the scheduler in the worktree"
+    },
+    {
+      "event_id": "ce417ca5-b4c2-4786-bcc8-32b29b4a4cf9",
+      "event": "task/progress",
+      "at": "2026-12-26T23:13:14.493079Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Running the full test_agent_scheduler integration suite, updating the documents"
+    },
+    {
+      "event_id": "bcd2ff85-6e2f-4f2f-82f8-cbc3557813b8",
+      "event": "task/progress",
+      "at": "2026-12-26T23:24:28.881738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a03009e1-303c-416c-a478-b036d170475e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:24:28.919428Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "7e4a3679-912f-46f8-938d-457277a7a7f5",
+      "event": "task/progress",
+      "at": "2026-12-26T23:24:28.925105Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4d95c29a-5ba2-40f1-9c47-c8a19181a93b",
+      "event": "task/progress",
+      "at": "2026-12-26T23:31:05.215846Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "91779812-c440-4488-90ba-87c068d38a15",
+      "event": "check/passed",
+      "at": "2026-12-26T23:31:05.220919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6214d1012dcf9b84c8f2f7870163ee202b4bf593",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3bf80123-7369-4359-aba9-7077669005cd",
+      "event": "ticket/note",
+      "at": "2026-12-26T23:31:38.330723Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer evidence besides flow check: test_agent_scheduler 365 run, 365 passed, 0 failed (code and tests of the checked tree; only documents changed while it ran). test_scheduler_page.js 26 of 26, run with the Node 24 of VS Code because node is not installed. The 500 regression hashes of test_agent_scheduler_select were recorded again: a temporary build that removes the new column from the hashed rows passes against the old hashes, and the first four golden columns are unchanged. Not run: run_scheduler_simulators.py and run_scheduler_two_servers.py (they need a full make all; they read the rows by the names in HEADER). The page was not opened in a browser.",
+      "tokens": null
+    },
+    {
+      "event_id": "f06a8232-287e-4e81-8832-6d9a920cf8cf",
+      "event": "task/progress",
+      "at": "2026-12-26T23:32:02.592165Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a06c9e6f-66dd-41b9-a099-cca8642a5c6b",
+      "event": "task/progress",
+      "at": "2026-12-26T23:32:02.630971Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9571b62e-af2a-4f75-9fab-e4184721323e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:32:02.637893Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f0c9bf19-2c1a-4a86-b343-530a2e0c193a",
+      "event": "task/progress",
+      "at": "2026-12-26T23:40:15.581050Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ac774f70-f704-4e0b-aa22-70eb555188b6",
+      "event": "check/passed",
+      "at": "2026-12-26T23:40:15.585939Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "11868c7de0684de50e0eff9d9217c55d2d0f6ff5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e9ae47df-1871-48d1-892d-b25bf9081b3a",
+      "event": "task/progress",
+      "at": "2026-12-26T23:40:15.779383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "text": "Review started"
+    },
+    {
+      "event_id": "82bc6e54-34f6-48e3-a014-aa0945b31a09",
+      "event": "review/started",
+      "at": "2026-12-26T23:40:15.779975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ea6e75f6-f496-48b6-a201-e813e89a1a42",
+      "event": "task/progress",
+      "at": "2026-12-26T23:40:40.293304Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "text": "Reading the diff and tracing the target type through all row consumers",
+      "attempt_id": "918df059-3ee5-4a5f-a7b6-3bcb0305344a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "609a4c8d-61d9-4d53-833b-843fd10918a6",
+      "event": "task/progress",
+      "at": "2026-12-26T23:41:45.067613Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "text": "Probe outside the worktree: old regression hashes against rows without TARGET_TYPE"
+    },
+    {
+      "event_id": "a3716d8b-cbf2-42ba-acb0-512501944d2e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:42:17.577733Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "68c9bf77-0e58-4a6b-b5a4-db6168b1ecb4",
+      "event": "task/progress",
+      "at": "2026-12-26T23:42:17.577770Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "17392b7d-993f-45d3-8a32-27a9d3d24764",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T23:42:17.578421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "11868c7de0684de50e0eff9d9217c55d2d0f6ff5",
+      "returned": 0
+    },
+    {
+      "event_id": "3e821519-7954-4fdb-96ef-fce45d7f3968",
+      "event": "task/progress",
+      "at": "2026-12-26T23:52:37.835789Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3df5a76b-c526-413b-8c2c-38ed73f84e2b",
+      "event": "task/progress",
+      "at": "2026-12-26T23:52:37.907018Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "62731de2-1fb5-421a-959f-85f147926d17",
+      "event": "task/progress",
+      "at": "2026-12-26T23:52:37.913107Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "54dd3d42-67e8-4ec6-8e9c-dd9ebd9e8199",
+      "event": "task/progress",
+      "at": "2026-12-26T23:59:42.058766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d242832a-bb12-4815-8498-43a0939dbb13",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "200e8bc9-ece7-4b7d-b024-e939536fd594",
+      "event": "check/passed",
+      "at": "2026-12-26T23:59:42.064497Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c228488ce45a0b67cb30966fcef9dfacb84fa9f1",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "26e664b0-1cde-4349-82b8-339889ab37a5",
+      "event": "task/progress",
+      "at": "2026-12-26T23:59:45.047249Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "text": "Review started"
+    },
+    {
+      "event_id": "56ab7349-3696-4394-97ee-05d099ae8eec",
+      "event": "review/started",
+      "at": "2026-12-26T23:59:45.047949Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e74de8f2-4aa0-4e6b-8cb3-9a5cd5300a0b",
+      "event": "task/progress",
+      "at": "2026-12-26T23:59:54.953835Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "07dbf5f7-137c-4ec0-bfff-98c76b49c299",
+      "event": "review/passed",
+      "at": "2026-12-26T23:59:54.954567Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "37bb9b3b-2517-4113-ba9d-bbc1a56d0eaa",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c228488ce45a0b67cb30966fcef9dfacb84fa9f1",
+      "returned": 0
+    },
+    {
+      "event_id": "bd276515-c2a3-496b-812c-cf1e35069c79",
+      "event": "ticket/closed",
+      "at": "2026-12-27T00:00:38.980841Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-27T00:00:38.980813Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9abee0874fd232094080bb2239d5feb8754d6ff5"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6214d1012dcf9b84c8f2f7870163ee202b4bf593",
+        "tree": "bc779fc842f3655b84b8de1dcd45a25b3edc4106",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:24:28.918622Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ae93c802-7f4f-421a-b063-dbdeca3f6aec/bc779fc842f3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6214d1012dcf9b84c8f2f7870163ee202b4bf593",
+        "tree": "bc779fc842f3655b84b8de1dcd45a25b3edc4106",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:31:05.214951Z",
+        "duration_s": 396.3,
+        "log": "/tmp/factory-flow/ae93c802-7f4f-421a-b063-dbdeca3f6aec/bc779fc842f3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "11868c7de0684de50e0eff9d9217c55d2d0f6ff5",
+        "tree": "37397f6f948a5b212c05c7c9db48291db72067e6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:32:02.629927Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ae93c802-7f4f-421a-b063-dbdeca3f6aec/37397f6f948a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "11868c7de0684de50e0eff9d9217c55d2d0f6ff5",
+        "tree": "37397f6f948a5b212c05c7c9db48291db72067e6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:40:15.580213Z",
+        "duration_s": 492.9,
+        "log": "/tmp/factory-flow/ae93c802-7f4f-421a-b063-dbdeca3f6aec/37397f6f948a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c228488ce45a0b67cb30966fcef9dfacb84fa9f1",
+        "tree": "44b4d7e410ae486386c90804cd02317620c0bde9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:52:37.905917Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/ae93c802-7f4f-421a-b063-dbdeca3f6aec/44b4d7e410ae-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c228488ce45a0b67cb30966fcef9dfacb84fa9f1",
+        "tree": "44b4d7e410ae486386c90804cd02317620c0bde9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:59:42.057798Z",
+        "duration_s": 424.1,
+        "log": "/tmp/factory-flow/ae93c802-7f4f-421a-b063-dbdeca3f6aec/44b4d7e410ae-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. indigo_drivers/agent_scheduler/doc/SCHEDULER_COMPARISON.md:132: the quoted AGENT_SCHEDULER_TASKS row still has the old 11 columns: '#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 1 | 1h00 set | - | - | sun above -18°'. The document says it describes the agent as it is implemented now, and this change made the row stale: split by the current HEADER, 'sun above -18°' lands in TARGET_TYPE and REASON is missing. Correction: insert the type before the reason, '| - | - | radec | sun above -18°'. No defect found in the code, the web page, the tests or the other documents.",
+        "coverage": "Read the code, page, tests and docs; relied on the recorded checks and the implementer's integration and page runs. Probe outside the worktree: the master regression hashes pass on this driver when the TARGET_TYPE column is removed from the hashed rows. Not verified: the page in a browser, run_scheduler_simulators.py and run_scheduler_two_servers.py (read only: they parse by HEADER names), macOS and Windows builds.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "11868c7de0684de50e0eff9d9217c55d2d0f6ff5",
+        "tree": "37397f6f948a5b212c05c7c9db48291db72067e6",
+        "at": "2026-12-26T23:42:17.577633Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second round: the only change since tree 37397f6f948a is SCHEDULER_COMPARISON.md:132, whose row now has radec before the reason and matches the current HEADER; the rest was reviewed in the first round. Not verified: the page in a browser, run_scheduler_simulators.py and run_scheduler_two_servers.py (read only), macOS and Windows builds.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "c228488ce45a0b67cb30966fcef9dfacb84fa9f1",
+        "tree": "44b4d7e410ae486386c90804cd02317620c0bde9",
+        "at": "2026-12-26T23:59:54.953727Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T23:31:38.330197Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer evidence besides flow check: test_agent_scheduler 365 run, 365 passed, 0 failed (code and tests of the checked tree; only documents changed while it ran). test_scheduler_page.js 26 of 26, run with the Node 24 of VS Code because node is not installed. The 500 regression hashes of test_agent_scheduler_select were recorded again: a temporary build that removes the new column from the hashed rows passes against the old hashes, and the first four golden columns are unchanged. Not run: run_scheduler_simulators.py and run_scheduler_two_servers.py (they need a full make all; they read the rows by the names in HEADER). The page was not opened in a browser.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9abee0874fd232094080bb2239d5feb8754d6ff5",
+      "tree": "44b4d7e410ae486386c90804cd02317620c0bde9",
+      "base": "master",
+      "at": "2026-12-27T00:00:38.876824Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-26T23:05:31.762721Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-26T23:06:48.328773Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3176192.156,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 45,
+    "sha256": "e81c277c70fd696882e38a67df29873604830e6bc3d4fdcce3af2ab962eb48d7"
+  }
+}
