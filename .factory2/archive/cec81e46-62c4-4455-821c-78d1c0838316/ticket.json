@@ -1,0 +1,613 @@
+{
+  "schema_version": 1,
+  "ticket_id": "cec81e46-62c4-4455-821c-78d1c0838316",
+  "revision": 24,
+  "title": "scheduler.html: control panel after Ain, hook tasks not counted as tasks",
+  "description": "Improve the control panel (left column) of indigo_server/resource/scheduler.html after the Scheduler tab of Ain, and correct its task count. Reference, read only: /home/rumen/work/indigo_imager.git, ain_imager_src/scheduler/SchedulerWidget.cpp (createControlPanel part and updateStatus()), ain_users_guide/ain_v4_users_guide.md section \"Scheduler Control\" and images_v4/scheduler_control.png.\n\nTask count (defect): the page shows AGENT_SCHEDULER_STATE.TOTAL, which includes the hook tasks. The page must count the tasks without the hook tasks: the rows of AGENT_SCHEDULER_TASKS that do not have the flag \"hook\". TOTAL of the agent is not changed: it is documented to include the hook tasks, and Ain already subtracts them, so a changed TOTAL would make Ain count wrong.\n\nControl panel, in place of the lines Task, Waiting, Next and counters:\n- Now: the name and the run ID of the running run and, on a second line, its planned start and end in UTC and the time left, or by how much it is over (\"18:15 - 20:04 UTC, 55m left\"). When nothing runs: \"waiting: <reason>\" while the scheduler is started and gives a reason, else \"nothing runs\".\n- Next: the name and the run ID of the first planned run of the night plan, hook runs included, and, on a second line, its start and end in UTC and how soon it starts (\"20:04 - 22:12 UTC, in 55m\"). The date is added when the run is not tonight.\n- Tonight: the runs left in the night plan, task runs and hook runs counted apart, with their total time (\"7 runs, 1 hook planned, 8h 05m\"), and, on a second line, the sunset and the sunrise at the site in UTC when the site is known.\n- Every row always has two lines and shows a dash for a value that is not known, so that nothing below it moves.\n- Counters as five tiles of equal width: tasks, done, failed, one-off done, one-off failed, with tooltips. A failed counter above zero is red. The one-off counters are URGENT_DONE and URGENT_FAILED.\n- The state badge stays, in a heading \"Scheduler\". The progress bars get the heading \"Task progress\"; the total and remaining exposure of the running task are shown on their own line below the bars, no longer inside the label of the task bar.\n\nChart \"Tonight\": the present time is a red line and the Moon a pale blue dotted line, as in Ain, readable in the light and in the dark appearance of the page.\n\nRequirements:\n- The times left and until the next run follow the clock while the page is open, also without a property change.\n- The panel fits the narrow column and a phone width without overflow; long names are cut or wrapped, not overlapped.\n- Extend indigo_test/unit/test_scheduler_page.js: the task count with hook tasks and a hook with other flags, every form of Now, Next and Tonight, a run that is over its time, a next run on another day, only hooks planned, an unknown site, no agent, the tiles, and the exposure line.\n- Update the description of the control panel in indigo_docs/INDIGO_SCHEDULER_GUIDE.md.\n\nOut of scope: changes to the agent and to Ain, the readout of the chart on hovering, and the other tabs of the page.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-27T02:07:34.492185Z",
+  "status": "closed",
+  "branch": "ticket/cec81e46-62c4-4455-821c-78d1c0838316",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f9a59534-b96b-4d05-a2d6-94f731db88b6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T02:08:49.305874Z",
+          "last_activity_at": "2026-12-27T02:22:20.938324Z",
+          "ended_at": "2026-12-27T02:22:20.938324Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 811632.45,
+          "tokens": null
+        },
+        {
+          "attempt_id": "37e1cfc7-9073-4d92-b684-86e59361285a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-27T02:24:22.043502Z",
+          "last_activity_at": "2026-12-27T02:31:38.548573Z",
+          "ended_at": "2026-12-27T02:31:38.548573Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 436505.071,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T02:08:49.305874Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/cec81e46-62c4-4455-821c-78d1c0838316"
+        },
+        {
+          "at": "2026-12-27T02:22:20.938324Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-27T02:24:22.043502Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-27T02:31:38.548573Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1248137.521,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9281a6c1-45a4-4cc4-a780-37ccec2f2f0e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "failed",
+          "started_at": "2026-12-27T02:22:20.938358Z",
+          "last_activity_at": "2026-12-27T02:24:22.043421Z",
+          "ended_at": "2026-12-27T02:24:22.043421Z",
+          "outcome": {
+            "summary": "indigo_test/unit/test_scheduler_page.js, test 'Tonight counts the runs ...', the lines after the comment 'Bratislava, 16 and 17 December: 15:54 and 07:38 local time': the reference times are wrong and the 6 minute tolerance hides it. The NOAA equations with the upper limb at -0.833 degrees give 14:58 UTC and 06:37 UTC for 48.15 N 17.1 E (the page correctly shows 14:59 and 06:37). With the horizon of schedulerSunTimes() changed from -0.833 to 0, which moves both times by about 6 minutes, all 43 tests still pass, so the test does not protect the sunset and sunrise. Fix: 14:58 and 06:37 UTC with a tolerance of 2 minutes, and the comment to match. No change of scheduler.html or of the guide is needed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 121105.063,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4562f1fe-f285-4446-99f0-0ade113bce47",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-27T02:31:38.548592Z",
+          "last_activity_at": "2026-12-27T02:31:46.276923Z",
+          "ended_at": "2026-12-27T02:31:46.276923Z",
+          "outcome": {
+            "summary": "Second round, tree 2b8322fae: the only change since the first review is the reference times and the tolerance of the sunset/sunrise test. They match the NOAA equations (14:58, 06:37 UTC); the page gives 14:59 and 06:37, and with the horizon at 0 it gave 14:53 and 06:43 in the first round, which is outside the 2 minutes, so the test now protects the horizon. The page test was not rerun, relying on the implementer's 43 of 43. The rest of the diff was reviewed in the first round without findings. Not checked: a live agent, browsers other than Chrome, a real phone.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 7728.331,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T02:22:20.938358Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T02:24:22.043421Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_test/unit/test_scheduler_page.js, test 'Tonight counts the runs ...', the lines after the comment 'Bratislava, 16 and 17 December: 15:54 and 07:38 local time': the reference times are wrong and the 6 minute tolerance hides it. The NOAA equations with the upper limb at -0.833 degrees give 14:58 UTC and 06:37 UTC for 48.15 N 17.1 E (the page correctly shows 14:59 and 06:37). With the horizon of schedulerSunTimes() changed from -0.833 to 0, which moves both times by about 6 minutes, all 43 tests still pass, so the test does not protect the sunset and sunrise. Fix: 14:58 and 06:37 UTC with a tolerance of 2 minutes, and the comment to match. No change of scheduler.html or of the guide is needed."
+        },
+        {
+          "at": "2026-12-27T02:31:38.548592Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T02:31:46.276923Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second round, tree 2b8322fae: the only change since the first review is the reference times and the tolerance of the sunset/sunrise test. They match the NOAA equations (14:58, 06:37 UTC); the page gives 14:59 and 06:37, and with the horizon at 0 it gave 14:53 and 06:43 in the first round, which is outside the 2 minutes, so the test now protects the horizon. The page test was not rerun, relying on the implementer's 43 of 43. The rest of the diff was reviewed in the first round without findings. Not checked: a live agent, browsers other than Chrome, a real phone."
+        }
+      ],
+      "result": {
+        "summary": "Second round, tree 2b8322fae: the only change since the first review is the reference times and the tolerance of the sunset/sunrise test. They match the NOAA equations (14:58, 06:37 UTC); the page gives 14:59 and 06:37, and with the horizon at 0 it gave 14:53 and 06:43 in the first round, which is outside the 2 minutes, so the test now protects the horizon. The page test was not rerun, relying on the implementer's 43 of 43. The rest of the diff was reviewed in the first round without findings. Not checked: a live agent, browsers other than Chrome, a real phone.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 128833.394,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3e1fdd9b-ffbc-41bf-9161-992b8f03de05",
+      "event": "ticket/created",
+      "at": "2026-12-27T02:07:34.492801Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "45b2830c-359a-411a-a05c-787d554dfea3",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T02:08:37.513483Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a3453f6c-f79f-4b39-ba72-5d6c49aede38",
+      "event": "task/progress",
+      "at": "2026-12-27T02:08:49.306011Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Implementation started on branch ticket/cec81e46-62c4-4455-821c-78d1c0838316"
+    },
+    {
+      "event_id": "5543e34a-6c07-46c4-9fc2-ed4fe69b304e",
+      "event": "ticket/started",
+      "at": "2026-12-27T02:08:49.308007Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/cec81e46-62c4-4455-821c-78d1c0838316",
+      "base": "master"
+    },
+    {
+      "event_id": "5678a205-a9ee-4c9e-96c5-3d5e471929c9",
+      "event": "task/progress",
+      "at": "2026-12-27T02:09:36.699894Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Reading the panel, Ain and the plan format; writing the control panel",
+      "attempt_id": "f9a59534-b96b-4d05-a2d6-94f731db88b6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "17b6661b-cc28-4515-97c6-f4ffcc9b1301",
+      "event": "ticket/note",
+      "at": "2026-12-27T02:13:03.291027Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Task count defect: before, the page showed TOTAL of AGENT_SCHEDULER_STATE as it is ('Total 5' with 5 tasks, 2 of them hooks). After, the tile counts the rows of AGENT_SCHEDULER_TASKS without the whole flag 'hook' (3 for the same list); covered by the test 'the tiles count the tasks without the hook tasks and mark the failed ones'.",
+      "tokens": null
+    },
+    {
+      "event_id": "3b342578-7da6-453d-a628-a03516a77326",
+      "event": "task/progress",
+      "at": "2026-12-27T02:13:03.402331Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Page test passes (43); rendering the final page, then flow check"
+    },
+    {
+      "event_id": "0cb7e9c0-e2c5-4c9b-867e-ed3e15b44e29",
+      "event": "task/progress",
+      "at": "2026-12-27T02:13:12.454485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "33bdcc24-9e88-464c-b451-da24e437f00d",
+      "event": "task/progress",
+      "at": "2026-12-27T02:13:12.475880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9e48e126-2a94-4016-bee2-b8090bfec7ee",
+      "event": "task/progress",
+      "at": "2026-12-27T02:13:12.480745Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "2cc3257e-fc8b-4a9f-89d7-6f741fd61cf9",
+      "event": "task/progress",
+      "at": "2026-12-27T02:21:53.935253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0429f10f-628e-4725-a0e6-fece92841f91",
+      "event": "check/passed",
+      "at": "2026-12-27T02:21:53.940592Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "22553c786fc49557e7269234da7a129e5ac7516d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8b46635c-3406-458d-ad91-86a811836a2b",
+      "event": "task/progress",
+      "at": "2026-12-27T02:22:20.938421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "text": "Review started"
+    },
+    {
+      "event_id": "27eb6988-afc8-4ccb-9d73-eac6b867c304",
+      "event": "review/started",
+      "at": "2026-12-27T02:22:20.938968Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "3047eeef-2a9e-4c80-a626-534c870fc775",
+      "event": "task/progress",
+      "at": "2026-12-27T02:22:40.640849Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "text": "Reviewing the control panel change of scheduler.html",
+      "attempt_id": "9281a6c1-45a4-4cc4-a780-37ccec2f2f0e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "8a0830a9-517e-4db3-af54-4e286a3a79b5",
+      "event": "task/progress",
+      "at": "2026-12-27T02:23:51.142799Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "text": "Mutating a copy of the page and checking sun times against NOAA equations"
+    },
+    {
+      "event_id": "e07382d8-79a2-4d60-89f9-5e13d8a7ce1a",
+      "event": "task/progress",
+      "at": "2026-12-27T02:24:22.043493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "81f04673-650e-4b6e-8d72-867efe0a1bda",
+      "event": "task/progress",
+      "at": "2026-12-27T02:24:22.043529Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "e5a20b11-b79f-4d22-8f1c-1957438821d4",
+      "event": "review/changes_requested",
+      "at": "2026-12-27T02:24:22.044168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "22553c786fc49557e7269234da7a129e5ac7516d",
+      "returned": 0
+    },
+    {
+      "event_id": "13c86f19-ee50-451f-a7b2-51608b94a4e8",
+      "event": "task/progress",
+      "at": "2026-12-27T02:24:44.220343Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fea33fa0-e68d-4a9a-b142-407f8385a659",
+      "event": "task/progress",
+      "at": "2026-12-27T02:24:44.242395Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "171d576e-8383-46f0-8b46-e3c0cce82fa8",
+      "event": "task/progress",
+      "at": "2026-12-27T02:24:44.248356Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "69b5c279-2563-4472-9661-fc4cde87c2d7",
+      "event": "task/progress",
+      "at": "2026-12-27T02:31:34.008756Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b1a3069a-a8df-4a15-adde-ddd3e2e74df1",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c3e02f5e-a0a2-4af4-9a56-fceba326d846",
+      "event": "check/passed",
+      "at": "2026-12-27T02:31:34.014631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b4aecd4172b206492e7fc3ee02f0bd0a506e311b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2d8c9c85-b25e-4f17-b2db-f237df6a33dd",
+      "event": "task/progress",
+      "at": "2026-12-27T02:31:38.548662Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7bd0577a-6ac8-4e33-94e3-e52977f91193",
+      "event": "review/started",
+      "at": "2026-12-27T02:31:38.549272Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2a65e1a0-a2b2-42d7-97b9-55850142f8dd",
+      "event": "task/progress",
+      "at": "2026-12-27T02:31:46.277002Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e913f227-0ee4-49e8-b9a5-2a6fe4cd1636",
+      "event": "review/passed",
+      "at": "2026-12-27T02:31:46.277670Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ae144e73-e0b9-40d3-b323-6cfc51fa7c15",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b4aecd4172b206492e7fc3ee02f0bd0a506e311b",
+      "returned": 0
+    },
+    {
+      "event_id": "697be9ad-5e15-4905-ab73-fc211a3e193d",
+      "event": "ticket/closed",
+      "at": "2026-12-27T02:39:29.022527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-27T02:39:29.022502Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "b1fa5a4f387ae3b1dacfe950a3209de97b2e205c"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "22553c786fc49557e7269234da7a129e5ac7516d",
+        "tree": "4c2d7d137beef9ae6a0f1906722e4a6d6fa569b0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T02:13:12.475203Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/cec81e46-62c4-4455-821c-78d1c0838316/4c2d7d137bee-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "22553c786fc49557e7269234da7a129e5ac7516d",
+        "tree": "4c2d7d137beef9ae6a0f1906722e4a6d6fa569b0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T02:21:53.934566Z",
+        "duration_s": 521.5,
+        "log": "/tmp/factory-flow/cec81e46-62c4-4455-821c-78d1c0838316/4c2d7d137bee-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b4aecd4172b206492e7fc3ee02f0bd0a506e311b",
+        "tree": "2b8322faea1f733fd38ba9c9356e9b8924f8bf8a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T02:24:44.241477Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/cec81e46-62c4-4455-821c-78d1c0838316/2b8322faea1f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b4aecd4172b206492e7fc3ee02f0bd0a506e311b",
+        "tree": "2b8322faea1f733fd38ba9c9356e9b8924f8bf8a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T02:31:34.007768Z",
+        "duration_s": 409.8,
+        "log": "/tmp/factory-flow/cec81e46-62c4-4455-821c-78d1c0838316/2b8322faea1f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_test/unit/test_scheduler_page.js, test 'Tonight counts the runs ...', the lines after the comment 'Bratislava, 16 and 17 December: 15:54 and 07:38 local time': the reference times are wrong and the 6 minute tolerance hides it. The NOAA equations with the upper limb at -0.833 degrees give 14:58 UTC and 06:37 UTC for 48.15 N 17.1 E (the page correctly shows 14:59 and 06:37). With the horizon of schedulerSunTimes() changed from -0.833 to 0, which moves both times by about 6 minutes, all 43 tests still pass, so the test does not protect the sunset and sunrise. Fix: 14:58 and 06:37 UTC with a tolerance of 2 minutes, and the comment to match. No change of scheduler.html or of the guide is needed.",
+        "coverage": "Read the whole diff against the ticket and Ain updateStatus(); the page test run once (43 pass); 12 mutations of a copy, 11 caught; own headless Chrome shots in both appearances of a run over its time, a hook running with markup in its name, only a hook on another day, no state property, a stopped scheduler with a stale reason and an unknown site; sun times at 8 site/date cases, 4 of them against the NOAA equations. Not checked: a live agent, other browsers, a real phone.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "22553c786fc49557e7269234da7a129e5ac7516d",
+        "tree": "4c2d7d137beef9ae6a0f1906722e4a6d6fa569b0",
+        "at": "2026-12-27T02:24:22.043396Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second round, tree 2b8322fae: the only change since the first review is the reference times and the tolerance of the sunset/sunrise test. They match the NOAA equations (14:58, 06:37 UTC); the page gives 14:59 and 06:37, and with the horizon at 0 it gave 14:53 and 06:43 in the first round, which is outside the 2 minutes, so the test now protects the horizon. The page test was not rerun, relying on the implementer's 43 of 43. The rest of the diff was reviewed in the first round without findings. Not checked: a live agent, browsers other than Chrome, a real phone.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b4aecd4172b206492e7fc3ee02f0bd0a506e311b",
+        "tree": "2b8322faea1f733fd38ba9c9356e9b8924f8bf8a",
+        "at": "2026-12-27T02:31:46.276897Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T02:13:03.290506Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Task count defect: before, the page showed TOTAL of AGENT_SCHEDULER_STATE as it is ('Total 5' with 5 tasks, 2 of them hooks). After, the tile counts the rows of AGENT_SCHEDULER_TASKS without the whole flag 'hook' (3 for the same list); covered by the test 'the tiles count the tasks without the hook tasks and mark the failed ones'.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "b1fa5a4f387ae3b1dacfe950a3209de97b2e205c",
+      "tree": "2b8322faea1f733fd38ba9c9356e9b8924f8bf8a",
+      "base": "master",
+      "at": "2026-12-27T02:39:28.933849Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-27T02:07:34.492185Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-27T02:08:37.513448Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1376970.915,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 37,
+    "sha256": "4cc9c5c5ff40bb6b2d8cba5e6a14b0d04bc120e6fe8f6e36393c0b905ccfbea8"
+  }
+}
