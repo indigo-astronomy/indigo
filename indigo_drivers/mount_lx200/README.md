@@ -37,7 +37,7 @@ A non-standard switch properties "Alignment mode" and "Mount type" are provided 
 
 Astro-Physics mount can't be detected automatically, use Mount type property om nount device to select it first.
 
-Use URL in form lx200://host:port to connect to the mount over network (default port is 4030, 9999 for NYX-101, 8080 for ToupTek SH20). An ESP32Go serves LX200 on port 10001, so its port has to be given explicitly.
+Use URL in form lx200://host:port to connect to the mount over network (default port is 4030, 9999 for NYX-101, OnStep and TeenAstro, 8080 for ToupTek SH20). The default port follows the mount type selected before connecting; with the type detected automatically it is 4030, so select the type or give the port, e.g. lx200://host:9999 for a TeenAstro. An ESP32Go serves LX200 on port 10001, so its port has to be given explicitly.
 
 An ESP32Go has no command that stops tracking and none that releases a mount sent to its home position, so this driver offers neither a tracking switch nor a park control for it. Its home control sends the mount to the home position and its "set home" stores the position the mount stands on. Over a serial port the controller answers at 115200 baud, and it needs about twelve seconds after a reset before it replies.
 
@@ -72,5 +72,5 @@ Driver is developed and tested with:
 - 2026-10-07 02:01 3.0.0.80 linux arm64 simulator 150/150 OK
 - 2026-10-07 02:19 3.0.0.80 linux arm64 aGotino 35/35 OK
 - 2026-12-24 10:29 3.0.0.100 linux x64 simulator 207/207 OK
-- 2026-12-26 23:23 3.0.0.102 mac arm64 simulator 210/210 OK
 - 2026-12-27 09:17 3.0.0.102 linux arm64 NYX-101 35/35 OK
+- 2026-12-27 18:47 3.0.0.103 mac arm64 simulator 217/217 OK

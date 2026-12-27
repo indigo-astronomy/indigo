@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000066
+#define DRIVER_VERSION       0x03000067
 #define DRIVER_NAME          "indigo_mount_lx200"
 #define DRIVER_LABEL         "LX200 Mount"
 #define MOUNT_DEVICE_NAME    "Mount LX200"
@@ -77,6 +77,9 @@
 // A slew in progress stays BUSY over this many consecutive polls whose position readback failed, the next poll
 // retries; one more failure ends it ALERT.
 #define POSITION_READ_RETRIES 2
+
+// The copy of the status a TeenAstro hand controller answers from is at most 0.5 s old.
+#define TEEN_STATUS_COPY_AGE 0.6
 
 // The bits of settled_state, see meade_settle_state().
 #define SETTLED_PARKED       1
@@ -433,6 +436,13 @@ typedef struct {
 	bool coordinate_read_failed;
 	// Consecutive polls whose position readback failed.
 	int position_failures;
+	// TeenAstro: the status command the firmware answers, 'I' for :GXI# up to 1.5, 'A' for :GXAS# from 1.6 and 0
+	// until one of them was read in this session, the last valid status in the layout of :GXI#, and the consecutive
+	// polls whose status could not be read.
+	char teen_status_command;
+	double teen_status_from;
+	char teen_status[15];
+	int status_failures;
 	char product[64];
 	bool slewing, tracking, parked, parking, homed, homing;
 	char onstep_pec_status;
@@ -499,7 +509,7 @@ typedef struct {
 	int settled_state;
 	bool park_allowed, unpark_allowed, home_allowed, home_search_allowed;
 	double timeout;
-	char response[128];
+	char response[160];
 	bool use_dst_commands;
 	long time_difference;
 	int utc_offset;
@@ -601,9 +611,18 @@ static char *meade_error_string(indigo_device *device, unsigned int code) {
 			"Guide in progress",
 			"Above overhead limit",
 			"Hardware fault",
-			"Unspecified error"
+			"Unspecified error",
+			"Motor fault",
+			"Outside the altitude limits",
+			"Limit sensor active",
+			"Axis 1 limit reached",
+			"Axis 2 limit reached",
+			"Under the pole limit reached",
+			"Meridian limit reached",
+			"Side of the pier not supported",
+			"The clock of the mount is not set"
 		};
-		if (code > 9) return NULL;
+		if (code > 19) return NULL;
 		return (char *)error_string[code];
 	}
 	return NULL;
@@ -893,7 +912,7 @@ static bool lx200_open(indigo_device *device, const char **error_message) {
 		}
 		indigo_update_property(device, DEVICE_BAUDRATE_PROPERTY, NULL);
 	} else {
-		if (MOUNT_TYPE_NYX_ITEM->sw.value || MOUNT_TYPE_ON_STEP_ITEM->sw.value) {
+		if (MOUNT_TYPE_NYX_ITEM->sw.value || MOUNT_TYPE_ON_STEP_ITEM->sw.value || MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
 			PRIVATE_DATA->handle = indigo_uni_open_url(name, 9999, INDIGO_TCP_HANDLE, INDIGO_LOG_DEBUG);
 		} else if (MOUNT_TYPE_TOUPTEK_ITEM->sw.value) {
 			// The hand controller of a ToupTek SH20 serves the mount on TCP port 8080, at 192.168.4.1 in access point mode.
@@ -1504,7 +1523,8 @@ static bool meade_slew(indigo_device *device, double ra, double dec) {
 		// OnStep answers :MS# with the same 0 .. 9 code table as the OnStep derived NYX, so
 		// a client is told why the controller refused the slew instead of only that it did.
 		if (MOUNT_TYPE_ON_STEP_ITEM->sw.value || MOUNT_TYPE_NYX_ITEM->sw.value || MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
-			int error_code = atoi(PRIVATE_DATA->response);
+			// TeenAstro counts on after 9 with the characters that follow it, : to C.
+			int error_code = MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value ? *PRIVATE_DATA->response - '0' : atoi(PRIVATE_DATA->response);
 			char *message = meade_error_string(device, error_code);
 			if (message) {
 				indigo_send_message(device, ALERT_PROPERTY, "%s", message);
@@ -1558,6 +1578,11 @@ static bool meade_sync(indigo_device *device, double ra, double dec) {
 		// string tells the two apart and an empty-reply check reports the refusal as a
 		// sync that happened. Gemini Level 5 command description, Synchronize.
 		indigo_send_message(device, ALERT_PROPERTY, "Sync refused, the mount is not aligned or no object is selected");
+		return false;
+	}
+	// A TeenAstro answers N/A# to a sync. Firmware 1.6 refuses it with 0# while its clock is not set.
+	if (MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value && *PRIVATE_DATA->response == '0') {
+		indigo_send_message(device, ALERT_PROPERTY, "Sync refused, the clock of the mount is not set");
 		return false;
 	}
 	if (MOUNT_TYPE_ZWO_ITEM->sw.value && *PRIVATE_DATA->response == 'e') {
@@ -1671,6 +1696,19 @@ static bool meade_get_guide_rate(indigo_device *device, int *ra, int *dec) {
 	return false;
 }
 
+// The hand controller of a TeenAstro 1.6 answers :GXAS# on its network port from a copy of the status up to 0.5 s old,
+// which can still show the tracking or the park a command has just changed. See meade_update_teenastro_state().
+static void teenastro_state_changed(indigo_device *device) {
+	PRIVATE_DATA->teen_status_from = indigo_monotonic_time() + TEEN_STATUS_COPY_AGE;
+}
+
+// A command a TeenAstro answers with 1, or 0 when it refuses it. The reply has to be read, it would be taken for the
+// beginning of the next one otherwise. A firmware that sends none has not refused the command.
+static bool teenastro_command(indigo_device *device, char *command) {
+	*PRIVATE_DATA->response = 0;
+	return meade_simple_reply_command(device, command) && *PRIVATE_DATA->response != '0';
+}
+
 static bool meade_set_tracking(indigo_device *device, bool on) {
 	if (on) { // TBD
 		if (MOUNT_TYPE_GEMINI_ITEM->sw.value) {
@@ -1691,8 +1729,12 @@ static bool meade_set_tracking(indigo_device *device, bool on) {
 		} else if (MOUNT_TYPE_TOUPTEK_ITEM->sw.value) {
 			// A ToupTek SH20 answers 1 or 0, its ASCOM server also takes 1#.
 			return meade_simple_reply_command(device, ":Te#") && *PRIVATE_DATA->response == '1';
-		} else if (MOUNT_TYPE_ZWO_ITEM->sw.value || MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
+		} else if (MOUNT_TYPE_ZWO_ITEM->sw.value) {
 			return meade_command(device, ":Te#") && *PRIVATE_DATA->response == '1';
+		} else if (MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
+			bool started = meade_command(device, ":Te#") && *PRIVATE_DATA->response == '1';
+			teenastro_state_changed(device);
+			return started;
 		} else if (MOUNT_TYPE_NYX_ITEM->sw.value || MOUNT_TYPE_ON_STEP_ITEM->sw.value) {
 			if (MOUNT_TRACK_RATE_SIDEREAL_ITEM->sw.value) {
 				return meade_command(device, ":TQ#:Te#") && *PRIVATE_DATA->response == '1';
@@ -1731,7 +1773,11 @@ static bool meade_set_tracking(indigo_device *device, bool on) {
 			return meade_no_reply_command(device, ":RT9#");
 		} else if (MOUNT_TYPE_TOUPTEK_ITEM->sw.value) {
 			return meade_simple_reply_command(device, ":Td#") && *PRIVATE_DATA->response == '1';
-		} else if (MOUNT_TYPE_ON_STEP_ITEM->sw.value || MOUNT_TYPE_ZWO_ITEM->sw.value || MOUNT_TYPE_NYX_ITEM->sw.value || MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
+		} else if (MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
+			bool stopped = teenastro_command(device, ":Td#");
+			teenastro_state_changed(device);
+			return stopped;
+		} else if (MOUNT_TYPE_ON_STEP_ITEM->sw.value || MOUNT_TYPE_ZWO_ITEM->sw.value || MOUNT_TYPE_NYX_ITEM->sw.value) {
 			return meade_no_reply_command(device, ":Td#");
 		} else if (MOUNT_TYPE_OAT_ITEM->sw.value) {
 			return meade_command(device, ":MT0#") && *PRIVATE_DATA->response == '1';
@@ -1865,12 +1911,10 @@ static bool meade_get_tracking_rate(indigo_device *device) {
 	// tracking is disabled, which is not a tracking rate and must not be decoded as one.
 	if (MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
 		// :GT# answers 0.00000 while the mount does not track or runs a goto, which is no
-		// rate. The second character of :GXI# is the selected one: 0 sidereal, 1 solar,
-		// 2 lunar, 3 a user rate the property has no item for.
-		if (!meade_command(device, ":GXI#") || strlen(PRIVATE_DATA->response) < 2) {
-			return false;
-		}
-		switch (PRIVATE_DATA->response[1]) {
+		// rate. The second character of the status meade_update_teenastro_state() has just read
+		// is the selected one: 0 sidereal, 1 solar, 2 lunar, 3 a user rate the property has no
+		// item for.
+		switch (PRIVATE_DATA->teen_status[1]) {
 			case '0':
 				indigo_set_switch(MOUNT_TRACK_RATE_PROPERTY, MOUNT_TRACK_RATE_SIDEREAL_ITEM, true);
 				return true;
@@ -2153,12 +2197,14 @@ static bool meade_unpark(indigo_device *device) {
 	if (MOUNT_TYPE_STARGO_ITEM->sw.value) {
 		return meade_command(device, ":X370#") && strcmp(PRIVATE_DATA->response, "p0") == 0;
 	}
-	// OnStep and the NYX answer :hR# with 0 or 1; TeenAstro has no documented reply.
+	// OnStep and the NYX answer :hR# with 0 or 1, TeenAstro always with 1.
 	if (MOUNT_TYPE_ON_STEP_ITEM->sw.value || MOUNT_TYPE_NYX_ITEM->sw.value) {
 		return meade_simple_reply_command(device, ":hR#") && *PRIVATE_DATA->response == '1';
 	}
 	if (MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
-		return meade_no_reply_command(device, ":hR#");
+		bool unparked = teenastro_command(device, ":hR#");
+		teenastro_state_changed(device);
+		return unparked;
 	}
 	if (MOUNT_TYPE_ZWO_ITEM->sw.value) {
 		return zwo_unpark(device);
@@ -2224,8 +2270,15 @@ static bool meade_home(indigo_device *device) {
 	if (MOUNT_TYPE_10MICRONS_ITEM->sw.value || MOUNT_TYPE_OAT_ITEM->sw.value) {
 		return meade_no_reply_command(device, ":hF#");
 	}
-	if (MOUNT_TYPE_ON_STEP_ITEM->sw.value || MOUNT_TYPE_ZWO_ITEM->sw.value || MOUNT_TYPE_NYX_ITEM->sw.value || MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
+	if (MOUNT_TYPE_ON_STEP_ITEM->sw.value || MOUNT_TYPE_ZWO_ITEM->sw.value || MOUNT_TYPE_NYX_ITEM->sw.value) {
 		return meade_no_reply_command(device, ":hC#");
+	}
+	if (MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
+		if (!teenastro_command(device, ":hC#")) {
+			indigo_send_message(device, ALERT_PROPERTY, "Home refused, the mount is moving, guiding or reports an error");
+			return false;
+		}
+		return true;
 	}
 	if (MOUNT_TYPE_STARGO_ITEM->sw.value) {
 		return meade_command(device, ":X361#") && strcmp(PRIVATE_DATA->response, "pA") == 0;
@@ -2340,7 +2393,7 @@ static bool meade_home_set(indigo_device *device) {
 		return meade_no_reply_command(device, ":hF#");
 	}
 	if (MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
-		return meade_no_reply_command(device, ":hB#");
+		return teenastro_command(device, ":hB#");
 	}
 	if (MOUNT_TYPE_ESP32GO_ITEM->sw.value) {
 		return meade_no_reply_command(device, ":hS#");
@@ -4074,7 +4127,6 @@ static void meade_init_teenastro_mount(indigo_device *device) {
 	MOUNT_GUIDE_RATE_PROPERTY->hidden = true;
 	MOUNT_TRACK_RATE_PROPERTY->count = 3;
 	MOUNT_SIDE_OF_PIER_PROPERTY->hidden = false;
-	MOUNT_PEC_PROPERTY->hidden = false;
 	strcpy(MOUNT_INFO_VENDOR_ITEM->text.value, "TeenAstro");
 	// There is no model query, so the model is the product name :GVP# gave the autodetection.
 	INDIGO_COPY_VALUE(MOUNT_INFO_MODEL_ITEM->text.value, PRIVATE_DATA->product);
@@ -4084,36 +4136,124 @@ static void meade_init_teenastro_mount(indigo_device *device) {
 	}
 }
 
+// The status of firmware up to 1.5, a complete :GXI# reply.
+static bool teenastro_read_text_status(indigo_device *device) {
+	long length = meade_raw_command(device, ":GXI#");
+	char *reply = PRIVATE_DATA->response;
+	if (length < 15 || reply[length - 1] != '#' || reply[0] < '0' || reply[0] > '3' || strchr("pIPF", reply[2]) == NULL) {
+		return false;
+	}
+	memcpy(PRIVATE_DATA->teen_status, reply, 14);
+	return true;
+}
+
+// The status of firmware from 1.6, :GXAS#: 102 bytes in 136 base64 characters, the last byte the XOR of the others.
+// The first byte carries what the driver needs: bits 0-1 2 * goto + tracking, 2-3 rate, 4-5 park, 6 at home. Bit 7 is
+// the pier side without regard to the hemisphere, unlike :GXI# and :Gm#, so the side is left blank here.
+static bool teenastro_read_packed_status(indigo_device *device) {
+	long length = meade_raw_command(device, ":GXAS#");
+	char *reply = PRIVATE_DATA->response;
+	if (length != 137 || reply[136] != '#' || strspn(reply, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") != 136) {
+		return false;
+	}
+	unsigned char packet[102], checksum = 0;
+	if (base64_decode_fast(packet, (unsigned char *)reply, 136) != sizeof(packet)) {
+		return false;
+	}
+	for (int i = 0; i < sizeof(packet); i++) {
+		checksum ^= packet[i];
+	}
+	if (checksum != 0) {
+		return false;
+	}
+	memset(PRIVATE_DATA->teen_status, ' ', 14);
+	PRIVATE_DATA->teen_status[0] = '0' + (packet[0] & 3);
+	PRIVATE_DATA->teen_status[1] = '0' + ((packet[0] >> 2) & 3);
+	PRIVATE_DATA->teen_status[2] = "pIPF"[(packet[0] >> 4) & 3];
+	if (packet[0] & 0x40) {
+		PRIVATE_DATA->teen_status[3] = 'H';
+	}
+	return true;
+}
+
+// Firmware 1.6 has no :GXI# and answers it with a bare #, as 1.5 does :GXAS#. The first valid status of a session
+// decides which one is used, so a poll sends only that one. A damaged reply is asked for again until then, because
+// the connection publishes what the first status says.
+static bool teenastro_read_status(indigo_device *device) {
+	if (PRIVATE_DATA->teen_status_command == 'I') {
+		return teenastro_read_text_status(device);
+	}
+	if (PRIVATE_DATA->teen_status_command == 'A') {
+		return teenastro_read_packed_status(device);
+	}
+	for (int i = 0; i <= POSITION_READ_RETRIES; i++) {
+		*PRIVATE_DATA->response = 0;
+		if (teenastro_read_text_status(device)) {
+			PRIVATE_DATA->teen_status_command = 'I';
+			return true;
+		}
+		*PRIVATE_DATA->response = 0;
+		if (teenastro_read_packed_status(device)) {
+			PRIVATE_DATA->teen_status_command = 'A';
+			return true;
+		}
+		if (*PRIVATE_DATA->response == 0) {
+			break; // no reply at all, not a damaged one
+		}
+	}
+	return false;
+}
+
+// Without a valid status the flags keep what the last one said, a slew in progress is not taken for an arrival. See
+// meade_update_mount_state().
 static void meade_update_teenastro_state(indigo_device *device) {
-	if (meade_command(device, ":GXI#")) {
-		// The first character is 2 * goto + tracking flag.
-		if (PRIVATE_DATA->response[0] == '1' || PRIVATE_DATA->response[0] == '3') {
-			PRIVATE_DATA->tracking = true;
+	if (!teenastro_read_status(device)) {
+		PRIVATE_DATA->status_failures++;
+		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "TeenAstro status not read, %d in a row", PRIVATE_DATA->status_failures);
+		// The switch and not the flag, a request completed since the last status has changed the switch only.
+		PRIVATE_DATA->tracking = MOUNT_TRACKING_ON_ITEM->sw.value;
+		return;
+	}
+	PRIVATE_DATA->status_failures = 0;
+	bool was_parked = PRIVATE_DATA->parked;
+	PRIVATE_DATA->slewing = PRIVATE_DATA->tracking = PRIVATE_DATA->parking = PRIVATE_DATA->parked = PRIVATE_DATA->homing = PRIVATE_DATA->homed = false;
+	char *status = PRIVATE_DATA->teen_status;
+	if (PRIVATE_DATA->teen_status_command == 'A' && meade_command(device, ":Gm#")) {
+		status[13] = *PRIVATE_DATA->response;
+	}
+	// The first character is 2 * goto + tracking flag.
+	if (status[0] == '1' || status[0] == '3') {
+		PRIVATE_DATA->tracking = true;
+	}
+	if (status[0] == '2' || status[0] == '3') {
+		PRIVATE_DATA->slewing = true;
+		if (MOUNT_HOME_PROPERTY->state == INDIGO_BUSY_STATE) {
+			PRIVATE_DATA->homing = true;
+		} else if (status[0] == '2' && MOUNT_PARK_PROPERTY->state != INDIGO_BUSY_STATE) {
+			// A goto runs with the tracking flag off and :MS# turns tracking on when the
+			// mount arrives, so the status does not describe the setting while the mount
+			// is on its way. Park and home do stop tracking, so they are left as reported.
+			PRIVATE_DATA->tracking = MOUNT_TRACKING_ON_ITEM->sw.value;
 		}
-		if (PRIVATE_DATA->response[0] == '2' || PRIVATE_DATA->response[0] == '3') {
-			PRIVATE_DATA->slewing = true;
-			if (MOUNT_HOME_PROPERTY->state == INDIGO_BUSY_STATE) {
-				PRIVATE_DATA->homing = true;
-			} else if (PRIVATE_DATA->response[0] == '2' && MOUNT_PARK_PROPERTY->state != INDIGO_BUSY_STATE) {
-				// A goto runs with the tracking flag off and :MS# turns tracking on when the
-				// mount arrives, so the status does not describe the setting while the mount
-				// is on its way. Park and home do stop tracking, so they are left as reported.
-				PRIVATE_DATA->tracking = MOUNT_TRACKING_ON_ITEM->sw.value;
-			}
-		}
-		if (PRIVATE_DATA->response[2] == 'P') {
-			PRIVATE_DATA->parked = true;
-		} else if (PRIVATE_DATA->response[2] == 'I') {
-			PRIVATE_DATA->parking = true;
-		}
-		if (PRIVATE_DATA->response[3] == 'H') {
-			PRIVATE_DATA->homed = true;
-		}
-		if (PRIVATE_DATA->response[13] == 'W' && !MOUNT_SIDE_OF_PIER_WEST_ITEM->sw.value) {
-			indigo_set_switch(MOUNT_SIDE_OF_PIER_PROPERTY, MOUNT_SIDE_OF_PIER_WEST_ITEM, true);
-		} else if (PRIVATE_DATA->response[13] == 'E' && !MOUNT_SIDE_OF_PIER_EAST_ITEM->sw.value) {
-			indigo_set_switch(MOUNT_SIDE_OF_PIER_PROPERTY, MOUNT_SIDE_OF_PIER_EAST_ITEM, true);
-		}
+	}
+	if (status[2] == 'P') {
+		PRIVATE_DATA->parked = true;
+	} else if (status[2] == 'I') {
+		PRIVATE_DATA->parking = true;
+	}
+	if (PRIVATE_DATA->teen_status_command == 'A' && indigo_monotonic_time() < PRIVATE_DATA->teen_status_from) {
+		// The status may be older than the last command, which has set the tracking and the park itself. The next
+		// poll takes them from the status again.
+		PRIVATE_DATA->tracking = MOUNT_TRACKING_ON_ITEM->sw.value;
+		PRIVATE_DATA->parked = was_parked;
+	}
+	if (status[3] == 'H') {
+		PRIVATE_DATA->homed = true;
+	}
+	if (status[13] == 'W' && !MOUNT_SIDE_OF_PIER_WEST_ITEM->sw.value) {
+		indigo_set_switch(MOUNT_SIDE_OF_PIER_PROPERTY, MOUNT_SIDE_OF_PIER_WEST_ITEM, true);
+	} else if (status[13] == 'E' && !MOUNT_SIDE_OF_PIER_EAST_ITEM->sw.value) {
+		indigo_set_switch(MOUNT_SIDE_OF_PIER_PROPERTY, MOUNT_SIDE_OF_PIER_EAST_ITEM, true);
 	}
 }
 
@@ -4279,6 +4419,10 @@ static void meade_init_mount(indigo_device *device) {
 	PRIVATE_DATA->coordinate_read_failed = false;
 	PRIVATE_DATA->last_position_valid = false;
 	PRIVATE_DATA->position_failures = 0;
+	PRIVATE_DATA->teen_status_command = 0;
+	PRIVATE_DATA->teen_status_from = 0;
+	memset(PRIVATE_DATA->teen_status, 0, sizeof(PRIVATE_DATA->teen_status));
+	PRIVATE_DATA->status_failures = 0;
 	PRIVATE_DATA->meade_park_silent = PRIVATE_DATA->meade_no_gw = PRIVATE_DATA->meade_lxd600 = false;
 	// A park or a stall from the previous session says nothing about this one.
 	PRIVATE_DATA->gemini_park_expected = PRIVATE_DATA->gemini_park_failed = PRIVATE_DATA->stalled = false;
@@ -4451,8 +4595,10 @@ static void meade_update_mount_state(indigo_device *device) {
 		meade_poll_position(device);
 	}
 	bool ap_parked = MOUNT_TYPE_AP_ITEM->sw.value && PRIVATE_DATA->parked;
-	PRIVATE_DATA->slewing = PRIVATE_DATA->tracking = PRIVATE_DATA->parking = PRIVATE_DATA->parked = PRIVATE_DATA->homing = PRIVATE_DATA->homed = false;
-	PRIVATE_DATA->parked = ap_parked;
+	if (!MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) { // meade_update_teenastro_state() keeps the flags when its status is not valid
+		PRIVATE_DATA->slewing = PRIVATE_DATA->tracking = PRIVATE_DATA->parking = PRIVATE_DATA->parked = PRIVATE_DATA->homing = PRIVATE_DATA->homed = false;
+		PRIVATE_DATA->parked = ap_parked;
+	}
 	if (MOUNT_TYPE_MEADE_ITEM->sw.value) {
 		meade_update_meade_state(device);
 	} else if (MOUNT_TYPE_10MICRONS_ITEM->sw.value) {
@@ -4475,7 +4621,12 @@ static void meade_update_mount_state(indigo_device *device) {
 	} else if (MOUNT_TYPE_OAT_ITEM->sw.value) {
 		meade_update_oat_state(device);
 	} else if (MOUNT_TYPE_TEEN_ASTRO_ITEM->sw.value) {
+		bool status_unknown = PRIVATE_DATA->teen_status_command == 0;
 		meade_update_teenastro_state(device);
+		// The rate is read at connect only; when no status could be read then, it comes with the first one.
+		if (status_unknown && PRIVATE_DATA->teen_status_command != 0 && MOUNT_TRACK_RATE_PROPERTY->state != INDIGO_BUSY_STATE && meade_get_tracking_rate(device)) {
+			indigo_update_property(device, MOUNT_TRACK_RATE_PROPERTY, NULL);
+		}
 	} else if (MOUNT_TYPE_ESP32GO_ITEM->sw.value) {
 		meade_update_esp32go_state(device);
 	} else if (MOUNT_TYPE_TOUPTEK_ITEM->sw.value) {
@@ -4505,10 +4656,13 @@ static void meade_update_mount_state(indigo_device *device) {
 	// A failed readback during a slew is retried by the next poll, the slew stays BUSY with the last position read; an
 	// ALERT would be kept after the BUSY and turn the completion of a correct GOTO into ALERT. A readback that keeps
 	// failing, or one failing while the coordinates are not BUSY, is an ALERT.
-	bool retry_readback = PRIVATE_DATA->coordinate_read_failed && MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state == INDIGO_BUSY_STATE && PRIVATE_DATA->position_failures <= POSITION_READ_RETRIES;
+	// A TeenAstro status that could not be read does not tell whether the slew ended and is retried the same way; with
+	// the coordinates not BUSY it is an ALERT only once it keeps failing, the position itself is valid.
+	bool status_lost = PRIVATE_DATA->status_failures > POSITION_READ_RETRIES;
+	bool retry_readback = (PRIVATE_DATA->coordinate_read_failed || PRIVATE_DATA->status_failures > 0) && MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state == INDIGO_BUSY_STATE && PRIVATE_DATA->position_failures <= POSITION_READ_RETRIES && !status_lost;
 	// Whether this poll saw a MOUNT_ON_COORDINATES_SET.TRACK goto end at its target.
 	bool goto_tracks_ended = false;
-	if (PRIVATE_DATA->coordinate_read_failed && !retry_readback) {
+	if ((PRIVATE_DATA->coordinate_read_failed || status_lost) && !retry_readback) {
 		MOUNT_STATE_SLEW_ITEM->light.value = INDIGO_ALERT_STATE;
 		MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_ALERT_STATE;
 		PRIVATE_DATA->goto_tracks = false;

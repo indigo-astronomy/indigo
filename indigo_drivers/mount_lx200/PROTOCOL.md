@@ -86,7 +86,7 @@ as `:SgDDD*MM#` (0 to 359, positive to the west) unless the cell says otherwise.
 | OnStep / OnStepX | serial | TCP 9999 (driver default) | `:SBn#` up to 460800 on OnStepX. |
 | NYX-101 | 115200 8N1 (USB) | TCP 9996 to 9999; 9999 for LX200 clients | |
 | ZWO AM5 / AM3 | 9600 8N1 | TCP 4030 (hand controller Wi-Fi) | USB VID 0x03C3, PID 0x4001. |
-| TeenAstro | serial | TCP 4030 (driver default) | |
+| TeenAstro | serial | TCP 9999 (driver default), hand controller Wi-Fi | |
 | aGotino | serial | — | |
 | OpenAstroTracker | 19200 8N1 | — | |
 | ESP32Go | 115200 8N1 | TCP 10001 | About 12 s after a reset before it answers. |
@@ -325,8 +325,8 @@ the dialect from the product name; a mount that does not answer `:GVP#` is probe
 | Lunar rate | `:TL#` → ∅ ✓ | — | `:XSS0.965#` → ∅ ✓ | `:TL#` → ∅ ✓ | `:TL#` → ∅ ✓ |
 | King rate | — | — | — | `:TK#` → ∅ ✓ | — |
 | Custom rate and adjustment | `:STdd.ddddd#` → `0`/`1`<br>`:T+#` / `:T-#` ±0.02 Hz, `:TR#` reset → ∅ | — | `:XSSn.nnn#` factor → ∅ ✓; `:XGS#` → factor `#`; `:XGT#` → speed `#`; `:XSTnnnn#` | — | — |
-| Get tracking rate | `:GT#` → `dd.ddddd#`, `0.00000#` while not tracking or during a goto; driver reads `:GXI#` second character‡ ✓ | — | `:GT#` → `60.0#` | `:GT#` → `50.0#` whatever the rate; the rate is in `:GU#` ✓ | — |
-| Tracking status | `:GXI#` (see section 12)‡ ✓; `:GXJT#` → `1#`/`0#` | — | `:GX#` (see section 12) ✓; `:GIT#` → `1#`/`0#` | `:GU#` (see section 12) ✓ | — |
+| Get tracking rate | `:GT#` → `dd.ddddd#`, `0.00000#` while not tracking or during a goto; driver reads the rate in the status word (see section 12)‡ ✓ | — | `:GT#` → `60.0#` | `:GT#` → `50.0#` whatever the rate; the rate is in `:GU#` ✓ | — |
+| Tracking status | `:GXI#`, `:GXAS#` (see section 12)‡ ✓; `:GXJT#` → `1#`/`0#` | — | `:GX#` (see section 12) ✓; `:GIT#` → `1#`/`0#` | `:GU#` (see section 12) ✓ | — |
 | Compensation | `:T0#` off, `:T1#` RA only, `:T2#` both axes, `:Tr#` refraction, `:Tn#` none → `0`/`1` | — | — | — | — |
 
 Tracking after a goto: `MOUNT_ON_COORDINATES_SET.TRACK` slews to the target and tracks it. When such a goto ends at its target and the status poll does not report tracking, the driver sends the tracking-on command of the `MOUNT_TRACKING` ON handler above, at the selected `MOUNT_TRACK_RATE` (the alignment the mount reported for Meade, the selected `:RTn#` for Astro-Physics), and publishes `MOUNT_TRACKING` ON; a refused command leaves it OFF with ALERT and the goto keeps its result. A sync, park, home, an aborted or failed goto and a tracking request made during the goto start no tracking. A NYX-101 is also switched on before the goto. The 10micron document says the mount tracks the target after `:MS#`, and a TeenAstro turns tracking on at the end of `:MS#`; the Autostar, AP GTO, Gemini, OnStep, NYX, StarGO, ZWO and ToupTek documents do not say. Profiles without a tracking switch (LX200 Classic, StarGO2, aGotino, ESP32Go, Generic) are not switched on.
@@ -361,12 +361,12 @@ Tracking after a goto: `MOUNT_ON_COORDINATES_SET.TRACK` slews to the target and 
 | --- | --- | --- | --- | --- | --- |
 | Park | `:hP#` → `0`/`1`, `0` without a park position stored with `:hQ#` ✓ | — | `:hP#` home, then park offset, stop all motors → ∅ ✓[^oat] | `:hP#` → ∅: goes home and raises the parked flag; driver uses it as home ✓[^esp32go] | — |
 | Unpark | `:hR#` → `0`/`1` ✓ | — | `:hU#` → `1` (turns tracking on) ✓[^oat] | — (a goto or a sync clears the parked flag) | — |
-| Park status | `:GXI#` (see section 12)‡ ✓ | — | `:GX#` state `Parked`, `Parking` ✓[^oat] | `:PP#` → `1#`/`0#`; `:GU#` second character ✓ | — |
+| Park status | `:GXI#`, `:GXAS#` (see section 12)‡ ✓ | — | `:GX#` state `Parked`, `Parking` ✓[^oat] | `:PP#` → `1#`/`0#`; `:GU#` second character ✓ | — |
 | Set park position | `:hQ#` → `0`/`1` ✓ | — | — | — | — |
 | Other park commands | `:hO#` reset the park definition → `0`/`1` | — | — | `:cRR#` saves the position and restarts the controller | — |
 | Goto home | `:hC#` → `0`/`1` ✓ | — | `:hF#` → ∅ (keeps tracking) ✓<br>`:MHRxn#` / `:MHDxn#` Hall sensor homing → `1`/`0` | `:hP#` (see Park) ✓ | — |
 | Set or reset home | `:hB#` current position becomes home ✓, `:hF#` sync at home, `:hb#` reset the home definition → `0`/`1` | — | `:SHP#` current position becomes home → `1`; `:hZ#` AZ/ALT home → `1`; `:XSHRnnn#` / `:XSHDnnn#` Hall offsets | `:hS#` stores the current position as home → ∅ ✓ | — |
-| Home status | `:GXI#` fourth character `H`‡ ✓ | — | `:GX#` state `Homing` ✓; `:XGAH#` → `rastate`&#124;`decstate#` | `:GU#` second character `P` ✓ | — |
+| Home status | `:GXI#` fourth character `H`, `:GXAS#` bit 6 of byte 0‡ ✓ | — | `:GX#` state `Homing` ✓; `:XGAH#` → `rastate`&#124;`decstate#` | `:GU#` second character `P` ✓ | — |
 
 ## 9. Site, date and time
 
@@ -449,7 +449,7 @@ Tracking after a goto: `MOUNT_ON_COORDINATES_SET.TRACK` slews to the target and 
 
 | Function | TeenAstro | aGotino | OAT | ESP32Go | Generic |
 | --- | --- | --- | --- | --- | --- |
-| Side of pier | `:Gm#` → `N#`, `E#`, `W#`; driver reads `:GXI#`‡ ✓ | — | — | `:pS#` → `EAST#` / `WEST#`; driver reads `:GU#` fourth character ✓ | — |
+| Side of pier | `:Gm#` → `N#`, `E#`, `W#`; driver reads `:GXI#`‡ up to firmware 1.5 and `:Gm#` from 1.6 ✓[^teen16] | — | — | `:pS#` → `EAST#` / `WEST#`; driver reads `:GU#` fourth character ✓ | — |
 | Destination side of a goto | `:M?#` → `?`, `W`, `E` or `!` | — | — | — | — |
 | Meridian flip now | `:MF#` → as `:MS#` | — | — | — | — |
 | Automatic flip, meridian behaviour | `:smE#`, `:smW#`, `:smN#` target pier side → `0`/`1` | — | — | — | — |
@@ -503,7 +503,7 @@ Tracking after a goto: `MOUNT_ON_COORDINATES_SET.TRACK` slews to the target and 
 
 | Function | TeenAstro | aGotino | OAT | ESP32Go | Generic |
 | --- | --- | --- | --- | --- | --- |
-| Status word | `:GXI#` → [0] 2 × goto + tracking flag: `0` idle, `1` tracking, `2` goto (the flag is off during a goto, `:MS#` turns tracking on at the end), `3` goto while tracking; [1] rate `0` sidereal, `1` solar, `2` lunar, `3` user; [2] `P` parked, `I` parking; [3] `H` at home; [13] `E`/`W` pier side‡ ✓ | — | `:GX#` → `<state>,<motion>,<RA steps>,<DEC steps>,<TRK steps>,<RA>,<DEC>,<focus>,#`; state `Idle`, `Parked`, `Parking`, `Guiding`, `SlewToTarget`, `FreeSlew`, `ManualSlew`, `Tracking`, `Homing` ✓[^oat] | `:GU#` → `<T/t><P/p><S/s><W/E><rate 1…4>#` (tracking, parked, slewing, pier side, rate) ✓[^esp32go]; `:GK#` two-digit bitmask, `:Gk#` tracking | — |
+| Status word | `:GXI#` → [0] 2 × goto + tracking flag: `0` idle, `1` tracking, `2` goto (the flag is off during a goto, `:MS#` turns tracking on at the end), `3` goto while tracking; [1] rate `0` sidereal, `1` solar, `2` lunar, `3` user; [2] `P` parked, `I` parking; [3] `H` at home; [13] `E`/`W` pier side‡ ✓<br>`:GXAS#` from firmware 1.6, which has no `:GXI#` → 136 base64 characters `#`‡ ✓[^teen16] | — | `:GX#` → `<state>,<motion>,<RA steps>,<DEC steps>,<TRK steps>,<RA>,<DEC>,<focus>,#`; state `Idle`, `Parked`, `Parking`, `Guiding`, `SlewToTarget`, `FreeSlew`, `ManualSlew`, `Tracking`, `Homing` ✓[^oat] | `:GU#` → `<T/t><P/p><S/s><W/E><rate 1…4>#` (tracking, parked, slewing, pier side, rate) ✓[^esp32go]; `:GK#` two-digit bitmask, `:Gk#` tracking | — |
 | Velocity / motion state | `:GXJS#` slewing, `:GXJM1#` / `:GXJM2#` axis moving, `:GXJB#`, `:GXJC#`, `:GXJm#` → `1#`/`0#` | `:D#` (see section 4) ✓ | `:GIS#` → `1#`/`0#` slewing | — | — |
 | Other status | — | — | `:XGAH#` (see section 8) | — | — |
 
@@ -590,7 +590,7 @@ While an OnStep mount is parked, restoring `MOUNT_PEC` succeeds only if the save
 | --- | --- | --- | --- | --- | --- |
 | Native get | `:GX..#` families | — | `:XG…#` families | `:GU#`, `:GK#`, `:Gk#`, `:Gx#`, `:PP#`, `:pS#` | — |
 | Native set | `:SX..,…#` families → `0`/`1` | — | `:XS…#` families | `:hS#`, `:cRR#` | — |
-| Vendor extensions the driver uses | `:GXI#`‡, `:Te#`, `:Td#`, `:hQ#`, `:hR#`, `:hB#`, `:hC#`, `:U#`‡ | `:D#` | `:GX#`, `:MT0#`/`:MT1#`, `:XSS…#`, `:hU#`, `:P#`‡ | `:GU#`, `:TK#`, `:hS#` | — |
+| Vendor extensions the driver uses | `:GXI#`‡, `:GXAS#`‡, `:Te#`, `:Td#`, `:hQ#`, `:hR#`, `:hB#`, `:hC#`, `:U#`‡ | `:D#` | `:GX#`, `:MT0#`/`:MT1#`, `:XSS…#`, `:hU#`, `:P#`‡ | `:GU#`, `:TK#`, `:hS#` | — |
 | Other extended families (unused) | refraction `:SXr…#`, limits `:SXL…#`, motors `:SXM…#`, mount `:SXO…#`, `:GXJ…#` | — | digital level `:XL…#`, homing `:XGAH#`, configuration `:XGM#`, `:XGMS#`, `:XGN#` | `:GVD#`, `:GVT#`, `:GVF#` | — |
 
 ### Gemini native command ids
@@ -748,7 +748,9 @@ dialect; a client that talks to a mount directly has to do the same.
 
 [^zwopark]: Park and home are different on a ZWO AM. `:hC#` slews to the fixed mechanical zero (counterweight down, pointing at the pole) and latches nothing. `:hP#` slews to the park position and latches a parked state (`:Gps#` → `2#`) that only `:Spu#` releases; unpark does not move the mount. Park is available in equatorial mode only (`:GU#` without `Z`) and from firmware 1.1.9. The driver parks from home: it sends `:hC#` first when `:GU#` has no `H`, waits for the home slew to end (`H` from firmware 1.8.1, `N` before) and `:hP#` follows; a stage that has not started to move within 5 s is given up. A parked mount (`:Gps#` not `0`) is not sent goto, manual motion or go-home. `:Sp01#` stores the current position of an idle mount (last digit of `:GU#` `0`). On firmware below 1.8.1 a parked mount stands at azimuth `270*00:00#` and altitude `±00*00:00#` or `±00*00:01#` by default. There is no command that reads or clears the custom park position. The driver shows `MOUNT_PARK` from firmware 1.1.9 and `MOUNT_PARK_SET` from 1.3.0, the firmware that brought separate park and home positions. A parked AM5 answers `:GU#` with no `N` (captured on an AM5: `nGM040000895`, with `:Gps#` → `2`), because it is neither stopped nor tracking; a missing `N` is therefore no slew while `:Gps#` says parked.
 
-[^teenerr]: TeenAstro `:MS#` / `:MA#`: `0` none, `1` below horizon, `2` no target, `4` parked, `5` slewing, `6` outside limits, `7` guiding, `8` above overhead, `9` motor fault.
+[^teenerr]: TeenAstro `:MS#` / `:MA#`: `0` none, `1` below horizon, `2` no target, `4` parked, `5` slewing, `6` outside limits, `7` guiding, `8` above overhead, `9` motor. The codes continue with the characters after `9`: `:` unspecified, `;` motor fault, `<` altitude, `=` limit sensor, `>` axis 1, `?` axis 2, `@` under the pole, `A` meridian, and in 1.6.18 `B` side of the pier not supported, `C` clock not set. While the clock of a 1.6.18 is not set (a lost battery; `:SC#` or `:SL#` sets it) `:CM#` is refused with `0#` instead of `N/A#`.
+
+[^teen16]: TeenAstro 1.6 removed `:GXI#` and answers it with `#`, as 1.5 answers `:GXAS#`; the driver uses the one that gives a valid status after connecting. `:GXAS#` packs 102 bytes, the last one the XOR of the others. Byte 0: bits 0-1 2 × goto + tracking, 2-3 rate, 4-5 park (`0` not parked, `1` parking, `2` parked), 6 at home, 7 tube over the pole. Bit 7 is west in the northern and east in the southern hemisphere, so the driver reads the pier side with `:Gm#`. An invalid status is retried at the next poll and leaves the last known state; the third in a row is an ALERT. The network port of the 1.6 hand controller answers `:GXAS#` from a copy up to 0.5 s old, so for 0.6 s after `:Te#`, `:Td#` and `:hR#` the driver does not take the tracking and the park state from it. Source: `Command_GX.cpp`, `Command_G.cpp` and `TeenAstroWifi.cpp` of firmware 1.6.0 and 1.6.18; not verified on a controller.
 
 [^hosttimed]: The LX200 Classic, and Autostar firmware before 31Ee, have no `:Mg` command. The driver guides them by selecting the guide rate with `:RG#`, starting `:Mn#`, `:Ms#`, `:Me#` or `:Mw#`, and sending the matching `:Qn#` … `:Qw#` when the pulse time has passed; manual motion and gotos are refused meanwhile.
 

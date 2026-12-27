@@ -4188,8 +4188,8 @@ cleanup:
 }
 
 // A TeenAstro with the given simulator options, detected as such and connected.
-static bool start_teen_options(external_serial_simulator *simulator, const char *option) {
-	const char *arguments[] = { "--model", "teen", option, NULL };
+static bool start_teen_arguments(external_serial_simulator *simulator, const char *option, const char *second_option) {
+	const char *arguments[] = { "--model", "teen", option, second_option, NULL };
 	if (!start_external_serial_simulator_with_args(simulator, MOUNT_LX200_SIMULATOR_EXECUTABLE, arguments) || !bring_up_serial_driver(&lx200_mount)) {
 		return false;
 	}
@@ -4200,6 +4200,10 @@ static bool start_teen_options(external_serial_simulator *simulator, const char 
 	wait_for_property_not_busy(CONNECTION_PROPERTY_NAME);
 	tear_down_serial_driver(&lx200_mount);
 	return false;
+}
+
+static bool start_teen_options(external_serial_simulator *simulator, const char *option) {
+	return start_teen_arguments(simulator, option, NULL);
 }
 
 // TeenAstro answers :GT# with 0.00000 while it does not track, which the driver read as the
@@ -4240,6 +4244,8 @@ static void lx200_teenastro_keeps_tracking_through_a_goto(void) {
 	}
 	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
 	assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true);
+	// Firmware 1.5 answers the first :GXI#, so it is never asked for the packet of 1.6.
+	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "GXAS", NULL));
 cleanup:
 	if (online) { stop_serial_driver(&lx200_mount); }
 	stop_external_serial_simulator(&simulator);
@@ -6066,9 +6072,282 @@ static bool lx_touptek_search(indigo_property_state state) {
 
 // A goto to the hour angle (hours) and declination (degrees, J2000) given, from the local sidereal time the driver
 // publishes, waited for until it ends OK.
-static bool lx_touptek_goto_hour_angle(double hour_angle, double dec) {
+static bool lx_goto_hour_angle(double hour_angle, double dec) {
 	double lst = cached_number_value(MOUNT_LST_TIME_PROPERTY_NAME, MOUNT_LST_TIME_ITEM_NAME);
 	return lx_coordinates(fmod(lst - hour_angle + 48, 24), dec, INDIGO_BUSY_STATE) && wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE);
+}
+
+// TeenAstro 1.6 has no :GXI# and reports its state in the :GXAS# packet. The rate, tracking, a goto, park and home work as
+// with 1.5, and :GXI# is sent once per connection only.
+static void lx200_teenastro16_state(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_teen_options(&simulator, "--teen-firmware-16"));
+	online = true;
+	assert_switch_item_value(MOUNT_TYPE_PROPERTY_NAME, "TEEN_ASTRO", true);
+	SERIAL_CHECK_TRUE(strcmp(find_cached_item(MOUNT_INFO_PROPERTY_NAME, MOUNT_INFO_MODEL_ITEM_NAME)->text.value, "TeenAstro") == 0);
+	SERIAL_CHECK_TRUE(strcmp(find_cached_item(MOUNT_INFO_PROPERTY_NAME, MOUNT_INFO_FIRMWARE_ITEM_NAME)->text.value, "1.6.18") == 0);
+	// No TeenAstro firmware has a periodic error correction.
+	SERIAL_CHECK_TRUE(find_cached_property(MOUNT_PEC_PROPERTY_NAME) == NULL);
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+	disconnect_serial_device(&lx200_mount);
+	SERIAL_CHECK_TRUE(connect_serial_device(&lx200_mount, simulator.port));
+	assert_switch_item_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME, true);
+	assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true);
+	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_coordinates(3, 10, INDIGO_BUSY_STATE));
+	for (int i = 0; i < 3 && find_cached_property(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)->state == INDIGO_BUSY_STATE; i++) {
+		int polls = event_count(&simulator, "GXAS", NULL);
+		SERIAL_CHECK_TRUE(wait_event(&simulator, "GXAS", polls));
+		assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true);
+	}
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(coordinates_at(3, 10));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_PARK_PROPERTY_NAME, INDIGO_OK_STATE));
+	assert_switch_item_value(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true);
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(2, event_count(&simulator, "GXI", NULL));
+cleanup:
+	if (online) { stop_serial_driver(&lx200_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// The pier side bit of :GXAS# does not regard the hemisphere, :Gm# does. The tube is on the east side after the meridian
+// and on the west side before it in both hemispheres, as this simulator models it.
+static void lx200_teenastro16_side_of_pier(void) {
+	static const char *sites[] = { NULL, "--teen-south" };
+	for (int i = 0; i < ARRAY_SIZE(sites); i++) {
+		external_serial_simulator simulator = { 0 };
+		bool online = false;
+		printf("    %s\n", sites[i] == NULL ? "northern site" : "southern site");
+		SERIAL_CHECK_TRUE(start_teen_arguments(&simulator, "--teen-firmware-16", sites[i]));
+		online = true;
+		SERIAL_CHECK_TRUE((cached_number_value(GEOGRAPHIC_COORDINATES_PROPERTY_NAME, GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME) < 0) == (sites[i] != NULL));
+		SERIAL_CHECK_TRUE(lx_goto_hour_angle(3, 0));
+		SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_EAST_ITEM_NAME, true));
+		SERIAL_CHECK_TRUE(lx_goto_hour_angle(-3, 0));
+		SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_SIDE_OF_PIER_PROPERTY_NAME, MOUNT_SIDE_OF_PIER_WEST_ITEM_NAME, true));
+cleanup:
+		if (online) { stop_serial_driver(&lx200_mount); }
+		stop_external_serial_simulator(&simulator);
+	}
+}
+
+// The two status commands with a damaged reply each: a :GXI# cut short, and a :GXAS# of the right length and alphabet
+// whose checksum does not match.
+typedef struct {
+	const char *option, *command, *damaged;
+} teen_status_dialect;
+
+static const teen_status_dialect teen_status_dialects[] = {
+	{ NULL, "GXI", "0#" },
+	{ "--teen-firmware-16", "GXAS", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB#" }
+};
+
+// A damaged status is no arrival: two in a row leave a goto BUSY and MOUNT_TRACKING ON, and the first OK comes with the
+// mount at the target. It does not unpark a parked mount or switch the tracking either.
+static void lx200_teenastro_damaged_status_is_retried(void) {
+	for (int i = 0; i < ARRAY_SIZE(teen_status_dialects); i++) {
+		const teen_status_dialect *dialect = teen_status_dialects + i;
+		external_serial_simulator simulator = { 0 };
+		bool online = false;
+		char rules[512], fault[32];
+		printf("    %s\n", dialect->command);
+		snprintf(fault, sizeof(fault), "fault %s", dialect->command);
+		SERIAL_CHECK_TRUE(start_teen_options(&simulator, dialect->option));
+		online = true;
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(start_creeping_goto(&simulator, "GR"));
+		unsigned int alerts = property_state_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE);
+		snprintf(rules, sizeof(rules), "%s\t%s\n%s\t%s\tarrive", dialect->command, dialect->damaged, dialect->command, dialect->damaged);
+		SERIAL_CHECK_TRUE(send_control(&simulator, rules));
+		SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(coordinates_at(22, -60));
+		SERIAL_CHECK_EQ_INT(2, event_count(&simulator, fault, NULL));
+		SERIAL_CHECK_EQ_INT(alerts, property_state_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE));
+		assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true);
+		// At rest: the poll with the damaged status is over once the next position is read.
+		SERIAL_CHECK_TRUE(inject_reply(&simulator, dialect->command, dialect->damaged));
+		SERIAL_CHECK_TRUE(wait_event(&simulator, fault, 2));
+		SERIAL_CHECK_TRUE(wait_event(&simulator, "GR", event_count(&simulator, "GR", NULL)));
+		assert_switch_item_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true);
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_BUSY_STATE));
+		SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_PARK_PROPERTY_NAME, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(inject_reply(&simulator, dialect->command, dialect->damaged));
+		SERIAL_CHECK_TRUE(wait_event(&simulator, fault, 3));
+		SERIAL_CHECK_TRUE(wait_event(&simulator, "GR", event_count(&simulator, "GR", NULL)));
+		assert_switch_item_value(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true);
+cleanup:
+		if (online) { stop_serial_driver(&lx200_mount); }
+		stop_external_serial_simulator(&simulator);
+	}
+}
+
+// A status that keeps failing is not hidden: the third in a row ends the goto ALERT, the ALERT stays once the status
+// recovers, and the next request ends OK.
+static void lx200_teenastro_lost_status_ends_goto_alert(void) {
+	for (int i = 0; i < ARRAY_SIZE(teen_status_dialects); i++) {
+		const teen_status_dialect *dialect = teen_status_dialects + i;
+		external_serial_simulator simulator = { 0 };
+		bool online = false;
+		char rules[1024], fault[32];
+		printf("    %s\n", dialect->command);
+		snprintf(fault, sizeof(fault), "fault %s", dialect->command);
+		SERIAL_CHECK_TRUE(start_teen_options(&simulator, dialect->option));
+		online = true;
+		SERIAL_CHECK_TRUE(start_creeping_goto(&simulator, "GR"));
+		unsigned int alerts = property_state_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE);
+		unsigned int oks = property_state_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE);
+		snprintf(rules, sizeof(rules), "%s\t%s\tarrive\n%s\t%s\n%s\t%s", dialect->command, dialect->damaged, dialect->command, dialect->damaged, dialect->command, dialect->damaged);
+		SERIAL_CHECK_TRUE(send_control(&simulator, rules));
+		SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, alerts));
+		SERIAL_CHECK_EQ_INT(3, event_count(&simulator, fault, NULL));
+		SERIAL_CHECK_EQ_INT(oks, property_state_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(wait_position_polls(&simulator, "GR", 2));
+		SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, find_cached_property(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)->state);
+		SERIAL_CHECK_TRUE(lx_coordinates(6.25, 12.5, INDIGO_BUSY_STATE));
+		SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(coordinates_at(6.25, 12.5));
+		// At rest the third one is an ALERT as well, and the first valid status ends it.
+		alerts = property_state_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE);
+		SERIAL_CHECK_TRUE(send_control(&simulator, rules));
+		SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, alerts));
+		SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+cleanup:
+		if (online) { stop_serial_driver(&lx200_mount); }
+		stop_external_serial_simulator(&simulator);
+	}
+}
+
+// The refusals of a TeenAstro reach the client with their reason. :CM# answers 0# instead of N/A# while the clock of a 1.6
+// is not set, which must not end the sync OK, and the :MS# codes go on after 9 with the characters that follow it.
+static void lx200_teenastro_refusals_have_a_reason(void) {
+	static const struct {
+		const char *command, *reply, *reason;
+	} refusals[] = {
+		{ "CM", "0#", "Sync refused, the clock of the mount is not set" }, { "MS", "C", "The clock of the mount is not set" }, { "MS", "A", "Meridian limit reached" }, { "MS", "6", "Outside limits" }
+	};
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_teen_options(&simulator, "--teen-firmware-16"));
+	online = true;
+	for (int i = 0; i < ARRAY_SIZE(refusals); i++) {
+		bool sync = !strcmp(refusals[i].command, "CM");
+		printf("    :%s# -> %s\n", refusals[i].command, refusals[i].reply);
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, sync ? MOUNT_ON_COORDINATES_SET_SYNC_ITEM_NAME : MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+		*lx_last_message = 0;
+		SERIAL_CHECK_TRUE(inject_reply(&simulator, refusals[i].command, refusals[i].reply));
+		SERIAL_CHECK_TRUE(lx_coordinates(3, 10, INDIGO_ALERT_STATE));
+		for (int j = 0; j < 50 && strstr(lx_last_message, refusals[i].reason) == NULL; j++) {
+			indigo_usleep(100000);
+		}
+		SERIAL_CHECK_TRUE(strstr(lx_last_message, refusals[i].reason) != NULL);
+	}
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_SYNC_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_coordinates(3, 10, INDIGO_OK_STATE));
+	// :hC#, :hB# and :Td# are answered with 0 when the mount refuses them. The driver asks for home away from it only.
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_coordinates(4, 20, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "hC", "0"));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true, INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "Home refused") != NULL);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, false);
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "hB", "0"));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_HOME_SET_PROPERTY_NAME, MOUNT_HOME_SET_CURRENT_ITEM_NAME, true, INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "Td", "0"));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true, INDIGO_OK_STATE));
+cleanup:
+	if (online) { stop_serial_driver(&lx200_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// A connection that gets no valid status takes the rate the mount is on from the first one a poll reads.
+static void lx200_teenastro16_rate_after_a_failed_connect_status(void) {
+	const teen_status_dialect *dialect = teen_status_dialects + 1;
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	char rules[1024];
+	SERIAL_CHECK_TRUE(start_teen_options(&simulator, dialect->option));
+	online = true;
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME, true, INDIGO_OK_STATE));
+	// A driver loaded again does not remember the rate.
+	stop_serial_driver(&lx200_mount);
+	online = false;
+	snprintf(rules, sizeof(rules), "GXAS\t%s\nGXAS\t%s\nGXAS\t%s", dialect->damaged, dialect->damaged, dialect->damaged);
+	SERIAL_CHECK_TRUE(send_control(&simulator, rules));
+	SERIAL_CHECK_TRUE(start_serial_driver(&lx200_mount, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(event_count(&simulator, "fault GXAS", NULL) > 0);
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME, true));
+cleanup:
+	if (online) { stop_serial_driver(&lx200_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// Whether the switch item keeps the value until two more position polls are over.
+static bool switch_stays(external_serial_simulator *simulator, const char *property, const char *item) {
+	int polls = event_count(simulator, "GR", NULL);
+	while (event_count(simulator, "GR", NULL) < polls + 3) {
+		indigo_item *cached = find_cached_item(property, item);
+		if (cached == NULL || !cached->sw.value) {
+			return false;
+		}
+		indigo_usleep(10000);
+	}
+	return true;
+}
+
+// Over the network the hand controller of a TeenAstro 1.6 answers :GXAS# from a copy up to 0.5 s old. A poll right after
+// a command must not turn the tracking or the park back for a second. Each request is sent shortly before a poll.
+static void lx200_teenastro16_old_status_over_the_network(void) {
+	static const struct {
+		const char *property, *item;
+	} requests[] = {
+		{ MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME }, { MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME }, { MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME }
+	};
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_teen_arguments(&simulator, "--teen-firmware-16", "--teen-wifi"));
+	online = true;
+	for (int i = 0; i < ARRAY_SIZE(requests); i++) {
+		printf("    %s\n", requests[i].item);
+		if (!strcmp(requests[i].property, MOUNT_PARK_PROPERTY_NAME)) {
+			SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_BUSY_STATE));
+			SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_PARK_PROPERTY_NAME, INDIGO_OK_STATE));
+		}
+		SERIAL_CHECK_TRUE(wait_event(&simulator, "GXAS", event_count(&simulator, "GXAS", NULL)));
+		indigo_usleep(800000);
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, requests[i].property, requests[i].item, true, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(switch_stays(&simulator, requests[i].property, requests[i].item));
+	}
+	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	// A goto requested while the tracking command runs, with the poll due at different times around the two: the old status
+	// may not turn the tracking off for the length of the goto.
+	for (int delay = 950000; delay <= 1200000; delay += 50000) {
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(wait_event(&simulator, "GXAS", event_count(&simulator, "GXAS", NULL)));
+		indigo_usleep(delay);
+		SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, lx200_mount.device_name, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true));
+		indigo_usleep(40000);
+		SERIAL_CHECK_TRUE(lx_coordinates(22, -60, INDIGO_BUSY_STATE));
+		SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true));
+		SERIAL_CHECK_TRUE(switch_stays(&simulator, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true, INDIGO_OK_STATE));
+		SERIAL_CHECK_TRUE(wait_for_property_not_busy(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME));
+	}
+	SERIAL_CHECK_TRUE(lx_coordinates(3, 10, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(coordinates_at(3, 10));
+cleanup:
+	if (online) { stop_serial_driver(&lx200_mount); }
+	stop_external_serial_simulator(&simulator);
 }
 
 // The driver refuses SEARCH when the position the mount reports puts an axis more than 20 degrees from its mechanical
@@ -6083,7 +6362,7 @@ static void lx200_touptek_home_search_distance(void) {
 	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 1));
 	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
 	// The declination axis 45 degrees from home.
-	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 45));
+	SERIAL_CHECK_TRUE(lx_goto_hour_angle(-5.5, 45));
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true));
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
@@ -6091,14 +6370,14 @@ static void lx200_touptek_home_search_distance(void) {
 	SERIAL_CHECK_TRUE(strstr(lx_last_message, "more than 20") != NULL);
 	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
 	// The right ascension axis 4 h, 60 degrees, from home, the declination axis 10 degrees.
-	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-2, 80));
+	SERIAL_CHECK_TRUE(lx_goto_hour_angle(-2, 80));
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
 	SERIAL_CHECK_TRUE(strstr(lx_last_message, "RA is more than") != NULL);
 	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
 	// Within 20 degrees, a position that cannot be read refuses the search. The :GEM# rule only the search sends puts the
 	// unanswered :GR# on the search, not on a status poll.
-	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
+	SERIAL_CHECK_TRUE(lx_goto_hour_angle(-5.5, 75));
 	SERIAL_CHECK_TRUE(send_control(&simulator, "GEM\t1#\nGR\tDROP"));
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
@@ -6124,13 +6403,13 @@ static void lx200_touptek_home_search_distance(void) {
 	unsigned int revision = property_revision(GEOGRAPHIC_COORDINATES_PROPERTY_NAME);
 	SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_number_property(&simulator_test_client, lx200_mount.device_name, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, 2, site_items, south));
 	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(GEOGRAPHIC_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision));
-	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, -45));
+	SERIAL_CHECK_TRUE(lx_goto_hour_angle(-5.5, -45));
 	int searches = event_count(&simulator, "MFH", NULL);
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
 	SERIAL_CHECK_TRUE(strstr(lx_last_message, "Dec is more than") != NULL);
 	SERIAL_CHECK_EQ_INT(searches, settled_event_count(&simulator, "MFH"));
-	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-2, -75));
+	SERIAL_CHECK_TRUE(lx_goto_hour_angle(-2, -75));
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
 	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
 	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true, INDIGO_OK_STATE));
@@ -6172,7 +6451,7 @@ static void lx200_touptek_home_search(void) {
 	// Away from home, within the 20 degrees the driver accepts (about 7.5 degrees on the right ascension axis and 15 on the
 	// declination axis), the search goes home.
 	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
-	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
+	SERIAL_CHECK_TRUE(lx_goto_hour_angle(-5.5, 75));
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true));
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
 	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", 1));
@@ -6195,7 +6474,7 @@ static void lx200_touptek_home_search(void) {
 	SERIAL_CHECK_TRUE(strstr(lx_last_message, "did not start to search") != NULL);
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true));
 	// A search the mount reports searching and then not at home, :GHS# 0, ends ALERT.
-	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-6.5, 72));
+	SERIAL_CHECK_TRUE(lx_goto_hour_angle(-6.5, 72));
 	int searches = event_count(&simulator, "MFH", NULL);
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
 	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
@@ -6210,7 +6489,7 @@ static void lx200_touptek_home_search(void) {
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true));
 	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, false);
 	// An abort ends a running search away from home.
-	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
+	SERIAL_CHECK_TRUE(lx_goto_hour_angle(-5.5, 75));
 	searches = event_count(&simulator, "MFH", NULL);
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
 	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
@@ -7266,6 +7545,13 @@ int main(int argc, char **argv) {
 		{ "lx200_teenastro_reads_the_rate_with_tracking_off", lx200_teenastro_reads_the_rate_with_tracking_off },
 		{ "lx200_teenastro_keeps_tracking_through_a_goto", lx200_teenastro_keeps_tracking_through_a_goto },
 		{ "lx200_teenastro_refused_park_ends_alert", lx200_teenastro_refused_park_ends_alert },
+		{ "lx200_teenastro16_state", lx200_teenastro16_state },
+		{ "lx200_teenastro16_side_of_pier", lx200_teenastro16_side_of_pier },
+		{ "lx200_teenastro_damaged_status_is_retried", lx200_teenastro_damaged_status_is_retried },
+		{ "lx200_teenastro_lost_status_ends_goto_alert", lx200_teenastro_lost_status_ends_goto_alert },
+		{ "lx200_teenastro_refusals_have_a_reason", lx200_teenastro_refusals_have_a_reason },
+		{ "lx200_teenastro16_rate_after_a_failed_connect_status", lx200_teenastro16_rate_after_a_failed_connect_status },
+		{ "lx200_teenastro16_old_status_over_the_network", lx200_teenastro16_old_status_over_the_network },
 		{ "lx200_nyx_legacy_wifi_and_elevation", lx200_nyx_legacy_wifi_and_elevation },
 		{ "lx200_stargo_abort_cancels_queued_park", lx200_stargo_abort_cancels_queued_park },
 		{ "lx200_stargo_park_abort_settles", lx200_stargo_park_abort_settles },
