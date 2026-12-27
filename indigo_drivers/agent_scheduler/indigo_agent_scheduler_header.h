@@ -55,6 +55,13 @@ typedef enum {
 	SCHEDULER_PRIORITY_HOOK
 } scheduler_priority_class;
 
+// the target of a task, the TARGET_TYPE column of the views: none, @target (with or without @motion) or @orbit
+typedef enum {
+	SCHEDULER_TARGET_NONE = 0,
+	SCHEDULER_TARGET_RADEC,
+	SCHEDULER_TARGET_ORBIT
+} scheduler_target_type;
+
 typedef enum {
 	SCHEDULER_TWILIGHT_NONE = 0,
 	SCHEDULER_TWILIGHT_CIVIL,
@@ -147,6 +154,14 @@ extern int indigo_scheduler_header_duration(const scheduler_header *header);
 /** Whether a run of the task gets the task defaults by its @defaults key: yes or no as written, yes when omitted. Hooks and the task named as the task defaults never get them, which the caller decides.
  */
 extern bool indigo_scheduler_header_defaults(const scheduler_header *header);
+
+/** Return the type of the target of the header.
+ */
+extern scheduler_target_type indigo_scheduler_header_target_type(const scheduler_header *header);
+
+/** Return the name of the target type as written in the views: "-", "radec" or "orbit".
+ */
+extern const char *indigo_scheduler_target_type_name(scheduler_target_type type);
 
 /** Return the name of the priority class.
  */

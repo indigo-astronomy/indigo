@@ -30,8 +30,8 @@ const vm = require('node:vm');
 const page = readFileSync(join(__dirname, '../../indigo_server/resource/scheduler.html'), 'utf8');
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 const plain = value => JSON.parse(JSON.stringify(value));
-const ROW = 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON';
-const TASKS = 'ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | REASON';
+const ROW = 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | REASON';
+const TASKS = 'ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | REASON';
 
 function fixture() {
 	const changes = [], devices = {}, modals = [];
@@ -214,18 +214,20 @@ test('the task list is parsed by the header and grouped by state', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_TASKS', {
 		HEADER: TASKS,
-		7: '#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the horizon | late',
-		3: '#3 | M31 | PLANNED | - | normal 60 | 1/2 | 1 | 1h52 measured | 2026-11-20T22:44:00Z | #3.1 SUCCEEDED | -',
-		12: '#12 | Orion | PLANNED | - | high 50 | 0/1 | 0 | 0h31 estimated | 2026-11-20T20:10:00Z | - | -',
-		9: '#9 | SN | RUNNING | - | urgent | 0/1 | 0 | 0h30 set | - | - | -',
-		4: '#4 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | -',
-		15: '#15 | NGC 253 | UNREACHABLE | unreachable | normal 50 | 0/1 | 0 | 1h00 set | - | - | culminates at 16.7°',
-		16: '#16 | Old | ABORTED | - | normal 50 | 0/1 | 0 | 1h00 set | - | #16.1 ABORTED | -'
+		7: '#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | target below the horizon | late',
+		3: '#3 | M31 | PLANNED | - | normal 60 | 1/2 | 1 | 1h52 measured | 2026-11-20T22:44:00Z | #3.1 SUCCEEDED | radec | -',
+		12: '#12 | Orion | PLANNED | - | high 50 | 0/1 | 0 | 0h31 estimated | 2026-11-20T20:10:00Z | - | orbit | -',
+		9: '#9 | SN | RUNNING | - | urgent | 0/1 | 0 | 0h30 set | - | - | radec | -',
+		4: '#4 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | - | -',
+		15: '#15 | NGC 253 | UNREACHABLE | unreachable | normal 50 | 0/1 | 0 | 1h00 set | - | - | - | culminates at 16.7°',
+		16: '#16 | Old | ABORTED | - | normal 50 | 0/1 | 0 | 1h00 set | - | #16.1 ABORTED | - | -'
 	});
 	const groups = f.js.schedulerTaskGroups().map(group => [ group.title, group.tasks.map(task => task.id) ]);
 	assert.deepEqual(plain(groups), [ [ 'Running & planned', [ '9', '12', '3' ] ], [ 'Unplanned', [ '7' ] ], [ 'Held back', [ '15' ] ], [ 'Hooks', [ '4' ] ], [ 'Finished', [ '16' ] ] ]);
 	assert.equal(f.js.schedulerTask('7').REASON, 'target below the horizon | late');
 	assert.equal(f.js.schedulerTask('3').FLAGS, '');
+	// TARGET_TYPE comes before REASON; "-", as of a hook, is empty
+	assert.deepEqual([ '3', '12', '4' ].map(id => f.js.schedulerTask(id).TARGET_TYPE), [ 'radec', 'orbit', '' ]);
 	assert.deepEqual([ '9', '3', '15', '16', '4' ].map(id => f.js.schedulerTaskLight(f.js.schedulerTask(id))), [ 'busy-state', 'idle-state', 'alert-state', 'alert-state', 'idle-state' ]);
 	f.js.schedulerSetOrder('id');
 	assert.deepEqual(plain(f.js.schedulerTaskGroups()[0].tasks.map(task => task.id)), [ '3', '4', '7', '9', '12', '15', '16' ]);
@@ -234,14 +236,15 @@ test('the task list is parsed by the header and grouped by state', () => {
 test('the history is oldest first and filtered by name or run ID', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: ROW, ENTRIES: [
-		'2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #15.1 | M31 | task | normal 50 | SUCCEEDED | 1/2 | 90% | 00:42:44 +41:16:09 | -',
-		'2026-11-20 | 2026-11-20T21:00:00Z | 2026-11-20T21:30:00Z | E1 | - | hold | - | ENDED | - | - | - | rain',
-		'2026-11-20 | 2026-11-20T21:30:00Z | 2026-11-20T22:00:00Z | #150.1 | M42 | task | normal 50 | FAILED | 0/1 | - | 05:35:17 -05:23:28 | aborted | retry',
-		'2026-11-20 | 2026-11-20T22:00:00Z | 2026-11-20T23:00:00Z | #15.2 | M31 | task | normal 50 | SUCCEEDED | 2/2 | 80% | 00:42:44 +41:16:09 | -'
+		'2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #15.1 | M31 | task | normal 50 | SUCCEEDED | 1/2 | 90% | radec | 00:42:44 +41:16:09 | -',
+		'2026-11-20 | 2026-11-20T21:00:00Z | 2026-11-20T21:30:00Z | E1 | - | hold | - | ENDED | - | - | - | - | rain',
+		'2026-11-20 | 2026-11-20T21:30:00Z | 2026-11-20T22:00:00Z | #150.1 | M42 | task | normal 50 | FAILED | 0/1 | - | radec | 05:35:17 -05:23:28 | aborted | retry',
+		'2026-11-20 | 2026-11-20T22:00:00Z | 2026-11-20T23:00:00Z | #15.2 | M31 | task | normal 50 | SUCCEEDED | 2/2 | 80% | radec | 00:42:44 +41:16:09 | -'
 	].join('\n') });
 	const ids = () => f.js.schedulerHistoryRows().map(row => row.ID);
 	assert.deepEqual(plain(ids()), [ '#15.1', 'E1', '#150.1', '#15.2' ]);
-	// TARGET comes before REASON, which takes the rest of the row; "-" is no target
+	// TARGET_TYPE and TARGET come before REASON, which takes the rest of the row; "-" is no target
+	assert.deepEqual(plain(f.js.schedulerHistoryRows().map(row => row.TARGET_TYPE)), [ 'radec', '', 'radec', 'radec' ]);
 	assert.deepEqual(plain(f.js.schedulerHistoryRows().map(row => [ row.TARGET, row.REASON ])), [ [ '00:42:44 +41:16:09', '' ], [ '', 'rain' ], [ '05:35:17 -05:23:28', 'aborted | retry' ], [ '00:42:44 +41:16:09', '' ] ]);
 	for (const [ filter, expected ] of [ [ '#15', [ '#15.1', '#15.2' ] ], [ '#15.', [ '#15.1', '#15.2' ] ], [ '#15.1', [ '#15.1' ] ], [ '#', [ '#15.1', '#150.1', '#15.2' ] ], [ 'm42', [ '#150.1' ] ], [ 'unsafe', [ 'E1' ] ] ]) {
 		f.view.historyFilter = filter;
@@ -251,18 +254,30 @@ test('the history is oldest first and filtered by name or run ID', () => {
 	assert.equal(f.js.schedulerRunLight(''), 'idle-state');
 });
 
-test('a view of an agent before TARGET has no target, the tables show the column before Reason', () => {
+test('a view of an agent before TARGET and TARGET_TYPE has neither, the tables show the columns before Reason', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON', ENTRIES: '2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #15.1 | M31 | task | normal 50 | FAILED | 0/2 | 90% | Error: a | b' });
 	const row = f.js.schedulerHistoryRows()[0];
 	assert.equal(row.TARGET, undefined);
+	assert.equal(row.TARGET_TYPE, undefined);
 	assert.equal(row.QUALITY, '90%');
 	assert.equal(row.REASON, 'Error: a | b');
-	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '', ENTRIES: '2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #3.1 | Vesta | task | normal 50 | PLANNED | 0/1 | - | 07:32:24 +28:19:30 | -' });
+	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '', ENTRIES: '2026-11-20 | 2026-11-20T20:00:00Z | 2026-11-20T21:00:00Z | #3.1 | Vesta | task | normal 50 | PLANNED | 0/1 | - | orbit | 07:32:24 +28:19:30 | -' });
+	assert.equal(f.js.schedulerRows('AGENT_SCHEDULER_PLAN')[0].TARGET_TYPE, 'orbit');
 	assert.equal(f.js.schedulerRows('AGENT_SCHEDULER_PLAN')[0].TARGET, '07:32:24 +28:19:30');
-	// the night plan and the history table: a Target header and a TARGET cell right before Reason
-	assert.equal((page.match(/<th>Quality<\/th><th>Target<\/th><th>Reason<\/th>/g) || []).length, 2);
-	assert.equal((page.match(/\{\{row\.QUALITY\}\}<\/td>\s*<td class="scheduler-nowrap">\{\{row\.TARGET\}\}<\/td>\s*<td>\{\{row\.REASON\}\}<\/td>/g) || []).length, 2);
+	// the night plan and the history table: the Target type and Target headers and their cells right before Reason
+	assert.equal((page.match(/<th>Quality<\/th><th>Target type<\/th><th>Target<\/th><th>Reason<\/th>/g) || []).length, 2);
+	assert.equal((page.match(/\{\{row\.QUALITY\}\}<\/td>\s*<td>\{\{row\.TARGET_TYPE\}\}<\/td>\s*<td class="scheduler-nowrap">\{\{row\.TARGET\}\}<\/td>\s*<td>\{\{row\.REASON\}\}<\/td>/g) || []).length, 2);
+	// the task list: a Target type header and a TARGET_TYPE cell right before Reason
+	assert.equal((page.match(/<th>Last<\/th><th>Target type<\/th><th>Reason<\/th>/g) || []).length, 1);
+	assert.equal((page.match(/\{\{task\.LAST\}\}<\/td>\s*<td>\{\{task\.TARGET_TYPE\}\}<\/td>\s*<td>\{\{task\.REASON\}\}<\/td>/g) || []).length, 1);
+	// a row that spans a table spans all its columns
+	for (const table of page.match(/<table class="table table-sm[^]*?<\/table>/g).filter(table => table.includes('TARGET_TYPE'))) {
+		const columns = table.match(/<th>/g).length;
+		for (const span of table.match(/colspan="\d+"/g)) {
+			assert.equal(span, `colspan="${columns}"`);
+		}
+	}
 });
 
 test('the history follows its end like a log unless it was scrolled up', () => {
@@ -445,7 +460,7 @@ test('the process buttons follow the agent and abort only after a confirmation',
 
 test('the delete asks first and names the task by its ID; commands with a hint are confirmed by changeProperty', () => {
 	const f = fixture();
-	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 5: '#5 | A | RUNNING | - | normal 50 | 0/1 | 0 | 1h00 set | - | - | -' });
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 5: '#5 | A | RUNNING | - | normal 50 | 0/1 | 0 | 1h00 set | - | - | - | -' });
 	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#5.1 A', REASON: '', STATE: 'RUNNING' });
 	f.agent('AGENT_SCHEDULER_DELETE_TASK', { NAME: '' });
 	f.agent('AGENT_SCHEDULER_TASK_COMMAND', { RESET_ALL: { value: false, hints: 'warn_on_set:"Reset the progress of all tasks?";' }, DELETE_ALL: { value: false } });
@@ -465,7 +480,7 @@ test('the delete asks first and names the task by its ID; commands with a hint a
 
 test('a hook change sends the other hooks with the values of the agent', () => {
 	const f = fixture();
-	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | -' });
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | - | -' });
 	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: 'Open', SHUTDOWN: '#2', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '' });
 	const rows = f.js.schedulerSettingSections('hooks')[0].rows;
 	assert.deepEqual(plain(rows[0].options.map(option => option.label)), [ '(none)', 'Park (#2)', 'Open (not found)' ]);
@@ -475,7 +490,7 @@ test('a hook change sends the other hooks with the values of the agent', () => {
 
 test('a hook selector labels every task as NAME (#ID) once, whether the item holds its ID or its name', () => {
 	const f = fixture();
-	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | -', 3: '#3 | Open | HOOK | hook | hook startup | - | - | 0h05 set | - | - | -' });
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | - | -', 3: '#3 | Open | HOOK | hook | hook startup | - | - | 0h05 set | - | - | - | -' });
 	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: 'open', SHUTDOWN: '#2', NIGHT_START: '#9', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '' });
 	const rows = f.js.schedulerSettingSections('hooks')[0].rows;
 	assert.deepEqual(plain(rows[0].options), [ { value: '', label: '(none)' }, { value: '#2', label: 'Park (#2)' }, { value: 'open', label: 'Open (#3)' } ]);
@@ -487,7 +502,7 @@ test('a hook selector labels every task as NAME (#ID) once, whether the item hol
 
 test('the restore defaults task is selected like a hook after the event hooks, marked in the task list and its Alert is shown', () => {
 	const f = fixture();
-	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Defaults | HOOK | hook | hook defaults | - | - | 1h00 default | - | - | -', 3: '#3 | M31 | PLANNED | no defaults | normal 50 | 0/1 | 0 | 1h00 set | - | - | -' });
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Defaults | HOOK | hook | hook defaults | - | - | 1h00 default | - | - | - | -', 3: '#3 | M31 | PLANNED | no defaults | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | -' });
 	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '', DEFAULTS: '' });
 	const sections = f.js.schedulerSettingSections('hooks');
 	assert.deepEqual(plain(sections.map(section => section.title)), [ 'Event hooks' ]);
@@ -591,6 +606,18 @@ test('the editor chart of an unsaved task draws its target once', () => {
 	}
 });
 
+test('the editor of an @orbit task does not say that the task has no target', () => {
+	const f = fixture();
+	f.view.editor.text = '// @task Flats\n';
+	assert.equal(f.js.schedulerEditorTarget(), null);
+	assert.match(f.js.schedulerEditorNoTargetText(), /^The task has no target\./);
+	f.view.editor.text = '// @task Vesta\n// @orbit a 2.3613660 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856 M 81.19019 epoch 2026-06-09\n';
+	assert.equal(f.js.schedulerEditorTarget(), null);
+	assert.doesNotMatch(f.js.schedulerEditorNoTargetText(), /no target/);
+	assert.match(f.js.schedulerEditorNoTargetText(), /@orbit/);
+	assert.match(page, /<div v-else class="px-1 small">\{\{window\.schedulerEditorNoTargetText\(\)\}\}<\/div>/);
+});
+
 test('an unknown time of the night is not shown', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '2026-06-21 | dusk - | dawn - | plan end -', ENTRIES: '' });
@@ -607,7 +634,7 @@ test('the timeline is a Gantt chart with one lane per task', () => {
 	f.view.timelineWidth = 1000;
 	const night = '2026-12-16 | dusk 2026-12-16T17:00:00Z | dawn 2026-12-17T05:00:00Z | plan end 2026-12-17T06:00:00Z';
 	f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: night, ENTRIES: '' });
-	const run = (start, end, id, name, kind, state) => `2026-12-16 | ${start} | ${end} | ${id} | ${name} | ${kind} | normal 50 | ${state} | - | - | - | -`;
+	const run = (start, end, id, name, kind, state) => `2026-12-16 | ${start} | ${end} | ${id} | ${name} | ${kind} | normal 50 | ${state} | - | - | - | - | -`;
 	const entries = [
 		run('2026-12-16T22:00:00Z', '2026-12-16T22:20:00Z', '#2.1', 'M31 Andromeda with a very long name for the label', 'task', 'SUCCEEDED'),
 		run('2026-12-16T22:20:00Z', '-', '#2.2', 'M31 Andromeda with a very long name for the label', 'task', 'RUNNING'),

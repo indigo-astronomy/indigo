@@ -5697,9 +5697,11 @@ static bool wait_history_matches_last(const char *spec, double timeout) {
 	return false;
 }
 
-#define LOG_HEADER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON\n"
+#define LOG_HEADER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | REASON\n"
 // the header line of a log written by the versions before TARGET, in which log_row_without_target() writes its rows
 #define LOG_HEADER_WITHOUT_TARGET	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON\n"
+// the header line of a log written by the versions with TARGET before TARGET_TYPE
+#define LOG_HEADER_WITHOUT_TARGET_TYPE	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON\n"
 // the header line of a log written by a development version with a FOLDER column, in which log_row_with_folder() writes its rows
 #define LOG_HEADER_WITH_FOLDER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON\n"
 
@@ -5757,7 +5759,7 @@ static size_t log_row(char *text, size_t size, time_t start, time_t end, const c
 	night_of(start, night);
 	iso_of(start, from);
 	iso_of(end, to);
-	return snprintf(text, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | - | - | %s\n", night, from, to, id, name, kind, priority, state, repeat, reason);
+	return snprintf(text, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | - | - | - | %s\n", night, from, to, id, name, kind, priority, state, repeat, reason);
 }
 
 // a row without TARGET, for a log with LOG_HEADER_WITHOUT_TARGET
@@ -5898,12 +5900,12 @@ static void task_list_is_defined_again_only_on_add_and_delete(void) {
 	indigo_property *property = snapshot(AGENT_SCHEDULER_PLAN_PROPERTY_NAME);
 	REQUIRE(property != NULL);
 	ASSERT_EQ_INT(INDIGO_RO_PERM, property->perm);
-	ASSERT_STREQ("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON", indigo_get_text_item_value(indigo_get_item(property, AGENT_SCHEDULER_PLAN_HEADER_ITEM_NAME)));
+	ASSERT_STREQ("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | REASON", indigo_get_text_item_value(indigo_get_item(property, AGENT_SCHEDULER_PLAN_HEADER_ITEM_NAME)));
 	indigo_release_property(property);
 	property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
 	REQUIRE(property != NULL);
 	ASSERT_EQ_INT(INDIGO_RO_PERM, property->perm);
-	ASSERT_STREQ("ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | REASON", indigo_get_text_item_value(property->items));
+	ASSERT_STREQ("ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | REASON", indigo_get_text_item_value(property->items));
 	indigo_release_property(property);
 }
 
@@ -6413,8 +6415,8 @@ static void target_column_names_the_run_positions(void) {
 	ASSERT_TRUE(strstr(content, "\n" LOG_HEADER) != NULL);
 	snprintf(spec, sizeof(spec), " | Zenith | task | high 50 | SUCCEEDED | 1/1 | ");
 	ASSERT_TRUE(strstr(content, spec) > strstr(content, "\n" LOG_HEADER));
-	// QUALITY, then TARGET and REASON end the row of Zenith
-	snprintf(spec, sizeof(spec), "%% | %s | -\n", expected);
+	// QUALITY, then TARGET_TYPE, TARGET and REASON end the row of Zenith
+	snprintf(spec, sizeof(spec), "%% | radec | %s | -\n", expected);
 	ASSERT_TRUE(strstr(content, spec) > strstr(content, "\n" LOG_HEADER));
 	stop_scheduler();
 	REQUIRE(start_scheduler());
@@ -6422,6 +6424,92 @@ static void target_column_names_the_run_positions(void) {
 	snprintf(spec, sizeof(spec), "STATE=SUCCEEDED;TARGET=%s", expected);
 	ASSERT_TRUE(history_matches("Zenith #1", 0, spec));
 	ASSERT_TRUE(history_matches("Plain #1", 0, "TARGET=-"));
+}
+
+// TARGET_TYPE: radec for @target, orbit for @orbit and "-" without a target and for a hook, also one with @target, in the task list, the plan, the timeline and the history, for a one-off urgent task too; a row of a log written before the column has "-" although it has a TARGET; the type of a finished run stays when its task is edited or deleted, also over a restart
+static void target_type_column_in_every_view(void) {
+	static const char *orbit = "a 2.3613660 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856 M 81.19019 epoch 2026-06-09";
+	stop_scheduler();
+	static char rows[1024];
+	char night[16], from[32], to[32], text[1024];
+	time_t now = time(NULL);
+	night_of(now - 7200, night);
+	iso_of(now - 7200, from);
+	iso_of(now - 3600, to);
+	snprintf(rows, sizeof(rows), "%s | %s | %s | #20.1 | Old | task | normal 50 | FAILED | 0/1 | - | 07:32:24 +28:19:30 | a | b\n", night, from, to);
+	REQUIRE(write_history_log_with_header(LOG_HEADER_WITHOUT_TARGET_TYPE, rows));
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_history_count(1, 5));
+	ASSERT_TRUE(history_matches("Old #1", 0, "ID=#20.1;STATE=FAILED;TARGET_TYPE=-;TARGET=07:32:24 +28:19:30;REASON=a | b"));
+	// the site moves under the asteroid, so that it and the fixed target at its place stand near the zenith whenever the case runs
+	snprintf(text, sizeof(text), "// @task Moving\n// @orbit %s\n// @twilight none\n" BODY_WAIT(1), orbit);
+	scheduler_header header;
+	char error[256], target[64];
+	REQUIRE(indigo_scheduler_parse_header(text, &header, NULL, error, sizeof(error)));
+	scheduler_script_task position = { 0 };
+	scheduler_orbit_script_target(&header, now, false, 0, 0, 0, &position);
+	set_site(position.dec, fmod((position.ra - indigo_lst(&now, 0)) * 15 + 720, 360));
+	scheduler_target_text(position.ra, position.dec, target, sizeof(target));
+	REQUIRE(upload(text));
+	snprintf(text, sizeof(text), "// @task Fixed\n// @target %s\n// @twilight none\n" BODY_WAIT(1), target);
+	REQUIRE(upload(text));
+	REQUIRE(upload("// @task Plain\n" BODY_WAIT(1)));
+	snprintf(text, sizeof(text), "// @task Prepare\n// @target %s\n// @twilight none\n" BODY_WAIT(3), target);
+	REQUIRE(upload(text));
+	ASSERT_TRUE(wait_task("Prepare", "TARGET_TYPE=radec", 5));
+	REQUIRE(set_hooks("Prepare", "", ""));
+	ASSERT_TRUE(wait_task("Prepare", "STATE=HOOK;TARGET_TYPE=-", 5));
+	ASSERT_TRUE(wait_task("Moving", "TARGET_TYPE=orbit", 5));
+	ASSERT_TRUE(wait_task("Fixed", "TARGET_TYPE=radec", 5));
+	ASSERT_TRUE(wait_task("Plain", "TARGET_TYPE=-", 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Moving;STATE=PLANNED;TARGET_TYPE=orbit", true, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Fixed;STATE=PLANNED;TARGET_TYPE=radec", true, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Plain;STATE=PLANNED;TARGET_TYPE=-;TARGET=-", true, 5));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	// the running hook is the first row of the plan
+	ASSERT_TRUE(wait_plan_contains("NAME=Prepare;KIND=hook;STATE=RUNNING;TARGET_TYPE=-;TARGET=-", true, 10));
+	snprintf(text, sizeof(text), "// @task Flash\n// @orbit %s\n// @twilight none\n" BODY_WAIT(3), orbit);
+	REQUIRE(urgent(text));
+	ASSERT_TRUE(wait_task("Flash", "PRIORITY=urgent;TARGET_TYPE=orbit", 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Flash;KIND=urgent;STATE=RUNNING;TARGET_TYPE=orbit", true, 20));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 40));
+	ASSERT_TRUE(wait_history_count(6, 5));
+	static const char *finished[][2] = {
+		{ "Old #1", "TARGET_TYPE=-;TARGET=07:32:24 +28:19:30" },
+		{ "Prepare", "KIND=hook;TARGET_TYPE=-;TARGET=-" },
+		{ "Flash #1", "KIND=urgent;STATE=SUCCEEDED;TARGET_TYPE=orbit" },
+		{ "Moving #1", "STATE=SUCCEEDED;TARGET_TYPE=orbit" },
+		{ "Fixed #1", "STATE=SUCCEEDED;TARGET_TYPE=radec" },
+		{ "Plain #1", "STATE=SUCCEEDED;TARGET_TYPE=-;TARGET=-" }
+	};
+	static char lines[8][ROW_SIZE];
+	REQUIRE(history_lines(lines, 8) == 6);
+	for (int i = 0; i < 6; i++) {
+		char type[ROW_SIZE], spec[ROW_SIZE + 32], id[ROW_SIZE];
+		ASSERT_TRUE(history_matches(finished[i][0], 0, finished[i][1]));
+		// the timeline shows the same type
+		REQUIRE(line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[i], "TARGET_TYPE", type) && line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[i], "ID", id));
+		snprintf(spec, sizeof(spec), "ID=%.32s;TARGET_TYPE=%.16s", id, type);
+		ASSERT_TRUE(wait_timeline_row(i, spec, 5));
+	}
+	// the old row keeps its columns, the new rows follow the current header line
+	static char content[65536];
+	history_log_text(content, sizeof(content));
+	ASSERT_TRUE(!strncmp(content, LOG_HEADER_WITHOUT_TARGET_TYPE, strlen(LOG_HEADER_WITHOUT_TARGET_TYPE)));
+	ASSERT_TRUE(strstr(content, " | 07:32:24 +28:19:30 | a | b\n" LOG_HEADER) != NULL);
+	// Fixed loses its target and Moving is deleted, their finished runs keep the type
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_22", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Fixed\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Moving", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task_gone("Moving", 5));
+	ASSERT_TRUE(wait_task("Fixed", "TARGET_TYPE=-", 5));
+	for (int i = 0; i < 6; i++) {
+		ASSERT_TRUE(history_matches(finished[i][0], 0, finished[i][1]));
+	}
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	for (int i = 0; i < 6; i++) {
+		ASSERT_TRUE(history_matches(finished[i][0], 0, finished[i][1]));
+	}
 }
 
 // a clean shutdown writes the run in progress as ABORTED "agent stopped"; a run lost in a crash leaves no line, the start of a run is not written
@@ -6434,7 +6522,7 @@ static void clean_shutdown_writes_the_running_run_aborted(void) {
 	ASSERT_TRUE(strstr(content, " | Long | ") == NULL);
 	stop_scheduler();
 	history_log_text(content, sizeof(content));
-	ASSERT_TRUE(strstr(content, " | #1.1 | Long | task | normal 50 | ABORTED | 0/1 | - | - | agent stopped\n") != NULL);
+	ASSERT_TRUE(strstr(content, " | #1.1 | Long | task | normal 50 | ABORTED | 0/1 | - | - | - | agent stopped\n") != NULL);
 	ASSERT_TRUE(strstr(content, "RUNNING") == NULL);
 	REQUIRE(start_scheduler());
 	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=agent stopped"));
@@ -12790,6 +12878,7 @@ static const indigo_test_case cases[] = {
 	{ "history_survives_delete_and_rename", history_survives_delete_and_rename },
 	{ "clean_shutdown_writes_the_running_run_aborted", clean_shutdown_writes_the_running_run_aborted },
 	{ "target_column_names_the_run_positions", target_column_names_the_run_positions },
+	{ "target_type_column_in_every_view", target_type_column_in_every_view },
 	{ "ids_continue_from_the_log_without_configuration", ids_continue_from_the_log_without_configuration },
 	{ "timeline_lists_history_then_plan", timeline_lists_history_then_plan },
 	{ "history_window_limits_the_timeline", history_window_limits_the_timeline },

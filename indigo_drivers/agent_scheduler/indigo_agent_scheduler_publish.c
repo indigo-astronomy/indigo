@@ -310,7 +310,7 @@ static void planned_target(scheduler_task *task, time_t start, char *text, size_
 	}
 }
 
-// the planned records of a new plan, SCHEDULER_DATA_MODEL.md section 3: every run that is not running, with the run number it gets when it is the next run of its task to start, the expected quality and the target; the running run is the running record
+// the planned records of a new plan, SCHEDULER_DATA_MODEL.md section 3: every run that is not running, with the run number it gets when it is the next run of its task to start, the expected quality and the target with its type; the running run is the running record
 static void plan_records(indigo_device *device, int runs) {
 	double longitude = site_longitude(device);
 	int taken[MAX_TASKS] = { 0 };
@@ -343,6 +343,7 @@ static void plan_records(indigo_device *device, int runs) {
 			record.done = run->run - 1;
 			record.repeat = task->header.repeat;
 			record.quality = run_quality(device, task, run->start, run->end);
+			record.target_type = indigo_scheduler_header_target_type(&task->header);
 			planned_target(task, run->start, record.target, sizeof(record.target));
 			if (indigo_scheduler_run_flips(&PRIVATE_DATA->sky, task_target(task), &task->header, run->start, PRIVATE_DATA->plan_tasks[run->task].duration, &PRIVATE_DATA->plan_flip)) {
 				reason = "meridian flip";

@@ -43,7 +43,7 @@ extern "C" {
 // the task limit, also the most tasks a plan takes, so every task is planned
 #define MAX_TASKS									SCHEDULER_PLAN_MAX_TASKS
 // the columns of AGENT_SCHEDULER_TASKS, SCHEDULER_DATA_MODEL.md section 5.1; REASON is always the last one
-#define SCHEDULER_TASKS_HEADER		"ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | REASON"
+#define SCHEDULER_TASKS_HEADER		"ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | REASON"
 
 typedef enum {
 	RUN_IDLE = 0,
@@ -186,7 +186,7 @@ extern void scheduler_task_flags(const scheduler_model *model, scheduler_task *t
  */
 extern const char *scheduler_task_status(const scheduler_model *model, scheduler_task *task, bool planned);
 
-/** The row of the task in AGENT_SCHEDULER_TASKS, SCHEDULER_TASKS_HEADER, without a line feed; STATE is scheduler_task_status(), planned when next is set; next is the NEXT column (the planned start in ISO 8601 UTC) and last the LAST column (the ID and the state of the latest finished run), NULL or empty for "-". The REASON of a running task is "paused" while the scheduler is paused.
+/** The row of the task in AGENT_SCHEDULER_TASKS, SCHEDULER_TASKS_HEADER, without a line feed; STATE is scheduler_task_status(), planned when next is set; next is the NEXT column (the planned start in ISO 8601 UTC) and last the LAST column (the ID and the state of the latest finished run), NULL or empty for "-". TARGET_TYPE is the type of the target of the task, "-" for a hook. The REASON of a running task is "paused" while the scheduler is paused.
  */
 extern void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size);
 

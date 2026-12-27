@@ -436,7 +436,7 @@ void scheduler_task_row(const scheduler_model *model, scheduler_task *task, cons
 	}
 	int minutes = (task_duration(task, &source) + 59) / 60;
 	snprintf(duration, sizeof(duration), "%dh%02d %s", minutes / 60, minutes % 60, source);
-	snprintf(row, size, "#%d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", task->id, task->header.name, scheduler_task_status(model, task, planned), flags, priority_text, runs, retries, duration, planned ? next : "-", last && *last ? last : "-", *reason ? reason : "-");
+	snprintf(row, size, "#%d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", task->id, task->header.name, scheduler_task_status(model, task, planned), flags, priority_text, runs, retries, duration, planned ? next : "-", last && *last ? last : "-", indigo_scheduler_target_type_name(hook ? SCHEDULER_TARGET_NONE : indigo_scheduler_header_target_type(&task->header)), *reason ? reason : "-");
 }
 
 indigo_property_state scheduler_tasks_state(const scheduler_model *model) {

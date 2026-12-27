@@ -60,6 +60,7 @@ The agent keeps one record store. A record is a run or an event:
 | `state` | `PLANNED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `PREEMPTED`, `ABORTED`, `UNSAFE`; for events `ACTIVE`, `ENDED` |
 | `done`, `repeat` | `<done>/<repeat>`: the successful runs of the task's repeat count, before a planned or running run and after a finished one; none (`-`) for hooks and events |
 | `quality` | the run quality of the strategies in percent: expected for a planned or running run, achieved for a finished one (the expected one when the sky grid no longer covers its start); none (`-`) without `@target` |
+| `target_type` | the type of the target of the task when the record was made: `radec` for `@target`, with or without `@motion`, `orbit` for `@orbit`; it is not changed by an edit or a delete of the task; none (`-`) for hooks, also one with a target, events, tasks without a target and rows of a log written before the column |
 | `target` | the J2000 position of the run in the `@target` notation, `HH:MM:SS +DD:MM:SS`: `@target`; for `@orbit` the geocentric position of the orbit at the planned start of a planned run, the position the plan's limits use, and the topocentric position given to the script at the run start of a running or finished run; none (`-`) for hooks, events, tasks without a target and rows of a log written before the column |
 | `reason` | the free text: the failure reason, `by <urgent task>`, the failed sky condition of a run aborted by `@conditions abort` such as `transparency: cirrus, task requires clear`, `deleted`, `unsafe conditions`, `did not stop in time`, `agent stopped`, `meridian flip` for a planned run, the reason of an event; at most 511 bytes, tabs and line breaks become spaces |
 
@@ -77,34 +78,34 @@ The store has four parts:
 The plan, the timeline and the history share one row format, so their rows line up and one parser reads all three. The `HEADER` item of each is:
 
 ```text
-NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET | REASON
+NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | REASON
 ```
 
-- Columns are joined by ` | `: space, pipe, space. A row has the 12 columns of the header in this order. An empty column is `-`.
+- Columns are joined by ` | `: space, pipe, space. A row has the 13 columns of the header in this order. An empty column is `-`.
 - `REASON` is always the last column. A parser splits a row into as many columns as the header has, and the last column takes the rest, so a reason may contain ` | `.
 - `START` and `END` are `YYYY-MM-DDTHH:MM:SSZ`. `NIGHT` is `YYYY-MM-DD`: the UTC date of the local mean solar time at the longitude of the site moved back by 12 hours, so a night from noon to noon has one date; longitude 0 while the site is not known.
 - `ID` is `#<task>.<run>` for a run and `E<n>` for an event.
-- `REPEAT` is `<done>/<repeat>`, `QUALITY` a whole percentage such as `92%`, `TARGET` a J2000 position in the `@target` notation `HH:MM:SS +DD:MM:SS` such as `07:32:24 +28:19:30`.
+- `REPEAT` is `<done>/<repeat>`, `QUALITY` a whole percentage such as `92%`, `TARGET_TYPE` is `radec`, `orbit` or `-`, `TARGET` a J2000 position in the `@target` notation `HH:MM:SS +DD:MM:SS` such as `07:32:24 +28:19:30`.
 - Rows are separated by a line feed, with none after the last.
 - New columns are only ever added before `REASON`, and a client finds the columns by name in the header.
 
 Example rows of the history, from the agent: a run preempted by a one-off urgent task, the urgent run, the rerun, a second task, a failed run, the shutdown hook and the `stopped` event of the `GRACEFUL_STOP` that ran it. The runs started shortly after midnight UTC at a site near longitude 0, so their night is the date of the evening before:
 
 ```text
-2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | - | by Flash
-2026-12-02 | 2026-12-03T00:04:58Z | 2026-12-03T00:05:01Z | #5.1 | Flash | urgent | urgent | SUCCEEDED | 1/1 | - | - | -
-2026-12-02 | 2026-12-03T00:05:01Z | 2026-12-03T00:05:32Z | #3.2 | Long | task | high 60 | SUCCEEDED | 1/2 | - | - | -
-2026-12-02 | 2026-12-03T00:05:32Z | 2026-12-03T00:05:42Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | -
-2026-12-02 | 2026-12-03T00:05:42Z | 2026-12-03T00:05:43Z | #4.1 | Broken | task | normal 50 | FAILED | 0/1 | - | - | Error: failed on purpose
-2026-12-02 | 2026-12-03T00:06:31Z | 2026-12-03T00:06:32Z | #2.1 | Park | hook | hook shutdown | SUCCEEDED | - | - | - | -
-2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:06:35Z | E1 | - | stopped | - | ENDED | - | - | - | Scheduler stopped
+2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | - | - | by Flash
+2026-12-02 | 2026-12-03T00:04:58Z | 2026-12-03T00:05:01Z | #5.1 | Flash | urgent | urgent | SUCCEEDED | 1/1 | - | - | - | -
+2026-12-02 | 2026-12-03T00:05:01Z | 2026-12-03T00:05:32Z | #3.2 | Long | task | high 60 | SUCCEEDED | 1/2 | - | - | - | -
+2026-12-02 | 2026-12-03T00:05:32Z | 2026-12-03T00:05:42Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | - | -
+2026-12-02 | 2026-12-03T00:05:42Z | 2026-12-03T00:05:43Z | #4.1 | Broken | task | normal 50 | FAILED | 0/1 | - | - | - | Error: failed on purpose
+2026-12-02 | 2026-12-03T00:06:31Z | 2026-12-03T00:06:32Z | #2.1 | Park | hook | hook shutdown | SUCCEEDED | - | - | - | - | -
+2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:06:35Z | E1 | - | stopped | - | ENDED | - | - | - | - | Scheduler stopped
 ```
 
-These tasks have no `@target`, so their quality and their target are `-`. A task with `@target` has both, and an unsafe hold is an event too:
+These tasks have no `@target`, so their quality, their target type and their target are `-`. A task with `@target` has all three, and an unsafe hold is an event too:
 
 ```text
-2026-12-01 | 2026-12-01T19:05:00Z | 2026-12-01T19:40:31Z | #42.1 | Orion Nebula | task | high 50 | UNSAFE | 0/2 | 87% | 05:35:17 -05:23:28 | unsafe conditions
-2026-12-01 | 2026-12-01T19:40:31Z | 2026-12-01T20:15:02Z | E17 | - | hold | - | ENDED | - | - | - | unsafe conditions
+2026-12-01 | 2026-12-01T19:05:00Z | 2026-12-01T19:40:31Z | #42.1 | Orion Nebula | task | high 50 | UNSAFE | 0/2 | 87% | radec | 05:35:17 -05:23:28 | unsafe conditions
+2026-12-01 | 2026-12-01T19:40:31Z | 2026-12-01T20:15:02Z | E17 | - | hold | - | ENDED | - | - | - | - | unsafe conditions
 ```
 
 ## 5. Properties
@@ -115,25 +116,25 @@ One item per row, because single rows change often while the set of tasks rarely
 
 | Item | Value |
 |---|---|
-| `HEADER` | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| REASON` |
+| `HEADER` | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| TARGET_TYPE \| REASON` |
 | `<task ID>`, one per task in task ID order, label `#<task ID>` | the row of the task |
 
 The rows of the tasks of the example in section 4 after the `GRACEFUL_STOP`, from the agent:
 
 ```text
-#1 | Test | DONE | - | normal 50 | 1/1 | 0 | 0h01 set | - | #1.1 SUCCEEDED | -
-#2 | Park | HOOK | hook | hook shutdown | - | - | 0h01 estimated | - | #2.1 SUCCEEDED | -
-#3 | Long | PLANNED | - | high 60 | 1/2 | 0 | 0h01 measured | 2026-12-03T00:06:34Z | #3.2 SUCCEEDED | -
-#4 | Broken | RETRY | - | normal 50 | 0/1 | 0 | 0h01 estimated | 2026-12-03T00:07:34Z | #4.1 FAILED | -
+#1 | Test | DONE | - | normal 50 | 1/1 | 0 | 0h01 set | - | #1.1 SUCCEEDED | - | -
+#2 | Park | HOOK | hook | hook shutdown | - | - | 0h01 estimated | - | #2.1 SUCCEEDED | - | -
+#3 | Long | PLANNED | - | high 60 | 1/2 | 0 | 0h01 measured | 2026-12-03T00:06:34Z | #3.2 SUCCEEDED | - | -
+#4 | Broken | RETRY | - | normal 50 | 0/1 | 0 | 0h01 estimated | 2026-12-03T00:07:34Z | #4.1 FAILED | - | -
 ```
 
 and rows with flags and reasons:
 
 ```text
-#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit
-#12 | M31 | PLANNED | - | normal 50 | 1/3 | 2 | 0h45 measured | 2026-12-01T21:55:00Z | #12.1 SUCCEEDED | target below the altitude limit
-#15 | NGC 253 | UNREACHABLE | unreachable | normal 50 | 0/1 | 0 | 1h00 set | - | - | culminates at 16.7°, below the minimum altitude 20°
-#51 | Dome close | DISABLED | disabled,hook | hook idle | - | - | 0h05 set | - | - | -
+#7 | M42 | UNPLANNED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | target below the altitude limit
+#12 | M31 | PLANNED | - | normal 50 | 1/3 | 2 | 0h45 measured | 2026-12-01T21:55:00Z | #12.1 SUCCEEDED | radec | target below the altitude limit
+#15 | NGC 253 | UNREACHABLE | unreachable | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | culminates at 16.7°, below the minimum altitude 20°
+#51 | Dome close | DISABLED | disabled,hook | hook idle | - | - | 0h05 set | - | - | - | -
 ```
 
 - `STATE` of a task the state machine has `QUEUED` or `WAITING` is the first that applies of `DISABLED`, `ERROR` (script error), `UNREACHABLE`, `HOOK`, `PLANNED` (it has a next run in the plan, `NEXT`), `UNPLANNED` (no run in the latest plan) and `QUEUED` (no plan has taken it yet); `WAITING` is never shown. Every other task shows its state: `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`, `ABORTED`. The status is derived for the list only and never saved.
@@ -142,6 +143,7 @@ and rows with flags and reasons:
 - `RUNS` is `<done>/<repeat>`, `RETRIES` the retries left, both `-` for a hook. `DURATION` is `<h>h<mm>` and its source: `set`, `measured`, `estimated` or `default`.
 - `NEXT` is the planned start of the task's next run, from the planned records.
 - `LAST` is the ID and the state of its latest finished record in the store, so `-` once the last run has left the history.
+- `TARGET_TYPE` is the type of the target of the task as in the row format of section 4: `radec` for `@target`, `orbit` for `@orbit`, `-` for a task without a target and for a hook task, also one with a target.
 - `REASON` is filled only for an unreachable or unplanned task and for a task whose constraints fail now (the state machine's `WAITING`), which is `PLANNED` or `QUEUED`; `-` for every other task, a disabled task, a task with a script error and a hook included.
 - Property state: Alert while any task is `FAILED` or `EXPIRED`, has a script error or is unreachable (a hook task never is); Busy while a task or a hook runs; Ok otherwise.
 - The property is defined again only when a task is added or deleted. Every other change, a rename included, is an update in place.
@@ -169,8 +171,8 @@ One property per stored task, item `TASK`, group "Tasks", label equal to the tas
 From the agent, while `Long` waited for its repeat delay:
 
 ```text
-2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:07:32Z | #3.3 | Long | task | high 60 | PLANNED | 1/2 | - | - | -
-2026-12-02 | 2026-12-03T00:07:32Z | 2026-12-03T00:08:32Z | #4.2 | Broken | task | normal 50 | PLANNED | 0/1 | - | - | -
+2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:07:32Z | #3.3 | Long | task | high 60 | PLANNED | 1/2 | - | - | - | -
+2026-12-02 | 2026-12-03T00:07:32Z | 2026-12-03T00:08:32Z | #4.2 | Broken | task | normal 50 | PLANNED | 0/1 | - | - | - | -
 ```
 
 - `REPEAT` of a planned run is the successful runs before it; `REASON` is `-` or `meridian flip`.
@@ -190,15 +192,15 @@ From the agent, while `Long` waited for its repeat delay:
 From the agent, the whole timeline right after the `GRACEFUL_STOP` of the example in section 4, with the default window of 16 hours: the finished runs, the `stopped` event still active, and the plan that `START` would follow:
 
 ```text
-2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | - | by Flash
-2026-12-02 | 2026-12-03T00:04:58Z | 2026-12-03T00:05:01Z | #5.1 | Flash | urgent | urgent | SUCCEEDED | 1/1 | - | - | -
-2026-12-02 | 2026-12-03T00:05:01Z | 2026-12-03T00:05:32Z | #3.2 | Long | task | high 60 | SUCCEEDED | 1/2 | - | - | -
-2026-12-02 | 2026-12-03T00:05:32Z | 2026-12-03T00:05:42Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | -
-2026-12-02 | 2026-12-03T00:05:42Z | 2026-12-03T00:05:43Z | #4.1 | Broken | task | normal 50 | FAILED | 0/1 | - | - | Error: failed on purpose
-2026-12-02 | 2026-12-03T00:06:31Z | 2026-12-03T00:06:32Z | #2.1 | Park | hook | hook shutdown | SUCCEEDED | - | - | - | -
-2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:06:32Z | E1 | - | stopped | - | ACTIVE | - | - | - | Scheduler stopped
-2026-12-02 | 2026-12-03T00:06:34Z | 2026-12-03T00:07:34Z | #3.3 | Long | task | high 60 | PLANNED | 1/2 | - | - | -
-2026-12-02 | 2026-12-03T00:07:34Z | 2026-12-03T00:08:34Z | #4.2 | Broken | task | normal 50 | PLANNED | 0/1 | - | - | -
+2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | - | - | by Flash
+2026-12-02 | 2026-12-03T00:04:58Z | 2026-12-03T00:05:01Z | #5.1 | Flash | urgent | urgent | SUCCEEDED | 1/1 | - | - | - | -
+2026-12-02 | 2026-12-03T00:05:01Z | 2026-12-03T00:05:32Z | #3.2 | Long | task | high 60 | SUCCEEDED | 1/2 | - | - | - | -
+2026-12-02 | 2026-12-03T00:05:32Z | 2026-12-03T00:05:42Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | - | -
+2026-12-02 | 2026-12-03T00:05:42Z | 2026-12-03T00:05:43Z | #4.1 | Broken | task | normal 50 | FAILED | 0/1 | - | - | - | Error: failed on purpose
+2026-12-02 | 2026-12-03T00:06:31Z | 2026-12-03T00:06:32Z | #2.1 | Park | hook | hook shutdown | SUCCEEDED | - | - | - | - | -
+2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:06:32Z | E1 | - | stopped | - | ACTIVE | - | - | - | - | Scheduler stopped
+2026-12-02 | 2026-12-03T00:06:34Z | 2026-12-03T00:07:34Z | #3.3 | Long | task | high 60 | PLANNED | 1/2 | - | - | - | -
+2026-12-02 | 2026-12-03T00:07:34Z | 2026-12-03T00:08:34Z | #4.2 | Broken | task | normal 50 | PLANNED | 0/1 | - | - | - | -
 ```
 
 - `HOURS` is −1 to 8760, default 16: a positive value shows the records that ended within that many hours before now, `0` none, `-1` all finished records of the store. The finished records are those of the history, so the timeline never shows more of them than `AGENT_SCHEDULER_HISTORY_LENGTH`.

@@ -489,7 +489,7 @@ void forward_pause(indigo_device *device) {
 	indigo_change_switch_property_1(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, PRIVATE_DATA->paused);
 }
 
-// the running record of a run that starts, SCHEDULER_DATA_MODEL.md section 3, with the priority column of the plan, the expected end and quality and the target given to the run (empty for none)
+// the running record of a run that starts, SCHEDULER_DATA_MODEL.md section 3, with the priority column of the plan, the expected end and quality and the type of the target and the position given to the run (empty for none)
 static void begin_run_record(indigo_device *device, scheduler_task *task, run_kind kind, const char *target) {
 	scheduler_record *run = &PRIVATE_DATA->records.running;
 	char priority[SCHEDULER_PRIORITY_SIZE], text[SCHEDULER_PRIORITY_SIZE];
@@ -504,6 +504,7 @@ static void begin_run_record(indigo_device *device, scheduler_task *task, run_ki
 		snprintf(priority, sizeof(priority), "%s", task_priority_text(device, task, text, sizeof(text)));
 		run->done = task->runs;
 		run->repeat = task->header.repeat;
+		run->target_type = indigo_scheduler_header_target_type(&task->header);
 	}
 	run->start = PRIVATE_DATA->run_start;
 	run->end = run->start + task_duration(task, NULL);

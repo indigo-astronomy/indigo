@@ -51,13 +51,14 @@ enum {
 	COLUMN_STATE,
 	COLUMN_REPEAT,
 	COLUMN_QUALITY,
+	COLUMN_TARGET_TYPE,
 	COLUMN_TARGET,
 	COLUMN_REASON
 };
 
-static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET", "REASON" };
+static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET_TYPE", "TARGET", "REASON" };
 
-static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
 
 const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped" };
 
@@ -194,7 +195,7 @@ void scheduler_record_row(const scheduler_record *record, char *row, size_t size
 	if (record->quality >= 0) {
 		snprintf(quality, sizeof(quality), "%d%%", record->quality);
 	}
-	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, *record->target ? record->target : "-", *record->reason ? record->reason : "-");
+	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, indigo_scheduler_target_type_name(record->target_type), *record->target ? record->target : "-", *record->reason ? record->reason : "-");
 }
 
 bool scheduler_record_layout(const char *header, int *columns, int *count) {
@@ -252,6 +253,17 @@ static bool parse_id(char *text, scheduler_record *record) {
 	bool valid = positive_number(text + 1, &record->task) && record->task <= SCHEDULER_MAX_TASK_ID && positive_number(dot + 1, &record->number);
 	*dot = '.';
 	return valid;
+}
+
+// the target type of a name of indigo_scheduler_target_type_name(); false for any other text
+static bool parse_target_type(const char *text, scheduler_target_type *type) {
+	for (int i = SCHEDULER_TARGET_NONE; i <= SCHEDULER_TARGET_ORBIT; i++) {
+		if (!strcmp(text, indigo_scheduler_target_type_name((scheduler_target_type)i))) {
+			*type = (scheduler_target_type)i;
+			return true;
+		}
+	}
+	return false;
 }
 
 static int find_name(const char *text, const char **names, int count) {
@@ -359,6 +371,9 @@ bool scheduler_record_parse(const char *row, const int *columns, int count, sche
 		} else if (!positive_number(number, &record->quality) || record->quality > 100) {
 			return false;
 		}
+	}
+	if (!parse_target_type(values[COLUMN_TARGET_TYPE], &record->target_type)) {
+		return false;
 	}
 	const char *target = values[COLUMN_TARGET];
 	if (strlen(target) >= sizeof(record->target)) {

@@ -843,6 +843,22 @@ bool indigo_scheduler_header_defaults(const scheduler_header *header) {
 	return !header->has_defaults || header->defaults;
 }
 
+scheduler_target_type indigo_scheduler_header_target_type(const scheduler_header *header) {
+	// has_target is set for @orbit too
+	return header->has_orbit ? SCHEDULER_TARGET_ORBIT : header->has_target ? SCHEDULER_TARGET_RADEC : SCHEDULER_TARGET_NONE;
+}
+
+const char *indigo_scheduler_target_type_name(scheduler_target_type type) {
+	switch (type) {
+		case SCHEDULER_TARGET_RADEC:
+			return "radec";
+		case SCHEDULER_TARGET_ORBIT:
+			return "orbit";
+		default:
+			return "-";
+	}
+}
+
 const char *indigo_scheduler_priority_name(scheduler_priority_class priority_class) {
 	switch (priority_class) {
 		case SCHEDULER_PRIORITY_LOW:
