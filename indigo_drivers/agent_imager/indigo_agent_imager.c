@@ -25,7 +25,7 @@
  \file indigo_agent_imager.c
  */
 
-#define DRIVER_VERSION 0x0300004A
+#define DRIVER_VERSION 0x0300004B
 #define DRIVER_NAME	"indigo_agent_imager"
 
 #include <stdio.h>
@@ -306,7 +306,8 @@ typedef struct {
 	bool use_iterative_focusing;
 	bool use_aux_1;
 	bool capture_aborted;
-	bool barrier_resume;
+	pthread_mutex_t barrier_mutex;
+	bool barrier_released[INDIGO_FILTER_MAX_DEVICES];
 	unsigned int dither_num;
 	indigo_property_state related_solver_process_state;
 	indigo_property_state related_guider_process_state;
@@ -1252,6 +1253,35 @@ static void preview_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = false;
 }
 
+// Consume every pause before sending any resume request. A remote member can still report
+// BUSY until its acknowledgement arrives, and a local one can call us back synchronously.
+static bool barrier_complete(indigo_device *device, bool release) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->barrier_mutex);
+	int count = AGENT_IMAGER_BARRIER_STATE_PROPERTY->count;
+	for (int i = 0; i < count; i++) {
+		if (DEVICE_PRIVATE_DATA->barrier_released[i] || AGENT_IMAGER_BARRIER_STATE_PROPERTY->items[i].light.value != INDIGO_BUSY_STATE) {
+			pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->barrier_mutex);
+			return false;
+		}
+	}
+	if (!release || count == 0) {
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->barrier_mutex);
+		// With no members dithering is unrestricted, but no member has triggered a resume.
+		return !release;
+	}
+	char (*members)[INDIGO_NAME_SIZE] = indigo_safe_malloc(count * sizeof(*members));
+	for (int i = 0; i < count; i++) {
+		DEVICE_PRIVATE_DATA->barrier_released[i] = true;
+		INDIGO_COPY_NAME(members[i], AGENT_IMAGER_BARRIER_STATE_PROPERTY->items[i].name);
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->barrier_mutex);
+	for (int i = 0; i < count; i++) {
+		indigo_change_switch_property_1(FILTER_DEVICE_CONTEXT->client, members[i], AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_ITEM_NAME, false);
+	}
+	free(members);
+	return true;
+}
+
 static void check_breakpoint(indigo_device *device, indigo_item *breakpoint) {
 	if (breakpoint->sw.value) {
 		AGENT_PAUSE_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
@@ -1262,13 +1292,7 @@ static void check_breakpoint(indigo_device *device, indigo_item *breakpoint) {
 				indigo_update_property(device, AGENT_PAUSE_PROCESS_PROPERTY, "%s aborted on %s breakpoint", device->name, breakpoint->name);
 				return;
 			}
-			if (AGENT_IMAGER_RESUME_CONDITION_BARRIER_ITEM->sw.value && DEVICE_PRIVATE_DATA->barrier_resume) {
-				static const char *names[] = { AGENT_PAUSE_PROCESS_ITEM_NAME };
-				const bool values[] = { false };
-				for (int i = 0; i < AGENT_IMAGER_BARRIER_STATE_PROPERTY->count; i++) {
-					indigo_item *item = AGENT_IMAGER_BARRIER_STATE_PROPERTY->items + i;
-					indigo_change_switch_property(FILTER_DEVICE_CONTEXT->client, item->name, AGENT_PAUSE_PROCESS_PROPERTY_NAME, 1, names, values);
-				}
+			if (AGENT_IMAGER_RESUME_CONDITION_BARRIER_ITEM->sw.value && barrier_complete(device, true)) {
 				AGENT_PAUSE_PROCESS_ITEM->sw.value = false;
 				AGENT_PAUSE_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
 				break;
@@ -1282,13 +1306,11 @@ static void check_breakpoint(indigo_device *device, indigo_item *breakpoint) {
 // A barrier leader dithers only when every member is paused on a breakpoint, so that no member
 // exposes while the mount is moved; the members are released by the next barrier breakpoint.
 static bool wait_for_barrier_members(indigo_device *device) {
-	if (!AGENT_IMAGER_RESUME_CONDITION_BARRIER_ITEM->sw.value || AGENT_IMAGER_BARRIER_STATE_PROPERTY->count == 0) {
+	if (!AGENT_IMAGER_RESUME_CONDITION_BARRIER_ITEM->sw.value || barrier_complete(device, false)) {
 		return true;
 	}
-	if (!DEVICE_PRIVATE_DATA->barrier_resume) {
-		indigo_send_message(device, IDLE_PROPERTY, "Waiting for barrier members before dithering");
-	}
-	while (!DEVICE_PRIVATE_DATA->barrier_resume) {
+	indigo_send_message(device, IDLE_PROPERTY, "Waiting for barrier members before dithering");
+	while (!barrier_complete(device, false)) {
 		wait_for_resume(device);
 		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
 			return false;
@@ -1446,7 +1468,12 @@ static bool exposure_batch(indigo_device *device) {
 				indigo_sleep(1);
 				continue;
 			}
-			check_breakpoint(device, AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM);
+			// A barrier leader releases POST_CAPTURE after dithering. Otherwise a member could
+			// expose the next frame, or finish its batch without reaching another breakpoint.
+			bool post_capture_barrier = AGENT_IMAGER_RESUME_CONDITION_BARRIER_ITEM->sw.value && AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM->sw.value;
+			if (!post_capture_barrier) {
+				check_breakpoint(device, AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM);
+			}
 			bool is_controlled_instance = false;
 			if (!AGENT_IMAGER_RESUME_CONDITION_BARRIER_ITEM->sw.value) {
 				// Do not dither if any breakpoint is set and resume condition is not set to barrier
@@ -1471,6 +1498,9 @@ static bool exposure_batch(indigo_device *device) {
 					} else {
 						AGENT_IMAGER_STATS_FRAMES_TO_DITHERING_ITEM->number.value = AGENT_IMAGER_BATCH_FRAMES_TO_SKIP_BEFORE_DITHER_ITEM->number.target;
 					}
+				}
+				if (post_capture_barrier) {
+					check_breakpoint(device, AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM);
 				}
 				check_breakpoint(device, AGENT_IMAGER_BREAKPOINT_PRE_DELAY_ITEM);
 				if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
@@ -3076,6 +3106,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		CONNECTION_PROPERTY->hidden = true;
 		ADDITIONAL_INSTANCES_PROPERTY->hidden = device->base_device != NULL;
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->mutex, NULL);
+		pthread_mutex_init(&DEVICE_PRIVATE_DATA->barrier_mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->last_image_mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->disk_usage_mutex, NULL);
 		indigo_load_properties(device, false);
@@ -3686,6 +3717,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(AGENT_WHEEL_FILTER_PROPERTY);
 	indigo_release_property(AGENT_FOCUSER_CONTROL_PROPERTY);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->mutex);
+	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->barrier_mutex);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->last_image_mutex);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->disk_usage_mutex);
 	indigo_safe_free(DEVICE_PRIVATE_DATA->image_buffer);
@@ -3898,49 +3930,66 @@ static void snoop_changes(indigo_client *client, indigo_device *device, indigo_p
 		}
 	} else if (!strcmp(property->name, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME)) { // Snoop related agent list
 		if (property->state == INDIGO_OK_STATE) {
-			 AGENT_IMAGER_BARRIER_STATE_PROPERTY->count = 0;
-			 indigo_property *clone = indigo_init_switch_property(NULL, AGENT_IMAGER_BREAKPOINT_PROPERTY->device, AGENT_IMAGER_BREAKPOINT_PROPERTY->name, NULL, NULL, 0, 0, 0, AGENT_IMAGER_BREAKPOINT_PROPERTY->count);
-			 memcpy(clone, AGENT_IMAGER_BREAKPOINT_PROPERTY, sizeof(indigo_property) + AGENT_IMAGER_BREAKPOINT_PROPERTY->count * sizeof(indigo_item));
-			 for (int i = 0; i < property->count; i++) {
-				 indigo_item *item = property->items + i;
-				 if (item->sw.value && !strncmp(item->name, "Imager Agent", 12)) {
-					 AGENT_IMAGER_BARRIER_STATE_PROPERTY = indigo_resize_property(AGENT_IMAGER_BARRIER_STATE_PROPERTY, AGENT_IMAGER_BARRIER_STATE_PROPERTY->count + 1);
-					 indigo_init_light_item(AGENT_IMAGER_BARRIER_STATE_PROPERTY->items + AGENT_IMAGER_BARRIER_STATE_PROPERTY->count - 1, item->name, item->label, INDIGO_IDLE_STATE);
-					 if (AGENT_IMAGER_RESUME_CONDITION_BARRIER_ITEM->sw.value) {
-						 // Duplicate AGENT_IMAGER_BREAKPOINT_PROPERTY and reset AGENT_IMAGER_RESUME_CONDITION_PROPERTY to AGENT_IMAGER_RESUME_CONDITION_TRIGGER_ITEM
-						 strcpy(clone->device, item->name);
-						 indigo_change_property(client, clone);
-						 indigo_change_switch_property_1(client, item->name, AGENT_IMAGER_RESUME_CONDITION_PROPERTY_NAME, AGENT_IMAGER_RESUME_CONDITION_TRIGGER_ITEM_NAME, true);
-					 }
-				 }
-			 }
-			 indigo_release_property(clone);
-			 indigo_delete_property(device, AGENT_IMAGER_BARRIER_STATE_PROPERTY, NULL);
-			 indigo_define_property(device, AGENT_IMAGER_BARRIER_STATE_PROPERTY, NULL);
-			 indigo_property property = { 0 };
-			 strcpy(property.name, AGENT_PAUSE_PROCESS_PROPERTY_NAME);
-			 for (int i = 0; i < AGENT_IMAGER_BARRIER_STATE_PROPERTY->count; i++) {
-				 indigo_item *item = AGENT_IMAGER_BARRIER_STATE_PROPERTY->items + i;
-				 strcpy(property.device, item->name);
-				 indigo_enumerate_properties(client, &property);
-			 }
-		 }
-	 }
+			// A list refresh can replay the old BUSY states. Keep unacknowledged releases
+			// with their members even when the selection changes their order.
+			indigo_item *members[INDIGO_FILTER_MAX_DEVICES];
+			bool released[INDIGO_FILTER_MAX_DEVICES] = { false };
+			int count = 0;
+			pthread_mutex_lock(&DEVICE_PRIVATE_DATA->barrier_mutex);
+			for (int i = 0; i < property->count; i++) {
+				indigo_item *item = property->items + i;
+				if (item->sw.value && !strncmp(item->name, "Imager Agent", 12)) {
+					indigo_item *previous = indigo_get_item(AGENT_IMAGER_BARRIER_STATE_PROPERTY, item->name);
+					if (previous) {
+						released[count] = DEVICE_PRIVATE_DATA->barrier_released[previous - AGENT_IMAGER_BARRIER_STATE_PROPERTY->items];
+					}
+					members[count++] = item;
+				}
+			}
+			AGENT_IMAGER_BARRIER_STATE_PROPERTY = indigo_resize_property(AGENT_IMAGER_BARRIER_STATE_PROPERTY, count);
+			memcpy(DEVICE_PRIVATE_DATA->barrier_released, released, sizeof(released));
+			for (int i = 0; i < count; i++) {
+				indigo_init_light_item(AGENT_IMAGER_BARRIER_STATE_PROPERTY->items + i, members[i]->name, members[i]->label, INDIGO_IDLE_STATE);
+			}
+			pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->barrier_mutex);
+			if (AGENT_IMAGER_RESUME_CONDITION_BARRIER_ITEM->sw.value) {
+				indigo_property *clone = indigo_copy_property(NULL, AGENT_IMAGER_BREAKPOINT_PROPERTY);
+				for (int i = 0; i < AGENT_IMAGER_BARRIER_STATE_PROPERTY->count; i++) {
+					indigo_item *item = AGENT_IMAGER_BARRIER_STATE_PROPERTY->items + i;
+					INDIGO_COPY_NAME(clone->device, item->name);
+					indigo_change_property(client, clone);
+					indigo_change_switch_property_1(client, item->name, AGENT_IMAGER_RESUME_CONDITION_PROPERTY_NAME, AGENT_IMAGER_RESUME_CONDITION_TRIGGER_ITEM_NAME, true);
+				}
+				indigo_release_property(clone);
+			}
+			indigo_delete_property(device, AGENT_IMAGER_BARRIER_STATE_PROPERTY, NULL);
+			indigo_define_property(device, AGENT_IMAGER_BARRIER_STATE_PROPERTY, NULL);
+			indigo_property pause = { 0 };
+			INDIGO_COPY_NAME(pause.name, AGENT_PAUSE_PROCESS_PROPERTY_NAME);
+			for (int i = 0; i < AGENT_IMAGER_BARRIER_STATE_PROPERTY->count; i++) {
+				INDIGO_COPY_NAME(pause.device, AGENT_IMAGER_BARRIER_STATE_PROPERTY->items[i].name);
+				indigo_enumerate_properties(client, &pause);
+			}
+		}
+	}
 }
 
 static void snoop_barrier_state(indigo_client *client, indigo_property *property) {
 	if (!strcmp(property->name, AGENT_PAUSE_PROCESS_PROPERTY_NAME)) {
 		indigo_device *device = FILTER_CLIENT_CONTEXT->device;
-		CLIENT_PRIVATE_DATA->barrier_resume = true;
 		for (int i = 0; i < AGENT_IMAGER_BARRIER_STATE_PROPERTY->count; i++) {
 			indigo_item *item = AGENT_IMAGER_BARRIER_STATE_PROPERTY->items + i;
 			if (!strcmp(item->name, property->device)) {
+				pthread_mutex_lock(&CLIENT_PRIVATE_DATA->barrier_mutex);
 				item->light.value = property->state;
+				if (property->state != INDIGO_BUSY_STATE) {
+					CLIENT_PRIVATE_DATA->barrier_released[i] = false;
+				}
+				pthread_mutex_unlock(&CLIENT_PRIVATE_DATA->barrier_mutex);
 				indigo_update_property(device, AGENT_IMAGER_BARRIER_STATE_PROPERTY, NULL);
+				break;
 			}
-			CLIENT_PRIVATE_DATA->barrier_resume &= (item->light.value == INDIGO_BUSY_STATE);
 		}
-		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Breakpoint barrier state %s", CLIENT_PRIVATE_DATA->barrier_resume ? "complete" : "incomplete");
 	} else if (!strcmp(property->name, AGENT_START_PROCESS_PROPERTY_NAME) && property->state == INDIGO_ALERT_STATE) {
 		// A member whose batch was aborted or failed never reaches the barrier again, so the leader
 		// and the other members would wait for it forever: abort the whole group instead.
