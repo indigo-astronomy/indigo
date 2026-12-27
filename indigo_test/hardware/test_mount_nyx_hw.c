@@ -1257,7 +1257,7 @@ CASE(nyx_tracks_the_sky) {
 	ASSERT_TRUE(set_tracking(true));
 }
 
-// Firmware 2 does not answer the rate commands, waiting for an answer took 3 s and ended ALERT.
+// The mount does not answer the rate commands, waiting for an answer took 3 s and ended ALERT.
 CASE(nyx_selects_the_tracking_rates) {
 	ASSERT_TRUE(ready_to_move());
 	for (int i = 0; i < ARRAY_SIZE(track_rates); i++) {

@@ -24,7 +24,6 @@
 // terminal and, with --tcp, on a loopback TCP port. The sources are the serial command reference of firmware 2, the
 // NYX-101 command protocol 1.0 (mount_lx200/NYX101.pdf) and what was seen on a NYX-101 with firmware 1.32.1
 // (the NYX footnote of mount_lx200/PROTOCOL.md). Where the two firmwares differ, the simulator does too:
-//   - :TQ#, :TS#, :TL# and :TK# answer 1 on firmware 1 and nothing on firmware 2,
 //   - firmware 2 ends most replies with CR LF, firmware 1 does not,
 //   - :MS# answers the digit alone on firmware 1 and, as documented, the digit and # on firmware 2; the log of a real
 //     mount does not show whether the # comes, --goto-digit-only leaves it out,
@@ -33,6 +32,8 @@
 //   - after :SC12/27/2026# firmware 1 answers :GC# with 12/27/20#, firmware 2 with 12/27/26# (seen on a NYX-101 with 1.32.1
 //     and a NYX-88 with 2.1.1). Assumed: firmware 1 takes the first two digits of the year only, so its clock is in 2020
 //     then. It may as well have the right year and show it wrongly. :SC12/27/26# was not seen on firmware 1 yet.
+// :TQ#, :TS#, :TL# and :TK# have no reply on a NYX-101 with firmware 1.32.1 although its document promises 1, the rate is set.
+// Firmware 2 documents no reply to them.
 // Seen on a NYX-88 with firmware 2.1.1, not as documented or not documented, and done so for firmware 2 only:
 //   - G of :GU# is a guide pulse or the arrow keys at preset 3 (assumed for 0 to 2), g the arrow keys at a faster preset,
 //   - g stays for a moment (24 ms, less than 1 s) after the end of such a fast motion, error 8 for a goto during that
@@ -813,13 +814,6 @@ static bool consume_injection(const char *command) {
 	return false;
 }
 
-static void set_track_rate(char rate) {
-	state.track_rate = rate;
-	if (firmware_1()) {
-		write_result(true);
-	}
-}
-
 static void handle_command(const char *command) {
 	char text[64];
 	double value;
@@ -910,7 +904,7 @@ static void handle_command(const char *command) {
 		state.tracking = false;
 		write_result(true);
 	} else if (command[0] == 'T' && strlen(command) == 2 && strchr("QSLK", command[1])) {
-		set_track_rate(command[1]);
+		state.track_rate = command[1];
 	} else if (!strcmp(command, "GT")) {
 		if (state.tracking) {
 			write_reply("%.5f#", track_rate_hz());

@@ -307,10 +307,10 @@ the dialect from the product name; a mount that does not answer `:GVP#` is probe
 | --- | --- | --- | --- | --- | --- |
 | Tracking on | `:X122#` ✓ (equatorial), `:X123#` (alt-az) → ∅; `:X5A#` follows a tracking change | — | `:Te#` → `0`/`1`; driver sends the rate and `:Te#` in one write, e.g. `:TQ#:Te#` ✓ | `:Te#` → `0`/`1`; driver as OnStep ✓ (also before a goto with tracking off) | `:Te#` → `1`/`0` ✓ |
 | Tracking off | `:X120#` → ∅ ✓ | — | `:Td#` → `0`/`1` ✓ | `:Td#` → `0`/`1` ✓ | `:Td#` → `1`/`0` ✓ |
-| Sidereal rate | `:TQ#` → ∅ ✓ | `:TQ#` → ∅ ✓ | `:TQ#` → ∅ ✓ | `:TQ#` → `0`/`1` (60.164 Hz) ✓ | `:TQ#` → ∅ ✓ |
-| Solar rate | `:TS#` → ∅ ✓ | `:TS#` → ∅ ✓ | `:TS#` → ∅ ✓ | `:TS#` → `0`/`1` (60 Hz) ✓ | `:TS#` → ∅ ✓ |
-| Lunar rate | `:TL#` → ∅ ✓ | `:TL#` → ∅ ✓ | `:TL#` → ∅ ✓ | `:TL#` → `0`/`1` (57.9 Hz) ✓ | `:TL#` → ∅ ✓ |
-| King rate | — | — | `:TK#` → ∅ ✓ | `:TK#` → `0`/`1` (60.136 Hz) ✓ | — |
+| Sidereal rate | `:TQ#` → ∅ ✓ | `:TQ#` → ∅ ✓ | `:TQ#` → ∅ ✓ | `:TQ#` → ∅ (60.164 Hz) ✓[^nyx] | `:TQ#` → ∅ ✓ |
+| Solar rate | `:TS#` → ∅ ✓ | `:TS#` → ∅ ✓ | `:TS#` → ∅ ✓ | `:TS#` → ∅ (60 Hz) ✓[^nyx] | `:TS#` → ∅ ✓ |
+| Lunar rate | `:TL#` → ∅ ✓ | `:TL#` → ∅ ✓ | `:TL#` → ∅ ✓ | `:TL#` → ∅ (57.9 Hz) ✓[^nyx] | `:TL#` → ∅ ✓ |
+| King rate | — | — | `:TK#` → ∅ ✓ | `:TK#` → ∅ (60.136 Hz) ✓[^nyx] | — |
 | Custom rate and adjustment | `:X00SSSS#` sidereal rate<br>`:X1ETTTT#` / `:X1FTTTT#` RA / DEC tracking rate<br>`:X12xxxx#` custom tracking rate (old form) | — | `:STdd.ddddd#` → `0`/`1` (X: `:STn.n#`, 0 stops tracking)<br>`:T+#` / `:T-#` ±0.02 Hz, `:TR#` reset → ∅<br>`:SXTR,n.n#` / `:SXTD,n.n#` RA / DEC offset, `:GXTR#` / `:GXTD#` (X) | `:ST[H.H]#` → `0`/`1`<br>`:T+#` / `:T-#` ±0.02 Hz, `:TR#` reset → ∅ | `:STRn.nnnn#` user defined tracking rate → `1`/`0`<br>`:STannsnn#` / `:GTa#` meridian behaviour (see section 10) ✓ |
 | Get tracking rate | — | — | `:GT#` → `dd.ddddd#` (X: `n.nnnnn#`, `0#` while not tracking) ✓[^onstepgu] | `:GT#` → `n.n` (`0` while not tracking) | `:GT#` → `0#`, `1#`, `2#` ✓[^zwogt] |
 | Tracking status | `:X34#` (see section 12) ✓; `:Z1…#`, `:Z3…#` | — | `:GU#` flag `n` = not tracking ✓ | `:GU#` flag `n` ✓ | `:GU#` flag `n` ✓; `:GAT#` → `0#`, `1#` or `e<n>#` ✓ (firmware 1.1.1 and later)[^zwoerr] |
@@ -780,7 +780,7 @@ dialect; a client that talks to a mount directly has to do the same.
 
 [^ghgo]: The pair `:Gh#` / `:Go#` is reversed between families: Meade and 10micron `:Gh#` is the highest altitude and `:Go#` the lowest, OnStep and NYX `:Gh#` is the horizon (lowest) and `:Go#` the overhead (highest) limit.
 
-[^nyx]: NYX-101 firmware 1.32.1 differs from the document: `:GU#` uses lowercase `k` for King and lowercase `o` for pier side none (documented as `K` and `O`); `:hR#` exists and answers `0`/`1`; `:hQ#` answers `0` while parked; `:hF#` puts the controller into cold-start standby, after which `:hP#` answers `0`; `:GT#` answers `0` while tracking is off; `:WL>#` answers `ssid:password`; `:GX9D#` is signed, e.g. `34.5:-0.7`. From firmware 1.32.0 the client SSID and password sent with `:WS…#` and `:WP…#` are base64 encoded.
+[^nyx]: NYX-101 firmware 1.32.1 differs from the document: `:GU#` uses lowercase `k` for King and lowercase `o` for pier side none (documented as `K` and `O`); `:hR#` exists and answers `0`/`1`; `:hQ#` answers `0` while parked; `:hF#` puts the controller into cold-start standby, after which `:hP#` answers `0`; `:GT#` answers `0` while tracking is off; `:TQ#`, `:TS#`, `:TL#` and `:TK#` set the rate without a reply (documented as `0`/`1`); `:WL>#` answers `ssid:password`; `:GX9D#` is signed, e.g. `34.5:-0.7`. From firmware 1.32.0 the client SSID and password sent with `:WS…#` and `:WP…#` are base64 encoded.
 
 [^focdir]: The Classic manual says `:F+#` starts focus out and `:F-#` focus in; the 2010 protocol says `:F+#` moves inward (toward the objective). The driver sends `:F+#` for positive steps and offers a reverse switch.
 

@@ -41,7 +41,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000005
+#define DRIVER_VERSION       0x03000006
 #define DRIVER_NAME          "indigo_mount_nyx"
 #define DRIVER_LABEL         "PegasusAstro NYX Mount"
 #define MOUNT_DEVICE_NAME    "Mount PegasusAstro NYX"
@@ -121,7 +121,7 @@ typedef struct {
 	char response[128];
 	char product[INDIGO_NAME_SIZE];
 	char firmware[INDIGO_NAME_SIZE];
-	// firmware 1 answers the tracking rate commands, firmware 2 does not
+	// firmware 1 needs a pause after every reply and has other replies and states than firmware 2
 	bool firmware_1;
 	// the last :GU# state, slewing is a goto, park or home in progress
 	bool tracking, at_home, parked, parking, slewing;
@@ -578,14 +578,11 @@ static char nyx_selected_track_rate(indigo_device *device) {
 	return MOUNT_TRACK_RATE_SOLAR_ITEM->sw.value ? 'S' : MOUNT_TRACK_RATE_LUNAR_ITEM->sw.value ? 'L' : MOUNT_TRACK_RATE_KING_ITEM->sw.value ? 'K' : 'Q';
 }
 
-// Firmware 1 answers 1, firmware 2 nothing, there the rate is checked in :GU# when the state tells it.
+// The mount executes the command without a reply. The document of firmware 1 promises 1, firmware 1.32.1 does not send
+// it. The rate is checked in :GU# when the state tells it.
 static bool nyx_set_track_rate(indigo_device *device, char rate) {
 	PRIVATE_DATA->track_rate_known = false;
-	if (PRIVATE_DATA->firmware_1) {
-		if (nyx_digit(device, ":T%c#", rate) != 1) {
-			return false;
-		}
-	} else if (!nyx_send(device, ":T%c#", rate) || !nyx_read_state(device) || (PRIVATE_DATA->reported_rate != 0 && PRIVATE_DATA->reported_rate != rate)) {
+	if (!nyx_send(device, ":T%c#", rate) || !nyx_read_state(device) || (PRIVATE_DATA->reported_rate != 0 && PRIVATE_DATA->reported_rate != rate)) {
 		return false;
 	}
 	PRIVATE_DATA->track_rate = rate;

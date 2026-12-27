@@ -791,7 +791,7 @@ static const struct {
 	{ MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME, "TQ", "Q" }
 };
 
-// The example waits 3 s for a reply firmware 2 does not give and ends ALERT.
+// The mount gives no reply, firmware 1.32.1 neither although its document promises 1. Waiting for it took 3 s and ended ALERT.
 static void defect_track_rate_without_reply(void) {
 	CHECK(connect_mount());
 	for (int i = 0; i < ARRAY_SIZE(track_rates); i++) {
@@ -833,24 +833,16 @@ static void track_rate_unknown_with_correction(void) {
 	CHECK(switch_is(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SOLAR_ITEM_NAME));
 }
 
-static void refused_track_rate(const char *action) {
+// The mount gives no answer, the rate it keeps shows that the command failed.
+static void track_rate_ignored(void) {
 	CHECK(connect_mount());
-	CHECK(inject("TL", action, 1));
+	CHECK(inject("TL", "DROP", 1));
 	CHECK(change_switch(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, true, INDIGO_ALERT_STATE));
 	CHECK(switch_is(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_SIDEREAL_ITEM_NAME));
 	CHECK(!switch_is(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME));
 	CHECK(change_switch(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME, true, INDIGO_OK_STATE));
 	CHECK(wait_for_poll());
 	CHECK(switch_is(MOUNT_TRACK_RATE_PROPERTY_NAME, MOUNT_TRACK_RATE_LUNAR_ITEM_NAME));
-}
-
-static void track_rate_refused_firmware_1(void) {
-	refused_track_rate("0");
-}
-
-// Firmware 2 gives no answer, the rate the mount keeps shows that the command failed.
-static void track_rate_ignored_firmware_2(void) {
-	refused_track_rate("DROP");
 }
 
 // Tracking and its rate changed at the mount are followed and published once.
@@ -2779,8 +2771,8 @@ int main(void) {
 		{ "defect_goto_with_tracking_off_and_correction", defect_goto_with_tracking_off, FIRMWARE_2 "--speed 40 --correction rs" },
 		{ "defect_goto_with_tracking_off_firmware_1", defect_goto_with_tracking_off, FIRMWARE_1 "--speed 40" },
 		{ "track_rate_unknown_with_correction", track_rate_unknown_with_correction, FIRMWARE_2 "--speed 40 --correction t" },
-		{ "track_rate_refused_firmware_1", track_rate_refused_firmware_1, FIRMWARE_1 },
-		{ "track_rate_ignored_firmware_2", track_rate_ignored_firmware_2, FIRMWARE_2 },
+		{ "track_rate_ignored_firmware_1", track_rate_ignored, FIRMWARE_1 },
+		{ "track_rate_ignored_firmware_2", track_rate_ignored, FIRMWARE_2 },
 		{ "tracking_changed_elsewhere", tracking_changed_elsewhere, FIRMWARE_2 },
 		{ "tracking_changed_elsewhere_firmware_1", tracking_changed_elsewhere, FIRMWARE_1 },
 		{ "tracking_holds_the_sky", tracking_holds_the_sky, FIRMWARE_2 "--speed 40" },
