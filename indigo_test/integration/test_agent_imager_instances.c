@@ -74,10 +74,14 @@ static indigo_client observer;
 static char messages[262144];
 static busy_periods exposures[] = {
 	{ IMAGER_CAMERA, CCD_EXPOSURE_PROPERTY_NAME, -1 },
+	{ IMAGER_CAMERA " #2", CCD_EXPOSURE_PROPERTY_NAME, -1 },
+	{ IMAGER_CAMERA " #3", CCD_EXPOSURE_PROPERTY_NAME, -1 },
 	{ BAHTINOV_CAMERA, CCD_EXPOSURE_PROPERTY_NAME, -1 },
 	{ GUIDER_CAMERA, CCD_EXPOSURE_PROPERTY_NAME, -1 }
 };
 static busy_periods dithers = { GUIDER, AGENT_GUIDER_DITHER_PROPERTY_NAME, -1 };
+static busy_periods leader_pauses = { LEADER, AGENT_PAUSE_PROCESS_PROPERTY_NAME, -1 };
+static atomic_bool slow_observer;
 static atomic_uint member_phases;
 static int max_frame_spread;
 static bool track_spread;
@@ -137,6 +141,7 @@ static void record_transitions(indigo_property *property) {
 		record_period(exposures + i, property);
 	}
 	record_period(&dithers, property);
+	record_period(&leader_pauses, property);
 	if (!strcmp(property->name, AGENT_IMAGER_STATS_PROPERTY_NAME)) {
 		if (strcmp(property->device, LEADER)) {
 			double phase = cached_number(property->device, property->name, AGENT_IMAGER_STATS_PHASE_ITEM_NAME);
@@ -177,7 +182,33 @@ static indigo_result defined(indigo_client *client, indigo_device *device, indig
 	return observe(property, false);
 }
 
+// Delay delivery of the first resume to one simulator member, as on a remote bus.
+// The other member can reach PRE_DELAY while this one still reports POST_CAPTURE.
+static atomic_bool delay_resume;
+static atomic_int pending_resumes;
+static indigo_result (*member_change)(indigo_device *, indigo_client *, indigo_property *);
+
+static indigo_result delay_first_resume(indigo_device *device, indigo_client *client, indigo_property *property) {
+	if (!strcmp(property->name, AGENT_PAUSE_PROCESS_PROPERTY_NAME)) {
+		if (client != &observer) {
+			atomic_fetch_add(&pending_resumes, 1);
+			return INDIGO_OK;
+		}
+		device->change_property = member_change;
+	}
+	return member_change(device, client, property);
+}
+
 static indigo_result updated(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (property->state == INDIGO_BUSY_STATE && !strcmp(property->device, MEMBER_3) && !strcmp(property->name, AGENT_PAUSE_PROCESS_PROPERTY_NAME) && atomic_exchange(&delay_resume, false)) {
+		member_change = device->change_property;
+		device->change_property = delay_first_resume;
+	}
+	// Model a slow client receiving a partial barrier while the leader is polling for completion.
+	if (atomic_load(&slow_observer) && !strcmp(property->device, LEADER) && !strcmp(property->name, AGENT_IMAGER_BARRIER_STATE_PROPERTY_NAME) && property->count == 2 && property->items[0].light.value == INDIGO_BUSY_STATE && property->items[1].light.value != INDIGO_BUSY_STATE) {
+		atomic_store(&slow_observer, false);
+		indigo_usleep(50000);
+	}
 	return observe(property, true);
 }
 
@@ -348,7 +379,7 @@ static void reset_recording(void) {
 	for (unsigned i = 0; i < ARRAY_SIZE(exposures); i++) {
 		exposures[i].count = 0;
 	}
-	dithers.count = 0;
+	dithers.count = leader_pauses.count = 0;
 	max_frame_spread = 0;
 	pthread_mutex_unlock(&cache_mutex);
 	atomic_store(&member_phases, 0);
@@ -451,7 +482,7 @@ static void cleanup(void) {
 		cleanup_check(result == INDIGO_OK, "imager shutdown");
 		imager_started = result != INDIGO_OK;
 	}
-	const char *devices[] = { GUIDER_OUTPUT, "CCD Guider Simulator (AO)", "CCD Imager Simulator (focuser)", "CCD Imager Simulator (wheel)", IMAGER_CAMERA, GUIDER_CAMERA, BAHTINOV_CAMERA, "DSLR Simulator", "CCD File Simulator" };
+	const char *devices[] = { GUIDER_OUTPUT, "CCD Guider Simulator (AO)", "CCD Imager Simulator (focuser)", "CCD Imager Simulator (wheel)", IMAGER_CAMERA, IMAGER_CAMERA " #2", IMAGER_CAMERA " #3", GUIDER_CAMERA, BAHTINOV_CAMERA, "DSLR Simulator", "CCD File Simulator" };
 	for (unsigned i = 0; i < ARRAY_SIZE(devices); i++) {
 		if (observer_attached && exists(devices[i], CONNECTION_PROPERTY_NAME) && (!switch_value(devices[i], CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME) || state(devices[i], CONNECTION_PROPERTY_NAME) == INDIGO_BUSY_STATE)) {
 			cleanup_check(set_switch(devices[i], CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true), devices[i]);
@@ -568,22 +599,27 @@ static void member_abort_aborts_barrier_group(void) {
 	ASSERT_TRUE(finished(MEMBER_3, INDIGO_OK_STATE, 30));
 }
 
+static bool start_guiding(void) {
+	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	guider_started = true;
+	REQUIRE(WAIT_UNTIL(has_item(GUIDER, FILTER_CCD_LIST_PROPERTY_NAME, GUIDER_CAMERA), 10));
+	REQUIRE(set_switch(GUIDER, FILTER_CCD_LIST_PROPERTY_NAME, GUIDER_CAMERA, true));
+	REQUIRE(set_switch(GUIDER, FILTER_GUIDER_LIST_PROPERTY_NAME, GUIDER_OUTPUT, true));
+	REQUIRE(change_numbers(GUIDER, AGENT_GUIDER_SETTINGS_PROPERTY_NAME, 5, (const char *[]){ AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM_NAME, AGENT_GUIDER_SETTINGS_DELAY_ITEM_NAME, AGENT_GUIDER_SETTINGS_DITHERING_AMOUNT_ITEM_NAME, AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM_NAME, AGENT_GUIDER_SETTINGS_DITHERING_TIME_LIMIT_ITEM_NAME }, (double []){ 0.1, 0, 2, 5, 60 }));
+	REQUIRE(change_switch(GUIDER, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM_NAME, true));
+	REQUIRE(WAIT_UNTIL(running(GUIDER) && number(GUIDER, AGENT_GUIDER_STATS_PROPERTY_NAME, AGENT_GUIDER_STATS_PHASE_ITEM_NAME) == INDIGO_GUIDER_PHASE_GUIDING && number(GUIDER, AGENT_GUIDER_STATS_PROPERTY_NAME, AGENT_GUIDER_STATS_FRAME_ITEM_NAME) > 5, 180));
+	REQUIRE(set_switch(LEADER, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME, GUIDER, true));
+	REQUIRE(set_switch(LEADER, AGENT_PROCESS_FEATURES_PROPERTY_NAME, AGENT_IMAGER_ENABLE_DITHERING_FEATURE_ITEM_NAME, true));
+	return true;
+}
+
 // The leader dithers through the Guider Agent only once its member is paused on a barrier
 // breakpoint: only the leader dithers, the member never enters the dithering phase and no member
 // exposure overlaps a dither, whether the group synchronises on PRE_CAPTURE alone or on
 // POST_CAPTURE and PRE_CAPTURE.
 static void leader_dithers_while_members_wait(const char **breakpoints, int breakpoint_count) {
 	const char *members[] = { MEMBER_2 };
-	ASSERT_TRUE(indigo_agent_guider(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
-	guider_started = true;
-	ASSERT_TRUE(WAIT_UNTIL(has_item(GUIDER, FILTER_CCD_LIST_PROPERTY_NAME, GUIDER_CAMERA), 10));
-	ASSERT_TRUE(set_switch(GUIDER, FILTER_CCD_LIST_PROPERTY_NAME, GUIDER_CAMERA, true));
-	ASSERT_TRUE(set_switch(GUIDER, FILTER_GUIDER_LIST_PROPERTY_NAME, GUIDER_OUTPUT, true));
-	ASSERT_TRUE(change_numbers(GUIDER, AGENT_GUIDER_SETTINGS_PROPERTY_NAME, 5, (const char *[]){ AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM_NAME, AGENT_GUIDER_SETTINGS_DELAY_ITEM_NAME, AGENT_GUIDER_SETTINGS_DITHERING_AMOUNT_ITEM_NAME, AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM_NAME, AGENT_GUIDER_SETTINGS_DITHERING_TIME_LIMIT_ITEM_NAME }, (double []){ 0.1, 0, 2, 5, 60 }));
-	ASSERT_TRUE(change_switch(GUIDER, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM_NAME, true));
-	ASSERT_TRUE(WAIT_UNTIL(running(GUIDER) && number(GUIDER, AGENT_GUIDER_STATS_PROPERTY_NAME, AGENT_GUIDER_STATS_PHASE_ITEM_NAME) == INDIGO_GUIDER_PHASE_GUIDING && number(GUIDER, AGENT_GUIDER_STATS_PROPERTY_NAME, AGENT_GUIDER_STATS_FRAME_ITEM_NAME) > 5, 180));
-	ASSERT_TRUE(set_switch(LEADER, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME, GUIDER, true));
-	ASSERT_TRUE(set_switch(LEADER, AGENT_PROCESS_FEATURES_PROPERTY_NAME, AGENT_IMAGER_ENABLE_DITHERING_FEATURE_ITEM_NAME, true));
+	ASSERT_TRUE(start_guiding());
 	ASSERT_TRUE(set_switch(MEMBER_2, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME, GUIDER, true));
 	ASSERT_TRUE(set_switch(MEMBER_2, AGENT_PROCESS_FEATURES_PROPERTY_NAME, AGENT_IMAGER_ENABLE_DITHERING_FEATURE_ITEM_NAME, true));
 	ASSERT_TRUE(configure_batch(LEADER, 3, 0.2));
@@ -620,6 +656,75 @@ static void leader_dithers_with_post_and_pre_capture_barrier(void) {
 	leader_dithers_while_members_wait((const char *[]){ AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM_NAME, AGENT_IMAGER_BREAKPOINT_PRE_CAPTURE_ITEM_NAME }, 2);
 }
 
+static void consecutive_barriers_require_fresh_pauses(void) {
+	const char *members[] = { MEMBER_2, MEMBER_3 };
+	ASSERT_TRUE(prepare_instance(MEMBER_3, GUIDER_CAMERA));
+	ASSERT_TRUE(configure_batch(LEADER, 1, 0.2));
+	ASSERT_TRUE(configure_batch(MEMBER_2, 1, 0.3));
+	ASSERT_TRUE(configure_batch(MEMBER_3, 1, 0.4));
+	ASSERT_TRUE(form_barrier(members, 2, (const char *[]){ AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM_NAME, AGENT_IMAGER_BREAKPOINT_PRE_DELAY_ITEM_NAME }, 2));
+	atomic_store(&delay_resume, true);
+	ASSERT_TRUE(start_leader());
+	// Hold #3 at POST_CAPTURE until #2 pauses again and a list refresh replays both BUSY states.
+	ASSERT_TRUE(WAIT_UNTIL(atomic_load(&pending_resumes) > 0 && state(MEMBER_2, AGENT_PAUSE_PROCESS_PROPERTY_NAME) == INDIGO_BUSY_STATE && state(LEADER, AGENT_PAUSE_PROCESS_PROPERTY_NAME) == INDIGO_BUSY_STATE, 5));
+	indigo_property list = { 0 };
+	INDIGO_COPY_NAME(list.device, LEADER);
+	INDIGO_COPY_NAME(list.name, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME);
+	ASSERT_TRUE(indigo_enumerate_properties(NULL, &list) == INDIGO_OK);
+	ASSERT_FALSE(WAIT_UNTIL(atomic_load(&pending_resumes) > 1, 0.1));
+	ASSERT_TRUE(change_switch(MEMBER_3, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_ITEM_NAME, false));
+	ASSERT_TRUE(finished(LEADER, INDIGO_OK_STATE, 10));
+	ASSERT_EQ_INT(1, atomic_load(&pending_resumes));
+	ASSERT_TRUE(finished(MEMBER_2, INDIGO_OK_STATE, 10));
+	ASSERT_TRUE(finished(MEMBER_3, INDIGO_OK_STATE, 10));
+	pthread_mutex_lock(&cache_mutex);
+	int releases = leader_pauses.count;
+	pthread_mutex_unlock(&cache_mutex);
+	ASSERT_EQ_INT(2, releases);
+}
+
+// A POST_CAPTURE release cannot use a partial barrier or let a member start another exposure
+// before dithering finishes. There is no later breakpoint to wait on after the final exposure.
+static void leader_dithers_with_post_capture_only(void) {
+	const char *members[] = { MEMBER_2, MEMBER_3 };
+	const char *cameras[] = { IMAGER_CAMERA " #2", IMAGER_CAMERA " #3" };
+	ASSERT_TRUE(change_numbers(IMAGER_CAMERA, ADDITIONAL_INSTANCES_PROPERTY_NAME, 1, (const char *[]){ ADDITIONAL_INSTANCES_COUNT_ITEM_NAME }, (double []){ 2 }));
+	ASSERT_TRUE(prepare_instance(MEMBER_2, cameras[0]));
+	ASSERT_TRUE(prepare_instance(MEMBER_3, cameras[1]));
+	ASSERT_TRUE(start_guiding());
+	ASSERT_TRUE(set_switch(LEADER, AGENT_PROCESS_FEATURES_PROPERTY_NAME, AGENT_IMAGER_DITHER_AFTER_BATCH_FEATURE_ITEM_NAME, true));
+	ASSERT_TRUE(configure_batch(LEADER, 2, 0.2));
+	ASSERT_TRUE(configure_batch(MEMBER_2, 2, 0.5));
+	ASSERT_TRUE(configure_batch(MEMBER_3, 2, 1.0));
+	ASSERT_TRUE(form_barrier(members, 2, (const char *[]){ AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM_NAME }, 1));
+	atomic_store(&slow_observer, true);
+	ASSERT_TRUE(start_leader());
+	ASSERT_TRUE(WAIT_UNTIL(frame(MEMBER_2) >= 2 || !running(LEADER), 60));
+	ASSERT_FALSE(atomic_load(&slow_observer));
+	pthread_mutex_lock(&cache_mutex);
+	bool early_release = leader_pauses.count && exposures_of(cameras[1])->count == 0;
+	pthread_mutex_unlock(&cache_mutex);
+	ASSERT_FALSE(early_release);
+	ASSERT_TRUE(finished(LEADER, INDIGO_OK_STATE, 60));
+	for (int i = 0; i < 2; i++) {
+		ASSERT_TRUE(finished(members[i], INDIGO_OK_STATE, 10));
+		pthread_mutex_lock(&cache_mutex);
+		busy_periods member = *exposures_of(cameras[i]), dither = dithers, pauses = leader_pauses;
+		pthread_mutex_unlock(&cache_mutex);
+		ASSERT_EQ_INT(2, member.count);
+		ASSERT_EQ_INT(2, dither.count);
+		ASSERT_EQ_INT(2, pauses.count);
+		for (int d = 0; d < 2; d++) {
+			ASSERT_TRUE(member.end[d] <= pauses.end[d]);
+			ASSERT_TRUE(member.end[d] <= dither.start[d]);
+		}
+		ASSERT_TRUE(dither.end[0] <= member.start[1]);
+	}
+	ASSERT_TRUE(running(GUIDER));
+	ASSERT_TRUE(change_switch(GUIDER, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true));
+	ASSERT_TRUE(WAIT_UNTIL(!running(GUIDER), 20));
+}
+
 // Instances that are not related run independently: aborting one leaves the other one running to
 // its normal end.
 static void independent_instances_do_not_interfere(void) {
@@ -641,6 +746,8 @@ static const indigo_test_case tests[] = {
 	{ "member abort aborts barrier group", member_abort_aborts_barrier_group },
 	{ "leader dithers with PRE_CAPTURE barrier", leader_dithers_with_pre_capture_barrier },
 	{ "leader dithers with POST_CAPTURE and PRE_CAPTURE barrier", leader_dithers_with_post_and_pre_capture_barrier },
+	{ "consecutive barriers require fresh pauses", consecutive_barriers_require_fresh_pauses },
+	{ "leader dithers with POST_CAPTURE only", leader_dithers_with_post_capture_only },
 	{ "independent instances do not interfere", independent_instances_do_not_interfere }
 };
 

@@ -48,7 +48,7 @@
 | agent_guider | 2026-10-25 17:30 | 3.0.0.54 | linux x64 | simulator | 95 / 95 | ✅ OK |
 |  | 2026-12-12 19:18 | 3.0.0.72 | mac arm64 | simulator | 219 / 219 | ✅ OK |
 | agent_imager | 2026-09-24 12:56 | 3.0.0.61 | linux x64 | simulator | 53 / 53 | ✅ OK |
-|  | 2026-10-24 20:43 | 3.0.0.66 | mac arm64 | simulator | 63 / 63 | ✅ OK |
+|  | 2026-12-27 00:40 | 3.0.0.75 | mac arm64 | simulator | 78 / 78 | ✅ OK |
 | agent_mcp | 2026-11-04 15:51 | 3.0.0.0 | mac arm64 | Codex CLI 0.166.0-alpha.5.1 (simulators) | 8 / 8 | ✅ OK |
 |  | 2026-11-04 20:27 | 3.0.0.0 | mac arm64 | Claude Desktop Code 4.16336.0 (simulators) | 9 / 9 | ✅ OK |
 |  | 2026-11-28 21:39 | 3.0.0.5 | mac arm64 | Codex CLI 0.171.0-alpha.13.2 (simulators, list_devices) | 1 / 1 | ✅ OK |
