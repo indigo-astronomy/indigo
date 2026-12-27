@@ -34,9 +34,9 @@ const ROW = 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT 
 const TASKS = 'ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | REASON';
 
 function fixture() {
-	const changes = [], devices = {}, modals = [];
+	const changes = [], devices = {}, modals = [], timers = [];
 	const context = vm.createContext({
-		URL, console, TextEncoder, Blob: class { }, setTimeout() { }, setInterval() { },
+		URL, console, TextEncoder, Blob: class { }, setTimeout() { }, setInterval(handler) { timers.push(handler); },
 		localStorage: { getItem() { return null; }, setItem() { }, removeItem() { } },
 		window: { location: { protocol: 'http:', host: 'localhost' }, addEventListener() { } },
 		document: { querySelectorAll() { return []; }, getElementById(id) { return { id }; } },
@@ -57,7 +57,7 @@ function fixture() {
 	};
 	const agent = (name, items, state, define) => publish('Scheduler Agent', name, items, state, define);
 	const message = (name, text) => context.onBusMessage({ message: text, device: 'Scheduler Agent', name });
-	return { js: context, view: context.schedulerView, changes, devices, modals, publish, agent, message };
+	return { js: context, view: context.schedulerView, changes, devices, modals, timers, publish, agent, message };
 }
 
 const js = fixture().js;
@@ -570,6 +570,128 @@ test('the page loads its agents only while the Planner Agent is absent', () => {
 	delete f.devices['Planner Agent'];
 	f.js.checkState();
 	assert.deepEqual(f.changes.map(change => change.name + ' ' + Object.keys(change.values)[0] + ' ' + Object.values(change.values)[0]), [ 'LOAD DRIVER indigo_agent_scripting', 'DRIVERS indigo_agent_scheduler true' ]);
+});
+
+const NOW = '2026-12-16T19:09:00Z';
+const planRow = (id, name, start, end, state = 'PLANNED', kind = 'task') => `2026-12-16 | ${start} | ${end} | ${id} | ${name} | ${kind} | normal 50 | ${state} | - | - | - | - | -`;
+
+/* A scheduler with a plan at 19:09 UTC, the site known */
+function panelFixture(plan, current = '', reason = '', state = 'Busy') {
+	const f = fixture();
+	f.view.minute = Date.parse(NOW) / 60000;
+	f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: 48.15, LONGITUDE: 17.1, ELEVATION: 0 });
+	f.agent('AGENT_SCHEDULER_STATE', { DONE: 16, FAILED: 0, URGENT_DONE: 2, URGENT_FAILED: 0, TOTAL: 5 }, state);
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: current, REASON: reason, STATE: '' });
+	f.plan = rows => f.agent('AGENT_SCHEDULER_PLAN', { HEADER: ROW, NIGHT: '', ENTRIES: rows.join('\n') });
+	f.plan(plan);
+	f.row = label => {
+		const row = f.js.schedulerStatus().find(row => row.label === label);
+		assert.ok(row.tip);
+		return [ row.name, row.run, row.text, row.detail ];
+	};
+	return f;
+}
+
+const M74 = planRow('#212.1', 'NGC628 (M74)', '2026-12-16T18:15:00Z', '2026-12-16T20:04:00Z', 'RUNNING');
+
+test('Now is the running run with the time left, or why nothing runs', () => {
+	const f = panelFixture([ planRow('#9.1', 'Other', '2026-12-16T18:00:00Z', '2026-12-16T23:00:00Z', 'RUNNING'), M74 ], '#212.1 NGC628 (M74)');
+	assert.deepEqual(f.row('Now'), [ 'NGC628 (M74)', '#212.1', '', '18:15 – 20:04 UTC, 55m left' ]);
+	const at = time => {
+		f.view.minute = Date.parse(time) / 60000;
+		return f.row('Now')[3];
+	};
+	assert.equal(at('2026-12-16T18:15:00Z'), '18:15 – 20:04 UTC, 1h 49m left');
+	assert.equal(at('2026-12-16T20:04:00Z'), '18:15 – 20:04 UTC, 0m left');
+	assert.equal(at('2026-12-16T20:16:00Z'), '18:15 – 20:04 UTC, over by 12m');
+	assert.equal(at('2026-12-16T21:06:00Z'), '18:15 – 20:04 UTC, over by 1h 02m');
+	// the plan does not have the run yet
+	f.plan([]);
+	assert.deepEqual(f.row('Now'), [ 'NGC628 (M74)', '#212.1', '', '–' ]);
+	assert.deepEqual(panelFixture([], '', 'target below the altitude limit').row('Now'), [ '', '', 'waiting: target below the altitude limit', '' ]);
+	assert.deepEqual(panelFixture([], '', '').row('Now'), [ '', '', 'nothing runs', '' ]);
+	// the reason is stale while the scheduler is stopped
+	assert.deepEqual(panelFixture([], '', 'target below the altitude limit', 'Ok').row('Now'), [ '', '', 'nothing runs', '' ]);
+});
+
+test('Next is the first planned run, also of a hook, with the date when it is not tonight', () => {
+	const next = (...run) => panelFixture([ M74, planRow(...run), planRow('#1.1', 'Later', '2026-12-17T01:00:00Z', '2026-12-17T02:00:00Z') ]).row('Next');
+	assert.deepEqual(next('#86.1', 'NGC1647', '2026-12-16T20:04:00Z', '2026-12-16T22:12:00Z'), [ 'NGC1647', '#86.1', '', '20:04 – 22:12 UTC, in 55m' ]);
+	assert.deepEqual(next('#6.4', 'Morning', '2026-12-17T05:10:00Z', '2026-12-17T05:12:00Z', 'PLANNED', 'hook'), [ 'Morning', '#6.4', '', '05:10 – 05:12 UTC, in 10h 01m' ]);
+	assert.equal(next('#86.1', 'NGC1647', '2026-12-16T19:09:00Z', '2026-12-16T22:12:00Z')[3], '19:09 – 22:12 UTC, now');
+	assert.equal(next('#86.1', 'NGC1647', '2026-12-16T19:00:00Z', '2026-12-16T22:12:00Z')[3], '19:00 – 22:12 UTC, now');
+	assert.equal(next('#86.1', 'NGC1647', '2026-12-17T20:04:00Z', '2026-12-17T22:12:00Z')[3], '17 Dec 20:04 – 22:12 UTC, in 24h 55m');
+	assert.equal(next('#86.1', 'NGC1647', '-', '-')[3], '–');
+	assert.deepEqual(panelFixture([ M74 ]).row('Next'), [ '', '', '–', '' ]);
+	// tonight is the night of the site, from its noon to its noon: 17 December 05:00 UTC is a new night at 150 degrees east
+	const f = panelFixture([ planRow('#86.1', 'NGC1647', '2026-12-17T05:00:00Z', '2026-12-17T06:00:00Z') ]);
+	f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: -30, LONGITUDE: 150, ELEVATION: 0 });
+	assert.equal(f.row('Next')[3], '17 Dec 05:00 – 06:00 UTC, in 9h 51m');
+});
+
+test('Tonight counts the runs of the tasks and of the hooks left in the plan apart and gives the sunset and the sunrise', () => {
+	const run = planRow('#86.1', 'NGC1647', '2026-12-16T20:04:00Z', '2026-12-16T22:12:00Z');
+	const urgent = planRow('#7.1', 'SN', '2026-12-16T23:00:00Z', '2026-12-16T23:30:00Z', 'PLANNED', 'urgent');
+	const hook = planRow('#6.4', 'Morning', '2026-12-17T05:10:00Z', '2026-12-17T05:12:00Z', 'PLANNED', 'hook');
+	const planned = (...rows) => panelFixture(rows).row('Tonight')[2];
+	assert.equal(planned(M74, run, urgent, hook), '2 runs, 1 hook planned, 2h 40m');
+	assert.equal(planned(run), '1 run planned, 2h 08m');
+	assert.equal(planned(hook, hook), '2 hooks planned, 4m');
+	assert.equal(planned(M74), 'no runs planned');
+	const f = panelFixture([ run ]);
+	const [ , sunset, sunrise ] = /^sunset (\d\d:\d\d), sunrise (\d\d:\d\d) UTC$/.exec(f.row('Tonight')[3]);
+	// Bratislava, 16 and 17 December: 14:58 and 06:37 UTC by the NOAA equations, the upper limb at the refracted horizon
+	assert.ok(Math.abs(Date.parse(`2026-12-16T${sunset}:00Z`) - Date.parse('2026-12-16T14:58:00Z')) <= 2 * 60000, sunset);
+	assert.ok(Math.abs(Date.parse(`2026-12-17T${sunrise}:00Z`) - Date.parse('2026-12-17T06:37:00Z')) <= 2 * 60000, sunrise);
+	// the polar night has neither, as an unknown site
+	f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: 80, LONGITUDE: 17.1, ELEVATION: 0 });
+	assert.equal(f.row('Tonight')[3], '–');
+	delete f.devices['Mount Agent'];
+	assert.deepEqual(f.row('Tonight'), [ '', '', '1 run planned, 2h 08m', '–' ]);
+});
+
+test('the times of the panel follow the clock without a property change', () => {
+	const f = panelFixture([ M74, planRow('#86.1', 'NGC1647', '2026-12-16T20:04:00Z', '2026-12-16T22:12:00Z') ], '#212.1 NGC628 (M74)');
+	assert.equal(f.timers.length, 1);
+	vm.runInContext("Date.now = function() { return Date.parse('2026-12-16T19:30:20Z'); }", f.js);
+	f.timers[0]();
+	assert.equal(f.row('Now')[3], '18:15 – 20:04 UTC, 34m left');
+	assert.equal(f.row('Next')[3], '20:04 – 22:12 UTC, in 34m');
+});
+
+test('the tiles count the tasks without the hook tasks and mark the failed ones', () => {
+	const f = panelFixture([]);
+	const tiles = () => plain(f.js.schedulerTiles().map(tile => [ tile.caption, tile.value, tile.failed ]));
+	const task = (id, name, state, flags) => `#${id} | ${name} | ${state} | ${flags} | normal 50 | 0/1 | 0 | 0h30 | - | - | - | -`;
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 1: task(1, 'M31', 'PLANNED', '-'), 2: task(2, 'Park', 'HOOK', 'hook'), 3: task(3, 'Unpark', 'DISABLED', 'disabled,script error,hook'), 4: task(4, 'The hook', 'UNPLANNED', 'unplanned,no defaults'), 5: task(5, 'M33', 'PLANNED', 'hooked') });
+	assert.deepEqual(tiles(), [ [ 'tasks', 3, false ], [ 'done', 16, false ], [ 'failed', 0, false ], [ 'one-off done', 2, false ], [ 'one-off failed', 0, false ] ]);
+	f.agent('AGENT_SCHEDULER_STATE', { DONE: 16, FAILED: 3, URGENT_DONE: 2, URGENT_FAILED: 1, TOTAL: 5 }, 'Busy', false);
+	assert.deepEqual(tiles().filter(tile => tile[2]), [ [ 'failed', 3, true ], [ 'one-off failed', 1, true ] ]);
+	assert.ok(f.js.schedulerTiles().every(tile => tile.tip));
+});
+
+test('without the properties of the agent every value of the panel is a dash', () => {
+	const f = fixture();
+	assert.deepEqual(plain(f.js.schedulerStatus().map(row => [ row.label, row.name, row.run, row.text, row.detail ])), [ [ 'Now', '', '', '–', '' ], [ 'Next', '', '', '–', '' ], [ 'Tonight', '', '', '–', '' ] ]);
+	assert.deepEqual(plain(f.js.schedulerTiles().map(tile => [ tile.value, tile.failed ])), Array(5).fill([ '–', false ]));
+	assert.equal(f.js.schedulerExposure(), '–');
+	assert.equal(f.js.schedulerStateText(), 'No scheduler agent');
+});
+
+test('the total exposure has its own line and is not in the label of the task bar', () => {
+	const f = panelFixture([ M74 ], '#212.1 NGC628 (M74)');
+	f.agent('AGENT_SCHEDULER_TASK_PROGRESS', { PROGRESS: 49 }, 'Busy');
+	assert.equal(f.js.schedulerExposure(), '–');
+	const sequence = (done, total) => f.publish('Scripting Agent', 'SEQUENCE_STATE', { EXPOSURE: done, EXPOSURE_TOTAL: total });
+	sequence(3244, 6360);
+	assert.equal(f.js.schedulerExposure(), '01:46:00 (00:51:56 remaining)');
+	assert.deepEqual(plain(f.js.schedulerProgress()[2]), { percent: 49, text: 'Task: 49 % complete' });
+	sequence(0, 0);
+	assert.equal(f.js.schedulerExposure(), '–');
+	// the exposure of the last task is not shown when nothing runs
+	sequence(6360, 6360);
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '', REASON: '', STATE: 'WAITING' }, 'Ok', false);
+	assert.equal(f.js.schedulerExposure(), '–');
 });
 
 test('the sky chart puts the night inside its window', () => {

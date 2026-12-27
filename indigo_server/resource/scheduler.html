@@ -10,10 +10,15 @@
 			:root {
 				--scheduler-accent: #0d6efd;
 				--scheduler-sky: #3d7ccf;
+				--scheduler-moon: #2f78aa;
+				--scheduler-now: #f03030;
+				--scheduler-failed: #c9302c;
 			}
 			[data-theme="dark"] {
 				--scheduler-accent: #8bb9fe;
 				--scheduler-sky: #6c9be0;
+				--scheduler-moon: #a8d8f0;
+				--scheduler-failed: #ff8a85;
 			}
 			.scheduler-buttons .btn {
 				display: inline-flex;
@@ -40,8 +45,67 @@
 				font-size: 0.75rem;
 				font-weight: 600;
 			}
-			.scheduler-state > div {
-				padding: 0.1rem 0.25rem;
+			.scheduler-heading {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 0.5rem;
+				padding: 0.4rem 0.5rem 0.2rem;
+				font-weight: 600;
+			}
+			.scheduler-heading .badge {
+				min-width: 0;
+			}
+			/* a row of the status has the height of its two lines whatever it shows, so nothing below it moves */
+			.scheduler-status {
+				display: flex;
+				gap: 0.5rem;
+				height: 2.7rem;
+				margin: 0.1rem 0.5rem;
+				font-size: 0.875rem;
+				line-height: 1.35rem;
+			}
+			.scheduler-status > :first-child {
+				flex: 0 0 3.5rem;
+			}
+			.scheduler-status > :last-child {
+				flex: 1 1 0;
+				min-width: 0;
+			}
+			/* a text without a second line may use both */
+			.scheduler-status-text {
+				display: -webkit-box;
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 2;
+				overflow: hidden;
+				overflow-wrap: anywhere;
+			}
+			.scheduler-status-detail {
+				font-size: 0.8rem;
+			}
+			.scheduler-tiles {
+				display: grid;
+				grid-template-columns: repeat(5, minmax(0, 1fr));
+				gap: 0.25rem;
+				padding: 0.25rem;
+				text-align: center;
+			}
+			.scheduler-tile {
+				padding: 0.1rem 0;
+				border: 1px solid var(--chip-border);
+				border-radius: 0.375rem;
+				background-color: var(--input-bg);
+				line-height: 1.3;
+			}
+			.scheduler-tile-value {
+				font-weight: 600;
+			}
+			.scheduler-tile-value.failed {
+				color: var(--scheduler-failed);
+			}
+			.scheduler-tile-caption {
+				font-size: 0.7rem;
+				line-height: 1.2;
 			}
 			.scheduler-progress {
 				height: 1.1rem;
@@ -250,10 +314,9 @@
 			}
 			.scheduler-chart-moon {
 				fill: none;
-				stroke: currentColor;
-				stroke-opacity: 0.65;
-				stroke-width: 1.2;
-				stroke-dasharray: 5 3;
+				stroke: var(--scheduler-moon);
+				stroke-width: 1.5;
+				stroke-dasharray: 1.5 2.5;
 			}
 			.scheduler-chart-curve {
 				fill: none;
@@ -307,6 +370,10 @@
 			.scheduler-chart-now {
 				stroke: currentColor;
 				stroke-width: 1;
+			}
+			.scheduler-chart .scheduler-chart-now {
+				stroke: var(--scheduler-now);
+				stroke-width: 1.5;
 			}
 			.scheduler-chart-night {
 				stroke: currentColor;
@@ -404,28 +471,35 @@
 										<span class="glyphicons glyphicons-ban-circle" aria-hidden="true"></span>Abort
 									</button>
 								</div>
-								<div class="scheduler-state p-1">
-									<div>
-										<span class="badge scheduler-badge" :class="window.schedulerStateLight()">{{window.schedulerStateText()}}</span>
-									</div>
-									<div class="text-break">
-										Task:
-										<template v-if="window.schedulerCurrent() != null">
-											<b>{{window.schedulerCurrent().name}}</b> <span class="scheduler-muted">{{window.schedulerCurrent().run}}</span>
-										</template>
-										<i v-else>none</i>
-									</div>
-									<div v-if="window.schedulerWaiting() != ''" class="text-break">Waiting: {{window.schedulerWaiting()}}</div>
-									<div v-if="window.schedulerNext() != ''" class="text-break">Next: {{window.schedulerNext()}}</div>
-									<div>{{window.schedulerCounters()}}</div>
+								<div class="scheduler-heading">
+									Scheduler
+									<span class="badge scheduler-badge text-truncate" :class="window.schedulerStateLight()" :title="window.schedulerStateText()">{{window.schedulerStateText()}}</span>
 								</div>
-								<div class="p-1">
+								<div v-for="row in window.schedulerStatus()" class="scheduler-status">
+									<div class="scheduler-muted" :title="row.tip">{{row.label}}</div>
+									<div>
+										<div v-if="row.name != ''" class="d-flex gap-1" :title="row.name + ' ' + row.run">
+											<b class="text-truncate">{{row.name}}</b><span class="scheduler-muted">{{row.run}}</span>
+										</div>
+										<div v-else :class="row.detail != '' ? 'text-truncate' : 'scheduler-status-text scheduler-muted'" :title="row.text">{{row.text}}</div>
+										<div v-if="row.detail != ''" class="scheduler-status-detail scheduler-muted text-truncate" :title="row.detail">{{row.detail}}</div>
+									</div>
+								</div>
+								<div class="scheduler-tiles">
+									<div v-for="tile in window.schedulerTiles()" class="scheduler-tile" :title="tile.tip">
+										<div class="scheduler-tile-value" :class="{ failed: tile.failed }">{{tile.value}}</div>
+										<div class="scheduler-tile-caption scheduler-muted">{{tile.caption}}</div>
+									</div>
+								</div>
+								<div class="scheduler-heading">Task progress</div>
+								<div class="px-1 pb-1">
 									<template v-for="bar in window.schedulerProgress()">
 										<div class="scheduler-progress-label text-truncate" :title="bar.text">{{bar.text}}</div>
 										<div class="progress scheduler-progress mx-1" role="progressbar" :aria-label="bar.text" :aria-valuenow="bar.percent" aria-valuemin="0" aria-valuemax="100">
 											<div class="progress-bar" :style="{ width: bar.percent + '%' }"></div>
 										</div>
 									</template>
+									<div class="scheduler-progress-label" title="The total exposure of the running task and the part of it that remains">Total exposure: {{window.schedulerExposure()}}</div>
 								</div>
 							</div>
 							<div class="card p-1 m-1 bg-light scheduler-text-color">
@@ -1033,6 +1107,17 @@
 			return [ Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60 ].map(function(part) { return String(part).padStart(2, "0"); }).join(":");
 		}
 
+		/* "2h 01m", or "12m" under an hour */
+		function schedulerDuration(minutes) {
+			return minutes < 60 ? minutes + "m" : Math.floor(minutes / 60) + "h " + String(minutes % 60).padStart(2, "0") + "m";
+		}
+
+		/* The date of the night of a time, from noon to noon at the site as in the NIGHT column of the views */
+		function schedulerNightDate(seconds) {
+			var site = schedulerSite();
+			return new Date((seconds + (site != null ? site.longitude * 240 : 0) - 43200) * 1000).toISOString().substring(0, 10);
+		}
+
 		/* ---- State ---- */
 
 		function schedulerBusy() {
@@ -1162,29 +1247,99 @@
 			return { id: match[1].substring(1).split(".")[0], run: match[1], name: match[2] };
 		}
 
-		/* The reason is why nothing runs now; it is stale while the scheduler is stopped. */
-		function schedulerWaiting() {
+		/* The planned start and end of a run in UTC */
+		function schedulerRunTimes(row) {
+			return schedulerHM(row.START) + (row.END != "" ? " – " + schedulerHM(row.END) : "") + " UTC";
+		}
+
+		/* The rows of the control panel: a run by its name and run ID or a text, and a second line; a value that is not known is a dash */
+		function schedulerNow() {
 			var state = schedulerProperty("AGENT_SCHEDULER_STATE");
-			if (state == null || state.state != "Busy" || schedulerCurrent() != null) {
-				return "";
+			var current = schedulerCurrent();
+			if (state == null) {
+				return { name: "", run: "", text: "–", detail: "" };
 			}
-			return schedulerText("AGENT_SCHEDULER_CURRENT", "REASON");
+			if (current == null) {
+				/* the reason is why nothing runs now; it is stale while the scheduler is stopped */
+				var reason = schedulerText("AGENT_SCHEDULER_CURRENT", "REASON");
+				return { name: "", run: "", text: state.state == "Busy" && reason != "" ? "waiting: " + reason : "nothing runs", detail: "" };
+			}
+			var row = schedulerRows("AGENT_SCHEDULER_PLAN").find(function(row) { return row.STATE == "RUNNING" && row.ID == current.run; });
+			var end = row != null ? schedulerSeconds(row.END) : null;
+			var detail = "–";
+			if (end != null) {
+				var left = Math.round(end / 60 - schedulerView.minute);
+				detail = schedulerRunTimes(row) + ", " + (left >= 0 ? schedulerDuration(left) + " left" : "over by " + schedulerDuration(-left));
+			}
+			return { name: current.name, run: current.run, text: "", detail: detail };
 		}
 
 		function schedulerNext() {
 			var row = schedulerRows("AGENT_SCHEDULER_PLAN").find(function(row) { return row.STATE == "PLANNED"; });
-			if (row == null) {
-				return "";
+			if (row == null || schedulerProperty("AGENT_SCHEDULER_STATE") == null) {
+				return { name: "", run: "", text: "–", detail: "" };
 			}
-			return row.NAME + " at " + schedulerHM(row.START) + " UTC";
+			var start = schedulerSeconds(row.START);
+			var detail = "–";
+			if (start != null) {
+				var wait = Math.round(start / 60 - schedulerView.minute);
+				var date = schedulerNightDate(start) != schedulerNightDate(schedulerView.minute * 60) ? new Date(start * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) + " " : "";
+				detail = date + schedulerRunTimes(row) + ", " + (wait > 0 ? "in " + schedulerDuration(wait) : "now");
+			}
+			return { name: row.NAME, run: row.ID, text: "", detail: detail };
 		}
 
-		function schedulerCounters() {
-			if (schedulerProperty("AGENT_SCHEDULER_STATE") == null) {
-				return "";
+		function schedulerTonight() {
+			if (schedulerProperty("AGENT_SCHEDULER_STATE") == null || schedulerProperty("AGENT_SCHEDULER_PLAN") == null) {
+				return { name: "", run: "", text: "–", detail: "" };
 			}
-			var number = function(item) { return Math.round(schedulerNumber("AGENT_SCHEDULER_STATE", item)); };
-			return "Done " + number("DONE") + " · Failed " + number("FAILED") + " · Urgent " + number("URGENT_DONE") + "/" + number("URGENT_FAILED") + " · Total " + number("TOTAL");
+			var runs = 0, hooks = 0, seconds = 0;
+			schedulerRows("AGENT_SCHEDULER_PLAN").forEach(function(row) {
+				if (row.STATE != "PLANNED") {
+					return;
+				}
+				if (row.KIND == "hook") {
+					hooks++;
+				} else {
+					runs++;
+				}
+				var start = schedulerSeconds(row.START), end = schedulerSeconds(row.END);
+				if (start != null && end != null) {
+					seconds += end - start;
+				}
+			});
+			var counts = [];
+			if (runs > 0) {
+				counts.push(runs + (runs == 1 ? " run" : " runs"));
+			}
+			if (hooks > 0) {
+				counts.push(hooks + (hooks == 1 ? " hook" : " hooks"));
+			}
+			var sun = schedulerSunTimes();
+			var hm = function(t) { return new Date(t * 1000).toISOString().substring(11, 16); };
+			return { name: "", run: "", text: counts.length > 0 ? counts.join(", ") + " planned, " + schedulerDuration(Math.round(seconds / 60)) : "no runs planned", detail: sun != null ? "sunset " + hm(sun.sunset) + ", sunrise " + hm(sun.sunrise) + " UTC" : "–" };
+		}
+
+		function schedulerStatus() {
+			return [
+				Object.assign({ label: "Now", tip: "The running run, its times in UTC and the time left, or why nothing runs" }, schedulerNow()),
+				Object.assign({ label: "Next", tip: "The next run of the night plan, its times in UTC and when it starts" }, schedulerNext()),
+				Object.assign({ label: "Tonight", tip: "The runs of the tasks and of the hooks left in the night plan and their time, the sunset and the sunrise at the site" }, schedulerTonight())
+			];
+		}
+
+		/* The counters. TOTAL of the agent has the hook tasks too, the page counts the tasks that are scheduled, as DONE and FAILED do. */
+		function schedulerTiles() {
+			var number = function(item) { return schedulerItem("AGENT_SCHEDULER_STATE", item) != null ? Math.round(schedulerNumber("AGENT_SCHEDULER_STATE", item)) : "–"; };
+			var tasks = schedulerTasks().filter(function(task) { return !(task.FLAGS || "").split(",").includes("hook"); }).length;
+			var failed = number("FAILED"), oneOffFailed = number("URGENT_FAILED");
+			return [
+				{ caption: "tasks", value: schedulerProperty("AGENT_SCHEDULER_TASKS") != null ? tasks : "–", failed: false, tip: "The tasks of the list, the hook tasks left out" },
+				{ caption: "done", value: number("DONE"), failed: false, tip: "The tasks of the list that are done, urgent ones too" },
+				{ caption: "failed", value: failed, failed: failed > 0, tip: "The tasks of the list that failed, urgent ones too" },
+				{ caption: "one-off done", value: number("URGENT_DONE"), failed: false, tip: "The one-off tasks that succeeded: submitted once, they leave the list when they end" },
+				{ caption: "one-off failed", value: oneOffFailed, failed: oneOffFailed > 0, tip: "The one-off tasks that failed: submitted once, they leave the list when they end" }
+			];
 		}
 
 		/* The exposure and the batch of the Imager Agent, and the progress of the task, while a task runs. */
@@ -1209,18 +1364,22 @@
 			}
 			if (running) {
 				var percent = Math.min(Math.max(Math.round(schedulerNumber("AGENT_SCHEDULER_TASK_PROGRESS", "PROGRESS")), 0), 100);
-				var text = "Task: " + percent + " % complete";
-				var sequence = schedulerRelatedProperty("SCRIPTING", "Scripting Agent", "SEQUENCE_STATE");
-				if (sequence != null && sequence.item("EXPOSURE_TOTAL") != null && Number(sequence.item("EXPOSURE_TOTAL").value) > 0) {
-					var total = Number(sequence.item("EXPOSURE_TOTAL").value);
-					var done = sequence.item("EXPOSURE") != null ? Number(sequence.item("EXPOSURE").value) : 0;
-					text += ", exposure " + schedulerClock(total) + " (" + schedulerClock(total - done) + " left)";
-				}
-				bars.push({ percent: percent, text: text });
+				bars.push({ percent: percent, text: "Task: " + percent + " % complete" });
 			} else {
 				bars.push({ percent: 0, text: "Task: none running" });
 			}
 			return bars;
+		}
+
+		/* The total and the remaining exposure of the running task */
+		function schedulerExposure() {
+			var sequence = schedulerCurrent() != null ? schedulerRelatedProperty("SCRIPTING", "Scripting Agent", "SEQUENCE_STATE") : null;
+			var total = sequence != null && sequence.item("EXPOSURE_TOTAL") != null ? Number(sequence.item("EXPOSURE_TOTAL").value) : 0;
+			if (!(total > 0)) {
+				return "–";
+			}
+			var done = sequence.item("EXPOSURE") != null ? Number(sequence.item("EXPOSURE").value) : 0;
+			return schedulerClock(total) + " (" + schedulerClock(total - done) + " remaining)";
 		}
 
 		/* ---- Process control ---- */
@@ -2500,6 +2659,35 @@
 				return wholeHours(now - 2 * 3600, now + 22 * 3600);
 			}
 			return wholeHours(start - 3600 - step, end + 3600);
+		}
+
+		var schedulerSunCache = { key: "", value: null };
+
+		/* The sunset and the sunrise of the night of the chart, to a minute; null when the site is not known or the Sun does not set or rise */
+		function schedulerSunTimes() {
+			var site = schedulerSite();
+			var key = JSON.stringify([ site, schedulerView.minute ]);
+			if (schedulerSunCache.key == key) {
+				return schedulerSunCache.value;
+			}
+			var value = null;
+			if (site != null) {
+				var range = schedulerNightWindow(schedulerView.minute * 60, site);
+				var up = function(t) { return schedulerSunAltitude(t, site) >= -0.833; };
+				var sunset = null;
+				var wasUp = up(range[0]);
+				for (var t = range[0] + 60; t <= range[1] && value == null; t += 60) {
+					var isUp = up(t);
+					if (wasUp && !isUp) {
+						sunset = t;
+					} else if (!wasUp && isUp && sunset != null) {
+						value = { sunset: sunset, sunrise: t };
+					}
+					wasUp = isUp;
+				}
+			}
+			schedulerSunCache = { key: key, value: value };
+			return value;
 		}
 
 		/* The runs of the timeline by task: finished, running and planned; the target is the position of the run itself, known only with its type */
