@@ -615,7 +615,178 @@ test('the editor of an @orbit task does not say that the task has no target', ()
 	assert.equal(f.js.schedulerEditorTarget(), null);
 	assert.doesNotMatch(f.js.schedulerEditorNoTargetText(), /no target/);
 	assert.match(f.js.schedulerEditorNoTargetText(), /@orbit/);
+	assert.equal(f.js.schedulerEditorHasChart(), false);
+	assert.match(page, /<template v-if="window\.schedulerEditorHasChart\(\)">/);
 	assert.match(page, /<div v-else class="px-1 small">\{\{window\.schedulerEditorNoTargetText\(\)\}\}<\/div>/);
+});
+
+const ORBIT = '// @task Vesta\n// @orbit a 2.3613660 e 0.0902037 i 7.14393 node 103.70135 peri 151.46856 M 81.19019 epoch 2026-06-09\n// @altitude > 35\n';
+const SITE = { latitude: 48.15, longitude: 17.1 };
+const seconds = time => Date.parse(time) / 1000;
+const skyRun = (id, start, end, state, type, target, name = 'Vesta') => `2026-12-16 | ${start} | ${end} | ${id} | ${name} | task | normal 50 | ${state} | - | - | ${type} | ${target} | -`;
+
+function skyFixture(texts, runs, header = ROW) {
+	const f = fixture();
+	f.view.minute = seconds('2026-12-16T21:00:00Z') / 60;
+	f.publish('Mount Agent', 'GEOGRAPHIC_COORDINATES', { LATITUDE: SITE.latitude, LONGITUDE: SITE.longitude, ELEVATION: 0 });
+	f.agent('AGENT_SCHEDULER_SETTINGS', { MIN_ALTITUDE: 20, MAX_ALTITUDE: 90 });
+	const tasks = { HEADER: TASKS };
+	for (const [ id, text ] of Object.entries(texts)) {
+		tasks[id] = `#${id} | ${js.schedulerKeyValue(text, 'task')} | PLANNED | - | normal 50 | 0/1 | 2 | 0h30 | - | - | - | -`;
+		f.agent('AGENT_SCHEDULER_TASK_' + id, { TASK: text });
+	}
+	f.agent('AGENT_SCHEDULER_TASKS', tasks);
+	f.timeline = (rows, columns = ROW) => f.agent('AGENT_SCHEDULER_TIMELINE', { HEADER: columns, ENTRIES: rows.join('\n') });
+	f.timeline(runs, header);
+	return f;
+}
+
+/* The chart coordinates of a position at a time, computed apart from the page's drawing */
+function skyPoint(target, time) {
+	const range = js.schedulerNightWindow(seconds('2026-12-16T21:00:00Z'), SITE);
+	const altitude = js.schedulerTargetAltitude(target.ra, target.dec, seconds(time), SITE);
+	return [ 28 + (seconds(time) - range[0]) / (range[1] - range[0]) * 362, 178 - altitude / 90 * 170 ];
+}
+
+const pathPoints = d => d.split(/[ML]/).filter(part => part.trim() != '').map(part => part.trim().split(' ').map(Number));
+
+function assertPath(d, target, start, end) {
+	const points = pathPoints(d);
+	for (const [ point, time ] of [ [ points[0], start ], [ points[points.length - 1], end ] ]) {
+		const expected = skyPoint(target, time);
+		assert.ok(Math.abs(point[0] - expected[0]) < 0.11 && Math.abs(point[1] - expected[1]) < 0.11, `${point} is not ${expected}`);
+	}
+}
+
+const EAST = { ra: 6, dec: 20 }, NORTH = { ra: 5, dec: 40 };
+
+test('the panel chart draws an @orbit task only for its runs, each from its own position', () => {
+	const f = skyFixture({ 4: ORBIT }, [
+		skyRun('#4.1', '2026-12-16T19:00:00Z', '2026-12-16T19:30:00Z', 'SUCCEEDED', 'orbit', '06:00:00 +20:00:00'),
+		skyRun('#4.2', '2026-12-16T20:50:00Z', '-', 'RUNNING', 'orbit', '05:00:00 +40:00:00'),
+		skyRun('#4.3', '2026-12-16T23:00:00Z', '2026-12-16T23:42:00Z', 'PLANNED', 'orbit', '06:00:00 +20:00:00')
+	]);
+	let chart = f.js.schedulerChart('panel');
+	assert.equal(chart.curves.length, 0);
+	assert.deepEqual(plain(chart.runs.map(run => run.cls)), [ 'scheduler-chart-ok', 'scheduler-chart-busy', 'scheduler-chart-idle' ]);
+	assertPath(chart.runs[0].d, EAST, '2026-12-16T19:00:00Z', '2026-12-16T19:30:00Z');
+	assertPath(chart.runs[1].d, NORTH, '2026-12-16T20:50:00Z', '2026-12-16T21:00:00Z');
+	assertPath(chart.runs[2].d, EAST, '2026-12-16T23:00:00Z', '2026-12-16T23:42:00Z');
+	assert.equal(chart.bars.length, 3);
+	assert.equal(chart.names.length, 0);
+	assert.equal(chart.limits.length, 1);
+	// selected: marked runs, the limit of the task and its name at the highest point of the runs
+	f.view.selected = '4';
+	chart = f.js.schedulerChart('panel');
+	assert.ok(chart.runs.every(run => / marked$/.test(run.cls)));
+	assert.deepEqual(plain(chart.limits.map(limit => limit.cls)), [ '', 'marked' ]);
+	assert.equal(chart.names.length, 1);
+	assert.equal(chart.names[0].text, 'Vesta');
+	const top = chart.runs.flatMap(run => pathPoints(run.d)).reduce((best, point) => (point[1] < best[1] ? point : best));
+	assert.ok(Math.abs(chart.names[0].x - top[0]) < 0.11);
+	assert.ok(Math.abs(chart.names[0].y - (top[1] - 4)) < 0.11);
+	// a new position of the same run redraws the cached chart
+	f.timeline([ skyRun('#4.3', '2026-12-16T23:00:00Z', '2026-12-16T23:42:00Z', 'PLANNED', 'orbit', '05:00:00 +40:00:00') ]);
+	assertPath(f.js.schedulerChart('panel').runs[0].d, NORTH, '2026-12-16T23:00:00Z', '2026-12-16T23:42:00Z');
+	// the limit is drawn without a run too
+	f.timeline([]);
+	chart = f.js.schedulerChart('panel');
+	assert.equal(chart.runs.length, 0);
+	assert.equal(chart.names.length, 0);
+	assert.equal(chart.limits.length, 2);
+});
+
+test('the orbit runs are clipped at the ends of the night shown', () => {
+	const range = js.schedulerNightWindow(seconds('2026-12-16T21:00:00Z'), SITE);
+	const iso = t => new Date(t * 1000).toISOString().replace('.000', '');
+	const pole = { ra: 2, dec: 80 };
+	const f = skyFixture({ 4: ORBIT }, [
+		skyRun('#4.1', iso(range[0] - 7200), iso(range[0] - 3600), 'SUCCEEDED', 'orbit', '02:00:00 +80:00:00'),
+		skyRun('#4.2', iso(range[0] - 1800), iso(range[0] + 1800), 'FAILED', 'orbit', '02:00:00 +80:00:00'),
+		skyRun('#4.3', iso(range[1] - 1800), iso(range[1] + 1800), 'PLANNED', 'orbit', '02:00:00 +80:00:00'),
+		skyRun('#4.4', iso(range[1] + 3600), iso(range[1] + 7200), 'PLANNED', 'orbit', '02:00:00 +80:00:00')
+	]);
+	const chart = f.js.schedulerChart('panel');
+	assert.deepEqual(plain(chart.runs.map(run => run.cls)), [ 'scheduler-chart-alert', 'scheduler-chart-idle' ]);
+	assertPath(chart.runs[0].d, pole, iso(range[0]), iso(range[0] + 1800));
+	assertPath(chart.runs[1].d, pole, iso(range[1] - 1800), iso(range[1]));
+});
+
+test('an orbit run without a published task is drawn and named from its row', () => {
+	const f = skyFixture({}, [ skyRun('#9.1', '2026-12-16T20:50:00Z', '-', 'RUNNING', 'orbit', '05:00:00 +40:00:00', 'Urgent comet') ]);
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#9.1 Urgent comet', REASON: '', STATE: 'RUNNING' });
+	const chart = f.js.schedulerChart('panel');
+	assert.equal(chart.curves.length, 0);
+	assertPath(chart.runs[0].d, NORTH, '2026-12-16T20:50:00Z', '2026-12-16T21:00:00Z');
+	assert.deepEqual(plain(chart.names.map(name => name.text)), [ 'Urgent comet' ]);
+});
+
+test('a task changed between @target and @orbit has every run once from the right position', () => {
+	const runs = [
+		skyRun('#4.1', '2026-12-16T19:00:00Z', '2026-12-16T19:30:00Z', 'SUCCEEDED', 'orbit', '05:00:00 +40:00:00'),
+		skyRun('#4.2', '2026-12-16T20:00:00Z', '2026-12-16T20:30:00Z', 'SUCCEEDED', 'radec', '06:00:00 +20:00:00')
+	];
+	for (const text of [ '// @task Vesta\n// @target 06:00:00 +20:00:00\n', ORBIT ]) {
+		const f = skyFixture({ 4: text }, runs);
+		f.view.selected = '4';
+		const chart = f.js.schedulerChart('panel');
+		assert.equal(chart.curves.length, text == ORBIT ? 0 : 1);
+		assert.equal(chart.runs.length, 2);
+		assertPath(chart.runs[0].d, NORTH, '2026-12-16T19:00:00Z', '2026-12-16T19:30:00Z');
+		assertPath(chart.runs[1].d, EAST, '2026-12-16T20:00:00Z', '2026-12-16T20:30:00Z');
+		assert.equal(chart.names.length, 1);
+	}
+});
+
+test('an @target task keeps its whole-night curve and draws its runs on it', () => {
+	const f = skyFixture({ 5: '// @task M42\n// @target 06:00:00 +20:00:00\n// @altitude > 30\n' }, [ skyRun('#5.1', '2026-12-16T22:00:00Z', '2026-12-16T22:30:00Z', 'PLANNED', 'radec', '05:00:00 +40:00:00', 'M42') ]);
+	f.view.selected = '5';
+	const chart = f.js.schedulerChart('panel');
+	assert.equal(chart.curves.length, 1);
+	assert.equal(chart.curves[0].cls, 'marked');
+	const xs = pathPoints(chart.curves[0].d).map(point => point[0]);
+	assert.ok(Math.max(...xs) - Math.min(...xs) > 200, 'the curve is not limited to the run');
+	assert.equal(chart.runs.length, 1);
+	assertPath(chart.runs[0].d, EAST, '2026-12-16T22:00:00Z', '2026-12-16T22:30:00Z');
+	assert.deepEqual(plain(chart.names.map(name => name.text)), [ 'M42' ]);
+	assert.equal(chart.limits.length, 2);
+});
+
+test('an agent without the TARGET_TYPE column gives no orbit curves', () => {
+	const f = skyFixture({ 4: ORBIT }, [ '2026-12-16 | 2026-12-16T22:00:00Z | 2026-12-16T22:30:00Z | #4.1 | Vesta | task | normal 50 | PLANNED | - | - | 06:00:00 +20:00:00 | -' ], ROW.replace('TARGET_TYPE | ', ''));
+	const chart = f.js.schedulerChart('panel');
+	assert.equal(chart.curves.length + chart.runs.length, 0);
+	assert.equal(chart.bars.length, 1);
+	f.js.schedulerOpenEditor('4', ORBIT);
+	assert.equal(f.js.schedulerEditorHasChart(), false);
+});
+
+test('the editor shows the chart of an @orbit task only with a run in the night shown', () => {
+	const planned = skyRun('#4.1', '2026-12-16T23:00:00Z', '2026-12-16T23:42:00Z', 'PLANNED', 'orbit', '06:00:00 +20:00:00');
+	const f = skyFixture({ 4: ORBIT }, [ planned, skyRun('#7.1', '2026-12-16T22:00:00Z', '2026-12-16T22:30:00Z', 'PLANNED', 'orbit', '05:00:00 +40:00:00', 'Ceres') ]);
+	f.js.schedulerOpenEditor('4', ORBIT);
+	assert.equal(f.js.schedulerEditorHasChart(), true);
+	const chart = f.js.schedulerChart('editor');
+	assert.equal(chart.curves.length, 0);
+	assert.equal(chart.runs.length, 1);
+	assert.equal(chart.runs[0].cls, 'scheduler-chart-idle marked');
+	assertPath(chart.runs[0].d, EAST, '2026-12-16T23:00:00Z', '2026-12-16T23:42:00Z');
+	assert.deepEqual(plain(chart.limits.map(limit => limit.cls)), [ '', 'marked' ]);
+	assert.deepEqual(plain(chart.notes), [ 'Planned tonight: 23:00-23:42 UTC.' ]);
+	// without a run, with one of another night and for an unsaved task the text says why
+	f.timeline([]);
+	assert.equal(f.js.schedulerEditorHasChart(), false);
+	assert.match(f.js.schedulerEditorNoTargetText(), /only for the time of its runs/);
+	f.timeline([ skyRun('#4.1', '2026-12-18T23:00:00Z', '2026-12-18T23:42:00Z', 'PLANNED', 'orbit', '06:00:00 +20:00:00') ]);
+	assert.equal(f.js.schedulerEditorHasChart(), false);
+	f.timeline([ planned ]);
+	f.view.editor.id = null;
+	assert.equal(f.js.schedulerEditorHasChart(), false);
+	// without a site the chart says so itself
+	f.view.editor.id = '4';
+	delete f.devices['Mount Agent'];
+	assert.equal(f.js.schedulerEditorHasChart(), true);
+	assert.equal(f.js.schedulerChart('editor').site, false);
 });
 
 test('an unknown time of the night is not shown', () => {

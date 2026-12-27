@@ -711,7 +711,7 @@
 										</div>
 										<div v-if="window.schedulerView.editor.page == 'scheduling'" class="col-12 scheduler-chart-column">
 											<div class="scheduler-section">{{window.schedulerEditorTargetTitle()}}</div>
-											<template v-if="window.schedulerEditorTarget() != null">
+											<template v-if="window.schedulerEditorHasChart()">
 												<template v-for="chart in [ window.schedulerChart('editor') ]" :key="'editor'">
 													<svg class="scheduler-chart px-1" v-bind="{ viewBox: '0 0 ' + chart.width + ' ' + chart.height }" role="img" aria-label="Altitude of the target tonight">
 														<rect class="scheduler-chart-plot" :x="chart.plot.x" :y="chart.plot.y" :width="chart.plot.w" :height="chart.plot.h"/>
@@ -1945,10 +1945,26 @@
 			return schedulerTarget(schedulerKeyValue(schedulerView.editor.text, "target"));
 		}
 
-		/* Why the editor shows no altitude chart: the chart draws only @target */
+		function schedulerEditorHasOrbit() {
+			return schedulerKeyValue(schedulerView.editor.text, "orbit") != null;
+		}
+
+		/* The chart shows the whole night of @target, but only the runs of @orbit */
+		function schedulerEditorHasChart() {
+			if (schedulerEditorTarget() != null) {
+				return true;
+			}
+			if (!schedulerEditorHasOrbit() || !schedulerChartRuns().some(function(run) { return run.id == schedulerView.editor.id && run.target != null; })) {
+				return false;
+			}
+			var chart = schedulerChart("editor");
+			return !chart.site || chart.runs.length > 0;
+		}
+
+		/* Why the editor shows no altitude chart */
 		function schedulerEditorNoTargetText() {
-			if (schedulerKeyValue(schedulerView.editor.text, "orbit") != null) {
-				return "The target of the task is computed from the orbital elements in @orbit. Its altitude is not drawn here.";
+			if (schedulerEditorHasOrbit()) {
+				return "The target of the task is computed from the orbital elements in @orbit. Its altitude is drawn only for the time of its runs, and there is none to draw tonight.";
 			}
 			return "The task has no target. Set one with RA and Dec or find an object in the catalog.";
 		}
@@ -2486,7 +2502,7 @@
 			return wholeHours(start - 3600 - step, end + 3600);
 		}
 
-		/* The runs of the timeline by task: finished, running and planned */
+		/* The runs of the timeline by task: finished, running and planned; the target is the position of the run itself, known only with its type */
 		function schedulerChartRuns() {
 			return schedulerRows("AGENT_SCHEDULER_TIMELINE").map(function(row) {
 				var match = /^#(\d+)\.\d+$/.exec(row.ID);
@@ -2495,7 +2511,7 @@
 				if (match == null || start == null) {
 					return null;
 				}
-				return { id: match[1], start: start, end: end != null ? end : Math.max(start + 60, schedulerView.minute * 60), light: schedulerRunLight(row.STATE).replace("-state", "") };
+				return { id: match[1], start: start, end: end != null ? end : Math.max(start + 60, schedulerView.minute * 60), light: schedulerRunLight(row.STATE).replace("-state", ""), name: row.NAME, orbit: row.TARGET_TYPE == "orbit", target: row.TARGET_TYPE ? schedulerTarget(row.TARGET) : null };
 			}).filter(function(run) { return run != null; });
 		}
 
@@ -2505,20 +2521,29 @@
 			return match != null && schedulerIsNumber(match[1]) ? Number(match[1]) : 0;
 		}
 
-		function schedulerChartTargets(which) {
-			if (which == "editor") {
-				var target = schedulerEditorTarget();
-				if (target == null) {
-					return [];
-				}
-				return [ { id: schedulerView.editor.id, name: schedulerKeyValue(schedulerView.editor.text, "task") || "", ra: target.ra, dec: target.dec, min: schedulerOwnAltitude(schedulerView.editor.text) } ];
-			}
+		/* The targets of the chart; ra and dec are null for @orbit, whose position is known only for its runs */
+		function schedulerChartTargets(which, runs) {
 			var targets = [];
+			var add = function(id, name, text) {
+				var target = schedulerTarget(schedulerKeyValue(text, "target"));
+				if (target != null || schedulerKeyValue(text, "orbit") != null) {
+					targets.push({ id: id, name: name, ra: target != null ? target.ra : null, dec: target != null ? target.dec : null, min: schedulerOwnAltitude(text) });
+				}
+			};
+			if (which == "editor") {
+				add(schedulerView.editor.id, schedulerKeyValue(schedulerView.editor.text, "task") || "", schedulerView.editor.text);
+				return targets;
+			}
 			schedulerTasks().forEach(function(task) {
 				var text = schedulerTaskText(task.id);
-				var target = text != null ? schedulerTarget(schedulerKeyValue(text, "target")) : null;
-				if (target != null) {
-					targets.push({ id: task.id, name: task.NAME, ra: target.ra, dec: target.dec, min: schedulerOwnAltitude(text) });
+				if (text != null) {
+					add(task.id, task.NAME, text);
+				}
+			});
+			/* orbit runs of a task without a published @target or @orbit: a one-off, deleted or edited task */
+			runs.forEach(function(run) {
+				if (run.orbit && !targets.some(function(target) { return target.id == run.id; })) {
+					targets.push({ id: run.id, name: run.name, ra: null, dec: null, min: 0 });
 				}
 			});
 			return targets;
@@ -2531,11 +2556,11 @@
 			var site = schedulerSite();
 			var now = schedulerView.minute * 60;
 			var limits = [ schedulerNumber("AGENT_SCHEDULER_SETTINGS", "MIN_ALTITUDE"), schedulerItem("AGENT_SCHEDULER_SETTINGS", "MAX_ALTITUDE") != null ? schedulerNumber("AGENT_SCHEDULER_SETTINGS", "MAX_ALTITUDE") : 90 ];
-			var targets = schedulerChartTargets(which);
 			var current = schedulerCurrent();
 			var marked = which == "editor" ? schedulerView.editor.id || "" : schedulerView.editor.open ? schedulerView.editor.id : schedulerView.selected;
 			var running = current != null ? current.id : null;
 			var runs = schedulerChartRuns().filter(function(run) { return which != "editor" || run.id == schedulerView.editor.id; });
+			var targets = schedulerChartTargets(which, runs);
 			var key = JSON.stringify([ site, now, limits, targets, marked, running, runs ]);
 			var cached = schedulerChartCache[which];
 			if (cached != null && cached.key == key) {
@@ -2606,29 +2631,48 @@
 				var order = which == "editor" ? targets : targets.filter(function(target) { return target.id != marked && target.id != running; }).concat(targets.filter(function(target) { return target.id != marked && target.id == running; }), targets.filter(function(target) { return target.id == marked; }));
 				order.forEach(function(target) {
 					var isMarked = which == "editor" || target.id == marked;
-					var altitudeAt = function(t) { return schedulerTargetAltitude(target.ra, target.dec, t, site); };
+					var best = range[0], bestAltitude = -90;
+					var altitudeOf = function(position) { return function(t) { return schedulerTargetAltitude(position.ra, position.dec, t, site); }; };
+					var highest = function(altitudeAt, from, to) {
+						for (var t = from; ; t += 300) {
+							var at = Math.min(t, to);
+							var altitude = altitudeAt(at);
+							if (altitude > bestAltitude) {
+								bestAltitude = altitude;
+								best = at;
+							}
+							if (at >= to) {
+								break;
+							}
+						}
+					};
 					if (isMarked && target.min > limits[0]) {
 						chart.limits.push({ y: yOf(target.min), cls: "marked" });
 					}
-					chart.curves.push({ d: curve(altitudeAt, range[0], range[1]), cls: isMarked ? "marked" : "" });
-					runs.filter(function(run) { return run.id == target.id && run.end >= range[0] && run.start <= range[1]; }).forEach(function(run) {
-						chart.runs.push({ d: curve(altitudeAt, Math.max(run.start, range[0]), Math.min(run.end, range[1])), cls: "scheduler-chart-" + run.light + (isMarked ? " marked" : "") });
-					});
-					var best = range[0], bestAltitude = -90;
-					for (var t = range[0]; t <= range[1]; t += 300) {
-						var altitude = altitudeAt(t);
-						if (altitude > bestAltitude) {
-							bestAltitude = altitude;
-							best = t;
-						}
+					if (target.ra != null) {
+						chart.curves.push({ d: curve(altitudeOf(target), range[0], range[1]), cls: isMarked ? "marked" : "" });
+						highest(altitudeOf(target), range[0], range[1]);
 					}
+					runs.filter(function(run) { return run.id == target.id && run.end >= range[0] && run.start <= range[1]; }).forEach(function(run) {
+						var position = run.orbit || target.ra == null ? run.target : target;
+						if (position == null) {
+							return;
+						}
+						var from = Math.max(run.start, range[0]), to = Math.min(run.end, range[1]);
+						chart.runs.push({ d: curve(altitudeOf(position), from, to), cls: "scheduler-chart-" + run.light + (isMarked ? " marked" : "") });
+						if (target.ra == null) {
+							highest(altitudeOf(position), from, to);
+						}
+					});
 					if (bestAltitude > 0 && (isMarked || target.id == running)) {
 						var x = xOf(best);
 						chart.names.push({ x: Math.min(Math.max(x, plot.x + 30), plot.x + plot.w - 30), y: Math.max(plot.y + 10, yOf(bestAltitude) - 4), text: target.name.length > 24 ? target.name.substring(0, 23) + "…" : target.name, anchor: "middle" });
 					}
 					if (which == "editor") {
 						var hm = function(t) { return new Date(t * 1000).toISOString().substring(11, 16); };
-						chart.notes.push(bestAltitude > 0 ? "Highest tonight: " + Math.round(bestAltitude) + "° at " + hm(best) + " UTC." : "The target stays below the horizon tonight.");
+						if (target.ra != null) {
+							chart.notes.push(bestAltitude > 0 ? "Highest tonight: " + Math.round(bestAltitude) + "° at " + hm(best) + " UTC." : "The target stays below the horizon tonight.");
+						}
 						var planned = runs.filter(function(run) { return run.light == "idle" && run.end >= now; });
 						chart.notes.push(planned.length > 0 ? "Planned tonight: " + planned.map(function(run) { return hm(run.start) + "-" + hm(run.end); }).join(", ") + " UTC." : "No run of the task is planned tonight.");
 					}
