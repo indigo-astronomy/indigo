@@ -65,7 +65,6 @@ Driver is developed and tested with:
 - 2026-09-24 23:20 3.0.0.65 mac arm64 Pegasus NYX-101 35/35 OK
 - 2026-09-24 23:26 3.0.0.65 mac arm64 Pegasus NYX-101 (WiFi) 35/35 OK
 - 2026-10-01 22:47 3.0.0.69 linux x64 On-Step 35/35 OK
-- 2026-10-06 23:50 3.0.0.77 linux arm64 NYX-101 35/35 OK
 - 2026-10-06 23:58 3.0.0.77 linux arm64 esp32go 35/35 OK
 - 2026-10-07 00:04 3.0.0.77 linux arm64 OpenAstroTracker 35/29 Failed
 - 2026-10-07 00:52 3.0.0.79 linux arm64 On-Step 35/35 OK
@@ -74,3 +73,4 @@ Driver is developed and tested with:
 - 2026-10-07 02:19 3.0.0.80 linux arm64 aGotino 35/35 OK
 - 2026-12-24 10:29 3.0.0.100 linux x64 simulator 207/207 OK
 - 2026-12-26 23:23 3.0.0.102 mac arm64 simulator 210/210 OK
+- 2026-12-27 09:17 3.0.0.102 linux arm64 NYX-101 35/35 OK

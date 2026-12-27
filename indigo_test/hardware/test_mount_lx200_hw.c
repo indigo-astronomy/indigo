@@ -826,13 +826,20 @@ static void lx200_unparks_the_mount(void) {
 	} else {
 		printf("    the detected model publishes no park control\n");
 	}
-	ASSERT_TRUE(hw_wait_settled(mount, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, POLL_TIMEOUT));
+	if (initial_parked) {
+		// The refused slew keeps its ALERT over the polls and through the unpark, until the next request.
+		ASSERT_TRUE(wait_for_poll());
+		ASSERT_EQ_INT(INDIGO_ALERT_STATE, hw_property_state(mount, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME));
+	} else {
+		ASSERT_TRUE(hw_wait_settled(mount, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, POLL_TIMEOUT));
+	}
 	printf("    ready at RA %.4f DEC %.4f\n", current_ra(), current_dec());
 	// A mount standing at the pole has to be taken away from it before the motion scenarios can
-	// measure anything on the right ascension axis.
-	if (current_dec() > WORK_DEC) {
+	// measure anything on the right ascension axis. After a refused slew the mount is sent there or
+	// to where it already points, which clears the ALERT.
+	if (initial_parked || current_dec() > WORK_DEC) {
 		ASSERT_TRUE(hw_set_switch(mount, MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME, INDIGO_OK_STATE, SHORT_TIMEOUT));
-		ASSERT_TRUE(slew_to(current_ra(), WORK_DEC));
+		ASSERT_TRUE(slew_to(current_ra(), fmin(current_dec(), WORK_DEC)));
 	}
 }
 
@@ -1109,9 +1116,12 @@ static void lx200_keeps_tracking_while_slewing(void) {
 }
 
 // Starts a goto, waits until the controller itself reports the slew, aborts it and answers how
-// long the whole goto took. MOUNT_ABORT_MOTION is dispatched at urgent priority, so an abort
-// requested before the goto handler has run jumps ahead of it and halts a mount that has not
-// started moving yet, which is why the wait is on the controller and not on the request.
+// long the whole goto took. The aborted goto ends ALERT at once and keeps it until the next
+// request, so the end of the motion is read from the SLEW light: it is BUSY while the controller
+// reports the slew and follows the ALERT once the mount stands. MOUNT_ABORT_MOTION is dispatched
+// at urgent priority, so an abort requested before the goto handler has run jumps ahead of it and
+// halts a mount that has not started moving yet, which is why the wait is on the controller and
+// not on the request.
 static bool abort_a_slew(double ra, double dec, double *elapsed) {
 	double started = indigo_monotonic_time();
 	hw_forget_states();
@@ -1122,9 +1132,17 @@ static bool abort_a_slew(double ra, double dec, double *elapsed) {
 	if (!hw_set_switch(mount, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, INDIGO_OK_STATE, SHORT_TIMEOUT)) {
 		return false;
 	}
-	if (!hw_wait_settled(mount, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, MOTION_TIMEOUT)) {
+	if (!hw_wait_settled(mount, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_ALERT_STATE, SHORT_TIMEOUT)) {
 		return false;
 	}
+	double deadline = indigo_monotonic_time() + MOTION_TIMEOUT;
+	do {
+		if (!wait_for_poll()) {
+			return false;
+		}
+		// the poll publishes the coordinates and the SLEW light right after the time
+		indigo_usleep(100000);
+	} while (state_light(MOUNT_STATE_SLEW_ITEM_NAME) == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline);
 	*elapsed = indigo_monotonic_time() - started;
 	// The slew was published as running before the abort ended it.
 	if ((hw_states_seen(mount, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) & (1u << INDIGO_BUSY_STATE)) == 0) {
@@ -1158,7 +1176,8 @@ static void lx200_aborts_a_slew_and_accepts_a_fresh_one(void) {
 		full = indigo_monotonic_time() - started;
 		ASSERT_TRUE(abort_a_slew(ra, dec, &elapsed));
 		printf("    the %.0f degree slew takes %.1f s, the aborted one ended after %.1f s\n", offset, full, elapsed);
-		ASSERT_EQ_INT(INDIGO_IDLE_STATE, state_light(MOUNT_STATE_SLEW_ITEM_NAME));
+		ASSERT_EQ_INT(INDIGO_ALERT_STATE, state_light(MOUNT_STATE_SLEW_ITEM_NAME));
+		ASSERT_EQ_INT(INDIGO_ALERT_STATE, hw_property_state(mount, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME));
 		ASSERT_TRUE(elapsed + ABORT_MARGIN < full);
 		// This firmware now reports the target it never reached, so the mount points short of
 		// what it publishes by whatever the abort cut off. Nothing the driver sends can find
@@ -1172,7 +1191,8 @@ static void lx200_aborts_a_slew_and_accepts_a_fresh_one(void) {
 	}
 	ASSERT_TRUE(abort_a_slew(ra, dec, &elapsed));
 	printf("    abort stopped the slew at RA %.4f DEC %.4f after %.1f s, %.4f deg short of the target\n", current_ra(), current_dec(), elapsed, separation(current_ra(), current_dec(), ra, dec));
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, state_light(MOUNT_STATE_SLEW_ITEM_NAME));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state_light(MOUNT_STATE_SLEW_ITEM_NAME));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, hw_property_state(mount, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME));
 	// The abort has to have stopped the mount before it arrived; a mount that reached the target
 	// anyway would leave nothing to abort and say nothing about the abort path.
 	ASSERT_TRUE(separation(current_ra(), current_dec(), ra, dec) > 0.1);
