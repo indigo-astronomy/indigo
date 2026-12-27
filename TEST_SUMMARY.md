@@ -314,7 +314,7 @@
 |  | 2026-10-10 21:50 | 3.0.0.15 | mac arm64 | simulator | 36 / 36 | ✅ OK |
 |  | 2026-10-11 10:11 | 3.0.0.15 | linux arm64 | AGadget FocusDreamPro | 15 / 15 | ✅ OK |
 | focuser_ioptron | 2026-09-27 00:32 | 3.0.0.10 | linux x64 | simulator | 42 / 42 | ✅ OK |
-|  | 2026-10-10 03:50 | 3.0.0.12 | mac arm64 | simulator | 47 / 47 | ✅ OK |
+|  | 2026-12-27 10:35 | 3.0.0.14 | mac arm64 | simulator | 52 / 52 | ✅ OK |
 | focuser_lacerta | 2026-10-10 02:23 | 3.0.0.10 | mac arm64 | simulator | 50 / 50 | ✅ OK |
 | focuser_lakeside | 2026-10-09 20:37 | 3.0.0.11 | linux arm64 | LakesideAstro Arduino simulator (ESP32-S3) | 8 / 8 | ✅ OK |
 |  | 2026-10-10 03:23 | 3.0.0.12 | mac arm64 | simulator | 42 / 42 | ✅ OK |

@@ -26,6 +26,7 @@ static bool trace, headless, motion_active, injected, failed_read, frozen;
 static volatile sig_atomic_t running = 1;
 static int serial_fd = -1, direction = 1;
 static int temperature = 29465;
+static double reverse_time;
 static serial_motion motion;
 
 static void event(const char *kind, const char *value) {
@@ -57,6 +58,13 @@ static bool reply(const char *format, ...) {
 static void stop_signal(int signal) {
 	(void)signal;
 	running = 0;
+}
+
+static void update_direction(void) {
+	if (reverse_time > 0 && serial_motion_time() >= reverse_time) {
+		reverse_time = 0;
+		direction = !direction;
+	}
 }
 
 static void update_motion(void) {
@@ -162,10 +170,17 @@ static void dispatch(const char *text) {
 	if (inject(command)) {
 		return;
 	}
+	update_direction();
 	int position = frozen ? (int)motion.position : (int)serial_motion_update(&motion);
 	switch (command) {
-		case 'D': reply("%06d%02d%04d#", position, !strcmp(profile, "unknown") ? 9 : model, 4); break;
-		case 'I': reply("%07d%d%05d%d#", position, frozen || motion.duration > 0, temperature, direction); break;
+		case 'D':
+			// The iAFS with firmware 0100 reports no position here, the status is the only source of it.
+			reply("%06d%02d%04d#", model == 3 ? 0 : position, !strcmp(profile, "unknown") ? 9 : model, model == 3 ? 100 : 4);
+			break;
+		case 'I':
+			// The iAFS sends the position as a sign and six digits, the iEAF as seven digits.
+			reply(model == 3 ? "%+07d%d%05d%d#" : "%07d%d%05d%d#", position, frozen || motion.duration > 0, temperature, direction);
+			break;
 		case 'M': {
 			int value = atoi(text + 3);
 			serial_motion_start(&motion, value < 0 ? 0 : value > 99999 ? 99999 : value, 5000);
@@ -181,7 +196,16 @@ static void dispatch(const char *text) {
 			frozen = motion_active = false;
 			break;
 		case 'Z': serial_motion_sync(&motion, 0); motion_active = false; break;
-		case 'R': direction = !direction; break;
+		case 'R':
+			if (!strcmp(profile, "iafs_reverse_delay")) {
+				reverse_time = serial_motion_time() + 1.5;
+			} else {
+				direction = !direction;
+			}
+			if (!strcmp(profile, "iafs_reverse_reply")) {
+				reply("1#");
+			}
+			break;
 	}
 }
 
@@ -204,7 +228,7 @@ int main(int argc, char **argv) {
 		}
 	}
 	serial_motion_sync(&motion, 1000);
-	if (!strcmp(profile, "iafs") || !strcmp(profile, "alternate")) {
+	if (!strncmp(profile, "iafs", 4) || !strcmp(profile, "alternate")) {
 		model = 3;
 	}
 	if (!strcmp(profile, "alternate")) {

@@ -34,4 +34,4 @@ Movement requests and zero/reverse are rejected during motion. 100 unchanged mov
 ## Testing
 
 - 2026-09-27 00:32 3.0.0.10 linux x64 simulator 42/42 OK
-- 2026-10-10 03:50 3.0.0.12 mac arm64 simulator 47/47 OK
+- 2026-12-27 10:35 3.0.0.14 mac arm64 simulator 52/52 OK

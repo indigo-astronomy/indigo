@@ -39,7 +39,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300000D
+#define DRIVER_VERSION       0x0300000E
 #define DRIVER_NAME          "indigo_focuser_ioptron"
 #define DRIVER_LABEL         "iOptron iEAF Focuser"
 #define FOCUSER_DEVICE_NAME  "iOptron iEAF"
@@ -48,6 +48,7 @@
 //+ define
 
 #define RESPONSE             (PRIVATE_DATA->response)
+#define REVERSE_TIMEOUT      5
 
 //- define
 
@@ -68,6 +69,7 @@ typedef struct {
 	char response[32];
 	int position, temperature, last_position, stalled;
 	bool reversed, moving, active, uncertain, failed;
+	double reverse_deadline;
 	//- data
 } ioptron_private_data;
 
@@ -111,9 +113,23 @@ static bool ioptron_field(const char *text, int count, int *value) {
 	return true;
 }
 
+// The status position takes seven characters: seven digits from the iEAF, a sign and six digits from the iAFS.
+static bool ioptron_position(const char *text, int *value) {
+	if (*text != '+' && *text != '-') {
+		return ioptron_field(text, 7, value);
+	}
+	if (!ioptron_field(text + 1, 6, value)) {
+		return false;
+	}
+	if (*text == '-') {
+		*value = -*value;
+	}
+	return true;
+}
+
 static bool ioptron_status(indigo_device *device) {
 	int position = 0, moving = 0, temperature = 0, direction = 0;
-	if (!ioptron_command(device, true, ":FI#") || strlen(RESPONSE) != 14 || !ioptron_field(RESPONSE, 7, &position) || !ioptron_field(RESPONSE + 7, 1, &moving) || !ioptron_field(RESPONSE + 8, 5, &temperature) || !ioptron_field(RESPONSE + 13, 1, &direction) || position > 99999 || moving > 1 || direction > 1) {
+	if (!ioptron_command(device, true, ":FI#") || strlen(RESPONSE) != 14 || !ioptron_position(RESPONSE, &position) || !ioptron_field(RESPONSE + 7, 1, &moving) || !ioptron_field(RESPONSE + 8, 5, &temperature) || !ioptron_field(RESPONSE + 13, 1, &direction) || abs(position) > 99999 || moving > 1 || direction > 1) {
 		return false;
 	}
 	PRIVATE_DATA->position = position;
@@ -212,6 +228,31 @@ static void motion_finalizer(indigo_device *device) {
 		}
 		ioptron_motion_state(device, INDIGO_BUSY_STATE);
 		indigo_execute_handler_in(device, 0.1, motion_finalizer);
+	}
+}
+
+static void ioptron_reverse_result(indigo_device *device, bool result) {
+	if (result) {
+		indigo_apply_switch_targets(FOCUSER_REVERSE_MOTION_PROPERTY);
+		FOCUSER_REVERSE_MOTION_PROPERTY->state = INDIGO_OK_STATE;
+	} else {
+		indigo_set_switch(FOCUSER_REVERSE_MOTION_PROPERTY, PRIVATE_DATA->reversed ? FOCUSER_REVERSE_MOTION_ENABLED_ITEM : FOCUSER_REVERSE_MOTION_DISABLED_ITEM, true);
+		FOCUSER_REVERSE_MOTION_PROPERTY->state = INDIGO_ALERT_STATE;
+	}
+	indigo_update_property(device, FOCUSER_REVERSE_MOTION_PROPERTY, NULL);
+}
+
+// Waits for the direction read by the status and motion polls. It sends no status request of its own, a second
+// reader could take the end of a motion away from the poll that has to publish it.
+static void reverse_finalizer(indigo_device *device) {
+	if (!IS_CONNECTED) {
+		return;
+	}
+	bool confirmed = PRIVATE_DATA->reversed == indigo_get_switch_target(FOCUSER_REVERSE_MOTION_PROPERTY, FOCUSER_REVERSE_MOTION_ENABLED_ITEM_NAME);
+	if (confirmed || indigo_monotonic_time() >= PRIVATE_DATA->reverse_deadline) {
+		ioptron_reverse_result(device, confirmed);
+	} else {
+		indigo_execute_handler_in(device, 0.1, reverse_finalizer);
 	}
 }
 
@@ -366,23 +407,24 @@ static void focuser_steps_handler(indigo_device *device) {
 }
 
 static void focuser_reverse_motion_handler(indigo_device *device) {
-	FOCUSER_REVERSE_MOTION_PROPERTY->state = INDIGO_OK_STATE;
 	//+ focuser.FOCUSER_REVERSE_MOTION.on_change
 	// The status poll may overwrite the value between the copy of the request and this handler, the target keeps
 	// the request. On failure the switch shows the direction the focuser last reported.
 	bool requested = indigo_get_switch_target(FOCUSER_REVERSE_MOTION_PROPERTY, FOCUSER_REVERSE_MOTION_ENABLED_ITEM_NAME);
 	bool result = IS_CONNECTED && !PRIVATE_DATA->active && !PRIVATE_DATA->moving && !PRIVATE_DATA->uncertain && ioptron_status(device);
+	bool pending = false;
 	if (result && requested != PRIVATE_DATA->reversed) {
-		result = ioptron_command(device, false, ":FR#") && ioptron_status(device) && PRIVATE_DATA->reversed == requested;
+		result = ioptron_command(device, false, ":FR#");
+		// The iAFS may show the new direction later, or the read may fail, the finalizer waits for a later poll.
+		pending = result && !(ioptron_status(device) && PRIVATE_DATA->reversed == requested);
 	}
-	if (result) {
-		indigo_apply_switch_targets(FOCUSER_REVERSE_MOTION_PROPERTY);
+	if (pending) {
+		PRIVATE_DATA->reverse_deadline = indigo_monotonic_time() + REVERSE_TIMEOUT;
+		indigo_execute_handler_in(device, 0.1, reverse_finalizer);
 	} else {
-		indigo_set_switch(FOCUSER_REVERSE_MOTION_PROPERTY, PRIVATE_DATA->reversed ? FOCUSER_REVERSE_MOTION_ENABLED_ITEM : FOCUSER_REVERSE_MOTION_DISABLED_ITEM, true);
-		FOCUSER_REVERSE_MOTION_PROPERTY->state = INDIGO_ALERT_STATE;
+		ioptron_reverse_result(device, result);
 	}
 	//- focuser.FOCUSER_REVERSE_MOTION.on_change
-	indigo_update_property(device, FOCUSER_REVERSE_MOTION_PROPERTY, NULL);
 }
 
 static void focuser_abort_motion_handler(indigo_device *device) {

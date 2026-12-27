@@ -385,7 +385,7 @@ static void capabilities(void) {
 	SERIAL_CHECK_TRUE(find_cached_item(FOCUSER_STEPS_PROPERTY_NAME, FOCUSER_STEPS_ITEM_NAME)->number.max == 99999);
 	// Identity and firmware the controller reported, and the connect sequence: identity first, then status.
 	SERIAL_CHECK_TRUE(!strcmp(find_cached_item(INFO_PROPERTY_NAME, INFO_DEVICE_MODEL_ITEM_NAME)->text.value, !strcmp(current_profile, "iafs") ? "iAFS" : "iEAF"));
-	SERIAL_CHECK_TRUE(!strcmp(find_cached_item(INFO_PROPERTY_NAME, INFO_DEVICE_FW_REVISION_ITEM_NAME)->text.value, "0004"));
+	SERIAL_CHECK_TRUE(!strcmp(find_cached_item(INFO_PROPERTY_NAME, INFO_DEVICE_FW_REVISION_ITEM_NAME)->text.value, !strcmp(current_profile, "iafs") ? "0100" : "0004"));
 	SERIAL_CHECK_TRUE(!strcmp(nth_command(0), ":DeviceInfo#"));
 	SERIAL_CHECK_TRUE(!strcmp(nth_command(1), ":FI#"));
 	SERIAL_CHECK_TRUE(wait_for_number_item_value(FOCUSER_TEMPERATURE_PROPERTY_NAME, FOCUSER_TEMPERATURE_ITEM_NAME, 21.5, .01));
@@ -782,12 +782,13 @@ static bool exchange(indigo_uni_handle *handle, const char *command, const char 
 }
 
 static void simulator_protocol(void) {
+	bool iafs = !strcmp(current_profile, "iafs");
 	indigo_uni_handle *handle = indigo_uni_open_serial_with_speed(fixture.port, 115200, INDIGO_LOG_DEBUG);
 	SERIAL_CHECK_TRUE(handle != NULL);
-	SERIAL_CHECK_TRUE(exchange(handle, ":DeviceInfo#", !strcmp(current_profile, "iafs") ? "001000030004" : "001000020004"));
-	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", "00010000294651"));
+	SERIAL_CHECK_TRUE(exchange(handle, ":DeviceInfo#", iafs ? "000000030100" : "001000020004"));
+	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", iafs ? "+0010000294651" : "00010000294651"));
 	SERIAL_CHECK_TRUE(exchange(handle, ":FR#", NULL));
-	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", "00010000294650"));
+	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", iafs ? "+0010000294650" : "00010000294650"));
 	SERIAL_CHECK_TRUE(exchange(handle, ":FM   5000#", NULL));
 	indigo_usleep(300000);
 	SERIAL_CHECK_TRUE(exchange(handle, ":FQ#", NULL));
@@ -800,12 +801,12 @@ static void simulator_protocol(void) {
 	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", response));
 	SERIAL_CHECK_TRUE(exchange(handle, ":FM   5000#", NULL));
 	SERIAL_CHECK_TRUE(exchange(handle, ":FZ#", NULL));
-	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", "00000000294650"));
+	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", iafs ? "+0000000294650" : "00000000294650"));
 	SERIAL_CHECK_TRUE(exchange(handle, ":FM      0#", NULL));
-	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", "00000000294650"));
+	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", iafs ? "+0000000294650" : "00000000294650"));
 	SERIAL_CHECK_TRUE(exchange(handle, ":FM     10#", NULL));
 	indigo_usleep(600000);
-	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", "00000100294650"));
+	SERIAL_CHECK_TRUE(exchange(handle, ":FI#", iafs ? "+0000100294650" : "00000100294650"));
 cleanup:
 	indigo_uni_close(&handle);
 }
@@ -824,16 +825,116 @@ static void readback_failure(void) {
 		SERIAL_CHECK_TRUE(number_change(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 50000, INDIGO_BUSY_STATE));
 	}
 	SERIAL_CHECK_TRUE(fault(command, "readfail"));
-	SERIAL_CHECK_TRUE(switch_change(property, item, true, INDIGO_ALERT_STATE));
+	if (strcmp(command, "R")) {
+		SERIAL_CHECK_TRUE(switch_change(property, item, true, INDIGO_ALERT_STATE));
+	}
 	if (!strcmp(command, "Z")) {
 		SERIAL_CHECK_TRUE(at_position(0));
 	}
+	atomic_store(&reverse_results, 0);
+	atomic_store(&reverse_watch, !strcmp(command, "R"));
 	SERIAL_CHECK_TRUE(switch_change(property, item, true, INDIGO_OK_STATE));
 	if (!strcmp(command, "R")) {
+		SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, atomic_load(&reverse_first_state));
+		// One lost status reply does not fail the request, the next status poll confirms the direction.
 		SERIAL_CHECK_TRUE(commands(":FR#") == 1);
 	}
 	SERIAL_CHECK_TRUE(number_change(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 800, INDIGO_OK_STATE));
 cleanup:
+	atomic_store(&reverse_watch, false);
+	driver_stop();
+}
+
+// The iAFS reports a signed position, also below the zero point.
+static void signed_position(void) {
+	SERIAL_CHECK_TRUE(driver_start());
+	SERIAL_CHECK_TRUE(at_position(1000));
+	SERIAL_CHECK_TRUE(fault("external", "45630"));
+	SERIAL_CHECK_TRUE(at_position(45630));
+	SERIAL_CHECK_TRUE(fault("external", "-12"));
+	SERIAL_CHECK_TRUE(at_position(-12));
+	SERIAL_CHECK_TRUE(number_change(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 800, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(at_position(800));
+cleanup:
+	driver_stop();
+}
+
+// The iAFS confirms :FR# late or answers it: the request stays BUSY until the status shows the direction, the first
+// result is OK and the toggle is sent once per change. A move works afterwards.
+static void reverse_confirmation(void) {
+	SERIAL_CHECK_TRUE(driver_start());
+	for (int i = 0; i < 2; i++) {
+		bool enabled = i == 0;
+		atomic_store(&reverse_results, 0);
+		atomic_store(&reverse_watch, true);
+		SERIAL_CHECK_TRUE(switch_change(FOCUSER_REVERSE_MOTION_PROPERTY_NAME, enabled ? FOCUSER_REVERSE_MOTION_ENABLED_ITEM_NAME : FOCUSER_REVERSE_MOTION_DISABLED_ITEM_NAME, true, INDIGO_OK_STATE));
+		SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, atomic_load(&reverse_first_state));
+		SERIAL_CHECK_TRUE(atomic_load(&reverse_first_enabled) == enabled);
+		SERIAL_CHECK_EQ_INT(i + 1, commands(":FR#"));
+		atomic_store(&reverse_watch, false);
+	}
+	SERIAL_CHECK_TRUE(number_change(FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 800, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(at_position(800));
+cleanup:
+	atomic_store(&reverse_watch, false);
+	driver_stop();
+}
+
+// Requests the reversal and returns 0.3 s after the simulator received :FR#: the driver already waits for the direction,
+// which the simulator shows 1.5 s after the command.
+static bool start_delayed_reverse(void) {
+	atomic_store(&reverse_results, 0);
+	atomic_store(&reverse_watch, true);
+	if (indigo_change_switch_property_1(&simulator_test_client, ioptron_focuser.device_name, FOCUSER_REVERSE_MOTION_PROPERTY_NAME, FOCUSER_REVERSE_MOTION_ENABLED_ITEM_NAME, true) != INDIGO_OK) {
+		return false;
+	}
+	for (int i = 0; i < 100 && commands(":FR#") == 0; i++) {
+		indigo_usleep(10000);
+	}
+	indigo_usleep(300000);
+	return commands(":FR#") == 1 && atomic_load(&reverse_results) == 0;
+}
+
+// The wait for the direction does not hold the queue: a move requested meanwhile is sent at once.
+static void reverse_wait_move(void) {
+	SERIAL_CHECK_TRUE(driver_start());
+	SERIAL_CHECK_TRUE(start_delayed_reverse());
+	SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&simulator_test_client, ioptron_focuser.device_name, FOCUSER_POSITION_PROPERTY_NAME, FOCUSER_POSITION_ITEM_NAME, 5000));
+	for (int i = 0; i < 50 && commands(":FM") == 0; i++) {
+		indigo_usleep(10000);
+	}
+	SERIAL_CHECK_EQ_INT(1, commands(":FM   5000#"));
+	SERIAL_CHECK_EQ_INT(0, atomic_load(&reverse_results));
+	SERIAL_CHECK_TRUE(at_position(5000));
+	SERIAL_CHECK_TRUE(wait_for_property_state(FOCUSER_REVERSE_MOTION_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(INDIGO_OK_STATE, atomic_load(&reverse_first_state));
+	SERIAL_CHECK_TRUE(atomic_load(&reverse_first_enabled));
+	SERIAL_CHECK_EQ_INT(1, commands(":FR#"));
+	SERIAL_CHECK_EQ_INT(1, commands(":FM"));
+cleanup:
+	atomic_store(&reverse_watch, false);
+	driver_stop();
+}
+
+// A disconnect ends the wait: nothing more is sent, and the next session starts with the direction the device reports.
+static void reverse_wait_disconnect(void) {
+	SERIAL_CHECK_TRUE(driver_start());
+	SERIAL_CHECK_TRUE(start_delayed_reverse());
+	disconnect_serial_device(&ioptron_focuser);
+	SERIAL_CHECK_TRUE(!context.connected);
+	int sent = commands("");
+	SERIAL_CHECK_EQ_INT(0, atomic_load(&reverse_results));
+	indigo_usleep(1500000);
+	SERIAL_CHECK_EQ_INT(sent, commands(""));
+	SERIAL_CHECK_EQ_INT(0, atomic_load(&reverse_results));
+	atomic_store(&reverse_watch, false);
+	SERIAL_CHECK_TRUE(connect_serial_device(&ioptron_focuser, fixture.port));
+	SERIAL_CHECK_TRUE(find_cached_property(FOCUSER_REVERSE_MOTION_PROPERTY_NAME)->state == INDIGO_OK_STATE);
+	SERIAL_CHECK_TRUE(find_cached_item(FOCUSER_REVERSE_MOTION_PROPERTY_NAME, FOCUSER_REVERSE_MOTION_ENABLED_ITEM_NAME)->sw.value);
+	SERIAL_CHECK_TRUE(switch_change(FOCUSER_REVERSE_MOTION_PROPERTY_NAME, FOCUSER_REVERSE_MOTION_DISABLED_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(2, commands(":FR#"));
+cleanup:
+	atomic_store(&reverse_watch, false);
 	driver_stop();
 }
 
@@ -1025,6 +1126,11 @@ int main(void) {
 		{ "zero_readback_failure", readback_failure, "zero" },
 		{ "reverse_readback_failure", readback_failure, "reverse" },
 		{ "abort_readback_failure", readback_failure, "abort" },
+		{ "signed_position", signed_position, "iafs" },
+		{ "reverse_delay", reverse_confirmation, "iafs_reverse_delay" },
+		{ "reverse_reply", reverse_confirmation, "iafs_reverse_reply" },
+		{ "reverse_wait_move", reverse_wait_move, "iafs_reverse_delay" },
+		{ "reverse_wait_disconnect", reverse_wait_disconnect, "iafs_reverse_delay" },
 		{ "motion_read_failure", motion_failure, "normal" },
 		{ "stalled_motion", motion_failure, "stall" },
 		{ "pending_control", pending_control, "normal" },
