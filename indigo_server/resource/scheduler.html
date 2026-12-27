@@ -2511,7 +2511,7 @@
 				if (match == null || start == null) {
 					return null;
 				}
-				return { id: match[1], start: start, end: end != null ? end : Math.max(start + 60, schedulerView.minute * 60), light: schedulerRunLight(row.STATE).replace("-state", ""), name: row.NAME, orbit: row.TARGET_TYPE == "orbit", target: row.TARGET_TYPE ? schedulerTarget(row.TARGET) : null };
+				return { id: match[1], start: start, end: end != null ? end : Math.max(start + 60, schedulerView.minute * 60), light: schedulerRunLight(row.STATE).replace("-state", ""), name: row.NAME, hook: row.KIND == "hook", orbit: row.TARGET_TYPE == "orbit", target: row.TARGET_TYPE ? schedulerTarget(row.TARGET) : null };
 			}).filter(function(run) { return run != null; });
 		}
 
@@ -2551,7 +2551,7 @@
 
 		var schedulerChartCache = { };
 
-		/* The altitude of the targets tonight with the Sun, the Moon, the altitude limits and the runs, as in Ain */
+		/* The altitude of the targets with a run tonight, in the editor of its one target, with the Sun, the Moon, the altitude limits and the runs, as in Ain */
 		function schedulerChart(which) {
 			var site = schedulerSite();
 			var now = schedulerView.minute * 60;
@@ -2627,7 +2627,13 @@
 					return path.trim();
 				};
 				chart.moon = curve(function(t) { return schedulerMoonAltitude(t, site); }, range[0], range[1]);
-				/* the editor shows its one target; the panel draws the running and the marked task over the others */
+				var tonight = runs.filter(function(run) { return run.end >= range[0] && run.start <= range[1]; });
+				/* the editor shows its one target also without a run; the panel only the targets with a run tonight, a hook run has no target */
+				var observed = which == "editor" ? tonight : tonight.filter(function(run) { return !run.hook; });
+				if (which != "editor") {
+					targets = targets.filter(function(target) { return observed.some(function(run) { return run.id == target.id; }); });
+				}
+				/* the panel draws the running and the marked task over the others */
 				var order = which == "editor" ? targets : targets.filter(function(target) { return target.id != marked && target.id != running; }).concat(targets.filter(function(target) { return target.id != marked && target.id == running; }), targets.filter(function(target) { return target.id == marked; }));
 				order.forEach(function(target) {
 					var isMarked = which == "editor" || target.id == marked;
@@ -2653,7 +2659,7 @@
 						chart.curves.push({ d: curve(altitudeOf(target), range[0], range[1]), cls: isMarked ? "marked" : "" });
 						highest(altitudeOf(target), range[0], range[1]);
 					}
-					runs.filter(function(run) { return run.id == target.id && run.end >= range[0] && run.start <= range[1]; }).forEach(function(run) {
+					observed.filter(function(run) { return run.id == target.id; }).forEach(function(run) {
 						var position = run.orbit || target.ra == null ? run.target : target;
 						if (position == null) {
 							return;
@@ -2678,7 +2684,7 @@
 					}
 				});
 				var markedIds = which == "editor" ? [ schedulerView.editor.id ] : [ marked ];
-				runs.filter(function(run) { return run.end >= range[0] && run.start <= range[1]; }).forEach(function(run) {
+				tonight.forEach(function(run) {
 					var x1 = Math.max(plot.x, xOf(run.start));
 					var x2 = Math.min(plot.x + plot.w, xOf(Math.max(run.end, run.start + 60)));
 					chart.bars.push({ x: x1, w: Math.max(2, x2 - x1), cls: "scheduler-chart-" + run.light + (markedIds.includes(run.id) ? " marked" : "") });
