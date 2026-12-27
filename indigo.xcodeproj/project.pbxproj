@@ -5832,6 +5832,8 @@
 		C0DE20260914C00100000002 /* test_aux_joystick_hid.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_aux_joystick_hid.c; sourceTree = "<group>"; };
 		C0DE20260914C00100000003 /* malloc.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = malloc.h; sourceTree = "<group>"; };
 		C0DE20260914C00100000004 /* joystick.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = joystick.h; sourceTree = "<group>"; };
+		C0DE2026122700A000000001 /* test_ccd_andor_sdk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_andor_sdk.c; sourceTree = "<group>"; };
+		C0DE2026122700A000000002 /* atmcdLXd.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = atmcdLXd.h; sourceTree = "<group>"; };
 		C0DE20260915000200000001 /* test_ccd_iidc_sdk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_iidc_sdk.c; sourceTree = "<group>"; };
 		C0DE20260915A0B000000001 /* test_ccd_ptp_sdk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_ptp_sdk.c; sourceTree = "<group>"; };
 		C0DE20260915A0B000000002 /* test_ccd_ptp_ica.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = test_ccd_ptp_ica.m; sourceTree = "<group>"; };
@@ -14815,6 +14817,7 @@
 				C0DE20260911000300000001 /* test_ccd_bresser_sdk.c */,
 				59910A5B305289D700FB1C2F /* test_ccd_countdown.c */,
 				C0DE20330920000500000011 /* test_ccd_fli_sdk.c */,
+				C0DE2026122700A000000001 /* test_ccd_andor_sdk.c */,
 				C0DE20260915000200000001 /* test_ccd_iidc_sdk.c */,
 				C0DE20260911000400000001 /* test_ccd_mallin_sdk.c */,
 				C0DE20260911000500000001 /* test_ccd_meade_sdk.c */,
@@ -17162,11 +17165,20 @@
 			path = giotto_simulator;
 			sourceTree = "<group>";
 		};
+		C0DE2026122700A000000003 /* andor */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE2026122700A000000002 /* atmcdLXd.h */,
+			);
+			path = andor;
+			sourceTree = "<group>";
+		};
 		C0DE20260914C00100000005 /* fakes */ = {
 			isa = PBXGroup;
 			children = (
 				C0DE20260914C00100000003 /* malloc.h */,
 				C0DE20260914C00100000006 /* linux */,
+				C0DE2026122700A000000003 /* andor */,
 			);
 			path = fakes;
 			sourceTree = "<group>";

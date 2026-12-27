@@ -149,6 +149,7 @@ INTEGRATION_TESTS = $(INTEGRATION_BUILD)/test_additional_instances \
 	$(INTEGRATION_BUILD)/test_ccd_asi_sdk \
 	$(INTEGRATION_BUILD)/test_ccd_svb_sdk \
 	$(INTEGRATION_BUILD)/test_ccd_iidc_sdk \
+	$(INTEGRATION_BUILD)/test_ccd_andor_sdk \
 	$(INTEGRATION_BUILD)/test_ccd_uvc_sdk \
 	$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk \
 	$(INTEGRATION_BUILD)/test_ccd_ptp_sdk \
@@ -1956,6 +1957,24 @@ $(INTEGRATION_BUILD)/test_ccd_iidc_sdk_sanitize: integration/test_ccd_iidc_sdk.c
 .PHONY: test-ccd-iidc-sdk-sanitize
 test-ccd-iidc-sdk-sanitize: $(INTEGRATION_BUILD)/test_ccd_iidc_sdk_sanitize
 	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $(INTEGRATION_BUILD)/test_ccd_iidc_sdk_sanitize
+
+# The Andor SDK is not redistributable: the test includes the driver source and compiles it against
+# a minimal stand-in for the SDK header.
+ANDOR_SDK_TEST_DEPS = integration/test_ccd_andor_sdk.c fakes/andor/atmcdLXd.h test_runner.h ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.c ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.h Makefile
+
+$(INTEGRATION_BUILD)/test_ccd_andor_sdk: $(ANDOR_SDK_TEST_DEPS) | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -I. -Ifakes/andor $< -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
+
+.PHONY: test-ccd-andor-sdk
+test-ccd-andor-sdk: $(INTEGRATION_BUILD)/test_ccd_andor_sdk
+	$(INTEGRATION_BUILD)/test_ccd_andor_sdk
+
+$(INTEGRATION_BUILD)/test_ccd_andor_sdk_sanitize: $(ANDOR_SDK_TEST_DEPS) | $(INTEGRATION_BUILD)
+	$(CC) $(IIDC_SANITIZE_CFLAGS) -I. -Ifakes/andor $< -o $@ $(IIDC_SANITIZE_LDFLAGS)
+
+.PHONY: test-ccd-andor-sdk-sanitize
+test-ccd-andor-sdk-sanitize: $(INTEGRATION_BUILD)/test_ccd_andor_sdk_sanitize
+	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $(INTEGRATION_BUILD)/test_ccd_andor_sdk_sanitize
 
 # The libcamera driver is tested through its C bridge: the test defines the lcam_* functions the
 # generated driver calls instead of indigo_ccd_libcamera_bridge.cpp, so it needs no libcamera.

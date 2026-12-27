@@ -23,7 +23,7 @@
   \file indigo_ccd_andor.c
   */
 
-#define DRIVER_VERSION 0x0200000F
+#define DRIVER_VERSION 0x02000010
 #define DRIVER_NAME	"indigo_ccd_andor"
 
 #include <stdlib.h>
@@ -1476,6 +1476,10 @@ indigo_result indigo_ccd_andor(indigo_driver_action action, indigo_driver_info *
 				} else {
 					INDIGO_DRIVER_LOG(DRIVER_NAME, "No Andor cameras detected");
 				}
+				if (device_num > MAX_DEVICES) {
+					INDIGO_DRIVER_ERROR(DRIVER_NAME, "Only the first %d of %d cameras will be used", MAX_DEVICES, device_num);
+					device_num = MAX_DEVICES;
+				}
 			}
 
 			for (int i = 0; i < device_num; i++) {
@@ -1521,7 +1525,10 @@ indigo_result indigo_ccd_andor(indigo_driver_action action, indigo_driver_info *
 						INDIGO_DRIVER_ERROR(DRIVER_NAME, "ANDOR SDK initialisation for camera %d error: %d", handle, res);
 					}
 					INDIGO_DRIVER_ERROR(DRIVER_NAME, "ANDOR_SDK_PATH may not be not valid.");
-					break;
+					pthread_mutex_unlock(&driver_mutex);
+					free(device);
+					free(private_data);
+					continue;
 				}
 
 				private_data->caps.ulSize = sizeof(AndorCapabilities);
@@ -1560,7 +1567,6 @@ indigo_result indigo_ccd_andor(indigo_driver_action action, indigo_driver_info *
 					devices[i] = NULL;
 
 					if (private_data != NULL) {
-						pthread_mutex_destroy(&driver_mutex);
 						if (private_data->buffer != NULL) {
 							free(private_data->buffer);
 							private_data->buffer = NULL;
