@@ -1,0 +1,411 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3b7a94e4-6877-4f5a-96bd-853a89113f41",
+  "revision": 16,
+  "title": "indigo_mount_nyx: turn tracking on before a goto, a mount with its motors off refuses it",
+  "description": "Second run on a real mount (NYX-88, firmware 2.1.1, USB): every goto was answered with 3 (standby: motors off, or the date and time are not set), 16 of 25 hardware tests failed for this one reason and nothing moved. :GX89# answered 0 (clock set). In the first run :Te# was sent before the first goto and all gotos worked, in this run it was never sent. That :Te# switches the motors on is concluded from the two runs, no document says it.\n\nDriver, as the LX200 driver does for the NYX (meade_slew()): when the mount does not track, send :Te# before :MS#. When the goto is refused or aborted before it starts, restore tracking off with :Td#, only if this goto switched it on. A refused :Te# does not prevent the goto, the answer to :MS# is reported. MOUNT_TRACKING must show the real state throughout. Applies to every goto of the driver, SLEW and TRACK alike, as the mount tracks after every goto anyway. Sync, park, home, manual motion and guiding stay as they are until a log shows how the mount handles them with the motors off.\n\nSimulator: motors off state: off at the start with an option (choose the default that fits the real mount after switching on, existing tests must stay meaningful), :MS# answers 3 while off, :Te# switches them on, park (when it is reached) and :hF# switch them off as documented, :hR# switches them on (tracking starts, as documented). Mark in the header what is seen and what is assumed.\n\nTests: first goto after switching on with tracking off, on both firmwares; refused goto (horizon) leaves tracking as it was, both when it was off and on; abort during the repeated goto restores tracking; goto while already tracking sends no :Te#; standby that :Te# does not end is reported. The hardware suite must cover the first goto with tracking off, whatever the start position is, and must report a refusal once in a clear way instead of failing every case in the same way.\n\nRaise the driver version, record the run with tools/run_driver_test.py.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-27T01:22:17.026129Z",
+  "status": "closed",
+  "branch": "ticket/3b7a94e4-6877-4f5a-96bd-853a89113f41",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "706f0913-5494-43d9-bde6-47320193b9f6",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f3b86041-2e79-4cf8-948a-fa890fcbb9c1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T01:22:58.347850Z",
+          "last_activity_at": "2026-12-27T03:02:55.461163Z",
+          "ended_at": "2026-12-27T03:02:55.461163Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 5997113.313,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T01:22:58.347850Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3b7a94e4-6877-4f5a-96bd-853a89113f41"
+        },
+        {
+          "at": "2026-12-27T03:02:55.461163Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 5997113.313,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "87ee9dee-4f91-47ba-a7d0-53fe6f04eba5",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b36efdfb-4a49-4c75-b5f6-bced59179db7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "claude",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T03:02:55.461184Z",
+          "last_activity_at": "2026-12-27T03:13:57.525548Z",
+          "ended_at": "2026-12-27T03:13:57.525548Z",
+          "outcome": {
+            "summary": "Read the full diff of 92ca7bee6 (driver, simulator, simulator suite, shared test header, hardware suite) against meade_slew() of mount_lx200 and both private mount logs. Built the worktree; regenerated output identical, version 3 -> 4. Ran on the simulator: 46 goto cases, 36 tracking cases and 2 standby cases on the new driver, all passed; the switch-on, lost-reply and standby cases on the old driver, all failed as expected; six mutants (no restore, restore after a lost reply, no :GU# reread, :Te# during manual motion, no wait for late tracking, tracking not shown), each failed its case; three probes (abort while :Te# is answered, lost :Te# with a refused goto, user tracking request during a refused goto): shown tracking matched the mount. Hardware suite against the simulator with MOUNT_NYX_HW_PARK=1: new driver 29/29 from the logged position on 2.1.1, parked on 1.32.1 and tracking at 60,20; old driver 9 passed, 1 failed, 19 left out of 29 and exit 1. Not checked: a real mount, MOUNT_NYX_HW_PARK_SET=1, sanitizers, other platforms, the full recorded run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 662064.364,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T03:02:55.461184Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T03:13:57.525548Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff of 92ca7bee6 (driver, simulator, simulator suite, shared test header, hardware suite) against meade_slew() of mount_lx200 and both private mount logs. Built the worktree; regenerated output identical, version 3 -> 4. Ran on the simulator: 46 goto cases, 36 tracking cases and 2 standby cases on the new driver, all passed; the switch-on, lost-reply and standby cases on the old driver, all failed as expected; six mutants (no restore, restore after a lost reply, no :GU# reread, :Te# during manual motion, no wait for late tracking, tracking not shown), each failed its case; three probes (abort while :Te# is answered, lost :Te# with a refused goto, user tracking request during a refused goto): shown tracking matched the mount. Hardware suite against the simulator with MOUNT_NYX_HW_PARK=1: new driver 29/29 from the logged position on 2.1.1, parked on 1.32.1 and tracking at 60,20; old driver 9 passed, 1 failed, 19 left out of 29 and exit 1. Not checked: a real mount, MOUNT_NYX_HW_PARK_SET=1, sanitizers, other platforms, the full recorded run."
+        }
+      ],
+      "result": {
+        "summary": "Read the full diff of 92ca7bee6 (driver, simulator, simulator suite, shared test header, hardware suite) against meade_slew() of mount_lx200 and both private mount logs. Built the worktree; regenerated output identical, version 3 -> 4. Ran on the simulator: 46 goto cases, 36 tracking cases and 2 standby cases on the new driver, all passed; the switch-on, lost-reply and standby cases on the old driver, all failed as expected; six mutants (no restore, restore after a lost reply, no :GU# reread, :Te# during manual motion, no wait for late tracking, tracking not shown), each failed its case; three probes (abort while :Te# is answered, lost :Te# with a refused goto, user tracking request during a refused goto): shown tracking matched the mount. Hardware suite against the simulator with MOUNT_NYX_HW_PARK=1: new driver 29/29 from the logged position on 2.1.1, parked on 1.32.1 and tracking at 60,20; old driver 9 passed, 1 failed, 19 left out of 29 and exit 1. Not checked: a real mount, MOUNT_NYX_HW_PARK_SET=1, sanitizers, other platforms, the full recorded run.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 662064.364,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d71fd5fa-ca88-4410-bb9f-99ebe62be48a",
+      "event": "ticket/created",
+      "at": "2026-12-27T01:22:17.026660Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "28084c82-82bd-4586-b754-5ef835450da5",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T01:22:45.001504Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "884b2db7-95d8-4b94-881e-e9837a54503f",
+      "event": "task/progress",
+      "at": "2026-12-27T01:22:58.349442Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "706f0913-5494-43d9-bde6-47320193b9f6",
+      "text": "Implementation started on branch ticket/3b7a94e4-6877-4f5a-96bd-853a89113f41"
+    },
+    {
+      "event_id": "ac3b0909-3feb-4d66-bf31-71c87f26994a",
+      "event": "ticket/started",
+      "at": "2026-12-27T01:22:58.357075Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3b7a94e4-6877-4f5a-96bd-853a89113f41",
+      "base": "master"
+    },
+    {
+      "event_id": "0c1129a1-b804-43ee-b870-6f5aa91c6777",
+      "event": "ticket/note",
+      "at": "2026-12-27T01:22:58.646858Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: the simulator has to behave like the real mount. The default is therefore the mount as it is after switching on, seen in the second real run: motors off, tracking off, :MS# answers 3 until :Te#. Existing tests are adapted to that where needed, an option gives a mount with its motors on. Compare the simulator once more with both real logs and correct any other real difference.",
+      "tokens": null
+    },
+    {
+      "event_id": "08e7ddd8-7002-4225-ab39-d963260339ac",
+      "event": "task/progress",
+      "at": "2026-12-27T01:24:54.118368Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "706f0913-5494-43d9-bde6-47320193b9f6",
+      "text": "Comparing both real logs, then driver, simulator and tests",
+      "attempt_id": "f3b86041-2e79-4cf8-948a-fa890fcbb9c1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d298ea6a-c161-46d4-93ec-60151c336f66",
+      "event": "task/progress",
+      "at": "2026-12-27T02:38:17.473969Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "706f0913-5494-43d9-bde6-47320193b9f6",
+      "text": "Fixed the checks right after a goto, repeating the sanitizer run and the recorded run"
+    },
+    {
+      "event_id": "57e0f143-cb75-46f2-9605-d4535db54f38",
+      "event": "ticket/note",
+      "at": "2026-12-27T03:02:21.890573Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementation (3.0.0.4). Driver: nyx_goto() sends :Te# after the target and before :MS# when a fresh :GU# shows that the mount does not track, and :Td# again when the mount refuses the goto or it is aborted before it starts, only if this goto switched the tracking on. No :Te# during a manual motion of the driver. Without a reply to :MS# the tracking stays on. MOUNT_TRACKING shows each change, a tracking request made meanwhile is left to its own handler.\nSimulator: starts as after switching on, motors and tracking off, :MS# answers 3 until :Te#; --motors-on starts with the motors on. That :Te# switches the motors on is our conclusion. Arrow keys, pulses and :hC# doing nothing and :hP# 0 with the motors off are assumptions, marked so in the header.\nTests: 16 new simulator cases (8 on each firmware), 1 new hardware case. Reproduced on driver 3.0.0.3: the new cases fail there except goto_right_after_an_unpark_keeps_tracking and goto_during_manual_motion_without_tracking, which guard the new code and fail with a mutation of it. The hardware suite with driver 3.0.0.3 on a simulator set up like the second real run gives the same standby refusal: 9 passed, 1 failed, 20 left out with one message.\nResults: recorded run 157/157 (150 simulator, 7 network), ASan and UBSan 150/150 and 7/7 without a report (leak detection off). Hardware suite against the simulator 30/30 in 5 setups. An earlier sanitizer run failed one case: the driver reads the position before the state, so OK can be published with a position up to 0.1 degrees (TARGET_TOLERANCE) from the target, the next poll corrects it. This is behaviour of 3.0.0.3 too and was not changed; the test checks after a goto now allow the next poll, tolerances are unchanged.\nNot verified: no run of 3.0.0.4 on a real mount; whether the mount accepts a goto immediately after its first :Te# (58 s passed in the first real run); sync, park, home, arrow keys and pulses with the motors off; Windows and macOS.",
+      "tokens": null
+    },
+    {
+      "event_id": "f1908918-69af-43a9-83f4-581854ea0e29",
+      "event": "task/progress",
+      "at": "2026-12-27T03:02:22.043143Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "706f0913-5494-43d9-bde6-47320193b9f6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5da6a73e-e8aa-468b-bd60-c7a5af93e151",
+      "event": "task/progress",
+      "at": "2026-12-27T03:02:22.058781Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "706f0913-5494-43d9-bde6-47320193b9f6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f083faf5-c95d-45db-8f89-b4e4a1120d8d",
+      "event": "check/passed",
+      "at": "2026-12-27T03:02:22.063172Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "92ca7bee6ae0e129182b10e739ead355c3aca46a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "188b6de5-9e0c-4cc3-986b-9a4d21f0dd2e",
+      "event": "task/progress",
+      "at": "2026-12-27T03:02:55.461220Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "87ee9dee-4f91-47ba-a7d0-53fe6f04eba5",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4382d94a-5d96-4fb6-96d9-1099dd118d4c",
+      "event": "review/started",
+      "at": "2026-12-27T03:02:55.461444Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "65067305-4d16-4f06-8d75-700aed4faa62",
+      "event": "task/progress",
+      "at": "2026-12-27T03:02:55.584360Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "87ee9dee-4f91-47ba-a7d0-53fe6f04eba5",
+      "text": "Reviewer started: reading the driver change and the two mount logs",
+      "attempt_id": "b36efdfb-4a49-4c75-b5f6-bced59179db7",
+      "worker": {
+        "provider": "claude",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "93692ea7-f8fd-4d95-b936-984d35fb6070",
+      "event": "task/progress",
+      "at": "2026-12-27T03:04:38.158819Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "87ee9dee-4f91-47ba-a7d0-53fe6f04eba5",
+      "text": "New cases on the old, new and mutated driver; hardware suite on the simulator"
+    },
+    {
+      "event_id": "1b65257c-99aa-4096-9ddb-e2da1c471ea1",
+      "event": "task/progress",
+      "at": "2026-12-27T03:13:57.525605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "87ee9dee-4f91-47ba-a7d0-53fe6f04eba5",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ed4c31dd-c460-4aac-85ed-ce7b26fa590f",
+      "event": "review/passed",
+      "at": "2026-12-27T03:13:57.525900Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "87ee9dee-4f91-47ba-a7d0-53fe6f04eba5",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "92ca7bee6ae0e129182b10e739ead355c3aca46a",
+      "returned": 0
+    },
+    {
+      "event_id": "cd26c0bd-d08e-41f7-b461-83feff1fd6be",
+      "event": "ticket/closed",
+      "at": "2026-12-27T06:50:16.413268Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-27T06:50:16.413248Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9420d8926933f1aacff34d31f1381bf9db7e1fb6"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "medium",
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-27T01:22:17.026129Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-27T01:22:45.001487Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 6659177.677,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 22,
+    "sha256": "73c65fd7c3d906e06084a8a4af7ffcd78515ed5efd6380abf8dd0d9889d9e80c"
+  },
+  "flow": {
+    "profile": null,
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "92ca7bee6ae0e129182b10e739ead355c3aca46a",
+        "tree": "514fbd348e9dede1255716724a3efb845bd45cd3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T03:02:22.058407Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3b7a94e4-6877-4f5a-96bd-853a89113f41/514fbd348e9d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff of 92ca7bee6 (driver, simulator, simulator suite, shared test header, hardware suite) against meade_slew() of mount_lx200 and both private mount logs. Built the worktree; regenerated output identical, version 3 -> 4. Ran on the simulator: 46 goto cases, 36 tracking cases and 2 standby cases on the new driver, all passed; the switch-on, lost-reply and standby cases on the old driver, all failed as expected; six mutants (no restore, restore after a lost reply, no :GU# reread, :Te# during manual motion, no wait for late tracking, tracking not shown), each failed its case; three probes (abort while :Te# is answered, lost :Te# with a refused goto, user tracking request during a refused goto): shown tracking matched the mount. Hardware suite against the simulator with MOUNT_NYX_HW_PARK=1: new driver 29/29 from the logged position on 2.1.1, parked on 1.32.1 and tracking at 60,20; old driver 9 passed, 1 failed, 19 left out of 29 and exit 1. Not checked: a real mount, MOUNT_NYX_HW_PARK_SET=1, sanitizers, other platforms, the full recorded run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "92ca7bee6ae0e129182b10e739ead355c3aca46a",
+        "tree": "514fbd348e9dede1255716724a3efb845bd45cd3",
+        "at": "2026-12-27T03:13:57.525481Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T01:22:58.646633Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner: the simulator has to behave like the real mount. The default is therefore the mount as it is after switching on, seen in the second real run: motors off, tracking off, :MS# answers 3 until :Te#. Existing tests are adapted to that where needed, an option gives a mount with its motors on. Compare the simulator once more with both real logs and correct any other real difference.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T03:02:21.890341Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementation (3.0.0.4). Driver: nyx_goto() sends :Te# after the target and before :MS# when a fresh :GU# shows that the mount does not track, and :Td# again when the mount refuses the goto or it is aborted before it starts, only if this goto switched the tracking on. No :Te# during a manual motion of the driver. Without a reply to :MS# the tracking stays on. MOUNT_TRACKING shows each change, a tracking request made meanwhile is left to its own handler.\nSimulator: starts as after switching on, motors and tracking off, :MS# answers 3 until :Te#; --motors-on starts with the motors on. That :Te# switches the motors on is our conclusion. Arrow keys, pulses and :hC# doing nothing and :hP# 0 with the motors off are assumptions, marked so in the header.\nTests: 16 new simulator cases (8 on each firmware), 1 new hardware case. Reproduced on driver 3.0.0.3: the new cases fail there except goto_right_after_an_unpark_keeps_tracking and goto_during_manual_motion_without_tracking, which guard the new code and fail with a mutation of it. The hardware suite with driver 3.0.0.3 on a simulator set up like the second real run gives the same standby refusal: 9 passed, 1 failed, 20 left out with one message.\nResults: recorded run 157/157 (150 simulator, 7 network), ASan and UBSan 150/150 and 7/7 without a report (leak detection off). Hardware suite against the simulator 30/30 in 5 setups. An earlier sanitizer run failed one case: the driver reads the position before the state, so OK can be published with a position up to 0.1 degrees (TARGET_TOLERANCE) from the target, the next poll corrects it. This is behaviour of 3.0.0.3 too and was not changed; the test checks after a goto now allow the next poll, tolerances are unchanged.\nNot verified: no run of 3.0.0.4 on a real mount; whether the mount accepts a goto immediately after its first :Te# (58 s passed in the first real run); sync, park, home, arrow keys and pulses with the motors off; Windows and macOS.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9420d8926933f1aacff34d31f1381bf9db7e1fb6",
+      "tree": "514fbd348e9dede1255716724a3efb845bd45cd3",
+      "base": "master",
+      "at": "2026-12-27T06:50:16.340206Z"
+    }
+  }
+}
