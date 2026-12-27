@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9a5f05cb-cde5-42b7-8849-c1aa0af495c7",
+  "revision": 13,
+  "title": "indigo_mount_nyx: firmware 1.32.1 does not answer the tracking rate commands, the driver waits 3 s and ends ALERT",
+  "description": "Seen on a NYX-101 with firmware 1.32.1 (hardware suite 27/29, 2026-12-27): :TQ# and :TL# are executed (:GU# shows ( after :TL#) but get no reply. nyx_set_track_rate() requires a 1 on firmware 1, so MOUNT_TRACK_RATE times out after 3 s and ends ALERT. Fix: send the command without waiting for a reply on every firmware and verify the rate through :GU#; the simulator must not answer the rate commands on firmware 1 either; correct the reply in mount_lx200/PROTOCOL.md. Then run the simulator suite and the hardware suite on the NYX-101.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-27T10:53:41.073148Z",
+  "status": "closed",
+  "branch": "ticket/9a5f05cb-cde5-42b7-8849-c1aa0af495c7",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "e398d7a6-ba9e-482b-a0b0-42d21987d1f3",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "da6adb72-661e-4ad3-8565-9d56cc600312",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T10:53:46.799410Z",
+          "last_activity_at": "2026-12-27T11:27:29.242591Z",
+          "ended_at": "2026-12-27T11:27:29.242591Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2022443.181,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T10:53:46.799410Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/9a5f05cb-cde5-42b7-8849-c1aa0af495c7"
+        },
+        {
+          "at": "2026-12-27T11:27:29.242591Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2022443.181,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "35f1210c-35db-48ca-9ec2-75eb15413292",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4cafae2a-5d8a-450e-87dc-ad72d70b74d5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-27T11:27:29.242754Z",
+          "last_activity_at": "2026-12-27T11:28:23.292283Z",
+          "ended_at": "2026-12-27T11:28:23.292283Z",
+          "outcome": {
+            "summary": "Static review only; no suite, hardware or build was run by the reviewer. Regenerating a copy of the .driver gives .c, .h and _main.c identical to the tree. The Raspberry Pi records (simulator 158/158, NYX-101 firmware 1.32.1 29/29) are taken from the README and ticket journal. Firmware 1 versions other than 1.32.1 are unverified; by reading, a leading 1 or 0 reply would be tolerated by the :GU# parser. The opt-in park position case is not in the 29 hardware cases. Firmware 2 behaviour is unchanged and was checked on the simulator only for this version.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 54049.529,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T11:27:29.242754Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T11:28:23.292283Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Static review only; no suite, hardware or build was run by the reviewer. Regenerating a copy of the .driver gives .c, .h and _main.c identical to the tree. The Raspberry Pi records (simulator 158/158, NYX-101 firmware 1.32.1 29/29) are taken from the README and ticket journal. Firmware 1 versions other than 1.32.1 are unverified; by reading, a leading 1 or 0 reply would be tolerated by the :GU# parser. The opt-in park position case is not in the 29 hardware cases. Firmware 2 behaviour is unchanged and was checked on the simulator only for this version."
+        }
+      ],
+      "result": {
+        "summary": "Static review only; no suite, hardware or build was run by the reviewer. Regenerating a copy of the .driver gives .c, .h and _main.c identical to the tree. The Raspberry Pi records (simulator 158/158, NYX-101 firmware 1.32.1 29/29) are taken from the README and ticket journal. Firmware 1 versions other than 1.32.1 are unverified; by reading, a leading 1 or 0 reply would be tolerated by the :GU# parser. The opt-in park position case is not in the 29 hardware cases. Firmware 2 behaviour is unchanged and was checked on the simulator only for this version.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 54049.529,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "535a0c66-13b0-493d-9f5c-93cbc99efbc7",
+      "event": "ticket/created",
+      "at": "2026-12-27T10:53:41.074483Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "6ac9fa15-ecdb-4c92-80bc-b92005d6df7d",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T10:53:41.241270Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5d9477c4-6f75-4e74-8d64-931eb7ac327d",
+      "event": "task/progress",
+      "at": "2026-12-27T10:53:46.799689Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e398d7a6-ba9e-482b-a0b0-42d21987d1f3",
+      "text": "Implementation started on branch ticket/9a5f05cb-cde5-42b7-8849-c1aa0af495c7"
+    },
+    {
+      "event_id": "f9b9bbe0-08ee-48e7-9ac4-102a5b5c5ffb",
+      "event": "ticket/started",
+      "at": "2026-12-27T10:53:46.801111Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/9a5f05cb-cde5-42b7-8849-c1aa0af495c7",
+      "base": "master"
+    },
+    {
+      "event_id": "314cb3be-0916-485d-ac04-5e4b077af117",
+      "event": "task/progress",
+      "at": "2026-12-27T10:54:22.723424Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e398d7a6-ba9e-482b-a0b0-42d21987d1f3",
+      "text": "Building the driver and running the simulator suite",
+      "attempt_id": "da6adb72-661e-4ad3-8565-9d56cc600312",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "395ecf9e-795d-44cf-92c7-03aa0c65b595",
+      "event": "task/progress",
+      "at": "2026-12-27T11:27:28.715224Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e398d7a6-ba9e-482b-a0b0-42d21987d1f3",
+      "text": "RPi: simulator suite 158/158, NYX-101 hardware suite 29/29 with home and park, driver 3.0.0.6"
+    },
+    {
+      "event_id": "8adb9acf-d3a8-4d86-a3fe-5df3f82a8831",
+      "event": "task/progress",
+      "at": "2026-12-27T11:27:29.115318Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e398d7a6-ba9e-482b-a0b0-42d21987d1f3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cbca58f7-06de-4814-b851-c3ae4938ff4e",
+      "event": "task/progress",
+      "at": "2026-12-27T11:27:29.139070Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e398d7a6-ba9e-482b-a0b0-42d21987d1f3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "572b3a29-cf78-465e-9a23-4c22a1209e94",
+      "event": "check/passed",
+      "at": "2026-12-27T11:27:29.140637Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "9cf92ff8ed0e9807297be2fa2c6e151108160386",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b71e2c3e-d3bc-4581-adc9-6922874c8cf0",
+      "event": "task/progress",
+      "at": "2026-12-27T11:27:29.242827Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "35f1210c-35db-48ca-9ec2-75eb15413292",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a9e65c7d-8ff9-468d-b14f-758e8a11e253",
+      "event": "review/started",
+      "at": "2026-12-27T11:27:29.244080Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "e332373f-7262-47b6-ae69-cb6e8bed77ca",
+      "event": "task/progress",
+      "at": "2026-12-27T11:28:23.292383Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "35f1210c-35db-48ca-9ec2-75eb15413292",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "1f4447e4-6320-4b5c-b09c-044314257e54",
+      "event": "review/passed",
+      "at": "2026-12-27T11:28:23.293616Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "35f1210c-35db-48ca-9ec2-75eb15413292",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9cf92ff8ed0e9807297be2fa2c6e151108160386",
+      "returned": 0
+    },
+    {
+      "event_id": "6e10c111-d8aa-4599-91d1-afd3fd61cd80",
+      "event": "ticket/note",
+      "at": "2026-12-27T11:28:41.484320Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduced on the NYX-101 (firmware 1.32.1) with 3.0.0.5: 27/29, nyx_tracks_the_sky and nyx_selects_the_tracking_rates failed on the 3 s timeout. With 3.0.0.6 on the same mount: 29/29, every rate set in 0.06 to 0.08 s and confirmed by :GU#; simulator suite on linux arm64 158/158. On the Mac 4 simulator cases failed (lost_port_of_idle_guider, guider_timing_alone, guider_timing_with_polled_mount, guider_timing_firmware_1), none of them on linux arm64; the cause was not examined and the old driver was not compared.",
+      "tokens": null
+    },
+    {
+      "event_id": "82bd74aa-f3d1-4a80-8ce8-575c55291b37",
+      "event": "ticket/closed",
+      "at": "2026-12-27T11:28:41.880406Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-27T11:28:41.880377Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "66faecec729400b43d8f1c463017500b2246bcdc"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9cf92ff8ed0e9807297be2fa2c6e151108160386",
+        "tree": "ead812d130b5cb4f7f1296bd10ffdd137d2ef38d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T11:27:29.138436Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9a5f05cb-cde5-42b7-8849-c1aa0af495c7/ead812d130b5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Static review only; no suite, hardware or build was run by the reviewer. Regenerating a copy of the .driver gives .c, .h and _main.c identical to the tree. The Raspberry Pi records (simulator 158/158, NYX-101 firmware 1.32.1 29/29) are taken from the README and ticket journal. Firmware 1 versions other than 1.32.1 are unverified; by reading, a leading 1 or 0 reply would be tolerated by the :GU# parser. The opt-in park position case is not in the 29 hardware cases. Firmware 2 behaviour is unchanged and was checked on the simulator only for this version.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "9cf92ff8ed0e9807297be2fa2c6e151108160386",
+        "tree": "ead812d130b5cb4f7f1296bd10ffdd137d2ef38d",
+        "at": "2026-12-27T11:28:23.292121Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T11:28:41.482925Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduced on the NYX-101 (firmware 1.32.1) with 3.0.0.5: 27/29, nyx_tracks_the_sky and nyx_selects_the_tracking_rates failed on the 3 s timeout. With 3.0.0.6 on the same mount: 29/29, every rate set in 0.06 to 0.08 s and confirmed by :GU#; simulator suite on linux arm64 158/158. On the Mac 4 simulator cases failed (lost_port_of_idle_guider, guider_timing_alone, guider_timing_with_polled_mount, guider_timing_firmware_1), none of them on linux arm64; the cause was not examined and the old driver was not compared.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "66faecec729400b43d8f1c463017500b2246bcdc",
+      "tree": "ead812d130b5cb4f7f1296bd10ffdd137d2ef38d",
+      "base": "master",
+      "at": "2026-12-27T11:28:41.759618Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-27T10:53:41.073148Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-27T10:53:41.241159Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2076492.71,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 19,
+    "sha256": "43fffb2a6fa8326d31fb43444ce5c675ce65a6de364e252c92ba10c934477871"
+  }
+}
