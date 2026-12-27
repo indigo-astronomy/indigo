@@ -1,0 +1,495 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e99bc344-f189-4cf5-9fc5-fd92aee157d1",
+  "revision": 22,
+  "title": "indigo_mount_lx200: TeenAstro 1.6 has no :GXI#, read the state from :GXAS#",
+  "description": "TeenAstro firmware 1.6 removed :GXI# and answers it with a bare #; the state is only in :GXAS#, a base64 encoded 102 byte packet with an XOR checksum (TeenAstroMainUnit/Command_GX.cpp, 1.6.0 and 1.6.18). The driver takes the empty reply as a success, so tracking and goto are never seen and the park, home and pier side characters are read from what an earlier reply left in the buffer. A user supplied patch (teenastro-GXAS-fix.patch) decodes :GXAS# correctly but needs rework.\n\nScope:\n1. Read and validate :GXAS# on firmware 1.6. Its pier side bit ignores the hemisphere, unlike :GXI# and :Gm#, so read the pier side with :Gm#.\n2. An unreadable or damaged status must not look like an arrival: keep the last known state and retry on the next poll, with a bounded number of failures, so a single bad reply does not end a goto OK, switch MOUNT_TRACKING off or drop the park state. The same for :GXI# on 1.5.\n3. Make the change in the .driver source and regenerate the outputs.\n4. Decide once per connection which status command the firmware knows, so firmware 1.5 gets no extra command per poll.\n5. Model firmware 1.6 in mount_lx200_simulator (removed :GXI#, :GXAS#, southern hemisphere, damaged packet), add regression tests, update PROTOCOL.md, increase the driver version.\n\nHardware validation on a 1.6 controller is not available here and stays a stated gap.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-27T17:00:22.818319Z",
+  "status": "closed",
+  "branch": "ticket/e99bc344-f189-4cf5-9fc5-fd92aee157d1",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4679ad86-140a-4f18-bc8a-26e8c2563c21",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1171d4c8-4bbd-4b2e-862d-672010cccc91",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T17:00:31.479789Z",
+          "last_activity_at": "2026-12-27T17:07:46.575746Z",
+          "ended_at": "2026-12-27T17:07:46.575746Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 435095.957,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T17:00:31.479789Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/e99bc344-f189-4cf5-9fc5-fd92aee157d1"
+        },
+        {
+          "at": "2026-12-27T17:07:46.575746Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 435095.957,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "34600044-5c99-4e71-880c-dbc67eb386b0",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a629fe03-853a-4967-92ed-cd798e987322",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T17:07:46.575975Z",
+          "last_activity_at": "2026-12-27T18:26:09.744562Z",
+          "ended_at": "2026-12-27T18:26:09.744562Z",
+          "outcome": {
+            "summary": "Review by reading: the diff against master and the TeenAstro firmware sources 1.5.7 (branch r15), 1.6.0 and 1.6.18, for the commands the driver sends, on the main unit and through the network bridge. The reviewer ran no build, test or probe; the recorded simulator run was checked from its log only (217/217 OK). Not covered: a TeenAstro controller, serial or over the network port of its hand controller, and its real timing; firmware between 1.6.0 and 1.6.18; the count 220 in MIGRATION_STATUS.md. An unpark followed at once by a goto has no test of its own and was judged from the code.",
+            "recorded_by": "independent reviewer (claude-opus-5-6)",
+            "source": "human_report"
+          },
+          "duration_ms": 4703168.587,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T17:07:46.575975Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T18:26:09.744562Z",
+          "status": "succeeded",
+          "actor": "independent reviewer (claude-opus-5-6)",
+          "reason": "Review by reading: the diff against master and the TeenAstro firmware sources 1.5.7 (branch r15), 1.6.0 and 1.6.18, for the commands the driver sends, on the main unit and through the network bridge. The reviewer ran no build, test or probe; the recorded simulator run was checked from its log only (217/217 OK). Not covered: a TeenAstro controller, serial or over the network port of its hand controller, and its real timing; firmware between 1.6.0 and 1.6.18; the count 220 in MIGRATION_STATUS.md. An unpark followed at once by a goto has no test of its own and was judged from the code."
+        }
+      ],
+      "result": {
+        "summary": "Review by reading: the diff against master and the TeenAstro firmware sources 1.5.7 (branch r15), 1.6.0 and 1.6.18, for the commands the driver sends, on the main unit and through the network bridge. The reviewer ran no build, test or probe; the recorded simulator run was checked from its log only (217/217 OK). Not covered: a TeenAstro controller, serial or over the network port of its hand controller, and its real timing; firmware between 1.6.0 and 1.6.18; the count 220 in MIGRATION_STATUS.md. An unpark followed at once by a goto has no test of its own and was judged from the code.",
+        "source": "review",
+        "recorded_by": "independent reviewer (claude-opus-5-6)"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4703168.587,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "280746ce-1561-410a-9784-8c66b1ebf2b2",
+      "event": "ticket/created",
+      "at": "2026-12-27T17:00:22.819601Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b42b7252-fd48-4348-9a14-ea4ad261de66",
+      "event": "task/progress",
+      "at": "2026-12-27T17:00:31.480131Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4679ad86-140a-4f18-bc8a-26e8c2563c21",
+      "text": "Implementation started on branch ticket/e99bc344-f189-4cf5-9fc5-fd92aee157d1"
+    },
+    {
+      "event_id": "a1293278-4db6-4764-afcc-2ac91c98c064",
+      "event": "ticket/started",
+      "at": "2026-12-27T17:00:31.481775Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/e99bc344-f189-4cf5-9fc5-fd92aee157d1",
+      "base": "master"
+    },
+    {
+      "event_id": "0b288f9b-40c6-4ebe-b86c-f2cb1ad6ab23",
+      "event": "task/progress",
+      "at": "2026-12-27T17:00:48.974919Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4679ad86-140a-4f18-bc8a-26e8c2563c21",
+      "text": "Modelling TeenAstro 1.6 in the simulator",
+      "attempt_id": "1171d4c8-4bbd-4b2e-862d-672010cccc91",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "3005ca4b-7e26-4668-aa5f-15a8c4112691",
+      "event": "ticket/note",
+      "at": "2026-12-27T17:02:47.778671Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Found while modelling firmware 1.6: Command.cpp pads every long reply with leading blanks to the length in CommandReplyLength.h, so :GVP# is 32 and :GD# 16 characters. Autodetection does not recognise the product, the declination parser refuses every :GD#, and a short :GR# looks long. Stripping the leading blanks belongs to this ticket, the driver does not work with 1.6 without it.",
+      "tokens": null
+    },
+    {
+      "event_id": "b7c1cea6-47a7-44e6-a7ee-406fc0ce7cbc",
+      "event": "task/progress",
+      "at": "2026-12-27T17:04:51.463189Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4679ad86-140a-4f18-bc8a-26e8c2563c21",
+      "text": "Building the driver and running the TeenAstro cases"
+    },
+    {
+      "event_id": "4ddbb86c-8b67-44b0-a6f4-5afcbfa37575",
+      "event": "ticket/note",
+      "at": "2026-12-27T17:07:46.469720Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction: the four new cases (lx200_teenastro16_state, lx200_teenastro16_side_of_pier, lx200_teenastro_damaged_status_is_retried, lx200_teenastro_lost_status_ends_goto_alert) fail on 3.0.0.102 and on 3.0.0.102 with the user supplied patch, and pass on 3.0.0.103 together with the three older TeenAstro cases, also in the sanitizer build. Not verified on a 1.6 controller.",
+      "tokens": null
+    },
+    {
+      "event_id": "eade0e17-f95e-4eb1-abd5-82d8417283e9",
+      "event": "task/progress",
+      "at": "2026-12-27T17:07:46.576062Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "34600044-5c99-4e71-880c-dbc67eb386b0",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c9445a49-daba-4117-989f-8a0244634396",
+      "event": "review/started",
+      "at": "2026-12-27T17:07:46.577573Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "fd052222-0864-4ff5-8962-e48e7a9a63b0",
+      "event": "task/progress",
+      "at": "2026-12-27T17:08:10.066451Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "34600044-5c99-4e71-880c-dbc67eb386b0",
+      "text": "Reviewing the TeenAstro diff against the 1.6 firmware source",
+      "attempt_id": "a629fe03-853a-4967-92ed-cd798e987322",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "db4bb636-2e3d-4ee1-a9dc-3622184f7e28",
+      "event": "task/progress",
+      "at": "2026-12-27T17:11:33.708342Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "34600044-5c99-4e71-880c-dbc67eb386b0",
+      "text": "Removing the reply padding the review showed to be inactive in 1.6"
+    },
+    {
+      "event_id": "e96c92a7-ed0b-440e-81f2-825dd9a8baa6",
+      "event": "ticket/note",
+      "at": "2026-12-27T17:12:28.639276Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Correction of the two notes before (17:02 and the reproduction). Firmware 1.6 does not pad its replies: T_Serial::update() strips the leading ':' before padReplyToExpectedLength() runs, so getExpectedReplyLength() always returns -1, in 1.6.0 and 1.6.18. Autodetection and :GD# were never affected. The blank stripping, the simulator padding and the text about it are removed, and the simulator now sends :Gm# with the double # the firmware writes. The before and after comparison was repeated without padding: the four new cases fail on 3.0.0.102 and on 3.0.0.102 with the user supplied patch, and pass on 3.0.0.103, also in the sanitizer build.",
+      "tokens": null
+    },
+    {
+      "event_id": "db4c8965-2841-4ddb-884d-8e1def9c7b75",
+      "event": "ticket/note",
+      "at": "2026-12-27T17:34:01.907446Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner request: compare firmware 1.5 and 1.6 so that no second round of complaints follows. Every command the driver sends to a TeenAstro was compared between Release_1.5 (1.5.7), 1.6.0 and 1.6.18, on the main unit and on the network port of the hand controller. The :G, :S, :T, :R, :Q, :h and :M commands behave the same for the driver, and the :GXAS# packet has the same layout and length in 1.6.0 and 1.6.18. Three differences or gaps were found and fixed: (1) 1.6.18 refuses :CM# with 0# while its clock is not set and the driver ended the sync OK; (2) the :MS# refusal codes after 9 (: to C, C being the unset clock) gave the client no reason; (3) the hand controller of 1.6 answers :GXAS# on the network port from a copy up to 0.5 s old, so a poll right after :Te#, :Td# or :hR# could turn the switch back for a second. New tests lx200_teenastro_refusals_have_a_reason and lx200_teenastro16_old_status_over_the_network fail on 3.0.0.102 with and without the user supplied patch and pass on 3.0.0.103.",
+      "tokens": null
+    },
+    {
+      "event_id": "b980a91a-b720-4562-8ddc-5946bb3faf72",
+      "event": "ticket/note",
+      "at": "2026-12-27T17:45:41.438879Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fixed after the second review reading: (1) the old :GXAS# copy also cannot get through during a goto, the status is always read and only its tracking and park are not taken for 0.6 s after :Te#, :Td#, :hR#; (2) the 0/1 replies of :hC#, :hB#, :Td# and :hR# are read, a refused home ends ALERT instead of staying BUSY for good and a refused set home is no longer reported as done (same on 1.5 and 1.6); (3) the track rate is read with the first valid status when none was valid at connect; (4) the default network port of a TeenAstro is 9999, the only one the 1.5 and 1.6 firmware listens on, it was 4030; checked once with a listener on 127.0.0.1:9999, not kept as a test because of the fixed port; (5) MOUNT_PEC is hidden, no TeenAstro firmware has it and every change ended ALERT. OPEN for the owner: README.md line 40 still names 9999 for the NYX-101 only; it needs approval.",
+      "tokens": null
+    },
+    {
+      "event_id": "3d1da4df-ddd8-43ad-bd27-cff886e2f5a5",
+      "event": "ticket/note",
+      "at": "2026-12-27T18:10:47.829729Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner approved the README.md change of the default network port; line 40 now names OnStep and TeenAstro with 9999 and says that the default follows the selected mount type.",
+      "tokens": null
+    },
+    {
+      "event_id": "18f14dc8-8db1-41b4-b68d-81d8c4f50738",
+      "event": "ticket/note",
+      "at": "2026-12-27T18:25:32.966841Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Recorded run on the final sources: 2026-12-27 18:47 3.0.0.103 mac arm64 simulator 217/217 OK; the 11 TeenAstro cases also pass in the sanitizer build. Not verified on hardware. Known and left: a goto sent within a second after an unpark can show MOUNT_TRACKING OFF until it ends.",
+      "tokens": null
+    },
+    {
+      "event_id": "a04badcf-061b-41d9-98ac-26df9375ee58",
+      "event": "task/progress",
+      "at": "2026-12-27T18:25:34.606863Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "34600044-5c99-4e71-880c-dbc67eb386b0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fa4dabbd-e32d-45d5-9d76-846f201641ba",
+      "event": "task/progress",
+      "at": "2026-12-27T18:25:34.694428Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "34600044-5c99-4e71-880c-dbc67eb386b0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "15a0ad2d-6a82-4d00-a397-466eacbb3386",
+      "event": "check/passed",
+      "at": "2026-12-27T18:25:34.696543Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8330c804a421da2d0e4a77311739092a41956099",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7bd1e6f1-007c-4248-af84-e6bf7a551891",
+      "event": "task/progress",
+      "at": "2026-12-27T18:26:09.744705Z",
+      "actor": "independent reviewer (claude-opus-5-6)",
+      "task_id": "34600044-5c99-4e71-880c-dbc67eb386b0",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e9b07a96-7459-4e80-b21f-6a9b9b9fb40b",
+      "event": "review/passed",
+      "at": "2026-12-27T18:26:09.747778Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "34600044-5c99-4e71-880c-dbc67eb386b0",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8330c804a421da2d0e4a77311739092a41956099",
+      "returned": 0
+    },
+    {
+      "event_id": "f8d83124-0c62-4035-9c41-82b9e2ce5075",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T22:06:04.202350Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5734834e-4b10-4850-98f4-2b0b94c86e19",
+      "event": "ticket/note",
+      "at": "2026-12-27T22:06:04.301209Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner confirmed priority medium, severity high, profile simple and approved closing with the push to origin/master. Known and left: the message of a refused home does not name disabled motors; a goto right after an unpark can show MOUNT_TRACKING OFF until it ends; a 1.5 hand controller cannot carry :GXAS# of a 1.6 main unit.",
+      "tokens": null
+    },
+    {
+      "event_id": "43d997a4-20f6-434b-b5f8-a2f3afc0d30f",
+      "event": "ticket/closed",
+      "at": "2026-12-27T22:06:07.939716Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-27T22:06:07.939690Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e21d6d412f9cad4f8c069cad9560c5476e6d405d"
+  },
+  "priority": "medium",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8330c804a421da2d0e4a77311739092a41956099",
+        "tree": "c4afaf88440b5449ff20cdf6340074c53de10635",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T18:25:34.692681Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e99bc344-f189-4cf5-9fc5-fd92aee157d1/c4afaf88440b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Review by reading: the diff against master and the TeenAstro firmware sources 1.5.7 (branch r15), 1.6.0 and 1.6.18, for the commands the driver sends, on the main unit and through the network bridge. The reviewer ran no build, test or probe; the recorded simulator run was checked from its log only (217/217 OK). Not covered: a TeenAstro controller, serial or over the network port of its hand controller, and its real timing; firmware between 1.6.0 and 1.6.18; the count 220 in MIGRATION_STATUS.md. An unpark followed at once by a goto has no test of its own and was judged from the code.",
+        "returned": [],
+        "reviewer": "independent reviewer (claude-opus-5-6)",
+        "commit": "8330c804a421da2d0e4a77311739092a41956099",
+        "tree": "c4afaf88440b5449ff20cdf6340074c53de10635",
+        "at": "2026-12-27T18:26:09.743812Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T17:02:47.777050Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Found while modelling firmware 1.6: Command.cpp pads every long reply with leading blanks to the length in CommandReplyLength.h, so :GVP# is 32 and :GD# 16 characters. Autodetection does not recognise the product, the declination parser refuses every :GD#, and a short :GR# looks long. Stripping the leading blanks belongs to this ticket, the driver does not work with 1.6 without it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T17:07:46.468173Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction: the four new cases (lx200_teenastro16_state, lx200_teenastro16_side_of_pier, lx200_teenastro_damaged_status_is_retried, lx200_teenastro_lost_status_ends_goto_alert) fail on 3.0.0.102 and on 3.0.0.102 with the user supplied patch, and pass on 3.0.0.103 together with the three older TeenAstro cases, also in the sanitizer build. Not verified on a 1.6 controller.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T17:12:28.637745Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Correction of the two notes before (17:02 and the reproduction). Firmware 1.6 does not pad its replies: T_Serial::update() strips the leading ':' before padReplyToExpectedLength() runs, so getExpectedReplyLength() always returns -1, in 1.6.0 and 1.6.18. Autodetection and :GD# were never affected. The blank stripping, the simulator padding and the text about it are removed, and the simulator now sends :Gm# with the double # the firmware writes. The before and after comparison was repeated without padding: the four new cases fail on 3.0.0.102 and on 3.0.0.102 with the user supplied patch, and pass on 3.0.0.103, also in the sanitizer build.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T17:34:01.905500Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner request: compare firmware 1.5 and 1.6 so that no second round of complaints follows. Every command the driver sends to a TeenAstro was compared between Release_1.5 (1.5.7), 1.6.0 and 1.6.18, on the main unit and on the network port of the hand controller. The :G, :S, :T, :R, :Q, :h and :M commands behave the same for the driver, and the :GXAS# packet has the same layout and length in 1.6.0 and 1.6.18. Three differences or gaps were found and fixed: (1) 1.6.18 refuses :CM# with 0# while its clock is not set and the driver ended the sync OK; (2) the :MS# refusal codes after 9 (: to C, C being the unset clock) gave the client no reason; (3) the hand controller of 1.6 answers :GXAS# on the network port from a copy up to 0.5 s old, so a poll right after :Te#, :Td# or :hR# could turn the switch back for a second. New tests lx200_teenastro_refusals_have_a_reason and lx200_teenastro16_old_status_over_the_network fail on 3.0.0.102 with and without the user supplied patch and pass on 3.0.0.103.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T17:45:41.436656Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fixed after the second review reading: (1) the old :GXAS# copy also cannot get through during a goto, the status is always read and only its tracking and park are not taken for 0.6 s after :Te#, :Td#, :hR#; (2) the 0/1 replies of :hC#, :hB#, :Td# and :hR# are read, a refused home ends ALERT instead of staying BUSY for good and a refused set home is no longer reported as done (same on 1.5 and 1.6); (3) the track rate is read with the first valid status when none was valid at connect; (4) the default network port of a TeenAstro is 9999, the only one the 1.5 and 1.6 firmware listens on, it was 4030; checked once with a listener on 127.0.0.1:9999, not kept as a test because of the fixed port; (5) MOUNT_PEC is hidden, no TeenAstro firmware has it and every change ended ALERT. OPEN for the owner: README.md line 40 still names 9999 for the NYX-101 only; it needs approval.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T18:10:47.827931Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The owner approved the README.md change of the default network port; line 40 now names OnStep and TeenAstro with 9999 and says that the default follows the selected mount type.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T18:25:32.950233Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Recorded run on the final sources: 2026-12-27 18:47 3.0.0.103 mac arm64 simulator 217/217 OK; the 11 TeenAstro cases also pass in the sanitizer build. Not verified on hardware. Known and left: a goto sent within a second after an unpark can show MOUNT_TRACKING OFF until it ends.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T22:06:04.299767Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner confirmed priority medium, severity high, profile simple and approved closing with the push to origin/master. Known and left: the message of a refused home does not name disabled motors; a goto right after an unpark can show MOUNT_TRACKING OFF until it ends; a 1.5 hand controller cannot carry :GXAS# of a 1.6 main unit.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e21d6d412f9cad4f8c069cad9560c5476e6d405d",
+      "tree": "c4afaf88440b5449ff20cdf6340074c53de10635",
+      "base": "master",
+      "at": "2026-12-27T22:06:07.856315Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-27T17:00:22.818319Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-27T22:06:04.202211Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 5138264.544,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 28,
+    "sha256": "9f11a57dbca61c4d2e7c572e5591e5e540906919683206cf2c284ac0cc9c20f8"
+  }
+}
