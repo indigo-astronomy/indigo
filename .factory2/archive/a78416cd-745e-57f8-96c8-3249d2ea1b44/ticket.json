@@ -1,0 +1,451 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a78416cd-745e-57f8-96c8-3249d2ea1b44",
+  "revision": 19,
+  "title": "OPTDRV-001: Andor initialization allocates `private_data` and `device`, locks `driver_mutex`, then breaks out of the camera loop when `Initialize()` fails without unlocking the mutex",
+  "description": "OPTDRV-001: Andor initialization allocates `private_data` and `device`, locks `driver_mutex`, then breaks out of the camera loop when `Initialize()` fails without unlocking the mutex or freeing the just-allocated objects. A missing or invalid SDK path can leave the global mutex permanently locked and leak the partially constructed device. Use a cleanup path that unlocks the mutex, frees partial allocations, and continues or aborts cleanly. Next: revalidate historical evidence and assign a scoped repair task; no risk acceptance or closure is implied.\n\nImported from .factory/findings/active/FND-000019.json (category: functional, blocking: no).",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-15T07:52:30.649023Z",
+  "status": "closed",
+  "branch": "ticket/a78416cd-745e-57f8-96c8-3249d2ea1b44",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "cffdb2ba-5407-4b77-ae34-6f439726b630",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e51a03d2-aaf0-429f-b9c8-c76891395f87",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T08:06:08.178634Z",
+          "last_activity_at": "2026-12-27T08:08:56.815947Z",
+          "ended_at": "2026-12-27T08:08:56.815947Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 168637.313,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T08:06:08.178634Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/a78416cd-745e-57f8-96c8-3249d2ea1b44"
+        },
+        {
+          "at": "2026-12-27T08:08:56.815947Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 168637.313,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "3b464c67-63a2-4bde-897e-032254faa9a1",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8b578fbf-2116-4700-b112-91e0301d5e3a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T08:08:56.816148Z",
+          "last_activity_at": "2026-12-27T08:09:42.279638Z",
+          "ended_at": "2026-12-27T08:09:42.279638Z",
+          "outcome": {
+            "summary": "Reviewed by reading: the full diff, indigo_ccd_andor() init/shutdown, use of driver_mutex elsewhere in the driver, the fake SDK test, Makefile and Xcode wiring, for all three tickets (a78416cd, 2939208c, e7956088). No test was rerun: the plain and ASan/UBSan Andor runs are recorded on this tree; leak detection is off there, leaks are covered by the test's own allocation counter. Before-fix reproduction is taken from the ticket note. Not covered: compilation against the real Andor SDK header, real SDK behaviour when initialization continues after a failed camera, real cameras, a build on Linux (the driver's only supported platform), and shutdown with a connected or exposing camera. Whitespace and unit checks were still running and were not judged.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 45463.49,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T08:08:56.816148Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T08:09:42.279638Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed by reading: the full diff, indigo_ccd_andor() init/shutdown, use of driver_mutex elsewhere in the driver, the fake SDK test, Makefile and Xcode wiring, for all three tickets (a78416cd, 2939208c, e7956088). No test was rerun: the plain and ASan/UBSan Andor runs are recorded on this tree; leak detection is off there, leaks are covered by the test's own allocation counter. Before-fix reproduction is taken from the ticket note. Not covered: compilation against the real Andor SDK header, real SDK behaviour when initialization continues after a failed camera, real cameras, a build on Linux (the driver's only supported platform), and shutdown with a connected or exposing camera. Whitespace and unit checks were still running and were not judged."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed by reading: the full diff, indigo_ccd_andor() init/shutdown, use of driver_mutex elsewhere in the driver, the fake SDK test, Makefile and Xcode wiring, for all three tickets (a78416cd, 2939208c, e7956088). No test was rerun: the plain and ASan/UBSan Andor runs are recorded on this tree; leak detection is off there, leaks are covered by the test's own allocation counter. Before-fix reproduction is taken from the ticket note. Not covered: compilation against the real Andor SDK header, real SDK behaviour when initialization continues after a failed camera, real cameras, a build on Linux (the driver's only supported platform), and shutdown with a connected or exposing camera. Whitespace and unit checks were still running and were not judged.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 45463.49,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "6b085e32-da34-456d-9bc4-d7f5c632a499",
+      "event": "ticket/created",
+      "at": "2026-11-15T07:52:30.649044Z",
+      "actor": "upgrade/legacy",
+      "origin": ".factory/findings/active/FND-000019.json",
+      "source": "90abf5aebc36d1dd452a8ac4ed58d3a96ee4f6aa450f9cfff4e4d733a62ac370",
+      "priority": "low",
+      "severity": "high"
+    },
+    {
+      "event_id": "7a23bf85-765b-4c62-ac95-9df9f6608bf7",
+      "event": "ticket/priority_changed",
+      "at": "2026-11-15T08:55:12.641057Z",
+      "actor": "human/owner",
+      "field": "priority",
+      "previousOverride": null,
+      "newOverride": "high",
+      "previous_priority": null,
+      "priority": "high"
+    },
+    {
+      "event_id": "0d881c99-e086-4fea-88ad-a3bc3c6eee32",
+      "event": "ticket/difficulty_changed",
+      "at": "2026-11-15T08:55:12.916953Z",
+      "actor": "human/owner",
+      "previous_difficulty": null,
+      "difficulty": "low"
+    },
+    {
+      "event_id": "179e6600-9c3e-47c1-8876-92d81ff06092",
+      "event": "task/progress",
+      "at": "2026-12-27T08:06:08.178959Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cffdb2ba-5407-4b77-ae34-6f439726b630",
+      "text": "Implementation started on branch ticket/a78416cd-745e-57f8-96c8-3249d2ea1b44"
+    },
+    {
+      "event_id": "42b88aed-d393-487c-ac36-644a70b0f673",
+      "event": "ticket/started",
+      "at": "2026-12-27T08:06:08.181244Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/a78416cd-745e-57f8-96c8-3249d2ea1b44",
+      "base": "master"
+    },
+    {
+      "event_id": "fc7ad5fb-b49b-4b0f-ae00-194c018ebcd1",
+      "event": "task/progress",
+      "at": "2026-12-27T08:07:37.800385Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cffdb2ba-5407-4b77-ae34-6f439726b630",
+      "text": "Writing a fake Andor SDK test that reproduces the init, shutdown and capacity defects",
+      "attempt_id": "e51a03d2-aaf0-429f-b9c8-c76891395f87",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "6c0e302b-16e1-48dd-997d-92685e1aa5ba",
+      "event": "ticket/note",
+      "at": "2026-12-27T08:08:50.795647Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Scope: this ticket's change also repairs 2939208c-28b3-539e-9059-37114ab265a2 (mutex destroyed at shutdown) and e7956088-24a3-50bd-bcb1-52e83ef58d10 (more than eight cameras), because all three defects are in indigo_ccd_andor() and the owner asked for them together. The Andor SDK is not available, so the driver is compiled against a minimal fake header and a fake SDK (test_ccd_andor_sdk). Reproduced on the original driver, each case in its own process: failed Initialize() left 2 blocks allocated; one failed camera stopped the following ones; shutdown of 3 cameras locked the destroyed mutex twice; 9 cameras attached 9 devices and ASan/UBSan reported index 8 out of bounds of devices[8]. After the fix all 4 cases pass, plain and with ASan/UBSan. A camera whose Initialize() fails is now skipped and the next one is tried. Not verified: build against the real SDK, and any real camera.",
+      "tokens": null
+    },
+    {
+      "event_id": "08a036d9-279b-4f31-b3cd-e4567bd66351",
+      "event": "task/progress",
+      "at": "2026-12-27T08:08:51.365056Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cffdb2ba-5407-4b77-ae34-6f439726b630",
+      "text": "Check command-1 started: make -C indigo_test test-ccd-andor-sdk test-ccd-andor-sdk-sanitize"
+    },
+    {
+      "event_id": "53f1a97f-9512-47ba-90de-217f0bd35a92",
+      "event": "task/progress",
+      "at": "2026-12-27T08:08:51.446665Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cffdb2ba-5407-4b77-ae34-6f439726b630",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "1775c35a-c280-48b6-8256-639fc2055936",
+      "event": "check/passed",
+      "at": "2026-12-27T08:08:51.448744Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "5c2750280d4a714e9cb27e2696ceb9378e4767bb",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "5548e383-6bc5-44de-ac0d-3d365786787b",
+      "event": "task/progress",
+      "at": "2026-12-27T08:08:56.816228Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b464c67-63a2-4bde-897e-032254faa9a1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b4b0f2c3-9129-4f8d-b0f6-c0ccc95a2e90",
+      "event": "review/started",
+      "at": "2026-12-27T08:08:56.817638Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "2a53b451-485c-45d0-99e8-0b1499b5265e",
+      "event": "task/progress",
+      "at": "2026-12-27T08:08:56.943269Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b464c67-63a2-4bde-897e-032254faa9a1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "36f378ae-d3ec-481b-b1f3-5715f98b2e02",
+      "event": "task/progress",
+      "at": "2026-12-27T08:08:56.987326Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b464c67-63a2-4bde-897e-032254faa9a1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f0eb053d-51ea-4366-839c-07bbb55b3790",
+      "event": "task/progress",
+      "at": "2026-12-27T08:08:56.989412Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b464c67-63a2-4bde-897e-032254faa9a1",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f31ed90d-23ec-4a7d-92f4-3334bd66e833",
+      "event": "task/progress",
+      "at": "2026-12-27T08:09:31.662702Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b464c67-63a2-4bde-897e-032254faa9a1",
+      "text": "Reviewing the Andor entry point diff, its fake SDK test and build wiring",
+      "attempt_id": "8b578fbf-2116-4700-b112-91e0301d5e3a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "abda521f-927c-40d1-80b5-107b954ceabe",
+      "event": "task/progress",
+      "at": "2026-12-27T08:09:42.279743Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b464c67-63a2-4bde-897e-032254faa9a1",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2d2ac533-2447-484d-9b75-b631775cf514",
+      "event": "review/passed",
+      "at": "2026-12-27T08:09:42.281044Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b464c67-63a2-4bde-897e-032254faa9a1",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "5c2750280d4a714e9cb27e2696ceb9378e4767bb",
+      "returned": 0
+    },
+    {
+      "event_id": "c25918ef-30d1-4cc8-9ea6-7c5970f63a6d",
+      "event": "task/progress",
+      "at": "2026-12-27T08:12:21.054917Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "597852e6-b4e2-4ec3-9107-f8881dd4886c",
+      "event": "check/passed",
+      "at": "2026-12-27T08:12:21.058914Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "5c2750280d4a714e9cb27e2696ceb9378e4767bb",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a5b6651b-c08e-48ea-b078-a2111e52962c",
+      "event": "ticket/closed",
+      "at": "2026-12-27T08:20:15.494181Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-27T08:20:15.494150Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "838fd9048ce0b4fd9f2c50ef5a590e67f7dcd5e9"
+  },
+  "severity": "high",
+  "metrics": {
+    "duration_ms": 214100.803,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "070d7af45f3b87daefb56bcd2a96819e5752d212f6b00f148b8641e28fd664c9"
+  },
+  "priority": "high",
+  "difficulty": "low",
+  "flow": {
+    "profile": null,
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-ccd-andor-sdk test-ccd-andor-sdk-sanitize",
+        "commit": "5c2750280d4a714e9cb27e2696ceb9378e4767bb",
+        "tree": "3e0d8f5ed9ddf31d196f92ba139c2f39ac409698",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T08:08:51.445699Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a78416cd-745e-57f8-96c8-3249d2ea1b44/3e0d8f5ed9dd-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5c2750280d4a714e9cb27e2696ceb9378e4767bb",
+        "tree": "3e0d8f5ed9ddf31d196f92ba139c2f39ac409698",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T08:08:56.986521Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a78416cd-745e-57f8-96c8-3249d2ea1b44/3e0d8f5ed9dd-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "5c2750280d4a714e9cb27e2696ceb9378e4767bb",
+        "tree": "3e0d8f5ed9ddf31d196f92ba139c2f39ac409698",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T08:12:21.052498Z",
+        "duration_s": 204.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a78416cd-745e-57f8-96c8-3249d2ea1b44/3e0d8f5ed9dd-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed by reading: the full diff, indigo_ccd_andor() init/shutdown, use of driver_mutex elsewhere in the driver, the fake SDK test, Makefile and Xcode wiring, for all three tickets (a78416cd, 2939208c, e7956088). No test was rerun: the plain and ASan/UBSan Andor runs are recorded on this tree; leak detection is off there, leaks are covered by the test's own allocation counter. Before-fix reproduction is taken from the ticket note. Not covered: compilation against the real Andor SDK header, real SDK behaviour when initialization continues after a failed camera, real cameras, a build on Linux (the driver's only supported platform), and shutdown with a connected or exposing camera. Whitespace and unit checks were still running and were not judged.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "5c2750280d4a714e9cb27e2696ceb9378e4767bb",
+        "tree": "3e0d8f5ed9ddf31d196f92ba139c2f39ac409698",
+        "at": "2026-12-27T08:09:42.279478Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T08:08:50.793672Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Scope: this ticket's change also repairs 2939208c-28b3-539e-9059-37114ab265a2 (mutex destroyed at shutdown) and e7956088-24a3-50bd-bcb1-52e83ef58d10 (more than eight cameras), because all three defects are in indigo_ccd_andor() and the owner asked for them together. The Andor SDK is not available, so the driver is compiled against a minimal fake header and a fake SDK (test_ccd_andor_sdk). Reproduced on the original driver, each case in its own process: failed Initialize() left 2 blocks allocated; one failed camera stopped the following ones; shutdown of 3 cameras locked the destroyed mutex twice; 9 cameras attached 9 devices and ASan/UBSan reported index 8 out of bounds of devices[8]. After the fix all 4 cases pass, plain and with ASan/UBSan. A camera whose Initialize() fails is now skipped and the next one is tried. Not verified: build against the real SDK, and any real camera.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "838fd9048ce0b4fd9f2c50ef5a590e67f7dcd5e9",
+      "tree": "3e0d8f5ed9ddf31d196f92ba139c2f39ac409698",
+      "base": "master",
+      "at": "2026-12-27T08:20:15.387711Z"
+    }
+  }
+}
