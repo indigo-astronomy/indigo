@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "ticket_id": "27b730ed-8223-4463-9af9-f80be850e87f",
+  "revision": 14,
+  "title": "scheduler.html: draw @orbit tasks in the altitude chart for the time of their runs",
+  "description": "The altitude chart of indigo_server/resource/scheduler.html draws only tasks with @target. A run of an @orbit task has its bar below the chart but no curve, and the task editor shows no chart for such a task.\n\nRequested change (decided by the owner): draw @orbit tasks only for the time of their runs, not for the whole night, as Ain does.\n\nRequirements:\n- \"Tonight\" chart of the control panel: for every run in AGENT_SCHEDULER_TIMELINE with TARGET_TYPE orbit (finished, running and planned), draw the altitude from the START to the END of the run, clipped to the night shown, in the run style and color used for the other runs. Compute it from the J2000 position in the TARGET column of that run. Draw no whole-night curve.\n- The runs of the selected task are marked and drawn over the others, and the name of the selected or running task is shown at the highest point of its drawn runs, as for @target tasks.\n- The @altitude limit of a selected @orbit task is drawn as for an @target task.\n- Task editor: a stored @orbit task with a run in the night shown gets the same chart with its runs only, and the note with the planned times. Do not show a \"Highest tonight\" note, because the altitude is not known outside the runs. Without a run, keep a text that says why there is no curve.\n- Each run is drawn from its own TARGET, so several runs of one task may have different positions. After a task changes between @target and @orbit, its orbit runs still use their own row.\n- @target tasks are drawn as before. An agent without the TARGET_TYPE column causes no error and no orbit curves.\n- Extend indigo_test/unit/test_scheduler_page.js: planned, running and finished orbit runs, two runs with different positions, clipping at the night limits, the editor with and without a run, and unchanged @target curves.\n- Update the description of the chart in indigo_docs/INDIGO_SCHEDULER_GUIDE.md and the driver documents that describe the page.\n\nThe position at the start of the run is used for the whole run. The motion of the body during a run is negligible at the scale of the chart, except for a very fast near-Earth object.\n\nOut of scope: changes to the agent, the Planner Agent and Ain.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-27T00:02:41.209410Z",
+  "status": "closed",
+  "branch": "ticket/27b730ed-8223-4463-9af9-f80be850e87f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "cd972c55-6335-4307-9356-a42b5d9c09eb",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "08132265-6cfd-491f-a69e-185a7f2659ba",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T00:05:34.718406Z",
+          "last_activity_at": "2026-12-27T00:17:17.762443Z",
+          "ended_at": "2026-12-27T00:17:17.762443Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 703044.037,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T00:05:34.718406Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/27b730ed-8223-4463-9af9-f80be850e87f"
+        },
+        {
+          "at": "2026-12-27T00:17:17.762443Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 703044.037,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "70c7d70f-38a3-4fa2-8a8a-8cedb2c2c596",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8de798f3-a2b2-48c1-9790-39e89ac45058",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T00:17:17.762476Z",
+          "last_activity_at": "2026-12-27T00:18:55.023128Z",
+          "ended_at": "2026-12-27T00:18:55.023128Z",
+          "outcome": {
+            "summary": "Read the diff against every requirement; page test 33/33; 16 mutations of a copy, 14 caught; panel and editor rendered in headless Chrome with synthetic properties, no script errors. Not caught by tests: drawing radec runs of a deleted task, and the marked task drawn after the others in the panel (existing order code); both read and correct. Not checked against a live Scheduler Agent.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 97260.652,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T00:17:17.762476Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T00:18:55.023128Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the diff against every requirement; page test 33/33; 16 mutations of a copy, 14 caught; panel and editor rendered in headless Chrome with synthetic properties, no script errors. Not caught by tests: drawing radec runs of a deleted task, and the marked task drawn after the others in the panel (existing order code); both read and correct. Not checked against a live Scheduler Agent."
+        }
+      ],
+      "result": {
+        "summary": "Read the diff against every requirement; page test 33/33; 16 mutations of a copy, 14 caught; panel and editor rendered in headless Chrome with synthetic properties, no script errors. Not caught by tests: drawing radec runs of a deleted task, and the marked task drawn after the others in the panel (existing order code); both read and correct. Not checked against a live Scheduler Agent.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 97260.652,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ecd47928-0b7f-47af-86a5-7825bcfe17d0",
+      "event": "ticket/created",
+      "at": "2026-12-27T00:02:41.210019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b28b47b7-73cb-4b99-ad31-009f7bef96d7",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T00:05:23.891649Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "1d3af669-723d-42f2-be76-ffdd98391a7d",
+      "event": "task/progress",
+      "at": "2026-12-27T00:05:34.718524Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd972c55-6335-4307-9356-a42b5d9c09eb",
+      "text": "Implementation started on branch ticket/27b730ed-8223-4463-9af9-f80be850e87f"
+    },
+    {
+      "event_id": "9d1d5c0a-638c-4cd8-9867-1bf210584f91",
+      "event": "ticket/started",
+      "at": "2026-12-27T00:05:34.719161Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/27b730ed-8223-4463-9af9-f80be850e87f",
+      "base": "master"
+    },
+    {
+      "event_id": "a12a0cc1-45bf-4f8a-91e9-a7331363bb32",
+      "event": "task/progress",
+      "at": "2026-12-27T00:06:39.011254Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd972c55-6335-4307-9356-a42b5d9c09eb",
+      "text": "Implementing orbit run curves in the scheduler page chart",
+      "attempt_id": "08132265-6cfd-491f-a69e-185a7f2659ba",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "f4c659e0-8027-48a8-a881-0065e2e363a5",
+      "event": "task/progress",
+      "at": "2026-12-27T00:07:55.648687Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd972c55-6335-4307-9356-a42b5d9c09eb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "17652992-9ecf-4c83-997e-175bc454371c",
+      "event": "task/progress",
+      "at": "2026-12-27T00:07:55.670234Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd972c55-6335-4307-9356-a42b5d9c09eb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "fe312ca2-a555-43ae-965b-0c2e90a84d9e",
+      "event": "task/progress",
+      "at": "2026-12-27T00:07:55.675151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd972c55-6335-4307-9356-a42b5d9c09eb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0a14f245-cb40-4b79-8b69-198d970f58fd",
+      "event": "task/progress",
+      "at": "2026-12-27T00:16:56.798258Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd972c55-6335-4307-9356-a42b5d9c09eb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "b2cbc9b2-e86c-405f-8e05-10b6e1314017",
+      "event": "check/passed",
+      "at": "2026-12-27T00:16:56.803445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7604d956ea687fa57972018829baeb5b940e2464",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1e76ddc3-cb0b-463d-854f-2d67bf46cb48",
+      "event": "task/progress",
+      "at": "2026-12-27T00:17:17.762540Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "70c7d70f-38a3-4fa2-8a8a-8cedb2c2c596",
+      "text": "Review started"
+    },
+    {
+      "event_id": "83fff58a-58b0-4037-8ea1-5b4680a0e4e8",
+      "event": "review/started",
+      "at": "2026-12-27T00:17:17.763072Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ed0296b5-99cb-4558-82a8-fe0befa45280",
+      "event": "task/progress",
+      "at": "2026-12-27T00:17:31.690426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "70c7d70f-38a3-4fa2-8a8a-8cedb2c2c596",
+      "text": "Reviewing the diff and probing the chart functions",
+      "attempt_id": "8de798f3-a2b2-48c1-9790-39e89ac45058",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "7c440bb3-435b-4883-abd9-7c0cacc2604a",
+      "event": "task/progress",
+      "at": "2026-12-27T00:18:55.023200Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "70c7d70f-38a3-4fa2-8a8a-8cedb2c2c596",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f789dc07-cea7-49ca-bdd0-41d32d47a06f",
+      "event": "review/passed",
+      "at": "2026-12-27T00:18:55.023781Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "70c7d70f-38a3-4fa2-8a8a-8cedb2c2c596",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "7604d956ea687fa57972018829baeb5b940e2464",
+      "returned": 0
+    },
+    {
+      "event_id": "41dde4be-205b-4f1a-9ce7-0a844861170b",
+      "event": "ticket/closed",
+      "at": "2026-12-27T01:17:15.227723Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-27T01:17:15.227697Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "dd8f0b47c0642490a8f62fcd30459672d88ad962"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7604d956ea687fa57972018829baeb5b940e2464",
+        "tree": "d6d4a034d94e308562dca4d645a2ec2a2c0603a3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T00:07:55.669503Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/27b730ed-8223-4463-9af9-f80be850e87f/d6d4a034d94e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "7604d956ea687fa57972018829baeb5b940e2464",
+        "tree": "d6d4a034d94e308562dca4d645a2ec2a2c0603a3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T00:16:56.797258Z",
+        "duration_s": 541.1,
+        "log": "/tmp/factory-flow/27b730ed-8223-4463-9af9-f80be850e87f/d6d4a034d94e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the diff against every requirement; page test 33/33; 16 mutations of a copy, 14 caught; panel and editor rendered in headless Chrome with synthetic properties, no script errors. Not caught by tests: drawing radec runs of a deleted task, and the marked task drawn after the others in the panel (existing order code); both read and correct. Not checked against a live Scheduler Agent.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "7604d956ea687fa57972018829baeb5b940e2464",
+        "tree": "d6d4a034d94e308562dca4d645a2ec2a2c0603a3",
+        "at": "2026-12-27T00:18:55.023104Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "dd8f0b47c0642490a8f62fcd30459672d88ad962",
+      "tree": "d6d4a034d94e308562dca4d645a2ec2a2c0603a3",
+      "base": "master",
+      "at": "2026-12-27T01:17:15.092309Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-27T00:02:41.209410Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-27T00:05:23.891540Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 800304.689,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "97c43c2621d4a2bd40ac9870c458731aa9d38dcc6f6fd0793a5d84149e55c67f"
+  }
+}
