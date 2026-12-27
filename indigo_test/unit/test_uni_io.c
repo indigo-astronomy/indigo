@@ -575,6 +575,21 @@ static void connection_lost_after_serial_failure(void) {
 	ASSERT_FALSE(indigo_uni_is_connection_lost(handle));
 }
 
+// The other side of an idle port is closed, nothing was written or read since, so no error is on the handle.
+static void connection_lost_on_idle_serial_port(void) {
+	int master = -1;
+	indigo_uni_handle *handle = open_pseudo_terminal(&master);
+	ASSERT_TRUE(handle != NULL);
+	ASSERT_TRUE(indigo_uni_is_valid(handle));
+	ASSERT_FALSE(indigo_uni_is_connection_lost(handle));
+	close(master);
+	indigo_usleep(50000);
+	ASSERT_EQ_INT(0, handle->last_error);
+	ASSERT_FALSE(indigo_uni_is_valid(handle));
+	ASSERT_TRUE(indigo_uni_is_connection_lost(handle));
+	indigo_uni_close(&handle);
+}
+
 // A TCP connection is lost once the peer closes it, not while it is open or has unread data.
 static void connection_lost_after_peer_close(void) {
 	int port = 0;
@@ -916,6 +931,7 @@ int main(void) {
 		{ "connect_with_timeout_reports_refused_connection", connect_with_timeout_reports_refused_connection },
 		{ "connect_with_timeout_is_bounded", connect_with_timeout_is_bounded },
 		{ "connection_lost_after_serial_failure", connection_lost_after_serial_failure },
+		{ "connection_lost_on_idle_serial_port", connection_lost_on_idle_serial_port },
 		{ "connection_lost_after_peer_close", connection_lost_after_peer_close }
 	};
 #if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)

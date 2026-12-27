@@ -51,6 +51,7 @@
 #include <netdb.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
+#include <poll.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <arpa/inet.h>
@@ -2382,7 +2383,14 @@ bool indigo_uni_is_valid(indigo_uni_handle *handle) {
 			// disconnected at the first command, failing every PTY backed simulator test of a driver
 			// that validates its handle.
 			if (errno == ENOTTY) {
+#if defined(INDIGO_MACOS)
+				// A pseudo-terminal with its other side closed answers EIO on Linux, but still ENOTTY on macOS. Only poll()
+				// tells it from an open one there, and only when it is asked for input.
+				struct pollfd hangup = { handle->fd, POLLIN, 0 };
+				return poll(&hangup, 1, 0) <= 0 || (hangup.revents & POLLHUP) == 0;
+#else
 				return true;
+#endif
 			}
 		} else if (handle->type == INDIGO_TCP_HANDLE) {
 			int result = (int)send(handle->fd, NULL, 0, MSG_NOSIGNAL);

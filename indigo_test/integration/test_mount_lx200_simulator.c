@@ -103,7 +103,7 @@ static bool start_lx200_simulator_whose_park_fails(external_serial_simulator *si
 	return start_external_serial_simulator_with_args(simulator, MOUNT_LX200_SIMULATOR_EXECUTABLE, arguments);
 }
 
-// libindigo exports a legacy macOS clock_gettime shim using wall time.
+// libindigo exports a macOS clock_gettime shim, older versions used wall time.
 // Use the native nanosecond API so test and external simulator share a clock.
 static uint64_t lx_monotonic_ns(void) {
 #if defined(__APPLE__)

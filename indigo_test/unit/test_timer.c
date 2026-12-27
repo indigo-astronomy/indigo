@@ -20,10 +20,13 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if !defined(INDIGO_WINDOWS)
 #include <signal.h>
@@ -809,6 +812,24 @@ static void *queue_churn_remover(void *data) {
 	}
 	return NULL;
 }
+
+#if !defined(INDIGO_WINDOWS)
+// macOS builds of libindigo replace clock_gettime(), it returned the time of day for every clock.
+static void monotonic_clock_is_not_the_time_of_day(void) {
+	struct timespec real, monotonic;
+	ASSERT_EQ_INT(0, clock_gettime(CLOCK_REALTIME, &real));
+	ASSERT_EQ_INT(0, clock_gettime(CLOCK_MONOTONIC, &monotonic));
+	ASSERT_TRUE(llabs((long long)real.tv_sec - (long long)time(NULL)) <= 1);
+	// one starts in 1970, the other when the computer started
+	ASSERT_TRUE(real.tv_sec - monotonic.tv_sec > 365 * 24 * 3600);
+	ASSERT_TRUE(fabs(indigo_monotonic_time() - (monotonic.tv_sec + monotonic.tv_nsec / 1e9)) < 1);
+	ASSERT_TRUE(llabs((long long)indigo_delay_to_time(1).tv_sec - (long long)monotonic.tv_sec) <= 3);
+	double started = indigo_monotonic_time();
+	indigo_usleep(100000);
+	double elapsed = indigo_monotonic_time() - started;
+	ASSERT_TRUE(elapsed > 0.09 && elapsed < 2);
+}
+#endif
 
 static void delay_to_time_handles_zero_and_orders_positive_delays(void) {
 	struct timespec zero = indigo_delay_to_time(0);
@@ -2706,6 +2727,9 @@ int main(void) {
 	const indigo_test_case tests[] = {
 		{ "queue_drain_waits_for_running_pending_and_followup_tasks", queue_drain_waits_for_running_pending_and_followup_tasks },
 		{ "queue_drain_wakes_all_waiters_when_pending_tasks_are_removed", queue_drain_wakes_all_waiters_when_pending_tasks_are_removed },
+#if !defined(INDIGO_WINDOWS)
+		{ "monotonic_clock_is_not_the_time_of_day", monotonic_clock_is_not_the_time_of_day },
+#endif
 		{ "delay_to_time_handles_zero_and_orders_positive_delays", delay_to_time_handles_zero_and_orders_positive_delays },
 		{ "delay_to_time_normalizes_larger_fractional_delays", delay_to_time_normalizes_larger_fractional_delays },
 		{ "negative_delay_runs_promptly_and_uses_normalized_time", negative_delay_runs_promptly_and_uses_normalized_time },

@@ -73,7 +73,7 @@ static bool raw_command(int fd, const char *request, char *reply, size_t capacit
 }
 
 // Match the launcher's Python CLOCK_MONOTONIC timestamps, including on macOS where
-// INDIGO's clock_gettime compatibility symbol maps to gettimeofday.
+// INDIGO's clock_gettime compatibility symbol mapped to gettimeofday in older versions.
 static double wire_now(void) {
 #ifdef __APPLE__
 	return clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000000.0;

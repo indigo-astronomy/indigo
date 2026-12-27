@@ -550,8 +550,8 @@ static double guider_timing_completed[2];
 static int guider_timing_state[2];
 
 // The clock of the measurement, read here and not through the library: CLOCK_MONOTONIC, which is what the simulator stamps its requests with.
-// On macOS libindigo exports a clock_gettime() of its own that returns the wall clock for every clock id, and every process that links the
-// library gets it; clock_gettime_nsec_np() is the way past it to the clock the simulator (which does not link the library) reads.
+// On macOS libindigo exports a clock_gettime() of its own, and every process that links the library gets it. It returned the wall clock for
+// every clock id in older versions; clock_gettime_nsec_np() does not depend on it and reads the clock of the simulator, which does not link the library.
 static double guider_timing_now(void) {
 #if defined(__APPLE__)
 	if (__builtin_available(macOS 10.12, *)) {

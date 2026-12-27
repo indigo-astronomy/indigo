@@ -40,6 +40,10 @@
 #if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)
 #include <sys/time.h>
 #include <syslog.h>
+#if defined(INDIGO_MACOS)
+#include <dlfcn.h>
+#include <mach/mach_time.h>
+#endif
 #elif defined(INDIGO_WINDOWS)
 #include <io.h>
 #endif
@@ -506,12 +510,35 @@ int gettimeofday(struct timeval * tp, struct timezone * tzp) {
 #endif
 
 #if defined(INDIGO_MACOS)
+// El Capitan and older have no clock_gettime(), this one replaces it there and calls the system function elsewhere. Every
+// clock but CLOCK_REALTIME has to be independent of changes of the system time, timers and deadlines are based on it.
+static int (*system_clock_gettime)(clockid_t clk_id, struct timespec *ts) = NULL;
+
+static void find_system_clock_gettime(void) {
+	system_clock_gettime = (int (*)(clockid_t, struct timespec *))dlsym(RTLD_NEXT, "clock_gettime");
+}
+
 int clock_gettime(clockid_t clk_id, struct timespec *ts) {
-	struct timeval tv;
-	if (gettimeofday(&tv, NULL) < 0)
-		return -1;
-	ts->tv_sec = tv.tv_sec;
-	ts->tv_nsec = tv.tv_usec * 1000;
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, find_system_clock_gettime);
+	if (system_clock_gettime != NULL) {
+		return system_clock_gettime(clk_id, ts);
+	}
+	if (clk_id == CLOCK_REALTIME) {
+		struct timeval tv;
+		if (gettimeofday(&tv, NULL) < 0) {
+			return -1;
+		}
+		ts->tv_sec = tv.tv_sec;
+		ts->tv_nsec = tv.tv_usec * 1000;
+		return 0;
+	}
+	mach_timebase_info_data_t timebase;
+	mach_timebase_info(&timebase);
+	uint64_t ticks = mach_absolute_time();
+	uint64_t ns = ticks / timebase.denom * timebase.numer + ticks % timebase.denom * timebase.numer / timebase.denom;
+	ts->tv_sec = (time_t)(ns / 1000000000ULL);
+	ts->tv_nsec = (long)(ns % 1000000000ULL);
 	return 0;
 }
 #endif

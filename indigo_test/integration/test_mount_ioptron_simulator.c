@@ -266,8 +266,8 @@ static int command_index(char commands[][32], int count, const char *text, int s
 
 // ------------------------------------------------------------------ property helpers
 
-// libindigo exports a legacy macOS clock_gettime shim using wall time; use the
-// native nanosecond API so test and external simulator share a clock.
+// libindigo exports a macOS clock_gettime shim, older versions used wall time; use
+// the native nanosecond API so test and external simulator share a clock.
 static uint64_t io_monotonic_ns(void) {
 #if defined(__APPLE__)
 	return clock_gettime_nsec_np(CLOCK_MONOTONIC);
