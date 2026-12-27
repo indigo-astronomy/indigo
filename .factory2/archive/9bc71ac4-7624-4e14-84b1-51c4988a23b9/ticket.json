@@ -1,0 +1,905 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9bc71ac4-7624-4e14-84b1-51c4988a23b9",
+  "revision": 54,
+  "title": "Imager Agent barrier leader may act on a stale barrier_resume state",
+  "description": "Suspected race in indigo_drivers/agent_imager/indigo_agent_imager.c, found by source reading during the review of ticket 3d564eb3-f502-552d-946d-f629ba8122ea; not reproduced at runtime.\n\nbarrier_resume is recomputed only in snoop_barrier_state() when a related Imager Agent publishes AGENT_PAUSE_PROCESS (true when every member's light is BUSY). When the barrier leader releases a barrier in check_breakpoint() it sends AGENT_PAUSE_PROCESS = false to the members and continues, but barrier_resume stays true until the members' updated AGENT_PAUSE_PROCESS states arrive back over the bus. In that window:\n- wait_for_barrier_members(), called from do_dither(), can return immediately although the members were just released and are no longer paused. With the Post-capture breakpoint the leader goes from the release straight to dithering, so the mount may move while followers continue to their next exposure, which is what the wait is meant to prevent.\n- the leader's next check_breakpoint() (for example Pre-delay right after Post-capture) can see the stale true value and release a barrier that the members have not reached yet.\nbarrier_resume is also a plain bool written on the client thread and read on the batch thread without synchronization.\n\nExpected: after releasing a barrier the leader treats the barrier as incomplete until every member has paused again.\n\nNext action: confirm or refute with a simulator test (leader in Barrier with Post-capture and dithering enabled, two CCD Imager Simulator followers), then fix the state handling if confirmed, e.g. clear barrier_resume and the member lights when the leader releases the barrier. Add a regression test under indigo_test/integration. No fix or reproduction is claimed.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-15T20:48:51.232324Z",
+  "status": "closed",
+  "branch": "ticket/9bc71ac4-7624-4e14-84b1-51c4988a23b9",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cdcc8bb5-7767-4427-b330-eeff29b34969",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T23:08:22.280630Z",
+          "last_activity_at": "2026-12-26T23:36:51.726546Z",
+          "ended_at": "2026-12-26T23:36:51.726546Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1709445.916,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5ead8fa0-eb4d-4d16-a5fb-4a9bbda36626",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T23:38:36.251912Z",
+          "last_activity_at": "2026-12-26T23:59:45.732138Z",
+          "ended_at": "2026-12-26T23:59:45.732138Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1269480.226,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T23:08:22.280630Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/9bc71ac4-7624-4e14-84b1-51c4988a23b9"
+        },
+        {
+          "at": "2026-12-26T23:36:51.726546Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-26T23:38:36.251912Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-26T23:59:45.732138Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2978926.142,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "31a08ca0-4d69-471f-b8fc-bfc8d17fdcb5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-26T23:36:51.726635Z",
+          "last_activity_at": "2026-12-26T23:38:36.251818Z",
+          "ended_at": "2026-12-26T23:38:36.251818Z",
+          "outcome": {
+            "summary": "indigo_drivers/agent_imager/indigo_agent_imager.c:3934-3960 clears all barrier_released entries when FILTER_RELATED_AGENT_LIST is redefined or updated, even if the selected Imager Agents have not changed. Re-enumerating their pause states then makes an already consumed BUSY eligible again. A new simulator probe on e2cad06f delayed the first resume to #3 by 100 ms and broadcast indigo_enumerate_properties(NULL, &list) for the leader's related-agent list while #2 was at PRE_DELAY. It counted two resumes to #3 before its first acknowledgement (expected one). A list refresh can therefore open the next barrier early. Preserve pending release flags by member name across list refreshes for retained members until a non-BUSY notification arrives. Extend the delayed-resume regression to refresh the unchanged list in that interval and check that only one request is outstanding.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 104525.183,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fc04222a-fc52-4b8f-954b-9d6730ef2799",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-26T23:59:45.732216Z",
+          "last_activity_at": "2026-12-27T00:00:14.171192Z",
+          "ended_at": "2026-12-27T00:00:14.171192Z",
+          "outcome": {
+            "summary": "Rechecked e2cad06f through 8bf2136c for retained-member release tracking under the barrier mutex, BUSY replays, list reordering and the deterministic delayed-resume regression. Confirmed only test timestamps changed after d5207ce5. Relied on the recorded 1/1 timing probe, 78/78 macOS arm64 simulator cases and final whitespace check. No test reruns, physical hardware, live remote transport, Linux or Windows validation.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 28438.976,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T23:36:51.726635Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-26T23:38:36.251818Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "indigo_drivers/agent_imager/indigo_agent_imager.c:3934-3960 clears all barrier_released entries when FILTER_RELATED_AGENT_LIST is redefined or updated, even if the selected Imager Agents have not changed. Re-enumerating their pause states then makes an already consumed BUSY eligible again. A new simulator probe on e2cad06f delayed the first resume to #3 by 100 ms and broadcast indigo_enumerate_properties(NULL, &list) for the leader's related-agent list while #2 was at PRE_DELAY. It counted two resumes to #3 before its first acknowledgement (expected one). A list refresh can therefore open the next barrier early. Preserve pending release flags by member name across list refreshes for retained members until a non-BUSY notification arrives. Extend the delayed-resume regression to refresh the unchanged list in that interval and check that only one request is outstanding."
+        },
+        {
+          "at": "2026-12-26T23:59:45.732216Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T00:00:14.171192Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Rechecked e2cad06f through 8bf2136c for retained-member release tracking under the barrier mutex, BUSY replays, list reordering and the deterministic delayed-resume regression. Confirmed only test timestamps changed after d5207ce5. Relied on the recorded 1/1 timing probe, 78/78 macOS arm64 simulator cases and final whitespace check. No test reruns, physical hardware, live remote transport, Linux or Windows validation."
+        }
+      ],
+      "result": {
+        "summary": "Rechecked e2cad06f through 8bf2136c for retained-member release tracking under the barrier mutex, BUSY replays, list reordering and the deterministic delayed-resume regression. Confirmed only test timestamps changed after d5207ce5. Relied on the recorded 1/1 timing probe, 78/78 macOS arm64 simulator cases and final whitespace check. No test reruns, physical hardware, live remote transport, Linux or Windows validation.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 132964.159,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5135545f-1cbd-403a-906b-09cd3007f611",
+      "event": "ticket/created",
+      "at": "2026-11-15T20:48:51.233089Z",
+      "actor": "human/owner",
+      "priority": "low",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4d14e365-80c6-4319-891f-8863a9b2dd3c",
+      "event": "ticket/confirmed",
+      "at": "2026-11-15T20:49:29.591045Z",
+      "actor": "human/owner",
+      "priority": "low",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "995393f0-1f1d-42af-b2fe-5fcd2073c582",
+      "event": "task/progress",
+      "at": "2026-12-26T23:08:22.281129Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Implementation started on branch ticket/9bc71ac4-7624-4e14-84b1-51c4988a23b9"
+    },
+    {
+      "event_id": "0ac2bb96-07db-4258-a658-95467bede30a",
+      "event": "ticket/started",
+      "at": "2026-12-26T23:08:22.283116Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/9bc71ac4-7624-4e14-84b1-51c4988a23b9",
+      "base": "master"
+    },
+    {
+      "event_id": "d006ee1d-0873-413b-b8b3-267ee5a3f55f",
+      "event": "task/progress",
+      "at": "2026-12-26T23:08:29.397278Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Assigning simulator reproduction and conditional fix to the implementer.",
+      "attempt_id": "cdcc8bb5-7767-4427-b330-eeff29b34969",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c3debaf4-b2c2-4c8c-ace4-d8aa2b3a660e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:08:55.400199Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Examining Imager Agent barrier semantics and simulator test fixtures",
+      "attempt_id": "cdcc8bb5-7767-4427-b330-eeff29b34969",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a7965633-ef8f-437f-a140-bd5da69e96ce",
+      "event": "task/progress",
+      "at": "2026-12-26T23:09:21.120542Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Building the original agent and running the existing three-instance lockstep baseline"
+    },
+    {
+      "event_id": "49362dc5-96d4-45ed-90d7-37fc391e2613",
+      "event": "task/progress",
+      "at": "2026-12-26T23:10:01.117030Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Diagnosing the library build failure before running the baseline"
+    },
+    {
+      "event_id": "42881426-a9ba-4a6c-95f6-2e53156678d9",
+      "event": "task/progress",
+      "at": "2026-12-26T23:10:25.760670Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Retrying baseline outside the sandbox for the FTDI disk image and libusb build"
+    },
+    {
+      "event_id": "74b04807-48ec-4e70-8179-0bac8abe25a8",
+      "event": "ticket/note",
+      "at": "2026-12-26T23:10:46.921591Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Non-interactive simulator only on macOS arm64, no hardware. The handwritten agent starts related batches and reads a plain shared completion flag in both check_breakpoint and do_dither. Its client temporarily sets the flag true even during a partial barrier notification. The existing suite covers PRE_CAPTURE and PRE_CAPTURE plus POST_CAPTURE with one follower. Plan: baseline the native lockstep case, add an isolated POST_CAPTURE case with real guider and two staggered CCD Imager Simulator followers, delay a partial barrier observation and compare exposure, pause and dither order. Only on reproduction, fix completion and release handling, document the behavior and repeat this case, the agent simulator suite and selected Factory checks.",
+      "tokens": null
+    },
+    {
+      "event_id": "285a331a-ad67-4211-b876-26af71db3c9a",
+      "event": "task/progress",
+      "at": "2026-12-26T23:10:47.032348Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Adding the POST_CAPTURE reproducer for two followers and a slow barrier observer"
+    },
+    {
+      "event_id": "38bad527-7caa-4a10-a4fe-7adbb244c367",
+      "event": "task/progress",
+      "at": "2026-12-26T23:11:33.428319Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Running POST_CAPTURE only with two CCD Imager Simulator followers on the original driver"
+    },
+    {
+      "event_id": "5a2f45a5-fe2e-4275-958c-2b579f09781f",
+      "event": "ticket/note",
+      "at": "2026-12-26T23:13:09.561792Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Baseline on Darwin arm64, unmodified 3.0.0.74: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all succeeded after the sandbox prevented FTDI image handling and the libusb build. make -C indigo_test test-agent-imager-instances INDIGO_TEST_CASE_FILTER=lockstep passed 1/1. With only the test edited, make -C indigo_test test-agent-imager-instances INDIGO_TEST_CASE_FILTER='POST_CAPTURE only' failed 0/1 at early_release. A 50 ms slow observer caught the leader already resumed and #2 on frame 2 while #3 had not completed its first exposure. This confirms a partial barrier is accepted during snoop_barrier_state, without needing a network. Delayed remote acknowledgements were not separately observed.",
+      "tokens": null
+    },
+    {
+      "event_id": "e13b7381-8b4f-49f1-9eed-90449d13c46e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:13:09.672420Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Fixing pause consumption and holding POST_CAPTURE followers through dithering"
+    },
+    {
+      "event_id": "d094e0ae-78b6-4ab4-a7ab-2a5d832a722b",
+      "event": "task/progress",
+      "at": "2026-12-26T23:13:26.249922Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Building the mount agent and mount simulator dependencies for the recorded simulator run"
+    },
+    {
+      "event_id": "df71a287-d426-40b6-9a2e-2927de089dd1",
+      "event": "task/progress",
+      "at": "2026-12-26T23:14:17.241126Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Rebuilding the agent and repeating the two-follower POST_CAPTURE reproducer"
+    },
+    {
+      "event_id": "144ab852-cc69-4a52-809b-111b34d2d1fb",
+      "event": "task/progress",
+      "at": "2026-12-26T23:16:07.235217Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Adding a delayed resume test for consecutive POST_CAPTURE and PRE_DELAY barriers"
+    },
+    {
+      "event_id": "ecdaf0b9-276a-44a3-bca1-abb698975df2",
+      "event": "task/progress",
+      "at": "2026-12-26T23:16:31.097201Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Running the delayed-resume simulator case against the unmodified driver from HEAD"
+    },
+    {
+      "event_id": "1db992cb-2d52-4f77-a829-8b5d0ba91a91",
+      "event": "task/progress",
+      "at": "2026-12-26T23:16:50.615993Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Comparing the delayed-resume result with the fixed agent"
+    },
+    {
+      "event_id": "4432a3d6-0271-421e-ae22-bbd7fbabcfcf",
+      "event": "task/progress",
+      "at": "2026-12-26T23:17:24.855011Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Documenting the verified barrier contract and finalizing the integration coverage"
+    },
+    {
+      "event_id": "e679afea-9440-4792-9488-d3e33b8e64e8",
+      "event": "task/progress",
+      "at": "2026-12-26T23:17:28.935060Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Running all Imager Agent simulator cases through tools/run_driver_test.py agent_imager"
+    },
+    {
+      "event_id": "7f830ac1-e195-4b83-af4c-cde7e20fac9e",
+      "event": "ticket/note",
+      "at": "2026-12-26T23:17:49.909149Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Second reproduction with delayed delivery, no network or hardware. Recompiled the original indigo_agent_imager.c from HEAD in indigo_test/build/baseline and linked it in place of its archive for make -C indigo_test test-agent-imager-instances INDIGO_TEST_CASE_FILTER=consecutive. A 100 ms delay in the first resume at #3 let #2 reach PRE_DELAY. The original leader issued two resume requests while #3 was still at POST_CAPTURE (0/1). With 3.0.0.75 the delayed case passed 1/1 and the original POST_CAPTURE-only reproducer passed 1/1, including the final frame dither. The agent checks all lights under a mutex, marks each pause consumed before dispatch and requires a non-BUSY acknowledgement before reusing that member. The array bound is the filter list capacity INDIGO_FILTER_MAX_DEVICES, enforced in indigo_filter.c add_to_list.",
+      "tokens": null
+    },
+    {
+      "event_id": "3809ea94-8cff-4cd9-bd82-0642dc849e22",
+      "event": "task/progress",
+      "at": "2026-12-26T23:36:24.386353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Checking the 78/78 recorded result and cleaning the isolated test build"
+    },
+    {
+      "event_id": "c6eeb4a0-e177-4fc3-a767-ecc28c8a627a",
+      "event": "ticket/note",
+      "at": "2026-12-26T23:36:30.944091Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final 3.0.0.75 verification on macOS arm64: python3 tools/run_driver_test.py agent_imager passed 78/78 including cleanup, numerics, all 52 general integration cases, 10 cooperation cases and 8 multi-instance cases. Both new regressions passed in this run. The two CCD Imager Simulator followers completed both exposures with no overlap with either dither, including after the last frame. The consecutive barrier test counted one pending release and both barriers finished. Delay was injected on the in-process bus, with no external server. No physical hardware tests (0 run), Linux or Windows validation. Test records refreshed and test build cleaned. git diff --check passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "2c2e95a4-a604-4b93-b1a5-f4723d445a0a",
+      "event": "task/progress",
+      "at": "2026-12-26T23:36:39.856243Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fd222715-fc44-44a6-8f46-4a1b66c87087",
+      "event": "task/progress",
+      "at": "2026-12-26T23:36:39.883978Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5e2b8f5a-5aa4-406b-827d-9bd918162ec6",
+      "event": "check/passed",
+      "at": "2026-12-26T23:36:39.885821Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e2cad06f29602a2a6d2c2a4b71f0d575866117aa",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "4e13dc38-8e7d-44ca-a57e-194587afd14d",
+      "event": "task/progress",
+      "at": "2026-12-26T23:36:42.917792Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Imager simulator 78/78 and Factory whitespace passed on e2cad06f, ready for review"
+    },
+    {
+      "event_id": "87cfa4ff-76c2-404e-a6bd-f92eb20ebd2c",
+      "event": "task/progress",
+      "at": "2026-12-26T23:36:51.726693Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d1f62a3d-69b2-4206-8ffd-5d4a457a10c3",
+      "event": "review/started",
+      "at": "2026-12-26T23:36:51.727807Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "21571c78-66ef-402f-bffa-a8dc3e596a9d",
+      "event": "task/progress",
+      "at": "2026-12-26T23:36:54.984251Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Assigning an independent review of barrier synchronization and regression coverage.",
+      "attempt_id": "31a08ca0-4d69-471f-b8fc-bfc8d17fdcb5",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6ec95ae4-a452-46d8-84e7-c72bafed5095",
+      "event": "task/progress",
+      "at": "2026-12-26T23:37:15.878011Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Reviewing the barrier release and pause synchronization in the ticket diff",
+      "attempt_id": "31a08ca0-4d69-471f-b8fc-bfc8d17fdcb5",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "861855bc-2ee1-4522-973d-4d81f7b9ebca",
+      "event": "task/progress",
+      "at": "2026-12-26T23:37:56.211790Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Checking a new simulator case for re-enumerated relations during an unacknowledged resume"
+    },
+    {
+      "event_id": "f8d372c2-9a0a-44d3-9b8a-52fbd85a7969",
+      "event": "task/progress",
+      "at": "2026-12-26T23:38:11.756492Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Check command-1 started: probe=$(mktemp -d /tmp/indigo-refresh-XXXXXX) && clang -O2 -std=gnu11 -DINDIGO_MACOS -Duint=unsigned -D_GNU_SOURCE -I. -Iindigo_libs -Ibuild/include -"
+    },
+    {
+      "event_id": "276fbcab-36b8-444d-9705-bf0f40b58ebc",
+      "event": "task/progress",
+      "at": "2026-12-26T23:38:14.238750Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Check command-1 failed: exit code 1"
+    },
+    {
+      "event_id": "2d08efb4-e86e-40dc-9bd5-a67bc3e19d48",
+      "event": "check/failed",
+      "at": "2026-12-26T23:38:14.245269Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e2cad06f29602a2a6d2c2a4b71f0d575866117aa",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "edad01df-e198-459f-9676-058683358106",
+      "event": "task/progress",
+      "at": "2026-12-26T23:38:36.251904Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f80fcab5-5cf1-4612-a7f8-a4e8449e5d6e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:38:36.251934Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "553a64b7-a385-447f-8cf2-31d9fe21a40a",
+      "event": "review/changes_requested",
+      "at": "2026-12-26T23:38:36.253315Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "e2cad06f29602a2a6d2c2a4b71f0d575866117aa",
+      "returned": 0
+    },
+    {
+      "event_id": "311e3c63-6d19-4b9e-accc-621f8b6dc38e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:39:13.909838Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Extending delayed-resume coverage for re-enumeration of the related-agent list",
+      "attempt_id": "5ead8fa0-eb4d-4d16-a5fb-4a9bbda36626",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "618af0d8-8794-46cd-82cd-f07288577cae",
+      "event": "task/progress",
+      "at": "2026-12-26T23:39:28.693633Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Reproducing stale BUSY reuse during list re-enumeration on e2cad06f"
+    },
+    {
+      "event_id": "53e62a16-c7b3-4afc-be22-49218677701c",
+      "event": "task/progress",
+      "at": "2026-12-26T23:39:38.000458Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Preserving pending release flags by member name while rebuilding barrier lights"
+    },
+    {
+      "event_id": "9244a19c-be4e-4b55-ad1d-5df3892b0a95",
+      "event": "task/progress",
+      "at": "2026-12-26T23:39:50.350809Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Retesting the held resume across a list refresh against the updated agent"
+    },
+    {
+      "event_id": "64481c9d-fe3c-48e0-8489-9ccc303af68c",
+      "event": "task/progress",
+      "at": "2026-12-26T23:40:22.133028Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Check command-1 started: probe=indigo_test/build/refresh_probe && mkdir -p \"$probe\" && git show e2cad06f:indigo_test/integration/test_agent_imager_instances.c > \"$probe/test_a"
+    },
+    {
+      "event_id": "b950333b-8405-4c8e-a6af-7cac04c8a761",
+      "event": "task/progress",
+      "at": "2026-12-26T23:40:24.061348Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "139d1c7d-f1cb-4b44-a42b-a293def35203",
+      "event": "check/passed",
+      "at": "2026-12-26T23:40:24.070761Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d5207ce5bb284c166ea85fff0daad243f4b0a1c4",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "6b703a73-e6ab-484d-b230-8e583bb4da35",
+      "event": "task/progress",
+      "at": "2026-12-26T23:40:27.270211Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Repeating the full agent_imager simulator run after preserving releases on list refresh"
+    },
+    {
+      "event_id": "371f56c6-73ef-48d3-9827-f50a9e8c1157",
+      "event": "ticket/note",
+      "at": "2026-12-26T23:40:35.764646Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review correction on d5207ce5: the extended consecutive barrier case now holds the first resume until the test explicitly delivers it after a broadcast refresh of FILTER_RELATED_AGENT_LIST. It reproduced a second resume before acknowledgement against e2cad06f (0/1). A member-name lookup carries the pending release across a refresh or reorder for every retained agent until that agent reports non-BUSY. Rebuilding the driver and running make -C indigo_test test-agent-imager-instances INDIGO_TEST_CASE_FILTER=consecutive passed 1/1. The original reviewer probe also passed 1/1 through flow check using its original 100 ms delay harness from e2cad06f and the rebuilt driver archive.",
+      "tokens": null
+    },
+    {
+      "event_id": "9a48ca9c-3005-4431-88ed-d52bb1e5c777",
+      "event": "ticket/note",
+      "at": "2026-12-26T23:59:25.562402Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final verification after the review correction on macOS arm64, 3.0.0.75: python3 tools/run_driver_test.py agent_imager passed 78/78 including all eight multi-instance cases. The new list refresh regression passed within that run, as did POST_CAPTURE-only dithering through the final exposure. Hardware tests 0, no live remote transport, Linux or Windows run. The runner updated only README Testing and TEST_SUMMARY timestamps after d5207ce5. Test build removed via make -C indigo_test test-clean.",
+      "tokens": null
+    },
+    {
+      "event_id": "a9c868c8-9368-4987-81ce-8b8e00403ede",
+      "event": "task/progress",
+      "at": "2026-12-26T23:59:32.306558Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "abe0e7f5-6ddb-4e27-a6cd-6f0f7478467e",
+      "event": "task/progress",
+      "at": "2026-12-26T23:59:32.335353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "71c17b3d-e704-4619-8dc8-3a7a1f28547b",
+      "event": "check/passed",
+      "at": "2026-12-26T23:59:32.337999Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8bf2136c6247610717d256f80bfda4f3ec04b9fa",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7f8ee902-9125-4ea3-882e-71c2a0404949",
+      "event": "task/progress",
+      "at": "2026-12-26T23:59:35.563286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "09580941-7a61-4c53-924a-dbd621064d7b",
+      "text": "Review fix verified: 78/78 simulator cases and Factory whitespace passed on 8bf2136c"
+    },
+    {
+      "event_id": "ae161379-2705-42fd-aa08-adfab4ecf982",
+      "event": "task/progress",
+      "at": "2026-12-26T23:59:45.732280Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6cea7dcb-b3c2-4129-b52a-2aa5b8068e62",
+      "event": "review/started",
+      "at": "2026-12-26T23:59:45.733454Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "3c71205c-5bd7-48c6-9347-ddb1155bddb0",
+      "event": "task/progress",
+      "at": "2026-12-27T00:00:05.492145Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Rechecking preserved releases on list refresh and the delayed-resume regression",
+      "attempt_id": "fc04222a-fc52-4b8f-954b-9d6730ef2799",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "26734249-8f92-4ec8-ac7d-d90fb7c72136",
+      "event": "task/progress",
+      "at": "2026-12-27T00:00:14.171269Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0ae9f751-dffb-4ceb-a02c-58ea8e27210f",
+      "event": "review/passed",
+      "at": "2026-12-27T00:00:14.172567Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ba761340-452d-4594-81c4-3e9607fb068d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8bf2136c6247610717d256f80bfda4f3ec04b9fa",
+      "returned": 0
+    },
+    {
+      "event_id": "ad18f431-918a-4490-81cc-1c5c772c115c",
+      "event": "ticket/closed",
+      "at": "2026-12-27T00:00:31.496463Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-27T00:00:31.496440Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "bf1d1981ef1bcef3fa4f466cda2e6bad558459cd"
+  },
+  "priority": "low",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e2cad06f29602a2a6d2c2a4b71f0d575866117aa",
+        "tree": "aa3ad791a351440da58ead62ce0331546d6d49ec",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:36:39.883257Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9bc71ac4-7624-4e14-84b1-51c4988a23b9/aa3ad791a351-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "probe=$(mktemp -d /tmp/indigo-refresh-XXXXXX) && clang -O2 -std=gnu11 -DINDIGO_MACOS -Duint=unsigned -D_GNU_SOURCE -I. -Iindigo_libs -Ibuild/include -x c - -x none build/drivers/indigo_agent_imager.a build/drivers/indigo_agent_guider.a build/drivers/indigo_ccd_simulator.a -Lbuild/lib -Wl,-rpath,\"$PWD/build/lib\" -lindigo -lindigocat -lm -lpthread -o \"$probe/redefine\" <<'PROBE'\n#define main existing_test_main\n#include \"indigo_test/integration/test_agent_imager_instances.c\"\n#undef main\nstatic void refresh_during_ack(void) {\n const char *members[] = { MEMBER_2, MEMBER_3 };\n const char *points[] = { AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM_NAME, AGENT_IMAGER_BREAKPOINT_PRE_DELAY_ITEM_NAME };\n ASSERT_TRUE(prepare_instance(MEMBER_3, GUIDER_CAMERA));\n for (int i = 0; i < 2; i++) { ASSERT_TRUE(configure_batch(members[i], 1, 0.1)); }\n ASSERT_TRUE(configure_batch(LEADER, 1, 0.1));\n ASSERT_TRUE(form_barrier(members, 2, points, 2));\n atomic_store(&delay_resume, true);\n ASSERT_TRUE(start_leader());\n ASSERT_TRUE(WAIT_UNTIL(atomic_load(&pending_resumes) == 1 && state(MEMBER_2, AGENT_PAUSE_PROCESS_PROPERTY_NAME) == INDIGO_BUSY_STATE, 5));\n indigo_property list = { 0 };\n INDIGO_COPY_NAME(list.device, LEADER);\n INDIGO_COPY_NAME(list.name, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME);\n ASSERT_TRUE(indigo_enumerate_properties(NULL, &list) == INDIGO_OK);\n indigo_usleep(40000);\n fprintf(stderr, \"Resume requests to #3 before its acknowledgement after refreshing unchanged relations: %d\\n\", atomic_load(&pending_resumes));\n ASSERT_EQ_INT(1, atomic_load(&pending_resumes));\n ASSERT_TRUE(finished(LEADER, INDIGO_OK_STATE, 5));\n}\nint main(void) {\n alarm(30);\n current_case = refresh_during_ack;\n const indigo_test_case probe = { \"related list refreshed before acknowledgement\", case_with_cleanup };\n return indigo_run_tests(\"Barrier review probe\", &probe, 1) || indigo_test_failures;\n}\nPROBE\nif [ -x \"$probe/redefine\" ]; then env DYLD_LIBRARY_PATH=\"$PWD/build/lib\" \"$probe/redefine\"; else exit 1; fi",
+        "commit": "e2cad06f29602a2a6d2c2a4b71f0d575866117aa",
+        "tree": "aa3ad791a351440da58ead62ce0331546d6d49ec",
+        "exit_code": 1,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-26T23:38:14.235227Z",
+        "duration_s": 2.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9bc71ac4-7624-4e14-84b1-51c4988a23b9/aa3ad791a351-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "probe=indigo_test/build/refresh_probe && mkdir -p \"$probe\" && git show e2cad06f:indigo_test/integration/test_agent_imager_instances.c > \"$probe/test_agent_imager_instances.c\" && clang -Iindigo_test/integration -O2 -std=gnu11 -DINDIGO_MACOS -Duint=unsigned -D_GNU_SOURCE -I. -Iindigo_libs -Ibuild/include -x c - -x none build/drivers/indigo_agent_imager.a build/drivers/indigo_agent_guider.a build/drivers/indigo_ccd_simulator.a -Lbuild/lib -Wl,-rpath,\"$PWD/build/lib\" -lindigo -lindigocat -lm -lpthread -o \"$probe/redefine\" <<'PROBE'\n#define main existing_test_main\n#include \"indigo_test/build/refresh_probe/test_agent_imager_instances.c\"\n#undef main\nstatic void refresh_during_ack(void) {\n const char *members[] = { MEMBER_2, MEMBER_3 };\n const char *points[] = { AGENT_IMAGER_BREAKPOINT_POST_CAPTURE_ITEM_NAME, AGENT_IMAGER_BREAKPOINT_PRE_DELAY_ITEM_NAME };\n ASSERT_TRUE(prepare_instance(MEMBER_3, GUIDER_CAMERA));\n for (int i = 0; i < 2; i++) { ASSERT_TRUE(configure_batch(members[i], 1, 0.1)); }\n ASSERT_TRUE(configure_batch(LEADER, 1, 0.1));\n ASSERT_TRUE(form_barrier(members, 2, points, 2));\n atomic_store(&delay_resume, true);\n ASSERT_TRUE(start_leader());\n ASSERT_TRUE(WAIT_UNTIL(atomic_load(&pending_resumes) == 1 && state(MEMBER_2, AGENT_PAUSE_PROCESS_PROPERTY_NAME) == INDIGO_BUSY_STATE, 5));\n indigo_property list = { 0 };\n INDIGO_COPY_NAME(list.device, LEADER);\n INDIGO_COPY_NAME(list.name, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME);\n ASSERT_TRUE(indigo_enumerate_properties(NULL, &list) == INDIGO_OK);\n indigo_usleep(40000);\n fprintf(stderr, \"Resume requests to #3 before its acknowledgement after refreshing unchanged relations: %d\\n\", atomic_load(&pending_resumes));\n ASSERT_EQ_INT(1, atomic_load(&pending_resumes));\n ASSERT_TRUE(finished(LEADER, INDIGO_OK_STATE, 5));\n}\nint main(void) {\n alarm(30);\n current_case = refresh_during_ack;\n const indigo_test_case probe = { \"related list refreshed before acknowledgement\", case_with_cleanup };\n return indigo_run_tests(\"Barrier review probe\", &probe, 1) || indigo_test_failures;\n}\nPROBE\nif [ -x \"$probe/redefine\" ]; then env DYLD_LIBRARY_PATH=\"$PWD/build/lib\" \"$probe/redefine\"; else exit 1; fi",
+        "commit": "d5207ce5bb284c166ea85fff0daad243f4b0a1c4",
+        "tree": "e9ff0e7828ae3646e328dbd11b289605782a721a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:40:24.056722Z",
+        "duration_s": 1.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9bc71ac4-7624-4e14-84b1-51c4988a23b9/e9ff0e7828ae-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8bf2136c6247610717d256f80bfda4f3ec04b9fa",
+        "tree": "94d95b5d11587ee7f5d9956d74c29efef2825703",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-26T23:59:32.334221Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9bc71ac4-7624-4e14-84b1-51c4988a23b9/94d95b5d1158-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_drivers/agent_imager/indigo_agent_imager.c:3934-3960 clears all barrier_released entries when FILTER_RELATED_AGENT_LIST is redefined or updated, even if the selected Imager Agents have not changed. Re-enumerating their pause states then makes an already consumed BUSY eligible again. A new simulator probe on e2cad06f delayed the first resume to #3 by 100 ms and broadcast indigo_enumerate_properties(NULL, &list) for the leader's related-agent list while #2 was at PRE_DELAY. It counted two resumes to #3 before its first acknowledgement (expected one). A list refresh can therefore open the next barrier early. Preserve pending release flags by member name across list refreshes for retained members until a non-BUSY notification arrives. Extend the delayed-resume regression to refresh the unchanged list in that interval and check that only one request is outstanding.",
+        "coverage": "Reviewed the master...e2cad06f diff, barrier mutex and bus callback ordering, member list management, lifecycle, dither timing, public documentation and integration tests. Used the recorded 78/78 macOS arm64 simulator and whitespace passes without rerunning them. The additional local simulator probe failed 0/1. No hardware, external network, Linux or Windows validation.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e2cad06f29602a2a6d2c2a4b71f0d575866117aa",
+        "tree": "aa3ad791a351440da58ead62ce0331546d6d49ec",
+        "at": "2026-12-26T23:38:36.251703Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Rechecked e2cad06f through 8bf2136c for retained-member release tracking under the barrier mutex, BUSY replays, list reordering and the deterministic delayed-resume regression. Confirmed only test timestamps changed after d5207ce5. Relied on the recorded 1/1 timing probe, 78/78 macOS arm64 simulator cases and final whitespace check. No test reruns, physical hardware, live remote transport, Linux or Windows validation.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "8bf2136c6247610717d256f80bfda4f3ec04b9fa",
+        "tree": "94d95b5d11587ee7f5d9956d74c29efef2825703",
+        "at": "2026-12-27T00:00:14.171093Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-26T23:10:46.920275Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Non-interactive simulator only on macOS arm64, no hardware. The handwritten agent starts related batches and reads a plain shared completion flag in both check_breakpoint and do_dither. Its client temporarily sets the flag true even during a partial barrier notification. The existing suite covers PRE_CAPTURE and PRE_CAPTURE plus POST_CAPTURE with one follower. Plan: baseline the native lockstep case, add an isolated POST_CAPTURE case with real guider and two staggered CCD Imager Simulator followers, delay a partial barrier observation and compare exposure, pause and dither order. Only on reproduction, fix completion and release handling, document the behavior and repeat this case, the agent simulator suite and selected Factory checks.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T23:13:09.560406Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Baseline on Darwin arm64, unmodified 3.0.0.74: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all succeeded after the sandbox prevented FTDI image handling and the libusb build. make -C indigo_test test-agent-imager-instances INDIGO_TEST_CASE_FILTER=lockstep passed 1/1. With only the test edited, make -C indigo_test test-agent-imager-instances INDIGO_TEST_CASE_FILTER='POST_CAPTURE only' failed 0/1 at early_release. A 50 ms slow observer caught the leader already resumed and #2 on frame 2 while #3 had not completed its first exposure. This confirms a partial barrier is accepted during snoop_barrier_state, without needing a network. Delayed remote acknowledgements were not separately observed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T23:17:49.907295Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Second reproduction with delayed delivery, no network or hardware. Recompiled the original indigo_agent_imager.c from HEAD in indigo_test/build/baseline and linked it in place of its archive for make -C indigo_test test-agent-imager-instances INDIGO_TEST_CASE_FILTER=consecutive. A 100 ms delay in the first resume at #3 let #2 reach PRE_DELAY. The original leader issued two resume requests while #3 was still at POST_CAPTURE (0/1). With 3.0.0.75 the delayed case passed 1/1 and the original POST_CAPTURE-only reproducer passed 1/1, including the final frame dither. The agent checks all lights under a mutex, marks each pause consumed before dispatch and requires a non-BUSY acknowledgement before reusing that member. The array bound is the filter list capacity INDIGO_FILTER_MAX_DEVICES, enforced in indigo_filter.c add_to_list.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T23:36:30.942940Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final 3.0.0.75 verification on macOS arm64: python3 tools/run_driver_test.py agent_imager passed 78/78 including cleanup, numerics, all 52 general integration cases, 10 cooperation cases and 8 multi-instance cases. Both new regressions passed in this run. The two CCD Imager Simulator followers completed both exposures with no overlap with either dither, including after the last frame. The consecutive barrier test counted one pending release and both barriers finished. Delay was injected on the in-process bus, with no external server. No physical hardware tests (0 run), Linux or Windows validation. Test records refreshed and test build cleaned. git diff --check passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T23:40:35.763445Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review correction on d5207ce5: the extended consecutive barrier case now holds the first resume until the test explicitly delivers it after a broadcast refresh of FILTER_RELATED_AGENT_LIST. It reproduced a second resume before acknowledgement against e2cad06f (0/1). A member-name lookup carries the pending release across a refresh or reorder for every retained agent until that agent reports non-BUSY. Rebuilding the driver and running make -C indigo_test test-agent-imager-instances INDIGO_TEST_CASE_FILTER=consecutive passed 1/1. The original reviewer probe also passed 1/1 through flow check using its original 100 ms delay harness from e2cad06f and the rebuilt driver archive.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-26T23:59:25.560855Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final verification after the review correction on macOS arm64, 3.0.0.75: python3 tools/run_driver_test.py agent_imager passed 78/78 including all eight multi-instance cases. The new list refresh regression passed within that run, as did POST_CAPTURE-only dithering through the final exposure. Hardware tests 0, no live remote transport, Linux or Windows run. The runner updated only README Testing and TEST_SUMMARY timestamps after d5207ce5. Test build removed via make -C indigo_test test-clean.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "bf1d1981ef1bcef3fa4f466cda2e6bad558459cd",
+      "tree": "94d95b5d11587ee7f5d9956d74c29efef2825703",
+      "base": "master",
+      "at": "2026-12-27T00:00:31.384066Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-15T20:48:51.232324Z",
+    "actor": "human/owner",
+    "confirmed_at": "2026-11-15T20:49:29.590679Z",
+    "confirmed_by": "human/owner"
+  },
+  "metrics": {
+    "duration_ms": 3111890.301,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 67,
+    "sha256": "282577a9f734dfb5d9b5b7261bb8b2fd74ccfa00c57a399d986fb25d17eafb7f"
+  }
+}
