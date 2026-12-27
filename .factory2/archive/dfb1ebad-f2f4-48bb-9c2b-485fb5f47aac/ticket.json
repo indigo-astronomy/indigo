@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "ticket_id": "dfb1ebad-f2f4-48bb-9c2b-485fb5f47aac",
+  "revision": 12,
+  "title": "indigo_mount_nyx: send the date with a two digit year, firmware 1 reads a four digit year as 2020",
+  "description": "Seen on a real NYX-101 with firmware 1.32.1 over USB, driver 3.0.0.4: after :SC12/27/2026# (answered 1) the mount answers :GC# with 12/27/20#, the clock is 6 years behind. Three cases of the hardware suite fail (nyx_reads_the_clock, nyx_keeps_utc_offsets, nyx_starts_with_a_goto_without_tracking) and nothing is moved. A NYX-88 with firmware 2.1.1 answers 12/27/26# to the same command. That firmware 1 reads the first two digits of the year is concluded, not proved: it may hold the right year and only show it wrongly.\n\n1. Driver: nyx_set_utc() sends :SCMM/DD/YY# on every firmware, the documented form, as the LX200 and INDI drivers do. Version 3.0.0.5.\n2. Simulator: firmware 1 takes only the first two digits of the year (2026 is 2020), firmware 2 takes both forms. Say in the header what was seen and what is concluded. Add tests of the date sent and read back on both firmwares; they fail without the driver fix.\n3. Hardware suite: when the check of the clock fails, print the sidereal time of the mount next to the one expected for its shown date and for the date of the computer, so that the log tells which year the mount works with.\n\nThe log is private and must not be copied into the repository. README.md is not changed except for the test record.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-27T09:19:20.149779Z",
+  "status": "closed",
+  "branch": "ticket/dfb1ebad-f2f4-48bb-9c2b-485fb5f47aac",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "3880a69a-4019-4ffe-9ee5-fad63ac8422e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "086375e3-aa36-4936-8e62-25fbf385b6dc",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T09:19:35.826493Z",
+          "last_activity_at": "2026-12-27T10:26:26.399214Z",
+          "ended_at": "2026-12-27T10:26:26.399214Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "agent/claude-opus-5-6-reviewer",
+            "source": "human_report"
+          },
+          "duration_ms": 4010572.721,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T09:19:35.826493Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/dfb1ebad-f2f4-48bb-9c2b-485fb5f47aac"
+        },
+        {
+          "at": "2026-12-27T10:26:26.399214Z",
+          "status": "succeeded",
+          "actor": "agent/claude-opus-5-6-reviewer",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 4010572.721,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "43b6451e-ce3a-4d98-9876-d00e894563df",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "12dfbe26-c176-4503-8043-5944141a4540",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-27T10:26:26.399253Z",
+          "last_activity_at": "2026-12-27T10:26:26.399262Z",
+          "ended_at": "2026-12-27T10:26:26.399262Z",
+          "outcome": {
+            "summary": "Independent agent, two rounds, final commit 3fbded031: driver, generated files, simulator, integration test, hardware suite; own runs of the first goto case with old and new driver and with lost connections. Not checked: a real firmware 1 mount, full/sanitizer/transport suites (taken from the recorded results).",
+            "recorded_by": "agent/claude-opus-5-6-reviewer",
+            "source": "human_report"
+          },
+          "duration_ms": 0.009,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T10:26:26.399253Z",
+          "status": "running",
+          "actor": "agent/claude-opus-5-6-reviewer",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T10:26:26.399262Z",
+          "status": "succeeded",
+          "actor": "agent/claude-opus-5-6-reviewer",
+          "reason": "Independent agent, two rounds, final commit 3fbded031: driver, generated files, simulator, integration test, hardware suite; own runs of the first goto case with old and new driver and with lost connections. Not checked: a real firmware 1 mount, full/sanitizer/transport suites (taken from the recorded results)."
+        }
+      ],
+      "result": {
+        "summary": "Independent agent, two rounds, final commit 3fbded031: driver, generated files, simulator, integration test, hardware suite; own runs of the first goto case with old and new driver and with lost connections. Not checked: a real firmware 1 mount, full/sanitizer/transport suites (taken from the recorded results).",
+        "source": "review",
+        "recorded_by": "agent/claude-opus-5-6-reviewer"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 0.009,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "bf91ee77-05b3-427f-81ad-7ad4b845cff9",
+      "event": "ticket/created",
+      "at": "2026-12-27T09:19:20.150724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3d513d66-8b96-498f-8eee-89747829dc51",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T09:19:20.231435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "4e5c8caa-acbf-4ca7-9012-5f4e0a865f83",
+      "event": "task/progress",
+      "at": "2026-12-27T09:19:35.827439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3880a69a-4019-4ffe-9ee5-fad63ac8422e",
+      "text": "Implementation started on branch ticket/dfb1ebad-f2f4-48bb-9c2b-485fb5f47aac"
+    },
+    {
+      "event_id": "5b046d37-441b-49f0-9668-2cdc1265ea90",
+      "event": "ticket/started",
+      "at": "2026-12-27T09:19:35.836283Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/dfb1ebad-f2f4-48bb-9c2b-485fb5f47aac",
+      "base": "master"
+    },
+    {
+      "event_id": "f3ea1931-6574-458e-a884-c7d07ff64525",
+      "event": "task/progress",
+      "at": "2026-12-27T09:19:52.773453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3880a69a-4019-4ffe-9ee5-fad63ac8422e",
+      "text": "Reproducing the year defect in the simulator and its tests",
+      "attempt_id": "086375e3-aa36-4936-8e62-25fbf385b6dc",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "5aa4d303-7bcb-4a9c-a674-a18686da3476",
+      "event": "task/progress",
+      "at": "2026-12-27T09:31:45.206310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3880a69a-4019-4ffe-9ee5-fad63ac8422e",
+      "text": "Running the recorded driver run and the hardware suite against simulated mounts"
+    },
+    {
+      "event_id": "a2c1c107-1207-49c5-8a53-418218a8e1f8",
+      "event": "ticket/note",
+      "at": "2026-12-27T10:12:12.785333Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduced on the simulator with firmware 1 reading two digits of the year: driver 3.0.0.4 fails the same three hardware cases as the real NYX-101, and utc_and_offsets (both firmwares), host_time_firmware_1 and clock_set_at_connect_firmware_1. With 3.0.0.5 all pass; hardware suite against simulated 1.32.1 (parked and not) and 2.1.1: 29/29 each. Not verified on a real firmware 1 mount. Also fixed: refused_clock_at_connect took its target from the sidereal time published before the clock was set, so it failed at some hours of the day (3 of 24 time zones before, 0 of 24 after).",
+      "tokens": null
+    },
+    {
+      "event_id": "f0b59bd1-9298-4e6b-bd81-30dcc815d51e",
+      "event": "task/progress",
+      "at": "2026-12-27T10:24:05.682811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3880a69a-4019-4ffe-9ee5-fad63ac8422e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c620c6e3-9e02-417f-9cc5-18ed3b9cde5e",
+      "event": "task/progress",
+      "at": "2026-12-27T10:24:05.697819Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3880a69a-4019-4ffe-9ee5-fad63ac8422e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "92994513-ff6b-4070-a524-0b9318b2dd7d",
+      "event": "check/passed",
+      "at": "2026-12-27T10:24:05.703030Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3fbded031939b6e4a965254916b218a88cf8ff54",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "333a3aac-bd00-4903-8b55-dd921ed98f4d",
+      "event": "task/progress",
+      "at": "2026-12-27T10:26:26.399335Z",
+      "actor": "agent/claude-opus-5-6-reviewer",
+      "task_id": "43b6451e-ce3a-4d98-9876-d00e894563df",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "db83d10d-0324-45af-a8fc-84371bb53394",
+      "event": "review/passed",
+      "at": "2026-12-27T10:26:26.399767Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "43b6451e-ce3a-4d98-9876-d00e894563df",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3fbded031939b6e4a965254916b218a88cf8ff54",
+      "returned": 0
+    },
+    {
+      "event_id": "8448fd05-6cad-4639-9f2e-3f36160a8bcd",
+      "event": "ticket/closed",
+      "at": "2026-12-27T10:27:26.697264Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-27T10:27:26.697245Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "fe349e57761b14f5aae92d717ce9ef71f75b9a4f"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3fbded031939b6e4a965254916b218a88cf8ff54",
+        "tree": "18d219738496ca2ae615a67b7297580c65a2c528",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T10:24:05.697514Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/dfb1ebad-f2f4-48bb-9c2b-485fb5f47aac/18d219738496-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Independent agent, two rounds, final commit 3fbded031: driver, generated files, simulator, integration test, hardware suite; own runs of the first goto case with old and new driver and with lost connections. Not checked: a real firmware 1 mount, full/sanitizer/transport suites (taken from the recorded results).",
+        "returned": [],
+        "reviewer": "agent/claude-opus-5-6-reviewer",
+        "commit": "3fbded031939b6e4a965254916b218a88cf8ff54",
+        "tree": "18d219738496ca2ae615a67b7297580c65a2c528",
+        "at": "2026-12-27T10:26:26.399151Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T10:12:12.785087Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduced on the simulator with firmware 1 reading two digits of the year: driver 3.0.0.4 fails the same three hardware cases as the real NYX-101, and utc_and_offsets (both firmwares), host_time_firmware_1 and clock_set_at_connect_firmware_1. With 3.0.0.5 all pass; hardware suite against simulated 1.32.1 (parked and not) and 2.1.1: 29/29 each. Not verified on a real firmware 1 mount. Also fixed: refused_clock_at_connect took its target from the sidereal time published before the clock was set, so it failed at some hours of the day (3 of 24 time zones before, 0 of 24 after).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "fe349e57761b14f5aae92d717ce9ef71f75b9a4f",
+      "tree": "18d219738496ca2ae615a67b7297580c65a2c528",
+      "base": "master",
+      "at": "2026-12-27T10:27:26.639681Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-27T09:19:20.149779Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-27T09:19:20.231413Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4010572.73,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 16,
+    "sha256": "ad4cd9c58df041696723fb69685f310a77ac9eb2e1b5beeed709f535c09c946a"
+  }
+}
