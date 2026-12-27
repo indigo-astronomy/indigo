@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "ticket_id": "e7956088-24a3-50bd-bcb1-52e83ef58d10",
-  "revision": 4,
+  "revision": 6,
   "title": "Andor enumeration exceeds the eight-device storage capacity",
   "description": "The SDK count controls init/shutdown loops indexing devices[8] without a capacity bound; nine enumerated cameras can access outside the array. Cap before allocation and every array loop, ignoring/rejecting excess devices, then test with a fake SDK count9. Distinct from existing Andor mutex findings000019/000020. Local SDK/device prerequisite; no remote exploit or hardware execution claimed. Next action: coordinator assigns a focused repair and relevant regression.\n\nImported from .factory/findings/active/FND-20261101215425-fa40-complete-full-repository-audit-015.json (category: functional, blocking: no).",
   "type": "bug",
   "discovered_at": null,
   "created_at": "2026-11-15T07:52:30.857930Z",
-  "status": "open",
+  "status": "closed",
   "branch": null,
   "related_ticket_id": null,
   "config_overrides": {},
@@ -50,9 +50,32 @@
       "actor": "human/owner",
       "previous_difficulty": null,
       "difficulty": "low"
+    },
+    {
+      "event_id": "40aa7da4-bd39-4faa-a06e-27a0461c08d5",
+      "event": "ticket/note",
+      "at": "2026-12-27T08:08:51.007883Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Repaired together with a78416cd-745e-57f8-96c8-3249d2ea1b44 in the same change; see its notes for reproduction and results.",
+      "tokens": null
+    },
+    {
+      "event_id": "7db4d5fd-4c84-4d33-82fd-ca1d129c6163",
+      "event": "ticket/closed",
+      "at": "2026-12-27T08:20:24.164243Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Repaired in commit 838fd9048 together with ticket a78416cd-745e-57f8-96c8-3249d2ea1b44; covered by test_ccd_andor_sdk.",
+      "resolution": "resolved"
     }
   ],
-  "closure": null,
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-27T08:20:24.164118Z",
+    "reason": "Repaired in commit 838fd9048 together with ticket a78416cd-745e-57f8-96c8-3249d2ea1b44; covered by test_ccd_andor_sdk.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
   "severity": "high",
   "metrics": {
     "duration_ms": 0.0,
@@ -72,9 +95,26 @@
     }
   },
   "journal": {
-    "entries": 4,
-    "sha256": "e7dad27095939243c52c857032b382b216e09a0e5d5a87451575a7da30517b87"
+    "entries": 6,
+    "sha256": "ef2b90ceea9655559157936079b5431bca9d60b3914ac2395ab6293714b894dd"
   },
   "priority": "high",
-  "difficulty": "low"
+  "difficulty": "low",
+  "flow": {
+    "profile": null,
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T08:08:51.006334Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Repaired together with a78416cd-745e-57f8-96c8-3249d2ea1b44 in the same change; see its notes for reproduction and results.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  }
 }
