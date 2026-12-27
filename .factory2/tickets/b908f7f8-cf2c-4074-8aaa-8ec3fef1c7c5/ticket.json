@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b908f7f8-cf2c-4074-8aaa-8ec3fef1c7c5",
+  "revision": 1,
+  "title": "test_mount_lx200_hw: expect the ALERT a refused or aborted GOTO keeps until the next request",
+  "description": "The hardware suite of indigo_mount_lx200 fails on a NYX-101 (firmware 1.32.1, USB, linux arm64) with 35/29, reproduced twice on 2026-12-27; the last good run was 3.0.0.77 on 2026-10-06.\n\nCause: the suite is out of date, not the driver. Since 24e4f7a93, 88cff3cc6 and 3c33cc6d4 (2026-11-21 to 2026-11-23) MOUNT_EQUATORIAL_COORDINATES keeps the ALERT of a refused or aborted GOTO until the next request, and MOUNT_STATE.SLEW follows it, as DRIVER_TESTING_RULES.md asks. The suite still waits for OK after both:\n- lx200_unparks_the_mount fails after the refused slew of the parked mount and so never leaves the pole for WORK_DEC; lx200_moves_both_axes_manually then runs at the pole and fails;\n- lx200_aborts_a_slew_and_accepts_a_fresh_one fails and leaves the ALERT behind, which fails lx200_refuses_the_unsupported_devices, lx200_refuses_the_unsupported_focuser and lx200_guides_while_the_mount_slews.\n\nChange: only indigo_test/hardware/test_mount_lx200_hw.c. Assert that the ALERT is kept over a poll, clear it with the next GOTO, and measure the end of an aborted slew by the SLEW light. No driver change, no version change.\n\nAcceptance: the hardware suite passes 35/35 on the NYX-101, the run is recorded by tools/run_driver_test.py.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-27T09:13:13.215051Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "8b0d2249-a962-425a-a81f-0cb249d8b71f",
+      "event": "ticket/created",
+      "at": "2026-12-27T09:13:13.216518Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-27T09:13:13.215051Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "9aaf569808d8320ef173ff37dd2e48f2c3661f164fc603f0efde4838c334b75c"
+  }
+}
