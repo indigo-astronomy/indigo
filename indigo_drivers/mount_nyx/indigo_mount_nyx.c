@@ -41,7 +41,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000003
+#define DRIVER_VERSION       0x03000004
 #define DRIVER_NAME          "indigo_mount_nyx"
 #define DRIVER_LABEL         "PegasusAstro NYX Mount"
 #define MOUNT_DEVICE_NAME    "Mount PegasusAstro NYX"
@@ -502,6 +502,32 @@ static bool nyx_set_target(indigo_device *device, double ra, double dec) {
 	return nyx_digit(device, ":Sr%s#", indigo_dtos_r(ra, "%02d:%02d:%02.0f", text, sizeof(text))) == 1 && nyx_digit(device, ":Sd%s#", indigo_dtos_r(dec, "%+03d*%02d:%02.0f", text, sizeof(text))) == 1;
 }
 
+// Shows the tracking the driver has just switched. A request made meanwhile is left to its handler.
+static void nyx_show_tracking(indigo_device *device) {
+	if (MOUNT_TRACKING_PROPERTY->state != INDIGO_BUSY_STATE) {
+		indigo_set_switch(MOUNT_TRACKING_PROPERTY, PRIVATE_DATA->tracking ? MOUNT_TRACKING_ON_ITEM : MOUNT_TRACKING_OFF_ITEM, true);
+		INDIGO_UPDATE_PROPERTY_STATE(MOUNT_TRACKING_PROPERTY, INDIGO_OK_STATE, NULL);
+	}
+}
+
+// A mount that was switched on and never tracked refuses every goto as in standby (3), although its date and time are set.
+// Seen on a NYX-88 with firmware 2.1.1; no goto was refused so after a :Te#. That :Te# switches the motors on is our
+// conclusion, no document says it. Returns true if the tracking was off and is on now, a refused :Te# is left to :MS#.
+static bool nyx_start_tracking(indigo_device *device) {
+	if (PRIVATE_DATA->tracking) {
+		return false;
+	}
+	// the last poll may be older than an unpark or a change made elsewhere
+	nyx_read_state(device);
+	if (PRIVATE_DATA->tracking || PRIVATE_DATA->slewing || PRIVATE_DATA->parked || nyx_digit(device, ":Te#") != 1) {
+		return false;
+	}
+	PRIVATE_DATA->tracking = true;
+	nyx_show_tracking(device);
+	return true;
+}
+
+// The tracking is switched on for a goto, and off again if the mount refuses the goto or it is aborted before it starts.
 // :MS# answers 0 when the goto starts, otherwise the reason it was refused. A mount in motion (8) is asked again for a
 // while, see GOTO_RETRY_TIME, but not when the driver itself moves it by hand: that ends only after this handler, which
 // would hold up the stop. Returns the reason or NULL.
@@ -509,18 +535,24 @@ static const char *nyx_goto(indigo_device *device, double ra, double dec) {
 	if (!nyx_set_target(device, ra, dec)) {
 		return "Target refused by the mount";
 	}
-	bool manual = PRIVATE_DATA->motion_ra != 0 || PRIVATE_DATA->motion_dec != 0;
+	bool manual = PRIVATE_DATA->motion_ra != 0 || PRIVATE_DATA->motion_dec != 0, aborted = false;
+	bool started = !manual && nyx_start_tracking(device);
 	double deadline = indigo_monotonic_time() + GOTO_RETRY_TIME;
 	int result = nyx_digit(device, ":MS#");
-	while (result == 8 && !manual && indigo_monotonic_time() < deadline) {
+	while (result == 8 && !manual && !aborted && indigo_monotonic_time() < deadline) {
 		indigo_usleep(GOTO_RETRY_DELAY);
 		// an abort requested meanwhile waits for the end of this handler, the goto must not start any more
-		if (MOUNT_ABORT_MOTION_PROPERTY->state == INDIGO_BUSY_STATE && MOUNT_ABORT_MOTION_ITEM->sw.value) {
-			return "Slew aborted";
+		aborted = MOUNT_ABORT_MOTION_PROPERTY->state == INDIGO_BUSY_STATE && MOUNT_ABORT_MOTION_ITEM->sw.value;
+		if (!aborted) {
+			result = nyx_digit(device, ":MS#");
 		}
-		result = nyx_digit(device, ":MS#");
 	}
-	return result == 0 ? NULL : nyx_refusal(result < 0 ? 0 : result);
+	// without a reply the goto may have started, the tracking is left on then
+	if (started && result > 0 && nyx_digit(device, ":Td#") == 1) {
+		PRIVATE_DATA->tracking = false;
+		nyx_show_tracking(device);
+	}
+	return result == 0 ? NULL : aborted ? "Slew aborted" : nyx_refusal(result < 0 ? 0 : result);
 }
 
 // :CM# answers N/A# when the mount was synced and En# with an :MS# result otherwise. Returns the reason or NULL.

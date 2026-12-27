@@ -397,6 +397,15 @@ static bool at(double ra, double dec, double tolerance) {
 	return result;
 }
 
+// Where a goto ended. The driver reads the position before the state, so the one shown with OK may have been read just
+// before the mount stopped (up to TARGET_TOLERANCE away), the next poll shows the end.
+static bool arrived_at(double ra, double dec, double tolerance) {
+	for (int i = 0; i < 40 && (hours_apart(ra_value(), ra) * 15 > tolerance || fabs(dec_value() - dec) > tolerance); i++) {
+		indigo_usleep(50000);
+	}
+	return at(ra, dec, tolerance);
+}
+
 // Waits for polls that started after this call: the answer to the second :GU# from now on was read and published.
 static bool wait_for_poll(void) {
 	int polls = commands("GU"), clocks = commands("GG");
@@ -409,7 +418,7 @@ static bool set_on_coordinates(const char *item) {
 
 static bool goto_and_wait(double ra, double dec) {
 	unsigned int revision = property_revision(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME);
-	return change_coordinates(ra, dec, INDIGO_BUSY_STATE) && wait_for_property_not_busy_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, revision) && property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE && at(ra, dec, 0.02);
+	return change_coordinates(ra, dec, INDIGO_BUSY_STATE) && wait_for_property_not_busy_after(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, revision) && property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME) == INDIGO_OK_STATE && arrived_at(ra, dec, 0.02);
 }
 
 static bool park_and_wait(void) {

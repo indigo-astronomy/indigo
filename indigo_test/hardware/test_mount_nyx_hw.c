@@ -72,6 +72,10 @@
 // moment while one of them ran, or when the goto that comes back from there fails: a mount that was switched off and on
 // answers again, and believes to be at home wherever it stands.
 //
+// The first motion of the run is a goto of a mount that does not track, what a mount does right after it was switched on. When
+// the mount refuses it, or it does not arrive, the cases that move the mount are left out with one message. They are planned
+// and did not pass, so they count as failed in the record of the run.
+//
 // Two groups of cases run only when they are asked for. THEY MOVE FARTHER, to positions stored in the mount or found with
 // its switches, and back again; the 20 degrees do not hold for them:
 //
@@ -151,6 +155,8 @@ static atomic_bool interrupted;
 static atomic_bool motion_requested;
 // Why the run is over, NULL while it is not. It is set by end_run() and never cleared; nothing is moved after that.
 static _Atomic(const char *) ended;
+// the first goto of the run failed, the cases that move the mount are left out
+static bool goto_failed;
 // a connection that has to be refused, and the time of the last poll of a connected mount, both for watch_connection()
 static atomic_bool refusal_expected;
 static _Atomic(double) last_poll;
@@ -912,9 +918,8 @@ static bool use_mount_coordinates(void) {
 	return hw_set_number(mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE, SHORT_TIMEOUT) && wait_for_poll();
 }
 
-// Unparked, at the work position, tracking and with no operation running: what the cases with motion start from. The first
-// of them checks the clock and the site and plans the motion of the run.
-static bool ready_to_move(void) {
+// Unparked and with a plan for the motion of the run. The first time it checks the clock and the site.
+static bool ready_for_goto(void) {
 	if (!connect_mount() || !check_clock_and_site()) {
 		return false;
 	}
@@ -924,7 +929,12 @@ static bool ready_to_move(void) {
 	if (switch_on(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME) && !unpark()) {
 		return false;
 	}
-	return set_mount_switch(MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME) && wait_for_poll() && go_to_work_position() && set_tracking(true) && wait_for_poll();
+	return set_mount_switch(MOUNT_ON_COORDINATES_SET_PROPERTY_NAME, MOUNT_ON_COORDINATES_SET_TRACK_ITEM_NAME) && wait_for_poll();
+}
+
+// Unparked, at the work position, tracking and with no operation running: what the cases with motion start from.
+static bool ready_to_move(void) {
+	return ready_for_goto() && go_to_work_position() && set_tracking(true) && wait_for_poll();
 }
 
 static bool move(const char *property, const char *item, double seconds, double *ra_moved, double *dec_moved) {
@@ -1171,6 +1181,29 @@ CASE(nyx_sets_the_meridian_limits) {
 
 // ------------------------------------------------------------------- tracking
 
+// The first motion of the run. A mount that was switched on and has not tracked yet refuses every goto unless its tracking is
+// switched on before. The suite sends nothing that does that, only the goto itself, so it is the driver that has to. The
+// target is always some degrees away: with a start at the work position the gotos would begin only after the tracking cases.
+CASE(nyx_starts_with_a_goto_without_tracking) {
+	bool ready = ready_for_goto();
+	if (ready && switch_on(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME)) {
+		printf("    the mount tracks, this is not its state after switching on; the tracking is switched off for the goto\n");
+		ready = set_tracking(false) && wait_for_poll();
+	}
+	ready = ready && switch_on(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME);
+	pointing at = current_pointing();
+	bool there = hypot(degrees_between(at.ha, plan.work.ha) * cos(at.dec * DEG), at.dec - plan.work.dec) < 2;
+	goto_failed = !ready || !goto_target(there ? nearby_target() : plan.work);
+	if (goto_failed) {
+		fprintf(stderr, "    THE FIRST GOTO FAILED, its reason is above. The other cases that move the mount are left out.\n");
+	}
+	ASSERT_TRUE(!goto_failed);
+	ASSERT_TRUE(switch_on(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	ASSERT_TRUE(wait_for_poll());
+	ASSERT_TRUE(switch_on(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, hw_property_state(mount, MOUNT_TRACKING_PROPERTY_NAME));
+}
+
 CASE(nyx_moves_to_the_work_position) {
 	ASSERT_TRUE(ready_to_move());
 	ASSERT_TRUE(switch_on(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME));
@@ -1226,8 +1259,8 @@ CASE(nyx_goes_to_a_nearby_target) {
 	ASSERT_TRUE(!switch_on(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME));
 }
 
-// The first goto of a session on a mount that does not track. It ends with the mount tracking, started by the mount or by
-// the driver before the goto is reported as complete.
+// The first goto of a later session, on a mount that was told to stop tracking. It ends with the mount tracking, started by the
+// mount or by the driver before the goto is reported as complete.
 CASE(nyx_goes_to_a_target_after_connect) {
 	ASSERT_TRUE(ready_to_move());
 	ASSERT_TRUE(set_tracking(false));
@@ -1584,6 +1617,15 @@ static bool opted_in(const char *variable) {
 	return value != NULL && *value && strcmp(value, "0");
 }
 
+static int selected_cases(const indigo_test_case *tests, int count) {
+	const char *filter = getenv("INDIGO_TEST_CASE_FILTER");
+	int selected = 0;
+	for (int i = 0; i < count; i++) {
+		selected += filter == NULL || strstr(tests[i].name, filter) != NULL;
+	}
+	return selected;
+}
+
 int main(int argc, char **argv) {
 	if (argc < 2 || strcmp(argv[1], "--run")) {
 		fprintf(stderr, "Physical PegasusAstro NYX mount test: run explicitly with --run (or make test-mount-nyx-hw).\n");
@@ -1619,6 +1661,9 @@ int main(int argc, char **argv) {
 		{ "nyx_keeps_the_site", nyx_keeps_the_site },
 		{ "nyx_sets_the_guide_rate", nyx_sets_the_guide_rate },
 		{ "nyx_sets_the_meridian_limits", nyx_sets_the_meridian_limits },
+		{ "nyx_starts_with_a_goto_without_tracking", nyx_starts_with_a_goto_without_tracking }
+	};
+	static const indigo_test_case motion_tests[] = {
 		{ "nyx_moves_to_the_work_position", nyx_moves_to_the_work_position },
 		{ "nyx_tracks_the_sky", nyx_tracks_the_sky },
 		{ "nyx_selects_the_tracking_rates", nyx_selects_the_tracking_rates },
@@ -1634,7 +1679,9 @@ int main(int argc, char **argv) {
 		{ "nyx_guides_both_axes_and_replaces_a_pulse", nyx_guides_both_axes_and_replaces_a_pulse },
 		{ "nyx_measures_pulse_durations", nyx_measures_pulse_durations },
 		{ "nyx_refuses_pulses_while_slewing", nyx_refuses_pulses_while_slewing },
-		{ "nyx_shares_the_connection", nyx_shares_the_connection },
+		{ "nyx_shares_the_connection", nyx_shares_the_connection }
+	};
+	static const indigo_test_case lifecycle_tests[] = {
 		{ "nyx_recovers_from_an_unusable_port", nyx_recovers_from_an_unusable_port },
 		{ "nyx_reinitializes", nyx_reinitializes }
 	};
@@ -1643,19 +1690,36 @@ int main(int argc, char **argv) {
 		{ "nyx_parks_and_unparks", nyx_parks_and_unparks },
 		{ "nyx_aborts_a_park", nyx_aborts_a_park }
 	};
-	static const indigo_test_case park_set_test = { "nyx_stores_the_park_position", nyx_stores_the_park_position };
-	indigo_test_case tests[ARRAY_SIZE(basic_tests) + ARRAY_SIZE(park_tests) + 1];
-	int count = ARRAY_SIZE(basic_tests), result = 1;
+	static const indigo_test_case park_set_tests[] = {
+		{ "nyx_stores_the_park_position", nyx_stores_the_park_position }
+	};
+	const struct {
+		const char *name;
+		const indigo_test_case *tests;
+		int count;
+		bool moves, enabled;
+	} groups[] = {
+		{ "NYX mount hardware, settings and first goto", basic_tests, ARRAY_SIZE(basic_tests), false, true },
+		{ "NYX mount hardware, motion", motion_tests, ARRAY_SIZE(motion_tests), true, true },
+		{ "NYX mount hardware, lifecycle", lifecycle_tests, ARRAY_SIZE(lifecycle_tests), false, true },
+		{ "NYX mount hardware, home and park", park_tests, ARRAY_SIZE(park_tests), true, opted_in("MOUNT_NYX_HW_PARK") },
+		{ "NYX mount hardware, park position", park_set_tests, ARRAY_SIZE(park_set_tests), true, opted_in("MOUNT_NYX_HW_PARK_SET") }
+	};
+	int planned = 0, left_out = 0, result = 1;
 	bool started = false, initialized = false;
-	memcpy(tests, basic_tests, sizeof(basic_tests));
-	if (opted_in("MOUNT_NYX_HW_PARK")) {
-		memcpy(tests + count, park_tests, sizeof(park_tests));
-		count += ARRAY_SIZE(park_tests);
-	} else {
+	for (int i = 0; i < ARRAY_SIZE(groups); i++) {
+		planned += groups[i].enabled ? selected_cases(groups[i].tests, groups[i].count) : 0;
+	}
+	indigo_driver_info info = { 0 };
+	indigo_mount_nyx(INDIGO_DRIVER_INFO, &info);
+	printf("Driver %s %d.%d.%d.%d\n", info.name, (info.version >> 24) & 0xFF, (info.version >> 16) & 0xFF, (info.version >> 8) & 0xFF, info.version & 0xFF);
+	if (!opted_in("MOUNT_NYX_HW_PARK")) {
 		printf("Home and park are not tested, set MOUNT_NYX_HW_PARK=1 when the mount can reach both freely\n");
 	}
-	if (opted_in("MOUNT_NYX_HW_PARK_SET")) {
-		tests[count++] = park_set_test;
+	if (planned == 0) {
+		printf("SKIP NYX mount hardware: no test cases matched the filter\n");
+		indigo_test_remove_private_home();
+		return INDIGO_TEST_SKIP;
 	}
 	HW_CHECK(hw_start() == INDIGO_OK);
 	started = true;
@@ -1666,7 +1730,19 @@ int main(int argc, char **argv) {
 	HW_CHECK(bring_up());
 	HW_CHECK(hw_property_state(mount, SITE) == INDIGO_OK_STATE && hw_property_state(mount, X_MERIDIAN_LIMIT) == INDIGO_OK_STATE && hw_property_state(mount, MOUNT_GUIDE_RATE_PROPERTY_NAME) == INDIGO_OK_STATE);
 	capture_settings();
-	result = indigo_run_tests("NYX mount hardware", tests, count);
+	indigo_test_plan("NYX mount hardware", planned, getenv("INDIGO_TEST_CASE_FILTER"));
+	for (int i = 0; i < ARRAY_SIZE(groups); i++) {
+		int selected = groups[i].enabled ? selected_cases(groups[i].tests, groups[i].count) : 0;
+		if (goto_failed && groups[i].moves) {
+			left_out += selected;
+		} else if (selected > 0) {
+			indigo_run_tests(groups[i].name, groups[i].tests, groups[i].count);
+		}
+	}
+	result = indigo_test_failures ? 1 : 0;
+	if (left_out > 0) {
+		fprintf(stderr, "NOT RUN: %d cases that move the mount, its first goto failed. See nyx_starts_with_a_goto_without_tracking.\n", left_out);
+	}
 	if (plan.planned && atomic_load(&ended) == NULL) {
 		printf("The gotos ended up to %.1f deg from the position at the start\n", plan.travelled);
 	}

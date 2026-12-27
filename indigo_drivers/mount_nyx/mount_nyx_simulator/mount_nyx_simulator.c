@@ -35,6 +35,15 @@
 //   - g stays for a moment (24 ms, less than 1 s) after the end of such a fast motion, error 8 for a goto during that
 //     moment is assumed,
 //   - a goto started with the tracking off is reported without n from its start.
+// Seen on the same mount after it was switched on with its date and time set (:GX89# 0), and done so for firmware 1 too:
+//   - :GU# reports n and no error, and :MS# answers 3 every time, until a :Te#; the mount is not at home there, --point does
+//     that. After a :Te# and a :Td# a goto starts. --motors-on is a mount that did not wait for a :Te#.
+// Concluded from that and from the document (3 is standby: motors off, or the date and time are not set):
+//   - the motors are off after switching on and :Te# switches them on, :Td# does not switch them off.
+// Documented for the motors: the end of a park and :hF# switch them off, :hR# starts the tracking.
+// Assumed for a mount with its motors off, never seen:
+//   - it does not move: the arrow keys, guide pulses and :hC# are ignored, :hP# answers 0 (seen on 1.32.1 after :hF#),
+//   - :CM# answers E3, as the document takes its number from the goto results.
 // Seen on the same mount and assumed for firmware 1 too:
 //   - :Gm# and :GU# keep the side of the pier while a goto on the same side runs,
 //   - the sidereal rate is 60.16427 Hz.
@@ -105,6 +114,8 @@ typedef struct {
 	double speed;
 	// a goto leaves the tracking as it is
 	bool goto_no_tracking;
+	// the motors are on at the start
+	bool motors_on;
 	// how long :GU# still answers n after a goto started the tracking [ms]
 	int tracking_report_delay;
 	// :MS# answers without the # on firmware 2 too
@@ -152,6 +163,8 @@ typedef struct {
 	double park_ha, park_dec;
 	bool tracking;
 	bool goto_tracks;
+	// a mount with its motors off does not move
+	bool motors;
 	// when :GU# reports the tracking a goto started
 	double tracking_reported;
 	char track_rate;
@@ -231,6 +244,7 @@ static void usage(const char *name) {
 	printf("  --model <name>             NYX-88, NYX-101 (default), NYX-101Pro, NYX-120 or any other :GVP# reply\n");
 	printf("  --altaz                    Alt/az mount\n");
 	printf("  --parked                   Start parked\n");
+	printf("  --motors-on                Start with the motors on, as after a :Te# and :Td#; --tracking does that too\n");
 	printf("  --tracking                 Start with tracking on\n");
 	printf("  --track-rate <Q|S|L|K>     Selected tracking rate\n");
 	printf("  --guide-rate <n.nn>        Pulse guide rate, 0.25, 0.50 or 1.00\n");
@@ -269,6 +283,8 @@ static bool parse_args(int argc, char *argv[]) {
 			options.altaz = true;
 		} else if (!strcmp(name, "--parked")) {
 			options.parked = true;
+		} else if (!strcmp(name, "--motors-on")) {
+			options.motors_on = true;
 		} else if (!strcmp(name, "--tracking")) {
 			options.tracking = true;
 		} else if (!strcmp(name, "--clock-unset")) {
@@ -457,7 +473,7 @@ static void end_operation(void) {
 		}
 	} else if (operation == OPERATION_PARK) {
 		state.park = PARKED;
-		state.tracking = false;
+		state.tracking = state.motors = false;
 		state.pier_known = false;
 	} else if (operation == OPERATION_HOME) {
 		state.at_home = true;
@@ -582,7 +598,7 @@ static void start_park(void) {
 }
 
 static void start_manual(char direction) {
-	if (state.park == PARKED || state.park == PARKING) {
+	if (state.park == PARKED || state.park == PARKING || !state.motors) {
 		return;
 	}
 	stop_operation();
@@ -603,7 +619,7 @@ static void start_manual(char direction) {
 }
 
 static void start_pulse(char direction, int milliseconds) {
-	if (state.park == PARKED || state.park == PARKING || milliseconds <= 0) {
+	if (state.park == PARKED || state.park == PARKING || !state.motors || milliseconds <= 0) {
 		return;
 	}
 	stop_operation();
@@ -625,7 +641,7 @@ static bool clock_ready(void) {
 static int goto_result(void) {
 	if (state.park == PARKED || state.park == PARKING) {
 		return 4;
-	} else if (!clock_ready()) {
+	} else if (!clock_ready() || !state.motors) {
 		return 3;
 	} else if (state.operation != OPERATION_NONE) {
 		return 5;
@@ -884,6 +900,7 @@ static void handle_command(const char *command) {
 	} else if (!strcmp(command, "Te")) {
 		bool accepted = state.park != PARKED && state.park != PARKING;
 		state.tracking = accepted || state.tracking;
+		state.motors = accepted || state.motors;
 		state.at_home = state.at_home && !accepted;
 		write_result(accepted);
 	} else if (!strcmp(command, "Td")) {
@@ -898,7 +915,7 @@ static void handle_command(const char *command) {
 			write_reply("0#");
 		}
 	} else if (!strcmp(command, "hP")) {
-		bool accepted = state.park != PARKED && state.park != PARKING && clock_ready() && state.operation == OPERATION_NONE;
+		bool accepted = state.park != PARKED && state.park != PARKING && clock_ready() && state.motors && state.operation == OPERATION_NONE;
 		if (accepted) {
 			state.unpark_reported = 0;
 			state.park_starts = serial_motion_time() + options.park_start_delay / 1000.0;
@@ -909,7 +926,7 @@ static void handle_command(const char *command) {
 		bool accepted = state.park == PARKED && clock_ready();
 		if (accepted) {
 			state.park = UNPARKED;
-			state.tracking = true;
+			state.tracking = state.motors = true;
 			state.unpark_reported = serial_motion_time() + options.unpark_report_delay / 1000.0;
 		}
 		write_result(accepted);
@@ -921,11 +938,18 @@ static void handle_command(const char *command) {
 		}
 		write_result(accepted);
 	} else if (!strcmp(command, "hC")) {
-		if (state.park != PARKED && state.park != PARKING) {
+		if (state.park != PARKED && state.park != PARKING && state.motors) {
 			stop_all();
 			state.tracking = false;
 			start_goto(OPERATION_HOME, sidereal_degrees() - 90, home_dec());
 		}
+	} else if (!strcmp(command, "hF")) {
+		stop_all();
+		state.operation = OPERATION_NONE;
+		state.at_home = true;
+		state.tracking = state.motors = state.pier_known = false;
+		serial_motion_sync(&state.ra, sidereal_degrees() - 90);
+		serial_motion_sync(&state.dec, home_dec());
 	} else if (!strcmp(command, "GXE9")) {
 		write_reply("%d#", state.meridian_east);
 	} else if (!strcmp(command, "GXEA")) {
@@ -1026,24 +1050,28 @@ static void handle_command(const char *command) {
 static void handle_control(const char *action, const char *value) {
 	if (!strcmp(action, "!TRACK")) {
 		state.tracking = atoi(value) != 0;
+		state.motors = state.motors || state.tracking;
 	} else if (!strcmp(action, "!RATE")) {
 		state.track_rate = *value;
 	} else if (!strcmp(action, "!PARK")) {
+		state.motors = true;
 		state.tracking = false;
 		state.park = PARKING;
 		state.pier_known = false;
 		start_goto(OPERATION_PARK, sidereal_degrees() - state.park_ha, state.park_dec);
 	} else if (!strcmp(action, "!UNPARK")) {
 		state.park = UNPARKED;
-		state.tracking = true;
+		state.tracking = state.motors = true;
 	} else if (!strcmp(action, "!PARKFAIL")) {
 		// the running park ends with F
 		stop_operation();
 		state.park = PARK_FAILED;
 	} else if (!strcmp(action, "!GOTO")) {
+		state.motors = true;
 		// a declination, the right ascension stays
 		start_goto(OPERATION_GOTO, state.ra.position, atof(value));
 	} else if (!strcmp(action, "!HOME")) {
+		state.motors = true;
 		state.tracking = false;
 		start_goto(OPERATION_HOME, sidereal_degrees() - 90, home_dec());
 	} else if (!strcmp(action, "!STOP")) {
@@ -1248,6 +1276,7 @@ static void initialize_state(void) {
 	state.clock_origin = state.updated = serial_motion_time();
 	state.date_set = state.time_set = !options.clock_unset;
 	state.tracking = options.tracking && !options.parked;
+	state.motors = state.tracking || (options.motors_on && !options.parked);
 	state.track_rate = options.track_rate;
 	double rate = atof(options.guide_rate);
 	state.pulse_preset = rate < 0.38 ? 0 : rate < 0.75 ? 1 : 2;
