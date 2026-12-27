@@ -1,0 +1,403 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b908f7f8-cf2c-4074-8aaa-8ec3fef1c7c5",
+  "revision": 15,
+  "title": "test_mount_lx200_hw: expect the ALERT a refused or aborted GOTO keeps until the next request",
+  "description": "The hardware suite of indigo_mount_lx200 fails on a NYX-101 (firmware 1.32.1, USB, linux arm64) with 35/29, reproduced twice on 2026-12-27; the last good run was 3.0.0.77 on 2026-10-06.\n\nCause: the suite is out of date, not the driver. Since 24e4f7a93, 88cff3cc6 and 3c33cc6d4 (2026-11-21 to 2026-11-23) MOUNT_EQUATORIAL_COORDINATES keeps the ALERT of a refused or aborted GOTO until the next request, and MOUNT_STATE.SLEW follows it, as DRIVER_TESTING_RULES.md asks. The suite still waits for OK after both:\n- lx200_unparks_the_mount fails after the refused slew of the parked mount and so never leaves the pole for WORK_DEC; lx200_moves_both_axes_manually then runs at the pole and fails;\n- lx200_aborts_a_slew_and_accepts_a_fresh_one fails and leaves the ALERT behind, which fails lx200_refuses_the_unsupported_devices, lx200_refuses_the_unsupported_focuser and lx200_guides_while_the_mount_slews.\n\nChange: only indigo_test/hardware/test_mount_lx200_hw.c. Assert that the ALERT is kept over a poll, clear it with the next GOTO, and measure the end of an aborted slew by the SLEW light. No driver change, no version change.\n\nAcceptance: the hardware suite passes 35/35 on the NYX-101, the run is recorded by tools/run_driver_test.py.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-27T09:13:13.215051Z",
+  "status": "closed",
+  "branch": "ticket/b908f7f8-cf2c-4074-8aaa-8ec3fef1c7c5",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4b075af6-78d5-42e3-b2b6-2bf803d55bf1",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "34277242-c419-468b-ac06-763642c5405b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T09:13:36.175260Z",
+          "last_activity_at": "2026-12-27T09:21:03.511214Z",
+          "ended_at": "2026-12-27T09:21:03.511214Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 447335.954,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T09:13:36.175260Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/b908f7f8-cf2c-4074-8aaa-8ec3fef1c7c5"
+        },
+        {
+          "at": "2026-12-27T09:21:03.511214Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 447335.954,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "8408dbb1-08aa-4cf0-b46a-c45834805323",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d2f60c65-f1b1-4d55-9953-1f1cf1527d1b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T09:21:03.511373Z",
+          "last_activity_at": "2026-12-27T09:22:34.208952Z",
+          "ended_at": "2026-12-27T09:22:34.208952Z",
+          "outcome": {
+            "summary": "Source review only: nothing was built or run by the reviewer. The 35/35 hardware evidence covers the NYX-101 over USB alone; aGotino, OpenAstroTracker, OnStep and ESP32Go, and the unparked start, were judged from the driver source and not rerun with the changed suite. Non-blocking: test_mount_lx200_hw.c:831-832 reads the coordinates state right after the UTC_TIME publication, which the poll sends just before the coordinates; abort_a_slew() waits 100 ms for that and this place does not, so a regression to OK in that very poll could occasionally be missed. It can not fail a correct driver, and the simulator suite covers the kept refusal.",
+            "recorded_by": "independent reviewer (claude-opus-5-6)",
+            "source": "human_report"
+          },
+          "duration_ms": 90697.579,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T09:21:03.511373Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T09:22:34.208952Z",
+          "status": "succeeded",
+          "actor": "independent reviewer (claude-opus-5-6)",
+          "reason": "Source review only: nothing was built or run by the reviewer. The 35/35 hardware evidence covers the NYX-101 over USB alone; aGotino, OpenAstroTracker, OnStep and ESP32Go, and the unparked start, were judged from the driver source and not rerun with the changed suite. Non-blocking: test_mount_lx200_hw.c:831-832 reads the coordinates state right after the UTC_TIME publication, which the poll sends just before the coordinates; abort_a_slew() waits 100 ms for that and this place does not, so a regression to OK in that very poll could occasionally be missed. It can not fail a correct driver, and the simulator suite covers the kept refusal."
+        }
+      ],
+      "result": {
+        "summary": "Source review only: nothing was built or run by the reviewer. The 35/35 hardware evidence covers the NYX-101 over USB alone; aGotino, OpenAstroTracker, OnStep and ESP32Go, and the unparked start, were judged from the driver source and not rerun with the changed suite. Non-blocking: test_mount_lx200_hw.c:831-832 reads the coordinates state right after the UTC_TIME publication, which the poll sends just before the coordinates; abort_a_slew() waits 100 ms for that and this place does not, so a regression to OK in that very poll could occasionally be missed. It can not fail a correct driver, and the simulator suite covers the kept refusal.",
+        "source": "review",
+        "recorded_by": "independent reviewer (claude-opus-5-6)"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 90697.579,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "8b0d2249-a962-425a-a81f-0cb249d8b71f",
+      "event": "ticket/created",
+      "at": "2026-12-27T09:13:13.216518Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d68203ce-bc98-434c-a35f-90bb62ad5661",
+      "event": "task/progress",
+      "at": "2026-12-27T09:13:36.175682Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b075af6-78d5-42e3-b2b6-2bf803d55bf1",
+      "text": "Implementation started on branch ticket/b908f7f8-cf2c-4074-8aaa-8ec3fef1c7c5"
+    },
+    {
+      "event_id": "23d0fb54-6299-4659-84eb-f851af1e718b",
+      "event": "ticket/started",
+      "at": "2026-12-27T09:13:36.178172Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/b908f7f8-cf2c-4074-8aaa-8ec3fef1c7c5",
+      "base": "master"
+    },
+    {
+      "event_id": "c0d97fc8-0c3a-4eed-8dfe-ed9a34533471",
+      "event": "task/progress",
+      "at": "2026-12-27T09:13:36.402353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b075af6-78d5-42e3-b2b6-2bf803d55bf1",
+      "text": "Updating the ALERT expectations of the lx200 hardware suite",
+      "attempt_id": "34277242-c419-468b-ac06-763642c5405b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "c923481a-30ae-4ee9-b717-f37fa323cfb9",
+      "event": "task/progress",
+      "at": "2026-12-27T09:13:56.049187Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b075af6-78d5-42e3-b2b6-2bf803d55bf1",
+      "text": "Building and running the hardware suite against the NYX simulator"
+    },
+    {
+      "event_id": "652a94a0-8865-40d2-a6fc-8bc232561fea",
+      "event": "ticket/note",
+      "at": "2026-12-27T09:17:52.766585Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduced on the NYX-101 with the old suite: 35/29, six failures as described. Fixed suite against mount_lx200_simulator --model nyx: the unpark and manual motion cases pass; the abort case can not pass there, the simulator slews 45 deg/s and arrives before the abort (three cases follow from it), and it has no access point credentials for the WiFi case. The simulator starts unparked, so the refusal of a parked mount is judged on the hardware.",
+      "tokens": null
+    },
+    {
+      "event_id": "df2bcb3c-3031-425c-859c-9da7e432685c",
+      "event": "ticket/note",
+      "at": "2026-12-27T09:20:51.337890Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fixed suite on the NYX-101 (firmware 1.32.1, USB, linux arm64, 2026-12-27 09:17 UTC): 35/35, recorded by run_driver_test.py. lx200_moves_both_axes_manually passes from WORK_DEC, so its failure was a consequence of staying at the pole. Hot-plug was not part of the run. The driver is unchanged.",
+      "tokens": null
+    },
+    {
+      "event_id": "472f6827-1018-4e25-ab5f-1a005ff97ce4",
+      "event": "task/progress",
+      "at": "2026-12-27T09:20:59.314930Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b075af6-78d5-42e3-b2b6-2bf803d55bf1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9f1a5493-931b-4f42-8de1-bdd91f7683f0",
+      "event": "task/progress",
+      "at": "2026-12-27T09:20:59.338247Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b075af6-78d5-42e3-b2b6-2bf803d55bf1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "68a33e16-ab8e-45cf-b6e9-18eae1d4345b",
+      "event": "check/passed",
+      "at": "2026-12-27T09:20:59.339825Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e74746db15a187eecedcb1420cd62f1f13244d2d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "0b457a95-1595-4aa5-8b28-bde1f5c31a72",
+      "event": "task/progress",
+      "at": "2026-12-27T09:21:03.511438Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8408dbb1-08aa-4cf0-b46a-c45834805323",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e93bbe4f-a2b9-47be-a354-c83f2ada6126",
+      "event": "review/started",
+      "at": "2026-12-27T09:21:03.512622Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ed796b5e-f5b9-47fa-aff0-498bd6c9b6b7",
+      "event": "task/progress",
+      "at": "2026-12-27T09:22:33.994396Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8408dbb1-08aa-4cf0-b46a-c45834805323",
+      "text": "Reviewed the suite change against the driver, indigo_mount_driver.c and the mount test rules",
+      "attempt_id": "d2f60c65-f1b1-4d55-9953-1f1cf1527d1b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "a83bac22-4b46-46f2-9636-aa14ff78dc75",
+      "event": "task/progress",
+      "at": "2026-12-27T09:22:34.209085Z",
+      "actor": "independent reviewer (claude-opus-5-6)",
+      "task_id": "8408dbb1-08aa-4cf0-b46a-c45834805323",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8a81d6ac-abf5-4e54-8fd4-efe5af31780b",
+      "event": "review/passed",
+      "at": "2026-12-27T09:22:34.210756Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8408dbb1-08aa-4cf0-b46a-c45834805323",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e74746db15a187eecedcb1420cd62f1f13244d2d",
+      "returned": 0
+    },
+    {
+      "event_id": "abc1a959-f9aa-4934-a088-fdda96797243",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T09:23:39.816759Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5017a847-c6bf-4ddc-b6bd-bffce056efa9",
+      "event": "ticket/closed",
+      "at": "2026-12-27T09:23:40.334514Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-27T09:23:40.334481Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "38d3d1b6e632c10be50961d04b4bf0022f2d37e5"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e74746db15a187eecedcb1420cd62f1f13244d2d",
+        "tree": "b5011afef17caca4dd4a9a258e3ca24564480e62",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T09:20:59.337608Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b908f7f8-cf2c-4074-8aaa-8ec3fef1c7c5/b5011afef17c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Source review only: nothing was built or run by the reviewer. The 35/35 hardware evidence covers the NYX-101 over USB alone; aGotino, OpenAstroTracker, OnStep and ESP32Go, and the unparked start, were judged from the driver source and not rerun with the changed suite. Non-blocking: test_mount_lx200_hw.c:831-832 reads the coordinates state right after the UTC_TIME publication, which the poll sends just before the coordinates; abort_a_slew() waits 100 ms for that and this place does not, so a regression to OK in that very poll could occasionally be missed. It can not fail a correct driver, and the simulator suite covers the kept refusal.",
+        "returned": [],
+        "reviewer": "independent reviewer (claude-opus-5-6)",
+        "commit": "e74746db15a187eecedcb1420cd62f1f13244d2d",
+        "tree": "b5011afef17caca4dd4a9a258e3ca24564480e62",
+        "at": "2026-12-27T09:22:34.208590Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T09:17:52.761594Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduced on the NYX-101 with the old suite: 35/29, six failures as described. Fixed suite against mount_lx200_simulator --model nyx: the unpark and manual motion cases pass; the abort case can not pass there, the simulator slews 45 deg/s and arrives before the abort (three cases follow from it), and it has no access point credentials for the WiFi case. The simulator starts unparked, so the refusal of a parked mount is judged on the hardware.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T09:20:51.336116Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fixed suite on the NYX-101 (firmware 1.32.1, USB, linux arm64, 2026-12-27 09:17 UTC): 35/35, recorded by run_driver_test.py. lx200_moves_both_axes_manually passes from WORK_DEC, so its failure was a consequence of staying at the pole. Hot-plug was not part of the run. The driver is unchanged.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "38d3d1b6e632c10be50961d04b4bf0022f2d37e5",
+      "tree": "b5011afef17caca4dd4a9a258e3ca24564480e62",
+      "base": "master",
+      "at": "2026-12-27T09:23:40.246897Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-27T09:13:13.215051Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-27T09:23:39.813989Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 538033.533,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 21,
+    "sha256": "9c99c88f46b31ba395b7f3641b26074cd28d41135ee668eac888ebe7ab22dc57"
+  }
+}
