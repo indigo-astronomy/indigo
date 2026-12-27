@@ -1,0 +1,545 @@
+{
+  "schema_version": 1,
+  "ticket_id": "93ef71fd-f3e5-4d09-922f-bccfe0a1e507",
+  "revision": 19,
+  "title": "focuser_ioptron: iAFS fails to connect (signed position) and reverse motion is not confirmed",
+  "description": "User report (INDIGO 3.0-12, Raspberry Pi aarch64, iOptron iAFS model 03, firmware 0100, 115200 baud), captured with strace:\n  :DeviceInfo# -> 000000030100#\n  :FI#         -> +0456300282830#\n\n1. Connection fails. ioptron_field() accepts digits only, so ioptron_status() rejects the signed seven-character position. Regression of the generator migration (78e8811c1): the former driver parsed it with sscanf(\"%7d%1d%5d%1d\"), which accepts a sign, as the INDI driver does.\n2. After a workaround for 1, restoring the saved FOCUSER_REVERSE_MOTION ends ALERT and the Imager Agent disconnects the focuser. The device reports direction 0 (reversed); the driver sends :FR# and reads :FI# exactly once, immediately, and fails when the direction has not changed yet. The former driver did not verify the change. Why the iAFS does not confirm it is NOT established: delayed effect (considered most likely), a reply to :FR#, or an ignored command.\n\nScope:\n- focuser_ioptron.driver: accept an optional leading sign in the :FI# position field, keep the other validation strict; after :FR# wait for the confirmed direction with a bounded, non-blocking finalizer instead of a single immediate read; an unconfirmed change still ends ALERT and shows the reported direction. Bump the version and regenerate.\n- Simulator: iAFS signed position format, delayed reversal, reply to :FR#.\n- Regression tests for the above.\nOut of scope by owner decision: framework behaviour (indigo_filter disconnecting a device when one property is not restored).\nHardware confirmation of the reverse part is pending from the reporter.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-27T09:23:35.863429Z",
+  "status": "closed",
+  "branch": "ticket/93ef71fd-f3e5-4d09-922f-bccfe0a1e507",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "9c4180bb-8d3d-4899-a4b5-1a0d54053e23",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "56cd29ac-da47-499e-8cd0-666c106e23a1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-27T09:23:44.970568Z",
+          "last_activity_at": "2026-12-27T09:31:48.943089Z",
+          "ended_at": "2026-12-27T09:31:48.943089Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 483972.521,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a4419ad7-5368-40b4-9c8a-9d6432edd7e8",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-27T09:33:41.865037Z",
+          "last_activity_at": "2026-12-27T09:39:52.937871Z",
+          "ended_at": "2026-12-27T09:39:52.937871Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 371072.834,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T09:23:44.970568Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/93ef71fd-f3e5-4d09-922f-bccfe0a1e507"
+        },
+        {
+          "at": "2026-12-27T09:31:48.943089Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-27T09:33:41.865037Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-27T09:39:52.937871Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 855045.355,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "d211aca0-fec8-45fc-bdf6-f4dacb38c98a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b30aa01b-1b3f-4cdd-b0c3-db16878a8131",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-27T09:31:48.943566Z",
+          "last_activity_at": "2026-12-27T09:33:41.864929Z",
+          "ended_at": "2026-12-27T09:33:41.864929Z",
+          "outcome": {
+            "summary": "1. indigo_test/integration/test_focuser_ioptron_simulator.c:1062-1118: the pending phase of the new reverse_finalizer has no lifecycle or concurrency test, although the ticket requires it to be non-blocking. reverse_delay and reverse_reply only wait for the final OK before doing anything else; disconnect_pending covers motion and a silent poll only. Replacing the finalizer with a blocking 5 s loop in the handler would pass every case, and so would a stuck BUSY or a late callback after a disconnect. DRIVER_TESTING_RULES.md:49 asks for completion versus disconnect races. Correction: with profile iafs_reverse_delay, (a) request the reversal and, while FOCUSER_REVERSE_MOTION is BUSY, start a move and assert it goes BUSY before the reversal result, both end OK, one :FR# and one :FM; (b) disconnect while BUSY, assert no command follows, reconnect and assert the property is not BUSY, shows the device direction and accepts a new request.\n2. MIGRATION_STATUS.md:98: the focuser_ioptron row still says 47 / 0 automated cases; this change makes it 50 (README and TEST_SUMMARY record 50/50). The column is defined as the number of hardware-free cases. Correction: 50 / 0.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 112921.363,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ecfab5fd-78f0-426b-a399-8d651ebcb739",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-27T09:39:52.938014Z",
+          "last_activity_at": "2026-12-27T09:40:13.442964Z",
+          "ended_at": "2026-12-27T09:40:13.442964Z",
+          "outcome": {
+            "summary": "Round 2 by claude-opus-5-6: both round 1 findings are resolved. Judged by code reading; no test rerun and no probe, the recorded 52/52 simulator run, the ASan runs and the blocking-finalizer mutant result are the implementer's evidence. The iAFS reversal delay and the reply to :FR# are simulator assumptions, not confirmed on hardware.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 20504.95,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T09:31:48.943566Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T09:33:41.864929Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. indigo_test/integration/test_focuser_ioptron_simulator.c:1062-1118: the pending phase of the new reverse_finalizer has no lifecycle or concurrency test, although the ticket requires it to be non-blocking. reverse_delay and reverse_reply only wait for the final OK before doing anything else; disconnect_pending covers motion and a silent poll only. Replacing the finalizer with a blocking 5 s loop in the handler would pass every case, and so would a stuck BUSY or a late callback after a disconnect. DRIVER_TESTING_RULES.md:49 asks for completion versus disconnect races. Correction: with profile iafs_reverse_delay, (a) request the reversal and, while FOCUSER_REVERSE_MOTION is BUSY, start a move and assert it goes BUSY before the reversal result, both end OK, one :FR# and one :FM; (b) disconnect while BUSY, assert no command follows, reconnect and assert the property is not BUSY, shows the device direction and accepts a new request.\n2. MIGRATION_STATUS.md:98: the focuser_ioptron row still says 47 / 0 automated cases; this change makes it 50 (README and TEST_SUMMARY record 50/50). The column is defined as the number of hardware-free cases. Correction: 50 / 0."
+        },
+        {
+          "at": "2026-12-27T09:39:52.938014Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-27T09:40:13.442964Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2 by claude-opus-5-6: both round 1 findings are resolved. Judged by code reading; no test rerun and no probe, the recorded 52/52 simulator run, the ASan runs and the blocking-finalizer mutant result are the implementer's evidence. The iAFS reversal delay and the reply to :FR# are simulator assumptions, not confirmed on hardware."
+        }
+      ],
+      "result": {
+        "summary": "Round 2 by claude-opus-5-6: both round 1 findings are resolved. Judged by code reading; no test rerun and no probe, the recorded 52/52 simulator run, the ASan runs and the blocking-finalizer mutant result are the implementer's evidence. The iAFS reversal delay and the reply to :FR# are simulator assumptions, not confirmed on hardware.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 133426.313,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ec5a5ae0-6df2-4da1-8558-679254952616",
+      "event": "ticket/created",
+      "at": "2026-12-27T09:23:35.864727Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3328c029-c91f-497c-ab0b-36f2a93a1cb5",
+      "event": "task/progress",
+      "at": "2026-12-27T09:23:44.971008Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c4180bb-8d3d-4899-a4b5-1a0d54053e23",
+      "text": "Implementation started on branch ticket/93ef71fd-f3e5-4d09-922f-bccfe0a1e507"
+    },
+    {
+      "event_id": "19490e5f-75ea-4197-9f18-ec005463fb0c",
+      "event": "ticket/started",
+      "at": "2026-12-27T09:23:44.972691Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/93ef71fd-f3e5-4d09-922f-bccfe0a1e507",
+      "base": "master"
+    },
+    {
+      "event_id": "8dbfb271-c2be-483b-8148-2c90f506ce19",
+      "event": "task/progress",
+      "at": "2026-12-27T09:24:14.991709Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c4180bb-8d3d-4899-a4b5-1a0d54053e23",
+      "text": "Extending the simulator and writing the failing iAFS regression tests",
+      "attempt_id": "56cd29ac-da47-499e-8cd0-666c106e23a1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "54bbd71c-09ac-4f89-b085-88247df289a8",
+      "event": "ticket/note",
+      "at": "2026-12-27T09:31:48.084778Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction: with the simulator sending the reported iAFS format, driver 3.0.0.13 failed to connect (cases iafs, signed_position). With only the sign fixed, reverse_delay, reverse_reply and reverse_readback_failure ended ALERT. After the fix (3.0.0.14): recorded simulator run 50/50 (python3 tools/run_driver_test.py focuser_ioptron, mac arm64); targeted ASan cases signed_position, reverse_*, iafs and disconnect_* 11/11, no finding.\nSimulator sources: signed position, DeviceInfo position 000000 and firmware 0100 come from the reporter's strace of a real iAFS. The 1.5 s reversal delay, the reply to :FR# and negative positions are assumptions, not hardware observations.\nChanged expectation: reverse_readback_failure expected ALERT after one lost status reply; the request now waits up to 5 s for a later poll and ends OK with a single :FR#.\nNot covered: the reverse part is not confirmed on hardware; if the iAFS ignores :FR#, the request still ends ALERT and the agent still disconnects the focuser (framework behaviour, out of scope).",
+      "tokens": null
+    },
+    {
+      "event_id": "9ffd8250-c58a-4ba1-ac92-514fa6ca985e",
+      "event": "task/progress",
+      "at": "2026-12-27T09:31:48.713620Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c4180bb-8d3d-4899-a4b5-1a0d54053e23",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5cf38481-7f2e-47d2-bcc4-59ad49473c31",
+      "event": "task/progress",
+      "at": "2026-12-27T09:31:48.762012Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c4180bb-8d3d-4899-a4b5-1a0d54053e23",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "227de344-ecc8-484e-974e-70bea1d2f96b",
+      "event": "check/passed",
+      "at": "2026-12-27T09:31:48.764766Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f8b8316d3b4bb529a44ee20bce43f71d2f66fc7d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "46ccd427-5784-4a09-8c2b-99ece3708531",
+      "event": "task/progress",
+      "at": "2026-12-27T09:31:48.943726Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d211aca0-fec8-45fc-bdf6-f4dacb38c98a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e5618f51-3f54-4ec4-9d98-ee34699bfeee",
+      "event": "review/started",
+      "at": "2026-12-27T09:31:48.946888Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "eb15a419-fcaf-4841-878f-291f5994bf9c",
+      "event": "task/progress",
+      "at": "2026-12-27T09:32:16.944051Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d211aca0-fec8-45fc-bdf6-f4dacb38c98a",
+      "text": "Reviewing driver diff and reverse_finalizer interleavings",
+      "attempt_id": "b30aa01b-1b3f-4cdd-b0c3-db16878a8131",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "90e0560e-7048-46e8-bbeb-4c6e7aaeba13",
+      "event": "task/progress",
+      "at": "2026-12-27T09:33:41.865033Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d211aca0-fec8-45fc-bdf6-f4dacb38c98a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "cc5bdc8d-2d5c-4310-a0a5-18c18edfa545",
+      "event": "task/progress",
+      "at": "2026-12-27T09:33:41.865055Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c4180bb-8d3d-4899-a4b5-1a0d54053e23",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "6fc53ccf-a783-4b0f-bcef-4fb7ed47ec4c",
+      "event": "review/changes_requested",
+      "at": "2026-12-27T09:33:41.866823Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d211aca0-fec8-45fc-bdf6-f4dacb38c98a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "f8b8316d3b4bb529a44ee20bce43f71d2f66fc7d",
+      "returned": 0
+    },
+    {
+      "event_id": "785923b6-3db3-47c2-a985-034dfa6f7fff",
+      "event": "ticket/confirmed",
+      "at": "2026-12-27T09:37:48.546222Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "15c12ce1-93a0-40c5-b0cd-1275b7767888",
+      "event": "ticket/note",
+      "at": "2026-12-27T09:39:52.438363Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review round 1 addressed: cases reverse_wait_move and reverse_wait_disconnect added (iafs_reverse_delay profile), MIGRATION_STATUS.md count updated to 52. A mutant whose finalizer blocks the queue while waiting fails reverse_wait_move. Both new cases also pass under ASan. Driver code unchanged since round 1. Final recorded simulator run 52/52.",
+      "tokens": null
+    },
+    {
+      "event_id": "d6befa91-bebf-413c-86c7-af7d232047de",
+      "event": "task/progress",
+      "at": "2026-12-27T09:39:52.803184Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c4180bb-8d3d-4899-a4b5-1a0d54053e23",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0bf62ada-61d7-495f-9492-f411886b0c69",
+      "event": "task/progress",
+      "at": "2026-12-27T09:39:52.826890Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c4180bb-8d3d-4899-a4b5-1a0d54053e23",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f5b93099-26cd-43e3-9ab7-7967f641274d",
+      "event": "check/passed",
+      "at": "2026-12-27T09:39:52.828872Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "70b60b2922c9d57f83e60b0e65f5a9f7630f89b4",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "84d840cc-cc75-43df-92ce-3ad67e0a664c",
+      "event": "task/progress",
+      "at": "2026-12-27T09:39:52.938094Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d211aca0-fec8-45fc-bdf6-f4dacb38c98a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "0fb521e5-5871-4364-bfdc-8f5ecd8e8240",
+      "event": "review/started",
+      "at": "2026-12-27T09:39:52.939333Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "458a569a-ebb3-4d07-a9f9-e9908dbcec40",
+      "event": "task/progress",
+      "at": "2026-12-27T09:40:13.443165Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d211aca0-fec8-45fc-bdf6-f4dacb38c98a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ce2ae0cc-aca3-4195-a443-3ee03a0fb91a",
+      "event": "review/passed",
+      "at": "2026-12-27T09:40:13.445580Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d211aca0-fec8-45fc-bdf6-f4dacb38c98a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "70b60b2922c9d57f83e60b0e65f5a9f7630f89b4",
+      "returned": 0
+    },
+    {
+      "event_id": "2a7034ce-64b2-4433-b996-7525cac65b12",
+      "event": "ticket/closed",
+      "at": "2026-12-27T09:45:30.679495Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-27T09:45:30.679472Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5b4f6541c505af307bf89ac5d04b48c6803e3f6f"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f8b8316d3b4bb529a44ee20bce43f71d2f66fc7d",
+        "tree": "5788128aced9a03c41cb38cf268fdc1bda48eb36",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T09:31:48.760383Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/93ef71fd-f3e5-4d09-922f-bccfe0a1e507/5788128aced9-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "70b60b2922c9d57f83e60b0e65f5a9f7630f89b4",
+        "tree": "af7ba32144389a7cfd3e827cc18bf3499b3aeecb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-27T09:39:52.826029Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/93ef71fd-f3e5-4d09-922f-bccfe0a1e507/af7ba3214438-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. indigo_test/integration/test_focuser_ioptron_simulator.c:1062-1118: the pending phase of the new reverse_finalizer has no lifecycle or concurrency test, although the ticket requires it to be non-blocking. reverse_delay and reverse_reply only wait for the final OK before doing anything else; disconnect_pending covers motion and a silent poll only. Replacing the finalizer with a blocking 5 s loop in the handler would pass every case, and so would a stuck BUSY or a late callback after a disconnect. DRIVER_TESTING_RULES.md:49 asks for completion versus disconnect races. Correction: with profile iafs_reverse_delay, (a) request the reversal and, while FOCUSER_REVERSE_MOTION is BUSY, start a move and assert it goes BUSY before the reversal result, both end OK, one :FR# and one :FM; (b) disconnect while BUSY, assert no command follows, reconnect and assert the property is not BUSY, shows the device direction and accepts a new request.\n2. MIGRATION_STATUS.md:98: the focuser_ioptron row still says 47 / 0 automated cases; this change makes it 50 (README and TEST_SUMMARY record 50/50). The column is defined as the number of hardware-free cases. Correction: 50 / 0.",
+        "coverage": "Code reading of the driver, simulator and tests; no test rerun and no probe. Regenerating the .driver in a scratch directory gave byte-identical .c, .h and _main.c. By reading, no driver defect found in interleavings with poll, motion, abort, zero sync, disconnect and reconnect. Reversal timing is not confirmed on iAFS hardware.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "f8b8316d3b4bb529a44ee20bce43f71d2f66fc7d",
+        "tree": "5788128aced9a03c41cb38cf268fdc1bda48eb36",
+        "at": "2026-12-27T09:33:41.864758Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Round 2 by claude-opus-5-6: both round 1 findings are resolved. Judged by code reading; no test rerun and no probe, the recorded 52/52 simulator run, the ASan runs and the blocking-finalizer mutant result are the implementer's evidence. The iAFS reversal delay and the reply to :FR# are simulator assumptions, not confirmed on hardware.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "70b60b2922c9d57f83e60b0e65f5a9f7630f89b4",
+        "tree": "af7ba32144389a7cfd3e827cc18bf3499b3aeecb",
+        "at": "2026-12-27T09:40:13.442576Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-27T09:31:48.082092Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction: with the simulator sending the reported iAFS format, driver 3.0.0.13 failed to connect (cases iafs, signed_position). With only the sign fixed, reverse_delay, reverse_reply and reverse_readback_failure ended ALERT. After the fix (3.0.0.14): recorded simulator run 50/50 (python3 tools/run_driver_test.py focuser_ioptron, mac arm64); targeted ASan cases signed_position, reverse_*, iafs and disconnect_* 11/11, no finding.\nSimulator sources: signed position, DeviceInfo position 000000 and firmware 0100 come from the reporter's strace of a real iAFS. The 1.5 s reversal delay, the reply to :FR# and negative positions are assumptions, not hardware observations.\nChanged expectation: reverse_readback_failure expected ALERT after one lost status reply; the request now waits up to 5 s for a later poll and ends OK with a single :FR#.\nNot covered: the reverse part is not confirmed on hardware; if the iAFS ignores :FR#, the request still ends ALERT and the agent still disconnects the focuser (framework behaviour, out of scope).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-27T09:39:52.436591Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review round 1 addressed: cases reverse_wait_move and reverse_wait_disconnect added (iafs_reverse_delay profile), MIGRATION_STATUS.md count updated to 52. A mutant whose finalizer blocks the queue while waiting fails reverse_wait_move. Both new cases also pass under ASan. Driver code unchanged since round 1. Final recorded simulator run 52/52.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5b4f6541c505af307bf89ac5d04b48c6803e3f6f",
+      "tree": "af7ba32144389a7cfd3e827cc18bf3499b3aeecb",
+      "base": "master",
+      "at": "2026-12-27T09:45:30.555437Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-27T09:23:35.863429Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-27T09:37:48.546080Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 988471.668,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 32,
+    "sha256": "7513cfde2f4c53f350d1c3d426bde080f79e3ee8d8d75b7ac3d79d8c8b3523e5"
+  }
+}
