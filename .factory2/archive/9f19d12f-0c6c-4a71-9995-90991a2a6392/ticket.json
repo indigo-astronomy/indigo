@@ -1,0 +1,900 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9f19d12f-0c6c-4a71-9995-90991a2a6392",
+  "revision": 45,
+  "title": "indigo_ccd_svb: exposures time out after connect or until reconnect (SV905C2), recover the camera in the driver",
+  "description": "User report (2026-12): SVBONY SV905C2 guide camera, Raspberry Pi 5, INDIGO 3.0-12, driver 3.0.0.35, SVB SDK 1.13.4. The first exposure after every connect fails with \"Acquisition readout failed: 11\" (6 of 6) and the retry works. Occasionally every exposure fails the same way until the camera is reconnected, and sometimes a reconnect does not help either. Seen directly on the Pi and through a hub.\n\nKnown from the source (nothing reproduced yet):\n- 11 is SVB_ERROR_TIMEOUT: the soft trigger is accepted, SVBGetVideoData() delivers no frame before readout_deadline.\n- The generator migration (8f65ffdb1) changed the acquisition against 3.0-7: the wait for a frame was unlimited and is now max(2 s, exposure + 0.5 s) after the exposure end; the drain before an exposure waited 100 ms per read and now waits 1 ms; the aggressive clear on abort (exposure set to 1 us, then drain) is gone, although the old code noted that SVBStopVideoCapture() does not cancel the exposure timer.\n- capture_single_frame() of the Guider Agent makes three attempts, which hides a single failure.\n- The CCD and guider devices share one SDK handle. Reconnecting only the CCD while the guider stays connected does not call SVBCloseCamera(). Whether this explains the failed reconnects is a hypothesis.\n- INDI fixed a similar hang on an SV605CC (https://github.com/indilib/indi-3rdparty/pull/1418) with one capture stop/start and a retaken exposure. This driver already stops and starts capture for every exposure, so that alone is probably not enough.\n\nProposed change, in indigo_ccd_svb.driver with regenerated outputs and a version bump:\n1. Extend the readout deadline to about 7 s after the exposure end for short exposures.\n2. Restore a thorough clear of a pending frame after an abort and after a timeout. Keep the drain before SVBStopVideoCapture() (SV305 Pro short exposures).\n3. After a readout timeout, recover inside the driver before reporting ALERT: first restart capture and retake the exposure once, then close and reopen the camera, restore its settings (camera mode, gain, offset, gamma, advanced controls, ROI, pixel format, exposure, cooler and target temperature) and retake it once. Cover single exposures and streaming. Abort and disconnect must interrupt the recovery, the guider device sharing the handle must keep working, and no wait may block the queue. Log each recovery step.\n\nTests: extend the fake SDK with a late first frame, a hang cleared by a capture restart, a hang cleared only by a reopen and a permanent hang; check restored settings, abort and disconnect during recovery, and a connected guider. Run the fake SDK suite and the SV305PRO hardware suite. Confirmation on the SV905C2 has to come from the reporting user; a debug log and answers about exposure time, streaming, the guider device and 3.0-7 behaviour are being requested and may change the design.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-28T09:04:01.094090Z",
+  "status": "closed",
+  "branch": "ticket/9f19d12f-0c6c-4a71-9995-90991a2a6392",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "02919ca6-bef5-4206-b024-7c3a031cf435",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-28T09:05:48.737302Z",
+          "last_activity_at": "2026-12-28T09:28:38.084748Z",
+          "ended_at": "2026-12-28T09:28:38.084748Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1369347.446,
+          "tokens": null
+        },
+        {
+          "attempt_id": "6bde17ec-b819-433a-9ad9-86eb2dab1a12",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-28T09:35:28.889881Z",
+          "last_activity_at": "2026-12-28T09:43:08.823582Z",
+          "ended_at": "2026-12-28T09:43:08.823582Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 459933.701,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T09:05:48.737302Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/9f19d12f-0c6c-4a71-9995-90991a2a6392"
+        },
+        {
+          "at": "2026-12-28T09:28:38.084748Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-28T09:35:28.889881Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-28T09:43:08.823582Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 1829281.147,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b8093155-3663-433d-98fc-32d4d7f126ba",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-28T09:28:38.084925Z",
+          "last_activity_at": "2026-12-28T09:35:28.889769Z",
+          "ended_at": "2026-12-28T09:35:28.889769Z",
+          "outcome": {
+            "summary": "1. indigo_ccd_svb.driver, acquisition_reopen_handler(): when SVBCloseCamera() returns an error and the camera then cannot be opened, handle_lost is set to `closed` = false although no usable handle exists. The SDK header documents exactly one close error, SVB_ERROR_INVALID_ID (\"no camera of this ID is connected\"; an already closed camera returns SUCCESS), so an error means the handle is gone, not still open. The same happens when the open succeeds after a failed close but SVBSetAutoSaveParam()/SVBSetCameraMode() fails: svb_open_camera() closes the camera and handle_lost stays false. Consequence: acquisition_start() drains on a closed camera, gets a non-timeout error and fails at once, so no later exposure ever reaches the recovery or a reopen; with the guider connected ccd.on_connect skips the reopen too, so even reconnecting the CCD fails until the guider is disconnected. Probe (fake SDK copy, close returns INVALID_ID and open fails once, camera healthy afterwards): 3 of 3 later exposures ALERT, CCD reconnect with the guider connected ALERT, camera never opened again. Make handle_lost reflect that svb_open_camera() failed, and add this case to \"Recovery reopen failure\".\n2. indigo_ccd_svb.driver, acquisition_start() CLEAR_START: this branch is meant to drop a frame left outstanding by a CCD disconnect during an exposure while the guider keeps the camera open, but it reads after the capture was stopped. In the ticket's own fake SDK model (keeps_frame_over_stop, shortened exposure honoured) a read with stopped capture only times out, the clear ends without a frame, frame_outstanding is reset, and the old frame is delivered as the new image. Probe: guider and CCD connected, 1 s exposure, disconnect and reconnect the CCD, 1.5 s exposure: stale_reads 1, bad_blob 1, the same result as on 3.0.0.35. No test covers the branch. Clear the frame while the capture still runs, or discard it before stale_until as the recovery does, and add the test; otherwise remove the branch. Wh",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 410804.844,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4f16484f-1abe-4d08-b67c-c1df87db3bfb",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-28T09:43:08.823732Z",
+          "last_activity_at": "2026-12-28T09:48:41.453492Z",
+          "ended_at": "2026-12-28T09:48:41.453492Z",
+          "outcome": {
+            "summary": "Both earlier findings are resolved (probes repeated). Fake SDK only, macOS arm64, in a temporary copy: suite 65/65, Recovery 5x12, Stale frame 5x3, 8 own probes; generator output identical. Not covered by the reviewer: real cameras (SV905C2, SV305PRO), Linux, Windows, sanitizers. How the real SDK behaves on a failed close, a capture start without a trigger and a shortened exposure is unknown; a camera that ignores the shortened exposure still delivers the frame of an aborted exposure as the next image, as on 3.0.0.35.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 332629.76,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3ac4617a-f76a-41ea-80a4-f07bb75f4b46",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-28T11:14:40.255954Z",
+          "last_activity_at": "2026-12-28T11:14:48.081822Z",
+          "ended_at": "2026-12-28T11:14:48.081822Z",
+          "outcome": {
+            "summary": "Record-only change since the reviewed tree c751afcb5 (README.md of ccd_svb and TEST_SUMMARY.md); no code changed, no tests rerun. Records match the ticket notes and the recording rules, regenerated TEST_SUMMARY.md is identical. The hardware results are taken from the records and notes; the hang was only simulated on a healthy SV305PRO, the SV905C2 and Windows are untested. Linux record times are UTC, mac ones local.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 7825.868,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T09:28:38.084925Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-28T09:35:28.889769Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. indigo_ccd_svb.driver, acquisition_reopen_handler(): when SVBCloseCamera() returns an error and the camera then cannot be opened, handle_lost is set to `closed` = false although no usable handle exists. The SDK header documents exactly one close error, SVB_ERROR_INVALID_ID (\"no camera of this ID is connected\"; an already closed camera returns SUCCESS), so an error means the handle is gone, not still open. The same happens when the open succeeds after a failed close but SVBSetAutoSaveParam()/SVBSetCameraMode() fails: svb_open_camera() closes the camera and handle_lost stays false. Consequence: acquisition_start() drains on a closed camera, gets a non-timeout error and fails at once, so no later exposure ever reaches the recovery or a reopen; with the guider connected ccd.on_connect skips the reopen too, so even reconnecting the CCD fails until the guider is disconnected. Probe (fake SDK copy, close returns INVALID_ID and open fails once, camera healthy afterwards): 3 of 3 later exposures ALERT, CCD reconnect with the guider connected ALERT, camera never opened again. Make handle_lost reflect that svb_open_camera() failed, and add this case to \"Recovery reopen failure\".\n2. indigo_ccd_svb.driver, acquisition_start() CLEAR_START: this branch is meant to drop a frame left outstanding by a CCD disconnect during an exposure while the guider keeps the camera open, but it reads after the capture was stopped. In the ticket's own fake SDK model (keeps_frame_over_stop, shortened exposure honoured) a read with stopped capture only times out, the clear ends without a frame, frame_outstanding is reset, and the old frame is delivered as the new image. Probe: guider and CCD connected, 1 s exposure, disconnect and reconnect the CCD, 1.5 s exposure: stale_reads 1, bad_blob 1, the same result as on 3.0.0.35. No test covers the branch. Clear the frame while the capture still runs, or discard it before stale_until as the recovery does, and add the test; otherwise remove the branch. Wh"
+        },
+        {
+          "at": "2026-12-28T09:43:08.823732Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-28T09:48:41.453492Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Both earlier findings are resolved (probes repeated). Fake SDK only, macOS arm64, in a temporary copy: suite 65/65, Recovery 5x12, Stale frame 5x3, 8 own probes; generator output identical. Not covered by the reviewer: real cameras (SV905C2, SV305PRO), Linux, Windows, sanitizers. How the real SDK behaves on a failed close, a capture start without a trigger and a shortened exposure is unknown; a camera that ignores the shortened exposure still delivers the frame of an aborted exposure as the next image, as on 3.0.0.35."
+        },
+        {
+          "at": "2026-12-28T11:14:40.255954Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-28T11:14:48.081822Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Record-only change since the reviewed tree c751afcb5 (README.md of ccd_svb and TEST_SUMMARY.md); no code changed, no tests rerun. Records match the ticket notes and the recording rules, regenerated TEST_SUMMARY.md is identical. The hardware results are taken from the records and notes; the hang was only simulated on a healthy SV305PRO, the SV905C2 and Windows are untested. Linux record times are UTC, mac ones local."
+        }
+      ],
+      "result": {
+        "summary": "Record-only change since the reviewed tree c751afcb5 (README.md of ccd_svb and TEST_SUMMARY.md); no code changed, no tests rerun. Records match the ticket notes and the recording rules, regenerated TEST_SUMMARY.md is identical. The hardware results are taken from the records and notes; the hang was only simulated on a healthy SV305PRO, the SV905C2 and Windows are untested. Linux record times are UTC, mac ones local.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 751260.472,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "fdf3cb03-6e56-4831-9d0a-ab761c76d9f3",
+      "event": "ticket/created",
+      "at": "2026-12-28T09:04:01.095647Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a0195846-eb8d-4e41-b9d5-7c2afc8b24df",
+      "event": "ticket/confirmed",
+      "at": "2026-12-28T09:05:42.318508Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fda5bedd-1552-4f63-9445-4cbe09be12ac",
+      "event": "ticket/note",
+      "at": "2026-12-28T09:05:42.421835Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-12-28: do not close this ticket until the reporting user (Joe) has replied.",
+      "tokens": null
+    },
+    {
+      "event_id": "5ab29db7-f624-4e6c-91a3-fe1e28edb0d9",
+      "event": "task/progress",
+      "at": "2026-12-28T09:05:48.737673Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Implementation started on branch ticket/9f19d12f-0c6c-4a71-9995-90991a2a6392"
+    },
+    {
+      "event_id": "f2fe2ff4-a8c6-4062-b098-1e88fb5fcff4",
+      "event": "ticket/started",
+      "at": "2026-12-28T09:05:48.739453Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/9f19d12f-0c6c-4a71-9995-90991a2a6392",
+      "base": "master"
+    },
+    {
+      "event_id": "e3efcd26-6f18-4197-a1d0-d29a5bad7f94",
+      "event": "task/progress",
+      "at": "2026-12-28T09:06:24.644813Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Reading the svb driver, its fake SDK suite and the pre-migration driver",
+      "attempt_id": "02919ca6-bef5-4206-b024-7c3a031cf435",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "cfd047f6-a2da-4361-8d0d-ccb13ce9143c",
+      "event": "task/progress",
+      "at": "2026-12-28T09:10:16.437751Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Building the worktree and running the baseline svb fake SDK suite on driver 3.0.0.35"
+    },
+    {
+      "event_id": "8776aa30-b2d9-4ac4-a59b-351ff365907d",
+      "event": "task/progress",
+      "at": "2026-12-28T09:13:54.000106Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Baseline 49/49 OK; adding the hang, late frame and reopen scenarios to the fake SDK"
+    },
+    {
+      "event_id": "2bd473f7-6111-4169-bcf8-5230049ebcc6",
+      "event": "task/progress",
+      "at": "2026-12-28T09:14:03.943250Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Reproducing: running the new recovery scenarios against the unmodified 3.0.0.35 driver"
+    },
+    {
+      "event_id": "5709c314-6933-45b6-81ad-744ab6b87865",
+      "event": "ticket/note",
+      "at": "2026-12-28T09:19:22.978241Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction on the unmodified 3.0.0.35 driver with the extended fake SDK (assumed hang models, no real camera involved): baseline suite 49/49 OK before the test change. After it, the 47 unchanged cases still pass and 14 cases fail: Snapshot watchdog recovery and Matrix finite_video_abort_and_timeout (limits adapted to the wanted recovery), Recovery late first frame / by capture restart / by reopen restores settings / reopen failure / restore failure / abort in every stage / disconnect in every stage / keeps a running guide pulse / streaming, Stale frame after abort (the frame of an aborted exposure is delivered as the next image), Stale frame after timeout, Disconnect during readout with slow stop. The last one is an additional defect found by reading the code: a disconnect during a readout poll deadlocks when SVBStopVideoCapture() takes longer than the 10 ms poll delay. A stack sample shows ccd_connection_handler waiting in indigo_queue_remove() for a poll that waits for the device mutex held by the disconnect; CONNECTION then stays BUSY until a restart. Whether any of this is what the reporting user sees is not established.",
+      "tokens": null
+    },
+    {
+      "event_id": "7796ec84-35e0-45fa-8acb-ada7b8bd8d87",
+      "event": "task/progress",
+      "at": "2026-12-28T09:19:23.085850Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Implementing the readout deadline, frame clear and restart/reopen recovery in indigo_ccd_svb.driver"
+    },
+    {
+      "event_id": "0da357d5-3d39-4c1d-8df6-a9f3aae43370",
+      "event": "task/progress",
+      "at": "2026-12-28T09:19:33.676474Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Running the svb fake SDK suite against the changed driver"
+    },
+    {
+      "event_id": "595e555e-5114-49b4-abcb-1b4186c659df",
+      "event": "task/progress",
+      "at": "2026-12-28T09:21:20.043329Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Sanitizer run and mutation probes of the new scenarios"
+    },
+    {
+      "event_id": "1b6c0f82-af23-45c2-a39b-f0f7950c43d8",
+      "event": "task/progress",
+      "at": "2026-12-28T09:25:39.123278Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Final recorded run: tools/run_driver_test.py ccd_svb"
+    },
+    {
+      "event_id": "bcdd953d-9057-4130-b04b-58b181c355bd",
+      "event": "ticket/note",
+      "at": "2026-12-28T09:28:05.516541Z",
+      "actor": "human/Peter Polakovic",
+      "text": "After the fix (driver 3.0.0.36): recorded run tools/run_driver_test.py ccd_svb 62/62 OK (49 earlier cases, two of them with limits adapted to the recovery, and 13 new); the ASan/UBSan build passes 62/62 as well. All 14 cases that failed on 3.0.0.35 pass. Mutation probes: removing the late-frame discard, the clear on abort, the wait for a guide pulse, the settings restore, the second cancellation at disconnect or the removal of the queued reopen each makes its case fail. The sanitizer target first stopped on an out-of-bounds index in the fixture (svb_test_usb_ref with the foreign USB device); fixed in the test. Everything here is fake SDK evidence: the hang models are assumptions, the cause on the SV905C2 is not established. Outstanding: SV305PRO hardware suite (not run, not agreed), confirmation by the reporting user, Linux and Windows builds.",
+      "tokens": null
+    },
+    {
+      "event_id": "faeb77ac-5693-43c4-8592-8febbfc18759",
+      "event": "task/progress",
+      "at": "2026-12-28T09:28:05.886082Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dc7ceb71-a081-4f15-9190-3e380e7f7228",
+      "event": "task/progress",
+      "at": "2026-12-28T09:28:05.910094Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "074928e0-964e-4fad-912f-c8b1828737f9",
+      "event": "check/passed",
+      "at": "2026-12-28T09:28:05.912064Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "06355bee85114f4aa40025083ae9151b5dcffddc",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "fd05083d-4b55-4fde-b3cb-aba0726300ef",
+      "event": "task/progress",
+      "at": "2026-12-28T09:28:38.084994Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3f46e094-43c0-4049-9f34-af3fa74a7847",
+      "event": "review/started",
+      "at": "2026-12-28T09:28:38.086290Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "5014ec3e-cec0-402b-bef9-da63cb1bdf7c",
+      "event": "task/progress",
+      "at": "2026-12-28T09:28:38.208239Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "b8093155-3663-433d-98fc-32d4d7f126ba",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "f9e77a40-ca84-4d61-bc07-ca8fca4783a7",
+      "event": "task/progress",
+      "at": "2026-12-28T09:31:17.768308Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Reviewer: running the ccd_svb fake SDK suite and probes in a temporary copy"
+    },
+    {
+      "event_id": "3c6e2baf-e76c-4b3e-870f-b90accf1f4cc",
+      "event": "task/progress",
+      "at": "2026-12-28T09:35:28.889875Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "142a6f12-39bc-40c4-93a9-89fbd6454313",
+      "event": "task/progress",
+      "at": "2026-12-28T09:35:28.889900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "54985209-63e3-427b-90c2-dd0a416c37c4",
+      "event": "review/changes_requested",
+      "at": "2026-12-28T09:35:28.891581Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "06355bee85114f4aa40025083ae9151b5dcffddc",
+      "returned": 0
+    },
+    {
+      "event_id": "abf07597-b3bc-411b-9e03-950aab168df4",
+      "event": "task/progress",
+      "at": "2026-12-28T09:37:15.633310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Review findings: new tests fail on 06355bee8, running the failure variants separately",
+      "attempt_id": "6bde17ec-b819-433a-9ad9-86eb2dab1a12",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "bcfe2db2-937e-4ed7-8527-f4ec70758372",
+      "event": "ticket/note",
+      "at": "2026-12-28T09:42:45.791351Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review findings fixed. (1) handle_lost is now set whenever svb_open_camera() fails during a recovery; a separate handle_open flag records whether the SDK handle may still be open, and svb_close_camera() closes it before the next open or at disconnect. (2) CLEAR_START starts the capture without a trigger, so the frame left by a CCD disconnect is read and discarded before the new exposure. Evidence on the 06355bee8 driver: 'Recovery close and reopen failure' and its guider variant fail for each of the four failure modes run separately (close error with the handle still open + open error, close error with the handle gone + open error, close error + auto-save error, close error + camera mode error); 'Stale frame after CCD reconnect' fails with bad_blob 1. After the fix all three pass; recorded run 65/65 (was 62/62), ASan/UBSan 65/65 without reports. Fake SDK only, nothing reproduced on a real camera. Outstanding: SV305PRO hardware run, not agreed; confirmation by the reporting user.",
+      "tokens": null
+    },
+    {
+      "event_id": "570a464b-9612-4d81-8be1-0a6ea26a42bf",
+      "event": "task/progress",
+      "at": "2026-12-28T09:42:46.117949Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c5324259-1e14-409d-93d9-ff3a8c076de1",
+      "event": "task/progress",
+      "at": "2026-12-28T09:42:46.142274Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9eccd57e-75aa-4c51-a961-422bd9dc8775",
+      "event": "check/passed",
+      "at": "2026-12-28T09:42:46.144426Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c751afcb5774aeceeb444fafece06fa10780550a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6ffce72e-949a-4594-a939-4700d95fbb87",
+      "event": "task/progress",
+      "at": "2026-12-28T09:43:08.823819Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f8e5daa9-1491-43a5-bd15-766fd2110af8",
+      "event": "review/started",
+      "at": "2026-12-28T09:43:08.825167Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "b84c99bc-f08b-4ffe-b56d-a17b29e10ad1",
+      "event": "task/progress",
+      "at": "2026-12-28T09:43:08.973279Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Second review started: reading the rework",
+      "attempt_id": "4f16484f-1abe-4d08-b67c-c1df87db3bfb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "1004d908-f28a-467e-99be-461a5235700c",
+      "event": "task/progress",
+      "at": "2026-12-28T09:43:52.238580Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Running the reworked cases and handle/clear probes in a temporary copy"
+    },
+    {
+      "event_id": "51424c18-f2d0-413a-9349-ee0a0427e737",
+      "event": "task/progress",
+      "at": "2026-12-28T09:48:41.453591Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "95d7bd65-c4bb-46aa-a8fd-2b08f6c8ef5c",
+      "event": "review/passed",
+      "at": "2026-12-28T09:48:41.456444Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c751afcb5774aeceeb444fafece06fa10780550a",
+      "returned": 0
+    },
+    {
+      "event_id": "b8b56c86-3765-4018-a910-adefb0a5b821",
+      "event": "task/progress",
+      "at": "2026-12-28T10:31:20.442793Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614e16c4-2d97-41b2-8703-f8b0df5dbf7e",
+      "text": "Running the SV305PRO hardware suite, non-interactive, without hot-plug"
+    },
+    {
+      "event_id": "b7b7c5f6-ba57-4a85-8dc1-88a9c532f1c5",
+      "event": "ticket/note",
+      "at": "2026-12-28T10:35:05.121460Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Hardware, 2026-12-28, SV305PRO on mac arm64, driver 3.0.0.36, non-interactive, no hot-plug. Recorded run (tools/run_driver_test.py ccd_svb --hw): 1/1 OK; no timeout occurred in it, so it did not exercise the recovery. An additional unrecorded probe outside the repository compiled the driver with a shim that withheld real frames (SVB_ERROR_TIMEOUT instead of a received frame): 1 withheld frame recovered by the capture restart (1 s exposure done in 9.3 s), 2 by close and reopen (19.1 s, SDK open about 1.2 s, gain 123 written again, gamma, black level, contrast and saturation unchanged), 3 ended in ALERT after 26.2 s and the next exposure succeeded. A stream of 5 frames recovered through a reopen, a guide pulse worked afterwards. Abort 1 s into a 4 s exposure, then a 2 s exposure: 5/5 without an early frame, abort took 0.14-0.15 s. CCD reconnect during an exposure with the guider connected: 3/3 correct next frames. Limits: the hang itself was simulated, the camera was healthy; non-default gamma, offset and X_ADVANCED values, the cooler and hot-plug were not covered; the SV905C2 and Linux were not tested.",
+      "tokens": null
+    },
+    {
+      "event_id": "f72355cc-b921-4694-93fb-f36ce85c9489",
+      "event": "task/progress",
+      "at": "2026-12-28T10:35:05.430717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b6502942-7d3e-49fc-9b71-dbc5390a1fc0",
+      "event": "task/progress",
+      "at": "2026-12-28T10:35:05.455273Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "dd3c74ee-adc5-44a0-a0a4-86c150f5e37f",
+      "event": "check/passed",
+      "at": "2026-12-28T10:35:05.457581Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "7457fd7653a18f1500750df9cd3994d15b4a5785",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f3b58298-9d00-4a9f-8ff1-bc75283e5616",
+      "event": "ticket/note",
+      "at": "2026-12-28T10:47:20.780312Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Linux arm64, 2026-12-28, Raspberry Pi 5, Debian 12, driver 3.0.0.36 built from 7457fd765 in a separate clone (times of these records are UTC, the Pi's zone). Recorded runs: fake SDK 65/65 OK, SV305PRO 1/1 OK, non-interactive, no hot-plug. Additional unrecorded probe with withheld frames on the SV305PRO and the Linux SDK: 1 withheld frame recovered by the capture restart (0.5 s exposure done in 8.3 s), 2 by close and reopen (17.8 s, gain 123 kept), 3 ended in ALERT after 24.9 s and the next exposure succeeded; abort then a new exposure 3/3 without an early frame; CCD reconnect during an exposure with the guider connected 1/1 correct. The hang was simulated on a healthy camera; the SV905C2 remains untested.",
+      "tokens": null
+    },
+    {
+      "event_id": "b9ed12ca-6de4-41fc-937d-3edae8cdfcaa",
+      "event": "task/progress",
+      "at": "2026-12-28T10:47:21.107503Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a2e768b1-484f-4f2d-aafd-113486ba6e0e",
+      "event": "task/progress",
+      "at": "2026-12-28T10:47:21.135772Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c8b02c8a-02f5-4c6e-ae87-a112fc7090a1",
+      "event": "check/passed",
+      "at": "2026-12-28T10:47:21.138392Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6e87505e62521cb310a351c11ae7d38169d96674",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "93f0e70d-9844-48b0-828a-66732d2d1afc",
+      "event": "ticket/note",
+      "at": "2026-12-28T11:14:27.192999Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-12-28, replaces the earlier note: close the ticket now without waiting for the reporting user; if Joe replies, the work is taken up again.",
+      "tokens": null
+    },
+    {
+      "event_id": "d3eb800c-ef08-4f11-b991-be9f953368cc",
+      "event": "task/progress",
+      "at": "2026-12-28T11:14:40.256226Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "faa9449b-db61-41b9-b88f-3ed12643d7c9",
+      "event": "review/started",
+      "at": "2026-12-28T11:14:40.257856Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "905d22d3-905f-4ea5-b4c0-3de08a4b4489",
+      "event": "task/progress",
+      "at": "2026-12-28T11:14:40.397126Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Final review: checking the test records",
+      "attempt_id": "3ac4617a-f76a-41ea-80a4-f07bb75f4b46",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "dc454de8-279c-4bfc-87fe-10773948099f",
+      "event": "task/progress",
+      "at": "2026-12-28T11:14:48.081932Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5fc5dc69-fc80-4129-97f7-a00c5ba7cb31",
+      "event": "review/passed",
+      "at": "2026-12-28T11:14:48.083442Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e258b29-b702-4d3b-80c3-bb005e6211f9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6e87505e62521cb310a351c11ae7d38169d96674",
+      "returned": 0
+    },
+    {
+      "event_id": "a8a79ba7-c071-4a21-be9a-7e6254babdf1",
+      "event": "ticket/closed",
+      "at": "2026-12-28T11:15:04.486695Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-28T11:15:04.486672Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "72d607e0d5e2a9a7e4931e235338d0be33f584c6"
+  },
+  "priority": "high",
+  "severity": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "06355bee85114f4aa40025083ae9151b5dcffddc",
+        "tree": "ca6a3a271fa794a25bbdb9a0784632c46e24c49f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-28T09:28:05.909324Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9f19d12f-0c6c-4a71-9995-90991a2a6392/ca6a3a271fa7-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c751afcb5774aeceeb444fafece06fa10780550a",
+        "tree": "4d2aa3777f4e69db7543a303e59a35e229cc9c35",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-28T09:42:46.141372Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9f19d12f-0c6c-4a71-9995-90991a2a6392/4d2aa3777f4e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7457fd7653a18f1500750df9cd3994d15b4a5785",
+        "tree": "657989b9a6bcecda155cae56fdf924466996b251",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-28T10:35:05.454231Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9f19d12f-0c6c-4a71-9995-90991a2a6392/657989b9a6bc-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6e87505e62521cb310a351c11ae7d38169d96674",
+        "tree": "5674b09cf15b31f295de7d9b7277c85863102cd8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-28T10:47:21.134617Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9f19d12f-0c6c-4a71-9995-90991a2a6392/5674b09cf15b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. indigo_ccd_svb.driver, acquisition_reopen_handler(): when SVBCloseCamera() returns an error and the camera then cannot be opened, handle_lost is set to `closed` = false although no usable handle exists. The SDK header documents exactly one close error, SVB_ERROR_INVALID_ID (\"no camera of this ID is connected\"; an already closed camera returns SUCCESS), so an error means the handle is gone, not still open. The same happens when the open succeeds after a failed close but SVBSetAutoSaveParam()/SVBSetCameraMode() fails: svb_open_camera() closes the camera and handle_lost stays false. Consequence: acquisition_start() drains on a closed camera, gets a non-timeout error and fails at once, so no later exposure ever reaches the recovery or a reopen; with the guider connected ccd.on_connect skips the reopen too, so even reconnecting the CCD fails until the guider is disconnected. Probe (fake SDK copy, close returns INVALID_ID and open fails once, camera healthy afterwards): 3 of 3 later exposures ALERT, CCD reconnect with the guider connected ALERT, camera never opened again. Make handle_lost reflect that svb_open_camera() failed, and add this case to \"Recovery reopen failure\".\n2. indigo_ccd_svb.driver, acquisition_start() CLEAR_START: this branch is meant to drop a frame left outstanding by a CCD disconnect during an exposure while the guider keeps the camera open, but it reads after the capture was stopped. In the ticket's own fake SDK model (keeps_frame_over_stop, shortened exposure honoured) a read with stopped capture only times out, the clear ends without a frame, frame_outstanding is reset, and the old frame is delivered as the new image. Probe: guider and CCD connected, 1 s exposure, disconnect and reconnect the CCD, 1.5 s exposure: stale_reads 1, bad_blob 1, the same result as on 3.0.0.35. No test covers the branch. Clear the frame while the capture still runs, or discard it before stale_until as the recovery does, and add the test; otherwise remove the branch. Whether the real SDK behaves like the model is not known.",
+        "coverage": "Fake SDK only, macOS arm64: suite 62/62 and Recovery cases 5x10 passed in a temporary copy; generator output identical to the checked-in files. No hardware, Linux, Windows or sanitizer run by the reviewer. If a camera ignores the shortened exposure, a frame of an aborted exposure is still delivered as the next image (probe), as on 3.0.0.35; real SDK behaviour unknown.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "06355bee85114f4aa40025083ae9151b5dcffddc",
+        "tree": "ca6a3a271fa794a25bbdb9a0784632c46e24c49f",
+        "at": "2026-12-28T09:35:28.889583Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Both earlier findings are resolved (probes repeated). Fake SDK only, macOS arm64, in a temporary copy: suite 65/65, Recovery 5x12, Stale frame 5x3, 8 own probes; generator output identical. Not covered by the reviewer: real cameras (SV905C2, SV305PRO), Linux, Windows, sanitizers. How the real SDK behaves on a failed close, a capture start without a trigger and a shortened exposure is unknown; a camera that ignores the shortened exposure still delivers the frame of an aborted exposure as the next image, as on 3.0.0.35.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c751afcb5774aeceeb444fafece06fa10780550a",
+        "tree": "4d2aa3777f4e69db7543a303e59a35e229cc9c35",
+        "at": "2026-12-28T09:48:41.453323Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Record-only change since the reviewed tree c751afcb5 (README.md of ccd_svb and TEST_SUMMARY.md); no code changed, no tests rerun. Records match the ticket notes and the recording rules, regenerated TEST_SUMMARY.md is identical. The hardware results are taken from the records and notes; the hang was only simulated on a healthy SV305PRO, the SV905C2 and Windows are untested. Linux record times are UTC, mac ones local.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "6e87505e62521cb310a351c11ae7d38169d96674",
+        "tree": "5674b09cf15b31f295de7d9b7277c85863102cd8",
+        "at": "2026-12-28T11:14:48.081648Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-28T09:05:42.420431Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-12-28: do not close this ticket until the reporting user (Joe) has replied.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-28T09:19:22.976385Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction on the unmodified 3.0.0.35 driver with the extended fake SDK (assumed hang models, no real camera involved): baseline suite 49/49 OK before the test change. After it, the 47 unchanged cases still pass and 14 cases fail: Snapshot watchdog recovery and Matrix finite_video_abort_and_timeout (limits adapted to the wanted recovery), Recovery late first frame / by capture restart / by reopen restores settings / reopen failure / restore failure / abort in every stage / disconnect in every stage / keeps a running guide pulse / streaming, Stale frame after abort (the frame of an aborted exposure is delivered as the next image), Stale frame after timeout, Disconnect during readout with slow stop. The last one is an additional defect found by reading the code: a disconnect during a readout poll deadlocks when SVBStopVideoCapture() takes longer than the 10 ms poll delay. A stack sample shows ccd_connection_handler waiting in indigo_queue_remove() for a poll that waits for the device mutex held by the disconnect; CONNECTION then stays BUSY until a restart. Whether any of this is what the reporting user sees is not established.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-28T09:28:05.515201Z",
+        "actor": "human/Peter Polakovic",
+        "text": "After the fix (driver 3.0.0.36): recorded run tools/run_driver_test.py ccd_svb 62/62 OK (49 earlier cases, two of them with limits adapted to the recovery, and 13 new); the ASan/UBSan build passes 62/62 as well. All 14 cases that failed on 3.0.0.35 pass. Mutation probes: removing the late-frame discard, the clear on abort, the wait for a guide pulse, the settings restore, the second cancellation at disconnect or the removal of the queued reopen each makes its case fail. The sanitizer target first stopped on an out-of-bounds index in the fixture (svb_test_usb_ref with the foreign USB device); fixed in the test. Everything here is fake SDK evidence: the hang models are assumptions, the cause on the SV905C2 is not established. Outstanding: SV305PRO hardware suite (not run, not agreed), confirmation by the reporting user, Linux and Windows builds.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-28T09:42:45.789626Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review findings fixed. (1) handle_lost is now set whenever svb_open_camera() fails during a recovery; a separate handle_open flag records whether the SDK handle may still be open, and svb_close_camera() closes it before the next open or at disconnect. (2) CLEAR_START starts the capture without a trigger, so the frame left by a CCD disconnect is read and discarded before the new exposure. Evidence on the 06355bee8 driver: 'Recovery close and reopen failure' and its guider variant fail for each of the four failure modes run separately (close error with the handle still open + open error, close error with the handle gone + open error, close error + auto-save error, close error + camera mode error); 'Stale frame after CCD reconnect' fails with bad_blob 1. After the fix all three pass; recorded run 65/65 (was 62/62), ASan/UBSan 65/65 without reports. Fake SDK only, nothing reproduced on a real camera. Outstanding: SV305PRO hardware run, not agreed; confirmation by the reporting user.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-28T10:35:05.120094Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Hardware, 2026-12-28, SV305PRO on mac arm64, driver 3.0.0.36, non-interactive, no hot-plug. Recorded run (tools/run_driver_test.py ccd_svb --hw): 1/1 OK; no timeout occurred in it, so it did not exercise the recovery. An additional unrecorded probe outside the repository compiled the driver with a shim that withheld real frames (SVB_ERROR_TIMEOUT instead of a received frame): 1 withheld frame recovered by the capture restart (1 s exposure done in 9.3 s), 2 by close and reopen (19.1 s, SDK open about 1.2 s, gain 123 written again, gamma, black level, contrast and saturation unchanged), 3 ended in ALERT after 26.2 s and the next exposure succeeded. A stream of 5 frames recovered through a reopen, a guide pulse worked afterwards. Abort 1 s into a 4 s exposure, then a 2 s exposure: 5/5 without an early frame, abort took 0.14-0.15 s. CCD reconnect during an exposure with the guider connected: 3/3 correct next frames. Limits: the hang itself was simulated, the camera was healthy; non-default gamma, offset and X_ADVANCED values, the cooler and hot-plug were not covered; the SV905C2 and Linux were not tested.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-28T10:47:20.778747Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Linux arm64, 2026-12-28, Raspberry Pi 5, Debian 12, driver 3.0.0.36 built from 7457fd765 in a separate clone (times of these records are UTC, the Pi's zone). Recorded runs: fake SDK 65/65 OK, SV305PRO 1/1 OK, non-interactive, no hot-plug. Additional unrecorded probe with withheld frames on the SV305PRO and the Linux SDK: 1 withheld frame recovered by the capture restart (0.5 s exposure done in 8.3 s), 2 by close and reopen (17.8 s, gain 123 kept), 3 ended in ALERT after 24.9 s and the next exposure succeeded; abort then a new exposure 3/3 without an early frame; CCD reconnect during an exposure with the guider connected 1/1 correct. The hang was simulated on a healthy camera; the SV905C2 remains untested.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-28T11:14:27.190989Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-12-28, replaces the earlier note: close the ticket now without waiting for the reporting user; if Joe replies, the work is taken up again.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "72d607e0d5e2a9a7e4931e235338d0be33f584c6",
+      "tree": "5674b09cf15b31f295de7d9b7277c85863102cd8",
+      "base": "master",
+      "at": "2026-12-28T11:15:04.402998Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-28T09:04:01.094090Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-28T09:05:42.318348Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2580541.619,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 62,
+    "sha256": "4e8e3bf8919a9194b6e89bbd6ca3dea2d643560159c4a9569c486e53d21de0c2"
+  }
+}
