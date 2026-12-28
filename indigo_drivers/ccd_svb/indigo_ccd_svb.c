@@ -44,7 +44,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000023
+#define DRIVER_VERSION       0x03000024
 #define DRIVER_NAME          "indigo_ccd_svb"
 #define DRIVER_LABEL         "SVBONY Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -64,6 +64,10 @@
 #define Y16_NAME             "Y 16"
 #define us2s(s)              ((s) / 1000000.0)
 #define s2us(us)             ((us) * 1000000)
+#define SVB_READOUT_TIMEOUT  7 // minimal wait for a frame after the end of an exposure [s]
+#define SVB_CLEAR_QUIET      0.1 // no frame for this time means there is none pending [s]
+#define SVB_CLEAR_TIMEOUT    0.5 // limit for clearing pending frames [s]
+#define SVB_REOPEN_GUIDE_TIMEOUT 10 // limit for waiting for a running guide pulse before the camera is reopened [s]
 
 //- define
 
@@ -100,7 +104,15 @@ typedef struct {
 	long buffer_size;
 	bool can_check_temperature, has_temperature_sensor, has_cooler, first_frame;
 	bool acquisition_active, streaming, frame_ready, video_started;
-	double exposure_duration, exposure_end, readout_deadline;
+	double exposure_duration, stale_until, exposure_end, readout_deadline;
+	enum { RECOVERY_NONE, RECOVERY_RESTART, RECOVERY_REOPEN } recovery; // last recovery step used since the exposure request or the last streamed frame
+	enum { CLEAR_NONE, CLEAR_START, CLEAR_RESTART, CLEAR_FAIL, CLEAR_ABORT } clear_action; // what follows the clear in progress
+	double clear_quiet, clear_deadline, reopen_deadline, guide_end;
+	bool frame_outstanding; // a triggered frame was not received, the SDK may still deliver it
+	bool reopen_pending; // acquisition_reopen_handler() is queued for the current acquisition
+	bool handle_open; // the SDK holds the camera open, also when an attempt to close it failed
+	bool handle_lost; // the camera could not be opened again during a recovery, it has to be opened before it is used
+	bool settings_lost; // the camera was opened again, but the published settings were not written to it yet
 	//- data
 } svb_private_data;
 
@@ -115,6 +127,9 @@ static indigo_driver_action last_action = INDIGO_DRIVER_SHUTDOWN;
 static void ccd_exposure_handler(indigo_device *device);
 static void ccd_streaming_handler(indigo_device *device);
 static void acquisition_finalizer(indigo_device *device);
+static void acquisition_clear_finalizer(indigo_device *device);
+static void acquisition_resume_handler(indigo_device *device);
+static void acquisition_reopen_handler(indigo_device *device);
 
 static bool svb_valid_info(SVB_CAMERA_INFO *info, SVB_CAMERA_PROPERTY *property) {
 	info->FriendlyName[sizeof(info->FriendlyName) - 1] = 0;
@@ -230,13 +245,27 @@ static bool pixel_format_supported(indigo_device *device, SVB_IMG_TYPE type) {
 	return false;
 }
 
-static bool svb_open(indigo_device *device) {
-	indigo_lock_master_device(device);
+static void svb_close_camera(indigo_device *device) {
+	if (PRIVATE_DATA->handle_open) {
+		SVB_ERROR_CODE result = SVBCloseCamera(PRIVATE_DATA->dev_id);
+		if (result == SVB_SUCCESS) {
+			PRIVATE_DATA->handle_open = false;
+		} else {
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "SVBCloseCamera(%d) = %d", PRIVATE_DATA->dev_id, result);
+		}
+	}
+}
+
+// Called with the master device locked. Closes the camera first if it is open. The image buffer is not touched, so a
+// recovery can use it for an open session.
+static bool svb_open_camera(indigo_device *device) {
+	svb_close_camera(device);
 	SVB_ERROR_CODE result = SVBOpenCamera(PRIVATE_DATA->dev_id);
 	if (result != SVB_SUCCESS) {
-		indigo_unlock_master_device(device);
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "SVBOpenCamera(%d) = %d", PRIVATE_DATA->dev_id, result);
 		return false;
 	}
+	PRIVATE_DATA->handle_open = true;
 	char min_version[64] = { 0 };
 	SVB_BOOL is_update_needed = SVB_FALSE;
 	result = SVBIsCameraNeedToUpgrade(PRIVATE_DATA->dev_id, &is_update_needed, min_version);
@@ -250,8 +279,7 @@ static bool svb_open(indigo_device *device) {
 	}
 	result = SVBSetAutoSaveParam(PRIVATE_DATA->dev_id, SVB_FALSE);
 	if (result != SVB_SUCCESS) {
-		SVBCloseCamera(PRIVATE_DATA->dev_id);
-		indigo_unlock_master_device(device);
+		svb_close_camera(device);
 		return false;
 	}
 	SVBStopVideoCapture(PRIVATE_DATA->dev_id);
@@ -259,15 +287,26 @@ static bool svb_open(indigo_device *device) {
 		result = SVBSetCameraMode(PRIVATE_DATA->dev_id, SVB_MODE_TRIG_SOFT);
 	}
 	if (result != SVB_SUCCESS) {
-		SVBCloseCamera(PRIVATE_DATA->dev_id);
-		indigo_unlock_master_device(device);
+		svb_close_camera(device);
 		return false;
 	}
 	PRIVATE_DATA->first_frame = true;
+	PRIVATE_DATA->frame_outstanding = false;
+	PRIVATE_DATA->handle_lost = false;
+	return true;
+}
+
+static bool svb_open(indigo_device *device) {
+	indigo_lock_master_device(device);
+	if (!svb_open_camera(device)) {
+		indigo_unlock_master_device(device);
+		return false;
+	}
+	PRIVATE_DATA->settings_lost = false;
 	PRIVATE_DATA->buffer_size = PRIVATE_DATA->property.MaxHeight * PRIVATE_DATA->property.MaxWidth * (PRIVATE_DATA->property.IsColorCam ? 3 : 2) + FITS_HEADER_SIZE + 1024;
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	if (PRIVATE_DATA->buffer == NULL) {
-		SVBCloseCamera(PRIVATE_DATA->dev_id);
+		svb_close_camera(device);
 		indigo_unlock_master_device(device);
 		return false;
 	}
@@ -277,10 +316,8 @@ static bool svb_open(indigo_device *device) {
 
 static void svb_close(indigo_device *device) {
 	indigo_lock_master_device(device);
-	SVB_ERROR_CODE result = SVBCloseCamera(PRIVATE_DATA->dev_id);
-	if (result != SVB_SUCCESS) {
-		INDIGO_DRIVER_ERROR(DRIVER_NAME, "SVBCloseCamera(%d) = %d", PRIVATE_DATA->dev_id, result);
-	}
+	svb_close_camera(device);
+	PRIVATE_DATA->handle_lost = false;
 	free(PRIVATE_DATA->buffer);
 	PRIVATE_DATA->buffer = NULL;
 	indigo_unlock_master_device(device);
@@ -379,6 +416,59 @@ static bool svb_set_cooler(indigo_device *device, bool status, double target, do
 	return success && res == SVB_SUCCESS;
 }
 
+static bool svb_restore_control(indigo_device *device, SVB_CONTROL_TYPE control, long value) {
+	long current = 0;
+	SVB_BOOL unused;
+	SVB_ERROR_CODE result = SVBGetControlValue(PRIVATE_DATA->dev_id, control, &current, &unused);
+	if (result == SVB_SUCCESS && current != value) {
+		result = SVBSetControlValue(PRIVATE_DATA->dev_id, control, value, SVB_FALSE);
+	}
+	if (result != SVB_SUCCESS) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Control %d was not restored to %ld: %d", control, value, result);
+	}
+	return result == SVB_SUCCESS;
+}
+
+// Writes the published settings to a camera that was opened again. Pixel format, ROI and exposure time are left to svb_setup_exposure().
+static bool svb_restore_settings(indigo_device *device) {
+	int id = PRIVATE_DATA->dev_id;
+	int ctrl_count = 0;
+	// The SDK refuses a gain write until the exposure has been written once, see ccd.on_connect.
+	bool success = SVBSetControlValue(id, SVB_EXPOSURE, (long)s2us(PRIVATE_DATA->exposure_duration), SVB_FALSE) == SVB_SUCCESS;
+	if (!CCD_GAIN_PROPERTY->hidden && CCD_GAIN_PROPERTY->perm == INDIGO_RW_PERM) {
+		success = svb_restore_control(device, SVB_GAIN, (long)CCD_GAIN_ITEM->number.value) && success;
+	}
+	if (!CCD_GAMMA_PROPERTY->hidden && CCD_GAMMA_PROPERTY->perm == INDIGO_RW_PERM) {
+		success = svb_restore_control(device, SVB_GAMMA, (long)CCD_GAMMA_ITEM->number.value) && success;
+	}
+	if (!CCD_OFFSET_PROPERTY->hidden && CCD_OFFSET_PROPERTY->perm == INDIGO_RW_PERM) {
+		success = svb_restore_control(device, SVB_BLACK_LEVEL, (long)CCD_OFFSET_ITEM->number.value) && success;
+	}
+	if (SVBGetNumOfControls(id, &ctrl_count) != SVB_SUCCESS || ctrl_count < 0 || ctrl_count > 1024) {
+		return false;
+	}
+	for (int ctrl_no = 0; ctrl_no < ctrl_count; ctrl_no++) {
+		SVB_CONTROL_CAPS caps;
+		if (SVBGetControlCaps(id, ctrl_no, &caps) != SVB_SUCCESS) {
+			success = false;
+			continue;
+		}
+		caps.Name[sizeof(caps.Name) - 1] = 0;
+		for (int i = 0; i < X_ADVANCED_PROPERTY->count; i++) {
+			if (!strcmp(caps.Name, X_ADVANCED_PROPERTY->items[i].name)) {
+				success = svb_restore_control(device, caps.ControlType, (long)X_ADVANCED_PROPERTY->items[i].number.value) && success;
+			}
+		}
+	}
+	if (PRIVATE_DATA->has_cooler && CCD_COOLER_PROPERTY->perm == INDIGO_RW_PERM) {
+		success = svb_restore_control(device, SVB_COOLER_ENABLE, CCD_COOLER_ON_ITEM->sw.value) && success;
+		if (CCD_COOLER_ON_ITEM->sw.value && CCD_TEMPERATURE_PROPERTY->perm == INDIGO_RW_PERM) {
+			success = svb_restore_control(device, SVB_TARGET_TEMPERATURE, lround(PRIVATE_DATA->target_temperature * 10)) && success;
+		}
+	}
+	return success;
+}
+
 static void acquisition_finish(indigo_device *device, bool failed, bool aborted) {
 	bool streaming = PRIVATE_DATA->streaming;
 	if (PRIVATE_DATA->video_started) {
@@ -389,7 +479,12 @@ static void acquisition_finish(indigo_device *device, bool failed, bool aborted)
 	PRIVATE_DATA->video_started = false;
 	PRIVATE_DATA->frame_ready = false;
 	PRIVATE_DATA->can_check_temperature = true;
+	PRIVATE_DATA->recovery = RECOVERY_NONE;
+	PRIVATE_DATA->clear_action = CLEAR_NONE;
+	PRIVATE_DATA->reopen_pending = false;
 	indigo_cancel_pending_handler(device, acquisition_finalizer);
+	indigo_cancel_pending_handler(device, acquisition_clear_finalizer);
+	indigo_cancel_pending_handler(device, acquisition_resume_handler);
 	if (streaming) {
 		indigo_finalize_video_stream(device);
 	}
@@ -410,6 +505,187 @@ static void acquisition_finish(indigo_device *device, bool failed, bool aborted)
 	}
 }
 
+static SVB_ERROR_CODE acquisition_trigger(indigo_device *device) {
+	// A frame completed before this time can not belong to this trigger.
+	PRIVATE_DATA->stale_until = indigo_monotonic_time() + PRIVATE_DATA->exposure_duration;
+	SVB_ERROR_CODE result = SVBSendSoftTrigger(PRIVATE_DATA->dev_id);
+	if (result == SVB_SUCCESS) {
+		PRIVATE_DATA->frame_outstanding = true;
+		PRIVATE_DATA->exposure_end = indigo_monotonic_time() + PRIVATE_DATA->exposure_duration;
+		PRIVATE_DATA->readout_deadline = PRIVATE_DATA->exposure_end + fmax(SVB_READOUT_TIMEOUT, PRIVATE_DATA->exposure_duration + 0.5);
+	}
+	return result;
+}
+
+// Pending frames have to be drained before, not between the stop and the start: SV305 Pro short exposures can time out otherwise.
+static bool acquisition_begin(indigo_device *device) {
+	SVBStopVideoCapture(PRIVATE_DATA->dev_id);
+	PRIVATE_DATA->video_started = false;
+	if (PRIVATE_DATA->settings_lost) {
+		PRIVATE_DATA->settings_lost = !svb_restore_settings(device);
+		if (PRIVATE_DATA->settings_lost) {
+			return false;
+		}
+	}
+	if (!svb_setup_exposure(device, PRIVATE_DATA->exposure_duration, CCD_FRAME_LEFT_ITEM->number.value, CCD_FRAME_TOP_ITEM->number.value, CCD_FRAME_WIDTH_ITEM->number.value, CCD_FRAME_HEIGHT_ITEM->number.value, CCD_BIN_HORIZONTAL_ITEM->number.value, CCD_BIN_VERTICAL_ITEM->number.value)) {
+		return false;
+	}
+	if (SVBStartVideoCapture(PRIVATE_DATA->dev_id) != SVB_SUCCESS) {
+		return false;
+	}
+	PRIVATE_DATA->video_started = true;
+	if (acquisition_trigger(device) != SVB_SUCCESS) {
+		return false;
+	}
+	indigo_execute_handler_in(device, fmin(0.1, PRIVATE_DATA->exposure_duration), acquisition_finalizer);
+	return true;
+}
+
+static void acquisition_reopen(indigo_device *device) {
+	PRIVATE_DATA->recovery = RECOVERY_REOPEN;
+	PRIVATE_DATA->reopen_pending = true;
+	PRIVATE_DATA->reopen_deadline = indigo_monotonic_time() + SVB_REOPEN_GUIDE_TIMEOUT;
+	INDIGO_DRIVER_LOG(DRIVER_NAME, "%s: reopening the camera", device->name);
+	indigo_queue_add(driver_queue, device, INDIGO_TASK_PRIORITY_NORMAL, 0, acquisition_reopen_handler, &driver_queue_mutex);
+}
+
+static void acquisition_retake(indigo_device *device) {
+	if (!PRIVATE_DATA->streaming) {
+		CCD_EXPOSURE_ITEM->number.value = CCD_EXPOSURE_ITEM->number.target;
+		indigo_update_property(device, CCD_EXPOSURE_PROPERTY, NULL);
+		indigo_ccd_exposure_setup(device);
+	}
+	if (!acquisition_begin(device)) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "%s: the exposure was not retaken", device->name);
+		if (PRIVATE_DATA->recovery == RECOVERY_RESTART) {
+			acquisition_reopen(device);
+		} else {
+			acquisition_finish(device, true, false);
+		}
+	}
+}
+
+// SVBStopVideoCapture() does not appear to cancel the exposure timer, SVBGetVideoData() then returns the frame of
+// the previous exposure later. The shortest exposure time makes the timer finish, so the frame can be drained.
+// svb_setup_exposure() writes the requested exposure time again.
+static void acquisition_clear(indigo_device *device, int action) {
+	PRIVATE_DATA->clear_action = action;
+	SVB_ERROR_CODE result = SVBSetControlValue(PRIVATE_DATA->dev_id, SVB_EXPOSURE, lround(s2us(CCD_EXPOSURE_ITEM->number.min)), SVB_FALSE);
+	if (result != SVB_SUCCESS) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "SVBSetControlValue(%d, SVB_EXPOSURE) = %d", PRIVATE_DATA->dev_id, result);
+	}
+	double now = indigo_monotonic_time();
+	PRIVATE_DATA->clear_quiet = now + SVB_CLEAR_QUIET;
+	PRIVATE_DATA->clear_deadline = now + SVB_CLEAR_TIMEOUT;
+	indigo_execute_handler_in(device, 0, acquisition_clear_finalizer);
+}
+
+static void acquisition_clear_finalizer(indigo_device *device) {
+	if (!IS_CONNECTED || !PRIVATE_DATA->acquisition_active) {
+		return;
+	}
+	SVB_ERROR_CODE result = SVBGetVideoData(PRIVATE_DATA->dev_id, PRIVATE_DATA->buffer + FITS_HEADER_SIZE, PRIVATE_DATA->buffer_size - FITS_HEADER_SIZE, 20);
+	double now = indigo_monotonic_time();
+	if (result == SVB_SUCCESS) {
+		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "%s: pending frame discarded", device->name);
+		PRIVATE_DATA->clear_quiet = now + SVB_CLEAR_QUIET;
+	}
+	bool abort_requested = PRIVATE_DATA->clear_action != CLEAR_ABORT && CCD_ABORT_EXPOSURE_PROPERTY->state == INDIGO_BUSY_STATE;
+	if (abort_requested || ((result == SVB_SUCCESS || result == SVB_ERROR_TIMEOUT) && now < fmin(PRIVATE_DATA->clear_quiet, PRIVATE_DATA->clear_deadline))) {
+		indigo_execute_handler_in(device, 0.01, acquisition_clear_finalizer);
+		return;
+	}
+	int action = PRIVATE_DATA->clear_action;
+	PRIVATE_DATA->clear_action = CLEAR_NONE;
+	PRIVATE_DATA->frame_outstanding = false;
+	switch (action) {
+	case CLEAR_START:
+		if (!acquisition_begin(device)) {
+			acquisition_finish(device, true, false);
+		}
+		break;
+	case CLEAR_RESTART:
+		acquisition_retake(device);
+		break;
+	case CLEAR_ABORT:
+		acquisition_finish(device, false, true);
+		break;
+	default:
+		acquisition_finish(device, true, false);
+		break;
+	}
+}
+
+// Runs on the driver queue. A guide pulse goes through the same handle, so a running one is left to finish; only
+// pulses replacing each other for SVB_REOPEN_GUIDE_TIMEOUT are cut, their property still ends by guider_*_finalizer.
+static void acquisition_reopen_handler(indigo_device *device) {
+	indigo_lock_master_device(device);
+	if (IS_CONNECTED && PRIVATE_DATA->acquisition_active && PRIVATE_DATA->reopen_pending) {
+		double now = indigo_monotonic_time();
+		if (CCD_ABORT_EXPOSURE_PROPERTY->state == INDIGO_BUSY_STATE || (now < PRIVATE_DATA->guide_end && now < PRIVATE_DATA->reopen_deadline)) {
+			indigo_queue_add(driver_queue, device, INDIGO_TASK_PRIORITY_NORMAL, 0.05, acquisition_reopen_handler, &driver_queue_mutex);
+		} else {
+			if (PRIVATE_DATA->video_started) {
+				SVBStopVideoCapture(PRIVATE_DATA->dev_id);
+			}
+			PRIVATE_DATA->reopen_pending = false;
+			PRIVATE_DATA->video_started = false;
+			PRIVATE_DATA->handle_lost = !svb_open_camera(device);
+			if (!PRIVATE_DATA->handle_lost) {
+				PRIVATE_DATA->settings_lost = !svb_restore_settings(device);
+			}
+			indigo_execute_handler_in(device, 0, acquisition_resume_handler);
+		}
+	}
+	indigo_unlock_master_device(device);
+}
+
+static void acquisition_resume_handler(indigo_device *device) {
+	if (!IS_CONNECTED || !PRIVATE_DATA->acquisition_active) {
+		return;
+	}
+	if (CCD_ABORT_EXPOSURE_PROPERTY->state == INDIGO_BUSY_STATE) {
+		indigo_execute_handler_in(device, 0.01, acquisition_resume_handler);
+	} else if (PRIVATE_DATA->handle_lost) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "%s: the camera was not reopened", device->name);
+		acquisition_finish(device, true, false);
+	} else {
+		acquisition_retake(device);
+	}
+}
+
+// Recovery of an exposure or a streamed frame that did not arrive before readout_deadline:
+//   1st timeout: clear the pending frame, restart the capture and retake the exposure
+//   2nd timeout: close and open the camera, restore its settings and retake the exposure
+//   3rd timeout: clear the pending frame and report the failure
+// Every step is a separate queued handler, so abort and disconnect get between them. The camera is closed and
+// opened on the driver queue, which serializes it with discovery and with connections of all SVBONY devices.
+static void acquisition_timeout(indigo_device *device) {
+	if (PRIVATE_DATA->recovery == RECOVERY_NONE) {
+		PRIVATE_DATA->recovery = RECOVERY_RESTART;
+		INDIGO_DRIVER_LOG(DRIVER_NAME, "%s: no frame received, restarting the capture", device->name);
+		acquisition_clear(device, CLEAR_RESTART);
+	} else if (PRIVATE_DATA->recovery == RECOVERY_RESTART) {
+		acquisition_reopen(device);
+	} else {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "%s: no frame received after the capture restart and the camera reopen", device->name);
+		acquisition_clear(device, CLEAR_FAIL);
+	}
+}
+
+static void acquisition_abort(indigo_device *device) {
+	indigo_cancel_pending_handler(device, acquisition_finalizer);
+	indigo_cancel_pending_handler(device, acquisition_resume_handler);
+	PRIVATE_DATA->reopen_pending = false; // a queued acquisition_reopen_handler() does nothing then
+	if (PRIVATE_DATA->clear_action != CLEAR_NONE) {
+		PRIVATE_DATA->clear_action = CLEAR_ABORT;
+	} else if (PRIVATE_DATA->video_started && PRIVATE_DATA->frame_outstanding) {
+		acquisition_clear(device, CLEAR_ABORT);
+	} else {
+		acquisition_finish(device, false, true);
+	}
+}
+
 static void acquisition_finalizer(indigo_device *device) {
 	if (!IS_CONNECTED || !PRIVATE_DATA->acquisition_active) {
 		return;
@@ -421,7 +697,11 @@ static void acquisition_finalizer(indigo_device *device) {
 			CCD_STREAMING_EXPOSURE_ITEM->number.value = ceil(fmax(0, PRIVATE_DATA->exposure_end - now));
 			indigo_update_property(device, CCD_STREAMING_PROPERTY, NULL);
 		}
-		indigo_execute_handler_in(device, fmin(0.1, PRIVATE_DATA->exposure_end - now), acquisition_finalizer);
+		// The frame that timed out may arrive while its replacement is exposed.
+		if (PRIVATE_DATA->recovery != RECOVERY_NONE && now + 0.01 < PRIVATE_DATA->stale_until && SVBGetVideoData(PRIVATE_DATA->dev_id, PRIVATE_DATA->buffer + FITS_HEADER_SIZE, PRIVATE_DATA->buffer_size - FITS_HEADER_SIZE, 1) == SVB_SUCCESS) {
+			INDIGO_DRIVER_LOG(DRIVER_NAME, "%s: late frame of the previous exposure discarded", device->name);
+		}
+		indigo_execute_handler_in(device, fmax(0, fmin(0.1, PRIVATE_DATA->exposure_end - indigo_monotonic_time())), acquisition_finalizer);
 		return;
 	}
 	SVB_ERROR_CODE result = SVB_SUCCESS;
@@ -429,16 +709,25 @@ static void acquisition_finalizer(indigo_device *device) {
 		PRIVATE_DATA->can_check_temperature = false;
 		result = SVBGetVideoData(PRIVATE_DATA->dev_id, PRIVATE_DATA->buffer + FITS_HEADER_SIZE, PRIVATE_DATA->buffer_size - FITS_HEADER_SIZE, 20);
 		PRIVATE_DATA->can_check_temperature = true;
-		if (result == SVB_ERROR_TIMEOUT && indigo_monotonic_time() < PRIVATE_DATA->readout_deadline) {
+		if (result == SVB_ERROR_TIMEOUT && (indigo_monotonic_time() < PRIVATE_DATA->readout_deadline || CCD_ABORT_EXPOSURE_PROPERTY->state == INDIGO_BUSY_STATE)) {
 			indigo_execute_handler_in(device, 0.01, acquisition_finalizer);
 			return;
 		}
 		if (result) {
 			INDIGO_DRIVER_ERROR(DRIVER_NAME, "Acquisition readout failed: %d", result);
-			acquisition_finish(device, true, false);
+			if (result == SVB_ERROR_TIMEOUT) {
+				acquisition_timeout(device);
+			} else {
+				acquisition_finish(device, true, false);
+			}
 			return;
 		}
 		PRIVATE_DATA->frame_ready = true;
+		PRIVATE_DATA->frame_outstanding = false;
+		if (PRIVATE_DATA->recovery != RECOVERY_NONE) {
+			INDIGO_DRIVER_LOG(DRIVER_NAME, "%s: frame received after the %s", device->name, PRIVATE_DATA->recovery == RECOVERY_RESTART ? "capture restart" : "camera reopen");
+			PRIVATE_DATA->recovery = RECOVERY_NONE;
+		}
 	}
 	// Abort/disconnect may have been requested while the SDK call was running.
 	if (!CONNECTION_CONNECTED_ITEM->sw.value || CCD_ABORT_EXPOSURE_PROPERTY->state == INDIGO_BUSY_STATE) {
@@ -454,13 +743,10 @@ static void acquisition_finalizer(indigo_device *device) {
 	if (!streaming || CCD_STREAMING_COUNT_ITEM->number.value == 0) {
 		acquisition_finish(device, false, false);
 	} else {
-		result = SVBSendSoftTrigger(PRIVATE_DATA->dev_id);
-		if (result != SVB_SUCCESS) {
+		if (acquisition_trigger(device) != SVB_SUCCESS) {
 			acquisition_finish(device, true, false);
 			return;
 		}
-		PRIVATE_DATA->exposure_end = indigo_monotonic_time() + PRIVATE_DATA->exposure_duration;
-		PRIVATE_DATA->readout_deadline = PRIVATE_DATA->exposure_end + fmax(2, PRIVATE_DATA->exposure_duration + 0.5);
 		CCD_STREAMING_EXPOSURE_ITEM->number.value = ceil(PRIVATE_DATA->exposure_duration);
 		indigo_update_property(device, CCD_STREAMING_PROPERTY, NULL);
 		indigo_execute_handler_in(device, fmin(0.1, PRIVATE_DATA->exposure_duration), acquisition_finalizer);
@@ -475,29 +761,32 @@ static void acquisition_start(indigo_device *device, bool streaming) {
 		acquisition_finish(device, false, false);
 		return;
 	}
+	PRIVATE_DATA->acquisition_active = true;
+	if (PRIVATE_DATA->handle_lost) {
+		acquisition_reopen(device);
+		return;
+	}
+	if (PRIVATE_DATA->frame_outstanding) {
+		// Left by a disconnect during an exposure while the guider kept the camera open. The capture was stopped then and
+		// has to run for the frame to be read; acquisition_begin() stops it again.
+		PRIVATE_DATA->video_started = SVBStartVideoCapture(PRIVATE_DATA->dev_id) == SVB_SUCCESS;
+		if (PRIVATE_DATA->video_started) {
+			acquisition_clear(device, CLEAR_START);
+		} else {
+			acquisition_finish(device, true, false);
+		}
+		return;
+	}
 	SVB_ERROR_CODE error = SVB_SUCCESS;
 	for (int i = 0; error == SVB_SUCCESS && i < 8; i++) {
 		error = SVBGetVideoData(PRIVATE_DATA->dev_id, PRIVATE_DATA->buffer + FITS_HEADER_SIZE, PRIVATE_DATA->buffer_size - FITS_HEADER_SIZE, 1);
 	}
-	// SV305 Pro short exposures can time out if the pending-frame drain is performed after stop.
-	SVBStopVideoCapture(PRIVATE_DATA->dev_id);
-	bool result = error == SVB_ERROR_TIMEOUT && svb_setup_exposure(device, PRIVATE_DATA->exposure_duration, CCD_FRAME_LEFT_ITEM->number.value, CCD_FRAME_TOP_ITEM->number.value, CCD_FRAME_WIDTH_ITEM->number.value, CCD_FRAME_HEIGHT_ITEM->number.value, CCD_BIN_HORIZONTAL_ITEM->number.value, CCD_BIN_VERTICAL_ITEM->number.value);
-	if (result) {
-		error = SVBStartVideoCapture(PRIVATE_DATA->dev_id);
-		if (error == SVB_SUCCESS) {
-			PRIVATE_DATA->video_started = true;
-			error = SVBSendSoftTrigger(PRIVATE_DATA->dev_id);
-		}
-		result = error == SVB_SUCCESS;
-	}
-	if (!result) {
+	if (error != SVB_ERROR_TIMEOUT) {
+		SVBStopVideoCapture(PRIVATE_DATA->dev_id);
 		acquisition_finish(device, true, false);
-		return;
+	} else if (!acquisition_begin(device)) {
+		acquisition_finish(device, true, false);
 	}
-	PRIVATE_DATA->acquisition_active = true;
-	PRIVATE_DATA->exposure_end = indigo_monotonic_time() + PRIVATE_DATA->exposure_duration;
-	PRIVATE_DATA->readout_deadline = PRIVATE_DATA->exposure_end + fmax(2, PRIVATE_DATA->exposure_duration + 0.5);
-	indigo_execute_handler_in(device, fmin(0.1, PRIVATE_DATA->exposure_duration), acquisition_finalizer);
 }
 
 static void ccd_temperature_callback(indigo_device *device) {
@@ -949,8 +1238,13 @@ static void ccd_connection_handler(indigo_device *device) {
 		if (connection_result) {
 			//+ ccd.on_connect
 			indigo_lock_master_device(device);
-			connection_result = initialize_camera(device);
+			// The guider kept a session whose camera could not be opened again during a recovery.
+			if (PRIVATE_DATA->handle_lost) {
+				connection_result = svb_open_camera(device);
+			}
+			connection_result = connection_result && initialize_camera(device);
 			if (connection_result) {
+				PRIVATE_DATA->settings_lost = false; // the properties were just read from the camera
 				// The SDK refuses a gain write after SVBOpenCamera() until the exposure has been written once (SV305PRO, SV705C, SV905C2); the next exposure request writes the requested duration anyway.
 				SVB_ERROR_CODE result = SVBSetControlValue(PRIVATE_DATA->dev_id, SVB_EXPOSURE, (long)s2us(1), SVB_FALSE);
 				if (result != SVB_SUCCESS) {
@@ -976,6 +1270,10 @@ static void ccd_connection_handler(indigo_device *device) {
 	} else {
 		indigo_cancel_pending_handlers(device);
 		//+ ccd.on_disconnect
+		// A handler running during the first cancellation may have queued itself again. It has to be gone before the device is
+		// locked: canceling a handler that waits for the lock would wait forever.
+		indigo_cancel_pending_handlers(device);
+		indigo_queue_remove(driver_queue, device, acquisition_reopen_handler);
 		indigo_lock_master_device(device);
 		if (PRIVATE_DATA->acquisition_active || CCD_EXPOSURE_PROPERTY->state == INDIGO_BUSY_STATE || CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE) {
 			acquisition_finish(device, false, true);
@@ -1051,7 +1349,7 @@ static void ccd_abort_exposure_handler(indigo_device *device) {
 		indigo_cancel_pending_handler(device, ccd_exposure_handler);
 		indigo_cancel_pending_handler(device, ccd_streaming_handler);
 		if (PRIVATE_DATA->acquisition_active) {
-			acquisition_finish(device, false, true); // acquisition_finalizer is canceled
+			acquisition_abort(device); // acquisition_clear_finalizer owns completion
 		} else {
 			indigo_ccd_abort_exposure_cleanup(device);
 		}
@@ -1488,6 +1786,7 @@ static void guider_guide_ra_handler(indigo_device *device) {
 		indigo_update_property(device, GUIDER_GUIDE_RA_PROPERTY, "Guide pulse failed");
 		return;
 	}
+	PRIVATE_DATA->guide_end = fmax(PRIVATE_DATA->guide_end, indigo_monotonic_time() + duration / 1000.0);
 	GUIDER_GUIDE_RA_PROPERTY->state = INDIGO_BUSY_STATE;
 	indigo_update_property(device, GUIDER_GUIDE_RA_PROPERTY, NULL);
 	indigo_execute_priority_handler_in(device, INDIGO_TASK_PRIORITY_TIME, duration / 1000.0, guider_ra_finalizer);
@@ -1515,6 +1814,7 @@ static void guider_guide_dec_handler(indigo_device *device) {
 		indigo_update_property(device, GUIDER_GUIDE_DEC_PROPERTY, "Guide pulse failed");
 		return;
 	}
+	PRIVATE_DATA->guide_end = fmax(PRIVATE_DATA->guide_end, indigo_monotonic_time() + duration / 1000.0);
 	GUIDER_GUIDE_DEC_PROPERTY->state = INDIGO_BUSY_STATE;
 	indigo_update_property(device, GUIDER_GUIDE_DEC_PROPERTY, NULL);
 	indigo_execute_priority_handler_in(device, INDIGO_TASK_PRIORITY_TIME, duration / 1000.0, guider_dec_finalizer);

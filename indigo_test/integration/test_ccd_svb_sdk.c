@@ -70,8 +70,19 @@ typedef struct {
 	atomic_int missing_control, readonly_control, reverse_controls, malformed_caps, read_value_control;
 	atomic_long read_value;
 	atomic_int accepts_gain_before_exposure, exposure_written;
-	_Atomic double deadline;
+	// The reported SV905C2 timeouts were not observed on a camera here: the hang fields are assumed models of them.
+	atomic_int hang, hang_at_start, hang_at_start_mode, first_frame_delay_ms, first_frame_pending;
+	atomic_int keeps_frame_over_stop, ignores_shortened_exposure, stale_reads;
+	atomic_int forgets_settings, stop_delay_ms, polls, cut_pulses;
+	atomic_int close_error, close_uncertain, mode_error;
+	_Atomic double deadline, stale_deadline, pulse_until;
 } mock_camera;
+
+// A failing SVBCloseCamera() reports the error once and either keeps the handle open or closes it anyway.
+enum { CLOSE_OK, CLOSE_FAILS_OPEN, CLOSE_FAILS_CLOSED };
+
+// What ends a hang, in which SVBSendSoftTrigger() is accepted and SVBGetVideoData() only times out.
+enum { HANG_NONE, HANG_UNTIL_RESTART, HANG_UNTIL_REOPEN, HANG_PERMANENT };
 
 typedef struct {
 	char name[INDIGO_NAME_SIZE];
@@ -162,6 +173,8 @@ static void enter_gate(test_gate *gate) {
 }
 
 static test_gate setup_gate = { .mutex = PTHREAD_MUTEX_INITIALIZER, .condition = PTHREAD_COND_INITIALIZER };
+static test_gate open_gate = { .mutex = PTHREAD_MUTEX_INITIALIZER, .condition = PTHREAD_COND_INITIALIZER };
+static test_gate exposure_gate = { .mutex = PTHREAD_MUTEX_INITIALIZER, .condition = PTHREAD_COND_INITIALIZER };
 
 static void block_queue(indigo_device *device) {
 	enter_gate(&queue_gate);
@@ -453,15 +466,21 @@ int svb_test_usb_deregister_poll(libusb_context *ctx, libusb_hotplug_callback_ha
 	return LIBUSB_SUCCESS;
 }
 
+// A libusb device no logical device was created from. The unplug hook confirms every removal
+// through the SDK inventory, so a failing inventory leaves an event like this one inconclusive.
+static int foreign_usb_device;
+
 libusb_device *LIBUSB_CALL svb_test_usb_ref(libusb_device *device) {
 	atomic_fetch_add(&usb_refs, 1);
-	atomic_fetch_add(&usb_ref_balance[(int *)device - usb_devices], 1);
+	if (device != (libusb_device *)&foreign_usb_device) {
+		atomic_fetch_add(&usb_ref_balance[(int *)device - usb_devices], 1);
+	}
 	return device;
 }
 
 void LIBUSB_CALL svb_test_usb_unref(libusb_device *device) {
 	atomic_fetch_sub(&usb_refs, 1);
-	if (atomic_fetch_sub(&usb_ref_balance[(int *)device - usb_devices], 1) <= 0) {
+	if (device != (libusb_device *)&foreign_usb_device && atomic_fetch_sub(&usb_ref_balance[(int *)device - usb_devices], 1) <= 0) {
 		atomic_fetch_add(&invalid_usb_unref, 1);
 	}
 }
@@ -476,10 +495,6 @@ int LIBUSB_CALL svb_test_usb_descriptor(libusb_device *device, struct libusb_dev
 static void usb_event(int index, bool arrive) {
 	usb_callback(NULL, (libusb_device *)&usb_devices[index], arrive ? LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED : LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT, NULL);
 }
-
-// A libusb device no logical device was created from. The unplug hook confirms every removal
-// through the SDK inventory, so a failing inventory leaves an event like this one inconclusive.
-static int foreign_usb_device;
 
 static void foreign_usb_removal(void) {
 	usb_callback(NULL, (libusb_device *)&foreign_usb_device, LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT, NULL);
@@ -647,6 +662,7 @@ SVB_ERROR_CODE SVBOpenCamera(int id) {
 	SDK_CHECK(id, false);
 	mock_camera *c = camera(id);
 	probing_index = (int)(c - cameras);
+	enter_gate(&open_gate);
 	if (c->open_error) {
 		return SVB_ERROR_GENERAL_ERROR;
 	}
@@ -655,6 +671,23 @@ SVB_ERROR_CODE SVBOpenCamera(int id) {
 	}
 	atomic_fetch_add(&c->opens, 1);
 	atomic_store(&c->exposure_written, 0);
+	c->deadline = c->stale_deadline = INFINITY;
+	c->first_frame_pending = 1;
+	if (c->hang == HANG_UNTIL_REOPEN) {
+		c->hang = HANG_NONE;
+	}
+	if (c->forgets_settings) {
+		const int forgotten[] = { SVB_GAIN, SVB_GAMMA, SVB_OFFSET, SVB_WB_R, SVB_WB_B, SVB_BANDWIDTHOVERLOAD, SVB_COOLER_ON, SVB_TARGET_TEMP };
+		for (int i = 0; i < ARRAY_SIZE(forgotten); i++) {
+			atomic_store(&c->config[forgotten[i]], 0);
+		}
+		atomic_store(&c->config[SVB_EXPOSURE], 10000);
+		c->left = c->top = 0;
+		c->bin = 1;
+		c->width = c->property.MaxWidth;
+		c->height = c->property.MaxHeight;
+		c->format = c->delivery_format = c->readback_format = SVB_IMG_RAW8;
+	}
 	return SVB_SUCCESS;
 }
 
@@ -684,6 +717,9 @@ SVB_ERROR_CODE SVBSetAutoSaveParam(int id, SVB_BOOL enable) {
 SVB_ERROR_CODE SVBSetCameraMode(int id, SVB_CAMERA_MODE mode) {
 	SDK_CHECK(id, true);
 	atomic_store(&camera(id)->video_operation, 2);
+	if (camera(id)->mode_error) {
+		return SVB_ERROR_GENERAL_ERROR;
+	}
 	return mode == SVB_MODE_TRIG_SOFT ? SVB_SUCCESS : SVB_ERROR_INVALID_MODE;
 }
 
@@ -702,14 +738,24 @@ SVB_ERROR_CODE SVBCanPulseGuide(int id, SVB_BOOL *supported) {
 SVB_ERROR_CODE SVBCloseCamera(int id) {
 	sdk_scope scope __attribute__((cleanup(sdk_leave))) = sdk_enter(id);
 	mock_camera *c = camera(id);
+	int close_error = c ? atomic_exchange(&c->close_error, CLOSE_OK) : CLOSE_OK;
+	if (close_error == CLOSE_FAILS_OPEN) {
+		return SVB_ERROR_GENERAL_ERROR;
+	}
+	if (c && atomic_exchange(&c->close_uncertain, close_error == CLOSE_FAILS_CLOSED) && !c->opened) {
+		return SVB_SUCCESS; // the caller could not know that the camera is closed, the SDK accepts it
+	}
 	if (!c || !atomic_exchange(&c->opened, false)) {
 		atomic_fetch_add(&sdk_after_close, 1);
 		return SVB_ERROR_CAMERA_CLOSED;
 	}
 	c->exposing = c->video = false;
+	if (indigo_monotonic_time() < c->pulse_until - 0.005) {
+		atomic_fetch_add(&c->cut_pulses, 1);
+	}
 	c->relays = 0;
 	atomic_fetch_add(&c->closes, 1);
-	return SVB_SUCCESS;
+	return close_error ? SVB_ERROR_INVALID_ID : SVB_SUCCESS;
 }
 
 static const SVB_CONTROL_TYPE controls[] = { SVB_EXPOSURE, SVB_GAIN, SVB_GAMMA, SVB_OFFSET, SVB_BANDWIDTHOVERLOAD, SVB_TEMPERATURE, SVB_TARGET_TEMP, SVB_COOLER_ON, SVB_COOLER_POWER_PERC, SVB_WB_R, SVB_WB_B, SVB_GPS_SUPPORT, SVB_ROLLING_INTERVAL };
@@ -802,6 +848,9 @@ SVB_ERROR_CODE SVBGetControlValue(int id, SVB_CONTROL_TYPE control, long *value,
 
 SVB_ERROR_CODE SVBSetControlValue(int id, SVB_CONTROL_TYPE control, long value, SVB_BOOL automatic) {
 	SDK_CHECK(id, true);
+	if (control == SVB_EXPOSURE) {
+		enter_gate(&exposure_gate);
+	}
 	if (atomic_load(&camera(id)->write_config_fail) == control + 1) {
 		return SVB_ERROR_GENERAL_ERROR;
 	}
@@ -812,6 +861,15 @@ SVB_ERROR_CODE SVBSetControlValue(int id, SVB_CONTROL_TYPE control, long value, 
 	}
 	if (control == SVB_EXPOSURE) {
 		atomic_store(&camera(id)->exposure_written, 1);
+		// The 3.0-7 driver relied on this: a shorter exposure time ends the exposure still running in the camera.
+		mock_camera *c = camera(id);
+		double forced = indigo_monotonic_time() + value / 1000000.0;
+		if (!c->ignores_shortened_exposure && isfinite(c->deadline)) {
+			c->deadline = fmin(c->deadline, forced);
+		}
+		if (!c->ignores_shortened_exposure && isfinite(c->stale_deadline)) {
+			c->stale_deadline = fmin(c->stale_deadline, forced);
+		}
 	}
 	atomic_store(&camera(id)->config[control], value);
 	return SVB_SUCCESS;
@@ -995,7 +1053,12 @@ SVB_ERROR_CODE SVBSendSoftTrigger(int id) {
 	if (!c->video || c->start_error) {
 		return SVB_ERROR_GENERAL_ERROR;
 	}
-	c->deadline = indigo_monotonic_time() + atomic_load(&c->config[SVB_EXPOSURE]) / 1000000.0 + c->video_delay_ms / 1000.0;
+	if (c->hang_at_start == c->starts + 1) {
+		c->hang = c->hang_at_start_mode;
+	}
+	c->deadline = c->hang ? INFINITY : indigo_monotonic_time() + atomic_load(&c->config[SVB_EXPOSURE]) / 1000000.0 + c->video_delay_ms / 1000.0 + (c->first_frame_pending ? c->first_frame_delay_ms / 1000.0 : 0);
+	c->first_frame_pending = 0;
+	c->polls = 0;
 	atomic_store(&c->video_operation, 5);
 	atomic_fetch_add(&c->starts, 1);
 	return SVB_SUCCESS;
@@ -1005,6 +1068,7 @@ SVB_ERROR_CODE SVBGetVideoData(int id, unsigned char *buffer, long size, int wai
 	SDK_CHECK(id, true);
 	mock_camera *c = camera(id);
 	atomic_store(&c->last_video_buffer_size, size);
+	atomic_fetch_add(&c->polls, 1);
 	if (atomic_exchange(&c->video_operation, 3) == 1) {
 		atomic_fetch_add(&c->post_stop_reads, 1);
 	}
@@ -1018,21 +1082,39 @@ SVB_ERROR_CODE SVBGetVideoData(int id, unsigned char *buffer, long size, int wai
 		atomic_fetch_sub(&c->video_timeouts, 1);
 		return SVB_ERROR_TIMEOUT;
 	}
-	double remaining = c->deadline - indigo_monotonic_time();
+	double remaining = fmin(c->deadline, c->stale_deadline) - indigo_monotonic_time();
 	if (remaining > 0) {
 		indigo_usleep((long)(fmin(remaining, wait_ms / 1000.0) * 1000000));
+	}
+	if (indigo_monotonic_time() >= c->stale_deadline) {
+		c->stale_deadline = INFINITY;
+		atomic_fetch_add(&c->stale_reads, 1);
+		memset(buffer, 0, size); // recognizable: observe_image() compares every pixel
+		return SVB_SUCCESS;
 	}
 	if (indigo_monotonic_time() < c->deadline) {
 		return SVB_ERROR_TIMEOUT;
 	}
 	enter_gate(&read_gate);
 	SVB_ERROR_CODE result = fill_frame(id, buffer, size);
-	c->deadline = indigo_monotonic_time() + atomic_load(&c->config[SVB_EXPOSURE]) / 1000000.0 + c->video_delay_ms / 1000.0;
+	c->deadline = INFINITY; // one frame for one soft trigger
 	return result;
 }
 
 SVB_ERROR_CODE SVBStopVideoCapture(int id) {
 	SDK_CHECK(id, true);
+	mock_camera *c = camera(id);
+	if (c->stop_delay_ms) {
+		indigo_usleep(c->stop_delay_ms * 1000);
+	}
+	// The 3.0-7 driver noted that this call does not cancel the exposure timer, so the frame still arrives.
+	if (c->video && c->keeps_frame_over_stop && isfinite(c->deadline)) {
+		c->stale_deadline = c->deadline;
+	}
+	c->deadline = INFINITY;
+	if (c->hang == HANG_UNTIL_RESTART && c->video) {
+		c->hang = HANG_NONE;
+	}
 	camera(id)->video = false;
 	atomic_store(&camera(id)->video_operation, 1);
 	atomic_fetch_add(&camera(id)->video_stops, 1);
@@ -1049,6 +1131,7 @@ SVB_ERROR_CODE SVBPulseGuide(int id, SVB_GUIDE_DIRECTION direction, int duration
 	clock_gettime(CLOCK_MONOTONIC, &sample->started);
 	sample->active = true;
 	pthread_mutex_unlock(&pulse_mutex);
+	camera(id)->pulse_until = indigo_monotonic_time() + duration / 1000.0;
 	atomic_fetch_or(&camera(id)->relays, 1 << direction);
 	atomic_fetch_add(&pulse_writes, 1);
 	return SVB_SUCCESS;
@@ -1112,6 +1195,35 @@ SVB_ERROR_CODE SVBGetGainOffset(int id, int *dr, int *unity, int *rn, int *orn) 
 
 const char *SVBGetSDKVersion(void) {
 	return "fake SVB 1.41";
+}
+
+// Waits until the driver polls for the frame of the given soft trigger, so its readout deadline is set.
+static bool wait_polled(int starts) {
+	if (!wait_count(&cameras[0].starts, starts)) {
+		return false;
+	}
+	for (int i = 0; i < 400; i++) {
+		if (cameras[0].polls > 0) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "no readout after start %d\n", starts);
+	return false;
+}
+
+// Lets the readout deadline of a short exposure pass without waiting for it.
+static bool expire_readout(int starts) {
+	if (!wait_polled(starts)) {
+		return false;
+	}
+	clock_offset = clock_offset + 8;
+	return true;
+}
+
+// The exposure itself, the retake after the capture restart and the retake after the reopen.
+static bool expire_all_readouts(int starts) {
+	return expire_readout(starts) && expire_readout(starts + 1) && expire_readout(starts + 2);
 }
 
 static void properties_and_exposure(void) {
@@ -1821,10 +1933,12 @@ static void finite_video_abort_and_timeout(void) {
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state(0, "CCD_STREAMING"));
 	ASSERT_EQ_INT(0, blobs);
 	values[0] = 0.01;
-	cameras[0].video_timeouts = 100000;
+	cameras[0].hang = HANG_PERMANENT;
 	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(&test_client, observed[0].name, "CCD_STREAMING", 2, items, values));
+	ASSERT_TRUE(expire_all_readouts(2));
 	ASSERT_TRUE(wait_state(0, "CCD_STREAMING", INDIGO_ALERT_STATE));
-	cameras[0].video_timeouts = 0;
+	ASSERT_EQ_INT(0, blobs);
+	cameras[0].hang = HANG_NONE;
 	ASSERT_TRUE(take_image(0, 0.01));
 }
 
@@ -2233,15 +2347,473 @@ static void unchanged_advanced_controls_are_not_written(void) {
 
 static void snapshot_watchdog_recovery(void) {
 	ASSERT_TRUE(connect_device(0, true));
-	cameras[0].video_timeouts = 100000;
+	int opens = cameras[0].opens;
+	cameras[0].hang = HANG_PERMANENT;
 	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&test_client, observed[0].name, "CCD_EXPOSURE", "EXPOSURE", 0.01));
-	ASSERT_TRUE(wait_count(&cameras[0].starts, 1));
-	clock_offset = 3;
+	ASSERT_TRUE(expire_all_readouts(1));
 	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_ALERT_STATE));
 	ASSERT_EQ_INT(0, blobs);
-	clock_offset = 0;
-	cameras[0].video_timeouts = 0;
+	ASSERT_EQ_INT(3, cameras[0].starts); // the exposure, one capture restart, one reopen
+	ASSERT_EQ_INT(opens + 1, cameras[0].opens);
+	ASSERT_FALSE(cameras[0].video);
+	cameras[0].hang = HANG_NONE;
 	ASSERT_TRUE(take_image(0, 0.01));
+	ASSERT_EQ_INT(4, cameras[0].starts);
+}
+
+static bool request_exposure(double exposure) {
+	return indigo_change_number_property_1(&test_client, observed[0].name, "CCD_EXPOSURE", "EXPOSURE", exposure) == INDIGO_OK;
+}
+
+static bool request_streaming(double exposure, double count) {
+	return indigo_change_number_property(&test_client, observed[0].name, "CCD_STREAMING", 2, (const char *[]){ "EXPOSURE", "COUNT" }, (double[]){ exposure, count }) == INDIGO_OK;
+}
+
+static void recovery_late_first_frame(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(set_switch(0, "CCD_IMAGE_FORMAT", "RAW", true));
+	int opens = cameras[0].opens;
+	cameras[0].first_frame_delay_ms = 3000;
+	ASSERT_TRUE(request_exposure(0.01));
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(1, blobs);
+	ASSERT_EQ_INT(1, cameras[0].starts);
+	ASSERT_EQ_INT(opens, cameras[0].opens);
+}
+
+static void recovery_by_capture_restart(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(set_switch(0, "CCD_IMAGE_FORMAT", "RAW", true));
+	int opens = cameras[0].opens;
+	cameras[0].hang = HANG_UNTIL_RESTART;
+	ASSERT_TRUE(request_exposure(1.2));
+	ASSERT_TRUE(expire_readout(1));
+	ASSERT_TRUE(wait_count(&cameras[0].starts, 2));
+	// The retake is a whole exposure and counts down again.
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(0, "CCD_EXPOSURE"));
+	ASSERT_TRUE(number_value(0, "CCD_EXPOSURE", "EXPOSURE") > 0);
+	ASSERT_EQ_INT(1200000, cameras[0].config[SVB_EXPOSURE]);
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(1, blobs);
+	ASSERT_EQ_INT(2, cameras[0].starts);
+	ASSERT_EQ_INT(opens, cameras[0].opens);
+	ASSERT_TRUE(take_image(0, 0.01));
+	ASSERT_EQ_INT(3, cameras[0].starts);
+}
+
+// Values a client can set outside the exposure setup, all of them lost by SVBCloseCamera() in the fixture.
+static bool change_settings(void) {
+	const char *items[] = { "LEFT", "TOP", "WIDTH", "HEIGHT" };
+	double values[] = { 16, 24, 256, 256 };
+	return set_switch(0, "CCD_IMAGE_FORMAT", "RAW", true) && set_switch(0, PIXEL_PROPERTY, "RAW 16", true) && wait_state(0, PIXEL_PROPERTY, INDIGO_OK_STATE) && indigo_change_number_property(&test_client, observed[0].name, "CCD_FRAME", 4, items, values) == INDIGO_OK && wait_state(0, "CCD_FRAME", INDIGO_OK_STATE) && indigo_change_number_property_1(&test_client, observed[0].name, "CCD_BIN", "HORIZONTAL", 2) == INDIGO_OK && wait_state(0, "CCD_BIN", INDIGO_OK_STATE) && indigo_change_number_property_1(&test_client, observed[0].name, "CCD_GAIN", "GAIN", 20) == INDIGO_OK && wait_state(0, "CCD_GAIN", INDIGO_OK_STATE) && indigo_change_number_property_1(&test_client, observed[0].name, "CCD_GAMMA", "GAMMA", 30) == INDIGO_OK && wait_state(0, "CCD_GAMMA", INDIGO_OK_STATE) && indigo_change_number_property_1(&test_client, observed[0].name, "CCD_OFFSET", "OFFSET", 40) == INDIGO_OK && wait_state(0, "CCD_OFFSET", INDIGO_OK_STATE) && indigo_change_number_property_1(&test_client, observed[0].name, ADVANCED_PROPERTY, "WB_R", 52) == INDIGO_OK && wait_state(0, ADVANCED_PROPERTY, INDIGO_OK_STATE) && set_switch(0, "CCD_COOLER", "ON", true) && indigo_change_number_property_1(&test_client, observed[0].name, "CCD_TEMPERATURE", "TEMPERATURE", -5) == INDIGO_OK && poll_temperature() && poll_temperature();
+}
+
+static void assert_settings(void) {
+	ASSERT_EQ_INT(20, cameras[0].config[SVB_GAIN]);
+	ASSERT_EQ_INT(30, cameras[0].config[SVB_GAMMA]);
+	ASSERT_EQ_INT(40, cameras[0].config[SVB_OFFSET]);
+	ASSERT_EQ_INT(52, cameras[0].config[SVB_WB_R]);
+	ASSERT_EQ_INT(1, cameras[0].config[SVB_COOLER_ON]);
+	ASSERT_EQ_INT(-50, cameras[0].config[SVB_TARGET_TEMP]);
+	ASSERT_EQ_INT(SVB_IMG_RAW16, cameras[0].format);
+	ASSERT_EQ_INT(2, cameras[0].bin);
+	ASSERT_EQ_INT(8, cameras[0].left);
+	ASSERT_EQ_INT(12, cameras[0].top);
+	ASSERT_EQ_INT(128, cameras[0].width);
+	ASSERT_EQ_INT(128, cameras[0].height);
+}
+
+static void recovery_by_reopen_restores_settings(void) {
+	ASSERT_TRUE(connect_device(1, true));
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(change_settings());
+	ASSERT_TRUE(take_image(0, 0.01));
+	assert_settings();
+	int opens = cameras[0].opens;
+	cameras[0].forgets_settings = 1;
+	cameras[0].hang = HANG_UNTIL_REOPEN;
+	ASSERT_TRUE(request_exposure(0.01));
+	ASSERT_TRUE(expire_readout(2));
+	ASSERT_TRUE(expire_readout(3));
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(2, blobs);
+	ASSERT_EQ_INT(4, cameras[0].starts);
+	ASSERT_EQ_INT(opens + 1, cameras[0].opens);
+	ASSERT_EQ_INT(10000, cameras[0].config[SVB_EXPOSURE]);
+	assert_settings();
+	ASSERT_EQ_INT(20, number_value(0, "CCD_GAIN", "GAIN"));
+	// The guider shares the handle: it works on, and its connection keeps the camera open.
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&test_client, observed[1].name, "GUIDER_GUIDE_RA", "EAST", 20));
+	ASSERT_TRUE(wait_state(1, "GUIDER_GUIDE_RA", INDIGO_OK_STATE));
+	ASSERT_TRUE(connect_device(0, false));
+	ASSERT_TRUE(cameras[0].opened);
+	ASSERT_TRUE(connect_device(1, false));
+	ASSERT_FALSE(cameras[0].opened);
+}
+
+static bool fail_reopen(void) {
+	int starts = cameras[0].starts;
+	cameras[0].hang = HANG_UNTIL_REOPEN;
+	if (!request_exposure(0.01) || !expire_readout(starts + 1) || !wait_count(&cameras[0].starts, starts + 2)) {
+		return false;
+	}
+	cameras[0].open_error = 1;
+	return expire_readout(starts + 2) && wait_state(0, "CCD_EXPOSURE", INDIGO_ALERT_STATE) && !cameras[0].opened && cameras[0].starts == starts + 2;
+}
+
+static void recovery_reopen_failure(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(change_settings());
+	cameras[0].forgets_settings = 1;
+	ASSERT_TRUE(fail_reopen());
+	// The next exposure opens the camera again instead of using the lost handle.
+	ASSERT_TRUE(request_exposure(0.01));
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_ALERT_STATE));
+	ASSERT_FALSE(cameras[0].opened);
+	cameras[0].open_error = 0;
+	cameras[0].init_error = 1;
+	ASSERT_TRUE(request_exposure(0.01));
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_ALERT_STATE));
+	ASSERT_FALSE(cameras[0].opened);
+	cameras[0].init_error = 0;
+	ASSERT_TRUE(take_image(0, 0.01));
+	assert_settings();
+	// Disconnecting without a handle neither closes it twice nor leaves the next session without one.
+	ASSERT_TRUE(fail_reopen());
+	ASSERT_TRUE(connect_device(0, false));
+	ASSERT_EQ_INT(cameras[0].opens, cameras[0].closes);
+	ASSERT_EQ_INT(0, sdk_after_close);
+	cameras[0].open_error = 0;
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(take_image(0, 0.01));
+	// A camera kept by the guider is opened by the reconnected CCD.
+	ASSERT_TRUE(connect_device(1, true));
+	ASSERT_TRUE(fail_reopen());
+	ASSERT_TRUE(connect_device(0, false));
+	ASSERT_TRUE(set_switch(0, "CONNECTION", "CONNECTED", true));
+	ASSERT_TRUE(wait_state(0, "CONNECTION", INDIGO_ALERT_STATE));
+	cameras[0].open_error = 0;
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(take_image(0, 0.01));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&test_client, observed[1].name, "GUIDER_GUIDE_RA", "EAST", 20));
+	ASSERT_TRUE(wait_state(1, "GUIDER_GUIDE_RA", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, sdk_after_close);
+}
+
+enum { REOPEN_OPEN_FAILS, REOPEN_CAMERA_GONE, REOPEN_AUTO_SAVE_FAILS, REOPEN_MODE_FAILS, REOPEN_FAILURES };
+
+// The recovery reopens the camera, SVBCloseCamera() fails and so does one call of the following open.
+static bool fail_close_and_reopen(int failure) {
+	int starts = cameras[0].starts;
+	cameras[0].hang = HANG_UNTIL_REOPEN;
+	if (!request_exposure(0.01) || !expire_readout(starts + 1) || !wait_polled(starts + 2)) {
+		return false;
+	}
+	cameras[0].close_error = failure == REOPEN_OPEN_FAILS ? CLOSE_FAILS_OPEN : CLOSE_FAILS_CLOSED;
+	cameras[0].open_error = failure == REOPEN_OPEN_FAILS || failure == REOPEN_CAMERA_GONE;
+	cameras[0].init_error = failure == REOPEN_AUTO_SAVE_FAILS;
+	cameras[0].mode_error = failure == REOPEN_MODE_FAILS;
+	bool failed = expire_readout(starts + 2) && wait_state(0, "CCD_EXPOSURE", INDIGO_ALERT_STATE) && cameras[0].starts == starts + 2;
+	cameras[0].open_error = cameras[0].init_error = cameras[0].mode_error = 0;
+	cameras[0].hang = HANG_NONE;
+	return failed;
+}
+
+static void recovery_close_and_reopen_failure(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	for (int failure = 0; failure < REOPEN_FAILURES; failure++) {
+		// The next exposure opens the camera again.
+		ASSERT_TRUE(fail_close_and_reopen(failure));
+		ASSERT_TRUE(take_image(0, 0.01));
+		// A disconnect closes what is still open, and nothing else.
+		ASSERT_TRUE(fail_close_and_reopen(failure));
+		ASSERT_TRUE(connect_device(0, false));
+		ASSERT_FALSE(cameras[0].opened);
+		ASSERT_EQ_INT(cameras[0].opens, cameras[0].closes);
+		ASSERT_TRUE(connect_device(0, true));
+		ASSERT_TRUE(take_image(0, 0.01));
+		ASSERT_EQ_INT(0, sdk_after_close);
+		ASSERT_EQ_INT(0, concurrent_sdk);
+	}
+}
+
+static void recovery_close_and_reopen_failure_with_guider(void) {
+	ASSERT_TRUE(connect_device(1, true));
+	for (int failure = 0; failure < REOPEN_FAILURES; failure++) {
+		ASSERT_TRUE(connect_device(0, true));
+		ASSERT_TRUE(fail_close_and_reopen(failure));
+		ASSERT_TRUE(connect_device(0, false));
+		ASSERT_TRUE(connect_device(0, true));
+		ASSERT_TRUE(take_image(0, 0.01));
+		ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&test_client, observed[1].name, "GUIDER_GUIDE_RA", "EAST", 20));
+		ASSERT_TRUE(wait_state(1, "GUIDER_GUIDE_RA", INDIGO_OK_STATE));
+		// The guider closes the session when it is the last one and the CCD left it without a usable camera.
+		ASSERT_TRUE(fail_close_and_reopen(failure));
+		ASSERT_TRUE(connect_device(0, false));
+		ASSERT_TRUE(connect_device(1, false));
+		ASSERT_FALSE(cameras[0].opened);
+		ASSERT_EQ_INT(cameras[0].opens, cameras[0].closes);
+		ASSERT_TRUE(connect_device(1, true));
+		ASSERT_EQ_INT(0, sdk_after_close);
+		ASSERT_EQ_INT(0, concurrent_sdk);
+	}
+}
+
+static void recovery_restore_failure(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(change_settings());
+	cameras[0].forgets_settings = 1;
+	cameras[0].hang = HANG_UNTIL_REOPEN;
+	cameras[0].write_config_fail = SVB_WB_R + 1;
+	ASSERT_TRUE(request_exposure(0.01));
+	ASSERT_TRUE(expire_readout(1));
+	ASSERT_TRUE(expire_readout(2));
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_ALERT_STATE));
+	ASSERT_EQ_INT(2, cameras[0].starts); // no image with settings other than the published ones
+	ASSERT_EQ_INT(0, blobs);
+	ASSERT_TRUE(cameras[0].opened);
+	cameras[0].write_config_fail = 0;
+	ASSERT_TRUE(take_image(0, 0.01));
+	assert_settings();
+}
+
+enum { STAGE_CLEAR, STAGE_RESTARTED, STAGE_REOPENING, STAGE_REOPENED, STAGES };
+
+// Brings an exposure into a recovery stage; the gated stages hold the driver inside the SDK call.
+static bool enter_stage(int stage) {
+	int starts = cameras[0].starts;
+	cameras[0].hang = HANG_PERMANENT;
+	if (!request_exposure(0.01)) {
+		return false;
+	}
+	if (stage == STAGE_CLEAR) {
+		if (!wait_polled(starts + 1)) {
+			return false;
+		}
+		arm_gate(&exposure_gate);
+		return expire_readout(starts + 1) && wait_count(&exposure_gate.entered, 1);
+	}
+	if (!expire_readout(starts + 1) || !wait_polled(starts + 2)) {
+		return false;
+	}
+	if (stage == STAGE_RESTARTED) {
+		return true;
+	}
+	if (stage == STAGE_REOPENING) {
+		arm_gate(&open_gate);
+		return expire_readout(starts + 2) && wait_count(&open_gate.entered, 1);
+	}
+	return expire_readout(starts + 2) && wait_polled(starts + 3);
+}
+
+static void leave_stage(int stage) {
+	if (stage == STAGE_CLEAR) {
+		release_gate(&exposure_gate);
+	} else if (stage == STAGE_REOPENING) {
+		release_gate(&open_gate);
+	}
+}
+
+static void recovery_abort_in_every_stage(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	for (int stage = 0; stage < STAGES; stage++) {
+		ASSERT_TRUE(enter_stage(stage));
+		int starts = cameras[0].starts, images = blobs;
+		ASSERT_TRUE(set_switch(0, "CCD_ABORT_EXPOSURE", "ABORT_EXPOSURE", true));
+		leave_stage(stage);
+		ASSERT_TRUE(wait_state(0, "CCD_ABORT_EXPOSURE", INDIGO_OK_STATE));
+		ASSERT_EQ_INT(INDIGO_ALERT_STATE, state(0, "CCD_EXPOSURE"));
+		indigo_usleep(300000);
+		ASSERT_EQ_INT(starts, cameras[0].starts);
+		ASSERT_EQ_INT(images, blobs);
+		ASSERT_FALSE(cameras[0].video);
+		cameras[0].hang = HANG_NONE;
+		ASSERT_TRUE(take_image(0, 0.01));
+	}
+}
+
+static void recovery_disconnect_in_every_stage(void) {
+	for (int guider = 0; guider < 2; guider++) {
+		if (guider) {
+			ASSERT_TRUE(connect_device(1, true));
+		}
+		for (int stage = 0; stage < STAGES; stage++) {
+			ASSERT_TRUE(connect_device(0, true));
+			ASSERT_TRUE(enter_stage(stage));
+			int starts = cameras[0].starts, images = blobs;
+			ASSERT_TRUE(set_switch(0, "CONNECTION", "DISCONNECTED", true));
+			leave_stage(stage);
+			ASSERT_TRUE(wait_state(0, "CONNECTION", INDIGO_OK_STATE));
+			indigo_usleep(300000);
+			ASSERT_EQ_INT(starts, cameras[0].starts);
+			ASSERT_EQ_INT(images, blobs);
+			ASSERT_FALSE(cameras[0].video);
+			ASSERT_EQ_INT(guider, cameras[0].opened);
+			if (guider) {
+				ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&test_client, observed[1].name, "GUIDER_GUIDE_RA", "EAST", 20));
+				ASSERT_TRUE(wait_state(1, "GUIDER_GUIDE_RA", INDIGO_OK_STATE));
+			}
+			cameras[0].hang = HANG_NONE;
+			ASSERT_TRUE(connect_device(0, true));
+			ASSERT_TRUE(take_image(0, 0.01));
+			ASSERT_TRUE(connect_device(0, false));
+		}
+	}
+}
+
+// Leaves the reopen waiting for the end of a guide pulse.
+static bool reopen_during_pulse(double pulse) {
+	cameras[0].hang = HANG_UNTIL_REOPEN;
+	if (!request_exposure(0.01) || !expire_readout(1) || !wait_polled(2)) {
+		return false;
+	}
+	// Hold the reopen back until the pulse runs, a jump of the test clock during the pulse would end it.
+	arm_gate(&queue_gate);
+	indigo_queue_add(driver_queue, NULL, INDIGO_TASK_PRIORITY_NORMAL, 0, block_queue, NULL);
+	if (!wait_count(&queue_gate.entered, 1) || !expire_readout(2)) {
+		return false;
+	}
+	indigo_usleep(200000);
+	bool guiding = indigo_change_number_property_1(&test_client, observed[1].name, "GUIDER_GUIDE_RA", "EAST", pulse) == INDIGO_OK && wait_state(1, "GUIDER_GUIDE_RA", INDIGO_BUSY_STATE);
+	release_gate(&queue_gate);
+	return guiding;
+}
+
+static void recovery_unplug_while_reopen_waits(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(connect_device(1, true));
+	int opens = cameras[0].opens;
+	ASSERT_TRUE(reopen_during_pulse(3000));
+	indigo_usleep(100000);
+	ASSERT_EQ_INT(opens, cameras[0].opens);
+	cameras[0].visible = false;
+	usb_event(0, false);
+	ASSERT_TRUE(wait_count(&attached, 0));
+	indigo_usleep(200000); // a reopen left in the driver queue would use the freed device now
+	ASSERT_EQ_INT(opens, cameras[0].opens);
+	ASSERT_FALSE(cameras[0].opened);
+}
+
+static void recovery_keeps_a_running_guide_pulse(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(connect_device(1, true));
+	int opens = cameras[0].opens;
+	ASSERT_TRUE(reopen_during_pulse(700));
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(opens + 1, cameras[0].opens);
+	ASSERT_EQ_INT(0, cameras[0].cut_pulses);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(1, "GUIDER_GUIDE_RA"));
+	ASSERT_EQ_INT(0, number_value(1, "GUIDER_GUIDE_RA", "EAST"));
+	pthread_mutex_lock(&pulse_mutex);
+	double duration = pulse_measurements[0][SVB_GUIDE_EAST].duration_ms;
+	pthread_mutex_unlock(&pulse_mutex);
+	ASSERT_TRUE(duration >= 690);
+}
+
+static void recovery_streaming(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(set_switch(0, "CCD_IMAGE_FORMAT", "RAW", true));
+	int opens = cameras[0].opens;
+	cameras[0].hang = HANG_UNTIL_RESTART;
+	ASSERT_TRUE(request_streaming(0.01, 2));
+	ASSERT_TRUE(expire_readout(1));
+	ASSERT_TRUE(wait_state(0, "CCD_STREAMING", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(2, blobs);
+	ASSERT_EQ_INT(opens, cameras[0].opens);
+	ASSERT_EQ_INT(3, cameras[0].starts);
+	// A delivered frame renews the budget: the stream survives a second hang that needs a reopen.
+	cameras[0].hang = HANG_UNTIL_REOPEN;
+	cameras[0].hang_at_start_mode = HANG_UNTIL_REOPEN;
+	cameras[0].hang_at_start = 7;
+	ASSERT_TRUE(request_streaming(0.01, 3));
+	ASSERT_TRUE(expire_readout(4));
+	ASSERT_TRUE(expire_readout(5));
+	ASSERT_TRUE(expire_readout(7));
+	ASSERT_TRUE(expire_readout(8));
+	ASSERT_TRUE(wait_state(0, "CCD_STREAMING", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(5, blobs);
+	ASSERT_EQ_INT(10, cameras[0].starts);
+	ASSERT_EQ_INT(opens + 2, cameras[0].opens);
+	// Without a frame in between the budget is spent once.
+	cameras[0].hang_at_start = 0;
+	cameras[0].hang = HANG_PERMANENT;
+	ASSERT_TRUE(request_streaming(0.01, -1));
+	ASSERT_TRUE(expire_all_readouts(11));
+	ASSERT_TRUE(wait_state(0, "CCD_STREAMING", INDIGO_ALERT_STATE));
+	ASSERT_EQ_INT(13, cameras[0].starts);
+	ASSERT_EQ_INT(opens + 3, cameras[0].opens);
+	ASSERT_EQ_INT(5, blobs);
+	ASSERT_FALSE(cameras[0].video);
+}
+
+// observe_image() checks the pixels, so a stale frame published as an image fails the fixture cleanup.
+static void stale_frame_after_abort(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(set_switch(0, "CCD_IMAGE_FORMAT", "RAW", true));
+	cameras[0].keeps_frame_over_stop = 1;
+	ASSERT_TRUE(request_exposure(1));
+	ASSERT_TRUE(wait_count(&cameras[0].starts, 1));
+	ASSERT_TRUE(set_switch(0, "CCD_ABORT_EXPOSURE", "ABORT_EXPOSURE", true));
+	ASSERT_TRUE(wait_state(0, "CCD_ABORT_EXPOSURE", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, blobs);
+	ASSERT_TRUE(take_image(0, 1.5));
+	ASSERT_EQ_INT(1500000, cameras[0].config[SVB_EXPOSURE]);
+	ASSERT_EQ_INT(0, cameras[0].stale_reads);
+	ASSERT_EQ_INT(0, bad_blob);
+}
+
+static void stale_frame_after_ccd_reconnect(void) {
+	ASSERT_TRUE(connect_device(1, true));
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(set_switch(0, "CCD_IMAGE_FORMAT", "RAW", true));
+	cameras[0].keeps_frame_over_stop = 1;
+	ASSERT_TRUE(request_exposure(1));
+	ASSERT_TRUE(wait_count(&cameras[0].starts, 1));
+	ASSERT_TRUE(connect_device(0, false));
+	ASSERT_TRUE(cameras[0].opened);
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(take_image(0, 1.5));
+	ASSERT_EQ_INT(1, cameras[0].stale_reads); // read by the clear, not published
+	ASSERT_EQ_INT(0, bad_blob);
+	ASSERT_EQ_INT(1, blobs);
+	ASSERT_EQ_INT(2, cameras[0].starts);
+	ASSERT_EQ_INT(1500000, cameras[0].config[SVB_EXPOSURE]);
+	ASSERT_TRUE(take_image(0, 0.01));
+	ASSERT_EQ_INT(1, cameras[0].stale_reads);
+}
+
+static void stale_frame_after_timeout(void) {
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(set_switch(0, "CCD_IMAGE_FORMAT", "RAW", true));
+	cameras[0].keeps_frame_over_stop = 1;
+	for (int ignores = 0; ignores < 2; ignores++) {
+		// The frame of the first attempt arrives 0.7 s after its end, while the retaken one is exposed.
+		cameras[0].ignores_shortened_exposure = ignores;
+		cameras[0].first_frame_delay_ms = 700;
+		cameras[0].first_frame_pending = 1;
+		int starts = cameras[0].starts, images = blobs;
+		ASSERT_TRUE(request_exposure(1));
+		ASSERT_TRUE(expire_readout(starts + 1));
+		ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
+		ASSERT_EQ_INT(starts + 2, cameras[0].starts);
+		ASSERT_EQ_INT(images + 1, blobs);
+		ASSERT_EQ_INT(ignores, cameras[0].stale_reads);
+		ASSERT_EQ_INT(0, bad_blob);
+	}
+}
+
+// A slow stop during the disconnect used to meet a readout poll queued after the pending handlers were canceled.
+static void disconnect_during_readout_with_slow_stop(void) {
+	cameras[0].stop_delay_ms = 50;
+	for (int i = 0; i < 5; i++) {
+		ASSERT_TRUE(connect_device(0, true));
+		int starts = cameras[0].starts;
+		cameras[0].hang = HANG_PERMANENT;
+		ASSERT_TRUE(request_exposure(0.01));
+		ASSERT_TRUE(wait_polled(starts + 1));
+		ASSERT_TRUE(connect_device(0, false));
+		ASSERT_FALSE(cameras[0].opened);
+	}
 }
 
 static int compare_double(const void *a, const void *b) {
@@ -2551,6 +3123,7 @@ static bool begin_fixture(void) {
 		atomic_store(&c->width, 640);
 		atomic_store(&c->height, 480);
 		atomic_store(&c->delivery_format, SVB_IMG_RGB32);
+		c->deadline = c->stale_deadline = INFINITY;
 	}
 	atomic_store(&cameras[0].visible, true);
 	return indigo_ccd_svb(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK && wait_count(&attached, 2);
@@ -2562,6 +3135,8 @@ static void end_fixture(void) {
 	release_gate(&read_gate);
 	release_gate(&queue_gate);
 	release_gate(&setup_gate);
+	release_gate(&open_gate);
+	release_gate(&exposure_gate);
 	atomic_store(&fast_poll, 0);
 	atomic_store(&fail_queue, 0);
 	atomic_store(&fail_register, 0);
@@ -2664,7 +3239,23 @@ int main(int argc, char **argv) {
 		{ "Formats and ROI", formats_and_roi },
 		{ "Configuration roundtrip", configuration_roundtrip },
 		{ "Gain before the first exposure", gain_is_accepted_before_the_first_exposure },
-		{ "Readout error and subsequent acquisition", failed_readout_recovers }
+		{ "Readout error and subsequent acquisition", failed_readout_recovers },
+		{ "Recovery late first frame", recovery_late_first_frame },
+		{ "Recovery by capture restart", recovery_by_capture_restart },
+		{ "Recovery by reopen restores settings", recovery_by_reopen_restores_settings },
+		{ "Recovery reopen failure", recovery_reopen_failure },
+		{ "Recovery close and reopen failure", recovery_close_and_reopen_failure },
+		{ "Recovery close and reopen failure with guider", recovery_close_and_reopen_failure_with_guider },
+		{ "Recovery restore failure", recovery_restore_failure },
+		{ "Recovery abort in every stage", recovery_abort_in_every_stage },
+		{ "Recovery disconnect in every stage", recovery_disconnect_in_every_stage },
+		{ "Recovery keeps a running guide pulse", recovery_keeps_a_running_guide_pulse },
+		{ "Recovery unplug while the reopen waits", recovery_unplug_while_reopen_waits },
+		{ "Recovery streaming", recovery_streaming },
+		{ "Stale frame after abort", stale_frame_after_abort },
+		{ "Stale frame after CCD reconnect", stale_frame_after_ccd_reconnect },
+		{ "Stale frame after timeout", stale_frame_after_timeout },
+		{ "Disconnect during readout with slow stop", disconnect_during_readout_with_slow_stop }
 	};
 	int result = 0, selected = 0;
 	for (int i = 0; i < ARRAY_SIZE(tests); i++) {
