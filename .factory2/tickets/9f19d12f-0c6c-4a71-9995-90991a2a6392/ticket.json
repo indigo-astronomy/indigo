@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9f19d12f-0c6c-4a71-9995-90991a2a6392",
+  "revision": 1,
+  "title": "indigo_ccd_svb: exposures time out after connect or until reconnect (SV905C2), recover the camera in the driver",
+  "description": "User report (2026-12): SVBONY SV905C2 guide camera, Raspberry Pi 5, INDIGO 3.0-12, driver 3.0.0.35, SVB SDK 1.13.4. The first exposure after every connect fails with \"Acquisition readout failed: 11\" (6 of 6) and the retry works. Occasionally every exposure fails the same way until the camera is reconnected, and sometimes a reconnect does not help either. Seen directly on the Pi and through a hub.\n\nKnown from the source (nothing reproduced yet):\n- 11 is SVB_ERROR_TIMEOUT: the soft trigger is accepted, SVBGetVideoData() delivers no frame before readout_deadline.\n- The generator migration (8f65ffdb1) changed the acquisition against 3.0-7: the wait for a frame was unlimited and is now max(2 s, exposure + 0.5 s) after the exposure end; the drain before an exposure waited 100 ms per read and now waits 1 ms; the aggressive clear on abort (exposure set to 1 us, then drain) is gone, although the old code noted that SVBStopVideoCapture() does not cancel the exposure timer.\n- capture_single_frame() of the Guider Agent makes three attempts, which hides a single failure.\n- The CCD and guider devices share one SDK handle. Reconnecting only the CCD while the guider stays connected does not call SVBCloseCamera(). Whether this explains the failed reconnects is a hypothesis.\n- INDI fixed a similar hang on an SV605CC (https://github.com/indilib/indi-3rdparty/pull/1418) with one capture stop/start and a retaken exposure. This driver already stops and starts capture for every exposure, so that alone is probably not enough.\n\nProposed change, in indigo_ccd_svb.driver with regenerated outputs and a version bump:\n1. Extend the readout deadline to about 7 s after the exposure end for short exposures.\n2. Restore a thorough clear of a pending frame after an abort and after a timeout. Keep the drain before SVBStopVideoCapture() (SV305 Pro short exposures).\n3. After a readout timeout, recover inside the driver before reporting ALERT: first restart capture and retake the exposure once, then close and reopen the camera, restore its settings (camera mode, gain, offset, gamma, advanced controls, ROI, pixel format, exposure, cooler and target temperature) and retake it once. Cover single exposures and streaming. Abort and disconnect must interrupt the recovery, the guider device sharing the handle must keep working, and no wait may block the queue. Log each recovery step.\n\nTests: extend the fake SDK with a late first frame, a hang cleared by a capture restart, a hang cleared only by a reopen and a permanent hang; check restored settings, abort and disconnect during recovery, and a connected guider. Run the fake SDK suite and the SV305PRO hardware suite. Confirmation on the SV905C2 has to come from the reporting user; a debug log and answers about exposure time, streaming, the guider device and 3.0-7 behaviour are being requested and may change the design.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-28T09:04:01.094090Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "fdf3cb03-6e56-4831-9d0a-ab761c76d9f3",
+      "event": "ticket/created",
+      "at": "2026-12-28T09:04:01.095647Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "high",
+  "severity": "high",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-28T09:04:01.094090Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "02d43a179788c7f24e03505e5162c2e23d94753fd5aead9ef5f00749f4fac0fc"
+  }
+}
