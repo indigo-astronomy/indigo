@@ -2,6 +2,76 @@
 
 All notable changes to INDIGO framework will be documented in this file.
 
+# [3.0-13] - 28 Dec Mon 2026
+## Overall:
+- indigo_libs:
+	- fix small errors in the Sun, Moon and planet positions, caused by a wrong sign of the ecliptic latitude of the Earth and the obliquity of date used with J2000 coordinates
+	- fix timers and timeouts on macOS disturbed by changes of the system time
+
+- indigo_server:
+	- web UI: Scheduler page: the control panel shows the running and the next run with their times, and the total and remaining exposure of the running task
+	- web UI: Scheduler page: the Tonight chart shows only the targets with a run tonight, comets and asteroids given by orbital elements are drawn for the time of their runs
+	- web UI: Scheduler page: restore defaults task and target coordinates of the runs added
+	- web UI: Scheduler page: fix hook tasks counted as tasks
+	- web UI: Planner page: moving targets, task defaults and coordinates of the executions added
+	- web UI: Planner page: fix a half-typed settings value sent to the agent when the page is updated
+	- indigo_mount_nyx added as a static driver
+
+- behaviour common to many drivers:
+	- fix the mount not tracking after a GoTo with MOUNT_ON_COORDINATES_SET.TRACK when tracking was off before it, tracking is started at the end of the GoTo if the mount did not start it: mount_asi, mount_ioptron, mount_lx200, mount_nexstar
+
+
+## New drivers:
+- indigo_mount_nyx:
+	- PegasusAstro NYX mount driver added, it supports NYX-88, NYX-101, NYX-101 Pro and NYX-120 with firmware 1 and 2 over USB and network, with guiding, home, park, meridian limits and the faults reported by the mount
+
+
+## Driver changes:
+- indigo_agent_guider:
+	- AO calibration adapts its steps to the measured image motion and compensates for the tracking drift, fixes inconsistent calibrations with large image motion or drift
+
+- indigo_agent_imager:
+	- fix the barrier released again before all related Imager Agents have paused, and dithering started while some of them were still exposing
+
+- indigo_agent_planner:
+	- comets and asteroids can be planned from their orbital elements with @orbit, MPC one-line elements are accepted, or tracked with constant rates given by @motion
+	- task defaults added, a hook with the DEFAULTS trigger holds a common equipment setup applied before every ordinary and urgent execution, @defaults no skips it for a task
+	- ordinary executions are planned and started so that they end before the predictable start of an urgent task, instead of being interrupted by it
+	- AGENT_ABORT_PROCESS.ABORT_TASK added, it aborts the running execution and continues with the plan
+	- predicted and actual target coordinates are kept for every execution
+	- the track rate offset of the mount is cleared before and after every run, a failed or interrupted run no longer makes the next target drift
+
+- indigo_agent_scheduler:
+	- comets and asteroids can be planned from their orbital elements with @orbit, MPC one-line elements are accepted, the position and the track rates are calculated for every run
+	- AGENT_SCHEDULER_HOOKS.DEFAULTS added, the restore defaults task sets the equipment to a known state before every scheduled task, @defaults no skips it for a task
+	- tasks are planned and started so that they end before the known start of an urgent task, instead of being interrupted by it
+	- TARGET_TYPE and TARGET columns with the type and the coordinates of the target added to the plan, timeline and history, TARGET_TYPE also to the task list
+
+- indigo_agent_scripting:
+	- Sequencer.js: check_defaults() and prepend_defaults() added, they put a sequence with the default equipment settings in front of another one
+	- Sequencer.js: verbose messages are off by default, enable_verbose() turns them on
+
+- indigo_ccd_andor:
+	- fix the driver blocked and memory leaked when the initialization of a camera fails, and a possible crash with more cameras than supported
+
+- indigo_ccd_svb:
+	- fix exposures failing with a readout timeout after connect or until the camera is reconnected, e.g. SV905C2, the driver waits longer for the frame, restarts the capture or reopens the camera and repeats the exposure
+
+- indigo_focuser_ioptron:
+	- fix iAFS not connecting
+	- fix FOCUSER_REVERSE_MOTION failing when the focuser confirms the new direction with a delay
+
+- indigo_mount_asi:
+	- fix a MOUNT_TRACKING request sometimes ignored, it was overwritten by the position poll
+
+- indigo_mount_lx200:
+	- TeenAstro: firmware 1.6 supported, its tracking, GoTo, park, home and pier side states were not read
+	- TeenAstro: refused sync, home, park and unpark requests are reported, and more reasons of a refused GoTo are shown
+	- TeenAstro: fix a single damaged status reply ending a GoTo or changing the tracking and park state
+	- OnStep: fix a saved profile failing to load and the mount disconnected when the mount is parked, an unchanged MOUNT_PEC is accepted - #795
+	- ToupTek SH20: fix wrong coordinates shown for a moment at the end of a GoTo
+
+
 # [3.0-12] - 21 Dec Mon 2026
 ## Overall:
 - packaging:
