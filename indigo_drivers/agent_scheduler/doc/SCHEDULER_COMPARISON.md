@@ -28,9 +28,11 @@ The INDIGO scheduler is the most flexible and the easiest to automate of the gro
 - it runs headless and is controlled entirely through INDIGO properties;
 - its night plan is visible in advance;
 - the `VISIBILITY` strategy plans the whole night;
-- tasks can require a measured sky: cloud level, sky brightness and seeing, which only Voyager among the amateur tools approaches, with an SQM limit.
+- tasks can require a measured sky: cloud level, sky brightness and seeing, which only Voyager among the amateur tools approaches, with an SQM limit;
+- comets and asteroids are planned from their orbital elements;
+- observing time can be awarded to projects as hours per semester, and the scheduler keeps the account.
 
-It is behind in goal-driven progress: frame counts, image grading and per-filter rules.
+It is behind in goal-driven progress: frame counts, image grading and per-filter rules. For comets and asteroids it is behind ACP and Voyager in convenience: they look an object up by name, INDIGO needs its elements in the task.
 
 Its safety handling is on a par with the best of the group: an unsafe report aborts everything, runs an `UNSAFE` hook, and the scheduler resumes only after the conditions have been safe for a set time. The safety signal itself comes from the Auxiliary Agent, which computes `AGENT_AUX_SAFETY` from `AUX_WEATHER_SAFETY` of the selected aux devices; that is outside the scheduler and is not scored here.
 
@@ -200,6 +202,37 @@ The typical use is a broadband task with `@transparency clear` and `@seeing` nex
 
 Among the amateur tools only Voyager RoboTarget has a measured sky constraint, an SQM limit. N.I.N.A. Target Scheduler lists sky-condition constraints as planned; Ekos, ACP, SGP and APT react to weather only through safety. The model follows the constraint sets of ESO and Gemini (transparency, sky brightness, image quality), without their forecasts.
 
+### 11. Comets and asteroids planned from orbital elements (behind ACP and Voyager in convenience)
+
+A task can give the orbit of its target instead of fixed coordinates: `@orbit` takes one line of the Minor Planet Center files as it is, or the elements by keyword, for elliptic, parabolic and hyperbolic orbits. See [Moving targets](SCHEDULER.md#moving-targets).
+
+- **The planning follows the orbit.** The altitude, airmass, hour angle and Moon constraints, the score, the `VISIBILITY` plan, the count of the nights left and the `unreachable` flag all use the moving position.
+- **Each run gets fresh values.** The position seen from the site and the on-sky rates are computed at the start of every run and passed to the body, which slews and sets the track rate offset, so the same task runs unchanged night after night.
+- **Old elements are reported** when their epoch is more than 120 days away.
+- **Without elements**, `@target` with `@motion` takes a position and rates from an ephemeris.
+
+The others:
+
+| Scheduler | Comets and asteroids |
+|---|---|
+| ACP | looked up by name in local MPC databases, or MPC one-line elements in the plan; the position is computed at exposure time and the motion is tracked on mounts that can |
+| Voyager | RoboTarget "dynamic targets", from its orbit database filled from the MPC and the Lowell Observatory; planets and moons too since 2.3.12 |
+| N.I.N.A. Target Scheduler | not supported, according to its FAQ; the separate Orbitals plugin works in the Advanced Sequencer, outside the scheduler |
+| Ekos | KStars knows the objects, but a scheduler job keeps fixed coordinates |
+| SGP | no support found; users track by hand outside SGP |
+| APT | no support found; the position is taken from a planetarium program |
+
+### 12. Observing time awarded to projects
+
+With `AGENT_SCHEDULER_ACCOUNTING` on, every project has a quota in hours for a semester, and a task names its project with `@project`. See [Project time accounting](SCHEDULER.md#project-time-accounting).
+
+- A task starts only while its project has time left and the semester runs; otherwise it is `DEFERRED`, with the reason. Urgent tasks are not exempt.
+- Only successful runs are charged, with their measured run time without pauses; failed, interrupted and unsafe runs are free.
+- Both strategies plan within the remaining time of each project.
+- The time can be corrected by hand with a note, and every charge, correction and semester reset is in the history.
+
+No time quota was found in the documentation of the other tools of this group. ACP Scheduler, N.I.N.A. Target Scheduler and Voyager group their targets into projects or sets, without a budget of hours. The accounting is off by default, and a single user does not need it; it matters to a shared, school or small professional observatory.
+
 ## Where INDIGO is weaker or incomplete
 
 ### 1. No progress towards a goal in frames
@@ -229,7 +262,20 @@ Ekos and Voyager, and N.I.N.A. through its framing tool, generate the panels of 
 
 Ekos, N.I.N.A. Target Scheduler and ACP support a custom horizon for trees and buildings. In ACP the horizon curve belongs to ACP itself, not to ACP Scheduler: it is drawn in the Observatory preferences, and ACP uses it together with its minimum elevation for visibility and refuses slews below it. The Horizon constraint of ACP Scheduler is a single minimum elevation at every azimuth. INDIGO has a minimum altitude per task (`@altitude > deg`) and a global altitude band in `AGENT_SCHEDULER_SETTINGS`: `MIN_ALTITUDE` for every target, and `MAX_ALTITUDE` as a ceiling for the zenith blind spot of an alt-az or fork mount or the edge of a roof or dome opening. A target that can never stand within the band gets the flag `unreachable` in the task list. The band is the same at every azimuth, so it cannot follow trees or buildings in one direction and is not a horizon profile.
 
-### 6. Open items
+### 6. Limits for moving targets
+
+- **No lookup by name and no download of elements:** the elements are pasted into the task and updated by hand, where ACP and Voyager keep a database.
+- **Comets and asteroids only:** there is no target type for planets, moons or satellites; Voyager has planets and moons.
+- **Two-body orbits:** the planets and the nongravitational forces are neglected, so a close approach needs elements osculating within hours of the run, or an ephemeris.
+- **Constant rates during a run:** the curved path of a fast near-Earth object is not followed within a long run.
+
+### 7. Limits of the time accounting
+
+- There are no user accounts and no balancing between projects: a quota only allows or defers a start, it does not raise the priority of a project that is behind.
+- There is one kind of time per project, where LCO has separate standard, rapid-response and time-critical allocations.
+- The charge depends on the success of the run, not on the quality of the data; a refund is a manual adjustment.
+
+### 8. Open items
 
 - **No time limit:** `@duration` is a planning value, not a time limit. The `@timeout` key is planned but not implemented.
 - **Settings carry over:** the [task defaults](SCHEDULER.md#task-defaults) put the device selections, the camera and imager settings and a few mount and solver settings back in front of every task, for example camera mode, frame type, frame, gain, offset, dithering, filter offsets, FITS headers, track rate and solver filter, but the other agent settings left by one task carry over into the next, for example meridian flip and HA limits; the filter and the cooler are not part of the task defaults, because they are slow.
@@ -251,10 +297,12 @@ Professional observatories schedule at a different level from the tools above. T
 | Constraints on target position: altitude, airmass, HA, Moon, twilight, windows | all | yes, with a global minimum and maximum altitude, without a horizon profile or per-filter limits |
 | Constraints on measured conditions: seeing, transparency, sky brightness, water vapour | ESO, Gemini, ALMA, Rubin, LCO | yes: cloud level, sky brightness and airmass-scaled seeing, checked at the decision with a hold time; no forecasts |
 | Urgent targets interrupting the running observation | LCO, ESO, Gemini, RTS2; Rubin and ZTF for gravitational-wave follow-up | yes, `@priority urgent` or `AGENT_SCHEDULER_URGENT_TASK` |
+| Moving targets: comets, asteroids | LCO (orbital elements), Gemini (JPL Horizons), ESO and ALMA (ephemerides), RTS2 (MPC elements); Rubin and ZTF observe fixed survey fields | yes, `@orbit` with orbital elements, followed by the plan and every constraint; no lookup by name |
 | Optimising a whole night or longer | LCO and ZTF (integer programming), Rubin (simulated over the whole survey) | yes, `VISIBILITY` plans the whole night |
 | Cost of slews and filter changes in the plan | Rubin, ZTF | no |
 | Several telescopes scheduled together | LCO | no, one scheduler per observatory |
-| Programmes, time allocation and fairness between users | ESO, Gemini, ALMA, LCO | partly: per-project semester quotas in hours (`AGENT_SCHEDULER_PROJECT`), an awarded allocation that gates the starts and is charged with the run time; no fairness between users |
+| Projects and time accounting | ESO, Gemini, ALMA, LCO; ZTF balances its programmes | yes: per-project semester quotas in hours (`AGENT_SCHEDULER_PROJECT`) that gate the starts, limit the plan and are charged with the run time; one kind of time |
+| Fairness between users | ESO, Gemini, ALMA, LCO | no |
 | Cadence and revisit requirements | Rubin, ZTF, LCO | partly, with `@repeat … every` |
 | Data quality fed back into scheduling: an observation is repeated if the data are poor | ESO, Gemini, ALMA, Rubin | no |
 | Weather and safety | all | yes, an unsafe hold with hysteresis and `UNSAFE`/`SAFE` hooks |
@@ -265,16 +313,18 @@ Professional observatories schedule at a different level from the tools above. T
 - checking every constraint over the whole duration of an observation;
 - planning the whole night ahead;
 - a queue that a programme can feed through a single interface;
+- targets given by orbital elements, as at LCO;
+- time awarded to projects for a semester and charged for successful observations, as at LCO and Gemini;
 - constraint sets on the measured sky: transparency, sky brightness and seeing, in the manner of the ESO and Gemini observing conditions.
 
 **What it lacks:**
 - forecasts of the sky conditions and a model of the Moon's sky brightness in the plan;
 - the cost of slews and filter changes in the plan;
 - several telescopes in one plan;
-- fairness between users (per-project semester quotas exist);
+- fairness between users;
 - feedback from data quality.
 
-The cost of slews and filter changes, several telescopes in one plan, and fairness between users matter to observatories shared by many users and to surveys. They are out of scope for INDIGO and are not scored below. Time allocation itself is covered as far as one observatory needs it: a time allocation committee's award is entered as a quota in hours per project for a semester, and the scheduler starts a project's tasks only while its quota lasts. Sky-condition forecasts and data-quality feedback are in scope: they would help a single observatory too.
+The cost of slews and filter changes, several telescopes in one plan, and fairness between users matter to observatories shared by many users and to surveys. They are out of scope for INDIGO and are not scored below. Time allocation itself is covered as far as one observatory needs it, and is scored: a time allocation committee's award is entered as a quota in hours per project for a semester, and the scheduler starts a project's tasks only while its quota lasts. Sky-condition forecasts and data-quality feedback are in scope: they would help a single observatory too.
 
 ### Ranking of the professional systems
 
@@ -282,7 +332,7 @@ The professional systems are ranked separately from the tools of the next sectio
 
 Receivers of alerts (GCN, VOEvent, alert brokers) are not part of a scheduler: they are separate programs that feed urgent tasks to it, so they are out of scope here and the urgent-targets area scores only how the scheduler handles an urgent task once it arrives. Professional systems usually bundle such receivers; INDIGO accepts their tasks through `AGENT_SCHEDULER_URGENT_TASK`.
 
-The cost of slews and filter changes, several telescopes in one plan, and fairness between users are out of scope, as explained above, and are not scored; the per-project semester quotas are not scored either.
+The cost of slews and filter changes, several telescopes in one plan, and fairness between users are out of scope, as explained above, and are not scored. The accounting of the time awarded to projects is scored.
 
 | Area | LCO | Rubin | ESO VLT | Gemini | ALMA | ZTF | RTS2 | INDIGO |
 |---|---|---|---|---|---|---|---|---|
@@ -294,34 +344,43 @@ The cost of slews and filter changes, several telescopes in one plan, and fairne
 | Data quality fed back into scheduling | 1 | 2 | 3 | 3 | 3 | 1 | 1 | 0 |
 | Weather and safety | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
 | Flexibility of a task | 1 | 1 | 1 | 1 | 1 | 1 | 2 | 3 |
-| **Total (max 24)** | **19** | **20** | **19** | **19** | **17** | **17** | **15** | **17** |
+| Moving targets: comets, asteroids | 3 | 1 | 2 | 3 | 2 | 1 | 2 | 2 |
+| Projects and time accounting | 3 | 1 | 3 | 3 | 3 | 2 | 1 | 2 |
+| **Total (max 30)** | **25** | **22** | **24** | **25** | **22** | **20** | **18** | **21** |
 
 INDIGO's sky-conditions score is 2, level with LCO: it has transparency, sky brightness and airmass-scaled seeing with a hold time and an optional abort, but checks them against the readings of now and plans with the assumption that they last, where ESO, Gemini, ALMA and Rubin also use forecasts and models of the sky. INDIGO's target-position score is 2 because it has no horizon profile and no per-filter limits; its global altitude band is the same at every azimuth. Its flexibility scores 3 against 1 for the professional systems, whose tasks are declarative blocks run by fixed templates; see [A task is one plain-text document](#2-a-task-is-one-plain-text-document). Rubin and ZTF score 2 for urgent targets: both take gravitational-wave alerts into the scheduler and re-plan around them, but urgent follow-up is a small part of their operation and is driven by a fixed set of strategies.
 
+INDIGO scores 2 for moving targets: the plan and every constraint follow the orbit, but the elements are pasted by hand and the rates are constant during a run. LCO and Gemini score 3: LCO takes orbital elements in the request and has a portal that fetches them from the Minor Planet Center, Gemini takes the ephemeris from JPL Horizons. ESO and ALMA score 2 because they work from ephemerides prepared for the observation, RTS2 scores 2 for MPC elements stored as a target. Rubin and ZTF score 1: they serve moving objects by the choice of survey fields, such as twilight surveys or alerts for hazardous asteroids, not by following a target.
+
+INDIGO scores 2 for time accounting: a quota per project and semester that limits the starts and the plan and is charged for successful runs, but with one kind of time and no balancing. LCO, ESO, Gemini and ALMA score 3 for full allocation systems, for example the separate kinds of time of LCO or the charge classes of Gemini. ZTF scores 2 because it balances the shares of its programmes, Rubin 1 because it divides the time between parts of one survey, and RTS2 1: it has accounts and tickets for targets, but their effect on the selection was not found documented.
+
 By total:
 
-1. **Rubin feature-based scheduler (20):** the most advanced survey optimisation, with sky conditions, cadence and gravitational-wave follow-up.
-2. **LCO adaptive scheduler (19)**, **ESO VLT service mode (19)** and **Gemini queue (19)**, level:
-   - LCO: optimisation over a whole network, rapid response and cadence;
-   - ESO and Gemini: condition-driven queues with rapid response and data-quality feedback; the night astronomer takes part in the decisions, and the plan is not optimised as a whole.
-3. **ALMA dynamic scheduling (17)**, **ZTF scheduler (17)** and **INDIGO Scheduler Agent (17)**, level:
-   - ALMA: ranks live by the atmosphere and data quality;
-   - ZTF: optimises a survey night with integer programming and cadence;
-   - INDIGO: whole-night planning, urgent interruption, safety hold, measured sky conditions and script tasks, without data-quality feedback or a horizon profile.
-4. **RTS2 (15):** a robotic observatory system with priority selection and urgent interruption; the closest to INDIGO in purpose.
+1. **LCO adaptive scheduler (25)** and **Gemini queue (25)**, level:
+   - LCO: optimisation over a whole network, rapid response, cadence, orbital elements and time allocations;
+   - Gemini: a condition-driven queue with rapid response, data-quality feedback, targets from JPL Horizons and detailed time accounting; the plan is not optimised as a whole.
+2. **ESO VLT service mode (24):** as Gemini, with the ephemeris of a moving target supplied by the observer; the night astronomer takes part in the decisions.
+3. **Rubin feature-based scheduler (22)** and **ALMA dynamic scheduling (22)**, level:
+   - Rubin: the most advanced survey optimisation, with sky conditions, cadence and gravitational-wave follow-up; as a single survey it has little use for moving targets and project accounts;
+   - ALMA: ranks live by the atmosphere and data quality, and balances the shares of its partners.
+4. **INDIGO Scheduler Agent (21):** whole-night planning, urgent interruption, safety hold, measured sky conditions, script tasks, orbital elements and project quotas, without data-quality feedback or a horizon profile.
+5. **ZTF scheduler (20):** optimises a survey night with integer programming, cadence and programme balance.
+6. **RTS2 (18):** a robotic observatory system with priority selection, urgent interruption and MPC elements; the closest to INDIGO in purpose.
+
+The two new areas favour observatories that serve many programmes over single surveys: that is why Rubin moves down from the first place it had without them.
 
 INDIGO's gap:
 - re-running a task whose frames or measured conditions were poor would add 2;
 - a horizon profile would add 1;
 - a predicted sky brightness of the Moon, so that `@sky` is planned and not only checked, would add 1 to sky conditions.
 
-With these, INDIGO would score about 20 to 21 of 24, level with the leading professional systems.
+With these, INDIGO would score about 25 of 30, level with the leading professional systems. A lookup of comets and asteroids by name would add 1 more.
 
 The professional systems are not included in the ranking below, which compares tools for single amateur and small professional observatories.
 
 ## Ranking
 
-The ranking scores each scheduler from 0 to 3 in nine areas of scheduling capability: 0 means missing, 1 basic, 2 good, 3 most advanced in this group. The user interface is left out, as above. The scores are a judgement based on the comparison above, not measurements; a different weighting of the areas can change close positions.
+The ranking scores each scheduler from 0 to 3 in eleven areas of scheduling capability: 0 means missing, 1 basic, 2 good, 3 most advanced in this group. The user interface is left out, as above. The scores are a judgement based on the comparison above, not measurements; a different weighting of the areas can change close positions.
 
 | Area | INDIGO | ACP | Voyager | N.I.N.A. TS | Ekos | SGP | APT |
 |---|---|---|---|---|---|---|---|
@@ -334,50 +393,59 @@ The ranking scores each scheduler from 0 to 3 in nine areas of scheduling capabi
 | Flexibility of a task | 3 | 2 | 2 | 2 | 1 | 1 | 1 |
 | Night automation: startup, shutdown, idle, night events | 3 | 3 | 3 | 2 | 2 | 2 | 2 |
 | Headless operation and remote control | 3 | 2 | 2 | 1 | 1 | 1 | 0 |
-| **Capability (max 27)** | **24** | **20** | **19** | **15** | **13** | **9** | **5** |
+| Moving targets: comets, asteroids | 2 | 3 | 3 | 0 | 1 | 0 | 0 |
+| Projects and time accounting | 3 | 1 | 1 | 1 | 0 | 0 | 0 |
+| **Capability (max 33)** | **29** | **24** | **23** | **16** | **14** | **9** | **5** |
 
 By capability:
 
 INDIGO scores 3 for sky conditions, the most advanced in this group: cloud level, sky brightness and airmass-scaled seeing per task, with a hold time and an optional abort. Voyager scores 1 for its SQM limit; the others react to the weather only through safety. In the combined ranking below, next to the professional systems, the same INDIGO feature scores 2. INDIGO's constraints score 2 because it has no horizon profile and no per-filter limits; its global altitude band is the same at every azimuth. Its flexibility scores 3 because a task is a full program with access to the whole bus, as explained in [A task is one plain-text document](#2-a-task-is-one-plain-text-document). Ekos scores 2 for urgent targets: its greedy scheduler interrupts a running job when a higher-priority job becomes eligible, although it has no explicit urgent class.
 
-1. **INDIGO Scheduler Agent (24):** the most advanced planning, sky conditions, urgent handling, task flexibility and headless operation, with safety handling level with ACP and Voyager; held back by progress counted in runs rather than frames and by the missing horizon profile.
-2. **ACP Scheduler (20):** complete and balanced: urgent targets, safety, constraints and night automation, with no weak area except measured sky conditions.
-3. **Voyager RoboTarget (19):** strong safety and goal tracking and an SQM limit, without whole-night planning or urgent interruption.
-4. **N.I.N.A. Target Scheduler (15):** the best progress tracking with image grading and per-filter rules, with safety through N.I.N.A. and no urgent interruption.
-5. **Ekos Scheduler (13):** a capable greedy scheduler with safety handling, frame counts and interruption by higher-priority jobs.
+For moving targets ACP and Voyager score 3 and INDIGO 2: all three follow the orbit, but ACP and Voyager find the object by name in a database, while INDIGO needs its elements in the task. Ekos scores 1 because KStars gives the position when the job is made, but the job keeps it. N.I.N.A. Target Scheduler scores 0 because its FAQ excludes moving targets; the Orbitals plugin works outside it. For time accounting INDIGO scores 3 as the only one with a time budget; 1 stands for targets grouped into projects or sets without a budget. A zero for SGP and APT means that no support was found.
+
+1. **INDIGO Scheduler Agent (29):** the most advanced planning, sky conditions, time accounting, task flexibility and headless operation, with urgent handling level with ACP and safety handling level with ACP and Voyager; held back by progress counted in runs rather than frames, by the missing horizon profile and by comets and asteroids without a lookup by name.
+2. **ACP Scheduler (24):** complete and balanced: urgent targets, safety, constraints, comets and asteroids and night automation; weak only in measured sky conditions and time accounting.
+3. **Voyager RoboTarget (23):** strong safety and goal tracking, comets and asteroids from its own orbit database and an SQM limit, without whole-night planning or urgent interruption.
+4. **N.I.N.A. Target Scheduler (16):** the best progress tracking with image grading and per-filter rules, with safety through N.I.N.A., no urgent interruption and no moving targets.
+5. **Ekos Scheduler (14):** a capable greedy scheduler with safety handling, frame counts and interruption by higher-priority jobs.
 6. **Sequence Generator Pro (9):** target order and simple limits, with safety and recovery.
 7. **APT SessionCraft (5):** user-defined triggers without planning, with a safety-monitor reaction.
 
-INDIGO leads the capability ranking; with a horizon profile it would score 25.
+INDIGO leads the capability ranking, also without the two new areas (24, before ACP with 20). With a horizon profile it would score 30. For a single user without projects the time accounting has no value; without that area INDIGO scores 26 of 30, ACP 23 and Voyager 22.
 
 ## Combined ranking
 
-This ranking puts the professional systems and the amateur tools on one scale. It merges the areas of both rankings and leaves out the three multi-user areas that are out of scope (cost of slews and filter changes, several telescopes in one plan, fairness between users and the time allocation beyond per-project quotas):
+This ranking puts the professional systems and the amateur tools on one scale. It merges the areas of both rankings and leaves out the three areas that are out of scope (cost of slews and filter changes, several telescopes in one plan, fairness between users):
 - night planning and optimisation of the plan merge into one area;
 - progress towards goals and data quality fed back into scheduling merge into one area;
 - night automation and headless operation come from the amateur ranking;
+- moving targets and time accounting are common to both rankings;
 - the others are common to both or come from the professional ranking.
 
 Each area is scored from 0 to 3, where 3 is the most advanced among all fourteen systems. Some scores therefore differ from the two rankings above, where 3 meant the most advanced within that group: the other amateur tools' planning drops to 1 next to the systems that plan the whole night. Night automation and headless operation score the scheduler together with the control system it runs in; ESO, Gemini and ALMA score lower there because operators run the night. The scores are a judgement based on published descriptions, not measurements.
 
-| Area | Rubin | LCO | INDIGO | ZTF | ESO VLT | Gemini | RTS2 | ALMA | ACP | Voyager | N.I.N.A. TS | Ekos | SGP | APT |
+| Area | LCO | Rubin | INDIGO | Gemini | ESO VLT | ZTF | ALMA | RTS2 | ACP | Voyager | N.I.N.A. TS | Ekos | SGP | APT |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Night planning and optimisation | 3 | 3 | 3 | 3 | 1 | 1 | 1 | 2 | 1 | 1 | 1 | 1 | 1 | 0 |
+| Night planning and optimisation | 3 | 3 | 3 | 1 | 1 | 3 | 2 | 1 | 1 | 1 | 1 | 1 | 1 | 0 |
 | Constraints on target position | 3 | 3 | 2 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 2 | 1 | 1 |
-| Constraints on measured sky conditions | 3 | 2 | 2 | 1 | 3 | 3 | 1 | 3 | 0 | 1 | 0 | 0 | 0 | 0 |
-| Urgent targets interrupting the running work | 2 | 3 | 3 | 2 | 3 | 3 | 3 | 1 | 3 | 0 | 0 | 2 | 0 | 0 |
-| Cadence and revisits | 3 | 3 | 1 | 3 | 2 | 2 | 1 | 1 | 1 | 1 | 0 | 0 | 0 | 0 |
-| Goals and data quality | 2 | 1 | 1 | 1 | 3 | 3 | 1 | 3 | 2 | 2 | 3 | 2 | 1 | 0 |
+| Constraints on measured sky conditions | 2 | 3 | 2 | 3 | 3 | 1 | 3 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
+| Urgent targets interrupting the running work | 3 | 2 | 3 | 3 | 3 | 2 | 1 | 3 | 3 | 0 | 0 | 2 | 0 | 0 |
+| Cadence and revisits | 3 | 3 | 1 | 2 | 2 | 3 | 1 | 1 | 1 | 1 | 0 | 0 | 0 | 0 |
+| Goals and data quality | 1 | 2 | 1 | 3 | 3 | 1 | 3 | 1 | 2 | 2 | 3 | 2 | 1 | 0 |
 | Weather and safety | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 2 | 2 | 2 | 1 |
-| Flexibility of a task | 1 | 1 | 3 | 1 | 1 | 1 | 2 | 1 | 2 | 2 | 2 | 1 | 1 | 1 |
-| Night automation | 3 | 3 | 3 | 3 | 1 | 1 | 3 | 1 | 3 | 3 | 2 | 2 | 2 | 2 |
-| Headless operation and remote control | 3 | 3 | 3 | 3 | 2 | 2 | 3 | 2 | 2 | 2 | 1 | 1 | 1 | 0 |
-| **Total (max 30)** | **26** | **25** | **24** | **23** | **22** | **22** | **21** | **20** | **20** | **18** | **14** | **13** | **9** | **5** |
+| Flexibility of a task | 1 | 1 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 2 | 2 | 1 | 1 | 1 |
+| Night automation | 3 | 3 | 3 | 1 | 1 | 3 | 1 | 3 | 3 | 3 | 2 | 2 | 2 | 2 |
+| Headless operation and remote control | 3 | 3 | 3 | 2 | 2 | 3 | 2 | 3 | 2 | 2 | 1 | 1 | 1 | 0 |
+| Moving targets: comets, asteroids | 3 | 1 | 2 | 3 | 2 | 1 | 2 | 2 | 3 | 3 | 0 | 1 | 0 | 0 |
+| Projects and time accounting | 3 | 1 | 2 | 3 | 3 | 2 | 3 | 1 | 1 | 1 | 1 | 0 | 0 | 0 |
+| **Total (max 36)** | **31** | **28** | **28** | **28** | **27** | **26** | **25** | **24** | **24** | **22** | **15** | **14** | **9** | **5** |
 
 Notes on individual scores:
 - INDIGO scores 3 for flexibility of a task, the only 3 in the table: a task is a full program with access to the whole bus, and the hooks use the same language. See [A task is one plain-text document](#2-a-task-is-one-plain-text-document).
 - INDIGO's target-position score is 2: it has no horizon profile and no per-filter limits. Its global minimum and maximum altitude are the same at every azimuth.
 - INDIGO scores 2 for sky conditions, level with LCO: transparency, sky brightness and airmass-scaled seeing per task with a hold time and an optional abort, but checked against the readings of now and planned as if they last, without the forecasts and sky models of ESO, Gemini, ALMA and Rubin. It is the 3 of the amateur ranking above.
+- INDIGO scores 2 for moving targets, behind LCO, Gemini, ACP and Voyager: the plan follows the orbit, but the elements are pasted by hand.
+- INDIGO scores 2 for time accounting: quotas per project and semester that limit the starts and the plan, without the kinds of time and the balancing of the large observatories. It is the 3 of the amateur ranking above.
 - Voyager scores 1 for sky conditions: RoboTarget can use a sky-quality (SQM) limit.
 - N.I.N.A. Target Scheduler has no sky-condition constraints yet; its documentation lists them as planned.
 - Ekos scores 2 for urgent targets because its greedy scheduler interrupts a running job for a higher-priority one, and 0 for cadence because it repeats jobs without a revisit interval.
@@ -386,25 +454,43 @@ Notes on individual scores:
 
 By total:
 
-1. **Rubin (26)**
-2. **LCO (25)**
-3. **INDIGO Scheduler Agent (24)**, the leading amateur tool
-4. **ZTF (23)**
-5. **ESO VLT (22)** and **Gemini (22)**
-6. **RTS2 (21)**
-7. **ALMA (20)** and **ACP Scheduler (20)**
-8. **Voyager RoboTarget (18)**
-9. **N.I.N.A. Target Scheduler (14)**
-10. **Ekos Scheduler (13)**
-11. **Sequence Generator Pro (9)**
-12. **APT SessionCraft (5)**
+1. **LCO (31)**
+2. **Rubin (28)**, **INDIGO Scheduler Agent (28)**, the leading amateur tool, and **Gemini (28)**
+3. **ESO VLT (27)**
+4. **ZTF (26)**
+5. **ALMA (25)**
+6. **RTS2 (24)** and **ACP Scheduler (24)**
+7. **Voyager RoboTarget (22)**
+8. **N.I.N.A. Target Scheduler (15)**
+9. **Ekos Scheduler (14)**
+10. **Sequence Generator Pro (9)**
+11. **APT SessionCraft (5)**
 
-INDIGO is behind only Rubin and LCO, ahead of ZTF, ESO and Gemini, and ahead of every other amateur tool. Its strengths are night planning, task flexibility, urgent interruption, safety handling, night automation and headless operation, and it now has no zero. A horizon profile (+1) would bring it to 25, level with LCO; data-quality reruns (+1 to 2) and a predicted sky brightness of the Moon (+1) to about 26 to 28, level with or above Rubin.
+INDIGO is behind only LCO, level with Rubin and Gemini, and ahead of every other amateur tool. Its strengths are night planning, task flexibility, urgent interruption, safety handling, night automation and headless operation, and it has no zero. Orbital elements and project quotas add 4 points; without these two areas it had 24 of 30, behind Rubin (26) and LCO (25). A horizon profile (+1) would bring it to 29; data-quality reruns (+1 to 2) and a predicted sky brightness of the Moon (+1) to about 31 to 32, level with LCO. Differences of one or two points are within the uncertainty of the scores.
 
 ## Suggested priorities
 
 1. **Progress towards a goal in frames per filter**, possibly with image grading.
 2. **Per-filter constraints** and a **horizon profile**.
 3. **Mosaics** and **`@timeout`**.
-4. Optionally a **warning level** between safe and unsafe that stops new tasks but lets the running one finish.
-5. From the professional systems: **feedback from data quality**, so that a run with poor frames, or one whose measured conditions fell outside its limits, does not count toward `@repeat`, and a **predicted sky brightness of the Moon** in the plan, so that `@sky` is planned and not only checked. Both are possible later extensions of the implemented [Sky condition constraints](SCHEDULER.md#sky-condition-constraints) (`@transparency`, `@sky`, `@seeing`, `@conditions`).
+4. **Lookup of comets and asteroids by name** with automatically updated elements, in the scheduler or in the client that writes the task.
+5. Optionally a **warning level** between safe and unsafe that stops new tasks but lets the running one finish.
+6. From the professional systems: **feedback from data quality**, so that a run with poor frames, or one whose measured conditions fell outside its limits, does not count toward `@repeat`, and a **predicted sky brightness of the Moon** in the plan, so that `@sky` is planned and not only checked. Both are possible later extensions of the implemented [Sky condition constraints](SCHEDULER.md#sky-condition-constraints) (`@transparency`, `@sky`, `@seeing`, `@conditions`).
+
+## Sources for moving targets and time accounting
+
+Read in December 2026, partly as search excerpts; a missing feature means that none was found, not that its absence is proven.
+
+- LCO: [developer documentation](https://developers.lco.global/), [NEOExchange](https://arxiv.org/html/2102.10144v1)
+- Gemini: [non-sidereal targets](https://www.gemini.edu/observing/phase-ii-requesting-monitoring-observations/non-sidereal-targets), [observing policies](https://www.gemini.edu/observing/policies)
+- ESO: [moving targets](https://www.eso.org/sci/observing/phase2/SMSpecial/MovingTargets.html), [execution overheads](https://www.hq.eso.org/sci/observing/phase2_p115/SMPolicies/ExecutionOverheads.html)
+- ALMA: [Proposer's Guide](https://almascience.eso.org/proposing/proposers-guide), [user policies](https://almascience.eso.org/documents-and-tools/cycle3/alma-user-policies)
+- Rubin: [target-of-opportunity system](https://arxiv.org/html/2607.00217v1), [RTN-011](https://rtn-011.lsst.io/v/v5.1/RTN-011.pdf)
+- ZTF: [surveys and scheduler](https://arxiv.org/pdf/1905.02209), [twilight survey](https://arxiv.org/pdf/2409.15263)
+- RTS2: [MPC elements](https://rts2.org/wiki/doku.php?id=howto:mpec), [class list](http://rts-2.sourceforge.net/doc/html/annotated.html)
+- ACP: [observing plans](http://solo.dc3.com/ar/RefDocs/HelpFiles/ACP81Help/planfmt.html)
+- Voyager: [RoboTarget dynamic targets](https://forum.starkeeper.it/t/robotarget-new-dynamic-targets-robotic-automation/4514), [release 2.3.12](https://forum.starkeeper.it/t/voyager-2-3-12-release-built-2025-02-16-32bit-and-64bit/5325/1), [orbit data](https://wiki.starkeeper.it/index.php/RoboOrbits_Data)
+- N.I.N.A. Target Scheduler: [FAQ](https://tcpalmer.github.io/nina-scheduler/faqs.html)
+- Ekos: [scheduler source](https://github.com/KDE/kstars/tree/master/kstars/ekos/scheduler)
+- SGP: [forum on comet tracking](https://forum.sequencegeneratorpro.com/t/comet-tracking/14245)
+- APT: [comets on Cloudy Nights](https://www.cloudynights.com/forums/topic/856211-apt-goto-track-comets/)
