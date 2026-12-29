@@ -2197,8 +2197,8 @@ static void accounting_on(time_t start) {
 	scheduler_accounting_init(&accounting);
 	accounting.enabled = true;
 	accounting.start = start;
-	scheduler_accounting_set(&accounting, "M31", true, 20 * 3600, false, 0, NULL, false, 0, error, sizeof(error));
-	scheduler_accounting_set(&accounting, "Comets", true, 2 * 3600, false, 0, NULL, true, 3 * 3600, error, sizeof(error));
+	scheduler_accounting_set(&accounting, "M31", false, true, 20 * 3600, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error));
+	scheduler_accounting_set(&accounting, "Comets", false, true, 2 * 3600, false, 0, NULL, true, 3 * 3600, NULL, -1, error, sizeof(error));
 	model.accounting = &accounting;
 }
 
@@ -2327,6 +2327,15 @@ static void test_accounting_rows(void) {
 	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
 	ASSERT_STREQ("#12 | M31 | DEFERRED | quota exhausted | high 70 | 0/1 | 0 | 1h15 set | - | - | - | Comets | project 'Comets' quota exhausted (-1h00)", row);
 	task->unplanned = false;
+	// an expired project: its own block before the quota
+	int comets = scheduler_accounting_find(&accounting, "Comets");
+	accounting.projects[comets].expired = true;
+	scheduler_task_flags(&model, task, flags, sizeof(flags));
+	ASSERT_STREQ("project expired", flags);
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_TRUE(strstr(row, "| DEFERRED | project expired |") != NULL);
+	ASSERT_TRUE(strstr(row, "| Comets | project 'Comets' has expired, it has no quota in semester '") != NULL);
+	accounting.projects[comets].expired = false;
 	*task->header.project = 0;
 	task->account_generation = 0;
 	scheduler_task_flags(&model, task, flags, sizeof(flags));

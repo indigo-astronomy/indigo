@@ -60,38 +60,51 @@ void save_config(indigo_device *device) {
 		indigo_save_property(device, NULL, property);
 		indigo_release_property(property);
 	}
-	// a project with its quota of the next semester only while it has one; a next-only project with its quota of the next semester alone
+	// a project with its quota of the next semester only while it has one, its title only when it has one, CONTINUES and EXPIRED only when they are set; a next-only project with its quota of the next semester, its title and CONTINUES alone. A configuration without these is as before them
 	int order[SCHEDULER_MAX_PROJECTS];
 	int projects = scheduler_accounting_listing(acc, order);
 	for (int i = 0; i < projects; i++) {
 		char next[32] = "";
+		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, 9);
+		int count = 0;
+		const char *title;
+		bool continues, expired = false;
 		if (order[i] < 0) {
 			scheduler_next_quota *entry = acc->next_quotas - 1 - order[i];
 			scheduler_hours_decimal(entry->quota, next, sizeof(next));
-			indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
-			indigo_init_text_item(property->items + 0, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", entry->name);
-			indigo_init_text_item(property->items + 1, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Next quota (h)", next);
-			indigo_save_property(device, NULL, property);
-			indigo_release_property(property);
-			continue;
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", entry->name);
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Next quota (h)", next);
+			title = entry->title;
+			continues = entry->continues;
+		} else {
+			scheduler_project *project = acc->projects + order[i];
+			char quota[32], used[32];
+			scheduler_hours_decimal(project->quota, quota, sizeof(quota));
+			scheduler_hours_decimal(project->used_time, used, sizeof(used));
+			int index = acc->next_set ? scheduler_accounting_find_next(acc, project->name) : -1;
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", project->name);
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME, "Quota (h)", quota);
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME, "Adjust (h)", "");
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME, "Note", "");
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME, "Used (h)", used);
+			if (index >= 0) {
+				scheduler_hours_decimal(acc->next_quotas[index].quota, next, sizeof(next));
+				indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Next quota (h)", next);
+			}
+			title = project->title;
+			continues = project->continues;
+			expired = project->expired;
 		}
-		scheduler_project *project = acc->projects + order[i];
-		char quota[32], used[32];
-		scheduler_hours_decimal(project->quota, quota, sizeof(quota));
-		scheduler_hours_decimal(project->used_time, used, sizeof(used));
-		int index = acc->next_set ? scheduler_accounting_find_next(acc, project->name) : -1;
-		if (index >= 0) {
-			scheduler_hours_decimal(acc->next_quotas[index].quota, next, sizeof(next));
+		if (*title) {
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "Title", title);
 		}
-		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, index >= 0 ? 6 : 5);
-		indigo_init_text_item(property->items + 0, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", project->name);
-		indigo_init_text_item(property->items + 1, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME, "Quota (h)", quota);
-		indigo_init_text_item(property->items + 2, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME, "Adjust (h)", "");
-		indigo_init_text_item(property->items + 3, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME, "Note", "");
-		indigo_init_text_item(property->items + 4, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME, "Used (h)", used);
-		if (index >= 0) {
-			indigo_init_text_item(property->items + 5, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Next quota (h)", next);
+		if (continues) {
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_CONTINUES_ITEM_NAME, "Continues", "yes");
 		}
+		if (expired) {
+			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_EXPIRED_ITEM_NAME, "Expired", "yes");
+		}
+		property->count = count;
 		indigo_save_property(device, NULL, property);
 		indigo_release_property(property);
 	}

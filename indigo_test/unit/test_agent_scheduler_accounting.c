@@ -39,7 +39,7 @@ static scheduler_accounting acc;
 static char error[INDIGO_VALUE_SIZE];
 
 static int add_project(const char *name, double quota_hours) {
-	return scheduler_accounting_set(&acc, name, true, (long long)(quota_hours * HOUR), false, 0, NULL, false, 0, error, sizeof(error));
+	return scheduler_accounting_set(&acc, name, false, true, (long long)(quota_hours * HOUR), false, 0, NULL, false, 0, NULL, -1, error, sizeof(error));
 }
 
 static void task_of(scheduler_task *task, const char *project) {
@@ -104,21 +104,21 @@ static void test_hours_parse(void) {
 static void test_name_matching(void) {
 	scheduler_accounting_init(&acc);
 	ASSERT_EQ_INT(1, (int)acc.generation);
-	ASSERT_EQ_INT(0, add_project("  M31 Survey ", 20));
-	ASSERT_STREQ("M31 Survey", acc.projects[0].name);
+	ASSERT_EQ_INT(0, add_project("  M31-Survey ", 20));
+	ASSERT_STREQ("M31-Survey", acc.projects[0].name);
 	ASSERT_EQ_INT(2, (int)acc.generation);
-	ASSERT_EQ_INT(0, scheduler_accounting_find(&acc, "m31 survey"));
-	ASSERT_EQ_INT(0, scheduler_accounting_find(&acc, "\tM31 SURVEY  "));
+	ASSERT_EQ_INT(0, scheduler_accounting_find(&acc, "m31-survey"));
+	ASSERT_EQ_INT(0, scheduler_accounting_find(&acc, "\tM31-SURVEY  "));
 	ASSERT_EQ_INT(-1, scheduler_accounting_find(&acc, "M31"));
 	ASSERT_EQ_INT(-1, scheduler_accounting_find(&acc, ""));
 	// a change keeps the stored spelling and the generation
-	ASSERT_EQ_INT(0, add_project("M31 SURVEY", 25));
-	ASSERT_STREQ("M31 Survey", acc.projects[0].name);
+	ASSERT_EQ_INT(0, add_project("M31-SURVEY", 25));
+	ASSERT_STREQ("M31-Survey", acc.projects[0].name);
 	ASSERT_EQ_INT(25 * HOUR, (int)acc.projects[0].quota);
 	ASSERT_EQ_INT(2, (int)acc.generation);
 	// names that cannot be a @project are refused
 	ASSERT_EQ_INT(-1, add_project("a|b", 1));
-	ASSERT_TRUE(strstr(error, "'|'") != NULL);
+	ASSERT_STREQ("Project 'a|b' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes", error);
 	ASSERT_EQ_INT(-1, add_project("", 1));
 	ASSERT_EQ_INT(-1, add_project("tab\x01", 1));
 	char name[64];
@@ -132,7 +132,7 @@ static void test_name_matching(void) {
 	ASSERT_EQ_INT(-1, add_project(name, 1));
 	// a task finds its project by @project, cached until the table changes
 	scheduler_task task;
-	task_of(&task, "m31 survey");
+	task_of(&task, "m31-survey");
 	ASSERT_EQ_INT(1, scheduler_accounting_resolve(&acc, &task));
 	ASSERT_EQ_INT((int)acc.generation, (int)task.account_generation);
 	task_of(&task, "Unknown");
@@ -153,37 +153,37 @@ static void test_project_limit(void) {
 		snprintf(name, sizeof(name), "P%03d", i);
 		ASSERT_EQ_INT(i, add_project(name, 1));
 	}
-	ASSERT_EQ_INT(-1, add_project("one too many", 1));
+	ASSERT_EQ_INT(-1, add_project("one-too-many", 1));
 	ASSERT_STREQ("Project rejected: at most 256 projects", error);
 	// a known project can still be changed, a deleted one frees a slot
 	ASSERT_EQ_INT(7, add_project("p007", 2));
 	scheduler_accounting_delete(&acc, "P010");
-	ASSERT_EQ_INT(10, add_project("one more", 1));
+	ASSERT_EQ_INT(10, add_project("one-more", 1));
 }
 
 static void test_set_rules(void) {
 	scheduler_accounting_init(&acc);
 	// a new project needs a QUOTA
-	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "A", false, 0, false, 0, NULL, false, 0, error, sizeof(error)));
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "A", false, false, 0, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error)));
 	ASSERT_STREQ("Project 'A' rejected: a new project needs a QUOTA", error);
 	ASSERT_EQ_INT(0, add_project("A", 20));
 	// an ADJUST needs a NOTE and must not make USED negative
-	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "A", false, 0, true, HOUR, "", false, 0, error, sizeof(error)));
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "A", false, false, 0, true, HOUR, "", false, 0, NULL, -1, error, sizeof(error)));
 	ASSERT_STREQ("Project 'A' rejected: an ADJUST needs a NOTE", error);
-	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "A", false, 0, true, 3 * HOUR + 15 * 60, "dome fault", false, 0, error, sizeof(error)));
+	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "A", false, false, 0, true, 3 * HOUR + 15 * 60, "dome fault", false, 0, NULL, -1, error, sizeof(error)));
 	ASSERT_EQ_INT(3 * HOUR + 15 * 60, (int)acc.projects[0].used_time);
-	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "A", false, 0, true, -4 * HOUR, "refund", false, 0, error, sizeof(error)));
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "A", false, false, 0, true, -4 * HOUR, "refund", false, 0, NULL, -1, error, sizeof(error)));
 	ASSERT_EQ_INT(3 * HOUR + 15 * 60, (int)acc.projects[0].used_time);
 	// a refund
-	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "A", false, 0, true, -HOUR, "refund", false, 0, error, sizeof(error)));
+	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "A", false, false, 0, true, -HOUR, "refund", false, 0, NULL, -1, error, sizeof(error)));
 	ASSERT_EQ_INT(2 * HOUR + 15 * 60, (int)acc.projects[0].used_time);
 	// an empty QUOTA keeps the quota
-	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "a", false, 0, false, 0, NULL, false, 0, error, sizeof(error)));
+	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "a", false, false, 0, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error)));
 	ASSERT_EQ_INT(20 * HOUR, (int)acc.projects[0].quota);
 	// the configuration restores USED, also of a new project
-	ASSERT_EQ_INT(1, scheduler_accounting_set(&acc, "B", true, 10 * HOUR, false, 0, NULL, true, 11 * HOUR, error, sizeof(error)));
+	ASSERT_EQ_INT(1, scheduler_accounting_set(&acc, "B", false, true, 10 * HOUR, false, 0, NULL, true, 11 * HOUR, NULL, -1, error, sizeof(error)));
 	ASSERT_EQ_INT(11 * HOUR, (int)acc.projects[1].used_time);
-	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "A", true, 20 * HOUR, false, 0, NULL, true, 0, error, sizeof(error)));
+	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "A", false, true, 20 * HOUR, false, 0, NULL, true, 0, NULL, -1, error, sizeof(error)));
 	ASSERT_EQ_INT(0, (int)acc.projects[0].used_time);
 }
 
@@ -196,11 +196,11 @@ static void test_start_rule(void) {
 	ASSERT_EQ_INT(ACCOUNT_NO_PROJECT, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
 	ASSERT_STREQ("no @project, accounting is on", reason);
 	ASSERT_STREQ("no project", scheduler_account_flag(ACCOUNT_NO_PROJECT));
-	task_of(&task, "M31 survey");
+	task_of(&task, "M31-survey");
 	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
-	ASSERT_STREQ("project 'M31 survey' is not known", reason);
+	ASSERT_STREQ("project 'M31-survey' is not known", reason);
 	ASSERT_STREQ("unknown project", scheduler_account_flag(ACCOUNT_UNKNOWN_PROJECT));
-	add_project("M31 Survey", 2);
+	add_project("M31-Survey", 2);
 	// no semester yet
 	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
 	ASSERT_STREQ("no semester start set", reason);
@@ -212,16 +212,16 @@ static void test_start_rule(void) {
 	// a 3h run with 2h left may start, the duration need not fit
 	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, 3 * HOUR, T_NOW, reason, sizeof(reason)));
 	ASSERT_STREQ("", reason);
-	ASSERT_EQ_INT(0, scheduler_accounting_charge(&acc, "m31 survey", 3 * HOUR));
+	ASSERT_EQ_INT(0, scheduler_accounting_charge(&acc, "m31-survey", 3 * HOUR));
 	ASSERT_TRUE(scheduler_accounting_remaining(acc.projects) == -HOUR);
 	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
-	ASSERT_STREQ("project 'M31 Survey' quota exhausted (-1h00)", reason);
+	ASSERT_STREQ("project 'M31-Survey' quota exhausted (-1h00)", reason);
 	ASSERT_STREQ("quota exhausted", scheduler_account_flag(ACCOUNT_EXHAUSTED));
 	// REMAINING exactly 0 is exhausted too
-	scheduler_accounting_set(&acc, "M31 survey", true, 3 * HOUR, false, 0, NULL, false, 0, error, sizeof(error));
+	scheduler_accounting_set(&acc, "M31-survey", false, true, 3 * HOUR, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error));
 	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
-	ASSERT_STREQ("project 'M31 Survey' quota exhausted (0h00)", reason);
-	scheduler_accounting_set(&acc, "M31 survey", true, 3 * HOUR + 1, false, 0, NULL, false, 0, error, sizeof(error));
+	ASSERT_STREQ("project 'M31-Survey' quota exhausted (0h00)", reason);
+	scheduler_accounting_set(&acc, "M31-survey", false, true, 3 * HOUR + 1, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error));
 	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
 	// a run must end at or before END
 	ASSERT_TRUE(scheduler_accounting_set_semester(&acc, "2026B", "2026-11-01T00:00:00Z", "2026-11-12T13:00:00Z", "", "", "", error, sizeof(error)));
@@ -291,26 +291,35 @@ static void test_reset(void) {
 
 static void test_rows(void) {
 	scheduler_accounting_init(&acc);
-	add_project("m31 survey", 20);
+	add_project("m31-survey", 20);
 	add_project("Comets", 2);
 	add_project("Bright", 1);
-	scheduler_accounting_charge(&acc, "M31 SURVEY", 3 * HOUR + 15 * 60);
+	scheduler_accounting_charge(&acc, "M31-SURVEY", 3 * HOUR + 15 * 60);
 	scheduler_accounting_charge(&acc, "comets", 3 * HOUR);
 	int order[SCHEDULER_MAX_PROJECTS];
 	ASSERT_EQ_INT(3, scheduler_accounting_order(&acc, order));
 	ASSERT_STREQ("Bright", acc.projects[order[0]].name);
 	ASSERT_STREQ("Comets", acc.projects[order[1]].name);
-	ASSERT_STREQ("m31 survey", acc.projects[order[2]].name);
+	ASSERT_STREQ("m31-survey", acc.projects[order[2]].name);
 	char row[512];
 	scheduler_accounting_row(&acc, order[2], 2 * HOUR, 4, row, sizeof(row));
-	ASSERT_STREQ("m31 survey | 20h00 | 3h15 | 2h00 | 16h45 | 4 | active", row);
+	ASSERT_STREQ("m31-survey | - | 20h00 | 3h15 | 2h00 | 16h45 | 4 | active | no", row);
 	scheduler_accounting_row(&acc, order[1], 0, 1, row, sizeof(row));
-	ASSERT_STREQ("Comets | 2h00 | 3h00 | 0h00 | -1h00 | 1 | exhausted", row);
+	ASSERT_STREQ("Comets | - | 2h00 | 3h00 | 0h00 | -1h00 | 1 | exhausted | no", row);
 	// a REMAINING below 30 s shows 0h00, the state tells it apart
 	scheduler_accounting_charge(&acc, "Bright", HOUR - 20);
 	scheduler_accounting_row(&acc, order[0], 0, 0, row, sizeof(row));
-	ASSERT_STREQ("Bright | 1h00 | 1h00 | 0h00 | 0h00 | 0 | active", row);
-	ASSERT_STREQ("PROJECT | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE", SCHEDULER_PROJECTS_HEADER);
+	ASSERT_STREQ("Bright | - | 1h00 | 1h00 | 0h00 | 0h00 | 0 | active | no", row);
+	ASSERT_STREQ("PROJECT | TITLE | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE | CONTINUES", SCHEDULER_PROJECTS_HEADER);
+	// the title and the flag, an expired project
+	ASSERT_EQ_INT(order[2], scheduler_accounting_set(&acc, "M31-survey", false, false, 0, false, 0, NULL, false, 0, "M31 deep survey", 1, error, sizeof(error)));
+	scheduler_accounting_row(&acc, order[2], 2 * HOUR, 4, row, sizeof(row));
+	ASSERT_STREQ("m31-survey | M31 deep survey | 20h00 | 3h15 | 2h00 | 16h45 | 4 | active | yes", row);
+	acc.projects[order[1]].expired = true;
+	acc.projects[order[1]].quota = 0;
+	acc.projects[order[1]].used_time = 0;
+	scheduler_accounting_row(&acc, order[1], 0, 1, row, sizeof(row));
+	ASSERT_STREQ("Comets | - | 0h00 | 0h00 | 0h00 | 0h00 | 1 | expired | no", row);
 }
 
 #define SEM_START		"2026-08-01T00:00:00Z"
@@ -347,15 +356,15 @@ static void test_end(void) {
 static void test_balance_text(void) {
 	scheduler_accounting_init(&acc);
 	ASSERT_TRUE(scheduler_accounting_set_semester(&acc, "2026B", SEM_START, SEM_END, "", "", "", error, sizeof(error)));
-	add_project("M31 survey", 20);
+	add_project("M31-survey", 20);
 	add_project("Zero", 1);
 	add_project("Plenty", 5);
-	scheduler_accounting_charge(&acc, "M31 survey", 21 * HOUR);
+	scheduler_accounting_charge(&acc, "M31-survey", 21 * HOUR);
 	scheduler_accounting_charge(&acc, "Zero", HOUR);
 	scheduler_accounting_charge(&acc, "Plenty", HOUR + 30 * 60);
 	char text[INDIGO_VALUE_SIZE];
 	scheduler_accounting_balance_text(&acc, 0, text, sizeof(text));
-	ASSERT_STREQ("project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00", text);
+	ASSERT_STREQ("project 'M31-survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00", text);
 	scheduler_accounting_balance_text(&acc, 1, text, sizeof(text));
 	ASSERT_STREQ("project 'Zero' semester '2026B' closed: quota 1h00, used 1h00, remaining 0h00", text);
 	scheduler_accounting_balance_text(&acc, 2, text, sizeof(text));
@@ -407,7 +416,7 @@ static void test_next_semester(void) {
 	}
 	// a change of the queue keeps its quotas, the generation stays
 	add_project("A", 10);
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "A", false, 20 * HOUR, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "A", false, true, false, 20 * HOUR, NULL, -1, error, sizeof(error)));
 	generation = acc.generation;
 	ASSERT_TRUE(scheduler_accounting_set_semester(&acc, "2026B", SEM_START, SEM_END, "2027A", "2027-02-01T00:00:00Z", "", error, sizeof(error)));
 	ASSERT_TRUE(acc.generation == generation);
@@ -424,8 +433,8 @@ static void test_next_semester(void) {
 	// cancel counts the discarded quotas
 	semesters(true);
 	add_project("A", 10);
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "A", false, HOUR, error, sizeof(error)));
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "New", false, HOUR, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "A", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "New", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
 	ASSERT_EQ_INT(2, scheduler_accounting_cancel_next(&acc));
 	ASSERT_FALSE(acc.next_set);
 	ASSERT_EQ_INT(0, scheduler_accounting_cancel_next(&acc));
@@ -433,60 +442,89 @@ static void test_next_semester(void) {
 
 static void test_next_quotas(void) {
 	scheduler_accounting_init(&acc);
-	add_project("M31 survey", 20);
+	add_project("M31-survey", 20);
 	// refused without a queue
-	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "M31 survey", false, HOUR, error, sizeof(error)));
-	ASSERT_STREQ("Project 'M31 survey' rejected: no next semester is queued", error);
+	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "M31-survey", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_STREQ("Project 'M31-survey' rejected: no next semester is queued", error);
 	ASSERT_TRUE(scheduler_accounting_set_semester(&acc, "2026B", SEM_START, SEM_END, "2027A", NEXT_START, "", error, sizeof(error)));
 	// a current project: set, changed, removed; the generation stays
 	unsigned generation = acc.generation;
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "m31 SURVEY", false, 30 * HOUR, error, sizeof(error)));
-	int index = scheduler_accounting_find_next(&acc, "M31 survey");
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "m31-SURVEY", false, true, false, 30 * HOUR, NULL, -1, error, sizeof(error)));
+	int index = scheduler_accounting_find_next(&acc, "M31-survey");
 	ASSERT_TRUE(index >= 0);
 	ASSERT_TRUE(acc.next_quotas[index].quota == 30 * HOUR);
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31 survey", false, 25 * HOUR, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31-survey", false, true, false, 25 * HOUR, NULL, -1, error, sizeof(error)));
 	ASSERT_TRUE(acc.next_quotas[index].quota == 25 * HOUR);
 	ASSERT_TRUE(acc.generation == generation);
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31 survey", true, 0, error, sizeof(error)));
-	ASSERT_EQ_INT(-1, scheduler_accounting_find_next(&acc, "M31 survey"));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31-survey", false, false, true, 0, NULL, -1, error, sizeof(error)));
+	ASSERT_EQ_INT(-1, scheduler_accounting_find_next(&acc, "M31-survey"));
 	// removing what is not set changes nothing
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31 survey", true, 0, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31-survey", false, false, true, 0, NULL, -1, error, sizeof(error)));
 	ASSERT_TRUE(acc.generation == generation);
 	// a next-only project keeps its spelling, the start rule and the charges do not see it
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, " Lunar 2027 ", false, 10 * HOUR, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, " Lunar-2027 ", false, true, false, 10 * HOUR, NULL, -1, error, sizeof(error)));
 	ASSERT_TRUE(acc.generation != generation);
-	index = scheduler_accounting_find_next(&acc, "lunar 2027");
-	ASSERT_STREQ("Lunar 2027", acc.next_quotas[index].name);
-	ASSERT_EQ_INT(-1, scheduler_accounting_find(&acc, "Lunar 2027"));
-	ASSERT_EQ_INT(-1, scheduler_accounting_charge(&acc, "Lunar 2027", HOUR));
+	index = scheduler_accounting_find_next(&acc, "lunar-2027");
+	ASSERT_STREQ("Lunar-2027", acc.next_quotas[index].name);
+	ASSERT_EQ_INT(-1, scheduler_accounting_find(&acc, "Lunar-2027"));
+	ASSERT_EQ_INT(-1, scheduler_accounting_charge(&acc, "Lunar-2027", HOUR));
 	scheduler_task task;
-	task_of(&task, "lunar 2027");
+	task_of(&task, "lunar-2027");
 	char reason[INDIGO_VALUE_SIZE];
 	acc.enabled = true;
 	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
-	ASSERT_STREQ("project 'lunar 2027' is not known, it begins with semester '2027A'", reason);
-	int replaced, added;
-	scheduler_accounting_next_counts(&acc, &replaced, &added);
+	ASSERT_STREQ("project 'lunar-2027' is not known, it begins with semester '2027A'", reason);
+	int replaced, continued, expired, added;
+	scheduler_accounting_next_counts(&acc, &replaced, &continued, &expired, &added);
 	ASSERT_EQ_INT(0, replaced);
 	ASSERT_EQ_INT(1, added);
 	// a QUOTA makes it a current project too, counted once
-	ASSERT_EQ_INT(1, add_project("LUNAR 2027", 2));
-	scheduler_accounting_next_counts(&acc, &replaced, &added);
+	ASSERT_EQ_INT(1, add_project("LUNAR-2027", 2));
+	scheduler_accounting_next_counts(&acc, &replaced, &continued, &expired, &added);
 	ASSERT_EQ_INT(1, replaced);
 	ASSERT_EQ_INT(0, added);
 	// a delete of a current project removes its quota of the next semester
-	ASSERT_EQ_INT(1, scheduler_accounting_delete(&acc, "Lunar 2027"));
-	ASSERT_EQ_INT(-1, scheduler_accounting_find_next(&acc, "Lunar 2027"));
+	ASSERT_EQ_INT(1, scheduler_accounting_delete(&acc, "Lunar-2027"));
+	ASSERT_EQ_INT(-1, scheduler_accounting_find_next(&acc, "Lunar-2027"));
 	// a next-only project is deleted from the next semester, a current one is not
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Comets", false, HOUR, error, sizeof(error)));
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31 survey", false, HOUR, error, sizeof(error)));
-	ASSERT_FALSE(scheduler_accounting_delete_next(&acc, "M31 survey"));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Comets", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31-survey", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_FALSE(scheduler_accounting_delete_next(&acc, "M31-survey"));
 	ASSERT_FALSE(scheduler_accounting_delete_next(&acc, "nothing"));
 	ASSERT_TRUE(scheduler_accounting_delete_next(&acc, "comets"));
 	ASSERT_EQ_INT(-1, scheduler_accounting_find_next(&acc, "Comets"));
 	// an invalid name
-	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "a|b", false, HOUR, error, sizeof(error)));
+	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "a|b", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_STREQ("Project 'a|b' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes", error);
+	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "a|b", true, true, false, HOUR, NULL, -1, error, sizeof(error)));
 	ASSERT_STREQ("Project rejected: the name must not contain '|'", error);
+	// a legacy name from the configuration
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Lunar 2028", true, true, false, HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_find_next(&acc, "lunar 2028") >= 0);
+	// a new next-only project needs a quota; the title and the flag of an existing one change alone
+	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "Comets", false, false, false, 0, "Comet monitoring", -1, error, sizeof(error)));
+	ASSERT_STREQ("Project 'Comets' rejected: a new project needs a QUOTA", error);
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Lunar 2028", false, false, false, 0, "Lunar occultations", 1, error, sizeof(error)));
+	index = scheduler_accounting_find_next(&acc, "Lunar 2028");
+	ASSERT_STREQ("Lunar occultations", acc.next_quotas[index].title);
+	ASSERT_TRUE(acc.next_quotas[index].continues);
+	ASSERT_TRUE(acc.next_quotas[index].quota == HOUR);
+	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "Lunar 2028", false, false, false, 0, "a|b", -1, error, sizeof(error)));
+	ASSERT_STREQ("Project 'Lunar 2028' rejected: TITLE has at most 127 bytes, without '|' or control characters", error);
+	// the next-only project of a legacy ID is not new: a request gets it a QUOTA of the current semester without the ID rule
+	int slot = scheduler_accounting_set(&acc, "lunar 2028", false, true, 2 * HOUR, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error));
+	ASSERT_TRUE(slot >= 0);
+	ASSERT_STREQ("Lunar 2028", acc.projects[slot].name);
+	ASSERT_STREQ("Lunar occultations", acc.projects[slot].title);
+	ASSERT_TRUE(acc.projects[slot].continues);
+	ASSERT_TRUE(acc.projects[slot].quota == 2 * HOUR);
+	// a new legacy name is still refused
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "Lunar 2029", false, true, HOUR, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error)));
+	ASSERT_STREQ("Project 'Lunar 2029' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes", error);
+	// a current project keeps its own title, the entry takes none
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31-survey", false, true, false, HOUR, "ignored", 1, error, sizeof(error)));
+	ASSERT_STREQ("", acc.next_quotas[scheduler_accounting_find_next(&acc, "M31-survey")].title);
+	ASSERT_STREQ("", acc.projects[scheduler_accounting_find(&acc, "M31-survey")].title);
 }
 
 static void test_next_limit(void) {
@@ -497,32 +535,45 @@ static void test_next_limit(void) {
 		snprintf(name, sizeof(name), "P%03d", i);
 		ASSERT_EQ_INT(i, add_project(name, 1));
 	}
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Next", false, HOUR, error, sizeof(error)));
-	ASSERT_EQ_INT(-1, add_project("one too many", 1));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Next", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_EQ_INT(-1, add_project("one-too-many", 1));
 	ASSERT_STREQ("Project rejected: at most 256 projects, the next semester included", error);
-	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "Next 2", false, HOUR, error, sizeof(error)));
+	ASSERT_FALSE(scheduler_accounting_set_next_quota(&acc, "Next-2", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
 	ASSERT_STREQ("Project rejected: at most 256 projects, the next semester included", error);
 	// a quota of a current project and a next-only project that becomes current need no room
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "P001", false, HOUR, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "P001", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
 	ASSERT_EQ_INT(SCHEDULER_MAX_PROJECTS - 1, add_project("next", 1));
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "P002", false, HOUR, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "P002", false, true, false, HOUR, NULL, -1, error, sizeof(error)));
 }
 
 static void test_switch(void) {
 	scheduler_accounting_init(&acc);
-	int replaced, added;
+	int replaced, continued, expired, added;
 	// nothing queued
-	ASSERT_EQ_INT(-1, scheduler_accounting_switch(&acc, &replaced, &added));
+	ASSERT_EQ_INT(-1, scheduler_accounting_switch(&acc, &replaced, &continued, &expired, &added));
 	ASSERT_TRUE(scheduler_accounting_set_semester(&acc, "2026B", SEM_START, SEM_END, "2027A", NEXT_START, NEXT_END, error, sizeof(error)));
 	add_project("Kept", 5);
 	add_project("Replaced", 10);
+	add_project("Expires", 3);
+	ASSERT_EQ_INT(0, scheduler_accounting_set(&acc, "Kept", false, false, 0, false, 0, NULL, false, 0, NULL, 1, error, sizeof(error)));
+	ASSERT_TRUE(acc.projects[0].continues);
+	// CONTINUES and a NEXT_QUOTA: the quota wins
+	ASSERT_EQ_INT(1, scheduler_accounting_set(&acc, "Replaced", false, false, 0, false, 0, NULL, false, 0, NULL, 1, error, sizeof(error)));
 	scheduler_accounting_charge(&acc, "Kept", HOUR);
+	scheduler_accounting_charge(&acc, "Expires", HOUR);
 	scheduler_accounting_charge(&acc, "Replaced", 12 * HOUR);
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "replaced", false, 20 * HOUR, error, sizeof(error)));
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "lunar 2027", false, 10 * HOUR, error, sizeof(error)));
-	unsigned generation = acc.generation;
-	ASSERT_EQ_INT(3, scheduler_accounting_switch(&acc, &replaced, &added));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "replaced", false, true, false, 20 * HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "lunar-2027", false, true, false, 10 * HOUR, "Lunar occultations", 1, error, sizeof(error)));
+	scheduler_accounting_next_counts(&acc, &replaced, &continued, &expired, &added);
 	ASSERT_EQ_INT(1, replaced);
+	ASSERT_EQ_INT(1, continued);
+	ASSERT_EQ_INT(1, expired);
+	ASSERT_EQ_INT(1, added);
+	unsigned generation = acc.generation;
+	ASSERT_EQ_INT(4, scheduler_accounting_switch(&acc, &replaced, &continued, &expired, &added));
+	ASSERT_EQ_INT(1, replaced);
+	ASSERT_EQ_INT(1, continued);
+	ASSERT_EQ_INT(1, expired);
 	ASSERT_EQ_INT(1, added);
 	ASSERT_TRUE(acc.generation != generation);
 	ASSERT_STREQ("2027A", acc.semester_name);
@@ -540,45 +591,177 @@ static void test_switch(void) {
 	slot = scheduler_accounting_find(&acc, "Replaced");
 	ASSERT_TRUE(acc.projects[slot].quota == 20 * HOUR);
 	ASSERT_TRUE(acc.projects[slot].used_time == 0);
-	slot = scheduler_accounting_find(&acc, "LUNAR 2027");
-	ASSERT_STREQ("lunar 2027", acc.projects[slot].name);
+	slot = scheduler_accounting_find(&acc, "Expires");
+	ASSERT_TRUE(acc.projects[slot].expired);
+	ASSERT_TRUE(acc.projects[slot].quota == 0);
+	ASSERT_TRUE(acc.projects[slot].used_time == 0);
+	// a next-only project carries its title and flag
+	slot = scheduler_accounting_find(&acc, "LUNAR-2027");
+	ASSERT_STREQ("lunar-2027", acc.projects[slot].name);
+	ASSERT_STREQ("Lunar occultations", acc.projects[slot].title);
+	ASSERT_TRUE(acc.projects[slot].continues);
 	ASSERT_TRUE(acc.projects[slot].quota == 10 * HOUR);
 	ASSERT_TRUE(acc.projects[slot].used_time == 0);
-	// an open next semester
+	// an expired project is blocked, an ADJUST is refused, its tasks keep the reason
+	acc.enabled = true;
+	char reason[INDIGO_VALUE_SIZE];
+	scheduler_task task;
+	task_of(&task, "expires");
+	ASSERT_EQ_INT(ACCOUNT_EXPIRED, scheduler_accounting_check(&acc, &task, HOUR, t - HOUR, reason, sizeof(reason)));
+	ASSERT_STREQ("project 'Expires' has expired, it has no quota in semester '2027A'", reason);
+	ASSERT_STREQ("project expired", scheduler_account_flag(ACCOUNT_EXPIRED));
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "Expires", false, false, 0, true, HOUR, "dome", false, 0, NULL, -1, error, sizeof(error)));
+	ASSERT_STREQ("Project 'Expires' rejected: it has expired, give it a QUOTA first", error);
+	// an open next semester: an expired project is not counted again, CONTINUES keeps the quota
 	ASSERT_TRUE(scheduler_accounting_set_semester(&acc, "2027A", NEXT_START, NEXT_END, "2027B", NEXT_END, "", error, sizeof(error)));
-	ASSERT_EQ_INT(3, scheduler_accounting_switch(&acc, &replaced, &added));
+	ASSERT_TRUE(scheduler_accounting_set(&acc, "Replaced", false, false, 0, false, 0, NULL, false, 0, NULL, 0, error, sizeof(error)) >= 0);
+	scheduler_accounting_next_counts(&acc, &replaced, &continued, &expired, &added);
 	ASSERT_EQ_INT(0, replaced + added);
+	ASSERT_EQ_INT(2, continued);
+	ASSERT_EQ_INT(1, expired);
+	ASSERT_EQ_INT(4, scheduler_accounting_switch(&acc, &replaced, &continued, &expired, &added));
+	ASSERT_EQ_INT(0, replaced + added);
+	ASSERT_EQ_INT(2, continued);
+	ASSERT_EQ_INT(1, expired);
 	ASSERT_TRUE(acc.end == 0);
+	ASSERT_TRUE(acc.projects[scheduler_accounting_find(&acc, "Kept")].quota == 5 * HOUR);
+	ASSERT_TRUE(acc.projects[scheduler_accounting_find(&acc, "Replaced")].expired);
+	// a QUOTA revives an expired project, so does a NEXT_QUOTA at the switch
+	slot = scheduler_accounting_find(&acc, "Expires");
+	ASSERT_EQ_INT(slot, scheduler_accounting_set(&acc, "Expires", false, true, 2 * HOUR, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error)));
+	ASSERT_FALSE(acc.projects[slot].expired);
+	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_accounting_check(&acc, &task, HOUR, t + HOUR, reason, sizeof(reason)));
+	ASSERT_TRUE(scheduler_accounting_set_semester(&acc, "2027B", NEXT_END, "2028-01-16T00:00:00Z", "2028A", "2028-01-16T00:00:00Z", "", error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Replaced", false, true, false, 7 * HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_EQ_INT(4, scheduler_accounting_switch(&acc, &replaced, &continued, &expired, &added));
+	ASSERT_EQ_INT(1, replaced);
+	slot = scheduler_accounting_find(&acc, "Replaced");
+	ASSERT_FALSE(acc.projects[slot].expired);
+	ASSERT_TRUE(acc.projects[slot].quota == 7 * HOUR);
 }
 
 static void test_next_rows(void) {
 	semesters(true);
-	add_project("m31 survey", 20);
+	add_project("m31-survey", 20);
 	add_project("Comets", 2);
-	scheduler_accounting_charge(&acc, "M31 SURVEY", 3 * HOUR + 15 * 60);
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31 survey", false, 30 * HOUR, error, sizeof(error)));
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Lunar 2027", false, 10 * HOUR, error, sizeof(error)));
-	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Asteroids", false, 0, error, sizeof(error)));
+	scheduler_accounting_charge(&acc, "M31-SURVEY", 3 * HOUR + 15 * 60);
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "M31-survey", false, true, false, 30 * HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Lunar-2027", false, true, false, 10 * HOUR, NULL, -1, error, sizeof(error)));
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "Asteroids", false, true, false, 0, NULL, -1, error, sizeof(error)));
 	int entries[SCHEDULER_MAX_PROJECTS];
 	ASSERT_EQ_INT(4, scheduler_accounting_listing(&acc, entries));
 	char row[512];
 	// in name order, the next-only projects merged with the current ones
 	ASSERT_TRUE(entries[0] < 0);
 	scheduler_accounting_next_row(&acc, -1 - entries[0], 0, row, sizeof(row));
-	ASSERT_STREQ("Asteroids | - | - | - | - | 0 | next | 0h00", row);
+	ASSERT_STREQ("Asteroids | - | - | - | - | - | 0 | next | no | 0h00", row);
 	ASSERT_TRUE(entries[1] >= 0);
 	scheduler_accounting_row(&acc, entries[1], 0, 1, row, sizeof(row));
-	ASSERT_STREQ("Comets | 2h00 | 0h00 | 0h00 | 2h00 | 1 | active | -", row);
+	ASSERT_STREQ("Comets | - | 2h00 | 0h00 | 0h00 | 2h00 | 1 | active | no | expires", row);
 	scheduler_accounting_next_row(&acc, -1 - entries[2], 2, row, sizeof(row));
-	ASSERT_STREQ("Lunar 2027 | - | - | - | - | 2 | next | 10h00", row);
+	ASSERT_STREQ("Lunar-2027 | - | - | - | - | - | 2 | next | no | 10h00", row);
 	scheduler_accounting_row(&acc, entries[3], 2 * HOUR, 4, row, sizeof(row));
-	ASSERT_STREQ("m31 survey | 20h00 | 3h15 | 2h00 | 16h45 | 4 | active | 30h00", row);
-	ASSERT_STREQ("PROJECT | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE | NEXT", SCHEDULER_PROJECTS_NEXT_HEADER);
+	ASSERT_STREQ("m31-survey | - | 20h00 | 3h15 | 2h00 | 16h45 | 4 | active | no | 30h00", row);
+	ASSERT_STREQ("PROJECT | TITLE | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE | CONTINUES | NEXT", SCHEDULER_PROJECTS_NEXT_HEADER);
+	// NEXT of a project that continues and of one that has expired
+	scheduler_accounting_set(&acc, "Comets", false, false, 0, false, 0, NULL, false, 0, "Comet monitoring", 1, error, sizeof(error));
+	scheduler_accounting_row(&acc, entries[1], 0, 1, row, sizeof(row));
+	ASSERT_STREQ("Comets | Comet monitoring | 2h00 | 0h00 | 0h00 | 2h00 | 1 | active | yes | continues", row);
+	acc.projects[entries[1]].expired = true;
+	acc.projects[entries[1]].quota = 0;
+	scheduler_accounting_row(&acc, entries[1], 0, 1, row, sizeof(row));
+	ASSERT_STREQ("Comets | Comet monitoring | 0h00 | 0h00 | 0h00 | 0h00 | 1 | expired | yes | -", row);
+	acc.projects[entries[1]].expired = false;
+	acc.projects[entries[1]].quota = 2 * HOUR;
+	scheduler_accounting_set(&acc, "Comets", false, false, 0, false, 0, NULL, false, 0, "-", 0, error, sizeof(error));
 	// without a queue the listing is the order of the projects and the rows have no NEXT
 	scheduler_accounting_cancel_next(&acc);
 	ASSERT_EQ_INT(2, scheduler_accounting_listing(&acc, entries));
 	scheduler_accounting_row(&acc, entries[0], 0, 1, row, sizeof(row));
-	ASSERT_STREQ("Comets | 2h00 | 0h00 | 0h00 | 2h00 | 1 | active", row);
+	ASSERT_STREQ("Comets | - | 2h00 | 0h00 | 0h00 | 2h00 | 1 | active | no", row);
+}
+
+static void test_project_id_rule(void) {
+	scheduler_accounting_init(&acc);
+	const char *valid[] = { "2027A-001", "P112.C-0034", "LP-2025.1", "a", "M31" };
+	for (int i = 0; i < (int)(sizeof(valid) / sizeof(valid[0])); i++) {
+		ASSERT_TRUE(scheduler_project_id_valid(valid[i]));
+		ASSERT_TRUE(add_project(valid[i], 1) >= 0);
+	}
+	const char *invalid[] = { "M31 survey", "M31_survey", "O'Hara", "a|b", "Caf\xc3\xa9", "", "  " };
+	for (int i = 0; i < (int)(sizeof(invalid) / sizeof(invalid[0])); i++) {
+		ASSERT_FALSE(scheduler_project_id_valid(invalid[i]));
+		ASSERT_EQ_INT(-1, add_project(invalid[i], 1));
+	}
+	ASSERT_STREQ("Project '' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes", error);
+	// trimmed, 56 characters and not 57
+	ASSERT_TRUE(scheduler_project_id_valid(" 2027A-002 "));
+	char name[64];
+	memset(name, 'x', 56);
+	name[56] = 0;
+	ASSERT_TRUE(scheduler_project_id_valid(name));
+	ASSERT_TRUE(add_project(name, 1) >= 0);
+	memset(name, 'y', 57);
+	name[57] = 0;
+	ASSERT_FALSE(scheduler_project_id_valid(name));
+	ASSERT_EQ_INT(-1, add_project(name, 1));
+	// the configuration restores a legacy name, which then takes changes like any project
+	int slot = scheduler_accounting_set(&acc, "M31 survey", true, true, 20 * HOUR, false, 0, NULL, true, 3 * HOUR, NULL, -1, error, sizeof(error));
+	ASSERT_TRUE(slot >= 0);
+	ASSERT_EQ_INT(slot, scheduler_accounting_set(&acc, "m31 SURVEY", false, true, 25 * HOUR, true, HOUR, "dome", false, 0, "M31 deep survey", 1, error, sizeof(error)));
+	ASSERT_STREQ("M31 survey", acc.projects[slot].name);
+	ASSERT_TRUE(acc.projects[slot].quota == 25 * HOUR);
+	ASSERT_TRUE(acc.projects[slot].used_time == 4 * HOUR);
+	ASSERT_STREQ("M31 deep survey", acc.projects[slot].title);
+	// the legacy rule still refuses what can never be a @project
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "a|b", true, true, HOUR, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error)));
+	ASSERT_STREQ("Project rejected: the name must not contain '|'", error);
+	// a task whose @project breaks the rule is unknown unless a legacy project has its spelling
+	scheduler_task task;
+	task_of(&task, "NGC 891_halo");
+	ASSERT_EQ_INT(0, scheduler_accounting_resolve(&acc, &task));
+	task_of(&task, "M31 SURVEY");
+	ASSERT_EQ_INT(slot + 1, scheduler_accounting_resolve(&acc, &task));
+}
+
+static void test_title(void) {
+	scheduler_accounting_init(&acc);
+	int slot = scheduler_accounting_set(&acc, "2026B-017", false, true, 20 * HOUR, false, 0, NULL, false, 0, "  M31 survey ", -1, error, sizeof(error));
+	ASSERT_TRUE(slot >= 0);
+	ASSERT_STREQ("M31 survey", acc.projects[slot].title);
+	ASSERT_FALSE(acc.projects[slot].continues);
+	// empty and NULL keep it, "-" clears it
+	ASSERT_EQ_INT(slot, scheduler_accounting_set(&acc, "2026b-017", false, false, 0, false, 0, NULL, false, 0, "", -1, error, sizeof(error)));
+	ASSERT_EQ_INT(slot, scheduler_accounting_set(&acc, "2026b-017", false, false, 0, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error)));
+	ASSERT_STREQ("M31 survey", acc.projects[slot].title);
+	ASSERT_EQ_INT(slot, scheduler_accounting_set(&acc, "2026B-017", false, false, 0, false, 0, NULL, false, 0, " - ", -1, error, sizeof(error)));
+	ASSERT_STREQ("", acc.projects[slot].title);
+	// 127 bytes, not 128; '|' and control characters refused with the table unchanged
+	char title[160];
+	memset(title, 't', 127);
+	title[127] = 0;
+	ASSERT_EQ_INT(slot, scheduler_accounting_set(&acc, "2026B-017", false, false, 0, false, 0, NULL, false, 0, title, -1, error, sizeof(error)));
+	ASSERT_EQ_INT(127, (int)strlen(acc.projects[slot].title));
+	memset(title, 'u', 128);
+	title[128] = 0;
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "2026B-017", false, true, HOUR, false, 0, NULL, false, 0, title, -1, error, sizeof(error)));
+	ASSERT_STREQ("Project '2026B-017' rejected: TITLE has at most 127 bytes, without '|' or control characters", error);
+	ASSERT_TRUE(acc.projects[slot].quota == 20 * HOUR);
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "2026B-017", false, false, 0, false, 0, NULL, false, 0, "a|b", -1, error, sizeof(error)));
+	ASSERT_EQ_INT(-1, scheduler_accounting_set(&acc, "2026B-017", false, false, 0, false, 0, NULL, false, 0, "a\tb", -1, error, sizeof(error)));
+	ASSERT_EQ_INT(127, (int)strlen(acc.projects[slot].title));
+	// UTF-8 is kept as it is
+	ASSERT_EQ_INT(slot, scheduler_accounting_set(&acc, "2026B-017", false, false, 0, false, 0, NULL, false, 0, "Kom\xc3\xa9ty", 1, error, sizeof(error)));
+	ASSERT_STREQ("Kom\xc3\xa9ty", acc.projects[slot].title);
+	ASSERT_TRUE(acc.projects[slot].continues);
+	ASSERT_EQ_INT(slot, scheduler_accounting_set(&acc, "2026B-017", false, false, 0, false, 0, NULL, false, 0, NULL, 0, error, sizeof(error)));
+	ASSERT_FALSE(acc.projects[slot].continues);
+	// a next-only project that becomes current takes its title and flag
+	semesters(true);
+	ASSERT_TRUE(scheduler_accounting_set_next_quota(&acc, "2027A-014", false, true, false, 10 * HOUR, "Lunar occultations", 1, error, sizeof(error)));
+	slot = add_project("2027A-014", 2);
+	ASSERT_STREQ("Lunar occultations", acc.projects[slot].title);
+	ASSERT_TRUE(acc.projects[slot].continues);
 }
 
 int main(void) {
@@ -599,6 +782,8 @@ int main(void) {
 		{ "next_limit", test_next_limit },
 		{ "switch", test_switch },
 		{ "next_rows", test_next_rows },
+		{ "project_id_rule", test_project_id_rule },
+		{ "title", test_title },
 	};
 	return indigo_run_tests("test_agent_scheduler_accounting", cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -880,8 +880,8 @@ static void build_projects(indigo_device *device, const scheduler_model *model) 
 	int count = scheduler_accounting_listing(acc, order);
 	long long planned[SCHEDULER_MAX_PROJECTS] = { 0 };
 	int tasks[SCHEDULER_MAX_PROJECTS] = { 0 }, next_tasks[SCHEDULER_MAX_PROJECTS] = { 0 };
-	int replaced, added;
-	scheduler_accounting_next_counts(acc, &replaced, &added);
+	int replaced, continued, expired, added;
+	scheduler_accounting_next_counts(acc, &replaced, &continued, &expired, &added);
 	for (int i = 0; i < PRIVATE_DATA->plan_run_count; i++) {
 		const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + i;
 		if (run->task < 0) {

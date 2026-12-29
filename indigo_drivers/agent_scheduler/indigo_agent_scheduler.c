@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000067
+#define DRIVER_VERSION 0x03000068
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -373,7 +373,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_switch_item(SEMESTER_COMMAND_END_ITEM, AGENT_SCHEDULER_SEMESTER_COMMAND_END_ITEM_NAME, "End the semester now", false);
 		INDIGO_COPY_VALUE(SEMESTER_COMMAND_END_ITEM->hints, "warn_on_set:\"End the semester now? No task of any project starts until the next semester\";");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_PROJECT
-		PROJECT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Add or change project", INDIGO_OK_STATE, INDIGO_RW_PERM, 6);
+		PROJECT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Add or change project", INDIGO_OK_STATE, INDIGO_RW_PERM, 8);
 		if (PROJECT_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -383,6 +383,8 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_text_item(PROJECT_NOTE_ITEM, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME, "Note (reason of the adjustment)", "");
 		indigo_init_text_item(PROJECT_USED_ITEM, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME, "Used (configuration only)", "");
 		indigo_init_text_item(PROJECT_NEXT_QUOTA_ITEM, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Quota of the next semester (h, empty = keep, - = none)", "");
+		indigo_init_text_item(PROJECT_TITLE_ITEM, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "Title (empty = keep, - = clear)", "");
+		indigo_init_text_item(PROJECT_CONTINUES_ITEM, AGENT_SCHEDULER_PROJECT_CONTINUES_ITEM_NAME, "Continues into the next semester (yes/no, empty = keep)", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_DELETE_PROJECT
 		DELETE_PROJECT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_DELETE_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Delete project", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
 		if (DELETE_PROJECT_PROPERTY == NULL) {
