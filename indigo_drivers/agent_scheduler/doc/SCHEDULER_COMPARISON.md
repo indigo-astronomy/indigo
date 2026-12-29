@@ -254,7 +254,7 @@ Professional observatories schedule at a different level from the tools above. T
 | Optimising a whole night or longer | LCO and ZTF (integer programming), Rubin (simulated over the whole survey) | yes, `VISIBILITY` plans the whole night |
 | Cost of slews and filter changes in the plan | Rubin, ZTF | no |
 | Several telescopes scheduled together | LCO | no, one scheduler per observatory |
-| Programmes, time allocation and fairness between users | ESO, Gemini, ALMA, LCO | no; priorities only |
+| Programmes, time allocation and fairness between users | ESO, Gemini, ALMA, LCO | partly: per-project semester quotas in hours (`AGENT_SCHEDULER_PROJECT`), an awarded allocation that gates the starts and is charged with the run time; no fairness between users |
 | Cadence and revisit requirements | Rubin, ZTF, LCO | partly, with `@repeat … every` |
 | Data quality fed back into scheduling: an observation is repeated if the data are poor | ESO, Gemini, ALMA, Rubin | no |
 | Weather and safety | all | yes, an unsafe hold with hysteresis and `UNSAFE`/`SAFE` hooks |
@@ -271,10 +271,10 @@ Professional observatories schedule at a different level from the tools above. T
 - forecasts of the sky conditions and a model of the Moon's sky brightness in the plan;
 - the cost of slews and filter changes in the plan;
 - several telescopes in one plan;
-- time allocation and fairness between users;
+- fairness between users (per-project semester quotas exist);
 - feedback from data quality.
 
-The cost of slews and filter changes, several telescopes in one plan, and time allocation and fairness between users matter to observatories shared by many users and to surveys. They are out of scope for INDIGO and are not scored below. Sky-condition forecasts and data-quality feedback are in scope: they would help a single observatory too.
+The cost of slews and filter changes, several telescopes in one plan, and fairness between users matter to observatories shared by many users and to surveys. They are out of scope for INDIGO and are not scored below. Time allocation itself is covered as far as one observatory needs it: a time allocation committee's award is entered as a quota in hours per project for a semester, and the scheduler starts a project's tasks only while its quota lasts. Sky-condition forecasts and data-quality feedback are in scope: they would help a single observatory too.
 
 ### Ranking of the professional systems
 
@@ -282,7 +282,7 @@ The professional systems are ranked separately from the tools of the next sectio
 
 Receivers of alerts (GCN, VOEvent, alert brokers) are not part of a scheduler: they are separate programs that feed urgent tasks to it, so they are out of scope here and the urgent-targets area scores only how the scheduler handles an urgent task once it arrives. Professional systems usually bundle such receivers; INDIGO accepts their tasks through `AGENT_SCHEDULER_URGENT_TASK`.
 
-The cost of slews and filter changes, several telescopes in one plan, and programmes, time allocation and fairness are out of scope, as explained above, and are not scored.
+The cost of slews and filter changes, several telescopes in one plan, and fairness between users are out of scope, as explained above, and are not scored; the per-project semester quotas are not scored either.
 
 | Area | LCO | Rubin | ESO VLT | Gemini | ALMA | ZTF | RTS2 | INDIGO |
 |---|---|---|---|---|---|---|---|---|
@@ -352,7 +352,7 @@ INDIGO leads the capability ranking; with a horizon profile it would score 25.
 
 ## Combined ranking
 
-This ranking puts the professional systems and the amateur tools on one scale. It merges the areas of both rankings and leaves out the three multi-user areas that are out of scope (cost of slews and filter changes, several telescopes in one plan, time allocation and fairness):
+This ranking puts the professional systems and the amateur tools on one scale. It merges the areas of both rankings and leaves out the three multi-user areas that are out of scope (cost of slews and filter changes, several telescopes in one plan, fairness between users and the time allocation beyond per-project quotas):
 - night planning and optimisation of the plan merge into one area;
 - progress towards goals and data quality fed back into scheduling merge into one area;
 - night automation and headless operation come from the amateur ranking;

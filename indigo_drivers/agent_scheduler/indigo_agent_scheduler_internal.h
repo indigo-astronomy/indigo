@@ -49,6 +49,7 @@
 #include "indigo_agent_scheduler_night.h"
 #include "indigo_agent_scheduler_task.h"
 #include "indigo_agent_scheduler_records.h"
+#include "indigo_agent_scheduler_accounting.h"
 #include "indigo_agent_scheduler_history.h"
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_observe.h"
@@ -186,6 +187,25 @@
 #define RESTORE_STATE_SAFETY_ITEM	(RESTORE_STATE_PROPERTY->items + 4)
 #define AGENTS_PROPERTY						(PRIVATE_DATA->agents_property)
 #define AGENT_LIST_PROPERTY(role)	(PRIVATE_DATA->agent_list_properties[role])
+#define ACCOUNTING_PROPERTY				(PRIVATE_DATA->accounting_property)
+#define ACCOUNTING_ENABLED_ITEM		(ACCOUNTING_PROPERTY->items + 0)
+#define ACCOUNTING_DISABLED_ITEM	(ACCOUNTING_PROPERTY->items + 1)
+#define SEMESTER_PROPERTY					(PRIVATE_DATA->semester_property)
+#define SEMESTER_NAME_ITEM				(SEMESTER_PROPERTY->items + 0)
+#define SEMESTER_START_ITEM				(SEMESTER_PROPERTY->items + 1)
+#define SEMESTER_END_ITEM					(SEMESTER_PROPERTY->items + 2)
+#define SEMESTER_COMMAND_PROPERTY	(PRIVATE_DATA->semester_command_property)
+#define SEMESTER_COMMAND_RESET_ITEM	(SEMESTER_COMMAND_PROPERTY->items + 0)
+#define PROJECT_PROPERTY					(PRIVATE_DATA->project_property)
+#define PROJECT_PROJECT_ITEM			(PROJECT_PROPERTY->items + 0)
+#define PROJECT_QUOTA_ITEM				(PROJECT_PROPERTY->items + 1)
+#define PROJECT_ADJUST_ITEM				(PROJECT_PROPERTY->items + 2)
+#define PROJECT_NOTE_ITEM					(PROJECT_PROPERTY->items + 3)
+#define PROJECT_USED_ITEM					(PROJECT_PROPERTY->items + 4)
+#define DELETE_PROJECT_PROPERTY		(PRIVATE_DATA->delete_project_property)
+#define DELETE_PROJECT_PROJECT_ITEM	(DELETE_PROJECT_PROPERTY->items + 0)
+#define PROJECTS_PROPERTY					(PRIVATE_DATA->projects_property)
+#define PROJECTS_HEADER_ITEM			(PROJECTS_PROPERTY->items + 0)
 
 // the configuration restore as the passes see it, SCHEDULER.md "Persistence": none, CONFIG.LOAD received and not yet passed to indigo_device_change_property(), or the replay of the saved changes, which lasts while CONFIG is Busy
 typedef enum {
@@ -221,8 +241,9 @@ typedef struct {
 	double plan_due;
 	// an input of the plan changed since the last plan, not only the time or the progress of the runs: the last VISIBILITY plan seeds the next one but is not kept as it is
 	bool plan_changed;
-	// the configuration is saved at save_due, 0 when nothing is to be saved
+	// the configuration is saved at save_due, 0 when nothing is to be saved; save_now tells that schedule_save_now() asked for the save at the end of the pass, which a later schedule_save() then does not postpone
 	double save_due;
+	bool save_now;
 } scheduler_due;
 
 // the message-less publications a pass collects, SCHEDULER.md "Publishing": the values are applied to the properties where they change, the bus learns them once at the end of the pass in the order of the bits
@@ -236,8 +257,10 @@ typedef enum {
 	PUBLISH_HISTORY = 1 << 6,
 	PUBLISH_PLAN = 1 << 7,
 	PUBLISH_TIMELINE = 1 << 8,
+	PUBLISH_PROJECTS_DEFINE = 1 << 9,
+	PUBLISH_PROJECTS_UPDATE = 1 << 10,
 	// two bits per role, define and update, from PUBLISH_SELECTORS on
-	PUBLISH_SELECTORS = 1 << 9
+	PUBLISH_SELECTORS = 1 << 11
 } publish_bit;
 
 #define PUBLISH_SELECTOR_DEFINE(role)	(PUBLISH_SELECTORS << (2 * (role)))
@@ -296,6 +319,18 @@ typedef struct {
 	indigo_property *safety_missing_property;
 	indigo_property *agents_property;
 	indigo_property *agent_list_properties[ROLE_COUNT];
+	indigo_property *accounting_property;
+	indigo_property *semester_property;
+	indigo_property *semester_command_property;
+	indigo_property *project_property;
+	indigo_property *delete_project_property;
+	indigo_property *projects_property;
+	// the project time accounting, SCHEDULER.md "Project time accounting": the switch, the semester and the projects; read and written on the handler only
+	scheduler_accounting accounting;
+	// the semester state the last pass found (0 not judged, 1 not started, 2 active, 3 ended), so a boundary is followed at once
+	int semester_state;
+	// the generation of the project table AGENT_SCHEDULER_PROJECTS was last defined for, 0 before the first one
+	unsigned projects_listed;
 	// the agents listed by the selectors, sorted, and the generation of the observed agents they were taken from
 	char listed[ROLE_COUNT][MAX_ROLE_AGENTS][INDIGO_NAME_SIZE];
 	int listed_count[ROLE_COUNT];
@@ -483,6 +518,8 @@ extern const char *agent_name(indigo_device *device, agent_role role);
 // indigo_agent_scheduler_persist.c
 extern void save_config(indigo_device *device);
 extern void schedule_save(indigo_device *device);
+extern void schedule_save_now(indigo_device *device);
+extern void write_event(indigo_device *device, scheduler_record_kind kind, const char *project, bool charged, long long charge, const char *reason);
 extern bool history_log_path(indigo_device *device, char *path, size_t size);
 extern double site_longitude(indigo_device *device);
 extern void load_history(indigo_device *device);

@@ -623,7 +623,15 @@ static void urgent_task(indigo_device *device, indigo_property *request) {
 	// the urgent task is not saved, but the next task ID it advanced is
 	schedule_save(device);
 	URGENT_TASK_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, URGENT_TASK_PROPERTY, PRIVATE_DATA->started ? NULL : "Urgent task queued, but the scheduler is not running");
+	// an urgent task the accounting keeps from starting, without a known project for example, is accepted with a warning
+	scheduler_model model;
+	build_model(device, &model);
+	char reason[INDIGO_VALUE_SIZE];
+	if (scheduler_task_deferred(&model, PRIVATE_DATA->tasks + slot, model.now, reason, sizeof(reason)) != ACCOUNT_OK) {
+		indigo_update_property(device, URGENT_TASK_PROPERTY, "Urgent task '%s' accepted, it is deferred: %s", header.name, reason);
+	} else {
+		indigo_update_property(device, URGENT_TASK_PROPERTY, PRIVATE_DATA->started ? NULL : "Urgent task queued, but the scheduler is not running");
+	}
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
@@ -980,6 +988,193 @@ static void pause_process(indigo_device *device, indigo_property *request) {
 	PRIVATE_DATA->due.dirty = true;
 }
 
+// -------------------------------------------------------------------------------- Project time accounting
+
+// a change of the accounting changes the next decision and the plan
+static void accounting_changed(indigo_device *device) {
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+}
+
+// the text value of an item of a request, empty when the request lacks it
+static const char *request_text(indigo_property *request, const char *name) {
+	indigo_item *item = indigo_get_item(request, name);
+	return item != NULL ? indigo_get_text_item_value(item) : "";
+}
+
+// AGENT_SCHEDULER_ACCOUNTING: the extra columns of the task list and the history follow the switch, the next decision and the plan too
+static void set_accounting(indigo_device *device, indigo_property *request, bool config_reader) {
+	indigo_property_copy_values(ACCOUNTING_PROPERTY, request, false);
+	bool enabled = ACCOUNTING_ENABLED_ITEM->sw.value;
+	ACCOUNTING_DISABLED_ITEM->sw.value = !enabled;
+	bool changed = enabled != PRIVATE_DATA->accounting.enabled;
+	PRIVATE_DATA->accounting.enabled = enabled;
+	ACCOUNTING_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, ACCOUNTING_PROPERTY, config_reader || !changed ? NULL : enabled ? "Accounting enabled" : "Accounting disabled");
+	if (!config_reader) {
+		schedule_save(device);
+	}
+	if (changed) {
+		// the history is shown in the layout of the mode
+		scheduler_records_touch(&PRIVATE_DATA->records);
+		PRIVATE_DATA->semester_state = 0;
+		accounting_changed(device);
+	}
+}
+
+// AGENT_SCHEDULER_SEMESTER: an item the request lacks keeps its value; a refused semester keeps the previous one
+static void set_semester(indigo_device *device, indigo_property *request, bool config_reader) {
+	char name[INDIGO_VALUE_SIZE], start[INDIGO_VALUE_SIZE], end[INDIGO_VALUE_SIZE], error[INDIGO_VALUE_SIZE];
+	indigo_item *item = indigo_get_item(request, AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME);
+	INDIGO_COPY_VALUE(name, item != NULL ? indigo_get_text_item_value(item) : indigo_get_text_item_value(SEMESTER_NAME_ITEM));
+	item = indigo_get_item(request, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME);
+	INDIGO_COPY_VALUE(start, item != NULL ? indigo_get_text_item_value(item) : indigo_get_text_item_value(SEMESTER_START_ITEM));
+	item = indigo_get_item(request, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME);
+	INDIGO_COPY_VALUE(end, item != NULL ? indigo_get_text_item_value(item) : indigo_get_text_item_value(SEMESTER_END_ITEM));
+	if (!scheduler_accounting_set_semester(&PRIVATE_DATA->accounting, name, start, end, error, sizeof(error))) {
+		reject(device, SEMESTER_PROPERTY, "%s", error);
+		return;
+	}
+	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
+	char start_text[SCHEDULER_ISO_SIZE] = "", end_text[SCHEDULER_ISO_SIZE] = "";
+	if (acc->start != 0) {
+		scheduler_time_to_iso(acc->start, start_text, sizeof(start_text));
+	}
+	if (acc->end != 0) {
+		scheduler_time_to_iso(acc->end, end_text, sizeof(end_text));
+	}
+	indigo_set_text_item_value(SEMESTER_NAME_ITEM, acc->semester_name);
+	indigo_set_text_item_value(SEMESTER_START_ITEM, start_text);
+	indigo_set_text_item_value(SEMESTER_END_ITEM, end_text);
+	SEMESTER_PROPERTY->state = INDIGO_OK_STATE;
+	if (config_reader) {
+		indigo_update_property(device, SEMESTER_PROPERTY, NULL);
+	} else {
+		indigo_update_property(device, SEMESTER_PROPERTY, "Semester '%s' %s to %s", acc->semester_name, *start_text ? start_text : "-", *end_text ? end_text : "open");
+		schedule_save(device);
+	}
+	PRIVATE_DATA->semester_state = 0;
+	accounting_changed(device);
+}
+
+// AGENT_SCHEDULER_SEMESTER_COMMAND.RESET: a new semester, refused while a task runs and after the END of the semester
+static void semester_command(indigo_device *device, indigo_property *request) {
+	indigo_item *item = indigo_get_item(request, AGENT_SCHEDULER_SEMESTER_COMMAND_RESET_ITEM_NAME);
+	SEMESTER_COMMAND_RESET_ITEM->sw.value = false;
+	if (item == NULL || !item->sw.value) {
+		SEMESTER_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, SEMESTER_COMMAND_PROPERTY, NULL);
+		return;
+	}
+	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
+	time_t now = time(NULL);
+	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->kind == RUN_TASK && PRIVATE_DATA->current >= 0) {
+		reject(device, SEMESTER_COMMAND_PROPERTY, "Semester reset refused: task '%s' is running", PRIVATE_DATA->tasks[PRIVATE_DATA->current].header.name);
+		return;
+	}
+	if (acc->end != 0 && acc->end <= now) {
+		char end[SCHEDULER_ISO_SIZE];
+		scheduler_time_to_iso(acc->end, end, sizeof(end));
+		reject(device, SEMESTER_COMMAND_PROPERTY, "Semester reset refused: the semester ended at %s, set a new END or clear it", end);
+		return;
+	}
+	if (*acc->semester_name == 0) {
+		reject(device, SEMESTER_COMMAND_PROPERTY, "Semester reset refused: the semester needs a name");
+		return;
+	}
+	int count = scheduler_accounting_reset(acc, now);
+	char start[SCHEDULER_ISO_SIZE], reason[INDIGO_VALUE_SIZE];
+	scheduler_time_to_iso(acc->start, start, sizeof(start));
+	indigo_set_text_item_value(SEMESTER_START_ITEM, start);
+	SEMESTER_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, SEMESTER_PROPERTY, NULL);
+	snprintf(reason, sizeof(reason), "semester '%s' started at %s, used time of %d projects cleared", acc->semester_name, start, count);
+	write_event(device, RECORD_KIND_SEMESTER, "", false, 0, reason);
+	schedule_save_now(device);
+	SEMESTER_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, SEMESTER_COMMAND_PROPERTY, "Semester '%s' started, the used time of %d projects was cleared", acc->semester_name, count);
+	PRIVATE_DATA->semester_state = 0;
+	accounting_changed(device);
+}
+
+// AGENT_SCHEDULER_PROJECT: adds or changes a project; USED is honoured only from the configuration, like ADD_TASK.STATUS
+static void set_project(indigo_device *device, indigo_property *request, bool config_reader) {
+	char name[INDIGO_VALUE_SIZE], quota_text[INDIGO_VALUE_SIZE], adjust_text[INDIGO_VALUE_SIZE], note[INDIGO_VALUE_SIZE], used_text[INDIGO_VALUE_SIZE];
+	INDIGO_COPY_VALUE(name, request_text(request, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME));
+	INDIGO_COPY_VALUE(quota_text, request_text(request, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME));
+	INDIGO_COPY_VALUE(adjust_text, request_text(request, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME));
+	INDIGO_COPY_VALUE(note, request_text(request, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME));
+	INDIGO_COPY_VALUE(used_text, config_reader ? request_text(request, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME) : "");
+	for (int i = 0; i < PROJECT_PROPERTY->count; i++) {
+		indigo_set_text_item_value(PROJECT_PROPERTY->items + i, "");
+	}
+	// the note is one line of the history
+	for (char *c = note; *c; c++) {
+		if (*c == '\t' || *c == '\n' || *c == '\r') {
+			*c = ' ';
+		}
+	}
+	long long quota = 0, adjust = 0, used = 0;
+	bool has_quota = *quota_text != 0, has_adjust = *adjust_text != 0, has_used = *used_text != 0;
+	if (has_quota && !scheduler_hours_parse(quota_text, 0, SCHEDULER_HOURS_LIMIT, &quota)) {
+		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: QUOTA '%s' is not a number of hours from 0 to %d", name, quota_text, SCHEDULER_HOURS_LIMIT);
+		return;
+	}
+	if (has_adjust && !scheduler_hours_parse(adjust_text, -SCHEDULER_HOURS_LIMIT, SCHEDULER_HOURS_LIMIT, &adjust)) {
+		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: ADJUST '%s' is not a number of hours from -%d to %d", name, adjust_text, SCHEDULER_HOURS_LIMIT, SCHEDULER_HOURS_LIMIT);
+		return;
+	}
+	if (has_used && !scheduler_hours_parse(used_text, 0, 1e9, &used)) {
+		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: USED '%s' is not a number of hours", name, used_text);
+		return;
+	}
+	char error[INDIGO_VALUE_SIZE];
+	int slot = scheduler_accounting_set(&PRIVATE_DATA->accounting, name, has_quota, quota, has_adjust, adjust, note, has_used, used, error, sizeof(error));
+	if (slot < 0) {
+		reject(device, PROJECT_PROPERTY, "%s", error);
+		return;
+	}
+	scheduler_project *project = PRIVATE_DATA->accounting.projects + slot;
+	PROJECT_PROPERTY->state = INDIGO_OK_STATE;
+	accounting_changed(device);
+	if (config_reader) {
+		indigo_update_property(device, PROJECT_PROPERTY, NULL);
+		return;
+	}
+	char quota_hours[32], used_hours[32];
+	scheduler_hours_text(project->quota, false, quota_hours, sizeof(quota_hours));
+	scheduler_hours_text(project->used_time, false, used_hours, sizeof(used_hours));
+	if (has_adjust) {
+		char adjust_hours[32], reason[INDIGO_VALUE_SIZE];
+		scheduler_hours_text(adjust, true, adjust_hours, sizeof(adjust_hours));
+		snprintf(reason, sizeof(reason), "project '%s' adjusted by %s: %s", project->name, adjust_hours, note);
+		write_event(device, RECORD_KIND_ADJUST, project->name, true, adjust, reason);
+		schedule_save_now(device);
+		indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' adjusted by %s (%s), used %s of %s", project->name, adjust_hours, note, used_hours, quota_hours);
+	} else {
+		schedule_save(device);
+		indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' quota %s, used %s", project->name, quota_hours, used_hours);
+	}
+}
+
+// AGENT_SCHEDULER_DELETE_PROJECT: the tasks of the project then show "unknown project", a run of it still going on is not charged
+static void delete_project(indigo_device *device, indigo_property *request) {
+	char name[INDIGO_VALUE_SIZE];
+	INDIGO_COPY_VALUE(name, request_text(request, AGENT_SCHEDULER_DELETE_PROJECT_PROJECT_ITEM_NAME));
+	indigo_set_text_item_value(DELETE_PROJECT_PROJECT_ITEM, "");
+	int slot = scheduler_accounting_find(&PRIVATE_DATA->accounting, name);
+	if (slot < 0) {
+		reject(device, DELETE_PROJECT_PROPERTY, "Project '%s' not found", name);
+		return;
+	}
+	char stored[INDIGO_VALUE_SIZE];
+	INDIGO_COPY_VALUE(stored, PRIVATE_DATA->accounting.projects[slot].name);
+	scheduler_accounting_delete(&PRIVATE_DATA->accounting, name);
+	schedule_save(device);
+	DELETE_PROJECT_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, DELETE_PROJECT_PROPERTY, "Project '%s' deleted", stored);
+	accounting_changed(device);
+}
+
 // stops the handler queue; requests that never ran are released and new ones are ignored
 void stop_commands(indigo_device *device) {
 	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
@@ -1070,6 +1265,16 @@ void command_handler(indigo_device *device, void *data) {
 			}
 		}
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+	} else if (indigo_property_match_changeable(ACCOUNTING_PROPERTY, request)) {
+		set_accounting(device, request, command->config_reader);
+	} else if (indigo_property_match_changeable(SEMESTER_PROPERTY, request)) {
+		set_semester(device, request, command->config_reader);
+	} else if (indigo_property_match_changeable(SEMESTER_COMMAND_PROPERTY, request)) {
+		semester_command(device, request);
+	} else if (indigo_property_match_changeable(PROJECT_PROPERTY, request)) {
+		set_project(device, request, command->config_reader);
+	} else if (indigo_property_match_changeable(DELETE_PROJECT_PROPERTY, request)) {
+		delete_project(device, request);
 	} else if (indigo_property_match_changeable(CLEAR_HISTORY_PROPERTY, request)) {
 		CLEAR_HISTORY_ITEM->sw.value = false;
 		if (clear_history(device)) {

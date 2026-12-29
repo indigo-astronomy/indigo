@@ -165,6 +165,7 @@
     <ClCompile Include="indigo_agent_scheduler_plan.c" />
     <ClCompile Include="indigo_agent_scheduler_night.c" />
     <ClCompile Include="indigo_agent_scheduler_task.c" />
+    <ClCompile Include="indigo_agent_scheduler_accounting.c" />
     <ClCompile Include="indigo_agent_scheduler_history.c" />
     <ClCompile Include="indigo_agent_scheduler_records.c" />
     <ClCompile Include="indigo_agent_scheduler_script.c" />
@@ -191,6 +192,7 @@
     <ClInclude Include="indigo_agent_scheduler_plan.h" />
     <ClInclude Include="indigo_agent_scheduler_night.h" />
     <ClInclude Include="indigo_agent_scheduler_task.h" />
+    <ClInclude Include="indigo_agent_scheduler_accounting.h" />
     <ClInclude Include="indigo_agent_scheduler_history.h" />
     <ClInclude Include="indigo_agent_scheduler_records.h" />
     <ClInclude Include="indigo_agent_scheduler_script.h" />

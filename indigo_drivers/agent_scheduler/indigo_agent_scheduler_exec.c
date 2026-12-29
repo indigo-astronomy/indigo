@@ -505,6 +505,9 @@ static void begin_run_record(indigo_device *device, scheduler_task *task, run_ki
 		run->done = task->runs;
 		run->repeat = task->header.repeat;
 		run->target_type = indigo_scheduler_header_target_type(&task->header);
+		// the project the run is charged to at its end, whatever the accounting mode and a later edit: the stored spelling of a known project, otherwise the @project text
+		int account = scheduler_accounting_resolve(&PRIVATE_DATA->accounting, task);
+		snprintf(run->project, sizeof(run->project), "%s", account > 0 ? PRIVATE_DATA->accounting.projects[account - 1].name : task->header.project);
 	}
 	run->start = PRIVATE_DATA->run_start;
 	run->end = run->start + task_duration(task, NULL);
@@ -694,6 +697,43 @@ static bool remove_finished_task(indigo_device *device, int slot, scheduler_task
 	return true;
 }
 
+// a SUCCEEDED run is charged with its measured time to the project it started with, SCHEDULER.md "Project time accounting"; the history row carries the charge
+static void charge_run(indigo_device *device, scheduler_task *task, long long measured) {
+	scheduler_record *run = &PRIVATE_DATA->records.running;
+	if (!PRIVATE_DATA->records.running_valid) {
+		begin_run_record(device, task, PRIVATE_DATA->kind, "");
+	}
+	if (*run->project == 0) {
+		return;
+	}
+	if (measured < 0) {
+		measured = 0;
+	}
+	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
+	char id[32];
+	scheduler_record_id(run, id, sizeof(id));
+	int slot = scheduler_accounting_find(acc, run->project);
+	if (slot < 0) {
+		indigo_send_message(device, NULL, "Run %s of '%s' was not charged: project '%s' is not known", id, run->name, run->project);
+		return;
+	}
+	scheduler_project *project = acc->projects + slot;
+	bool active = scheduler_accounting_remaining(project) > 0;
+	scheduler_accounting_charge(acc, run->project, measured);
+	run->charged = true;
+	run->charge = measured;
+	char hours[32];
+	scheduler_hours_text(measured, false, hours, sizeof(hours));
+	INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Run %s charged %s to project '%s'", id, hours, project->name);
+	long long remaining = scheduler_accounting_remaining(project);
+	if (active && remaining <= 0) {
+		scheduler_hours_text(remaining, false, hours, sizeof(hours));
+		indigo_send_message(device, NULL, "Project '%s' quota exhausted (%s)", project->name, hours);
+		PRIVATE_DATA->due.plan_changed = true;
+	}
+	schedule_save_now(device);
+}
+
 static void finish_task(indigo_device *device, bool success, const char *message) {
 	if (PRIVATE_DATA->kind != RUN_TASK) {
 		finish_hook(device, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
@@ -705,9 +745,12 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	check_run_end(device, task, now);
 	restore_context(device);
 	clear_track_rate_offset(device);
-	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
 	// the measured duration leaves out the pauses of the run, as AGENT_SCHEDULER_TASK_PROGRESS does
 	time_t paused = PRIVATE_DATA->run_paused + (PRIVATE_DATA->run_pause_start != 0 ? now - PRIVATE_DATA->run_pause_start : 0);
+	if (success && PRIVATE_DATA->accounting.enabled) {
+		charge_run(device, task, now - (PRIVATE_DATA->run_start + paused));
+	}
+	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
 	scheduler_task_outcome outcome = scheduler_task_finish_run(task, success, PRIVATE_DATA->run_start + paused, now);
 	send_task_message(device, task, outcome.message, message);
 	set_phase(device, RUN_IDLE);
@@ -1709,8 +1752,12 @@ static bool idle_startup_hook(indigo_device *device, scheduler_idle *idle) {
 static bool idle_all_finished(indigo_device *device, scheduler_idle *idle) {
 	if (all_tasks_finished(device)) {
 		scheduler_process_state from = process_state(device);
-		set_reason(device, "all tasks finished");
-		request_stop(device, INDIGO_OK_STATE, "All tasks finished, the scheduler stopped");
+		scheduler_model model;
+		build_model(device, &model);
+		// the tasks the accounting keeps from starting count as finished
+		bool deferred = scheduler_any_deferred(&model);
+		set_reason(device, deferred ? "all tasks deferred by accounting" : "all tasks finished");
+		request_stop(device, INDIGO_OK_STATE, deferred ? "All remaining tasks are deferred by accounting, the scheduler stopped" : "All tasks finished, the scheduler stopped");
 		PRIVATE_DATA->automatic_stop = true;
 		check_process_transition(device, from);
 		return true;
@@ -1849,6 +1896,24 @@ static void step_estimation(indigo_device *device, scheduler_pass_state *pass) {
 	process_estimation(device);
 }
 
+// the semester state of the accounting at now: a START or an END that passed changes the next decision and the plan at once
+static void step_accounting(indigo_device *device, scheduler_pass_state *pass) {
+	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
+	int state = 0;
+	if (acc->enabled) {
+		state = acc->start == 0 || acc->start > pass->now ? 1 : acc->end != 0 && acc->end <= pass->now ? 3 : 2;
+		if (acc->start > pass->now) {
+			check_at_start(device, pass->now, acc->start);
+		} else if (acc->end > pass->now) {
+			check_at_start(device, pass->now, acc->end);
+		}
+	}
+	if (state != PRIVATE_DATA->semester_state) {
+		PRIVATE_DATA->semester_state = state;
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+	}
+}
+
 // delays and expiry, at every idle pass and at the checks while a task runs
 static void step_task_timers(indigo_device *device, scheduler_pass_state *pass) {
 	if (PRIVATE_DATA->phase == RUN_IDLE || PRIVATE_DATA->due.dirty || indigo_monotonic_time() >= PRIVATE_DATA->due.next_check) {
@@ -1911,7 +1976,7 @@ static void step_idle(indigo_device *device, scheduler_pass_state *pass) {
 }
 
 // the pass, SCHEDULER.md "The decision point": the steps in this order, then the publication
-static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, step_agents, step_library, step_owner, step_estimation, step_task_timers, step_conditions, step_safety, step_phase, step_idle };
+static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, step_agents, step_library, step_owner, step_estimation, step_accounting, step_task_timers, step_conditions, step_safety, step_phase, step_idle };
 
 void scheduler_pass(indigo_device *device) {
 	scheduler_pass_state pass = { time(NULL), false, false };

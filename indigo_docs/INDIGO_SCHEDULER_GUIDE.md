@@ -34,6 +34,7 @@ e-mail: *rumenastro@gmail.com*
   - [Where the data goes](#where-the-data-goes)
   - [Urgent tasks](#urgent-tasks)
   - [Repeats, retries and the history](#repeats-retries-and-the-history)
+  - [Projects and quotas](#projects-and-quotas)
   - [Starting, stopping and restarting](#starting-stopping-and-restarting)
   - [More examples](#more-examples)
 - [Reference](#reference)
@@ -51,6 +52,7 @@ e-mail: *rumenastro@gmail.com*
   - [Sky condition rules](#sky-condition-rules)
   - [Urgent task rules](#urgent-task-rules)
   - [Data rules](#data-rules)
+  - [Accounting rules](#accounting-rules)
   - [Rules for the body](#rules-for-the-body)
   - [Managing tasks](#managing-tasks)
   - [Settings](#settings)
@@ -1093,6 +1095,33 @@ Each row shows the night, the start and end in UTC, the run ID, the task, the ki
 
 Details: [The history](#the-history).
 
+### Projects and quotas
+
+An observatory that awards observing time per project, for example by a time allocation committee for a semester, can let the scheduler keep the books. The accounting is off by default; while it is off, `@project` only labels the data.
+
+1. Add the projects with their quotas in hours: `AGENT_SCHEDULER_PROJECT` with `PROJECT` `M31 survey` and `QUOTA` `20`.
+2. Set the semester: `AGENT_SCHEDULER_SEMESTER` with `NAME` `2026B`, `START` `2026-08-01T00:00:00Z` and `END` `2027-02-01T00:00:00Z` (an empty `END` is an open semester).
+3. Turn the accounting on: `AGENT_SCHEDULER_ACCOUNTING` `ENABLED`.
+4. Give every task its project in the header:
+
+```
+// @task M31 LRGB
+// @project M31 survey
+```
+
+From now on a task starts only when its project is known, has time left and the semester is running, and each successful run is charged with its run time without pauses. A task that may not start is `DEFERRED` in the task list with the reason, for example `project 'M31 survey' quota exhausted (-1h00)`; it is not failed, and it starts again once the project gets more time. Hooks are never held back and never charged. `AGENT_SCHEDULER_PROJECTS` shows every project:
+
+```
+PROJECT | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE
+M31 survey | 20h00 | 3h15 | 2h00 | 16h45 | 4 | active
+```
+
+**A worked example.** The project `Comets` has a quota of 2 hours, and its task `C/2026 A1` takes 3 hours. The task starts, because the project has time left; the duration need not fit. The run succeeds and is charged 3 hours, so `REMAINING` becomes `-1h00` and the project is `exhausted`; the message `Project 'Comets' quota exhausted (-1h00)` says so. The next task of `Comets` is `DEFERRED` with the reason `project 'Comets' quota exhausted (-1h00)`. When the committee awards one more hour, set `QUOTA` to `3`, and the task waits until `REMAINING` is above 0 again: here it stays deferred at exactly `0h00` until the quota grows further.
+
+**Corrections.** A run lost to a dome fault can be refunded with `ADJUST` `-1.5` and a `NOTE` such as `dome fault`; every adjustment is a row of the history with the project and the signed time. At the start of a new semester, set the new `START` and `END` and press `AGENT_SCHEDULER_SEMESTER_COMMAND.RESET`: the used time of every project becomes 0 and the quotas stay, ready to be changed for the new awards.
+
+While the accounting is on, the task list has a `PROJECT` column and the history the columns `PROJECT` and `CHARGE`.
+
 ### Starting, stopping and restarting
 
 The scheduler is run by the standard agent properties: `AGENT_START_PROCESS` has the switch `START`, and `AGENT_ABORT_PROCESS` has `ABORT`, `GRACEFUL_STOP` and `ABORT_TASK`:
@@ -1594,6 +1623,21 @@ See also: [Urgent tasks](#urgent-tasks).
 
 See also: [Where the data goes](#where-the-data-goes).
 
+### Accounting rules
+
+| Rule | Value |
+|---|---|
+| Off by default | `AGENT_SCHEDULER_ACCOUNTING` `DISABLED`: everything as without the accounting |
+| Project of a task | `@project`, trimmed, matched without regard to case; up to 256 projects of 1 to 56 characters without `\|` |
+| A task starts when | it has a known project with `REMAINING` above 0, `START` is set and passed, `END` is empty or not passed, and the run ends at or before `END`; urgent tasks too, hooks and the restore defaults task always |
+| Overrun | allowed: the duration need not fit into `REMAINING`, which may become negative |
+| Charged | a SUCCEEDED run, its time without pauses, to the project it had at its start; failed, preempted, aborted and unsafe runs and hooks are free |
+| Not started | `DEFERRED`, flags `no project`, `unknown project`, `quota exhausted`, `no semester`, `semester ended`; the scheduler stops when only deferred tasks are left |
+| Quota and adjustments | decimal hours, `QUOTA` 0 to 100000, `ADJUST` −100000 to 100000 with a `NOTE`, never making `USED` negative |
+| New semester | `RESET`: `USED` 0, quotas kept, `START` now unless it lies ahead; refused while a task runs and after `END` |
+| Plans | a project's runs are planned only while its time lasts, none ending after `END` |
+| Saved | the accounting while on, the semester while set, every project with its quota and used time |
+
 ### Rules for the body
 
 - **Build, then start.** The body runs once on every upload and edit, to estimate the duration. In that pass `sequence.start()` executes nothing; it only adds up the times of the steps. Code outside sequence steps still runs in that pass, so up to `sequence.start()` the body must only build the sequence. It must not change properties, start timers or send messages itself. Everything that acts on the equipment belongs in sequence steps.
@@ -2089,6 +2133,12 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_HISTORY_LENGTH` | number | `LENGTH` | How many entries the history shows, 1 to 1024, default 256 |
 | `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS` | How many hours of history the timeline shows, `-1` all, `0` none |
 | `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history and empty its log file; asks for a confirmation |
+| `AGENT_SCHEDULER_ACCOUNTING` | switch | `ENABLED`, `DISABLED` | The [project time accounting](#projects-and-quotas), off by default |
+| `AGENT_SCHEDULER_SEMESTER` | text | `NAME`, `START`, `END` | The semester of the accounting |
+| `AGENT_SCHEDULER_SEMESTER_COMMAND` | switch | `RESET` | Start a new semester; asks for a confirmation |
+| `AGENT_SCHEDULER_PROJECT` | text | `PROJECT`, `QUOTA`, `ADJUST`, `NOTE`, `USED` | Add or change a project; `USED` only restores the configuration |
+| `AGENT_SCHEDULER_DELETE_PROJECT` | text | `PROJECT` | Delete a project |
+| `AGENT_SCHEDULER_PROJECTS` | text, read-only | `HEADER`, one per project | The projects with their quota, used, planned and remaining time |
 | `AGENT_SCHEDULER_SETTINGS` | number | see [Settings](#settings) | Settings |
 | `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | `FOCUS`, `PRECISE_GOTO`, `SLEW`, `SYNC_CENTER`, `PARK`, `HOME`, `DOME_SLEW`, `DOME_PARK`, `DOME_OPEN`, `DOME_CLOSE`, `CALIBRATE_GUIDING`, `COOLER`, `FILTER_CHANGE`, `ROTATOR_GOTO`, `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` | Average durations of the slow steps and the overheads for the duration estimate, see [Settings](#settings) |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER`, `PROJECT` | What the scheduler sets on the Imager Agent for a run |

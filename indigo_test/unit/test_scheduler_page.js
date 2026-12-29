@@ -233,6 +233,22 @@ test('the task list is parsed by the header and grouped by state', () => {
 	assert.deepEqual(plain(f.js.schedulerTaskGroups()[0].tasks.map(task => task.id)), [ '3', '4', '7', '9', '12', '15', '16' ]);
 });
 
+test('a task deferred by the project time accounting is held back, the PROJECT column of the accounting is read by the header', () => {
+	const f = fixture();
+	f.agent('AGENT_SCHEDULER_TASKS', {
+		HEADER: 'ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | PROJECT | REASON',
+		3: '#3 | M31 | PLANNED | - | normal 60 | 0/1 | 0 | 1h00 set | 2026-11-20T22:44:00Z | - | radec | M31 survey | -',
+		5: '#5 | Comet | DEFERRED | quota exhausted | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | Comets | project \'Comets\' quota exhausted (-1h00)',
+		6: '#6 | Off | DISABLED | disabled | normal 50 | 0/1 | 0 | 1h00 set | - | - | - | - | -'
+	});
+	const groups = f.js.schedulerTaskGroups().map(group => [ group.title, group.tasks.map(task => task.id) ]);
+	assert.deepEqual(plain(groups), [ [ 'Running & planned', [ '3' ] ], [ 'Held back', [ '5', '6' ] ] ]);
+	assert.equal(f.js.schedulerTask('5').REASON, "project 'Comets' quota exhausted (-1h00)");
+	assert.equal(f.js.schedulerTask('5').PROJECT, 'Comets');
+	assert.equal(f.js.schedulerTask('5').TARGET_TYPE, 'radec');
+	assert.equal(f.js.schedulerTaskLight(f.js.schedulerTask('5')), 'idle-state');
+});
+
 test('the history is oldest first and filtered by name or run ID', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: ROW, ENTRIES: [

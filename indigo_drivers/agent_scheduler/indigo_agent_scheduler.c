@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000064
+#define DRIVER_VERSION 0x03000065
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -76,6 +76,8 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->paused = PRIVATE_DATA->paused;
 	model->conditions = &PRIVATE_DATA->conditions;
 	model->conditions_hold = SETTINGS_CONDITIONS_HOLD_ITEM->number.value * 60;
+	model->accounting = PRIVATE_DATA->accounting.enabled ? &PRIVATE_DATA->accounting : NULL;
+	model->now = time(NULL);
 }
 
 // a task named in AGENT_SCHEDULER_HOOKS, also as the task defaults, or of the hook priority class, neither is ever selected as an ordinary task
@@ -343,6 +345,57 @@ static indigo_result agent_device_attach(indigo_device *device) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(CLEAR_HISTORY_ITEM, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, "Clear", false);
+		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_ACCOUNTING
+		ACCOUNTING_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_ACCOUNTING_PROPERTY_NAME, SCHEDULER_GROUP, "Project time accounting", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
+		if (ACCOUNTING_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_switch_item(ACCOUNTING_ENABLED_ITEM, AGENT_SCHEDULER_ACCOUNTING_ENABLED_ITEM_NAME, "Enabled", false);
+		indigo_init_switch_item(ACCOUNTING_DISABLED_ITEM, AGENT_SCHEDULER_ACCOUNTING_DISABLED_ITEM_NAME, "Disabled", true);
+		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_SEMESTER
+		SEMESTER_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, SCHEDULER_GROUP, "Semester", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
+		if (SEMESTER_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_text_item(SEMESTER_NAME_ITEM, AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, "Name", "");
+		indigo_init_text_item(SEMESTER_START_ITEM, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, "Start (UTC, YYYY-MM-DDTHH:MM:SSZ)", "");
+		indigo_init_text_item(SEMESTER_END_ITEM, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, "End (UTC, empty = open)", "");
+		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_SEMESTER_COMMAND
+		SEMESTER_COMMAND_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_COMMAND_PROPERTY_NAME, SCHEDULER_GROUP, "Semester command", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 1);
+		if (SEMESTER_COMMAND_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_switch_item(SEMESTER_COMMAND_RESET_ITEM, AGENT_SCHEDULER_SEMESTER_COMMAND_RESET_ITEM_NAME, "Start a new semester", false);
+		INDIGO_COPY_VALUE(SEMESTER_COMMAND_RESET_ITEM->hints, "warn_on_set:\"Start a new semester? The used time of every project is set to 0\";");
+		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_PROJECT
+		PROJECT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, SCHEDULER_GROUP, "Add or change project", INDIGO_OK_STATE, INDIGO_RW_PERM, 5);
+		if (PROJECT_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_text_item(PROJECT_PROJECT_ITEM, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", "");
+		indigo_init_text_item(PROJECT_QUOTA_ITEM, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME, "Quota (h, empty = keep)", "");
+		indigo_init_text_item(PROJECT_ADJUST_ITEM, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME, "Adjust used time (h, negative = refund)", "");
+		indigo_init_text_item(PROJECT_NOTE_ITEM, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME, "Note (reason of the adjustment)", "");
+		indigo_init_text_item(PROJECT_USED_ITEM, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME, "Used (configuration only)", "");
+		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_DELETE_PROJECT
+		DELETE_PROJECT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_DELETE_PROJECT_PROPERTY_NAME, SCHEDULER_GROUP, "Delete project", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+		if (DELETE_PROJECT_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_text_item(DELETE_PROJECT_PROJECT_ITEM, AGENT_SCHEDULER_DELETE_PROJECT_PROJECT_ITEM_NAME, "Project", "");
+		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_PROJECTS
+		PROJECTS_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECTS_PROPERTY_NAME, SCHEDULER_GROUP, "Projects", INDIGO_OK_STATE, INDIGO_RO_PERM, 1 + SCHEDULER_MAX_PROJECTS);
+		if (PROJECTS_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_text_item(PROJECTS_HEADER_ITEM, AGENT_SCHEDULER_PROJECTS_HEADER_ITEM_NAME, "Header", SCHEDULER_PROJECTS_HEADER);
+		for (int i = 1; i <= SCHEDULER_MAX_PROJECTS; i++) {
+			char name[INDIGO_NAME_SIZE];
+			snprintf(name, sizeof(name), AGENT_SCHEDULER_PROJECTS_ITEM_NAME, i);
+			indigo_init_text_item(PROJECTS_PROPERTY->items + i, name, "", "");
+		}
+		PROJECTS_PROPERTY->count = 1;
+		scheduler_accounting_init(&PRIVATE_DATA->accounting);
 		INDIGO_COPY_VALUE(CLEAR_HISTORY_ITEM->hints, "warn_on_set:\"Clear the history? All history entries are deleted permanently\";");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_RESTORE_STATE
 		// used only by the configuration restore, so it is published empty
@@ -440,6 +493,12 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_define_property(device, HISTORY_LENGTH_PROPERTY, NULL);
 		indigo_define_property(device, TIMELINE_HISTORY_WINDOW_PROPERTY, NULL);
 		indigo_define_property(device, CLEAR_HISTORY_PROPERTY, NULL);
+		indigo_define_property(device, ACCOUNTING_PROPERTY, NULL);
+		indigo_define_property(device, SEMESTER_PROPERTY, NULL);
+		indigo_define_property(device, SEMESTER_COMMAND_PROPERTY, NULL);
+		indigo_define_property(device, PROJECT_PROPERTY, NULL);
+		indigo_define_property(device, DELETE_PROJECT_PROPERTY, NULL);
+		indigo_define_property(device, PROJECTS_PROPERTY, NULL);
 		indigo_define_property(device, RESTORE_STATE_PROPERTY, NULL);
 		indigo_define_property(device, PLAN_PROPERTY, NULL);
 		indigo_define_property(device, TIMELINE_PROPERTY, NULL);
@@ -495,6 +554,12 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 	define_copy(device, client, HISTORY_LENGTH_PROPERTY, property);
 	define_copy(device, client, TIMELINE_HISTORY_WINDOW_PROPERTY, property);
 	define_copy(device, client, CLEAR_HISTORY_PROPERTY, property);
+	define_copy(device, client, ACCOUNTING_PROPERTY, property);
+	define_copy(device, client, SEMESTER_PROPERTY, property);
+	define_copy(device, client, SEMESTER_COMMAND_PROPERTY, property);
+	define_copy(device, client, PROJECT_PROPERTY, property);
+	define_copy(device, client, DELETE_PROJECT_PROPERTY, property);
+	define_copy(device, client, PROJECTS_PROPERTY, property);
 	define_copy(device, client, RESTORE_STATE_PROPERTY, property);
 	define_copy(device, client, PLAN_PROPERTY, property);
 	define_copy(device, client, TIMELINE_PROPERTY, property);
@@ -525,7 +590,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 
 // returns the property of the agent the request changes, NULL for other properties
 static indigo_property *own_property(indigo_device *device, indigo_property *property) {
-	indigo_property *properties[] = { ADD_TASK_PROPERTY, DELETE_TASK_PROPERTY, URGENT_TASK_PROPERTY, RESET_TASK_PROPERTY, TASK_COMMAND_PROPERTY, START_PROCESS_PROPERTY, ABORT_PROCESS_PROPERTY, PAUSE_PROCESS_PROPERTY, SETTINGS_PROPERTY, OPERATION_DURATIONS_PROPERTY, DATA_PROPERTY, DATA_DIR_PROPERTY, HOOKS_PROPERTY, NIGHT_PROPERTY, STRATEGY_PROPERTY, SAFETY_MISSING_PROPERTY, TIMELINE_HISTORY_WINDOW_PROPERTY, HISTORY_LENGTH_PROPERTY, CLEAR_HISTORY_PROPERTY, RESTORE_STATE_PROPERTY, AGENTS_PROPERTY, AGENT_LIST_PROPERTY(ROLE_SCRIPTING), AGENT_LIST_PROPERTY(ROLE_IMAGER), AGENT_LIST_PROPERTY(ROLE_MOUNT), AGENT_LIST_PROPERTY(ROLE_GUIDER), AGENT_LIST_PROPERTY(ROLE_AUX), AGENT_LIST_PROPERTY(ROLE_SOLVER) };
+	indigo_property *properties[] = { ADD_TASK_PROPERTY, DELETE_TASK_PROPERTY, URGENT_TASK_PROPERTY, RESET_TASK_PROPERTY, TASK_COMMAND_PROPERTY, START_PROCESS_PROPERTY, ABORT_PROCESS_PROPERTY, PAUSE_PROCESS_PROPERTY, SETTINGS_PROPERTY, OPERATION_DURATIONS_PROPERTY, DATA_PROPERTY, DATA_DIR_PROPERTY, HOOKS_PROPERTY, NIGHT_PROPERTY, STRATEGY_PROPERTY, SAFETY_MISSING_PROPERTY, TIMELINE_HISTORY_WINDOW_PROPERTY, HISTORY_LENGTH_PROPERTY, CLEAR_HISTORY_PROPERTY, RESTORE_STATE_PROPERTY, ACCOUNTING_PROPERTY, SEMESTER_PROPERTY, SEMESTER_COMMAND_PROPERTY, PROJECT_PROPERTY, DELETE_PROJECT_PROPERTY, AGENTS_PROPERTY, AGENT_LIST_PROPERTY(ROLE_SCRIPTING), AGENT_LIST_PROPERTY(ROLE_IMAGER), AGENT_LIST_PROPERTY(ROLE_MOUNT), AGENT_LIST_PROPERTY(ROLE_GUIDER), AGENT_LIST_PROPERTY(ROLE_AUX), AGENT_LIST_PROPERTY(ROLE_SOLVER) };
 	for (int i = 0; i < (int)(sizeof(properties) / sizeof(properties[0])); i++) {
 		if (indigo_property_match_changeable(properties[i], property)) {
 			return properties[i];
@@ -631,6 +696,12 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(HISTORY_LENGTH_PROPERTY);
 	indigo_release_property(TIMELINE_HISTORY_WINDOW_PROPERTY);
 	indigo_release_property(CLEAR_HISTORY_PROPERTY);
+	indigo_release_property(ACCOUNTING_PROPERTY);
+	indigo_release_property(SEMESTER_PROPERTY);
+	indigo_release_property(SEMESTER_COMMAND_PROPERTY);
+	indigo_release_property(PROJECT_PROPERTY);
+	indigo_release_property(DELETE_PROJECT_PROPERTY);
+	indigo_release_property(PROJECTS_PROPERTY);
 	indigo_release_property(RESTORE_STATE_PROPERTY);
 	indigo_release_property(PLAN_PROPERTY);
 	indigo_release_property(TIMELINE_PROPERTY);

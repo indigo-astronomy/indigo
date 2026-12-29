@@ -33,6 +33,7 @@ void save_config(indigo_device *device) {
 		return;
 	}
 	PRIVATE_DATA->due.save_due = 0;
+	PRIVATE_DATA->due.save_now = false;
 	if (pthread_mutex_trylock(&DEVICE_CONTEXT->config_mutex) != 0) {
 		PRIVATE_DATA->due.save_due = indigo_monotonic_time() + SAVE_DELAY;
 		return;
@@ -43,6 +44,29 @@ void save_config(indigo_device *device) {
 	indigo_save_property(device, NULL, SETTINGS_PROPERTY);
 	indigo_save_property(device, NULL, OPERATION_DURATIONS_PROPERTY);
 	indigo_save_property(device, NULL, HOOKS_PROPERTY);
+	// the accounting only while it is on, the semester only when it is set, and the projects with their used time before the tasks; with nothing configured the file is as without the accounting
+	if (ACCOUNTING_ENABLED_ITEM->sw.value) {
+		indigo_save_property(device, NULL, ACCOUNTING_PROPERTY);
+	}
+	if (*indigo_get_text_item_value(SEMESTER_NAME_ITEM) || *indigo_get_text_item_value(SEMESTER_START_ITEM) || *indigo_get_text_item_value(SEMESTER_END_ITEM)) {
+		indigo_save_property(device, NULL, SEMESTER_PROPERTY);
+	}
+	int order[SCHEDULER_MAX_PROJECTS];
+	int projects = scheduler_accounting_order(&PRIVATE_DATA->accounting, order);
+	for (int i = 0; i < projects; i++) {
+		scheduler_project *project = PRIVATE_DATA->accounting.projects + order[i];
+		char quota[32], used[32];
+		scheduler_hours_decimal(project->quota, quota, sizeof(quota));
+		scheduler_hours_decimal(project->used_time, used, sizeof(used));
+		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, SCHEDULER_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, 5);
+		indigo_init_text_item(property->items + 0, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", project->name);
+		indigo_init_text_item(property->items + 1, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME, "Quota (h)", quota);
+		indigo_init_text_item(property->items + 2, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME, "Adjust (h)", "");
+		indigo_init_text_item(property->items + 3, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME, "Note", "");
+		indigo_init_text_item(property->items + 4, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME, "Used (h)", used);
+		indigo_save_property(device, NULL, property);
+		indigo_release_property(property);
+	}
 	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
 		if (!task->stored) {
@@ -93,7 +117,17 @@ void save_config(indigo_device *device) {
 }
 
 void schedule_save(indigo_device *device) {
+	// an immediate save asked for in this pass is not postponed; otherwise the changes in quick succession are written once, SAVE_DELAY after the last of them
+	if (PRIVATE_DATA->due.save_now) {
+		return;
+	}
 	PRIVATE_DATA->due.save_due = indigo_monotonic_time() + SAVE_DELAY;
+}
+
+// a charge or an adjustment of the used time is saved at the end of the same pass, SCHEDULER.md "Persistence"
+void schedule_save_now(indigo_device *device) {
+	PRIVATE_DATA->due.save_due = indigo_monotonic_time();
+	PRIVATE_DATA->due.save_now = true;
 }
 
 // -------------------------------------------------------------------------------- History log
@@ -162,7 +196,7 @@ void set_history_length(indigo_device *device, int length) {
 // a record that ends: appended to the log and to the history, where it takes the place of the oldest record at the history length
 void finish_record(indigo_device *device, scheduler_record *record) {
 	char path[512];
-	if (!history_log_path(device, path, sizeof(path)) || !scheduler_log_append(path, record)) {
+	if (!history_log_path(device, path, sizeof(path)) || !scheduler_log_append_mode(path, record, PRIVATE_DATA->accounting.enabled)) {
 		indigo_send_message(device, NULL, "The history log could not be written");
 	}
 	scheduler_records_add(&PRIVATE_DATA->records, record);
@@ -185,6 +219,27 @@ void begin_event(indigo_device *device, scheduler_record_kind kind, const char *
 	scheduler_record_set_text(event, "", "", reason);
 	PRIVATE_DATA->records.event_valid[index] = true;
 	scheduler_records_touch(&PRIVATE_DATA->records);
+	schedule_save(device);
+}
+
+// an instantaneous event of the accounting, a new semester or an adjustment: ended at once, appended to the log and the history, never active
+void write_event(indigo_device *device, scheduler_record_kind kind, const char *project, bool charged, long long charge, const char *reason) {
+	if (PRIVATE_DATA->next_event_id == INT_MAX) {
+		return;
+	}
+	scheduler_record event;
+	memset(&event, 0, sizeof(event));
+	event.number = PRIVATE_DATA->next_event_id++;
+	event.kind = kind;
+	event.state = RECORD_ENDED;
+	event.quality = -1;
+	event.start = event.end = time(NULL);
+	scheduler_night_date(event.start, site_longitude(device), event.night, sizeof(event.night));
+	scheduler_record_set_text(&event, "", "", reason);
+	snprintf(event.project, sizeof(event.project), "%s", project != NULL ? project : "");
+	event.charged = charged;
+	event.charge = charge;
+	finish_record(device, &event);
 	schedule_save(device);
 }
 
@@ -213,7 +268,7 @@ void write_shutdown_records(indigo_device *device) {
 		run->end = now;
 		run->state = RECORD_ABORTED;
 		scheduler_record_set_text(run, run->name, run->priority, "agent stopped");
-		scheduler_log_append(path, run);
+		scheduler_log_append_mode(path, run, PRIVATE_DATA->accounting.enabled);
 		PRIVATE_DATA->records.running_valid = false;
 	}
 	for (int i = 0; i < RECORD_EVENT_KINDS; i++) {
@@ -221,7 +276,7 @@ void write_shutdown_records(indigo_device *device) {
 			scheduler_record *event = PRIVATE_DATA->records.events + i;
 			event->end = now;
 			event->state = RECORD_ENDED;
-			scheduler_log_append(path, event);
+			scheduler_log_append_mode(path, event, PRIVATE_DATA->accounting.enabled);
 			PRIVATE_DATA->records.event_valid[i] = false;
 		}
 	}
@@ -230,7 +285,7 @@ void write_shutdown_records(indigo_device *device) {
 // CLEAR_HISTORY: the log is emptied to its header line at once and the history removed; the ID counters are kept and saved, so no ID is given again; false when the log could not be cleared
 bool clear_history(indigo_device *device) {
 	char path[512];
-	if (history_log_path(device, path, sizeof(path)) && !scheduler_log_clear(path)) {
+	if (history_log_path(device, path, sizeof(path)) && !scheduler_log_clear_mode(path, PRIVATE_DATA->accounting.enabled)) {
 		return false;
 	}
 	scheduler_records_clear(&PRIVATE_DATA->records);

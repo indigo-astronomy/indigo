@@ -53,14 +53,17 @@ enum {
 	COLUMN_QUALITY,
 	COLUMN_TARGET_TYPE,
 	COLUMN_TARGET,
-	COLUMN_REASON
+	COLUMN_REASON,
+	COLUMN_PROJECT,
+	COLUMN_CHARGE
 };
 
-static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET_TYPE", "TARGET", "REASON" };
+static const char *column_names[SCHEDULER_RECORD_FIELDS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET_TYPE", "TARGET", "REASON", "PROJECT", "CHARGE" };
 
-static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+// the columns of the fields in the base layout, SCHEDULER_RECORD_HEADER
+static const int base_layout[SCHEDULER_RECORD_FIELDS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, -1, -1 };
 
-const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped" };
+const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped", "semester", "adjust" };
 
 const char *scheduler_record_state_names[] = { "PLANNED", "RUNNING", "SUCCEEDED", "FAILED", "PREEMPTED", "ABORTED", "UNSAFE", "ACTIVE", "ENDED" };
 
@@ -184,6 +187,51 @@ void scheduler_record_set_text(scheduler_record *record, const char *name, const
 	copy_field(record->reason, sizeof(record->reason), reason);
 }
 
+void scheduler_project_column(const char *project, char *text, size_t size) {
+	snprintf(text, size, "%s", *project ? project : "-");
+	for (char *c = text; *c; c++) {
+		if (*c == '|') {
+			*c = '/';
+		}
+	}
+}
+
+void scheduler_hours_text(long long seconds, bool sign, char *text, size_t size) {
+	long long minutes = llround((double)seconds / 60.0);
+	long long magnitude = minutes < 0 ? -minutes : minutes;
+	snprintf(text, size, "%s%lldh%02lld", minutes < 0 ? "-" : sign ? "+" : "", magnitude / 60, magnitude % 60);
+}
+
+// the CHARGE column: "-" when nothing was charged, signed for an adjustment
+static void charge_text(const scheduler_record *record, char *text, size_t size) {
+	if (!record->charged) {
+		snprintf(text, size, "-");
+	} else {
+		scheduler_hours_text(record->charge, record->kind == RECORD_KIND_ADJUST, text, size);
+	}
+}
+
+void scheduler_record_row_mode(const scheduler_record *record, bool accounting, char *row, size_t size) {
+	if (!accounting) {
+		scheduler_record_row(record, row, size);
+		return;
+	}
+	char start[SCHEDULER_ISO_SIZE], end[SCHEDULER_ISO_SIZE], id[32], repeat[32] = "-", quality[16] = "-", charge[32];
+	scheduler_time_to_iso(record->start, start, sizeof(start));
+	scheduler_time_to_iso(record->end, end, sizeof(end));
+	scheduler_record_id(record, id, sizeof(id));
+	if (record->repeat > 0) {
+		snprintf(repeat, sizeof(repeat), "%d/%d", record->done, record->repeat);
+	}
+	if (record->quality >= 0) {
+		snprintf(quality, sizeof(quality), "%d%%", record->quality);
+	}
+	charge_text(record, charge, sizeof(charge));
+	char project[SCHEDULER_FITS_TEXT_SIZE];
+	scheduler_project_column(record->project, project, sizeof(project));
+	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, indigo_scheduler_target_type_name(record->target_type), *record->target ? record->target : "-", project, charge, *record->reason ? record->reason : "-");
+}
+
 void scheduler_record_row(const scheduler_record *record, char *row, size_t size) {
 	char start[SCHEDULER_ISO_SIZE], end[SCHEDULER_ISO_SIZE], id[32], repeat[32] = "-", quality[16] = "-";
 	scheduler_time_to_iso(record->start, start, sizeof(start));
@@ -198,8 +246,8 @@ void scheduler_record_row(const scheduler_record *record, char *row, size_t size
 	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, indigo_scheduler_target_type_name(record->target_type), *record->target ? record->target : "-", *record->reason ? record->reason : "-");
 }
 
-bool scheduler_record_layout(const char *header, int *columns, int *count) {
-	for (int i = 0; i < SCHEDULER_RECORD_COLUMNS; i++) {
+bool scheduler_record_fields(const char *header, int *columns, int *count) {
+	for (int i = 0; i < SCHEDULER_RECORD_FIELDS; i++) {
 		columns[i] = -1;
 	}
 	*count = 0;
@@ -208,7 +256,7 @@ bool scheduler_record_layout(const char *header, int *columns, int *count) {
 	while (column != NULL) {
 		const char *separator = strstr(column, SEPARATOR);
 		size_t length = separator ? (size_t)(separator - column) : strlen(column);
-		for (int i = 0; i < SCHEDULER_RECORD_COLUMNS; i++) {
+		for (int i = 0; i < SCHEDULER_RECORD_FIELDS; i++) {
 			if (strlen(column_names[i]) == length && !strncmp(column, column_names[i], length) && columns[i] < 0) {
 				columns[i] = *count;
 			}
@@ -218,6 +266,37 @@ bool scheduler_record_layout(const char *header, int *columns, int *count) {
 		column = separator ? separator + strlen(SEPARATOR) : NULL;
 	}
 	return columns[COLUMN_NIGHT] >= 0 && columns[COLUMN_START] >= 0 && columns[COLUMN_END] >= 0 && columns[COLUMN_ID] >= 0 && columns[COLUMN_STATE] >= 0 && columns[COLUMN_REASON] == *count - 1 && !strcmp(last, "REASON");
+}
+
+bool scheduler_record_layout(const char *header, int *columns, int *count) {
+	int fields[SCHEDULER_RECORD_FIELDS];
+	bool valid = scheduler_record_fields(header, fields, count);
+	memcpy(columns, fields, SCHEDULER_RECORD_COLUMNS * sizeof(int));
+	return valid;
+}
+
+// a signed "<h>h<MM>" of the CHARGE column
+static bool parse_charge(const char *text, long long *seconds) {
+	const char *c = text;
+	bool negative = *c == '-';
+	if (*c == '-' || *c == '+') {
+		c++;
+	}
+	long long hours = 0;
+	int digits = 0;
+	while (isdigit((unsigned char)*c) && digits < 12) {
+		hours = hours * 10 + (*c++ - '0');
+		digits++;
+	}
+	if (digits == 0 || *c != 'h' || !isdigit((unsigned char)c[1]) || !isdigit((unsigned char)c[2]) || c[3] != 0) {
+		return false;
+	}
+	int minutes = (c[1] - '0') * 10 + (c[2] - '0');
+	if (minutes > 59) {
+		return false;
+	}
+	*seconds = (hours * 60 + minutes) * 60 * (negative ? -1 : 1);
+	return true;
 }
 
 // a positive decimal number of at most ten digits, up to INT_MAX, that takes the whole text
@@ -277,7 +356,17 @@ static int find_name(const char *text, const char **names, int count) {
 
 bool scheduler_record_parse(const char *row, const int *columns, int count, scheduler_record *record) {
 	if (columns == NULL) {
-		columns = current_layout;
+		return scheduler_record_parse_fields(row, NULL, 0, record);
+	}
+	int fields[SCHEDULER_RECORD_FIELDS];
+	memcpy(fields, base_layout, sizeof(fields));
+	memcpy(fields, columns, SCHEDULER_RECORD_COLUMNS * sizeof(int));
+	return scheduler_record_parse_fields(row, fields, count, record);
+}
+
+bool scheduler_record_parse_fields(const char *row, const int *columns, int count, scheduler_record *record) {
+	if (columns == NULL) {
+		columns = base_layout;
 		count = SCHEDULER_RECORD_COLUMNS;
 	}
 	if (count < 1 || count > 64 || strlen(row) >= SCHEDULER_ROW_SIZE) {
@@ -298,8 +387,8 @@ bool scheduler_record_parse(const char *row, const int *columns, int count, sche
 			field = separator + strlen(SEPARATOR);
 		}
 	}
-	const char *values[SCHEDULER_RECORD_COLUMNS];
-	for (int i = 0; i < SCHEDULER_RECORD_COLUMNS; i++) {
+	const char *values[SCHEDULER_RECORD_FIELDS];
+	for (int i = 0; i < SCHEDULER_RECORD_FIELDS; i++) {
 		values[i] = columns[i] >= 0 && columns[i] < count ? fields[columns[i]] : "-";
 	}
 	memset(record, 0, sizeof(*record));
@@ -315,7 +404,7 @@ bool scheduler_record_parse(const char *row, const int *columns, int count, sche
 		return false;
 	}
 	record->state = (scheduler_record_state)state;
-	int kind = find_name(values[COLUMN_KIND], scheduler_record_kind_names, RECORD_KIND_STOPPED + 1);
+	int kind = find_name(values[COLUMN_KIND], scheduler_record_kind_names, RECORD_KIND_COUNT);
 	if (kind < 0) {
 		// an unknown kind is refused; a header without KIND: a run is a task, an event is a hold
 		if (columns[COLUMN_KIND] >= 0 && columns[COLUMN_KIND] < count) {
@@ -380,6 +469,18 @@ bool scheduler_record_parse(const char *row, const int *columns, int count, sche
 		return false;
 	}
 	strcpy(record->target, strcmp(target, "-") ? target : "");
+	const char *project = values[COLUMN_PROJECT];
+	if (strlen(project) >= sizeof(record->project)) {
+		return false;
+	}
+	strcpy(record->project, strcmp(project, "-") ? project : "");
+	const char *charge = values[COLUMN_CHARGE];
+	if (strcmp(charge, "-")) {
+		if (!parse_charge(charge, &record->charge)) {
+			return false;
+		}
+		record->charged = true;
+	}
 	const char *reason = values[COLUMN_REASON];
 	if (strlen(reason) >= sizeof(record->reason)) {
 		return false;
@@ -485,7 +586,7 @@ static int compare_starts(const void *a, const void *b) {
 }
 
 // the rows of the entries separated by line feeds, none after the last; sorted by start first when sorted is set
-static char *entries_text(view_entry *entries, int count, bool sorted) {
+static char *entries_text(view_entry *entries, int count, bool sorted, bool accounting) {
 	if (sorted && count > 1) {
 		qsort(entries, count, sizeof(view_entry), compare_starts);
 	}
@@ -494,7 +595,7 @@ static char *entries_text(view_entry *entries, int count, bool sorted) {
 	text[0] = 0;
 	for (int i = 0; i < count; i++) {
 		char row[SCHEDULER_ROW_SIZE];
-		scheduler_record_row(entries[i].record, row, sizeof(row));
+		scheduler_record_row_mode(entries[i].record, accounting, row, sizeof(row));
 		used += sprintf(text + used, "%s%s", i > 0 ? "\n" : "", row);
 	}
 	return text;
@@ -507,12 +608,16 @@ static void add_entry(view_entry *entries, int *count, const scheduler_record *r
 }
 
 char *scheduler_records_text(const scheduler_records *records) {
+	return scheduler_records_text_mode(records, false);
+}
+
+char *scheduler_records_text_mode(const scheduler_records *records, bool accounting) {
 	view_entry *entries = indigo_safe_malloc((size_t)(records->count + 1) * sizeof(view_entry));
 	int count = 0;
 	for (int i = 0; i < records->count; i++) {
 		add_entry(entries, &count, records->finished + i);
 	}
-	char *text = entries_text(entries, count, false);
+	char *text = entries_text(entries, count, false, accounting);
 	free(entries);
 	return text;
 }
@@ -526,7 +631,7 @@ char *scheduler_records_plan_text(const scheduler_records *records) {
 	for (int i = 0; i < records->planned_count; i++) {
 		add_entry(entries, &count, records->planned + i);
 	}
-	char *text = entries_text(entries, count, false);
+	char *text = entries_text(entries, count, false, false);
 	free(entries);
 	return text;
 }
@@ -550,7 +655,7 @@ char *scheduler_records_timeline_text(const scheduler_records *records, time_t n
 	for (int i = 0; i < records->planned_count; i++) {
 		add_entry(entries, &count, records->planned + i);
 	}
-	char *text = entries_text(entries, count, true);
+	char *text = entries_text(entries, count, true, false);
 	free(entries);
 	return text;
 }
@@ -593,9 +698,9 @@ static long file_size(const char *path) {
 typedef struct {
 	// the offset of the first line after the header line
 	size_t offset;
-	int columns[SCHEDULER_RECORD_COLUMNS];
+	int columns[SCHEDULER_RECORD_FIELDS];
 	int count;
-	// the header line is "# " SCHEDULER_RECORD_HEADER
+	// the header line is "# " followed by the header of the mode the file was opened for
 	bool current;
 } log_layout;
 
@@ -620,7 +725,7 @@ static void close_log(log_text *log) {
 }
 
 // every line "# <header>" with a valid header starts a layout; the header line of a file written by an earlier version is followed by the current one when a later version appends to it
-static bool open_log(const char *path, log_text *log) {
+static bool open_log(const char *path, bool accounting, log_text *log) {
 	memset(log, 0, sizeof(*log));
 	if (file_size(path) <= 0) {
 		return false;
@@ -639,9 +744,9 @@ static bool open_log(const char *path, log_text *log) {
 	log->layouts = indigo_safe_malloc(capacity * sizeof(log_layout));
 	log->layout_count = 1;
 	log->layouts[0].offset = 0;
-	memcpy(log->layouts[0].columns, current_layout, sizeof(current_layout));
+	memcpy(log->layouts[0].columns, base_layout, sizeof(base_layout));
 	log->layouts[0].count = SCHEDULER_RECORD_COLUMNS;
-	log->layouts[0].current = true;
+	log->layouts[0].current = !accounting;
 	for (size_t offset = 0; offset < size;) {
 		const char *line = log->data + offset;
 		const char *end = memchr(line, '\n', size - offset);
@@ -650,8 +755,8 @@ static bool open_log(const char *path, log_text *log) {
 			char header[SCHEDULER_ROW_SIZE];
 			memcpy(header, line + 2, length - 2);
 			header[length - 2] = 0;
-			int columns[SCHEDULER_RECORD_COLUMNS], count;
-			if (scheduler_record_layout(header, columns, &count)) {
+			int columns[SCHEDULER_RECORD_FIELDS], count;
+			if (scheduler_record_fields(header, columns, &count)) {
 				if (log->layout_count == capacity) {
 					capacity *= 2;
 					log->layouts = indigo_safe_realloc(log->layouts, capacity * sizeof(log_layout));
@@ -660,7 +765,7 @@ static bool open_log(const char *path, log_text *log) {
 				layout->offset = offset + length + 1;
 				memcpy(layout->columns, columns, sizeof(columns));
 				layout->count = count;
-				layout->current = !strcmp(header, SCHEDULER_RECORD_HEADER);
+				layout->current = !strcmp(header, accounting ? SCHEDULER_RECORD_ACCOUNTING_HEADER : SCHEDULER_RECORD_HEADER);
 			}
 		}
 		offset += length + 1;
@@ -678,6 +783,10 @@ static const log_layout *layout_at(const log_text *log, size_t offset) {
 }
 
 bool scheduler_log_append(const char *path, const scheduler_record *record) {
+	return scheduler_log_append_mode(path, record, false);
+}
+
+bool scheduler_log_append_mode(const char *path, const scheduler_record *record, bool accounting) {
 	long size = file_size(path);
 	char last = '\n';
 	bool header = size <= 0;
@@ -691,7 +800,7 @@ bool scheduler_log_append(const char *path, const scheduler_record *record) {
 		}
 		// a file of an earlier version gets the current header line, its older rows keep the columns of their header line
 		log_text log;
-		if (record != NULL && open_log(path, &log)) {
+		if (record != NULL && open_log(path, accounting, &log)) {
 			header = !log.layouts[log.layout_count - 1].current;
 			close_log(&log);
 		}
@@ -703,11 +812,11 @@ bool scheduler_log_append(const char *path, const scheduler_record *record) {
 		used += snprintf(text + used, sizeof(text) - used, "\n");
 	}
 	if (header) {
-		used += snprintf(text + used, sizeof(text) - used, "# %s\n", SCHEDULER_RECORD_HEADER);
+		used += snprintf(text + used, sizeof(text) - used, "# %s\n", accounting ? SCHEDULER_RECORD_ACCOUNTING_HEADER : SCHEDULER_RECORD_HEADER);
 	}
 	if (record != NULL) {
 		char row[SCHEDULER_ROW_SIZE];
-		scheduler_record_row(record, row, sizeof(row));
+		scheduler_record_row_mode(record, accounting, row, sizeof(row));
 		used += snprintf(text + used, sizeof(text) - used, "%s\n", row);
 	}
 	if (used == 0) {
@@ -738,7 +847,7 @@ static bool log_record(const log_text *log, size_t offset, size_t length, schedu
 		line[length - 1] = 0;
 	}
 	const log_layout *layout = layout_at(log, offset);
-	return scheduler_record_parse(line, layout->columns, layout->count, record);
+	return scheduler_record_parse_fields(line, layout->columns, layout->count, record);
 }
 
 // the newest length valid rows (all with length 0), read from the end of the file, newest first
@@ -760,7 +869,7 @@ static void newest_rows(const log_text *log, int length, scheduler_records *reco
 int scheduler_log_read_newest(const char *path, scheduler_records *records) {
 	scheduler_records_clear(records);
 	log_text log;
-	if (!open_log(path, &log)) {
+	if (!open_log(path, false, &log)) {
 		return 0;
 	}
 	// the rows are appended when their records end, so the newest are read from the end of the file, newest first, and turned around
@@ -777,7 +886,7 @@ int scheduler_log_read_newest(const char *path, scheduler_records *records) {
 void scheduler_log_max_ids(const char *path, int *task_id, int *event_id) {
 	*task_id = *event_id = 0;
 	log_text log;
-	if (!open_log(path, &log)) {
+	if (!open_log(path, false, &log)) {
 		return;
 	}
 	size_t start = 0;
@@ -799,8 +908,12 @@ void scheduler_log_max_ids(const char *path, int *task_id, int *event_id) {
 }
 
 bool scheduler_log_clear(const char *path) {
+	return scheduler_log_clear_mode(path, false);
+}
+
+bool scheduler_log_clear_mode(const char *path, bool accounting) {
 	char header[SCHEDULER_ROW_SIZE + 4];
-	long used = snprintf(header, sizeof(header), "# %s\n", SCHEDULER_RECORD_HEADER);
+	long used = snprintf(header, sizeof(header), "# %s\n", accounting ? SCHEDULER_RECORD_ACCOUNTING_HEADER : SCHEDULER_RECORD_HEADER);
 	indigo_uni_handle *handle = indigo_uni_create_file(path, INDIGO_LOG_TRACE);
 	if (handle == NULL) {
 		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to clear the history log %s", path);

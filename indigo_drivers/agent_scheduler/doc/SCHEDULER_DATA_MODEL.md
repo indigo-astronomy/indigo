@@ -40,10 +40,12 @@ Two ideas are taken from the Planner Agent:
 ### 2.3 Event ID
 
 - `E<n>`, for example `E17`, from a counter saved with the configuration, never given again while the configuration or the current history log is kept; at load the counter follows the same rule as the task ID (section 6.1).
-- Events are periods without task work that explain gaps in the timeline. There are two kinds:
+- Events are periods without task work that explain gaps in the timeline, and the instantaneous changes of the project time accounting. There are four kinds:
   - `hold`: the unsafe hold, from its start to its end; its reason is `unsafe conditions`, or `no safety information` when missing safety information counts as unsafe;
   - `stopped`: from the stop of a started scheduler (`GRACEFUL_STOP`, `ABORT`, the automatic stop, a failed hook or a stop timeout) to the next `START`; its reason is the message of the stop, such as `Scheduler stopped`, `Scheduler aborted` or `All tasks finished, the scheduler stopped`.
-- At most one event of each kind is active at a time. A stop ends an active hold.
+  - `semester`: a semester reset of `AGENT_SCHEDULER_SEMESTER_COMMAND`, instantaneous (`START` equal to `END`, never active); its reason is `semester '<name>' started at <ISO>, used time of <n> projects cleared`;
+  - `adjust`: an `ADJUST` of `AGENT_SCHEDULER_PROJECT`, instantaneous; its project is the adjusted project, its charge the signed adjustment and its reason `project '<name>' adjusted by +1h30: <note>`.
+- At most one event of each kind is active at a time; `semester` and `adjust` are never active. A stop ends an active hold.
 
 ## 3. Record store, the single source of truth
 
@@ -53,7 +55,7 @@ The agent keeps one record store. A record is a run or an event:
 |---|---|
 | `task`, `number` | the run ID `#<task>.<number>`, or the event ID `E<number>` with `task` 0 |
 | `name` | the task name when the record was made, at the start of the run; it is not changed by a rename; empty for an event |
-| `kind` | `task`, `urgent`, `hook`, `hold`, `stopped` |
+| `kind` | `task`, `urgent`, `hook`, `hold`, `stopped`, `semester`, `adjust` |
 | `priority` | the priority column: `normal 50`, `urgent`, `hook night end`; empty for an event |
 | `night` | the date of the evening on which the record's night started |
 | `start`, `end` | UTC seconds; `end` is the expected end while `PLANNED` or `RUNNING`, and equal to `start` while an event is `ACTIVE` |
@@ -62,6 +64,8 @@ The agent keeps one record store. A record is a run or an event:
 | `quality` | the run quality of the strategies in percent: expected for a planned or running run, achieved for a finished one (the expected one when the sky grid no longer covers its start); none (`-`) without `@target` |
 | `target_type` | the type of the target of the task when the record was made: `radec` for `@target`, with or without `@motion`, `orbit` for `@orbit`; it is not changed by an edit or a delete of the task; none (`-`) for hooks, also one with a target, events, tasks without a target and rows of a log written before the column |
 | `target` | the J2000 position of the run in the `@target` notation, `HH:MM:SS +DD:MM:SS`: `@target`; for `@orbit` the geocentric position of the orbit at the planned start of a planned run, the position the plan's limits use, and the topocentric position given to the script at the run start of a running or finished run; none (`-`) for hooks, events, tasks without a target and rows of a log written before the column |
+| `project` | the project of a task run at its start, the stored spelling of a known project or the `@project` text, kept as it is while its row writes each `|` as `/`; the adjusted project of an `adjust` event; none (`-`) otherwise |
+| `charge` | the seconds charged to the project for a SUCCEEDED run while the accounting was on, the signed adjustment of an `adjust` event; none (`-`) otherwise |
 | `reason` | the free text: the failure reason, `by <urgent task>`, the failed sky condition of a run aborted by `@conditions abort` such as `transparency: cirrus, task requires clear`, `deleted`, `unsafe conditions`, `did not stop in time`, `agent stopped`, `meridian flip` for a planned run, the reason of an event; at most 511 bytes, tabs and line breaks become spaces |
 
 The store has four parts:
@@ -88,6 +92,13 @@ NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | T
 - `REPEAT` is `<done>/<repeat>`, `QUALITY` a whole percentage such as `92%`, `TARGET_TYPE` is `radec`, `orbit` or `-`, `TARGET` a J2000 position in the `@target` notation `HH:MM:SS +DD:MM:SS` such as `07:32:24 +28:19:30`.
 - Rows are separated by a line feed, with none after the last.
 - New columns are only ever added before `REASON`, and a client finds the columns by name in the header.
+- While the project time accounting is on (`AGENT_SCHEDULER_ACCOUNTING`), the history and its log use the accounting layout, 15 columns with `PROJECT` and `CHARGE` before `REASON`:
+
+  ```text
+  NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | PROJECT | CHARGE | REASON
+  ```
+
+  `CHARGE` is `<h>h<MM>`, the minutes rounded half away from zero, signed for an adjustment (`+1h30`, `-0h45`). The plan and the timeline keep the 13 columns in both modes, so a run has the same values of the base columns in every view; the extra columns are only in the history. For example `2026-12-01 | 2026-12-01T21:00:00Z | 2026-12-01T21:47:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | radec | 00:42:44 +41:16:09 | M31 survey | 0h47 | -` and `2026-12-01 | 2026-12-02T08:00:00Z | 2026-12-02T08:00:00Z | E5 | - | adjust | - | ENDED | - | - | - | - | M31 survey | +1h30 | project 'M31 survey' adjusted by +1h30: dome fault`.
 
 Example rows of the history, from the agent: a run preempted by a one-off urgent task, the urgent run, the rerun, a second task, a failed run, the shutdown hook and the `stopped` event of the `GRACEFUL_STOP` that ran it. The runs started shortly after midnight UTC at a site near longitude 0, so their night is the date of the evening before:
 
@@ -116,7 +127,7 @@ One item per row, because single rows change often while the set of tasks rarely
 
 | Item | Value |
 |---|---|
-| `HEADER` | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| TARGET_TYPE \| REASON` |
+| `HEADER` | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| TARGET_TYPE \| REASON`; while the project time accounting is on `... \| TARGET_TYPE \| PROJECT \| REASON` |
 | `<task ID>`, one per task in task ID order, label `#<task ID>` | the row of the task |
 
 The rows of the tasks of the example in section 4 after the `GRACEFUL_STOP`, from the agent:
@@ -137,14 +148,15 @@ and rows with flags and reasons:
 #51 | Dome close | DISABLED | disabled,hook | hook idle | - | - | 0h05 set | - | - | - | -
 ```
 
-- `STATE` of a task the state machine has `QUEUED` or `WAITING` is the first that applies of `DISABLED`, `ERROR` (script error), `UNREACHABLE`, `HOOK`, `PLANNED` (it has a next run in the plan, `NEXT`), `UNPLANNED` (no run in the latest plan) and `QUEUED` (no plan has taken it yet); `WAITING` is never shown. Every other task shows its state: `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`, `ABORTED`. The status is derived for the list only and never saved.
-- `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled` (`@enabled no` in the header, the only enabled state of a task), `script error`, `unreachable`, `hook`, `unplanned`, `no defaults` (`@defaults no` in the header of a task, which runs without the [task defaults](SCHEDULER.md#task-defaults)), in this order; `-` for none. A hook task never has `unreachable`, `unplanned` or `no defaults`; the task named by `DEFAULTS` of `AGENT_SCHEDULER_HOOKS` is a hook task.
+- `STATE` of a task the state machine has `QUEUED` or `WAITING` is the first that applies of `DISABLED`, `ERROR` (script error), `UNREACHABLE`, `HOOK`, `DEFERRED` (the project time accounting keeps it from starting), `PLANNED` (it has a next run in the plan, `NEXT`), `UNPLANNED` (no run in the latest plan) and `QUEUED` (no plan has taken it yet); `WAITING` is never shown. Every other task shows its state: `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`, `ABORTED`. The status is derived for the list only and never saved.
+- `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled` (`@enabled no` in the header, the only enabled state of a task), `script error`, `unreachable`, `hook`, `unplanned`, the block of a deferred task (`no project`, `unknown project`, `quota exhausted`, `no semester`, `semester ended`; never together with `unplanned`), `no defaults` (`@defaults no` in the header of a task, which runs without the [task defaults](SCHEDULER.md#task-defaults)), in this order; `-` for none. A hook task never has `unreachable`, `unplanned` or `no defaults`; the task named by `DEFAULTS` of `AGENT_SCHEDULER_HOOKS` is a hook task.
 - `PRIORITY` is `<class> <level>`, `urgent`, the first hook the task serves (`hook startup` … `hook safe`), `hook defaults` for the task defaults that no hook names, or `hook` for a task with `@priority hook` that no hook names.
 - `RUNS` is `<done>/<repeat>`, `RETRIES` the retries left, both `-` for a hook. `DURATION` is `<h>h<mm>` and its source: `set`, `measured`, `estimated` or `default`.
 - `NEXT` is the planned start of the task's next run, from the planned records.
 - `LAST` is the ID and the state of its latest finished record in the store, so `-` once the last run has left the history.
 - `TARGET_TYPE` is the type of the target of the task as in the row format of section 4: `radec` for `@target`, `orbit` for `@orbit`, `-` for a task without a target and for a hook task, also one with a target.
-- `REASON` is filled only for an unreachable or unplanned task and for a task whose constraints fail now (the state machine's `WAITING`), which is `PLANNED` or `QUEUED`; `-` for every other task, a disabled task, a task with a script error and a hook included.
+- `PROJECT`, only while the accounting is on, is the `@project` text with each `|` shown as `/`, `-` for none and for a hook task.
+- `REASON` is filled only for an unreachable, deferred or unplanned task, in this order, and for a task whose constraints fail now (the state machine's `WAITING`), which is `PLANNED` or `QUEUED`; `-` for every other task, a disabled task, a task with a script error and a hook included.
 - Property state: Alert while any task is `FAILED` or `EXPIRED`, has a script error or is unreachable (a hook task never is); Busy while a task or a hook runs; Ok otherwise.
 - The property is defined again only when a task is added or deleted. Every other change, a rename included, is an update in place.
 
@@ -212,7 +224,7 @@ From the agent, the whole timeline right after the `GRACEFUL_STOP` of the exampl
 
 | Item | Value |
 |---|---|
-| `HEADER` | the row format of section 4 |
+| `HEADER` | the row format of section 4, the accounting layout while the project time accounting is on |
 | `ENTRIES` | the finished records of the store: the newest `AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH` runs and events, in the order in which they ended, **oldest first, newest last** |
 
 - It is updated in place when a record ends; at the length the oldest row leaves it.
@@ -238,6 +250,8 @@ From the agent, the whole timeline right after the `GRACEFUL_STOP` of the exampl
 | `AGENT_SCHEDULER_ADD_TASK` | `STATUS` carries the saved status with `id` and `next_run`, section 6.1; clients leave it empty |
 | `AGENT_SCHEDULER_RESTORE_STATE` | restore-only: the ID counters, the urgent counters and the safety state, section 6.1 |
 | `AGENT_SCHEDULER_STATE` | `URGENT_DONE` and `URGENT_FAILED` are saved in `AGENT_SCHEDULER_RESTORE_STATE` and reset by `CLEAR_HISTORY` |
+| `AGENT_SCHEDULER_PROJECTS` | one item per project, sorted by name, `PROJECT \| QUOTA \| USED \| PLANNED \| REMAINING \| TASKS \| STATE`; built from the project table and the planned records, defined again only when a project is added or deleted, always Ok |
+| `AGENT_SCHEDULER_ACCOUNTING`, `AGENT_SCHEDULER_SEMESTER`, `AGENT_SCHEDULER_SEMESTER_COMMAND`, `AGENT_SCHEDULER_PROJECT`, `AGENT_SCHEDULER_DELETE_PROJECT` | the project time accounting, SCHEDULER.md "Project time accounting"; `USED` of `AGENT_SCHEDULER_PROJECT` is restore-only like `STATUS` of `AGENT_SCHEDULER_ADD_TASK` |
 
 Apart from one text property per stored task, which changes only with an edit of the task and the estimate of its text, and the one item per task of `AGENT_SCHEDULER_TASKS`, the number of properties and items does not depend on the number of tasks.
 
@@ -247,6 +261,7 @@ Apart from one text property per stored task, which changes only with an edit of
 
 - The configuration file is `Scheduler_Agent.config` in the INDIGO configuration folder, with the usual profile and port suffixes, and everything in it is a saved property change (see [SCHEDULER.md, Persistence](SCHEDULER.md#persistence)). The history is not in it.
 - It holds one `AGENT_SCHEDULER_ADD_TASK` change per stored task, in task ID order, with the text in `TASK` and the status in `STATUS`, for example `state=DONE runs=1 retries=0 measured=10 id=1 next_run=2`. A restored task keeps its ID unless another task has it, then it gets a new one.
+- Before the tasks it holds `AGENT_SCHEDULER_ACCOUNTING` while it is `ENABLED`, `AGENT_SCHEDULER_SEMESTER` while an item is set and one temporary `AGENT_SCHEDULER_PROJECT` per project with `QUOTA` and `USED` in decimal hours (`2.500000`); with the accounting not configured nothing of it is saved.
 - The ID counters, the urgent counters and the safety state are saved in the restore-only text property `AGENT_SCHEDULER_RESTORE_STATE`, with the items:
   - `NEXT_TASK_ID` and `NEXT_EVENT_ID`, the next free task and event IDs;
   - `URGENT_DONE` and `URGENT_FAILED`, the urgent counters of `AGENT_SCHEDULER_STATE`; `CLEAR_HISTORY` resets them to 0;
@@ -263,7 +278,8 @@ Apart from one text property per stored task, which changes only with an edit of
   - At a clean shutdown a run still in progress is written as `ABORTED` with the reason `agent stopped`, and an active event as `ENDED`, both at the time of the shutdown. A run lost in a crash leaves no row.
   - A last line without a line feed, left by a crash, is ended before the next row, so it stays an invalid line that the readers ignore.
 - **Reading:** at every configuration load the agent reads the newest rows of the history length from the end of the file into the store, and the highest task and event IDs of the whole file for the load rule. A last line without a line feed and lines that are no valid rows are ignored. The columns of a row are found by the nearest header line above it.
-- **Clearing:** `CLEAR_HISTORY` empties the file at once: it is created again with only the header line, and no copy is kept. When the file cannot be written, the clear is refused with Alert and the history is kept.
+- **Layouts:** a row of the other layout than that of the last header line, the accounting layout or the base one, is preceded by the header line of its layout, so each switch of the accounting adds one header line.
+- **Clearing:** `CLEAR_HISTORY` empties the file at once: it is created again with only the header line of the current layout, and no copy is kept. When the file cannot be written, the clear is refused with Alert and the history is kept.
 - **Size:** about 200 bytes per run; 30 runs per night make about 2 MB per year, until `CLEAR_HISTORY` empties the file.
 - **Portability:** the file is written and read only through the portable `indigo_uni_*` functions.
 
@@ -297,13 +313,14 @@ The owner decided these points of the original design:
 
 1. **Property names.** `AGENT_SCHEDULER_PLAN` and `AGENT_SCHEDULER_TIMELINE` kept their names and became text properties. The agent was not released before, so no compatibility layer for the old formats exists.
 2. **History in the property.** `AGENT_SCHEDULER_HISTORY` shows the newest `AGENT_SCHEDULER_HISTORY_LENGTH` runs and events, default 256, maximum 1024, not a number of nights. The log file is never trimmed and keeps every row. There is no history query property: the full history is the log file.
-3. **Event kinds.** `hold` and `stopped` only; agent restarts are not events.
+3. **Event kinds.** `hold` and `stopped`, and the instantaneous `semester` and `adjust` of the project time accounting; agent restarts are not events.
 4. **Plan times.** Full ISO times in all three run views, so one parser reads them.
 5. **Order of the views.** `AGENT_SCHEDULER_HISTORY` and `AGENT_SCHEDULER_TIMELINE` are oldest first; the timeline continues below the newest finished run with the running run and then the planned runs. The timeline also lists the active event, with `END` equal to `START` until it ends.
 6. **Timeline window.** One item, `HOURS`; a record belongs to the window while its end falls in it.
 7. **Clearing.** `CLEAR_HISTORY` empties the log file to its header line at once, without a renamed copy, and keeps the ID counters.
 8. **Task list state.** `AGENT_SCHEDULER_TASKS` is Busy while a task or a hook runs.
 9. **Restore.** During the configuration restore of a stopped scheduler with no run going on the agent runs no pass; it runs one pass when the restore ends. While the scheduler is started or a run goes on, every pass runs during the restore as at any other time. The result of a duration estimate is taken as soon as it arrives.
+10. **Conditional columns.** The `PROJECT` column of the task list and the `PROJECT` and `CHARGE` columns of the history exist only while the project time accounting is on, so that with it off every view, the log and the configuration are as before; the plan and the timeline never have them.
 
 ## 9. Open point
 

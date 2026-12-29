@@ -208,6 +208,8 @@ scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *tex
 	free(task->text);
 	task->text = indigo_safe_malloc_copy(strlen(text) + 1, (void *)text);
 	task->header = *header;
+	// @project may have changed, the project is looked up again
+	task->account_generation = 0;
 	// the measured and estimated durations belong to the old text
 	task->measured = 0;
 	task->estimated = false;

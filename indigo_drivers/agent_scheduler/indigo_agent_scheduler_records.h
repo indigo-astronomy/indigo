@@ -38,10 +38,14 @@
 extern "C" {
 #endif
 
-// the columns of a row, SCHEDULER_DATA_MODEL.md section 4; REASON is always the last one and takes the rest of the line
+// the columns of a row of the base layout, SCHEDULER_DATA_MODEL.md section 4; REASON is always the last one and takes the rest of the line
 #define SCHEDULER_RECORD_COLUMNS			13
 #define SCHEDULER_RECORD_HEADER				"NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | REASON"
-// a row is at most about 780 bytes: the reason of INDIGO_VALUE_SIZE - 1 bytes, the name, the priority, the target and its type, the times and the separators
+// the layout of the history and its log while the project time accounting is on: PROJECT and CHARGE before REASON
+#define SCHEDULER_RECORD_ACCOUNTING_HEADER	"NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | PROJECT | CHARGE | REASON"
+// the fields a layout of scheduler_record_fields() locates, the columns of both layouts
+#define SCHEDULER_RECORD_FIELDS				15
+// a row is at most about 850 bytes: the reason of INDIGO_VALUE_SIZE - 1 bytes, the name, the priority, the target and its type, the project, the charge, the times and the separators
 #define SCHEDULER_ROW_SIZE						1024
 // "YYYY-MM-DDTHH:MM:SSZ" and "YYYY-MM-DD" with their terminating NUL
 #define SCHEDULER_ISO_SIZE						21
@@ -59,8 +63,13 @@ typedef enum {
 	RECORD_KIND_URGENT,
 	RECORD_KIND_HOOK,
 	RECORD_KIND_HOLD,
-	RECORD_KIND_STOPPED
+	RECORD_KIND_STOPPED,
+	// the instantaneous events of the accounting, never active: a new semester and an adjustment of the used time of a project
+	RECORD_KIND_SEMESTER,
+	RECORD_KIND_ADJUST
 } scheduler_record_kind;
+
+#define RECORD_KIND_COUNT							7
 
 #define RECORD_EVENT_KINDS						2
 
@@ -97,6 +106,11 @@ typedef struct {
 	scheduler_target_type target_type;
 	// the J2000 position of the run in the @target notation, see scheduler_target_text(): of @target, or of @orbit at the planned start of a planned run and as given to the run at its start otherwise; empty is "-" (hooks, events, tasks without a target)
 	char target[SCHEDULER_TARGET_SIZE];
+	// the project of a task run at its start, the stored spelling of a known project or the @project text, empty is "-" and each '|' shown as '/' in a row; the adjusted project of an adjust event
+	char project[SCHEDULER_FITS_TEXT_SIZE];
+	// the time charged to the project in seconds, set for a SUCCEEDED run that was charged and for an adjust event (signed); charged false is "-"
+	bool charged;
+	long long charge;
 	char reason[INDIGO_VALUE_SIZE];
 } scheduler_record;
 
@@ -155,17 +169,37 @@ extern void scheduler_target_text(double ra, double dec, char *text, size_t size
  */
 extern void scheduler_record_set_text(scheduler_record *record, const char *name, const char *priority, const char *reason);
 
-/** The row of a record, SCHEDULER_DATA_MODEL.md section 4, without a line feed.
+/** A project name for a column of a " | " separated row: each '|' becomes '/', so a @project with '|', which no known project has, keeps the columns; "-" for an empty name. The record keeps the name as it is, only its row shows the replacement.
+ */
+extern void scheduler_project_column(const char *project, char *text, size_t size);
+
+/** Time in seconds as "<h>h<MM>", the hours unbounded and the minutes rounded half away from zero, "-1h00" for an overrun; with sign a positive time gets "+", as an adjustment.
+ */
+extern void scheduler_hours_text(long long seconds, bool sign, char *text, size_t size);
+
+/** The row of a record in the base layout, SCHEDULER_DATA_MODEL.md section 4, without a line feed.
  */
 extern void scheduler_record_row(const scheduler_record *record, char *row, size_t size);
 
-/** The column of each field of the row format in a header ("NIGHT | START | ..."), -1 for a field the header does not name, and the count of columns of the header; false when the header lacks NIGHT, START, END, ID or STATE, or ends with another column than REASON.
+/** The row of a record in the layout of the history: the accounting layout with PROJECT and CHARGE while the accounting is on, the base layout otherwise.
+ */
+extern void scheduler_record_row_mode(const scheduler_record *record, bool accounting, char *row, size_t size);
+
+/** The column of each field of the base layout in a header ("NIGHT | START | ..."), SCHEDULER_RECORD_COLUMNS of them, -1 for a field the header does not name, and the count of columns of the header; false when the header lacks NIGHT, START, END, ID or STATE, or ends with another column than REASON.
  */
 extern bool scheduler_record_layout(const char *header, int *columns, int *count);
 
-/** Parse a row of a header with the layout of scheduler_record_layout() (NULL for the current header); false for a row that is not valid. The reason takes the rest of the row, so it may contain " | ". A column the header does not name is "-", so a row of an older header without TARGET has no target, and one without TARGET_TYPE no type even when it has a TARGET.
+/** As scheduler_record_layout(), with SCHEDULER_RECORD_FIELDS columns, PROJECT and CHARGE after the base fields.
+ */
+extern bool scheduler_record_fields(const char *header, int *columns, int *count);
+
+/** Parse a row of a header with the layout of scheduler_record_layout() (NULL for the base header); false for a row that is not valid. The reason takes the rest of the row, so it may contain " | ". A column the header does not name is "-", so a row of an older header without TARGET has no target, and one without TARGET_TYPE no type even when it has a TARGET; it has no project and no charge.
  */
 extern bool scheduler_record_parse(const char *row, const int *columns, int count, scheduler_record *record);
+
+/** As scheduler_record_parse(), with the layout of scheduler_record_fields(), so PROJECT and CHARGE are read too.
+ */
+extern bool scheduler_record_parse_fields(const char *row, const int *columns, int count, scheduler_record *record);
 
 /** Append a finished record to the store, oldest first; with a limit the oldest record is dropped when the store holds limit records.
  */
@@ -207,6 +241,10 @@ extern const scheduler_record *scheduler_records_next(const scheduler_records *r
  */
 extern char *scheduler_records_text(const scheduler_records *records);
 
+/** As scheduler_records_text(), in the layout of the history of scheduler_record_row_mode().
+ */
+extern char *scheduler_records_text_mode(const scheduler_records *records, bool accounting);
+
 /** The ENTRIES of the plan: the row of the running run, if any, then the rows of the planned records in start order; the result is allocated.
  */
 extern char *scheduler_records_plan_text(const scheduler_records *records);
@@ -218,6 +256,10 @@ extern char *scheduler_records_timeline_text(const scheduler_records *records, t
 /** Append the row of a record to the log file and flush it; NULL appends nothing. A new or empty file gets the header line "# " SCHEDULER_RECORD_HEADER first, and a last line without a line feed, left by a crash, is ended first, so the new row starts on its own line. A file whose last header line is not the current one, written by an earlier version, gets the current header line before the row, so its older rows keep their columns.
  */
 extern bool scheduler_log_append(const char *path, const scheduler_record *record);
+
+/** As scheduler_log_append(), with the header of the mode, SCHEDULER_RECORD_ACCOUNTING_HEADER while the accounting is on: a file whose last header line is the other one gets the header of the mode before the row.
+ */
+extern bool scheduler_log_append_mode(const char *path, const scheduler_record *record, bool accounting);
 
 /** The first time after now at which a finished record leaves the timeline window of hours, 0 when none will (hours not positive or no record inside the window); until then scheduler_records_timeline_text() at any time gives the same text as at now while the store does not change.
  */
@@ -234,6 +276,10 @@ extern void scheduler_log_max_ids(const char *path, int *task_id, int *event_id)
 /** Empty the log file: it is created again, or created, with only the header line "# " SCHEDULER_RECORD_HEADER; false when it could not be written.
  */
 extern bool scheduler_log_clear(const char *path);
+
+/** As scheduler_log_clear(), with the header line of the mode.
+ */
+extern bool scheduler_log_clear_mode(const char *path, bool accounting);
 
 #if defined(__GNUC__)
 #pragma GCC visibility pop

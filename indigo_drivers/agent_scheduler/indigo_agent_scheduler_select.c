@@ -29,6 +29,7 @@
 #include <indigo/indigo_timer.h>
 
 #include "indigo_agent_scheduler_select.h"
+#include "indigo_agent_scheduler_records.h"
 
 // the hook a task serves, RUN_TASK for an ordinary task
 run_kind scheduler_hook_kind(const scheduler_model *model, scheduler_task *task) {
@@ -53,6 +54,21 @@ bool scheduler_is_defaults(const scheduler_model *model, scheduler_task *task) {
 // a task named in AGENT_SCHEDULER_HOOKS, also as the task defaults, or of the hook priority class, neither is ever selected as an ordinary task
 bool scheduler_is_hook(const scheduler_model *model, scheduler_task *task) {
 	return task->header.priority_class == SCHEDULER_PRIORITY_HOOK || scheduler_hook_kind(model, task) != RUN_TASK || scheduler_is_defaults(model, task);
+}
+
+scheduler_account_block scheduler_task_deferred(const scheduler_model *model, scheduler_task *task, time_t now, char *reason, size_t size) {
+	char buffer[INDIGO_VALUE_SIZE];
+	if (model->accounting == NULL || scheduler_is_hook(model, task)) {
+		if (reason != NULL) {
+			*reason = 0;
+		}
+		return ACCOUNT_OK;
+	}
+	return scheduler_accounting_check(model->accounting, task, task_duration(task, NULL), now, reason != NULL ? reason : buffer, reason != NULL ? size : sizeof(buffer));
+}
+
+static bool deferred(const scheduler_model *model, scheduler_task *task, time_t now) {
+	return model->accounting != NULL && scheduler_task_deferred(model, task, now, NULL, 0) != ACCOUNT_OK;
 }
 
 // the task can run from now for its duration; later tells whether the sky constraints hold now and fail only later in the run; the measured sky conditions are checked after them, at now only, and their reason is written to buffer
@@ -87,7 +103,7 @@ int scheduler_select_urgent(const scheduler_model *model, time_t now) {
 		const char *reason;
 		bool later;
 		char buffer[SCHEDULER_CONDITIONS_REASON_SIZE];
-		if (is_urgent(task) && !scheduler_is_hook(model, task) && !task->script_error && !is_unreachable(task) && !scheduler_estimate_pending(model, slot) && is_selectable_state(task->state) && is_enabled(task) && eligible_now(model, task, now, &reason, &later, buffer, sizeof(buffer))) {
+		if (is_urgent(task) && !scheduler_is_hook(model, task) && !task->script_error && !is_unreachable(task) && !scheduler_estimate_pending(model, slot) && is_selectable_state(task->state) && is_enabled(task) && !deferred(model, task, now) && eligible_now(model, task, now, &reason, &later, buffer, sizeof(buffer))) {
 			if (best < 0 || task->urgent_order < model->tasks[best].urgent_order) {
 				best = slot;
 			}
@@ -108,7 +124,19 @@ static void plan_task_input(const scheduler_model *model, int slot, time_t now, 
 	plan_task->header = &task->header;
 	plan_task->target = task_target(task);
 	plan_task->points = task_points(task);
-	plan_task->selectable = is_enabled(task) && !task->script_error && !is_unreachable(task);
+	plan_task->selectable = is_enabled(task) && !task->script_error && !is_unreachable(task) && !deferred(model, task, now);
+	// an accounted task that may start, and the running task, whose time is reserved against its project; the plan starts the runs of a project while its balance is above 0
+	plan_task->account = 0;
+	plan_task->account_left = 0;
+	plan_task->latest_end = 0;
+	if (model->accounting != NULL && (plan_task->selectable || running)) {
+		int account = scheduler_accounting_resolve(model->accounting, task);
+		if (account > 0) {
+			plan_task->account = account;
+			plan_task->account_left = scheduler_accounting_remaining(model->accounting->projects + account - 1);
+			plan_task->latest_end = model->accounting->end;
+		}
+	}
 	plan_task->duration = task_duration(task, NULL);
 	plan_task->runs_left = task->header.repeat - task->runs;
 	plan_task->available_from = (task->state == TASK_RETRY || task->state == TASK_REPEAT) ? task->delay_until : 0;
@@ -208,6 +236,13 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 		if (!selectable(model, task)) {
 			continue;
 		}
+		// a task the accounting keeps from starting is QUEUED and waits for nothing
+		if (deferred(model, task, now)) {
+			if (task->state == TASK_WAITING) {
+				scheduler_task_select(task, true, NULL, false);
+			}
+			continue;
+		}
 		if (scheduler_estimate_pending(model, slot)) {
 			estimating = true;
 			continue;
@@ -269,7 +304,14 @@ void scheduler_refresh_waiting(const scheduler_model *model, time_t now) {
 	for (int i = 0; i < model->slot_count; i++) {
 		int slot = model->slots[i];
 		scheduler_task *task = model->tasks + slot;
-		if (selectable(model, task) && !scheduler_estimate_pending(model, slot)) {
+		if (!selectable(model, task)) {
+			continue;
+		}
+		if (deferred(model, task, now)) {
+			if (task->state == TASK_WAITING) {
+				scheduler_task_select(task, true, NULL, false);
+			}
+		} else if (!scheduler_estimate_pending(model, slot)) {
 			select_state(model, task, now, urgent_slot, urgent_start);
 		}
 	}
@@ -320,11 +362,31 @@ bool scheduler_all_tasks_finished(const scheduler_model *model) {
 			continue;
 		}
 		any = true;
-		if (is_enabled(task) && !is_terminal_state(task->state) && !task->script_error && !is_unreachable(task)) {
+		if (is_enabled(task) && !is_terminal_state(task->state) && !task->script_error && !is_unreachable(task) && (task->state == TASK_RUNNING || !deferred(model, task, model->now))) {
 			return false;
 		}
 	}
 	return any;
+}
+
+// the accounting block of a task that is otherwise selectable: enabled, without a script error, reachable, not a hook, neither finished nor running
+static scheduler_account_block shown_block(const scheduler_model *model, scheduler_task *task, char *reason, size_t size) {
+	if (reason != NULL) {
+		*reason = 0;
+	}
+	if (model->accounting == NULL || !is_enabled(task) || task->script_error || is_unreachable(task) || is_terminal_state(task->state) || task->state == TASK_RUNNING || scheduler_is_hook(model, task)) {
+		return ACCOUNT_OK;
+	}
+	return scheduler_task_deferred(model, task, model->now, reason, size);
+}
+
+bool scheduler_any_deferred(const scheduler_model *model) {
+	for (int i = 0; i < model->slot_count; i++) {
+		if (shown_block(model, model->tasks + model->slots[i], NULL, 0) != ACCOUNT_OK) {
+			return true;
+		}
+	}
+	return false;
 }
 
 // the tasks the plan arranges, in task ID order
@@ -384,8 +446,12 @@ void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, ch
 	if (hook) {
 		add_flag(text, size, "hook");
 	}
-	if (is_unplanned(task) && !hook) {
+	scheduler_account_block block = shown_block(model, task, NULL, 0);
+	if (is_unplanned(task) && !hook && block == ACCOUNT_OK) {
 		add_flag(text, size, "unplanned");
+	}
+	if (block != ACCOUNT_OK) {
+		add_flag(text, size, scheduler_account_flag(block));
 	}
 	// no hook gets the defaults, so only a task says that it runs without them
 	if (!hook && !indigo_scheduler_header_defaults(&task->header)) {
@@ -414,6 +480,9 @@ const char *scheduler_task_status(const scheduler_model *model, scheduler_task *
 	if (hook) {
 		return "HOOK";
 	}
+	if (shown_block(model, task, NULL, 0) != ACCOUNT_OK) {
+		return "DEFERRED";
+	}
 	if (planned) {
 		return "PLANNED";
 	}
@@ -425,8 +494,10 @@ void scheduler_task_row(const scheduler_model *model, scheduler_task *task, cons
 	bool hook = scheduler_is_hook(model, task);
 	bool planned = next != NULL && *next;
 	// the reason column is filled only for an unreachable, unplanned or waiting task, and for a running task while the scheduler is paused
-	const char *reason = hook ? "" : task->state == TASK_RUNNING && model->paused ? "paused" : task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
-	char flags[64], priority[48], runs[32] = "-", retries[32] = "-", duration[48];
+	char account_reason[INDIGO_VALUE_SIZE];
+	bool account_blocked = shown_block(model, task, account_reason, sizeof(account_reason)) != ACCOUNT_OK;
+	const char *reason = hook ? "" : task->state == TASK_RUNNING && model->paused ? "paused" : task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : account_blocked ? account_reason : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
+	char flags[96], priority[48], runs[32] = "-", retries[32] = "-", duration[48];
 	const char *source;
 	scheduler_task_flags(model, task, flags, sizeof(flags));
 	const char *priority_text = scheduler_task_priority_text(model, task, priority, sizeof(priority));
@@ -436,6 +507,12 @@ void scheduler_task_row(const scheduler_model *model, scheduler_task *task, cons
 	}
 	int minutes = (task_duration(task, &source) + 59) / 60;
 	snprintf(duration, sizeof(duration), "%dh%02d %s", minutes / 60, minutes % 60, source);
+	if (model->accounting != NULL) {
+		char project[SCHEDULER_FITS_TEXT_SIZE];
+		scheduler_project_column(hook ? "" : task->header.project, project, sizeof(project));
+		snprintf(row, size, "#%d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", task->id, task->header.name, scheduler_task_status(model, task, planned), flags, priority_text, runs, retries, duration, planned ? next : "-", last && *last ? last : "-", indigo_scheduler_target_type_name(hook ? SCHEDULER_TARGET_NONE : indigo_scheduler_header_target_type(&task->header)), project, *reason ? reason : "-");
+		return;
+	}
 	snprintf(row, size, "#%d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", task->id, task->header.name, scheduler_task_status(model, task, planned), flags, priority_text, runs, retries, duration, planned ? next : "-", last && *last ? last : "-", indigo_scheduler_target_type_name(hook ? SCHEDULER_TARGET_NONE : indigo_scheduler_header_target_type(&task->header)), *reason ? reason : "-");
 }
 
