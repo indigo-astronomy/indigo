@@ -1,0 +1,449 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a69f9526-efbf-437d-ad2d-77b67d8e072b",
+  "revision": 20,
+  "title": "indigo_agent_scheduler: integration test visibility_replans_after_failure fails intermittently",
+  "description": "indigo_test/integration/test_agent_scheduler.c (visibility_replans_after_failure) failed once in a full 'make -C indigo_test test-agent-scheduler' run on scheduler_accounting at about line 5465 (the retry is expected 2 to 4 minutes after the failure); it passed 10/10 run alone. Reproduce, find the root cause (test timing vs agent behaviour) and fix it; if the cause is in the agent, fix the agent and bump DRIVER_VERSION. Prove the fix by repeated runs and explain the cause.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-29T07:16:17.834559Z",
+  "status": "closed",
+  "branch": "ticket/a69f9526-efbf-437d-ad2d-77b67d8e072b",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "212d22f8-b739-41be-9f40-c9c73f1a0ecd",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T07:22:38.411711Z",
+          "last_activity_at": "2026-12-29T07:42:10.067757Z",
+          "ended_at": "2026-12-29T07:42:10.067757Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1171656.046,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T07:22:38.411711Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/a69f9526-efbf-437d-ad2d-77b67d8e072b"
+        },
+        {
+          "at": "2026-12-29T07:42:10.067757Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1171656.046,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "493bfc6b-104c-45ab-8916-f778e1230ad9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "58030e02-89d1-45b8-98f7-dfc3a39b0bfa",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T07:42:10.067807Z",
+          "last_activity_at": "2026-12-29T07:43:39.763377Z",
+          "ended_at": "2026-12-29T07:43:39.763377Z",
+          "outcome": {
+            "summary": "Read the diff (test_agent_scheduler.c:5461-5464), publish_pending() ordering (indigo_agent_scheduler_publish.c:68-110: tasks/task list before PLAN), deferred publication in scheduler_pass() (exec.c:1985-2000) vs immediate indigo_send_message in finish_task()/send_task_message (exec.c:633-755), row_matches() ';' AND-filter (test:394-416). Stale PLANNED cannot match: the run starts in step_idle and can finish at the earliest in step_phase of a later pass (step_phase precedes step_idle), so the plan with the run RUNNING is published at the end of the start pass, before the failure message; repeat 1 leaves only one Failing run. East/Farther reads follow a successful PLANNED wait on the single plan property, so they read the replanned or a newer plan; the earlier East/Farther reads come from the first plan, no stale predecessor. Ran the case alone 3/3 pass; did not rerun the suite or the loaded reproduction (relied on the implementer's evidence).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 89695.57,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T07:42:10.067807Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T07:43:39.763377Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the diff (test_agent_scheduler.c:5461-5464), publish_pending() ordering (indigo_agent_scheduler_publish.c:68-110: tasks/task list before PLAN), deferred publication in scheduler_pass() (exec.c:1985-2000) vs immediate indigo_send_message in finish_task()/send_task_message (exec.c:633-755), row_matches() ';' AND-filter (test:394-416). Stale PLANNED cannot match: the run starts in step_idle and can finish at the earliest in step_phase of a later pass (step_phase precedes step_idle), so the plan with the run RUNNING is published at the end of the start pass, before the failure message; repeat 1 leaves only one Failing run. East/Farther reads follow a successful PLANNED wait on the single plan property, so they read the replanned or a newer plan; the earlier East/Farther reads come from the first plan, no stale predecessor. Ran the case alone 3/3 pass; did not rerun the suite or the loaded reproduction (relied on the implementer's evidence)."
+        }
+      ],
+      "result": {
+        "summary": "Read the diff (test_agent_scheduler.c:5461-5464), publish_pending() ordering (indigo_agent_scheduler_publish.c:68-110: tasks/task list before PLAN), deferred publication in scheduler_pass() (exec.c:1985-2000) vs immediate indigo_send_message in finish_task()/send_task_message (exec.c:633-755), row_matches() ';' AND-filter (test:394-416). Stale PLANNED cannot match: the run starts in step_idle and can finish at the earliest in step_phase of a later pass (step_phase precedes step_idle), so the plan with the run RUNNING is published at the end of the start pass, before the failure message; repeat 1 leaves only one Failing run. East/Farther reads follow a successful PLANNED wait on the single plan property, so they read the replanned or a newer plan; the earlier East/Farther reads come from the first plan, no stale predecessor. Ran the case alone 3/3 pass; did not rerun the suite or the loaded reproduction (relied on the implementer's evidence).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 89695.57,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "045afff0-055f-42c4-a34b-a2e851643f5d",
+      "event": "ticket/created",
+      "at": "2026-12-29T07:16:17.835337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "61db60b5-3290-4654-85bf-9249b0febd83",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T07:22:27.246777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "9426b0a5-b310-4fa5-af40-e3ae64c8f158",
+      "event": "task/progress",
+      "at": "2026-12-29T07:22:38.411836Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Implementation started on branch ticket/a69f9526-efbf-437d-ad2d-77b67d8e072b"
+    },
+    {
+      "event_id": "2ea8e5ba-6af5-49b5-a65f-5e4637be31a2",
+      "event": "ticket/started",
+      "at": "2026-12-29T07:22:38.412695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/a69f9526-efbf-437d-ad2d-77b67d8e072b",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "32102ae1-4e0f-4d12-8935-5a7c861c1a51",
+      "event": "task/progress",
+      "at": "2026-12-29T07:22:53.964926Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Implementer launched",
+      "attempt_id": "212d22f8-b739-41be-9f40-c9c73f1a0ecd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "367ad395-9a72-4554-b1ff-739b10c316d5",
+      "event": "task/progress",
+      "at": "2026-12-29T07:27:18.095667Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Reproducing under load: parallel copies of visibility_replans_after_failure"
+    },
+    {
+      "event_id": "eec425a1-158b-48a3-8139-9f6e3a4b6504",
+      "event": "ticket/note",
+      "at": "2026-12-29T07:29:49.645507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: unchanged test, 100 copies of visibility_replans_after_failure in batches of 10 parallel with 6 CPU hogs on 6 cores: 3 failures, each at the retry-minute assertion with the plan still showing '#1.1 Failing RUNNING' (start = minute of the failed run, so 0 minutes after the failure). A temporary 300 ms delay before the PLAN update in publish_pending() made it fail every time. Cause: in one pass publish_pending() publishes the task list (RETRY) before AGENT_SCHEDULER_PLAN; the test waited for RETRY, then for any plan row NAME=Failing, which the stale plan already had (the RUNNING row of the failed run). Fix (test only): wait for and read NAME=Failing;STATE=PLANNED, the retry run. After: the 300 ms delay 5/5 pass; 200 copies (20 batches of 10 parallel, 6 CPU hogs): 0 failures. Agent behaviour is correct, no driver change.",
+      "tokens": null
+    },
+    {
+      "event_id": "91e658b9-6683-4910-880a-7c6c78ed3070",
+      "event": "task/progress",
+      "at": "2026-12-29T07:29:49.784098Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Running flow checks"
+    },
+    {
+      "event_id": "101d4194-d46e-45a6-a2ae-33bda42174a9",
+      "event": "task/progress",
+      "at": "2026-12-29T07:29:50.109771Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dd65685d-68ca-49bc-bca3-07cef052cd01",
+      "event": "task/progress",
+      "at": "2026-12-29T07:29:50.229601Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4cef2c50-72bf-4894-89c3-7194a0466f03",
+      "event": "check/passed",
+      "at": "2026-12-29T07:29:50.234220Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "844c82f066c0e5c4feb3f3f8b7d4e3e6d6f7b340",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "633c9f9f-ee7a-469f-b6f4-1b3fd1cb8a16",
+      "event": "task/progress",
+      "at": "2026-12-29T07:29:59.992798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Running make -C indigo_test test-agent-scheduler via flow check"
+    },
+    {
+      "event_id": "c0648f9e-e02e-47be-92f6-bad7ad9f7b4c",
+      "event": "task/progress",
+      "at": "2026-12-29T07:30:00.214462Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "cc5ed3bc-ba4e-4267-b20c-d7a568017c2c",
+      "event": "task/progress",
+      "at": "2026-12-29T07:41:43.905941Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c995ae29-b21c-4605-bff5-8d27f6aa3c78",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "d44ef599-6f6a-46c3-ba93-57a150a56e0e",
+      "event": "check/passed",
+      "at": "2026-12-29T07:41:43.911854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "844c82f066c0e5c4feb3f3f8b7d4e3e6d6f7b340",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "af76b157-4eb2-4a19-969b-7746a51edd41",
+      "event": "task/progress",
+      "at": "2026-12-29T07:42:10.067882Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "493bfc6b-104c-45ab-8916-f778e1230ad9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "39ce5462-e2f1-4f36-a50f-ed483ddaf293",
+      "event": "review/started",
+      "at": "2026-12-29T07:42:10.068555Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "0cee8eac-95d8-4ce4-8676-e7b6f12ba8a0",
+      "event": "task/progress",
+      "at": "2026-12-29T07:42:26.230494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "493bfc6b-104c-45ab-8916-f778e1230ad9",
+      "text": "Reviewer launched",
+      "attempt_id": "58030e02-89d1-45b8-98f7-dfc3a39b0bfa",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7c694dde-10bb-4758-8275-e731396139d8",
+      "event": "task/progress",
+      "at": "2026-12-29T07:43:20.413314Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "493bfc6b-104c-45ab-8916-f778e1230ad9",
+      "text": "Running visibility_replans_after_failure alone 3 times"
+    },
+    {
+      "event_id": "8a7818c2-5411-4117-88f4-3956bf1a5a45",
+      "event": "task/progress",
+      "at": "2026-12-29T07:43:39.763455Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "493bfc6b-104c-45ab-8916-f778e1230ad9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b360b7c1-a476-464f-b515-822a5487028a",
+      "event": "review/passed",
+      "at": "2026-12-29T07:43:39.764097Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "493bfc6b-104c-45ab-8916-f778e1230ad9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "844c82f066c0e5c4feb3f3f8b7d4e3e6d6f7b340",
+      "returned": 0
+    },
+    {
+      "event_id": "150998a0-dc88-4de9-9b50-29c8d3bfe0ac",
+      "event": "ticket/closed",
+      "at": "2026-12-29T07:45:57.467458Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T07:45:57.467433Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "b116c0728f78ba02506c1f2b36d6f83b7e1199dc"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "844c82f066c0e5c4feb3f3f8b7d4e3e6d6f7b340",
+        "tree": "b610e88a4172f26e24916d7cd0aa6ba06962f754",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T07:29:50.228878Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/a69f9526-efbf-437d-ad2d-77b67d8e072b/b610e88a4172-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "844c82f066c0e5c4feb3f3f8b7d4e3e6d6f7b340",
+        "tree": "b610e88a4172f26e24916d7cd0aa6ba06962f754",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T07:41:43.905181Z",
+        "duration_s": 703.7,
+        "log": "/tmp/factory-flow/a69f9526-efbf-437d-ad2d-77b67d8e072b/b610e88a4172-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the diff (test_agent_scheduler.c:5461-5464), publish_pending() ordering (indigo_agent_scheduler_publish.c:68-110: tasks/task list before PLAN), deferred publication in scheduler_pass() (exec.c:1985-2000) vs immediate indigo_send_message in finish_task()/send_task_message (exec.c:633-755), row_matches() ';' AND-filter (test:394-416). Stale PLANNED cannot match: the run starts in step_idle and can finish at the earliest in step_phase of a later pass (step_phase precedes step_idle), so the plan with the run RUNNING is published at the end of the start pass, before the failure message; repeat 1 leaves only one Failing run. East/Farther reads follow a successful PLANNED wait on the single plan property, so they read the replanned or a newer plan; the earlier East/Farther reads come from the first plan, no stale predecessor. Ran the case alone 3/3 pass; did not rerun the suite or the loaded reproduction (relied on the implementer's evidence).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "844c82f066c0e5c4feb3f3f8b7d4e3e6d6f7b340",
+        "tree": "b610e88a4172f26e24916d7cd0aa6ba06962f754",
+        "at": "2026-12-29T07:43:39.763349Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-29T07:29:49.644986Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: unchanged test, 100 copies of visibility_replans_after_failure in batches of 10 parallel with 6 CPU hogs on 6 cores: 3 failures, each at the retry-minute assertion with the plan still showing '#1.1 Failing RUNNING' (start = minute of the failed run, so 0 minutes after the failure). A temporary 300 ms delay before the PLAN update in publish_pending() made it fail every time. Cause: in one pass publish_pending() publishes the task list (RETRY) before AGENT_SCHEDULER_PLAN; the test waited for RETRY, then for any plan row NAME=Failing, which the stale plan already had (the RUNNING row of the failed run). Fix (test only): wait for and read NAME=Failing;STATE=PLANNED, the retry run. After: the 300 ms delay 5/5 pass; 200 copies (20 batches of 10 parallel, 6 CPU hogs): 0 failures. Agent behaviour is correct, no driver change.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "b116c0728f78ba02506c1f2b36d6f83b7e1199dc",
+      "tree": "b610e88a4172f26e24916d7cd0aa6ba06962f754",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T07:45:57.323198Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-29T07:16:17.834559Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T07:22:27.246745Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1261351.616,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "75f3fb40943b860e792416666c5f81076bc0d8be3c9db5004edcf88e373be7e3"
+  }
+}
