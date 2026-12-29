@@ -762,6 +762,26 @@ static void test_accounting_rows(void) {
 	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
 	ASSERT_EQ_INT(RECORD_KIND_SEMESTER, parsed.kind);
 	ASSERT_STREQ("", parsed.project);
+	// the closing of a semester: the end event and a balance per project, with the project and no charge, in both layouts
+	ASSERT_STREQ("end", scheduler_record_kind_names[RECORD_KIND_END]);
+	ASSERT_STREQ("balance", scheduler_record_kind_names[RECORD_KIND_BALANCE]);
+	ASSERT_EQ_INT(9, RECORD_KIND_COUNT);
+	scheduler_record end = make(0, 6, RECORD_KIND_END, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "semester '2026B' ended at 2026-11-12T23:00:00Z, balances of 1 projects follow");
+	scheduler_record_row_mode(&end, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E6 | - | end | - | ENDED | - | - | - | - | - | - | semester '2026B' ended at 2026-11-12T23:00:00Z, balances of 1 projects follow", row);
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_EQ_INT(RECORD_KIND_END, parsed.kind);
+	scheduler_record balance = make(0, 7, RECORD_KIND_BALANCE, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00");
+	strcpy(balance.project, "M31 survey");
+	scheduler_record_row_mode(&balance, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E7 | - | balance | - | ENDED | - | - | - | - | M31 survey | - | project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00", row);
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_EQ_INT(RECORD_KIND_BALANCE, parsed.kind);
+	ASSERT_STREQ("M31 survey", parsed.project);
+	ASSERT_FALSE(parsed.charged);
+	ASSERT_STREQ("project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00", parsed.reason);
+	scheduler_record_row_mode(&balance, false, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E7 | - | balance | - | ENDED | - | - | - | - | project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00", row);
 	// a client of the base layout skips both columns
 	int base[SCHEDULER_RECORD_COLUMNS];
 	ASSERT_TRUE(scheduler_record_layout(SCHEDULER_RECORD_ACCOUNTING_HEADER, base, &count));

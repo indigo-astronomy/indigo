@@ -615,7 +615,13 @@ void update_plan(indigo_device *device, time_t now) {
 		} else if (unplanned[slot] && account_reasons[slot] == 2) {
 			char iso[SCHEDULER_ISO_SIZE];
 			scheduler_time_to_iso(PRIVATE_DATA->accounting.end, iso, sizeof(iso));
-			snprintf(task->unplanned_reason, sizeof(task->unplanned_reason), "semester ends at %s, before the run can finish", iso);
+			if (PRIVATE_DATA->accounting.next_set) {
+				char next[SCHEDULER_ISO_SIZE];
+				scheduler_time_to_iso(PRIVATE_DATA->accounting.next_start, next, sizeof(next));
+				snprintf(task->unplanned_reason, sizeof(task->unplanned_reason), "semester ends at %s, before the run can finish; semester '%s' follows at %s", iso, PRIVATE_DATA->accounting.next_name, next);
+			} else {
+				snprintf(task->unplanned_reason, sizeof(task->unplanned_reason), "semester ends at %s, before the run can finish", iso);
+			}
 		}
 		if (unplanned[slot] && interrupted[slot] >= 0) {
 			const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + interrupted[slot];
@@ -870,9 +876,12 @@ static void plan_night_text(indigo_device *device, char *text, size_t size) {
 static void build_projects(indigo_device *device, const scheduler_model *model) {
 	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
 	int order[SCHEDULER_MAX_PROJECTS];
-	int count = scheduler_accounting_order(acc, order);
+	// the projects and, while a next semester is queued, the next-only projects
+	int count = scheduler_accounting_listing(acc, order);
 	long long planned[SCHEDULER_MAX_PROJECTS] = { 0 };
-	int tasks[SCHEDULER_MAX_PROJECTS] = { 0 };
+	int tasks[SCHEDULER_MAX_PROJECTS] = { 0 }, next_tasks[SCHEDULER_MAX_PROJECTS] = { 0 };
+	int replaced, added;
+	scheduler_accounting_next_counts(acc, &replaced, &added);
 	for (int i = 0; i < PRIVATE_DATA->plan_run_count; i++) {
 		const scheduler_plan_run *run = PRIVATE_DATA->plan_runs + i;
 		if (run->task < 0) {
@@ -887,15 +896,27 @@ static void build_projects(indigo_device *device, const scheduler_model *model) 
 	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
 		int account = scheduler_accounting_resolve(acc, task);
-		if (account > 0 && !scheduler_is_hook(model, task)) {
+		if (scheduler_is_hook(model, task)) {
+			continue;
+		}
+		if (account > 0) {
 			tasks[account - 1]++;
+		} else if (added > 0 && *task->header.project) {
+			int next = scheduler_accounting_find_next(acc, task->header.project);
+			if (next >= 0) {
+				next_tasks[next]++;
+			}
 		}
 	}
 	bool redefine = PRIVATE_DATA->projects_listed != acc->generation;
 	bool changed = redefine;
 	char (*rows)[SCHEDULER_ROW_SIZE] = indigo_safe_malloc((size_t)(count + 1) * SCHEDULER_ROW_SIZE);
 	for (int i = 0; i < count; i++) {
-		scheduler_accounting_row(acc, order[i], planned[order[i]], tasks[order[i]], rows[i], SCHEDULER_ROW_SIZE);
+		if (order[i] >= 0) {
+			scheduler_accounting_row(acc, order[i], planned[order[i]], tasks[order[i]], rows[i], SCHEDULER_ROW_SIZE);
+		} else {
+			scheduler_accounting_next_row(acc, -1 - order[i], next_tasks[-1 - order[i]], rows[i], SCHEDULER_ROW_SIZE);
+		}
 		if (!changed && strcmp(indigo_get_text_item_value(PROJECTS_PROPERTY->items + 1 + i), rows[i])) {
 			changed = true;
 		}
@@ -905,7 +926,7 @@ static void build_projects(indigo_device *device, const scheduler_model *model) 
 		for (int i = 0; i < count; i++) {
 			indigo_item *item = PROJECTS_PROPERTY->items + 1 + i;
 			if (redefine) {
-				INDIGO_COPY_VALUE(item->label, acc->projects[order[i]].name);
+				INDIGO_COPY_VALUE(item->label, order[i] >= 0 ? acc->projects[order[i]].name : acc->next_quotas[-1 - order[i]].name);
 			}
 			if (strcmp(indigo_get_text_item_value(item), rows[i])) {
 				indigo_set_text_item_value(item, rows[i]);
@@ -916,6 +937,8 @@ static void build_projects(indigo_device *device, const scheduler_model *model) 
 				indigo_set_text_item_value(PROJECTS_PROPERTY->items + 1 + i, "");
 			}
 			PROJECTS_PROPERTY->count = 1 + count;
+			// the queue is set or cancelled with a new generation, the header follows it
+			indigo_set_text_item_value(PROJECTS_HEADER_ITEM, acc->next_set ? SCHEDULER_PROJECTS_NEXT_HEADER : SCHEDULER_PROJECTS_HEADER);
 			PRIVATE_DATA->projects_listed = acc->generation;
 		}
 		PROJECTS_PROPERTY->state = INDIGO_OK_STATE;

@@ -1896,8 +1896,66 @@ static void step_estimation(indigo_device *device, scheduler_pass_state *pass) {
 	process_estimation(device);
 }
 
-// the semester state of the accounting at now: a START or an END that passed changes the next decision and the plan at once
+// a task run is charged when it ends, so it holds the closing of the semester back; a hook does not
+bool task_run_in_progress(indigo_device *device) {
+	return PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->kind == RUN_TASK && PRIVATE_DATA->current >= 0;
+}
+
+// SCHEDULER.md "End of a semester and closing balances": once END has passed and the semester is not closed, its closing balances are written as soon as no task run is in progress, then a queued next semester follows; a next semester whose END has passed too is closed in the same call.
+// While the accounting is off only a request does it, and nothing is done while the configuration is restored. Returns 0 when nothing was done, 1 when the semester was closed, 2 when the next semester followed, 3 when the closing waits for the running task run.
+// The message is returned in message, or sent when message is NULL
+int semester_boundary(indigo_device *device, time_t now, bool requested, char *message, size_t size) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	bool restoring = PRIVATE_DATA->restore != RESTORE_NONE;
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
+	if (restoring || (!requested && !acc->enabled)) {
+		return 0;
+	}
+	int result = 0;
+	char text[INDIGO_VALUE_SIZE] = "", step[INDIGO_VALUE_SIZE];
+	// there is one queue, so the second round ends it
+	for (int round = 0; round < 2; round++) {
+		// a semester that never began has nothing to close
+		if (acc->start == 0 || acc->end == 0 || acc->end > now) {
+			break;
+		}
+		// without the accounting no run is charged, so there is nothing to wait for
+		if (acc->enabled && task_run_in_progress(device)) {
+			result = 3;
+			break;
+		}
+		if (round > 0 && *text) {
+			indigo_send_message(device, NULL, "%s", text);
+			*text = 0;
+		}
+		if (!PRIVATE_DATA->semester_closed) {
+			close_semester(device, acc->end, text, sizeof(text));
+			result = 1;
+		}
+		if (!acc->next_set) {
+			break;
+		}
+		switch_semester(device, step, sizeof(step));
+		if (*text) {
+			size_t length = strlen(text);
+			snprintf(text + length, sizeof(text) - length, "; %c%s", tolower((unsigned char)*step), step + 1);
+		} else {
+			INDIGO_COPY_VALUE(text, step);
+		}
+		result = 2;
+	}
+	if (message != NULL) {
+		snprintf(message, size, "%s", text);
+	} else if (*text) {
+		indigo_send_message(device, NULL, "%s", text);
+	}
+	return result;
+}
+
+// the semester state of the accounting at now: a START or an END that passed changes the next decision and the plan at once; an END that passed closes the semester first and lets a queued next semester follow
 static void step_accounting(indigo_device *device, scheduler_pass_state *pass) {
+	semester_boundary(device, pass->now, false, NULL, 0);
 	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
 	int state = 0;
 	if (acc->enabled) {

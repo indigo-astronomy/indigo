@@ -63,7 +63,7 @@ static const char *column_names[SCHEDULER_RECORD_FIELDS] = { "NIGHT", "START", "
 // the columns of the fields in the base layout, SCHEDULER_RECORD_HEADER
 static const int base_layout[SCHEDULER_RECORD_FIELDS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, -1, -1 };
 
-const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped", "semester", "adjust" };
+const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped", "semester", "adjust", "end", "balance" };
 
 const char *scheduler_record_state_names[] = { "PLANNED", "RUNNING", "SUCCEEDED", "FAILED", "PREEMPTED", "ABORTED", "UNSAFE", "ACTIVE", "ENDED" };
 

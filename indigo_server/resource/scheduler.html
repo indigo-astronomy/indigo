@@ -567,10 +567,10 @@
 								<template v-if="window.schedulerAccountingOn()">
 									<div class="scheduler-heading">
 										Semester
-										<span class="badge scheduler-badge text-truncate" :class="window.schedulerSemesterStatus().light" :title="window.schedulerSemesterStatus().line">{{window.schedulerSemesterStatus().name}}</span>
+										<span class="badge scheduler-badge text-truncate" :class="window.schedulerSemesterStatus().light" :title="window.schedulerSemesterStatus().title">{{window.schedulerSemesterStatus().name}}</span>
 									</div>
 									<div class="scheduler-semester">
-										<div :title="window.schedulerSemesterStatus().line">
+										<div :title="window.schedulerSemesterStatus().title">
 											<div class="text-truncate" :class="{ 'scheduler-negative': window.schedulerSemesterStatus().alert }">{{window.schedulerSemesterStatus().text}}</div>
 											<div class="scheduler-status-detail scheduler-muted text-truncate">{{window.schedulerSemesterStatus().detail}}</div>
 										</div>
@@ -766,7 +766,7 @@
 												<span class="input-group-text">Filter</span>
 												<input type="text" class="form-control" placeholder="A name, #15 for every run of task 15, #15.1 for one run" :value="window.schedulerView.historyFilter" @input="window.schedulerHistoryFilter($event.target.value)">
 											</div>
-											<div v-if="window.schedulerHasColumn('AGENT_SCHEDULER_HISTORY', 'PROJECT')" class="input-group input-group-sm w-auto" title="Show only the runs and adjustments of one project, and the semester events">
+											<div v-if="window.schedulerHasColumn('AGENT_SCHEDULER_HISTORY', 'PROJECT')" class="input-group input-group-sm w-auto" title="Show only the runs, adjustments and closing balances of one project, and the semester events and semester ends">
 												<span class="input-group-text">Project</span>
 												<select class="form-select form-select-sm" :value="window.schedulerView.historyProject" @change="window.schedulerHistoryProject($event.target.value)">
 													<option v-for="option in window.schedulerProjectOptions(window.schedulerRows('AGENT_SCHEDULER_HISTORY'))" :value="option.value">{{option.label}}</option>
@@ -830,8 +830,26 @@
 												</div>
 												<div class="d-flex flex-wrap align-items-center gap-2">
 													<span class="small" :class="window.schedulerSemesterStatus().alert ? 'scheduler-negative' : 'scheduler-muted'">{{window.schedulerSemesterStatus().line}}</span>
-													<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanResetSemester()" title="Set the used time of every project to 0 and keep the quotas; refused while a task runs" @click="window.schedulerResetSemester()">
+													<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanEndSemester()" :title="window.schedulerEndSemesterTitle()" @click="window.schedulerEndSemester()">
+														<span class="glyphicons glyphicons-flag" aria-hidden="true"></span>End semester
+													</button>
+													<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanNewSemester()" :title="window.schedulerNewSemesterTitle()" @click="window.schedulerOpenSemesterDialog('new')">
 														<span class="glyphicons glyphicons-calendar" aria-hidden="true"></span>New semester...
+													</button>
+												</div>
+												<div v-if="window.schedulerHasNextSemester()" class="d-flex flex-wrap align-items-center gap-2">
+													<template v-if="window.schedulerNextSemester() != null">
+														<span class="small text-break">{{window.schedulerNextSemester().line}}</span>
+														<span class="small scheduler-muted">{{window.schedulerNextSemester().quotas}}</span>
+														<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_SEMESTER')" title="Change the name and the times of the next semester" @click="window.schedulerOpenSemesterDialog('change')">
+															<span class="glyphicons glyphicons-pencil" aria-hidden="true"></span>Change...
+														</button>
+														<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_SEMESTER')" title="Cancel the next semester and discard its quotas" @click="window.schedulerCancelNextSemester()">
+															<span class="glyphicons glyphicons-remove" aria-hidden="true"></span>Cancel
+														</button>
+													</template>
+													<button v-else type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerCanQueueSemester()" :title="window.schedulerQueueSemesterTitle()" @click="window.schedulerOpenSemesterDialog('queue')">
+														<span class="glyphicons glyphicons-calendar" aria-hidden="true"></span>Queue next semester...
 													</button>
 												</div>
 											</div>
@@ -848,7 +866,7 @@
 											<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerSelectedProject() == null || !window.schedulerWritable('AGENT_SCHEDULER_PROJECT')" title="Change the quota of the selected project" @click="window.schedulerOpenProjectDialog('quota')">
 												<span class="glyphicons glyphicons-pencil" aria-hidden="true"></span>Quota
 											</button>
-											<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerSelectedProject() == null || !window.schedulerWritable('AGENT_SCHEDULER_PROJECT')" title="Charge or refund used time of the selected project, with a note for the history" @click="window.schedulerOpenProjectDialog('adjust')">
+											<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerSelectedProject() == null || window.schedulerSelectedProject().nextOnly || !window.schedulerWritable('AGENT_SCHEDULER_PROJECT')" title="Charge or refund used time of the selected project, with a note for the history" @click="window.schedulerOpenProjectDialog('adjust')">
 												<span class="glyphicons glyphicons-adjust-alt" aria-hidden="true"></span>Adjust...
 											</button>
 											<button type="button" class="btn btn-sm idle-state" :disabled="window.schedulerSelectedProject() == null || !window.schedulerWritable('AGENT_SCHEDULER_DELETE_PROJECT')" title="Delete the selected project" @click="window.schedulerConfirmDeleteProject()">
@@ -867,7 +885,7 @@
 											<table class="table table-sm table-hover scheduler-table mb-1">
 												<thead>
 													<tr>
-														<th>Project</th><th class="text-end">Quota</th><th class="text-end">Used</th><th class="text-end">Planned</th><th class="text-end">Remaining</th><th class="text-end">Tasks</th><th>Use</th><th>State</th>
+														<th>Project</th><th class="text-end">Quota</th><th class="text-end">Used</th><th class="text-end">Planned</th><th class="text-end">Remaining</th><th v-if="window.schedulerHasColumn('AGENT_SCHEDULER_PROJECTS', 'NEXT')" class="text-end" title="The quota of the next semester">Next</th><th class="text-end">Tasks</th><th>Use</th><th>State</th>
 													</tr>
 												</thead>
 												<tbody>
@@ -877,6 +895,7 @@
 														<td class="text-end scheduler-nowrap">{{row.USED}}</td>
 														<td class="text-end scheduler-nowrap">{{row.PLANNED}}</td>
 														<td class="text-end scheduler-nowrap" :class="{ 'scheduler-negative': row.remaining != null && row.remaining < 0 }">{{row.REMAINING}}</td>
+														<td v-if="window.schedulerHasColumn('AGENT_SCHEDULER_PROJECTS', 'NEXT')" class="text-end scheduler-nowrap" :class="{ 'scheduler-muted': row.NEXT == '' }" :title="row.NEXT == '' ? 'keeps its quota' : 'the quota of the next semester'">{{row.NEXT == '' ? row.QUOTA : row.NEXT}}</td>
 														<td class="text-end">{{row.TASKS}}</td>
 														<td>
 															<div class="scheduler-use" :title="row.bar.tip">
@@ -887,10 +906,10 @@
 																<div v-if="row.bar.over" class="scheduler-use-over">!</div>
 															</div>
 														</td>
-														<td><span class="badge scheduler-badge" :class="row.STATE == 'exhausted' ? 'alert-state' : 'ok-state'">{{row.STATE}}</span></td>
+														<td><span class="badge scheduler-badge" :class="row.STATE == 'exhausted' ? 'alert-state' : row.STATE == 'next' ? 'idle-state' : 'ok-state'" :title="row.STATE == 'next' ? 'begins with the next semester' : ''">{{row.STATE}}</span></td>
 													</tr>
 													<tr v-if="window.schedulerProjectRows().length == 0">
-														<td colspan="8" class="text-center scheduler-muted">No projects. Add one with Add.</td>
+														<td :colspan="window.schedulerHasColumn('AGENT_SCHEDULER_PROJECTS', 'NEXT') ? 9 : 8" class="text-center scheduler-muted">No projects. Add one with Add.</td>
 													</tr>
 												</tbody>
 												<tfoot v-if="window.schedulerProjectRows().length > 0">
@@ -900,6 +919,7 @@
 														<td class="text-end scheduler-nowrap">{{total.USED}}</td>
 														<td class="text-end scheduler-nowrap">{{total.PLANNED}}</td>
 														<td class="text-end scheduler-nowrap" :class="{ 'scheduler-negative': total.remaining < 0 }">{{total.REMAINING}}</td>
+														<td v-if="window.schedulerHasColumn('AGENT_SCHEDULER_PROJECTS', 'NEXT')" class="text-end scheduler-nowrap">{{total.NEXT}}</td>
 														<td class="text-end">{{total.TASKS}}</td>
 														<td></td>
 														<td></td>
@@ -1055,6 +1075,11 @@
 									<div v-else-if="check.exists != ''" class="small scheduler-muted">{{check.exists}}</div>
 									<label class="form-label mb-1 mt-2" for="scheduler-project-quota">Quota (h)</label>
 									<input id="scheduler-project-quota" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': window.schedulerView.projectDialog.quota.trim() != '' && !check.quotaValid }" placeholder="0-100000" :value="window.schedulerView.projectDialog.quota" @input="window.schedulerView.projectDialog.quota = $event.target.value">
+									<template v-if="check.nextShown">
+										<label class="form-label mb-1 mt-2" for="scheduler-project-next">Next semester quota (h)</label>
+										<input id="scheduler-project-next" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': !check.nextValid }" placeholder="empty = keeps the quota" :value="window.schedulerView.projectDialog.next" @input="window.schedulerView.projectDialog.next = $event.target.value">
+										<div v-if="check.nextOnly != ''" class="small scheduler-muted">{{check.nextOnly}}</div>
+									</template>
 								</template>
 								<template v-else>
 									<label class="form-label mb-1" for="scheduler-project-hours">Hours (+ charge, − refund)</label>
@@ -1068,6 +1093,31 @@
 							</div>
 							<div class="d-flex justify-content-end gap-2 p-3 pt-0">
 								<button type="button" class="btn ok-state" data-bs-dismiss="modal" :disabled="!check.ok" @click="window.schedulerProjectDialogSend()">{{check.button}}</button>
+								<button type="button" class="btn idle-state" data-bs-dismiss="modal">Cancel</button>
+							</div>
+						</template>
+					</div>
+				</div>
+			</div>
+			<div id="scheduler-semester-dialog" class="modal" tabindex="-1" aria-labelledby="scheduler-semester-dialog-title">
+				<div class="modal-dialog modal-dialog-centered">
+					<div v-if="window.schedulerView != null" class="modal-content bg-light scheduler-text-color">
+						<template v-for="check in [ window.schedulerSemesterDialogCheck() ]" :key="'semester'">
+							<div class="modal-body">
+								<h5 id="scheduler-semester-dialog-title" class="text-break">{{check.title}}</h5>
+								<label class="form-label mb-1" for="scheduler-semester-dialog-name">Name</label>
+								<input id="scheduler-semester-dialog-name" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.nameError != '' }" placeholder="2027A" :value="window.schedulerView.semesterDialog.name" @input="window.schedulerView.semesterDialog.name = $event.target.value">
+								<div v-if="check.nameError != ''" class="small text-danger">{{check.nameError}}</div>
+								<label class="form-label mb-1 mt-2" for="scheduler-semester-dialog-start">Start (UTC)</label>
+								<input id="scheduler-semester-dialog-start" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.startError != '' }" :placeholder="check.startPlaceholder" :value="window.schedulerView.semesterDialog.start" @input="window.schedulerView.semesterDialog.start = $event.target.value">
+								<div v-if="check.startError != ''" class="small text-danger">{{check.startError}}</div>
+								<label class="form-label mb-1 mt-2" for="scheduler-semester-dialog-end">End (UTC)</label>
+								<input id="scheduler-semester-dialog-end" type="text" class="form-control form-control-sm" :class="{ 'is-invalid': check.endError != '' }" placeholder="YYYY-MM-DDTHH:MM:SSZ, empty = open" :value="window.schedulerView.semesterDialog.end" @input="window.schedulerView.semesterDialog.end = $event.target.value">
+								<div v-if="check.endError != ''" class="small text-danger">{{check.endError}}</div>
+								<div class="small scheduler-muted mt-2">{{check.note}}</div>
+							</div>
+							<div class="d-flex justify-content-end gap-2 p-3 pt-0">
+								<button type="button" class="btn ok-state" data-bs-dismiss="modal" :disabled="!check.ok" @click="window.schedulerSemesterDialogSend()">{{check.button}}</button>
 								<button type="button" class="btn idle-state" data-bs-dismiss="modal">Cancel</button>
 							</div>
 						</template>
@@ -1118,7 +1168,9 @@
 			taskProject: "",
 			historyProject: "",
 			semester: { name: "", start: "", end: "", dirty: false, saving: false, request: 0 },
-			projectDialog: { mode: "add", name: "", quota: "", hours: "", note: "" },
+			projectDialog: { mode: "add", name: "", quota: "", hours: "", note: "", next: "" },
+			semesterDialog: { mode: "new", name: "", start: "", end: "" },
+			newSemester: null,
 			accountingNote: null,
 			abortingTask: false,
 			hooksMessage: "",
@@ -1847,9 +1899,20 @@
 				row.planned = schedulerHours(row.PLANNED);
 				row.remaining = schedulerHours(row.REMAINING);
 				row.tasks = Number(row.TASKS) || 0;
+				/* NEXT while a next semester is queued: its quota, "-" (read as empty) when the project keeps its quota; a next-only project begins with the next semester and shows "-" for the current semester */
+				row.nextOnly = row.STATE == "next";
+				row.next = row.NEXT == null ? null : row.NEXT == "" ? row.quota : schedulerHours(row.NEXT);
+				if (row.nextOnly) {
+					row.QUOTA = row.USED = row.PLANNED = row.REMAINING = "-";
+				}
 				rows.push(row);
 			});
 			return rows;
+		}
+
+		/* The projects of the current semester, without the next-only projects */
+		function schedulerCurrentProjects() {
+			return schedulerProjects().filter(function(row) { return !row.nextOnly; });
 		}
 
 		function schedulerFindProject(name) {
@@ -1866,6 +1929,9 @@
 
 		/* The use bar: the width is the quota, used and planned time in percent of it, a tip while used is over the quota */
 		function schedulerProjectBar(row) {
+			if (row.nextOnly) {
+				return { used: 0, planned: 0, over: false, tip: "begins with the next semester, quota " + row.NEXT };
+			}
 			var quota = Math.max(row.quota || 0, 0), used = Math.max(row.used || 0, 0), planned = Math.max(row.planned || 0, 0);
 			var bar = { used: 0, planned: 0, over: used > quota, tip: "used " + row.USED + " + planned " + row.PLANNED + " of " + row.QUOTA };
 			if (quota > 0) {
@@ -1908,14 +1974,17 @@
 			});
 		}
 
-		/* A task names at most one project, so the sum of the tasks counts no task twice */
+		/* A task names at most one project, so the sum of the tasks counts no task twice; the next-only projects count only for the tasks and the next quotas */
 		function schedulerProjectTotal() {
-			var total = { quota: 0, used: 0, planned: 0, remaining: 0, tasks: 0 };
+			var total = { quota: 0, used: 0, planned: 0, remaining: 0, tasks: 0, next: 0 };
 			schedulerProjects().forEach(function(row) {
-				[ "quota", "used", "planned", "remaining", "tasks" ].forEach(function(key) {
-					total[key] += row[key] || 0;
+				[ "quota", "used", "planned", "remaining" ].forEach(function(key) {
+					total[key] += row.nextOnly ? 0 : row[key] || 0;
 				});
+				total.tasks += row.tasks || 0;
+				total.next += row.next || 0;
 			});
+			total.NEXT = schedulerHoursText(total.next, false);
 			total.QUOTA = schedulerHoursText(total.quota, false);
 			total.USED = schedulerHoursText(total.used, false);
 			total.PLANNED = schedulerHoursText(total.planned, false);
@@ -1930,7 +1999,7 @@
 		}
 
 		function schedulerExhausted() {
-			return schedulerProjects().filter(function(row) { return row.STATE == "exhausted"; }).length;
+			return schedulerCurrentProjects().filter(function(row) { return row.STATE == "exhausted"; }).length;
 		}
 
 		/* The editor stays open; the tab is shown when it closes */
@@ -2089,23 +2158,243 @@
 			}
 			status.alert = status.state == "ended";
 			status.name = name != "" ? name : "none";
+			var next = schedulerNextSemester();
+			status.title = status.line + (next != null ? ", then '" + next.name + "' from " + (schedulerSeconds(next.start) != null ? at(schedulerSeconds(next.start)) : next.start) : "");
 			status.light = status.state == "ended" ? "alert-state" : status.state == "none" ? "idle-state" : "ok-state";
 			return status;
 		}
 
-		/* The agent refuses a new semester while a task runs, a hook does not block it */
-		function schedulerCanResetSemester() {
-			var state = schedulerText("AGENT_SCHEDULER_CURRENT", "STATE");
-			var running = schedulerText("AGENT_SCHEDULER_CURRENT", "CURRENT") != "" && state != "HOOK" && state != "IDLE";
-			return schedulerWritable("AGENT_SCHEDULER_SEMESTER_COMMAND") && schedulerItem("AGENT_SCHEDULER_SEMESTER_COMMAND", "RESET") != null && !running;
+		/* The semester has begun and not ended by the clock of the page, the states in which the agent accepts END */
+		function schedulerSemesterBegun() {
+			var start = schedulerSeconds(schedulerText("AGENT_SCHEDULER_SEMESTER", "START").trim());
+			return start != null && start <= Date.now() / 1000;
 		}
 
-		function schedulerResetSemester() {
-			if (!schedulerCanResetSemester()) {
+		function schedulerSemesterEnded() {
+			var end = schedulerText("AGENT_SCHEDULER_SEMESTER", "END").trim();
+			return end != "" && schedulerSeconds(end) != null && schedulerSeconds(end) <= Date.now() / 1000;
+		}
+
+		/* END of AGENT_SCHEDULER_SEMESTER_COMMAND ends the semester now; a running task finishes and is charged first */
+		function schedulerEndSemesterProblem() {
+			if (schedulerItem("AGENT_SCHEDULER_SEMESTER_COMMAND", "END") == null || !schedulerWritable("AGENT_SCHEDULER_SEMESTER_COMMAND")) {
+				return "the scheduler cannot end a semester";
+			}
+			if (!schedulerSemesterBegun()) {
+				return "the semester has not begun";
+			}
+			if (schedulerSemesterEnded()) {
+				return "the semester has ended";
+			}
+			return "";
+		}
+
+		function schedulerCanEndSemester() {
+			return schedulerEndSemesterProblem() == "";
+		}
+
+		function schedulerEndSemesterTitle() {
+			var problem = schedulerEndSemesterProblem();
+			return problem != "" ? "End semester: " + problem : "End the semester now: no task of any project starts until the next semester, a running task finishes and is charged, then the closing balances are written to the history";
+		}
+
+		function schedulerEndSemester() {
+			if (!schedulerCanEndSemester()) {
 				return;
 			}
 			schedulerView.accountingNote = null;
-			schedulerCommand("AGENT_SCHEDULER_SEMESTER_COMMAND", "RESET", "Start a new semester?", "Used time of all projects is set to 0, quotas are kept, a semester event is written to the history.", "New semester");
+			schedulerCommand("AGENT_SCHEDULER_SEMESTER_COMMAND", "END", "End the semester now?", "No task of any project starts until the next semester; the closing balances of the projects are written to the history.", "End semester");
+		}
+
+		/* The agent has the queued next semester when AGENT_SCHEDULER_SEMESTER has NEXT_NAME */
+		function schedulerHasNextSemester() {
+			return schedulerItem("AGENT_SCHEDULER_SEMESTER", "NEXT_NAME") != null;
+		}
+
+		/* The queued next semester and what its quotas change, null when none is queued */
+		function schedulerNextSemester() {
+			var name = schedulerText("AGENT_SCHEDULER_SEMESTER", "NEXT_NAME").trim();
+			if (name == "") {
+				return null;
+			}
+			var start = schedulerText("AGENT_SCHEDULER_SEMESTER", "NEXT_START").trim();
+			var end = schedulerText("AGENT_SCHEDULER_SEMESTER", "NEXT_END").trim();
+			var at = function(iso) {
+				return iso.length >= 16 ? iso.substring(0, 10) + " " + iso.substring(11, 16) + " UTC" : iso;
+			};
+			var rows = schedulerProjects();
+			var changed = rows.filter(function(row) { return !row.nextOnly && row.NEXT != null && row.NEXT != ""; }).length;
+			var added = rows.filter(function(row) { return row.nextOnly; }).length;
+			return { name: name, start: start, end: end, changed: changed, added: added, line: "Next: '" + name + "' " + at(start) + " → " + (end != "" ? at(end) : "open"), quotas: "quotas of " + changed + " projects change, " + added + " projects are added" };
+		}
+
+		/* A next semester needs an END of the current one, where it starts at the earliest */
+		function schedulerQueueSemesterProblem() {
+			if (!schedulerHasNextSemester() || !schedulerWritable("AGENT_SCHEDULER_SEMESTER")) {
+				return "the scheduler cannot queue a semester";
+			}
+			if (schedulerText("AGENT_SCHEDULER_SEMESTER", "START").trim() == "") {
+				return "the current semester needs a start first";
+			}
+			if (schedulerText("AGENT_SCHEDULER_SEMESTER", "END").trim() == "") {
+				return "the current semester needs an END first";
+			}
+			return "";
+		}
+
+		function schedulerCanQueueSemester() {
+			return schedulerQueueSemesterProblem() == "";
+		}
+
+		function schedulerQueueSemesterTitle() {
+			var problem = schedulerQueueSemesterProblem();
+			return problem != "" ? "Queue next semester: " + problem : "Queue the semester that follows the current one at its END, with quotas of its own";
+		}
+
+		/* New semester ends the current semester now and queues the new one at once, so it follows at once or at its start */
+		function schedulerNewSemesterProblem() {
+			if (!schedulerHasNextSemester() || !schedulerWritable("AGENT_SCHEDULER_SEMESTER") || schedulerItem("AGENT_SCHEDULER_SEMESTER_COMMAND", "END") == null || !schedulerWritable("AGENT_SCHEDULER_SEMESTER_COMMAND")) {
+				return "the scheduler cannot change the semester";
+			}
+			if (!schedulerSemesterBegun()) {
+				return "the semester has not begun, set its start and Save";
+			}
+			if (schedulerNextSemester() != null) {
+				return "a next semester is queued, change or cancel it";
+			}
+			if (schedulerView.newSemester != null) {
+				return "a new semester is being set";
+			}
+			return "";
+		}
+
+		function schedulerCanNewSemester() {
+			return schedulerNewSemesterProblem() == "";
+		}
+
+		function schedulerNewSemesterTitle() {
+			var problem = schedulerNewSemesterProblem();
+			return problem != "" ? "New semester: " + problem : "End the current semester now, write its closing balances and start a new one";
+		}
+
+		function schedulerOpenSemesterDialog(mode) {
+			var dialog = schedulerView.semesterDialog;
+			var next = schedulerNextSemester();
+			if (mode == "new" ? !schedulerCanNewSemester() : mode == "queue" ? !schedulerCanQueueSemester() : next == null) {
+				return;
+			}
+			dialog.mode = mode;
+			dialog.name = mode == "change" ? next.name : "";
+			dialog.start = mode == "change" ? next.start : mode == "queue" ? schedulerText("AGENT_SCHEDULER_SEMESTER", "END").trim() : "";
+			dialog.end = mode == "change" ? next.end : "";
+			bootstrap.Modal.getOrCreateInstance(document.getElementById("scheduler-semester-dialog")).show();
+		}
+
+		/* The rules of the agent for a next semester: a name other than the current one, a START at or after the current END, an END after the START */
+		function schedulerSemesterDialogCheck() {
+			var dialog = schedulerView.semesterDialog;
+			var current = schedulerText("AGENT_SCHEDULER_SEMESTER", "NAME").trim();
+			var currentEnd = schedulerText("AGENT_SCHEDULER_SEMESTER", "END").trim();
+			var name = dialog.name.trim();
+			var start = schedulerSemesterDate(dialog.start, false), end = schedulerSemesterDate(dialog.end, true);
+			var iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+			var check = { title: "", button: "", note: "", nameError: "", startError: "", endError: "", startPlaceholder: "YYYY-MM-DDTHH:MM:SSZ", ok: false, start: start, end: end };
+			/* the earliest START: the current END, which New semester sets to now unless it has passed */
+			var earliest = schedulerSeconds(currentEnd);
+			if (dialog.mode == "new") {
+				check.title = "New semester";
+				check.button = "End and start";
+				check.startPlaceholder = "empty = now";
+				check.note = "The semester '" + current + "' ends now and its closing balances are written to the history; the new semester follows with the quotas of the projects and their used time 0.";
+				if (!schedulerSemesterEnded()) {
+					earliest = Date.now() / 1000;
+				}
+			} else {
+				check.title = dialog.mode == "queue" ? "Queue the next semester" : "Change the next semester";
+				check.button = dialog.mode == "queue" ? "Queue" : "Change";
+				check.note = "The semester '" + current + "' runs to its end " + currentEnd + "; then its closing balances are written and the next semester follows with its own quotas.";
+			}
+			if (schedulerBytes(name) > 40) {
+				check.nameError = "the name has at most 40 characters";
+			} else if (/[|\u0000-\u001f\u007f]/.test(name)) {
+				check.nameError = "the name must not contain '|' or control characters";
+			} else if (name != "" && schedulerAsciiLower(name) == schedulerAsciiLower(current)) {
+				check.nameError = "the name must differ from the current semester '" + current + "'";
+			}
+			var startSeconds = null;
+			if (start != "") {
+				startSeconds = iso.test(start) ? schedulerSeconds(start) : null;
+				if (startSeconds == null) {
+					check.startError = "the start is not YYYY-MM-DDTHH:MM:SSZ";
+				} else if (earliest != null && startSeconds < Math.floor(earliest)) {
+					check.startError = dialog.mode == "new" && !schedulerSemesterEnded() ? "the start must not be before now" : "the start must not be before the end " + currentEnd + " of '" + current + "'";
+				}
+			}
+			if (end != "") {
+				var endSeconds = iso.test(end) ? schedulerSeconds(end) : null;
+				var after = startSeconds != null ? startSeconds : earliest;
+				if (endSeconds == null) {
+					check.endError = "the end is not YYYY-MM-DDTHH:MM:SSZ";
+				} else if (after != null && endSeconds <= after) {
+					check.endError = "the end must be after the start";
+				}
+			}
+			check.ok = name != "" && check.nameError == "" && check.startError == "" && check.endError == "" && (start != "" || dialog.mode == "new") && schedulerWritable("AGENT_SCHEDULER_SEMESTER");
+			return check;
+		}
+
+		/* The next semester alone is sent, so a draft of the current semester stays a draft. New semester sends END first
+		   and queues the new semester when the agent has accepted it, at its END when the start is empty */
+		function schedulerSemesterDialogSend() {
+			var check = schedulerSemesterDialogCheck();
+			if (!check.ok) {
+				return;
+			}
+			var values = { NEXT_NAME: schedulerView.semesterDialog.name.trim(), NEXT_START: check.start, NEXT_END: check.end };
+			schedulerView.accountingNote = null;
+			if (schedulerView.semesterDialog.mode != "new") {
+				schedulerChange("AGENT_SCHEDULER_SEMESTER", values);
+				return;
+			}
+			var pending = { values: values };
+			schedulerView.newSemester = pending;
+			setTimeout(function() {
+				if (schedulerView.newSemester === pending) {
+					schedulerView.newSemester = null;
+				}
+			}, schedulerSemesterWait);
+			if (!schedulerChange("AGENT_SCHEDULER_SEMESTER_COMMAND", { END: true })) {
+				schedulerView.newSemester = null;
+			}
+		}
+
+		/* The answer to the END of New semester: Ok queues the new semester, a refusal ends the request with its message */
+		function schedulerNewSemesterUpdate(property) {
+			var pending = schedulerView.newSemester;
+			if (pending == null || property.state == "Busy") {
+				return;
+			}
+			schedulerView.newSemester = null;
+			if (property.state != "Ok") {
+				return;
+			}
+			var values = Object.assign({}, pending.values);
+			if (values.NEXT_START == "") {
+				values.NEXT_START = schedulerText("AGENT_SCHEDULER_SEMESTER", "END").trim();
+			}
+			schedulerChange("AGENT_SCHEDULER_SEMESTER", values);
+		}
+
+		function schedulerCancelNextSemester() {
+			var next = schedulerNextSemester();
+			if (next == null) {
+				return;
+			}
+			var count = next.changed + next.added;
+			schedulerConfirm("Cancel the next semester '" + next.name + "'?", "Its quotas for " + count + " projects are discarded.", "Cancel semester", function() {
+				schedulerView.accountingNote = null;
+				schedulerChange("AGENT_SCHEDULER_SEMESTER", { NEXT_NAME: "", NEXT_START: "", NEXT_END: "" });
+			});
 		}
 
 		/* Decimal hours of a quota in minutes, up to 4 decimals without trailing zeros */
@@ -2122,6 +2411,7 @@
 			dialog.mode = mode;
 			dialog.name = project != null ? project.PROJECT : "";
 			dialog.quota = mode == "quota" && project.quota != null ? schedulerDecimalHours(project.quota) : "";
+			dialog.next = mode != "adjust" && project != null && project.NEXT != null && project.NEXT != "" && project.next != null ? schedulerDecimalHours(project.next) : "";
 			dialog.hours = "";
 			dialog.note = "";
 			bootstrap.Modal.getOrCreateInstance(document.getElementById("scheduler-project")).show();
@@ -2131,7 +2421,7 @@
 		function schedulerProjectDialogCheck() {
 			var dialog = schedulerView.projectDialog;
 			var name = dialog.name.trim();
-			var check = { title: "", button: "", ok: false, nameError: "", exists: "", quotaValid: false, hoursValid: false, noteValid: false, preview: "", previewAlert: false };
+			var check = { title: "", button: "", ok: false, nameError: "", exists: "", quotaValid: false, hoursValid: false, noteValid: false, preview: "", previewAlert: false, nextShown: false, nextValid: true, nextOnly: "", next: null };
 			if (dialog.mode == "adjust") {
 				check.title = "Adjust the used time of '" + name + "'";
 				check.button = "Adjust";
@@ -2158,7 +2448,18 @@
 					}
 				}
 				check.quotaValid = schedulerDecimal(dialog.quota, 0, 100000) != null;
-				check.ok = name != "" && check.nameError == "" && check.quotaValid;
+				/* NEXT_QUOTA only while a next semester is queued: a number, "-" for a quota emptied, nothing otherwise */
+				check.nextShown = schedulerNextSemester() != null && schedulerItem("AGENT_SCHEDULER_PROJECT", "NEXT_QUOTA") != null;
+				var row = schedulerFindProject(name);
+				if (check.nextShown) {
+					var next = dialog.next.trim();
+					check.nextValid = next == "" || schedulerDecimal(next, 0, 100000) != null;
+					check.next = next != "" ? next : row != null && row.NEXT != null && row.NEXT != "" ? "-" : "";
+					if (dialog.quota.trim() == "" && next != "" && (row == null || row.nextOnly)) {
+						check.nextOnly = "'" + name + "' begins with the next semester '" + schedulerNextSemester().name + "'";
+					}
+				}
+				check.ok = name != "" && check.nameError == "" && check.nextValid && (check.quotaValid || (dialog.quota.trim() == "" && check.next != null && check.next != "" && (row != null || check.next != "-")));
 			}
 			check.ok = check.ok && schedulerWritable("AGENT_SCHEDULER_PROJECT");
 			return check;
@@ -2178,7 +2479,12 @@
 			if (dialog.mode == "adjust") {
 				schedulerChange("AGENT_SCHEDULER_PROJECT", { PROJECT: name, QUOTA: "", ADJUST: dialog.hours.trim(), NOTE: dialog.note.trim() });
 			} else {
-				schedulerChange("AGENT_SCHEDULER_PROJECT", { PROJECT: name, QUOTA: dialog.quota.trim(), ADJUST: "", NOTE: "" });
+				var values = { PROJECT: name, QUOTA: dialog.quota.trim(), ADJUST: "", NOTE: "" };
+				var next = schedulerProjectDialogCheck().next;
+				if (next != null) {
+					values.NEXT_QUOTA = next;
+				}
+				schedulerChange("AGENT_SCHEDULER_PROJECT", values);
 			}
 		}
 
@@ -2202,12 +2508,17 @@
 				return "";
 			}
 			var project = String(schedulerKeyValue(editor.text, "project") || "").trim();
-			if (project == "" || schedulerFindProject(project) != null || schedulerHookPriority(editor.text)) {
+			var known = schedulerFindProject(project);
+			if (project == "" || (known != null && !known.nextOnly) || schedulerHookPriority(editor.text)) {
 				return "";
 			}
 			var task = schedulerEditorTask();
 			if (task != null && (task.FLAGS || "").split(",").map(function(flag) { return flag.trim(); }).includes("hook")) {
 				return "";
+			}
+			var next = schedulerNextSemester();
+			if (known != null && next != null) {
+				return "project '" + project + "' begins with the next semester '" + next.name + "': the task will not run before " + next.start;
 			}
 			return "project '" + project + "' is not known: the task will not run while the accounting is on";
 		}
@@ -2236,6 +2547,7 @@
 		function schedulerSelectAgent(agent) {
 			schedulerView.agent = agent;
 			Object.assign(schedulerView.semester, { name: "", start: "", end: "", dirty: false, saving: false, request: schedulerView.semester.request + 1 });
+			schedulerView.newSemester = null;
 			schedulerView.accountingNote = null;
 			schedulerView.project = null;
 			schedulerView.taskProject = "";
@@ -3111,12 +3423,19 @@
 			if (row.KIND == "adjust") {
 				return "Adjustment";
 			}
+			if (row.KIND == "end") {
+				return "Semester end";
+			}
+			if (row.KIND == "balance") {
+				return "Closing balance";
+			}
 			return row.NAME;
 		}
 
 		/* The glyph before the title of the events of the project time accounting */
 		function schedulerRowIcon(row) {
-			return row.KIND == "semester" ? "glyphicons-calendar" : row.KIND == "adjust" ? "glyphicons-adjust-alt" : "";
+			var icons = { semester: "glyphicons-calendar", adjust: "glyphicons-adjust-alt", end: "glyphicons-flag", balance: "glyphicons-calculator" };
+			return icons[row.KIND] || "";
 		}
 
 		/* The columns of the history table: PROJECT and CHARGE only while the agent publishes them */
@@ -3133,9 +3452,9 @@
 		/* Oldest first, as the agent publishes it; "#15" or "#15." matches every run of task 15, "#15.1" one run, "#" every run, other text the name. */
 		function schedulerHistoryRows() {
 			var rows = schedulerRows("AGENT_SCHEDULER_HISTORY");
-			/* a new semester changes every project, so its event stays with any project */
+			/* a new semester and the end of one change every project, so their events stay with any project; a closing balance is of its project */
 			var project = schedulerHasColumn("AGENT_SCHEDULER_HISTORY", "PROJECT") ? schedulerView.historyProject : "";
-			rows = rows.filter(function(row) { return row.KIND == "semester" || schedulerProjectMatch(project, row.PROJECT); });
+			rows = rows.filter(function(row) { return row.KIND == "semester" || row.KIND == "end" || schedulerProjectMatch(project, row.PROJECT); });
 			var filter = schedulerView.historyFilter.trim();
 			if (filter == "") {
 				return rows;
@@ -3711,6 +4030,9 @@
 				}
 				if (property.name == "AGENT_SCHEDULER_SEMESTER") {
 					schedulerSemesterUpdate(property);
+				}
+				if (property.name == "AGENT_SCHEDULER_SEMESTER_COMMAND") {
+					schedulerNewSemesterUpdate(property);
 				}
 				schedulerAccountingMessage(property.name, property.message, property.state);
 				schedulerCheckTab();

@@ -47,6 +47,8 @@ extern "C" {
 #define SCHEDULER_HOURS_LIMIT						100000
 // the header of AGENT_SCHEDULER_PROJECTS
 #define SCHEDULER_PROJECTS_HEADER				"PROJECT | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE"
+// the header of AGENT_SCHEDULER_PROJECTS while a next semester is queued
+#define SCHEDULER_PROJECTS_NEXT_HEADER	"PROJECT | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE | NEXT"
 
 /** A project: its name as it was first given, trimmed, its quota and the time used in the semester, in seconds.
  */
@@ -57,13 +59,25 @@ typedef struct {
 	long long used_time;
 } scheduler_project;
 
-/** The accounting: whether it is on, the semester (start and end 0 when not set) and the projects; generation changes with every add and delete of a project and is never 0.
+/** A quota of the queued next semester, in seconds, for the project of the name: a current project or a next-only one, which begins with the next semester.
+ */
+typedef struct {
+	bool used;
+	char name[SCHEDULER_FITS_TEXT_SIZE];
+	long long quota;
+} scheduler_next_quota;
+
+/** The accounting: whether it is on, the semester (start and end 0 when not set), the projects and the queued next semester with its quotas, kept apart from the projects, so the start rule and the charges never see them; generation changes with every add and delete of a project or a next-only project and when a next semester is queued or no longer queued, and is never 0.
  */
 typedef struct {
 	bool enabled;
 	char semester_name[SCHEDULER_SEMESTER_NAME_SIZE];
 	time_t start, end;
 	scheduler_project projects[SCHEDULER_MAX_PROJECTS];
+	bool next_set;
+	char next_name[SCHEDULER_SEMESTER_NAME_SIZE];
+	time_t next_start, next_end;
+	scheduler_next_quota next_quotas[SCHEDULER_MAX_PROJECTS];
 	unsigned generation;
 } scheduler_accounting;
 
@@ -99,7 +113,7 @@ extern int scheduler_accounting_resolve(const scheduler_accounting *acc, schedul
  */
 extern long long scheduler_accounting_remaining(const scheduler_project *project);
 
-/** The start rule: whether a run of the task of duration seconds may start at now, with the reason when it may not. A task needs @project, a known project with REMAINING above 0, a semester START at or before now, an END that has not passed and a run that ends at or before END; the duration need not fit into REMAINING.
+/** The start rule: whether a run of the task of duration seconds may start at now, with the reason when it may not. A task needs @project, a known project with REMAINING above 0, a semester START at or before now, an END that has not passed and a run that ends at or before END; the duration need not fit into REMAINING. The reason for a next-only project tells the next semester it begins with.
  */
 extern scheduler_account_block scheduler_accounting_check(const scheduler_accounting *acc, scheduler_task *task, int duration, time_t now, char *reason, size_t size);
 
@@ -115,13 +129,45 @@ extern bool scheduler_hours_parse(const char *text, double min, double max, long
  */
 extern void scheduler_hours_decimal(long long seconds, char *text, size_t size);
 
-/** Add a project or change a known one, matched as scheduler_accounting_find() does, which keeps its spelling: a QUOTA (has_quota), an ADJUST added to USED with its note (has_adjust) and a USED that replaces the used time (has_used, from the configuration only). The name is trimmed and must be 1 to 56 FITS characters, a quote counting as two, without '|' or control characters; a new project needs a QUOTA, an ADJUST needs a note and must not make USED negative, at most SCHEDULER_MAX_PROJECTS projects. Returns the slot, or -1 with the reason in error and the table unchanged.
+/** Add a project or change a known one, matched as scheduler_accounting_find() does, which keeps its spelling: a QUOTA (has_quota), an ADJUST added to USED with its note (has_adjust) and a USED that replaces the used time (has_used, from the configuration only). The name is trimmed and must be 1 to 56 FITS characters, a quote counting as two, without '|' or control characters; a new project needs a QUOTA, an ADJUST needs a note and must not make USED negative, at most SCHEDULER_MAX_PROJECTS projects with the next-only projects. Returns the slot, or -1 with the reason in error and the table unchanged.
  */
 extern int scheduler_accounting_set(scheduler_accounting *acc, const char *name, bool has_quota, long long quota, bool has_adjust, long long adjust, const char *note, bool has_used, long long used, char *error, size_t size);
 
-/** Delete the project of the name; returns its former slot, -1 when it is not known.
+/** Delete the project of the name together with its quota of the next semester; returns its former slot, -1 when it is not known.
  */
 extern int scheduler_accounting_delete(scheduler_accounting *acc, const char *name);
+
+/** The index of the quota of the next semester of the name, matched as scheduler_accounting_find() does; -1 when none.
+ */
+extern int scheduler_accounting_find_next(const scheduler_accounting *acc, const char *name);
+
+/** Set (clear false) or remove (clear true) the quota of the next semester of the project of the name, a current project or a new next-only one; refused while no next semester is queued, for an invalid name and for a next-only project beyond SCHEDULER_MAX_PROJECTS projects with the current ones. Removing a quota that is not set changes nothing. False with the reason in error and the table unchanged.
+ */
+extern bool scheduler_accounting_set_next_quota(scheduler_accounting *acc, const char *name, bool clear, long long quota, char *error, size_t size);
+
+/** Delete the next-only project of the name from the next semester; false when there is none.
+ */
+extern bool scheduler_accounting_delete_next(scheduler_accounting *acc, const char *name);
+
+/** The count of the quotas of the next semester: of current projects (replaced) and of next-only projects (added).
+ */
+extern void scheduler_accounting_next_counts(const scheduler_accounting *acc, int *replaced, int *added);
+
+/** Cancel the queued next semester and discard its quotas; returns the count of the quotas discarded.
+ */
+extern int scheduler_accounting_cancel_next(scheduler_accounting *acc);
+
+/** End the semester now, SCHEDULER.md "End of a semester and closing balances": END becomes now when it is empty or after now, an END that has passed is kept. Returns 1 when END became now, 0 when it was kept, -1 with the reason in error and the table unchanged without a START or with a START at or after now.
+ */
+extern int scheduler_accounting_end(scheduler_accounting *acc, time_t now, char *error, size_t size);
+
+/** The REASON of the closing balance of a project: "project 'M31 survey' semester '2026B' closed: quota 20h00, used 21h00, remaining -1h00".
+ */
+extern void scheduler_accounting_balance_text(const scheduler_accounting *acc, int slot, char *text, size_t size);
+
+/** Switch to the queued next semester, SCHEDULER.md "The next semester": its quotas replace those of the current projects, a next-only project is added (when there is room), USED of every project becomes 0, NAME, START and END become the queued ones and the queue is emptied. Returns the count of projects, the quotas replaced and the projects added; -1 with the table unchanged while no next semester is queued.
+ */
+extern int scheduler_accounting_switch(scheduler_accounting *acc, int *replaced, int *added);
 
 /** Charge seconds to the project of the name; returns the slot, -1 when the project is not known.
  */
@@ -131,17 +177,25 @@ extern int scheduler_accounting_charge(scheduler_accounting *acc, const char *na
  */
 extern int scheduler_accounting_reset(scheduler_accounting *acc, time_t now);
 
-/** Set the semester from the texts of AGENT_SCHEDULER_SEMESTER: a name of 0 to 40 bytes without '|' or control characters, not empty while START is set; START and END empty or "YYYY-MM-DDTHH:MM:SSZ", END after START when both are set. False with the reason in error and the semester unchanged.
+/** Set the semester and the queued next semester from the texts of AGENT_SCHEDULER_SEMESTER: a name of 0 to 40 bytes without '|' or control characters, not empty while START is set; START and END empty or "YYYY-MM-DDTHH:MM:SSZ", END after START when both are set. The next semester is queued while any of its texts is set: it needs a name other than NAME, with the rules of NAME, and a START, NEXT_END is empty or after NEXT_START, and it needs a current semester with a START and an END at or before NEXT_START. With all three next texts empty the queue is cancelled and its quotas are discarded. False with the reason in error and the semester and the queue unchanged.
  */
-extern bool scheduler_accounting_set_semester(scheduler_accounting *acc, const char *name, const char *start, const char *end, char *error, size_t size);
+extern bool scheduler_accounting_set_semester(scheduler_accounting *acc, const char *name, const char *start, const char *end, const char *next_name, const char *next_start, const char *next_end, char *error, size_t size);
 
 /** The slots of the projects sorted by name without regard to ASCII case; returns their count.
  */
 extern int scheduler_accounting_order(const scheduler_accounting *acc, int *slots);
 
-/** The row of a project in AGENT_SCHEDULER_PROJECTS, SCHEDULER_PROJECTS_HEADER, with the planned seconds and the count of tasks given: "M31 survey | 20h00 | 3h15 | 2h00 | 16h45 | 4 | active".
+/** The rows of AGENT_SCHEDULER_PROJECTS in name order without regard to ASCII case: the projects (the slot) and, while a next semester is queued, the next-only projects (-1 - the index of the quota); returns their count.
+ */
+extern int scheduler_accounting_listing(const scheduler_accounting *acc, int *entries);
+
+/** The row of a project in AGENT_SCHEDULER_PROJECTS, SCHEDULER_PROJECTS_HEADER, with the planned seconds and the count of tasks given: "M31 survey | 20h00 | 3h15 | 2h00 | 16h45 | 4 | active"; while a next semester is queued, SCHEDULER_PROJECTS_NEXT_HEADER, with its quota of the next semester, "-" when the project keeps its quota.
  */
 extern void scheduler_accounting_row(const scheduler_accounting *acc, int slot, long long planned, int tasks, char *row, size_t size);
+
+/** The row of the next-only project of the quota index in AGENT_SCHEDULER_PROJECTS, SCHEDULER_PROJECTS_NEXT_HEADER, with the count of tasks given: "Lunar 2027 | - | - | - | - | 2 | next | 10h00".
+ */
+extern void scheduler_accounting_next_row(const scheduler_accounting *acc, int index, int tasks, char *row, size_t size);
 
 #if defined(__GNUC__)
 #pragma GCC visibility pop

@@ -43,9 +43,11 @@ Two ideas are taken from the Planner Agent:
 - Events are periods without task work that explain gaps in the timeline, and the instantaneous changes of the project time accounting. There are four kinds:
   - `hold`: the unsafe hold, from its start to its end; its reason is `unsafe conditions`, or `no safety information` when missing safety information counts as unsafe;
   - `stopped`: from the stop of a started scheduler (`GRACEFUL_STOP`, `ABORT`, the automatic stop, a failed hook or a stop timeout) to the next `START`; its reason is the message of the stop, such as `Scheduler stopped`, `Scheduler aborted` or `All tasks finished, the scheduler stopped`.
-  - `semester`: a semester reset of `AGENT_SCHEDULER_SEMESTER_COMMAND`, instantaneous (`START` equal to `END`, never active); its reason is `semester '<name>' started at <ISO>, used time of <n> projects cleared`;
-  - `adjust`: an `ADJUST` of `AGENT_SCHEDULER_PROJECT`, instantaneous; its project is the adjusted project, its charge the signed adjustment and its reason `project '<name>' adjusted by +1h30: <note>`.
-- At most one event of each kind is active at a time; `semester` and `adjust` are never active. A stop ends an active hold.
+  - `semester`: a semester reset of `AGENT_SCHEDULER_SEMESTER_COMMAND`, instantaneous (`START` equal to `END`, never active); its reason is `semester '<name>' started at <ISO>, used time of <n> projects cleared`; also the switch to a queued next semester, `semester '<next>' follows '<name>', <start> to <end|open>, used time of <n> projects cleared, <r> quotas replaced, <a> projects added`;
+  - `adjust`: an `ADJUST` of `AGENT_SCHEDULER_PROJECT`, instantaneous; its project is the adjusted project, its charge the signed adjustment and its reason `project '<name>' adjusted by +1h30: <note>`;
+  - `end`: the closing of a semester when its `END` has passed while the accounting is on, or by the `END` command of `AGENT_SCHEDULER_SEMESTER_COMMAND`, instantaneous; its reason is `semester '<name>' ended at <ISO>, balances of <n> projects follow`;
+  - `balance`: the closing balance of one project, written right after the `end` event for each project in name order, instantaneous; its project is the project and its reason `project '<project>' semester '<name>' closed: quota 20h00, used 3h15, remaining 16h45`.
+- At most one event of each kind is active at a time; `semester`, `adjust`, `end` and `balance` are never active. A stop ends an active hold.
 
 ## 3. Record store, the single source of truth
 
@@ -55,7 +57,7 @@ The agent keeps one record store. A record is a run or an event:
 |---|---|
 | `task`, `number` | the run ID `#<task>.<number>`, or the event ID `E<number>` with `task` 0 |
 | `name` | the task name when the record was made, at the start of the run; it is not changed by a rename; empty for an event |
-| `kind` | `task`, `urgent`, `hook`, `hold`, `stopped`, `semester`, `adjust` |
+| `kind` | `task`, `urgent`, `hook`, `hold`, `stopped`, `semester`, `adjust`, `end`, `balance` |
 | `priority` | the priority column: `normal 50`, `urgent`, `hook night end`; empty for an event |
 | `night` | the date of the evening on which the record's night started |
 | `start`, `end` | UTC seconds; `end` is the expected end while `PLANNED` or `RUNNING`, and equal to `start` while an event is `ACTIVE` |
@@ -248,7 +250,7 @@ From the agent, the whole timeline right after the `GRACEFUL_STOP` of the exampl
 | `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK`, `AGENT_SCHEDULER_HOOKS` | accept `#42` or a name; the two commands name their task in `NAME` of the same request |
 | `AGENT_SCHEDULER_TASK_COMMAND` | `RESET_ALL`, `DELETE_ALL`; ties are broken by the task ID |
 | `AGENT_SCHEDULER_ADD_TASK` | `STATUS` carries the saved status with `id` and `next_run`, section 6.1; clients leave it empty |
-| `AGENT_SCHEDULER_RESTORE_STATE` | restore-only: the ID counters, the urgent counters and the safety state, section 6.1 |
+| `AGENT_SCHEDULER_RESTORE_STATE` | restore-only: the ID counters, the urgent counters, the safety state and the closed semester, section 6.1 |
 | `AGENT_SCHEDULER_STATE` | `URGENT_DONE` and `URGENT_FAILED` are saved in `AGENT_SCHEDULER_RESTORE_STATE` and reset by `CLEAR_HISTORY` |
 | `AGENT_SCHEDULER_PROJECTS` | one item per project, sorted by name, `PROJECT \| QUOTA \| USED \| PLANNED \| REMAINING \| TASKS \| STATE`; built from the project table and the planned records, defined again only when a project is added or deleted, always Ok |
 | `AGENT_SCHEDULER_ACCOUNTING`, `AGENT_SCHEDULER_SEMESTER`, `AGENT_SCHEDULER_SEMESTER_COMMAND`, `AGENT_SCHEDULER_PROJECT`, `AGENT_SCHEDULER_DELETE_PROJECT` | the project time accounting, SCHEDULER.md "Project time accounting"; `USED` of `AGENT_SCHEDULER_PROJECT` is restore-only like `STATUS` of `AGENT_SCHEDULER_ADD_TASK` |
@@ -261,11 +263,12 @@ Apart from one text property per stored task, which changes only with an edit of
 
 - The configuration file is `Scheduler_Agent.config` in the INDIGO configuration folder, with the usual profile and port suffixes, and everything in it is a saved property change (see [SCHEDULER.md, Persistence](SCHEDULER.md#persistence)). The history is not in it.
 - It holds one `AGENT_SCHEDULER_ADD_TASK` change per stored task, in task ID order, with the text in `TASK` and the status in `STATUS`, for example `state=DONE runs=1 retries=0 measured=10 id=1 next_run=2`. A restored task keeps its ID unless another task has it, then it gets a new one.
-- Before the tasks it holds `AGENT_SCHEDULER_ACCOUNTING` while it is `ENABLED`, `AGENT_SCHEDULER_SEMESTER` while an item is set and one temporary `AGENT_SCHEDULER_PROJECT` per project with `QUOTA` and `USED` in decimal hours (`2.500000`); with the accounting not configured nothing of it is saved.
-- The ID counters, the urgent counters and the safety state are saved in the restore-only text property `AGENT_SCHEDULER_RESTORE_STATE`, with the items:
+- Before the tasks it holds `AGENT_SCHEDULER_ACCOUNTING` while it is `ENABLED`, `AGENT_SCHEDULER_SEMESTER` while an item is set (`NAME`, `START` and `END`, and the `NEXT_` items only while a next semester is queued) and one temporary `AGENT_SCHEDULER_PROJECT` per project with `QUOTA` and `USED` in decimal hours (`2.500000`), with `NEXT_QUOTA` only for a project with a quota of the next semester, and a project only of the next semester with `PROJECT` and `NEXT_QUOTA` alone; with the accounting not configured nothing of it is saved.
+- The ID counters, the urgent counters, the safety state and the closed semester are saved in the restore-only text property `AGENT_SCHEDULER_RESTORE_STATE`, with the items:
   - `NEXT_TASK_ID` and `NEXT_EVENT_ID`, the next free task and event IDs;
   - `URGENT_DONE` and `URGENT_FAILED`, the urgent counters of `AGENT_SCHEDULER_STATE`; `CLEAR_HISTORY` resets them to 0;
-  - `SAFETY`, `safe <ISO time>` or `unsafe <ISO time>`: the safety state at the save and the time of the latest unsafe report (used by `SAFE_DELAY` after a restart), empty when the conditions have never been unsafe.
+  - `SAFETY`, `safe <ISO time>` or `unsafe <ISO time>`: the safety state at the save and the time of the latest unsafe report (used by `SAFE_DELAY` after a restart), empty when the conditions have never been unsafe;
+  - `SEMESTER_CLOSED`, `yes` while the semester is closed and its balances are written, only then, so a restart does not write them again.
 - `AGENT_SCHEDULER_RESTORE_STATE` is used only to restore these values: it is published with empty values and client changes are rejected. The agent saves a temporary copy of it with every save, and the configuration restore replays it.
 - **Load rule for IDs.** At load the next task ID is the largest of the saved counter, the highest ID of a stored task + 1 and the highest task ID in the log file + 1. The next event ID is the larger of the saved counter and the highest event ID in the log file + 1. The result does not depend on the order in which the changes are replayed. An ID that appears in the stored tasks or the log file is therefore never given again, even if the configuration was removed or reset. `CLEAR_HISTORY` empties the log but changes no counter, and the counters are saved with the clear, so the IDs given before the clear are not given again either; only clearing the history and also removing the configuration can give them again.
 
@@ -313,7 +316,7 @@ The owner decided these points of the original design:
 
 1. **Property names.** `AGENT_SCHEDULER_PLAN` and `AGENT_SCHEDULER_TIMELINE` kept their names and became text properties. The agent was not released before, so no compatibility layer for the old formats exists.
 2. **History in the property.** `AGENT_SCHEDULER_HISTORY` shows the newest `AGENT_SCHEDULER_HISTORY_LENGTH` runs and events, default 256, maximum 1024, not a number of nights. The log file is never trimmed and keeps every row. There is no history query property: the full history is the log file.
-3. **Event kinds.** `hold` and `stopped`, and the instantaneous `semester` and `adjust` of the project time accounting; agent restarts are not events.
+3. **Event kinds.** `hold` and `stopped`, and the instantaneous `semester`, `adjust`, `end` and `balance` of the project time accounting; agent restarts are not events.
 4. **Plan times.** Full ISO times in all three run views, so one parser reads them.
 5. **Order of the views.** `AGENT_SCHEDULER_HISTORY` and `AGENT_SCHEDULER_TIMELINE` are oldest first; the timeline continues below the newest finished run with the running run and then the planned runs. The timeline also lists the active event, with `END` equal to `START` until it ends.
 6. **Timeline window.** One item, `HOURS`; a record belongs to the window while its end falls in it.

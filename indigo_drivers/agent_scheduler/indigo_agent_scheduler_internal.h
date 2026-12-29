@@ -185,6 +185,7 @@
 #define RESTORE_STATE_URGENT_DONE_ITEM	(RESTORE_STATE_PROPERTY->items + 2)
 #define RESTORE_STATE_URGENT_FAILED_ITEM	(RESTORE_STATE_PROPERTY->items + 3)
 #define RESTORE_STATE_SAFETY_ITEM	(RESTORE_STATE_PROPERTY->items + 4)
+#define RESTORE_STATE_SEMESTER_CLOSED_ITEM	(RESTORE_STATE_PROPERTY->items + 5)
 #define AGENTS_PROPERTY						(PRIVATE_DATA->agents_property)
 #define AGENT_LIST_PROPERTY(role)	(PRIVATE_DATA->agent_list_properties[role])
 #define ACCOUNTING_PROPERTY				(PRIVATE_DATA->accounting_property)
@@ -194,14 +195,19 @@
 #define SEMESTER_NAME_ITEM				(SEMESTER_PROPERTY->items + 0)
 #define SEMESTER_START_ITEM				(SEMESTER_PROPERTY->items + 1)
 #define SEMESTER_END_ITEM					(SEMESTER_PROPERTY->items + 2)
+#define SEMESTER_NEXT_NAME_ITEM		(SEMESTER_PROPERTY->items + 3)
+#define SEMESTER_NEXT_START_ITEM	(SEMESTER_PROPERTY->items + 4)
+#define SEMESTER_NEXT_END_ITEM		(SEMESTER_PROPERTY->items + 5)
 #define SEMESTER_COMMAND_PROPERTY	(PRIVATE_DATA->semester_command_property)
 #define SEMESTER_COMMAND_RESET_ITEM	(SEMESTER_COMMAND_PROPERTY->items + 0)
+#define SEMESTER_COMMAND_END_ITEM	(SEMESTER_COMMAND_PROPERTY->items + 1)
 #define PROJECT_PROPERTY					(PRIVATE_DATA->project_property)
 #define PROJECT_PROJECT_ITEM			(PROJECT_PROPERTY->items + 0)
 #define PROJECT_QUOTA_ITEM				(PROJECT_PROPERTY->items + 1)
 #define PROJECT_ADJUST_ITEM				(PROJECT_PROPERTY->items + 2)
 #define PROJECT_NOTE_ITEM					(PROJECT_PROPERTY->items + 3)
 #define PROJECT_USED_ITEM					(PROJECT_PROPERTY->items + 4)
+#define PROJECT_NEXT_QUOTA_ITEM		(PROJECT_PROPERTY->items + 5)
 #define DELETE_PROJECT_PROPERTY		(PRIVATE_DATA->delete_project_property)
 #define DELETE_PROJECT_PROJECT_ITEM	(DELETE_PROJECT_PROPERTY->items + 0)
 #define PROJECTS_PROPERTY					(PRIVATE_DATA->projects_property)
@@ -329,6 +335,8 @@ typedef struct {
 	scheduler_accounting accounting;
 	// the semester state the last pass found (0 not judged, 1 not started, 2 active, 3 ended), so a boundary is followed at once
 	int semester_state;
+	// the closing balances of the current semester were written, SCHEDULER.md "End of a semester and closing balances"; false again when a new semester begins or END is moved after now
+	bool semester_closed;
 	// the generation of the project table AGENT_SCHEDULER_PROJECTS was last defined for, 0 before the first one
 	unsigned projects_listed;
 	// the agents listed by the selectors, sorted, and the generation of the observed agents they were taken from
@@ -560,6 +568,8 @@ extern void update_sky_data(indigo_device *device);
 extern void remove_task(indigo_device *device, int slot);
 extern void replace_text(indigo_device *device, int slot, const char *text, scheduler_header *header, bool keep_aborted);
 extern void stop_commands(indigo_device *device);
+extern void close_semester(indigo_device *device, time_t ended, char *message, size_t size);
+extern void switch_semester(indigo_device *device, char *message, size_t size);
 extern void command_handler(indigo_device *device, void *data);
 
 // indigo_agent_scheduler_exec.c
@@ -568,6 +578,8 @@ extern scheduler_process_state process_state(indigo_device *device);
 extern void check_process_transition(indigo_device *device, scheduler_process_state from);
 extern void release_owner(indigo_device *device);
 extern void set_reason(indigo_device *device, const char *reason);
+extern bool task_run_in_progress(indigo_device *device);
+extern int semester_boundary(indigo_device *device, time_t now, bool requested, char *message, size_t size);
 extern bool request_stop(indigo_device *device, indigo_property_state state, const char *text);
 extern void capture_original(indigo_device *device);
 // whether AGENT_SCHEDULER_DATA_DIR.BASE is accepted: a relative SUBDIR prefix without a '.' or '..' folder and without %nS, %I or %M, or any absolute folder

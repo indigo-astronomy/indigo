@@ -100,7 +100,11 @@ scheduler_account_block scheduler_accounting_check(const scheduler_accounting *a
 	}
 	int account = scheduler_accounting_resolve(acc, task);
 	if (account == 0) {
-		snprintf(reason, size, "project '%s' is not known", task->header.project);
+		if (acc->next_set && scheduler_accounting_find_next(acc, task->header.project) >= 0) {
+			snprintf(reason, size, "project '%s' is not known, it begins with semester '%s'", task->header.project, acc->next_name);
+		} else {
+			snprintf(reason, size, "project '%s' is not known", task->header.project);
+		}
 		return ACCOUNT_UNKNOWN_PROJECT;
 	}
 	const scheduler_project *project = acc->projects + account - 1;
@@ -197,6 +201,50 @@ static bool name_valid(const char *name, char *error, size_t size) {
 	return true;
 }
 
+// the next generation of the table, never 0
+static void next_generation(scheduler_accounting *acc) {
+	acc->generation = acc->generation + 1 == 0 ? 1 : acc->generation + 1;
+}
+
+int scheduler_accounting_find_next(const scheduler_accounting *acc, const char *name) {
+	char key[SCHEDULER_FITS_TEXT_SIZE + 8];
+	trimmed(name != NULL ? name : "", key, sizeof(key));
+	if (*key == 0) {
+		return -1;
+	}
+	for (int i = 0; i < SCHEDULER_MAX_PROJECTS; i++) {
+		if (acc->next_quotas[i].used && !strcasecmp(acc->next_quotas[i].name, key)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+void scheduler_accounting_next_counts(const scheduler_accounting *acc, int *replaced, int *added) {
+	*replaced = *added = 0;
+	for (int i = 0; i < SCHEDULER_MAX_PROJECTS; i++) {
+		if (acc->next_quotas[i].used) {
+			if (scheduler_accounting_find(acc, acc->next_quotas[i].name) >= 0) {
+				(*replaced)++;
+			} else {
+				(*added)++;
+			}
+		}
+	}
+}
+
+// the count of the projects and the next-only projects
+static int project_count(const scheduler_accounting *acc) {
+	int count = 0, replaced, added;
+	for (int i = 0; i < SCHEDULER_MAX_PROJECTS; i++) {
+		if (acc->projects[i].used) {
+			count++;
+		}
+	}
+	scheduler_accounting_next_counts(acc, &replaced, &added);
+	return count + added;
+}
+
 int scheduler_accounting_set(scheduler_accounting *acc, const char *name, bool has_quota, long long quota, bool has_adjust, long long adjust, const char *note, bool has_used, long long used, char *error, size_t size) {
 	char key[INDIGO_VALUE_SIZE];
 	trimmed(name != NULL ? name : "", key, sizeof(key));
@@ -231,12 +279,17 @@ int scheduler_accounting_set(scheduler_accounting *acc, const char *name, bool h
 			snprintf(error, size, "Project rejected: at most %d projects", SCHEDULER_MAX_PROJECTS);
 			return -1;
 		}
+		// a next-only project of the name becomes a current one and is counted once
+		if (scheduler_accounting_find_next(acc, key) < 0 && project_count(acc) >= SCHEDULER_MAX_PROJECTS) {
+			snprintf(error, size, "Project rejected: at most %d projects, the next semester included", SCHEDULER_MAX_PROJECTS);
+			return -1;
+		}
 		scheduler_project *project = acc->projects + slot;
 		memset(project, 0, sizeof(*project));
 		project->used = true;
 		// name_valid() keeps the name below the size
 		memcpy(project->name, key, strlen(key) + 1);
-		acc->generation = acc->generation + 1 == 0 ? 1 : acc->generation + 1;
+		next_generation(acc);
 	}
 	scheduler_project *project = acc->projects + slot;
 	if (has_quota) {
@@ -250,9 +303,161 @@ int scheduler_accounting_delete(scheduler_accounting *acc, const char *name) {
 	int slot = scheduler_accounting_find(acc, name);
 	if (slot >= 0) {
 		memset(acc->projects + slot, 0, sizeof(scheduler_project));
-		acc->generation = acc->generation + 1 == 0 ? 1 : acc->generation + 1;
+		int next = scheduler_accounting_find_next(acc, name);
+		if (next >= 0) {
+			memset(acc->next_quotas + next, 0, sizeof(scheduler_next_quota));
+		}
+		next_generation(acc);
 	}
 	return slot;
+}
+
+bool scheduler_accounting_set_next_quota(scheduler_accounting *acc, const char *name, bool clear, long long quota, char *error, size_t size) {
+	char key[INDIGO_VALUE_SIZE];
+	trimmed(name != NULL ? name : "", key, sizeof(key));
+	if (!acc->next_set) {
+		snprintf(error, size, "Project '%s' rejected: no next semester is queued", key);
+		return false;
+	}
+	if (!name_valid(key, error, size)) {
+		return false;
+	}
+	int index = scheduler_accounting_find_next(acc, key);
+	bool current = scheduler_accounting_find(acc, key) >= 0;
+	if (clear) {
+		if (index >= 0) {
+			memset(acc->next_quotas + index, 0, sizeof(scheduler_next_quota));
+			if (!current) {
+				next_generation(acc);
+			}
+		}
+		return true;
+	}
+	if (index < 0) {
+		if (!current && project_count(acc) >= SCHEDULER_MAX_PROJECTS) {
+			snprintf(error, size, "Project rejected: at most %d projects, the next semester included", SCHEDULER_MAX_PROJECTS);
+			return false;
+		}
+		// the entries are at most the projects and the next-only projects, so one is free
+		for (int i = 0; i < SCHEDULER_MAX_PROJECTS && index < 0; i++) {
+			if (!acc->next_quotas[i].used) {
+				index = i;
+			}
+		}
+		if (index < 0) {
+			snprintf(error, size, "Project rejected: at most %d projects, the next semester included", SCHEDULER_MAX_PROJECTS);
+			return false;
+		}
+		scheduler_next_quota *entry = acc->next_quotas + index;
+		memset(entry, 0, sizeof(*entry));
+		entry->used = true;
+		memcpy(entry->name, key, strlen(key) + 1);
+		if (!current) {
+			next_generation(acc);
+		}
+	}
+	acc->next_quotas[index].quota = quota;
+	return true;
+}
+
+bool scheduler_accounting_delete_next(scheduler_accounting *acc, const char *name) {
+	int index = scheduler_accounting_find_next(acc, name);
+	if (index < 0 || scheduler_accounting_find(acc, name) >= 0) {
+		return false;
+	}
+	memset(acc->next_quotas + index, 0, sizeof(scheduler_next_quota));
+	next_generation(acc);
+	return true;
+}
+
+int scheduler_accounting_cancel_next(scheduler_accounting *acc) {
+	int count = 0;
+	for (int i = 0; i < SCHEDULER_MAX_PROJECTS; i++) {
+		if (acc->next_quotas[i].used) {
+			count++;
+		}
+	}
+	if (acc->next_set || count > 0) {
+		next_generation(acc);
+	}
+	memset(acc->next_quotas, 0, sizeof(acc->next_quotas));
+	acc->next_set = false;
+	acc->next_name[0] = 0;
+	acc->next_start = acc->next_end = 0;
+	return count;
+}
+
+int scheduler_accounting_end(scheduler_accounting *acc, time_t now, char *error, size_t size) {
+	if (acc->start == 0) {
+		snprintf(error, size, "Semester end refused: no semester start set");
+		return -1;
+	}
+	if (acc->start >= now) {
+		char iso[SCHEDULER_ISO_SIZE];
+		scheduler_time_to_iso(acc->start, iso, sizeof(iso));
+		snprintf(error, size, "Semester end refused: the semester starts at %s", iso);
+		return -1;
+	}
+	if (acc->end != 0 && acc->end <= now) {
+		return 0;
+	}
+	acc->end = now;
+	return 1;
+}
+
+void scheduler_accounting_balance_text(const scheduler_accounting *acc, int slot, char *text, size_t size) {
+	const scheduler_project *project = acc->projects + slot;
+	char quota[32], used[32], remaining[32];
+	scheduler_hours_text(project->quota, false, quota, sizeof(quota));
+	scheduler_hours_text(project->used_time, false, used, sizeof(used));
+	scheduler_hours_text(scheduler_accounting_remaining(project), false, remaining, sizeof(remaining));
+	snprintf(text, size, "project '%s' semester '%s' closed: quota %s, used %s, remaining %s", project->name, acc->semester_name, quota, used, remaining);
+}
+
+int scheduler_accounting_switch(scheduler_accounting *acc, int *replaced, int *added) {
+	*replaced = *added = 0;
+	if (!acc->next_set) {
+		return -1;
+	}
+	for (int i = 0; i < SCHEDULER_MAX_PROJECTS; i++) {
+		scheduler_next_quota *entry = acc->next_quotas + i;
+		if (!entry->used) {
+			continue;
+		}
+		int slot = scheduler_accounting_find(acc, entry->name);
+		if (slot >= 0) {
+			acc->projects[slot].quota = entry->quota;
+			(*replaced)++;
+			continue;
+		}
+		for (int k = 0; k < SCHEDULER_MAX_PROJECTS && slot < 0; k++) {
+			if (!acc->projects[k].used) {
+				slot = k;
+			}
+		}
+		// the limit of the next-only projects leaves room for each of them
+		if (slot < 0) {
+			continue;
+		}
+		scheduler_project *project = acc->projects + slot;
+		memset(project, 0, sizeof(*project));
+		project->used = true;
+		memcpy(project->name, entry->name, sizeof(project->name));
+		project->quota = entry->quota;
+		(*added)++;
+	}
+	int count = 0;
+	for (int i = 0; i < SCHEDULER_MAX_PROJECTS; i++) {
+		if (acc->projects[i].used) {
+			acc->projects[i].used_time = 0;
+			count++;
+		}
+	}
+	memcpy(acc->semester_name, acc->next_name, sizeof(acc->semester_name));
+	acc->start = acc->next_start;
+	acc->end = acc->next_end;
+	scheduler_accounting_cancel_next(acc);
+	return count;
 }
 
 int scheduler_accounting_charge(scheduler_accounting *acc, const char *name, long long seconds) {
@@ -280,28 +485,45 @@ int scheduler_accounting_reset(scheduler_accounting *acc, time_t now) {
 	return count;
 }
 
-bool scheduler_accounting_set_semester(scheduler_accounting *acc, const char *name, const char *start, const char *end, char *error, size_t size) {
-	char semester[INDIGO_VALUE_SIZE], start_text[INDIGO_VALUE_SIZE], end_text[INDIGO_VALUE_SIZE];
-	time_t start_time = 0, end_time = 0;
-	trimmed(name != NULL ? name : "", semester, sizeof(semester));
-	trimmed(start != NULL ? start : "", start_text, sizeof(start_text));
-	trimmed(end != NULL ? end : "", end_text, sizeof(end_text));
-	if (strlen(semester) >= SCHEDULER_SEMESTER_NAME_SIZE) {
-		snprintf(error, size, "Semester rejected: the name has at most %d characters", SCHEDULER_SEMESTER_NAME_SIZE - 1);
+// a semester name of 0 to 40 bytes without '|' or control characters
+static bool semester_name_valid(const char *name, const char *which, char *error, size_t size) {
+	if (strlen(name) >= SCHEDULER_SEMESTER_NAME_SIZE) {
+		snprintf(error, size, "Semester rejected: the %sname has at most %d characters", which, SCHEDULER_SEMESTER_NAME_SIZE - 1);
 		return false;
 	}
-	for (const char *c = semester; *c; c++) {
+	for (const char *c = name; *c; c++) {
 		if ((unsigned char)*c < 0x20 || *c == 0x7f || *c == '|') {
-			snprintf(error, size, "Semester rejected: the name must not contain '|' or control characters");
+			snprintf(error, size, "Semester rejected: the %sname must not contain '|' or control characters", which);
 			return false;
 		}
 	}
-	if (*start_text && !scheduler_iso_to_time(start_text, &start_time)) {
-		snprintf(error, size, "Semester rejected: START '%s' is not YYYY-MM-DDTHH:MM:SSZ", start_text);
+	return true;
+}
+
+// an empty time or "YYYY-MM-DDTHH:MM:SSZ"; an empty one is 0
+static bool semester_time(const char *text, const char *item, time_t *time, char *error, size_t size) {
+	*time = 0;
+	if (*text && !scheduler_iso_to_time(text, time)) {
+		snprintf(error, size, "Semester rejected: %s '%s' is not YYYY-MM-DDTHH:MM:SSZ", item, text);
 		return false;
 	}
-	if (*end_text && !scheduler_iso_to_time(end_text, &end_time)) {
-		snprintf(error, size, "Semester rejected: END '%s' is not YYYY-MM-DDTHH:MM:SSZ", end_text);
+	return true;
+}
+
+bool scheduler_accounting_set_semester(scheduler_accounting *acc, const char *name, const char *start, const char *end, const char *next_name, const char *next_start, const char *next_end, char *error, size_t size) {
+	char semester[INDIGO_VALUE_SIZE], start_text[INDIGO_VALUE_SIZE], end_text[INDIGO_VALUE_SIZE];
+	char next[INDIGO_VALUE_SIZE], next_start_text[INDIGO_VALUE_SIZE], next_end_text[INDIGO_VALUE_SIZE];
+	time_t start_time, end_time, next_start_time, next_end_time;
+	trimmed(name != NULL ? name : "", semester, sizeof(semester));
+	trimmed(start != NULL ? start : "", start_text, sizeof(start_text));
+	trimmed(end != NULL ? end : "", end_text, sizeof(end_text));
+	trimmed(next_name != NULL ? next_name : "", next, sizeof(next));
+	trimmed(next_start != NULL ? next_start : "", next_start_text, sizeof(next_start_text));
+	trimmed(next_end != NULL ? next_end : "", next_end_text, sizeof(next_end_text));
+	if (!semester_name_valid(semester, "", error, size)) {
+		return false;
+	}
+	if (!semester_time(start_text, "START", &start_time, error, size) || !semester_time(end_text, "END", &end_time, error, size)) {
 		return false;
 	}
 	if (start_time != 0 && end_time != 0 && end_time <= start_time) {
@@ -312,9 +534,58 @@ bool scheduler_accounting_set_semester(scheduler_accounting *acc, const char *na
 		snprintf(error, size, "Semester rejected: a semester with a start needs a name");
 		return false;
 	}
+	if (!semester_name_valid(next, "next ", error, size)) {
+		return false;
+	}
+	if (!semester_time(next_start_text, "NEXT_START", &next_start_time, error, size) || !semester_time(next_end_text, "NEXT_END", &next_end_time, error, size)) {
+		return false;
+	}
+	bool queued = *next || *next_start_text || *next_end_text;
+	if (queued) {
+		char iso[SCHEDULER_ISO_SIZE], end_iso[SCHEDULER_ISO_SIZE];
+		if (*next == 0 || next_start_time == 0) {
+			snprintf(error, size, "Semester rejected: the next semester needs a name and a START");
+			return false;
+		}
+		if (next_end_time != 0 && next_end_time <= next_start_time) {
+			snprintf(error, size, "Semester rejected: NEXT_END must be after NEXT_START");
+			return false;
+		}
+		// the closing balances are labelled by the name
+		if (!strcasecmp(next, semester)) {
+			snprintf(error, size, "Semester rejected: the next semester needs a name other than '%s'", semester);
+			return false;
+		}
+		if (start_time == 0) {
+			snprintf(error, size, "Semester rejected: the next semester needs a current semester with a START");
+			return false;
+		}
+		if (end_time == 0) {
+			snprintf(error, size, "Semester rejected: the next semester needs an END of the current semester");
+			return false;
+		}
+		// END is the first second after the semester, NEXT_START the first one of the next semester
+		if (next_start_time < end_time) {
+			scheduler_time_to_iso(next_start_time, iso, sizeof(iso));
+			scheduler_time_to_iso(end_time, end_iso, sizeof(end_iso));
+			snprintf(error, size, "Semester rejected: the next semester '%s' starts at %s, before the END %s of '%s'", next, iso, end_iso, semester);
+			return false;
+		}
+	}
 	snprintf(acc->semester_name, sizeof(acc->semester_name), "%s", semester);
 	acc->start = start_time;
 	acc->end = end_time;
+	if (queued) {
+		if (!acc->next_set) {
+			next_generation(acc);
+		}
+		acc->next_set = true;
+		snprintf(acc->next_name, sizeof(acc->next_name), "%s", next);
+		acc->next_start = next_start_time;
+		acc->next_end = next_end_time;
+	} else if (acc->next_set) {
+		scheduler_accounting_cancel_next(acc);
+	}
 	return true;
 }
 
@@ -334,13 +605,52 @@ int scheduler_accounting_order(const scheduler_accounting *acc, int *slots) {
 	return count;
 }
 
+int scheduler_accounting_listing(const scheduler_accounting *acc, int *entries) {
+	int count = scheduler_accounting_order(acc, entries);
+	if (!acc->next_set) {
+		return count;
+	}
+	for (int i = 0; i < SCHEDULER_MAX_PROJECTS; i++) {
+		const scheduler_next_quota *entry = acc->next_quotas + i;
+		if (!entry->used || scheduler_accounting_find(acc, entry->name) >= 0) {
+			continue;
+		}
+		int k = count++;
+		while (k > 0) {
+			const char *name = entries[k - 1] >= 0 ? acc->projects[entries[k - 1]].name : acc->next_quotas[-1 - entries[k - 1]].name;
+			if (strcasecmp(name, entry->name) <= 0) {
+				break;
+			}
+			entries[k] = entries[k - 1];
+			k--;
+		}
+		entries[k] = -1 - i;
+	}
+	return count;
+}
+
 void scheduler_accounting_row(const scheduler_accounting *acc, int slot, long long planned, int tasks, char *row, size_t size) {
 	const scheduler_project *project = acc->projects + slot;
 	long long remaining = scheduler_accounting_remaining(project);
-	char quota[32], used[32], planned_text[32], remaining_text[32];
+	char quota[32], used[32], planned_text[32], remaining_text[32], next[32] = "-";
 	scheduler_hours_text(project->quota, false, quota, sizeof(quota));
 	scheduler_hours_text(project->used_time, false, used, sizeof(used));
 	scheduler_hours_text(planned, false, planned_text, sizeof(planned_text));
 	scheduler_hours_text(remaining, false, remaining_text, sizeof(remaining_text));
-	snprintf(row, size, "%s | %s | %s | %s | %s | %d | %s", project->name, quota, used, planned_text, remaining_text, tasks, remaining > 0 ? "active" : "exhausted");
+	if (!acc->next_set) {
+		snprintf(row, size, "%s | %s | %s | %s | %s | %d | %s", project->name, quota, used, planned_text, remaining_text, tasks, remaining > 0 ? "active" : "exhausted");
+		return;
+	}
+	int index = scheduler_accounting_find_next(acc, project->name);
+	if (index >= 0) {
+		scheduler_hours_text(acc->next_quotas[index].quota, false, next, sizeof(next));
+	}
+	snprintf(row, size, "%s | %s | %s | %s | %s | %d | %s | %s", project->name, quota, used, planned_text, remaining_text, tasks, remaining > 0 ? "active" : "exhausted", next);
+}
+
+void scheduler_accounting_next_row(const scheduler_accounting *acc, int index, int tasks, char *row, size_t size) {
+	const scheduler_next_quota *entry = acc->next_quotas + index;
+	char next[32];
+	scheduler_hours_text(entry->quota, false, next, sizeof(next));
+	snprintf(row, size, "%s | - | - | - | - | %d | next | %s", entry->name, tasks, next);
 }

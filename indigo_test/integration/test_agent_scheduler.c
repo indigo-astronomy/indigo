@@ -2636,12 +2636,13 @@ static void task_ids_are_never_reused(void) {
 	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#3", INDIGO_OK_STATE, NULL));
 	// the restore-only state is published empty and refused to clients
 	indigo_property *state = snapshot(AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME);
-	REQUIRE(state != NULL && state->count == 5);
+	REQUIRE(state != NULL && state->count == 6);
 	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_NEXT_TASK_ID_ITEM_NAME, state->items[0].name);
 	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_NEXT_EVENT_ID_ITEM_NAME, state->items[1].name);
 	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_URGENT_DONE_ITEM_NAME, state->items[2].name);
 	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_URGENT_FAILED_ITEM_NAME, state->items[3].name);
 	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_SAFETY_ITEM_NAME, state->items[4].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME, state->items[5].name);
 	for (int i = 0; i < state->count; i++) {
 		ASSERT_STREQ("", indigo_get_text_item_value(state->items + i));
 	}
@@ -12893,6 +12894,73 @@ static bool accounting_with(const char **projects, int count) {
 	return set_accounting(true);
 }
 
+// AGENT_SCHEDULER_SEMESTER with the six items, the current and the queued next semester
+static bool set_semesters(const char *name, const char *start, const char *end, const char *next_name, const char *next_start, const char *next_end, indigo_property_state expected, char *message) {
+	unsigned before = revision(AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME);
+	const char *items[] = { AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, AGENT_SCHEDULER_SEMESTER_NEXT_START_ITEM_NAME, AGENT_SCHEDULER_SEMESTER_NEXT_END_ITEM_NAME };
+	const char *values[] = { name, start, end, next_name, next_start, next_end };
+	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, 6, items, values);
+	return wait_property_state(AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, before, expected, message);
+}
+
+// AGENT_SCHEDULER_SEMESTER with the three items of the next semester only, as the web page queues one
+static bool set_next_semester(const char *name, const char *start, const char *end, indigo_property_state expected, char *message) {
+	unsigned before = revision(AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME);
+	const char *items[] = { AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, AGENT_SCHEDULER_SEMESTER_NEXT_START_ITEM_NAME, AGENT_SCHEDULER_SEMESTER_NEXT_END_ITEM_NAME };
+	const char *values[] = { name, start, end };
+	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, 3, items, values);
+	return wait_property_state(AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, before, expected, message);
+}
+
+// an item of AGENT_SCHEDULER_SEMESTER, empty when it is missing
+static void semester_item(const char *item, char *value) {
+	indigo_property *property = snapshot(AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME);
+	indigo_item *found = property ? indigo_get_item(property, item) : NULL;
+	snprintf(value, 64, "%s", found ? indigo_get_text_item_value(found) : "");
+	indigo_release_property(property);
+}
+
+static bool wait_semester_item(const char *item, const char *expected, double timeout) {
+	char value[64] = "";
+	for (double t = 0; t < timeout; t += 0.01) {
+		semester_item(item, value);
+		if (!strcmp(value, expected)) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for AGENT_SCHEDULER_SEMESTER.%s '%s', it is '%s'\n", item, expected, value);
+	return false;
+}
+
+// AGENT_SCHEDULER_PROJECT with the QUOTA (NULL for none) and the NEXT_QUOTA
+static bool set_next_quota(const char *name, const char *quota, const char *next, indigo_property_state expected, char *message) {
+	unsigned before = revision(AGENT_SCHEDULER_PROJECT_PROPERTY_NAME);
+	const char *items[3] = { AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME };
+	const char *values[3] = { name, next, quota };
+	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, quota != NULL ? 3 : 2, items, values);
+	return wait_property_state(AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, before, expected, message);
+}
+
+static bool semester_end(indigo_property_state expected, char *message) {
+	unsigned before = revision(AGENT_SCHEDULER_SEMESTER_COMMAND_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_SEMESTER_COMMAND_PROPERTY_NAME, AGENT_SCHEDULER_SEMESTER_COMMAND_END_ITEM_NAME, true);
+	return wait_property_state(AGENT_SCHEDULER_SEMESTER_COMMAND_PROPERTY_NAME, before, expected, message);
+}
+
+// waits until the saved configuration lacks the text
+static bool saved_configuration_lacks(const char *text, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		const char *content = saved_configuration();
+		if (content != NULL && strstr(content, text) == NULL) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout: the saved configuration still contains %s\n", text);
+	return false;
+}
+
 // the row of a project in AGENT_SCHEDULER_PROJECTS, "name | quota | used | planned | remaining | tasks | state"
 static bool project_row(const char *name, char *row) {
 	indigo_property *property = snapshot(AGENT_SCHEDULER_PROJECTS_PROPERTY_NAME);
@@ -13344,6 +13412,339 @@ static void accounting_reset_during_a_hook(void) {
 	ASSERT_TRUE(history_kind_matches("semester", 0, "STATE=ENDED"));
 }
 
+// SCHEDULER.md "End of a semester and closing balances": at END the semester closes by itself, one end event and a balance per project in name order; it closes once,
+// the configuration keeps the closed state, and a closed semester whose END is moved after now is open again and closes again at its new END
+static void accounting_semester_closes_at_its_end(void) {
+	char message[INDIGO_VALUE_SIZE], start[64], end[32], text[256];
+	const char *projects[] = { "B=2", "A=1" };
+	REQUIRE(accounting_with(projects, 2));
+	REQUIRE(set_project("A", NULL, "0.5", "carried over", NULL, INDIGO_OK_STATE, NULL));
+	semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start);
+	iso(time(NULL) + 3, end);
+	REQUIRE(set_semester("2026B", start, end, INDIGO_OK_STATE, NULL));
+	snprintf(text, sizeof(text), "Semester '2026B' ended at %s, the balances of 2 projects were written", end);
+	ASSERT_TRUE(wait_message(text, 1, 15));
+	char spec[256];
+	snprintf(spec, sizeof(spec), "STATE=ENDED;PROJECT=-;CHARGE=-;REASON=semester '2026B' ended at %s, balances of 2 projects follow", end);
+	ASSERT_TRUE(history_kind_matches("end", 0, spec));
+	ASSERT_TRUE(history_kind_matches("balance", 0, "STATE=ENDED;PROJECT=A;CHARGE=-;REASON=project 'A' semester '2026B' closed: quota 1h00, used 0h30, remaining 0h30"));
+	ASSERT_TRUE(history_kind_matches("balance", 1, "PROJECT=B;CHARGE=-;REASON=project 'B' semester '2026B' closed: quota 2h00, used 0h00, remaining 2h00"));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME "'>yes</oneText>", 5));
+	REQUIRE(upload("// @task Late\n// @project A\n" BODY_WAIT(1)));
+	snprintf(spec, sizeof(spec), "STATE=DEFERRED;FLAGS=semester ended;REASON=semester ended at %s", end);
+	ASSERT_TRUE(wait_task("Late", spec, 5));
+	// the later passes write no second block, END changes nothing
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(1, count_messages(text));
+	REQUIRE(semester_end(INDIGO_OK_STATE, message));
+	snprintf(text, sizeof(text), "Semester '2026B' already ended at %s", end);
+	ASSERT_STREQ(text, message);
+	// END moved after now opens the semester again, it closes again at the new END
+	iso(time(NULL) + 3, end);
+	REQUIRE(set_semester("2026B", start, end, INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(saved_configuration_lacks(AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME, 5));
+	snprintf(text, sizeof(text), "Semester '2026B' ended at %s, the balances of 2 projects were written", end);
+	ASSERT_TRUE(wait_message(text, 1, 15));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME "'>yes</oneText>", 5));
+}
+
+// the owner's scenario, SCHEDULER.md "The next semester": a next semester queued with its quotas, for a current project and a next-only one; at the END of the current semester
+// its balances are written under its own name, then the next semester follows: its quotas replace the current ones, a project without one keeps its quota, a next-only project is added and USED is 0
+static void accounting_queued_semester_switches_at_end(void) {
+	char message[INDIGO_VALUE_SIZE], start[64], far[32], end[32], text[512];
+	const char *projects[] = { "Kept=1", "Replaced=2" };
+	REQUIRE(accounting_with(projects, 2));
+	semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start);
+	// a next quota needs a queued semester, a queue needs an END of the current semester and must not overlap it
+	REQUIRE(set_next_quota("Replaced", NULL, "5", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Project 'Replaced' rejected: no next semester is queued", message);
+	iso(time(NULL) + 3600, far);
+	REQUIRE(set_next_semester("2027A", far, "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester rejected: the next semester needs an END of the current semester", message);
+	REQUIRE(set_semester("2026B", start, far, INDIGO_OK_STATE, NULL));
+	REQUIRE(set_next_semester("2027A", start, "", INDIGO_ALERT_STATE, message));
+	snprintf(text, sizeof(text), "Semester rejected: the next semester '2027A' starts at %s, before the END %s of '2026B'", start, far);
+	ASSERT_STREQ(text, message);
+	REQUIRE(set_next_semester("2026b", far, "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester rejected: the next semester needs a name other than '2026B'", message);
+	REQUIRE(set_next_semester("2027A", far, "", INDIGO_OK_STATE, message));
+	snprintf(text, sizeof(text), "Semester '2026B' %s to %s, then '2027A' %s to open", start, far, far);
+	ASSERT_STREQ(text, message);
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, "2027A", 5));
+	// the quotas of the next semester
+	REQUIRE(set_next_quota("replaced", NULL, "5", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'Replaced' quota 2h00, used 0h00, next quota 5h00", message);
+	REQUIRE(set_next_quota("Lunar", NULL, "3", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'Lunar' next quota 3h00", message);
+	REQUIRE(set_next_quota("Lunar", NULL, "x", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Project 'Lunar' rejected: NEXT_QUOTA 'x' is not a number of hours from 0 to 100000", message);
+	REQUIRE(set_project("Lunar", NULL, "1", "x", NULL, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Project 'Lunar' rejected: it begins with the next semester, an ADJUST needs a current project", message);
+	// a deleted project takes its next quota with it, a next-only project is deleted from the next semester
+	REQUIRE(set_next_quota("Dropped", "1", "2", INDIGO_OK_STATE, NULL));
+	REQUIRE(delete_project("Dropped", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'Dropped' deleted, also from the next semester", message);
+	REQUIRE(set_next_quota("Gone", NULL, "1", INDIGO_OK_STATE, NULL));
+	REQUIRE(delete_project("gone", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'Gone' deleted from the next semester", message);
+	REQUIRE(upload("// @task Moon\n// @project Lunar\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_task("Moon", "STATE=DEFERRED;FLAGS=unknown project;REASON=project 'Lunar' is not known, it begins with semester '2027A'", 10));
+	// the NEXT column and the next-only row
+	ASSERT_TRUE(wait_header(AGENT_SCHEDULER_PROJECTS_PROPERTY_NAME, "PROJECT | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE | NEXT", 5));
+	ASSERT_TRUE(wait_project("Kept", "Kept | 1h00 | 0h00 | ", 5));
+	ASSERT_TRUE(wait_project("Kept", " | active | -", 5));
+	ASSERT_TRUE(wait_project("Replaced", " | active | 5h00", 5));
+	ASSERT_TRUE(wait_project("Lunar", "Lunar | - | - | - | - | 1 | next | 3h00", 5));
+	// END and the queued START move together in one request
+	iso(time(NULL) + 3, end);
+	REQUIRE(set_semesters("2026B", start, end, "2027A", end, "", INDIGO_OK_STATE, NULL));
+	snprintf(text, sizeof(text), "Semester '2026B' ended at %s, the balances of 2 projects were written; semester '2027A' %s to open follows '2026B', 1 quotas replaced, 1 projects added, the used time of 3 projects was cleared", end, end);
+	ASSERT_TRUE(wait_message(text, 1, 15));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, "2027A", 5));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, end, 5));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, "", 5));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, "", 5));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NEXT_START_ITEM_NAME, "", 5));
+	ASSERT_TRUE(wait_header(AGENT_SCHEDULER_PROJECTS_PROPERTY_NAME, "PROJECT | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE", 5));
+	ASSERT_TRUE(wait_project("Kept", "Kept | 1h00 | 0h00 | ", 5));
+	ASSERT_TRUE(wait_project("Replaced", "Replaced | 5h00 | 0h00 | ", 5));
+	ASSERT_TRUE(wait_project("Lunar", "Lunar | 3h00 | 0h00 | ", 5));
+	// the balances under the old name, then the semester event of the switch
+	ASSERT_TRUE(history_kind_matches("balance", 0, "PROJECT=Kept;REASON=project 'Kept' semester '2026B' closed: quota 1h00, used 0h00, remaining 1h00"));
+	ASSERT_TRUE(history_kind_matches("balance", 1, "PROJECT=Replaced;REASON=project 'Replaced' semester '2026B' closed: quota 2h00, used 0h00, remaining 2h00"));
+	snprintf(text, sizeof(text), "STATE=ENDED;PROJECT=-;CHARGE=-;REASON=semester '2027A' follows '2026B', %s to open, used time of 3 projects cleared, 1 quotas replaced, 1 projects added", end);
+	ASSERT_TRUE(history_kind_matches("semester", 0, text));
+	// the task of the new project runs and is charged to it
+	ASSERT_TRUE(wait_task("Moon", "FLAGS=-;REASON=-", 5));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Moon' completed", 1, 15));
+	ASSERT_TRUE(history_matches("Moon", 0, "STATE=SUCCEEDED;PROJECT=Lunar;CHARGE=0h00"));
+	ASSERT_TRUE(saved_configuration_lacks(AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, 5));
+	ASSERT_TRUE(saved_configuration_lacks(AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME, 5));
+}
+
+// a task run going on at END finishes and is charged first, its row comes before the closing; the END command while it runs tells so, no task starts in between;
+// a next semester that starts later than END leaves a gap, in which the tasks wait for its START
+static void accounting_switch_waits_for_the_running_task(void) {
+	char message[INDIGO_VALUE_SIZE], start[64], far[32], text[512];
+	const char *projects[] = { "P=1" };
+	REQUIRE(accounting_with(projects, 1));
+	semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start);
+	iso(time(NULL) + 3600, far);
+	REQUIRE(set_semester("2026B", start, far, INDIGO_OK_STATE, NULL));
+	REQUIRE(set_next_semester("2027A", far, "", INDIGO_OK_STATE, NULL));
+	REQUIRE(upload("// @task Long\n// @priority high 90\n// @project P\n" BODY_WAIT(5)));
+	REQUIRE(upload("// @task Other\n// @priority low\n// @project P\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	REQUIRE(semester_end(INDIGO_OK_STATE, message));
+	ASSERT_TRUE(!strncmp(message, "Semester '2026B' ended at ", strlen("Semester '2026B' ended at ")));
+	ASSERT_TRUE(strstr(message, ", the balances are written when task 'Long' ends, then semester '2027A' follows") != NULL);
+	ASSERT_EQ_INT(0, count_messages("the balances of 1 projects were written"));
+	ASSERT_TRUE(wait_message("Task 'Long' completed", 1, 20));
+	snprintf(text, sizeof(text), "the balances of 1 projects were written; semester '2027A' %s to open follows '2026B', 0 quotas replaced, 0 projects added, the used time of 1 projects was cleared", far);
+	ASSERT_TRUE(wait_message(text, 1, 5));
+	ASSERT_TRUE(message_position("Task 'Long' completed") < message_position(text));
+	ASSERT_TRUE(history_matches("Long", 0, "STATE=SUCCEEDED;PROJECT=P;CHARGE=0h00"));
+	time_t run_start, run_end;
+	REQUIRE(history_row_times("Long", 0, &run_start, &run_end));
+	ASSERT_TRUE(history_kind_matches("balance", 0, "PROJECT=P;REASON~project 'P' semester '2026B' closed: quota 1h00, used 0h00"));
+	ASSERT_TRUE(history_kind_matches("end", 0, "REASON~semester '2026B' ended at "));
+	char spec[256];
+	snprintf(spec, sizeof(spec), "STATE=DEFERRED;FLAGS=no semester;REASON=semester starts at %s", far);
+	ASSERT_TRUE(wait_task("Other", spec, 5));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Other'"));
+}
+
+// the END command: its refusals, and while the accounting is off it closes and lets a queued semester follow at once; a next semester queued after the closing follows at once, as the web page's New semester does
+static void accounting_end_semester(void) {
+	char message[INDIGO_VALUE_SIZE], start[32], far[32], end[64], text[512];
+	REQUIRE(semester_end(INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester end refused: no semester start set", message);
+	iso(time(NULL) + 3600, far);
+	REQUIRE(set_semester("2027A", far, "", INDIGO_OK_STATE, NULL));
+	REQUIRE(semester_end(INDIGO_ALERT_STATE, message));
+	snprintf(text, sizeof(text), "Semester end refused: the semester starts at %s", far);
+	ASSERT_STREQ(text, message);
+	// the accounting is off
+	REQUIRE(set_project("P", "1", NULL, NULL, NULL, INDIGO_OK_STATE, NULL));
+	iso(time(NULL) - 86400, start);
+	REQUIRE(set_semesters("2026B", start, far, "2027A", far, "", INDIGO_OK_STATE, NULL));
+	REQUIRE(semester_end(INDIGO_OK_STATE, message));
+	ASSERT_TRUE(!strncmp(message, "Semester '2026B' ended at ", strlen("Semester '2026B' ended at ")));
+	snprintf(text, sizeof(text), ", the balances of 1 projects were written; semester '2027A' %s to open follows '2026B', 0 quotas replaced, 0 projects added, the used time of 1 projects was cleared", far);
+	ASSERT_TRUE(strstr(message, text) != NULL);
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, "2027A", 5));
+	ASSERT_TRUE(history_kind_matches("balance", 0, "REASON=project 'P' semester '2026B' closed: quota 1h00, used 0h00, remaining 1h00"));
+	// END, then the next semester queued at the END: it follows at once
+	REQUIRE(set_semester("2027A", start, "", INDIGO_OK_STATE, NULL));
+	REQUIRE(semester_end(INDIGO_OK_STATE, message));
+	semester_item(AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, end);
+	snprintf(text, sizeof(text), "Semester '2027A' ended at %s, the balances of 1 projects were written", end);
+	ASSERT_STREQ(text, message);
+	REQUIRE(set_next_semester("2027B", end, "", INDIGO_OK_STATE, NULL));
+	snprintf(text, sizeof(text), "Semester '2027B' %s to open follows '2027A', 0 quotas replaced, 0 projects added, the used time of 1 projects was cleared", end);
+	ASSERT_TRUE(wait_message(text, 1, 5));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, "2027B", 5));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, "", 5));
+}
+
+// with the accounting off an END that passes closes nothing; the closing with the old END and the switch follow when the accounting is turned on
+static void accounting_boundary_waits_while_off(void) {
+	char start[64], end[32], text[512];
+	const char *projects[] = { "P=1" };
+	REQUIRE(accounting_with(projects, 1));
+	REQUIRE(set_accounting(false));
+	semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start);
+	iso(time(NULL) + 2, end);
+	REQUIRE(set_semesters("2026B", start, end, "2027A", end, "", INDIGO_OK_STATE, NULL));
+	REQUIRE(set_next_quota("P", NULL, "4", INDIGO_OK_STATE, NULL));
+	indigo_usleep(4000000);
+	ASSERT_EQ_INT(0, count_messages("the balances of"));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, "2026B", 1));
+	REQUIRE(set_accounting(true));
+	snprintf(text, sizeof(text), "Semester '2026B' ended at %s, the balances of 1 projects were written; semester '2027A' %s to open follows '2026B', 1 quotas replaced, 0 projects added", end, end);
+	ASSERT_TRUE(wait_message(text, 1, 10));
+	ASSERT_TRUE(wait_project("P", "P | 4h00 | 0h00 | ", 5));
+}
+
+// RESET closes a semester that has begun first, with the time of the RESET, and keeps the queued next semester
+static void accounting_reset_writes_closing_balances(void) {
+	char message[INDIGO_VALUE_SIZE], start[64], far[32];
+	const char *projects[] = { "P=1" };
+	REQUIRE(accounting_with(projects, 1));
+	REQUIRE(set_project("P", NULL, "0.5", "carried over", NULL, INDIGO_OK_STATE, NULL));
+	semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start);
+	iso(time(NULL) + 3600, far);
+	REQUIRE(set_semesters("2026B", start, far, "2027A", far, "", INDIGO_OK_STATE, NULL));
+	REQUIRE(semester_reset(INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Semester '2026B' started, the used time of 1 projects was cleared", message);
+	ASSERT_TRUE(wait_message("the balances of 1 projects were written", 1, 5));
+	ASSERT_TRUE(history_kind_matches("end", 0, "STATE=ENDED;REASON~semester '2026B' ended at "));
+	ASSERT_TRUE(history_kind_matches("balance", 0, "PROJECT=P;REASON=project 'P' semester '2026B' closed: quota 1h00, used 0h30, remaining 0h30"));
+	ASSERT_TRUE(history_kind_matches("semester", 0, "REASON~semester '2026B' started at "));
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, "2027A", 5));
+	ASSERT_TRUE(wait_project("P", "P | 1h00 | 0h00 | ", 5));
+	ASSERT_TRUE(saved_configuration_lacks(AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME, 5));
+}
+
+// the queue and its quotas, the next-only project included, survive a restart; an END that passed while the agent was down closes the semester at the first pass after the restore and the next semester follows;
+// with nothing queued the configuration has none of the items of the queue
+static void accounting_queue_is_saved_and_restored(void) {
+	char start[64], far[32], end[32], text[512];
+	const char *projects[] = { "Kept=1" };
+	REQUIRE(accounting_with(projects, 1));
+	semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start);
+	iso(time(NULL) + 3600, far);
+	REQUIRE(set_semesters("2026B", start, far, "2027A", far, "", INDIGO_OK_STATE, NULL));
+	REQUIRE(set_next_quota("Kept", NULL, "2", INDIGO_OK_STATE, NULL));
+	REQUIRE(set_next_quota("Lunar", NULL, "3", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME "'>2027A</oneText>", 5));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME "'>3.000000</oneText>", 5));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME "'>2.000000</oneText>", 5));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, "2027A", 10));
+	ASSERT_TRUE(wait_project("Kept", " | active | 2h00", 10));
+	ASSERT_TRUE(wait_project("Lunar", "Lunar | - | - | - | - | 0 | next | 3h00", 10));
+	// END passes while the agent is down
+	iso(time(NULL) + 3, end);
+	REQUIRE(set_semesters("2026B", start, end, "2027A", end, "", INDIGO_OK_STATE, NULL));
+	snprintf(text, sizeof(text), "<oneText name='" AGENT_SCHEDULER_SEMESTER_NEXT_START_ITEM_NAME "'>%s</oneText>", end);
+	ASSERT_TRUE(saved_configuration_contains(text, 2));
+	stop_scheduler();
+	indigo_usleep(4000000);
+	REQUIRE(start_scheduler());
+	snprintf(text, sizeof(text), "Semester '2026B' ended at %s, the balances of 1 projects were written; semester '2027A' %s to open follows '2026B', 1 quotas replaced, 1 projects added", end, end);
+	ASSERT_TRUE(wait_message(text, 1, 10));
+	ASSERT_TRUE(wait_project("Lunar", "Lunar | 3h00 | 0h00 | ", 5));
+	ASSERT_TRUE(wait_project("Kept", "Kept | 2h00 | 0h00 | ", 5));
+	ASSERT_TRUE(saved_configuration_lacks(AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, 5));
+	const char *content = saved_configuration();
+	REQUIRE(content != NULL);
+	ASSERT_TRUE(strstr(content, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME) == NULL);
+	ASSERT_TRUE(strstr(content, AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME) == NULL);
+	ASSERT_TRUE(strstr(content, "<oneText name='NAME'>2027A</oneText>") != NULL);
+}
+
+// the number of history rows of a kind, at once
+static int history_kind_count(const char *kind) {
+	static char lines[MAX_HISTORY_LINES][ROW_SIZE];
+	view_header header;
+	char value[ROW_SIZE];
+	int count = view_lines(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, &header, lines, MAX_HISTORY_LINES), seen = 0;
+	for (int i = 0; i < count && i < MAX_HISTORY_LINES; i++) {
+		if (row_value(&header, lines[i], "KIND", value) && !strcmp(value, kind)) {
+			seen++;
+		}
+	}
+	return seen;
+}
+
+// a semester without START never began: its END passes and nothing is closed, as the END command and RESET refuse it
+static void accounting_semester_without_start_is_not_closed(void) {
+	char end[32];
+	const char *projects[] = { "P=1" };
+	REQUIRE(accounting_with(projects, 1));
+	iso(time(NULL) + 2, end);
+	REQUIRE(set_semester("", "", end, INDIGO_OK_STATE, NULL));
+	indigo_usleep(4000000);
+	ASSERT_EQ_INT(0, count_messages("the balances of"));
+	ASSERT_EQ_INT(0, history_kind_count("end"));
+	ASSERT_EQ_INT(0, history_kind_count("balance"));
+	ASSERT_TRUE(saved_configuration_lacks(AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME, 5));
+}
+
+// a closed semester stays closed across a restart: SEMESTER_CLOSED is restored with the END that has passed, and the first passes after the restore write no second block of balances
+static void accounting_closed_semester_survives_restart(void) {
+	char start[64], end[32], text[256];
+	const char *projects[] = { "P=1" };
+	REQUIRE(accounting_with(projects, 1));
+	semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start);
+	iso(time(NULL) + 2, end);
+	REQUIRE(set_semester("2026B", start, end, INDIGO_OK_STATE, NULL));
+	snprintf(text, sizeof(text), "Semester '2026B' ended at %s, the balances of 1 projects were written", end);
+	ASSERT_TRUE(wait_message(text, 1, 15));
+	ASSERT_TRUE(history_kind_matches("balance", 0, "PROJECT=P"));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME "'>yes</oneText>", 5));
+	int ends = history_kind_count("end"), balances = history_kind_count("balance");
+	ASSERT_EQ_INT(1, ends);
+	ASSERT_EQ_INT(1, balances);
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_semester_item(AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, end, 10));
+	ASSERT_TRUE(wait_project("P", "P | 1h00 | 0h00 | ", 10));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(ends, history_kind_count("end"));
+	ASSERT_EQ_INT(balances, history_kind_count("balance"));
+	ASSERT_EQ_INT(1, count_messages(text));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME "'>yes</oneText>", 5));
+}
+
+// a task whose run cannot end before END has no run in the plan; while a next semester is queued its reason names it, no run of the next semester is planned before the switch
+static void accounting_unplanned_reason_names_the_next_semester(void) {
+	char start[64], end[32], window[32], text[512];
+	const char *projects[] = { "P=10" };
+	site_at_evening();
+	REQUIRE(accounting_with(projects, 1));
+	semester_item(AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, start);
+	time_t now = time(NULL);
+	iso(now + 1800, end);
+	utc(now + 1200, window);
+	REQUIRE(set_semesters("2026B", start, end, "2027A", end, "", INDIGO_OK_STATE, NULL));
+	snprintf(text, sizeof(text), "// @task Tail\n// @project P\n// @window %s ..\n// @duration 20\n" BODY_WAIT(1), window);
+	REQUIRE(upload(text));
+	// a spec splits at ';', so the two parts of the reason are matched one by one
+	snprintf(text, sizeof(text), "STATE=UNPLANNED;FLAGS=unplanned;NEXT=-;REASON~semester ends at %s, before the run can finish", end);
+	ASSERT_TRUE(wait_task("Tail", text, 10));
+	snprintf(text, sizeof(text), "REASON~ semester '2027A' follows at %s", end);
+	ASSERT_TRUE(wait_task("Tail", text, 1));
+	// without the queue the reason is as before
+	REQUIRE(set_semesters("2026B", start, end, "", "", "", INDIGO_OK_STATE, NULL));
+	snprintf(text, sizeof(text), "STATE=UNPLANNED;FLAGS=unplanned;REASON=semester ends at %s, before the run can finish", end);
+	ASSERT_TRUE(wait_task("Tail", text, 10));
+}
+
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
@@ -13719,6 +14120,16 @@ static const indigo_test_case cases[] = {
 	{ "accounting_charge_is_saved_at_once", accounting_charge_is_saved_at_once },
 	{ "accounting_deleted_project_is_not_charged", accounting_deleted_project_is_not_charged },
 	{ "accounting_reset_during_a_hook", accounting_reset_during_a_hook },
+	{ "accounting_semester_closes_at_its_end", accounting_semester_closes_at_its_end },
+	{ "accounting_queued_semester_switches_at_end", accounting_queued_semester_switches_at_end },
+	{ "accounting_switch_waits_for_the_running_task", accounting_switch_waits_for_the_running_task },
+	{ "accounting_end_semester", accounting_end_semester },
+	{ "accounting_boundary_waits_while_off", accounting_boundary_waits_while_off },
+	{ "accounting_reset_writes_closing_balances", accounting_reset_writes_closing_balances },
+	{ "accounting_queue_is_saved_and_restored", accounting_queue_is_saved_and_restored },
+	{ "accounting_semester_without_start_is_not_closed", accounting_semester_without_start_is_not_closed },
+	{ "accounting_closed_semester_survives_restart", accounting_closed_semester_survives_restart },
+	{ "accounting_unplanned_reason_names_the_next_semester", accounting_unplanned_reason_names_the_next_semester },
 };
 
 static const char *case_filter = NULL;

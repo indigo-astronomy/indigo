@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000065
+#define DRIVER_VERSION 0x03000066
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -353,22 +353,27 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_switch_item(ACCOUNTING_ENABLED_ITEM, AGENT_SCHEDULER_ACCOUNTING_ENABLED_ITEM_NAME, "Enabled", false);
 		indigo_init_switch_item(ACCOUNTING_DISABLED_ITEM, AGENT_SCHEDULER_ACCOUNTING_DISABLED_ITEM_NAME, "Disabled", true);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_SEMESTER
-		SEMESTER_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, SCHEDULER_GROUP, "Semester", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
+		SEMESTER_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, SCHEDULER_GROUP, "Semester", INDIGO_OK_STATE, INDIGO_RW_PERM, 6);
 		if (SEMESTER_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_text_item(SEMESTER_NAME_ITEM, AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, "Name", "");
 		indigo_init_text_item(SEMESTER_START_ITEM, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, "Start (UTC, YYYY-MM-DDTHH:MM:SSZ)", "");
 		indigo_init_text_item(SEMESTER_END_ITEM, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, "End (UTC, empty = open)", "");
+		indigo_init_text_item(SEMESTER_NEXT_NAME_ITEM, AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, "Next name", "");
+		indigo_init_text_item(SEMESTER_NEXT_START_ITEM, AGENT_SCHEDULER_SEMESTER_NEXT_START_ITEM_NAME, "Next start (UTC, YYYY-MM-DDTHH:MM:SSZ)", "");
+		indigo_init_text_item(SEMESTER_NEXT_END_ITEM, AGENT_SCHEDULER_SEMESTER_NEXT_END_ITEM_NAME, "Next end (UTC, empty = open)", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_SEMESTER_COMMAND
-		SEMESTER_COMMAND_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_COMMAND_PROPERTY_NAME, SCHEDULER_GROUP, "Semester command", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 1);
+		SEMESTER_COMMAND_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_COMMAND_PROPERTY_NAME, SCHEDULER_GROUP, "Semester command", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 2);
 		if (SEMESTER_COMMAND_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(SEMESTER_COMMAND_RESET_ITEM, AGENT_SCHEDULER_SEMESTER_COMMAND_RESET_ITEM_NAME, "Start a new semester", false);
 		INDIGO_COPY_VALUE(SEMESTER_COMMAND_RESET_ITEM->hints, "warn_on_set:\"Start a new semester? The used time of every project is set to 0\";");
+		indigo_init_switch_item(SEMESTER_COMMAND_END_ITEM, AGENT_SCHEDULER_SEMESTER_COMMAND_END_ITEM_NAME, "End the semester now", false);
+		INDIGO_COPY_VALUE(SEMESTER_COMMAND_END_ITEM->hints, "warn_on_set:\"End the semester now? No task of any project starts until the next semester\";");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_PROJECT
-		PROJECT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, SCHEDULER_GROUP, "Add or change project", INDIGO_OK_STATE, INDIGO_RW_PERM, 5);
+		PROJECT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, SCHEDULER_GROUP, "Add or change project", INDIGO_OK_STATE, INDIGO_RW_PERM, 6);
 		if (PROJECT_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -377,6 +382,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_text_item(PROJECT_ADJUST_ITEM, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME, "Adjust used time (h, negative = refund)", "");
 		indigo_init_text_item(PROJECT_NOTE_ITEM, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME, "Note (reason of the adjustment)", "");
 		indigo_init_text_item(PROJECT_USED_ITEM, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME, "Used (configuration only)", "");
+		indigo_init_text_item(PROJECT_NEXT_QUOTA_ITEM, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Quota of the next semester (h, empty = keep, - = none)", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_DELETE_PROJECT
 		DELETE_PROJECT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_DELETE_PROJECT_PROPERTY_NAME, SCHEDULER_GROUP, "Delete project", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
 		if (DELETE_PROJECT_PROPERTY == NULL) {
@@ -399,7 +405,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		INDIGO_COPY_VALUE(CLEAR_HISTORY_ITEM->hints, "warn_on_set:\"Clear the history? All history entries are deleted permanently\";");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_RESTORE_STATE
 		// used only by the configuration restore, so it is published empty
-		RESTORE_STATE_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, SCHEDULER_GROUP, "Restore state", INDIGO_OK_STATE, INDIGO_RW_PERM, 5);
+		RESTORE_STATE_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, SCHEDULER_GROUP, "Restore state", INDIGO_OK_STATE, INDIGO_RW_PERM, 6);
 		if (RESTORE_STATE_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -408,6 +414,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_text_item(RESTORE_STATE_URGENT_DONE_ITEM, AGENT_SCHEDULER_RESTORE_STATE_URGENT_DONE_ITEM_NAME, "Urgent done", "");
 		indigo_init_text_item(RESTORE_STATE_URGENT_FAILED_ITEM, AGENT_SCHEDULER_RESTORE_STATE_URGENT_FAILED_ITEM_NAME, "Urgent failed or expired", "");
 		indigo_init_text_item(RESTORE_STATE_SAFETY_ITEM, AGENT_SCHEDULER_RESTORE_STATE_SAFETY_ITEM_NAME, "Safety", "");
+		indigo_init_text_item(RESTORE_STATE_SEMESTER_CLOSED_ITEM, AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME, "Semester closed", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_PLAN
 		PLAN_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PLAN_PROPERTY_NAME, SCHEDULER_GROUP, "Night plan", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
 		if (PLAN_PROPERTY == NULL) {
