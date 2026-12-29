@@ -12682,7 +12682,9 @@ static void task_defaults_hold_the_runs_until_validated(void) {
 	ASSERT_EQ_INT(1, atomic_load(&remote_runs_with_defaults));
 	// an edit during the run holds the next one until the new text is validated
 	atomic_store(&remote_validation_mode, REMOTE_VALIDATION_SILENT);
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, DEFAULTS_TASK("2"), INDIGO_OK_STATE, NULL));
+	// the new text stays Busy until its estimate, which the agent sends after the validation of that text; the validation is not answered, so the estimate follows only after the 10 s ESTIMATE_TIMEOUT: the edit is accepted once the new text is published
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, DEFAULTS_TASK("2"), INDIGO_BUSY_STATE, NULL));
+	ASSERT_TRUE(wait_task_text("AGENT_SCHEDULER_TASK_1", DEFAULTS_TASK("2"), 5));
 	REQUIRE(upload("// @task Next\n// @duration 1\n" BODY_WAIT(1)));
 	set_remote_sequence(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 5));
