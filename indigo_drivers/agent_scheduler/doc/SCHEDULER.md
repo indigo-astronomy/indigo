@@ -531,6 +531,8 @@ Further rules:
 
 All properties belong to the device "Scheduler Agent". Task storage follows the Scripting Agent's pattern of `AGENT_SCRIPTING_ADD_SCRIPT` and `AGENT_SCRIPTING_SCRIPT_<n>`. Agent properties are standard INDIGO properties: their names are added to `indigo_names.h` and documented in `PROPERTIES.md`.
 
+The groups, in the order a generic client shows them: "Agent" (`AGENT_START_PROCESS`, `AGENT_PAUSE_PROCESS`, `AGENT_ABORT_PROCESS`), "Scheduler" (`STATE`, `CURRENT`, `TASK_PROGRESS`, `TASKS`, `ADD_TASK`, `URGENT_TASK`, `RESET_TASK`, `DELETE_TASK`, `TASK_COMMAND`, `PLAN`, `TIMELINE`, `TIMELINE_HISTORY_WINDOW`), "History" (`HISTORY`, `HISTORY_LENGTH`, `CLEAR_HISTORY`), "Accounting" (`ACCOUNTING`, `SEMESTER`, `SEMESTER_COMMAND`, `PROJECTS`, `PROJECT`, `DELETE_PROJECT`), "Settings" (`SETTINGS`, `STRATEGY`, `NIGHT`, `OPERATION_DURATIONS`, `SAFETY_MISSING`, `DATA`, `DATA_DIR`, `HOOKS`), "Agents" (`AGENTS` and the six `<role>_AGENT_LIST`), "Advanced" (`RESTORE_STATE`) and "Tasks" (the `AGENT_SCHEDULER_TASK_<id>` properties); all names but the three `AGENT_*_PROCESS` start with `AGENT_SCHEDULER_`. The group is a display label only. `SCHEDULER_RESULT` and `SCHEDULER_ESTIMATE`, which the scripts define on the Scripting Agent, are in the group "Scheduler" there.
+
 | Property | Type | Items | Purpose |
 |---|---|---|---|
 | `AGENT_SCHEDULER_ADD_TASK` | text | `TASK`, `STATUS` | Upload a task. The name is taken from `@task`. The agent gives the task its [ID](#task-and-run-ids), creates `AGENT_SCHEDULER_TASK_<id>` and answers with the message `Task #<id> '<name>' added`. Clients leave `STATUS` empty; it is used only when the configuration is restored, see [Persistence](#persistence) |

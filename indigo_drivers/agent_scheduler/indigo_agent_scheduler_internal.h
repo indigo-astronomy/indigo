@@ -60,6 +60,9 @@
 
 #define TASKS_GROUP								"Tasks"
 #define AGENTS_GROUP							"Agents"
+#define HISTORY_GROUP							"History"
+#define ACCOUNTING_GROUP					"Accounting"
+#define SETTINGS_GROUP						"Settings"
 #define ESTIMATE_TIMEOUT					10
 // the most runs of a plan; a task that could still run after the plan was cut off by this limit, see indigo_scheduler_plan_cut(), is unplanned with PLAN_FULL_REASON
 #define MAX_PLAN_RUNS							256

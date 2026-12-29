@@ -53,7 +53,7 @@ void save_config(indigo_device *device) {
 	if (acc->next_set) {
 		indigo_save_property(device, NULL, SEMESTER_PROPERTY);
 	} else if (*indigo_get_text_item_value(SEMESTER_NAME_ITEM) || *indigo_get_text_item_value(SEMESTER_START_ITEM) || *indigo_get_text_item_value(SEMESTER_END_ITEM)) {
-		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, SCHEDULER_GROUP, "Semester", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
+		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, ACCOUNTING_GROUP, "Semester", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
 		indigo_init_text_item(property->items + 0, AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, "Name", indigo_get_text_item_value(SEMESTER_NAME_ITEM));
 		indigo_init_text_item(property->items + 1, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, "Start", indigo_get_text_item_value(SEMESTER_START_ITEM));
 		indigo_init_text_item(property->items + 2, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, "End", indigo_get_text_item_value(SEMESTER_END_ITEM));
@@ -68,7 +68,7 @@ void save_config(indigo_device *device) {
 		if (order[i] < 0) {
 			scheduler_next_quota *entry = acc->next_quotas - 1 - order[i];
 			scheduler_hours_decimal(entry->quota, next, sizeof(next));
-			indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, SCHEDULER_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+			indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
 			indigo_init_text_item(property->items + 0, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", entry->name);
 			indigo_init_text_item(property->items + 1, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Next quota (h)", next);
 			indigo_save_property(device, NULL, property);
@@ -83,7 +83,7 @@ void save_config(indigo_device *device) {
 		if (index >= 0) {
 			scheduler_hours_decimal(acc->next_quotas[index].quota, next, sizeof(next));
 		}
-		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, SCHEDULER_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, index >= 0 ? 6 : 5);
+		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, index >= 0 ? 6 : 5);
 		indigo_init_text_item(property->items + 0, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", project->name);
 		indigo_init_text_item(property->items + 1, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME, "Quota (h)", quota);
 		indigo_init_text_item(property->items + 2, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME, "Adjust (h)", "");
@@ -124,7 +124,7 @@ void save_config(indigo_device *device) {
 	snprintf(urgent_failed, sizeof(urgent_failed), "%d", PRIVATE_DATA->urgent_failed);
 	scheduler_safety_text(PRIVATE_DATA->safety.last_unsafe, unsafe, safety, sizeof(safety));
 	// the closed semester only while it is closed
-	indigo_property *state = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, SCHEDULER_GROUP, "Restore state", INDIGO_OK_STATE, INDIGO_RW_PERM, PRIVATE_DATA->semester_closed ? 6 : 5);
+	indigo_property *state = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, ADVANCED_GROUP, "Restore state", INDIGO_OK_STATE, INDIGO_RW_PERM, PRIVATE_DATA->semester_closed ? 6 : 5);
 	indigo_init_text_item(state->items + 0, AGENT_SCHEDULER_RESTORE_STATE_NEXT_TASK_ID_ITEM_NAME, "Next task ID", next_task_id);
 	indigo_init_text_item(state->items + 1, AGENT_SCHEDULER_RESTORE_STATE_NEXT_EVENT_ID_ITEM_NAME, "Next event ID", next_event_id);
 	indigo_init_text_item(state->items + 2, AGENT_SCHEDULER_RESTORE_STATE_URGENT_DONE_ITEM_NAME, "Urgent done", urgent_done);
