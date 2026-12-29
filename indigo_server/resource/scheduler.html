@@ -940,14 +940,14 @@
 											<div v-if="section.note" class="scheduler-setting text-danger small ms-1">{{section.note}}</div>
 											<div v-for="row in section.rows" :key="row.key" class="scheduler-setting" :title="row.tip">
 												<div v-if="row.type == 'check'" class="form-check ms-1">
-													<input :id="row.key" class="form-check-input" type="checkbox" :checked="row.value" :disabled="row.disabled" @change="window.schedulerSetCheck(row, $event.target.checked)">
+													<input :id="row.key" class="form-check-input" type="checkbox" :checked="window.schedulerSettingValue(row)" :disabled="row.disabled" @change="window.schedulerSetCheck(row, $event.target.checked)">
 													<label class="form-check-label" :for="row.key">{{row.label}}</label>
 												</div>
 												<template v-else>
 													<label :for="row.key">{{row.label}}</label>
-													<input v-if="row.type == 'number'" :id="row.key" type="number" class="form-control form-control-sm" :class="row.state" :min="row.min" :max="row.max" :step="row.step" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetNumber(row, $event)">
-													<input v-else-if="row.type == 'text'" :id="row.key" type="text" class="form-control form-control-sm scheduler-wide" :class="row.state" :placeholder="row.placeholder" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetText(row, $event.target.value)">
-													<select v-else :id="row.key" class="form-select form-select-sm" :class="row.state" :value="row.value" :disabled="row.disabled" @change="window.schedulerSetSelect(row, $event.target.value)">
+													<input v-if="row.type == 'number'" :id="row.key" type="number" class="form-control form-control-sm" :class="row.state" :min="row.min" :max="row.max" :step="row.step" :value="window.schedulerSettingValue(row)" :disabled="row.disabled" @input="window.schedulerSettingInput(row, $event.target.value)" @change="window.schedulerSetNumber(row, $event)" @blur="window.schedulerSettingBlur(row)">
+													<input v-else-if="row.type == 'text'" :id="row.key" type="text" class="form-control form-control-sm scheduler-wide" :class="row.state" :placeholder="row.placeholder" :value="window.schedulerSettingValue(row)" :disabled="row.disabled" @input="window.schedulerSettingInput(row, $event.target.value)" @change="window.schedulerSetText(row, $event.target.value)" @blur="window.schedulerSettingBlur(row)">
+													<select v-else :id="row.key" class="form-select form-select-sm" :class="row.state" :value="window.schedulerSettingValue(row)" :disabled="row.disabled" @change="window.schedulerSetSelect(row, $event.target.value)">
 														<option v-for="option in row.options" :value="option.value">{{option.label}}</option>
 													</select>
 												</template>
@@ -1196,6 +1196,7 @@
 			minute: Math.floor(Date.now() / 60000),
 			checked: false,
 			confirm: { title: "", text: "", button: "", action: null },
+			settingDraft: { },
 			editor: { open: false, id: null, text: "", base: "", page: "scheduling", invalid: { }, draft: { }, pending: null, answer: null, result: null, conflict: false }
 		});
 
@@ -2646,7 +2647,7 @@
 			}
 		}
 
-		/* Another agent drops the semester draft, the answer and the project selection */
+		/* Another agent drops the semester draft, the answer, the project selection and the drafts of the Settings fields */
 		function schedulerSelectAgent(agent) {
 			schedulerView.agent = agent;
 			Object.assign(schedulerView.semester, { name: "", start: "", end: "", dirty: false, saving: false, request: schedulerView.semester.request + 1 });
@@ -2655,6 +2656,7 @@
 			schedulerView.project = null;
 			schedulerView.taskProject = "";
 			schedulerView.historyProject = "";
+			schedulerView.settingDraft = { };
 			schedulerCheckTab();
 		}
 
@@ -3470,17 +3472,62 @@
 			return sections.filter(function(section) { return section.rows.length > 0; });
 		}
 
+		/* A Settings field shows what is typed or chosen in it, not the value of the agent, from the input until the
+		   agent answers the change: the first update of its property that is not Busy after the change was sent, Ok or
+		   Alert. A re-render, such as one by an update of the agent, neither resets what is typed nor shows the old
+		   value while the change is on its way. The answer drops the draft, so that the field then shows the value of
+		   the agent: after an Alert the value it kept, marked invalid, and never a refused value. Typed text that is
+		   not committed stays while the field has the focus, also when the agent changes the value meanwhile; leaving
+		   the field without a change event, such as after typing the old value back, drops it. */
+		function schedulerSettingValue(row) {
+			var draft = schedulerView.settingDraft[row.key];
+			return draft != null ? draft.value : row.value;
+		}
+
+		function schedulerSettingInput(row, value) {
+			schedulerView.settingDraft[row.key] = { property: row.property, value: value, sent: false };
+		}
+
+		/* change comes before blur, so a draft that was committed is already sent and kept until the answer */
+		function schedulerSettingBlur(row) {
+			var draft = schedulerView.settingDraft[row.key];
+			if (draft != null && !draft.sent) {
+				delete schedulerView.settingDraft[row.key];
+			}
+		}
+
+		function schedulerSettingSend(row, value, values) {
+			if (schedulerChange(row.property, values)) {
+				schedulerView.settingDraft[row.key] = { property: row.property, value: value, sent: true };
+			} else {
+				delete schedulerView.settingDraft[row.key];
+			}
+		}
+
+		function schedulerSettingUpdate(property) {
+			if (property.state == "Busy") {
+				return;
+			}
+			Object.keys(schedulerView.settingDraft).forEach(function(key) {
+				var draft = schedulerView.settingDraft[key];
+				if (draft.sent && draft.property == property.name) {
+					delete schedulerView.settingDraft[key];
+				}
+			});
+		}
+
 		function schedulerSetNumber(row, event) {
 			var value = Number(event.target.value);
 			if (event.target.value.trim() == "" || !isFinite(value)) {
+				delete schedulerView.settingDraft[row.key];
 				event.target.value = row.value;
 				return;
 			}
-			schedulerChange(row.property, { [row.item]: value });
+			schedulerSettingSend(row, event.target.value, { [row.item]: value });
 		}
 
 		function schedulerSetText(row, value) {
-			schedulerChange(row.property, { [row.item]: value.trim() });
+			schedulerSettingSend(row, value, { [row.item]: value.trim() });
 		}
 
 		function schedulerSetCheck(row, checked) {
@@ -3492,7 +3539,7 @@
 			property.items.forEach(function(item) {
 				values[item.name] = item.name == row.item ? checked : item.value == true;
 			});
-			schedulerChange(row.property, values);
+			schedulerSettingSend(row, checked, values);
 		}
 
 		/* Only the edited hook changes, the others are sent with the values of the agent. */
@@ -3506,9 +3553,9 @@
 				property.items.forEach(function(item) {
 					values[item.name] = item.name == row.item ? value : String(item.value || "");
 				});
-				schedulerChange(row.property, values);
+				schedulerSettingSend(row, value, values);
 			} else if (value != "") {
-				schedulerChange(row.property, { [value]: true });
+				schedulerSettingSend(row, value, { [value]: true });
 			}
 		}
 
@@ -4167,6 +4214,7 @@
 				if (property.name == "AGENT_SCHEDULER_SEMESTER_COMMAND") {
 					schedulerNewSemesterUpdate(property);
 				}
+				schedulerSettingUpdate(property);
 				schedulerAccountingMessage(property.name, property.message, property.state);
 				schedulerCheckTab();
 			}

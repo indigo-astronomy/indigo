@@ -817,6 +817,112 @@ test('the text typed into a form field survives a re-render until it is committe
 	assert.match(page, /:value="window\.schedulerFieldValue\(field, index\)" :disabled="window\.schedulerFieldDisabled\(field\)" @input="window\.schedulerFieldInput\(field, index, \$event\.target\.value\)" @change="window\.schedulerFieldChange\(field, index, \$event\.target\.value\)">/);
 });
 
+test('a Settings field keeps what is typed or chosen across a re-render until the agent answers the change', () => {
+	const f = fixture();
+	const settings = (min, max, state = 'Ok', define = true) => f.agent('AGENT_SCHEDULER_SETTINGS', { MIN_ALTITUDE: { value: min, target: min, min: 0, max: 90, step: 1 }, MAX_ALTITUDE: { value: max, target: max, min: 0, max: 90, step: 1 } }, state, define);
+	settings(20, 90);
+	f.agent('AGENT_SCHEDULER_DATA_DIR', { BASE: 'scheduler' });
+	f.agent('AGENT_SCHEDULER_DATA', { OBJECT: true, FITS: false });
+	f.agent('AGENT_SCHEDULER_STRATEGY', { COMPACT: true, VISIBILITY: false });
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | - | -' });
+	f.agent('AGENT_SCHEDULER_HOOKS', { STARTUP: '', SHUTDOWN: '', NIGHT_START: '', NIGHT_END: '', IDLE: '', RESUME: '', UNSAFE: '', SAFE: '' });
+	// the template evaluates schedulerSettingValue(row) with fresh rows on every re-render; an update of the agent causes one
+	const row = key => f.js.schedulerSettingSections('settings').concat(f.js.schedulerSettingSections('hooks')).flatMap(section => section.rows).find(found => found.key == key);
+	const shown = key => f.js.schedulerSettingValue(row(key));
+	const rerender = () => f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.2 M31', REASON: '', STATE: 'RUNNING' }, 'Busy', false);
+	const MIN = 'AGENT_SCHEDULER_SETTINGS.MIN_ALTITUDE', BASE = 'AGENT_SCHEDULER_DATA_DIR.BASE', FITS = 'AGENT_SCHEDULER_DATA.FITS', STRATEGY = 'AGENT_SCHEDULER_STRATEGY', IDLE = 'AGENT_SCHEDULER_HOOKS.IDLE';
+	// a number typed and not committed survives re-renders and an update of the agent that changes the property
+	f.js.schedulerSettingInput(row(MIN), '25');
+	rerender();
+	settings(20, 80, 'Ok', false);
+	assert.equal(shown(MIN), '25');
+	assert.equal(shown('AGENT_SCHEDULER_SETTINGS.MAX_ALTITUDE'), 80);
+	assert.equal(f.changes.length, 0);
+	// committed: the sent value stays shown through a re-render and a Busy update until the answer
+	f.js.schedulerSetNumber(row(MIN), { target: { value: '25' } });
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SETTINGS', values: { MIN_ALTITUDE: 25 } });
+	rerender();
+	settings(20, 80, 'Busy', false);
+	assert.equal(shown(MIN), '25');
+	settings(25, 80, 'Ok', false);
+	assert.equal(shown(MIN), 25);
+	assert.deepEqual(plain(f.view.settingDraft), { });
+	// a refused value gives way to the value of the agent, marked invalid
+	f.js.schedulerSettingInput(row(MIN), '95');
+	f.js.schedulerSetNumber(row(MIN), { target: { value: '95' } });
+	f.changes.pop();
+	rerender();
+	assert.equal(shown(MIN), '95');
+	settings(25, 80, 'Alert', false);
+	assert.equal(shown(MIN), 25);
+	assert.equal(row(MIN).state, 'is-invalid');
+	// an empty number is not sent and shows the value of the agent again
+	const input = { target: { value: '' } };
+	f.js.schedulerSettingInput(row(MIN), '');
+	f.js.schedulerSetNumber(row(MIN), input);
+	assert.equal(f.changes.length, 0);
+	assert.equal(input.target.value, 25);
+	assert.equal(shown(MIN), 25);
+	// text: typed text survives a re-render, the trimmed text is sent, the answer shows the value of the agent
+	f.js.schedulerSettingInput(row(BASE), ' night/%-N ');
+	rerender();
+	assert.equal(shown(BASE), ' night/%-N ');
+	f.js.schedulerSetText(row(BASE), ' night/%-N ');
+	assert.deepEqual(f.changes.pop().values, { BASE: 'night/%-N' });
+	rerender();
+	assert.equal(shown(BASE), ' night/%-N ');
+	f.agent('AGENT_SCHEDULER_DATA_DIR', { BASE: 'night/%-N' }, 'Ok', false);
+	assert.equal(shown(BASE), 'night/%-N');
+	// a checkbox shows its new state until the answer and the state of the agent after a refusal
+	f.js.schedulerSetCheck(row(FITS), true);
+	assert.deepEqual(f.changes.pop().values, { OBJECT: true, FITS: true });
+	rerender();
+	assert.equal(shown(FITS), true);
+	f.agent('AGENT_SCHEDULER_DATA', { OBJECT: true, FITS: false }, 'Alert', false);
+	assert.equal(shown(FITS), false);
+	// a select does not jump back to the old value before the answer
+	f.js.schedulerSetSelect(row(STRATEGY), 'VISIBILITY');
+	assert.deepEqual(f.changes.pop().values, { VISIBILITY: true });
+	rerender();
+	assert.equal(shown(STRATEGY), 'VISIBILITY');
+	f.agent('AGENT_SCHEDULER_STRATEGY', { COMPACT: false, VISIBILITY: true }, 'Ok', false);
+	assert.equal(shown(STRATEGY), 'VISIBILITY');
+	assert.deepEqual(plain(f.view.settingDraft), { });
+	f.js.schedulerSetSelect(row(IDLE), '#2');
+	assert.equal(f.changes.pop().values.IDLE, '#2');
+	rerender();
+	assert.equal(shown(IDLE), '#2');
+	// the answer for one item leaves a draft typed into another item of the same property
+	f.js.schedulerSettingInput(row('AGENT_SCHEDULER_SETTINGS.MAX_ALTITUDE'), '70');
+	f.js.schedulerSettingInput(row(MIN), '30');
+	f.js.schedulerSetNumber(row(MIN), { target: { value: '30' } });
+	settings(30, 80, 'Ok', false);
+	assert.equal(shown(MIN), 30);
+	assert.equal(shown('AGENT_SCHEDULER_SETTINGS.MAX_ALTITUDE'), '70');
+	// a draft typed back to the old value and left without a change event goes with the blur, a sent one stays
+	f.js.schedulerSettingInput(row(MIN), '35');
+	f.js.schedulerSettingInput(row(MIN), '30');
+	f.js.schedulerSettingBlur(row(MIN));
+	settings(40, 80, 'Ok', false);
+	assert.equal(shown(MIN), 40);
+	f.js.schedulerSettingInput(row(BASE), 'sent');
+	f.js.schedulerSetText(row(BASE), 'sent');
+	f.changes.pop();
+	f.js.schedulerSettingBlur(row(BASE));
+	rerender();
+	assert.equal(shown(BASE), 'sent');
+	// another agent drops every draft
+	f.js.schedulerSelectAgent('Scheduler Agent');
+	assert.deepEqual(plain(f.view.settingDraft), { });
+	assert.equal(shown(IDLE), '');
+	// the template shows the drafts and records the input of the number and text fields
+	assert.match(page, /type="checkbox" :checked="window\.schedulerSettingValue\(row\)" :disabled="row\.disabled" @change="window\.schedulerSetCheck\(row, \$event\.target\.checked\)">/);
+	assert.match(page, /:value="window\.schedulerSettingValue\(row\)" :disabled="row\.disabled" @input="window\.schedulerSettingInput\(row, \$event\.target\.value\)" @change="window\.schedulerSetNumber\(row, \$event\)" @blur="window\.schedulerSettingBlur\(row\)">/);
+	assert.match(page, /:value="window\.schedulerSettingValue\(row\)" :disabled="row\.disabled" @input="window\.schedulerSettingInput\(row, \$event\.target\.value\)" @change="window\.schedulerSetText\(row, \$event\.target\.value\)" @blur="window\.schedulerSettingBlur\(row\)">/);
+	assert.match(page, /:value="window\.schedulerSettingValue\(row\)" :disabled="row\.disabled" @change="window\.schedulerSetSelect\(row, \$event\.target\.value\)">/);
+	assert.doesNotMatch(page, /:(value|checked)="row\.value"/);
+});
+
 test('the editor of an @orbit task does not say that the task has no target', () => {
 	const f = fixture();
 	f.view.editor.text = '// @task Flats\n';
