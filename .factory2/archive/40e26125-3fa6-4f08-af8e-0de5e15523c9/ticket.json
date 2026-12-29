@@ -1,0 +1,571 @@
+{
+  "schema_version": 1,
+  "ticket_id": "40e26125-3fa6-4f08-af8e-0de5e15523c9",
+  "revision": 22,
+  "title": "indigo_server: scheduler task editor fields lose typed text when the page re-renders",
+  "description": "In indigo_server/resource/scheduler.html the task editor form fields are bound with :value and commit only on @change (schedulerFieldChange). Vue patches the value of an input on every re-render of the page, so text typed into a field but not yet committed is reset to the stored value whenever any reactive state changes, for example a property update of the Scheduler Agent while it runs. Choosing a value from the datalist (the project suggestions) fires input before change and is wiped the same way. Reproduced 2026-12-30 in headless Chrome against the running server (page identical to the source): typing 'NAO.2027' into the Project or the Observer field of the Extra tab of task 4 without committing was cleared after about 300 ms. Committed change events do keep the value. The same pattern exists on master and affects every text field of the editor bound this way (10 places). Fix: keep the uncommitted text of a field (for example a per-field draft set on input and cleared on change, on close and when the editor opens another task) so a re-render shows it, and commit it on change as today. Add page tests that simulate a re-render between input and change, including a datalist pick. Verify in a real browser against a running scheduler.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-29T22:03:51.227284Z",
+  "status": "closed",
+  "branch": "ticket/40e26125-3fa6-4f08-af8e-0de5e15523c9",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2446601a-5826-4c72-8ae0-68603197294d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T22:05:04.476592Z",
+          "last_activity_at": "2026-12-29T22:25:03.507497Z",
+          "ended_at": "2026-12-29T22:25:03.507497Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1199030.905,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e4045892-6df7-4c47-a960-80204b85c58e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T22:26:56.555156Z",
+          "last_activity_at": "2026-12-29T22:27:28.754979Z",
+          "ended_at": "2026-12-29T22:27:28.754979Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 32199.823,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T22:05:04.476592Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/40e26125-3fa6-4f08-af8e-0de5e15523c9"
+        },
+        {
+          "at": "2026-12-29T22:25:03.507497Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-29T22:26:56.555156Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-29T22:27:28.754979Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1231230.728,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "372e353d-d16e-4592-9935-64f56e1681ff",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8011f525-92be-458f-bfb4-0dce2217a0e1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-29T22:25:03.507530Z",
+          "last_activity_at": "2026-12-29T22:26:56.555074Z",
+          "ended_at": "2026-12-29T22:26:56.555074Z",
+          "outcome": {
+            "summary": "The code change is correct; one evidence gap. (1) The bugfixes rule requires the reproduction and the result after the fix to be recorded in a ticket note; the ticket has no notes (flow.notes is empty). The only after-fix evidence is the journal line 'verified in headless Chrome', which does not say what was exercised. Add a flow note with the before/after browser result: typing into Project/Observer of the Extra tab without committing survives an agent property update, a datalist pick of the project survives until change, and the commit writes the key. Code review found no defect: drafts are cleared on change (own key, before invalid handling, so an invalid commit shows the typed parts through editor.invalid), open/new/edit/duplicate (schedulerOpenEditor), close/back/confirm (schedulerCloseEditor), discard, load stored, Text tab edit, catalog pick (target, and task only when the title is written), and the clean stored-text follow; a dirty editor keeps them with the conflict warning. Every assignment of editor.text is covered; the only cross-field write (priority hook -> @defaults) goes to a select that never gets a draft. Saving and page switches keep drafts, which is harmless because blur fires change first. editor.draft is a property of the Vue.reactive schedulerView like invalid, so add/delete are tracked. The single v-else text input covers every editor text part; selects and checkboxes do not need drafts. Formatting matches the file. The test drives input, an agent update, change, an invalid commit, all clearing paths and the server follow, and pins the template binding.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 113047.544,
+          "tokens": null
+        },
+        {
+          "attempt_id": "58dc1fc3-6ef2-4864-a449-a885d4c35b75",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T22:27:28.754990Z",
+          "last_activity_at": "2026-12-29T22:27:28.755016Z",
+          "ended_at": "2026-12-29T22:27:28.755016Z",
+          "outcome": {
+            "summary": "Second round on the unchanged tree 314b9fad: the earlier finding (missing bug-fix evidence note) is resolved by the note of 2026-12-29T22:27, which records the reproduction before the fix and the headless Chrome result after it. A pick from a real datalist popup was not exercised (cannot be driven headless) and is left to the owner, as the note states. Page tests were not rerun (command-1 passed on this tree); the code review of the first round found no defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T22:25:03.507530Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T22:26:56.555074Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "The code change is correct; one evidence gap. (1) The bugfixes rule requires the reproduction and the result after the fix to be recorded in a ticket note; the ticket has no notes (flow.notes is empty). The only after-fix evidence is the journal line 'verified in headless Chrome', which does not say what was exercised. Add a flow note with the before/after browser result: typing into Project/Observer of the Extra tab without committing survives an agent property update, a datalist pick of the project survives until change, and the commit writes the key. Code review found no defect: drafts are cleared on change (own key, before invalid handling, so an invalid commit shows the typed parts through editor.invalid), open/new/edit/duplicate (schedulerOpenEditor), close/back/confirm (schedulerCloseEditor), discard, load stored, Text tab edit, catalog pick (target, and task only when the title is written), and the clean stored-text follow; a dirty editor keeps them with the conflict warning. Every assignment of editor.text is covered; the only cross-field write (priority hook -> @defaults) goes to a select that never gets a draft. Saving and page switches keep drafts, which is harmless because blur fires change first. editor.draft is a property of the Vue.reactive schedulerView like invalid, so add/delete are tracked. The single v-else text input covers every editor text part; selects and checkboxes do not need drafts. Formatting matches the file. The test drives input, an agent update, change, an invalid commit, all clearing paths and the server follow, and pins the template binding."
+        },
+        {
+          "at": "2026-12-29T22:27:28.754990Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T22:27:28.755016Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second round on the unchanged tree 314b9fad: the earlier finding (missing bug-fix evidence note) is resolved by the note of 2026-12-29T22:27, which records the reproduction before the fix and the headless Chrome result after it. A pick from a real datalist popup was not exercised (cannot be driven headless) and is left to the owner, as the note states. Page tests were not rerun (command-1 passed on this tree); the code review of the first round found no defects."
+        }
+      ],
+      "result": {
+        "summary": "Second round on the unchanged tree 314b9fad: the earlier finding (missing bug-fix evidence note) is resolved by the note of 2026-12-29T22:27, which records the reproduction before the fix and the headless Chrome result after it. A pick from a real datalist popup was not exercised (cannot be driven headless) and is left to the owner, as the note states. Page tests were not rerun (command-1 passed on this tree); the code review of the first round found no defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 113047.57,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "da5e85c3-362a-4def-a076-ebf342bcd809",
+      "event": "ticket/created",
+      "at": "2026-12-29T22:03:51.228337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a9f8ce01-31ed-42e5-804f-7c27abfdd4b6",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T22:04:53.581250Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f0fb2bc6-951e-4784-a7e8-56e7707fea76",
+      "event": "task/progress",
+      "at": "2026-12-29T22:05:04.476719Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Implementation started on branch ticket/40e26125-3fa6-4f08-af8e-0de5e15523c9"
+    },
+    {
+      "event_id": "2411ac9a-4cfb-4f2e-a3c7-d96988bf7bbd",
+      "event": "ticket/started",
+      "at": "2026-12-29T22:05:04.477433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/40e26125-3fa6-4f08-af8e-0de5e15523c9",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "d6130441-5ede-47b9-8ccd-50d3fec64a5b",
+      "event": "task/progress",
+      "at": "2026-12-29T22:05:31.677683Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Implementer started: field drafts in scheduler task editor",
+      "attempt_id": "2446601a-5826-4c72-8ae0-68603197294d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "640487f0-b936-4eb5-a3a3-98e940ab23a9",
+      "event": "task/progress",
+      "at": "2026-12-29T22:15:07.357498Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Running flow check (plain, then page test command)"
+    },
+    {
+      "event_id": "f4fbbaf6-7943-4011-ba59-432bb1d69fb2",
+      "event": "task/progress",
+      "at": "2026-12-29T22:15:07.601659Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "76468434-749c-41bb-ba0f-5946ad7db5a3",
+      "event": "task/progress",
+      "at": "2026-12-29T22:15:07.724052Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5201bb24-f254-452a-802f-fc52e1208fe6",
+      "event": "task/progress",
+      "at": "2026-12-29T22:15:07.737426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "428db48a-55eb-4206-8bdc-09c79007e60d",
+      "event": "task/progress",
+      "at": "2026-12-29T22:23:49.162940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8e8b9d7b-5bf8-42e3-ba38-997851ac34ff",
+      "event": "check/passed",
+      "at": "2026-12-29T22:23:49.168253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7ddaa04b-72ec-48ac-b69c-bea0a302df61",
+      "event": "task/progress",
+      "at": "2026-12-29T22:24:31.531945Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "46ee4fa9-a42e-4d05-8887-757d27776479",
+      "event": "task/progress",
+      "at": "2026-12-29T22:24:32.203009Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ae847dd4-b125-485f-939e-7c7a7ec2a781",
+      "event": "check/passed",
+      "at": "2026-12-29T22:24:32.207680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e97caba0-2e54-441b-882d-946f23ccd273",
+      "event": "task/progress",
+      "at": "2026-12-29T22:24:37.370539Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Implementation done: drafts for editor text fields, 71/71 page tests, flow check passed, verified in headless Chrome"
+    },
+    {
+      "event_id": "0af1297c-e64d-4168-b2b4-27e695abaa2e",
+      "event": "task/progress",
+      "at": "2026-12-29T22:25:03.507594Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "372e353d-d16e-4592-9935-64f56e1681ff",
+      "text": "Review started"
+    },
+    {
+      "event_id": "72b2915b-f3ce-4d4f-b208-b4c162bfedd5",
+      "event": "review/started",
+      "at": "2026-12-29T22:25:03.508146Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ba891cfd-f5dc-4d55-9d7c-18043df0b7ed",
+      "event": "task/progress",
+      "at": "2026-12-29T22:25:18.129675Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "372e353d-d16e-4592-9935-64f56e1681ff",
+      "text": "Reviewer started: reading the draft diff",
+      "attempt_id": "8011f525-92be-458f-bfb4-0dce2217a0e1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2a494765-27f5-49a6-b98e-5fd84c4d1276",
+      "event": "task/progress",
+      "at": "2026-12-29T22:26:56.555147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "372e353d-d16e-4592-9935-64f56e1681ff",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "fe31a05b-6e54-4c14-a1ed-3074ea04697e",
+      "event": "task/progress",
+      "at": "2026-12-29T22:26:56.555185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6249bc49-e527-429c-97e4-e6ea958c92b3",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "405b4bd5-e5f6-4596-8521-fe95e90649e8",
+      "event": "review/changes_requested",
+      "at": "2026-12-29T22:26:56.555789Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "372e353d-d16e-4592-9935-64f56e1681ff",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+      "returned": 0
+    },
+    {
+      "event_id": "bf506522-3a2a-4a2f-a1a5-4b6420f80a02",
+      "event": "reservation/added",
+      "at": "2026-12-29T22:26:56.574738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reservation_id": "f9732546-2221-4572-956d-618dc5dfc556",
+      "kind": "finding",
+      "title": "indigo_server/resource/scheduler.html lines 948-949: the Settings tab number and text inputs are bound with :value=\"row…"
+    },
+    {
+      "event_id": "28773ae1-9ebe-4af1-9b40-db6e819d1c15",
+      "event": "ticket/note",
+      "at": "2026-12-29T22:27:14.552578Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction before the fix (2026-12-30, headless google-chrome over CDP against the running server on localhost:7624, which served a page byte-identical to the source; Scheduler Agent running, accounting on): task 4 opened in the editor, Extra tab; 'NAO.2027' set into the Project and the Observer fields with an input event and no change event was reset to '' after about 290-340 ms by the next re-render caused by agent property updates; the same text committed with a change event stayed and appeared as // @project in the editor text. After the fix (implementer, headless Chrome 159 over CDP, worktree page served by a local static server with the websocket pointed at ws://localhost:7624, 344 tasks, task #5 running): task 4, Extra tab; 'NAO.2027' typed into Project and Observer with Input.insertText and a datalist-style pick into PI (insertReplacementText InputEvent) all kept their text through 1.5 s of live updates and a forced re-render, while the old page reset all three to ''; moving the focus fired change and committed Project and Observer (the editor text held the keys); the drafts were cleared when the editor closed; nothing was saved to the scheduler. A real datalist popup cannot be driven headless; a real-browser datalist pick remains to be confirmed by the owner. Page tests: 71 of 71 passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "9f1e0864-1b4a-400d-b2b3-73f3e969ff22",
+      "event": "task/progress",
+      "at": "2026-12-29T22:27:28.755080Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "372e353d-d16e-4592-9935-64f56e1681ff",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "06fc0c51-9d11-45fb-a672-2c69f5289cef",
+      "event": "review/passed",
+      "at": "2026-12-29T22:27:28.755775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "372e353d-d16e-4592-9935-64f56e1681ff",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+      "returned": 0
+    },
+    {
+      "event_id": "eb9a07ea-5d56-4a16-8d4c-ad33cd23a2c7",
+      "event": "ticket/closed",
+      "at": "2026-12-29T22:30:02.988153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 1
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T22:30:02.988127Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e53f510e904b80c2fe0400ec5ab8b5865d9c8ef3"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+        "tree": "314b9fad7c4e26201bb71762c0dec56e6bd15024",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T22:15:07.721509Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/40e26125-3fa6-4f08-af8e-0de5e15523c9/314b9fad7c4e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+        "tree": "314b9fad7c4e26201bb71762c0dec56e6bd15024",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T22:23:49.162212Z",
+        "duration_s": 521.4,
+        "log": "/tmp/factory-flow/40e26125-3fa6-4f08-af8e-0de5e15523c9/314b9fad7c4e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js",
+        "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+        "tree": "314b9fad7c4e26201bb71762c0dec56e6bd15024",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T22:24:32.202282Z",
+        "duration_s": 0.7,
+        "log": "/tmp/factory-flow/40e26125-3fa6-4f08-af8e-0de5e15523c9/314b9fad7c4e-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "The code change is correct; one evidence gap. (1) The bugfixes rule requires the reproduction and the result after the fix to be recorded in a ticket note; the ticket has no notes (flow.notes is empty). The only after-fix evidence is the journal line 'verified in headless Chrome', which does not say what was exercised. Add a flow note with the before/after browser result: typing into Project/Observer of the Extra tab without committing survives an agent property update, a datalist pick of the project survives until change, and the commit writes the key. Code review found no defect: drafts are cleared on change (own key, before invalid handling, so an invalid commit shows the typed parts through editor.invalid), open/new/edit/duplicate (schedulerOpenEditor), close/back/confirm (schedulerCloseEditor), discard, load stored, Text tab edit, catalog pick (target, and task only when the title is written), and the clean stored-text follow; a dirty editor keeps them with the conflict warning. Every assignment of editor.text is covered; the only cross-field write (priority hook -> @defaults) goes to a select that never gets a draft. Saving and page switches keep drafts, which is harmless because blur fires change first. editor.draft is a property of the Vue.reactive schedulerView like invalid, so add/delete are tracked. The single v-else text input covers every editor text part; selects and checkboxes do not need drafts. Formatting matches the file. The test drives input, an agent update, change, an invalid commit, all clearing paths and the server follow, and pins the template binding.",
+        "coverage": "Read the diff and all editor.text writers in scheduler.html; did not rerun the page tests (passed on this tree, command-1) and did not run a browser.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+        "tree": "314b9fad7c4e26201bb71762c0dec56e6bd15024",
+        "at": "2026-12-29T22:26:56.555049Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second round on the unchanged tree 314b9fad: the earlier finding (missing bug-fix evidence note) is resolved by the note of 2026-12-29T22:27, which records the reproduction before the fix and the headless Chrome result after it. A pick from a real datalist popup was not exercised (cannot be driven headless) and is left to the owner, as the note states. Page tests were not rerun (command-1 passed on this tree); the code review of the first round found no defects.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "63c5d4556eb6ac40ece66eaf1d2cc048bd148277",
+        "tree": "314b9fad7c4e26201bb71762c0dec56e6bd15024",
+        "at": "2026-12-29T22:27:28.754957Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-29T22:27:14.551923Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction before the fix (2026-12-30, headless google-chrome over CDP against the running server on localhost:7624, which served a page byte-identical to the source; Scheduler Agent running, accounting on): task 4 opened in the editor, Extra tab; 'NAO.2027' set into the Project and the Observer fields with an input event and no change event was reset to '' after about 290-340 ms by the next re-render caused by agent property updates; the same text committed with a change event stayed and appeared as // @project in the editor text. After the fix (implementer, headless Chrome 159 over CDP, worktree page served by a local static server with the websocket pointed at ws://localhost:7624, 344 tasks, task #5 running): task 4, Extra tab; 'NAO.2027' typed into Project and Observer with Input.insertText and a datalist-style pick into PI (insertReplacementText InputEvent) all kept their text through 1.5 s of live updates and a forced re-render, while the old page reset all three to ''; moving the focus fired change and committed Project and Observer (the editor text held the keys); the drafts were cleared when the editor closed; nothing was saved to the scheduler. A real datalist popup cannot be driven headless; a real-browser datalist pick remains to be confirmed by the owner. Page tests: 71 of 71 passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e53f510e904b80c2fe0400ec5ab8b5865d9c8ef3",
+      "tree": "314b9fad7c4e26201bb71762c0dec56e6bd15024",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T22:30:02.856156Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-29T22:03:51.227284Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T22:04:53.581219Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1344278.298,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 33,
+    "sha256": "96e21f379381072ced919ef9884a4c1d59bcaa17e7657f627e09c72b153fc5ff"
+  }
+}
