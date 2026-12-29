@@ -755,6 +755,68 @@ test('the editor chart of an unsaved task draws its target once', () => {
 	}
 });
 
+test('the text typed into a form field survives a re-render until it is committed', () => {
+	const f = fixture();
+	const { project, observer, target } = f.js.schedulerFields;
+	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 4: '#4 | M31 | READY | - | normal | 0 | - | 1h set | - | - | equatorial | -' });
+	f.agent('AGENT_SCHEDULER_TASK_4', { TASK: '// @task M31\n// @project OLD.1\n\nx\n' });
+	f.js.schedulerEdit('4');
+	assert.equal(f.js.schedulerFieldValue(project, 0), 'OLD.1');
+	// typed, not committed: a property update re-renders the page and the input keeps showing the text
+	f.js.schedulerFieldInput(observer, 0, 'NAO.2027');
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.2 M31', REASON: '', STATE: 'RUNNING' }, 'Busy', false);
+	assert.equal(f.js.schedulerFieldValue(observer, 0), 'NAO.2027');
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'observer'), null);
+	assert.equal(f.js.schedulerDirty(), false);
+	// the commit writes the key and drops the draft
+	f.js.schedulerFieldChange(observer, 0, 'NAO.2027');
+	assert.deepEqual(plain(f.view.editor.draft), { });
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'observer'), 'NAO.2027');
+	assert.equal(f.js.schedulerFieldValue(observer, 0), 'NAO.2027');
+	// a datalist pick fires input first: it is kept until change commits it
+	f.js.schedulerFieldInput(project, 0, 'NAO.2027');
+	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.3 M31', REASON: '', STATE: 'RUNNING' }, 'Busy', false);
+	assert.equal(f.js.schedulerFieldValue(project, 0), 'NAO.2027');
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'project'), 'OLD.1');
+	f.js.schedulerFieldChange(project, 0, 'NAO.2027');
+	assert.equal(f.js.schedulerKeyValue(f.view.editor.text, 'project'), 'NAO.2027');
+	// a draft of one part leaves the other parts and an invalid commit shows what was typed
+	f.js.schedulerFieldInput(target, 0, '05:35');
+	assert.equal(f.js.schedulerFieldValue(target, 0), '05:35');
+	assert.equal(f.js.schedulerFieldValue(target, 1), '');
+	f.js.schedulerFieldChange(target, 0, '05:35');
+	assert.equal(f.js.schedulerFieldValue(target, 0), '05:35');
+	assert.equal(f.view.editor.invalid.target != null, true);
+	// drafts go with closing the editor, opening another task, the Text tab, discarding and a catalog pick
+	const drafts = [
+		() => f.js.schedulerCloseEditor(),
+		() => f.js.schedulerOpenEditor('7', '// @task Seven\n\nx\n'),
+		() => f.js.schedulerNew(),
+		() => f.js.schedulerEditText(f.view.editor.text),
+		() => f.js.schedulerDiscard(),
+		() => f.js.schedulerLoadStored()
+	];
+	for (const drop of drafts) {
+		f.js.schedulerEdit('4');
+		f.js.schedulerFieldInput(observer, 0, 'typed');
+		drop();
+		assert.deepEqual(plain(f.view.editor.draft), { }, drop.toString());
+	}
+	f.js.schedulerEdit('4');
+	f.js.schedulerFieldInput(target, 1, '+41');
+	f.js.schedulerFieldInput(observer, 0, 'typed');
+	f.js.window.selectObject({ ra: 0.712, dec: 41.27, name: 'M31', query: 'M31' });
+	assert.deepEqual(plain(f.view.editor.draft), { 'observer:0': 'typed' });
+	assert.equal(f.js.schedulerFieldValue(target, 1), f.js.schedulerKeyValue(f.view.editor.text, 'target').split(' ')[1]);
+	// the stored text follows the server into an unchanged editor and drops the drafts
+	f.js.schedulerEdit('4');
+	f.js.schedulerFieldInput(observer, 0, 'typed');
+	f.agent('AGENT_SCHEDULER_TASK_4', { TASK: '// @task M31\n// @project NEW.1\n\nx\n' }, 'Ok', false);
+	assert.equal(f.js.schedulerFieldValue(project, 0), 'NEW.1');
+	assert.deepEqual(plain(f.view.editor.draft), { });
+	assert.match(page, /:value="window\.schedulerFieldValue\(field, index\)" :disabled="window\.schedulerFieldDisabled\(field\)" @input="window\.schedulerFieldInput\(field, index, \$event\.target\.value\)" @change="window\.schedulerFieldChange\(field, index, \$event\.target\.value\)">/);
+});
+
 test('the editor of an @orbit task does not say that the task has no target', () => {
 	const f = fixture();
 	f.view.editor.text = '// @task Flats\n';

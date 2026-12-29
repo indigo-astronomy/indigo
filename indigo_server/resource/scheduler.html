@@ -1009,7 +1009,7 @@
 																<option value="">{{part.empty || '(default)'}}</option>
 																<option v-for="option in window.schedulerFieldOptions(field, index)" :value="option">{{option}}</option>
 															</select>
-															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :list="field.suggest == 'projects' ? 'scheduler-project-list' : null" :value="window.schedulerFieldValue(field, index)" :disabled="window.schedulerFieldDisabled(field)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
+															<input v-else :id="index == 0 ? 'scheduler-field-' + field.key : null" type="text" class="form-control form-control-sm scheduler-field-value" :class="[ 'scheduler-part-' + index, { 'is-invalid': window.schedulerFieldInvalid(field) } ]" :placeholder="part.placeholder" :aria-label="field.label + (part.prefix ? ' ' + part.prefix : '')" :list="field.suggest == 'projects' ? 'scheduler-project-list' : null" :value="window.schedulerFieldValue(field, index)" :disabled="window.schedulerFieldDisabled(field)" @input="window.schedulerFieldInput(field, index, $event.target.value)" @change="window.schedulerFieldChange(field, index, $event.target.value)">
 														</template>
 													</div>
 													<div v-if="field.key == 'project' && window.schedulerEditorProjectWarning() != ''" class="small text-warning w-100 scheduler-field-note">{{window.schedulerEditorProjectWarning()}}</div>
@@ -1196,7 +1196,7 @@
 			minute: Math.floor(Date.now() / 60000),
 			checked: false,
 			confirm: { title: "", text: "", button: "", action: null },
-			editor: { open: false, id: null, text: "", base: "", page: "scheduling", invalid: { }, pending: null, answer: null, result: null, conflict: false }
+			editor: { open: false, id: null, text: "", base: "", page: "scheduling", invalid: { }, draft: { }, pending: null, answer: null, result: null, conflict: false }
 		});
 
 		setInterval(function() {
@@ -2934,7 +2934,28 @@
 			return field.parse(value == null ? "" : value);
 		}
 
+		/* The text typed into a field and not committed yet, kept so that a re-render of the page does not reset the input to the stored value */
+		function schedulerFieldDraftKey(field, index) {
+			return field.key + ":" + index;
+		}
+
+		function schedulerFieldInput(field, index, value) {
+			schedulerView.editor.draft[schedulerFieldDraftKey(field, index)] = value;
+		}
+
+		function schedulerDropDrafts(key) {
+			Object.keys(schedulerView.editor.draft).forEach(function(draft) {
+				if (draft.startsWith(key + ":")) {
+					delete schedulerView.editor.draft[draft];
+				}
+			});
+		}
+
 		function schedulerFieldValue(field, index) {
+			var draft = schedulerView.editor.draft[schedulerFieldDraftKey(field, index)];
+			if (draft != null) {
+				return draft;
+			}
 			return schedulerFieldParts(field)[index] || "";
 		}
 
@@ -2975,6 +2996,7 @@
 		}
 
 		function schedulerFieldChange(field, index, value) {
+			delete schedulerView.editor.draft[schedulerFieldDraftKey(field, index)];
 			var parts = schedulerFieldParts(field).slice();
 			while (parts.length < field.parts.length) {
 				parts.push("");
@@ -3030,6 +3052,7 @@
 				return;
 			}
 			delete schedulerView.editor.invalid.target;
+			schedulerDropDrafts("target");
 			schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "target", formatTargetCoordinate(Number(object.ra), true) + " " + formatTargetCoordinate(Number(object.dec), false));
 			var name = schedulerKeyValue(schedulerView.editor.text, "task");
 			var title = object.name ? schedulerCatalogName(object.name, object.query).replace(/\|/g, "/") : "";
@@ -3038,6 +3061,7 @@
 					title = title.substring(0, title.length - 1);
 				}
 				schedulerView.editor.text = schedulerSetKey(schedulerView.editor.text, "task", title);
+				schedulerDropDrafts("task");
 			}
 		};
 
@@ -3050,6 +3074,7 @@
 			editor.base = text;
 			editor.page = "scheduling";
 			editor.invalid = { };
+			editor.draft = { };
 			editor.pending = null;
 			editor.answer = null;
 			editor.result = null;
@@ -3199,6 +3224,7 @@
 				editor.text = item.value;
 				editor.base = item.value;
 				editor.invalid = { };
+				editor.draft = { };
 			} else {
 				editor.conflict = true;
 			}
@@ -3210,6 +3236,7 @@
 				schedulerView.editor.text = text;
 				schedulerView.editor.base = text;
 				schedulerView.editor.invalid = { };
+				schedulerView.editor.draft = { };
 			}
 			schedulerView.editor.conflict = false;
 		}
@@ -3217,6 +3244,7 @@
 		function schedulerDiscard() {
 			schedulerView.editor.text = schedulerView.editor.base != "" || schedulerView.editor.id != null ? schedulerView.editor.base : schedulerTaskTemplate;
 			schedulerView.editor.invalid = { };
+			schedulerView.editor.draft = { };
 			schedulerView.editor.conflict = false;
 			schedulerView.editor.result = null;
 		}
@@ -3224,10 +3252,12 @@
 		function schedulerEditText(text) {
 			schedulerView.editor.text = text;
 			schedulerView.editor.invalid = { };
+			schedulerView.editor.draft = { };
 		}
 
 		function schedulerCloseEditor() {
 			schedulerView.editor.open = false;
+			schedulerView.editor.draft = { };
 			schedulerView.editor.pending = null;
 			schedulerView.editor.result = null;
 		}
