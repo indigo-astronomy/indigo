@@ -1,0 +1,604 @@
+{
+  "schema_version": 1,
+  "ticket_id": "32e9e223-7e6c-436a-8192-96c52976fe21",
+  "revision": 24,
+  "title": "indigo_agent_scheduler: correct the task reason lists in the documentation",
+  "description": "The AGENT_SCHEDULER_TASKS row of indigo_docs/PROPERTIES.md lists the deferral reasons 'no semester start set' and 'semester starts at <ISO>' twice (introduced by ticket e6e132d4). Remove the duplicates so each reason appears once, keeping the order of the remaining list. Check the other scheduler documents changed by the accounting work (indigo_drivers/agent_scheduler/doc/SCHEDULER.md, SCHEDULER_DATA_MODEL.md, indigo_docs/INDIGO_SCHEDULER_GUIDE.md) for the same duplication or for reason lists that disagree with the code (indigo_drivers/agent_scheduler/indigo_agent_scheduler_accounting.c reason texts) and fix them. Documentation only.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-29T13:04:46.568642Z",
+  "status": "closed",
+  "branch": "ticket/32e9e223-7e6c-436a-8192-96c52976fe21",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3fb5cddb-8347-4fff-aa7b-1db910ab9e87",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T13:04:57.640142Z",
+          "last_activity_at": "2026-12-29T13:06:22.683681Z",
+          "ended_at": "2026-12-29T13:06:22.683681Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 85043.539,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0d1fa3d4-85d2-4e9f-a9a1-6ff9c7e4e710",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T13:07:01.996223Z",
+          "last_activity_at": "2026-12-29T13:07:18.778070Z",
+          "ended_at": "2026-12-29T13:07:18.778070Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 16781.847,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T13:04:57.640142Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/32e9e223-7e6c-436a-8192-96c52976fe21"
+        },
+        {
+          "at": "2026-12-29T13:06:22.683681Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-29T13:07:01.996223Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-29T13:07:18.778070Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 101825.386,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7ef31884-4703-4a55-ab80-061ef96dee8d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-29T13:06:22.683744Z",
+          "last_activity_at": "2026-12-29T13:07:01.996140Z",
+          "ended_at": "2026-12-29T13:07:01.996140Z",
+          "outcome": {
+            "summary": "indigo_docs/PROPERTIES.md:809 (AGENT_SCHEDULER_TASKS row) still says REASON is filled only for an unreachable, deferred or unplanned task and for a task whose constraints fail now; it omits that the running task shows `paused` while the scheduler is paused (indigo_agent_scheduler_select.c:499, hooks excluded). The diff adds this to SCHEDULER.md, SCHEDULER_DATA_MODEL.md and the guide, but not to PROPERTIES.md, so that list still disagrees with the code. Add the same clause there, keeping the row on one line. All other changed statements match the code.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 39312.396,
+          "tokens": null
+        },
+        {
+          "attempt_id": "47c27d89-d998-4051-88a7-1a37ad2ca2c2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T13:07:18.778094Z",
+          "last_activity_at": "2026-12-29T13:07:50.739658Z",
+          "ended_at": "2026-12-29T13:07:50.739658Z",
+          "outcome": {
+            "summary": "Round 2: re-read the 4-file diff (word diff) against indigo_agent_scheduler_accounting.c, _select.c and _publish.c. Verified the added paused clause against select.c:499; all accounting reason texts match; '; semester ... follows at' suffix matches publish.c:618-623; sky-condition-before-quota matches publish.c:576-586; duplicated semester reasons now appear once in the PROPERTIES.md row; table row stays a single line; git diff --check clean; no unrelated changes. Documentation only, no tests run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 31961.564,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T13:06:22.683744Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T13:07:01.996140Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_docs/PROPERTIES.md:809 (AGENT_SCHEDULER_TASKS row) still says REASON is filled only for an unreachable, deferred or unplanned task and for a task whose constraints fail now; it omits that the running task shows `paused` while the scheduler is paused (indigo_agent_scheduler_select.c:499, hooks excluded). The diff adds this to SCHEDULER.md, SCHEDULER_DATA_MODEL.md and the guide, but not to PROPERTIES.md, so that list still disagrees with the code. Add the same clause there, keeping the row on one line. All other changed statements match the code."
+        },
+        {
+          "at": "2026-12-29T13:07:18.778094Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T13:07:50.739658Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2: re-read the 4-file diff (word diff) against indigo_agent_scheduler_accounting.c, _select.c and _publish.c. Verified the added paused clause against select.c:499; all accounting reason texts match; '; semester ... follows at' suffix matches publish.c:618-623; sky-condition-before-quota matches publish.c:576-586; duplicated semester reasons now appear once in the PROPERTIES.md row; table row stays a single line; git diff --check clean; no unrelated changes. Documentation only, no tests run."
+        }
+      ],
+      "result": {
+        "summary": "Round 2: re-read the 4-file diff (word diff) against indigo_agent_scheduler_accounting.c, _select.c and _publish.c. Verified the added paused clause against select.c:499; all accounting reason texts match; '; semester ... follows at' suffix matches publish.c:618-623; sky-condition-before-quota matches publish.c:576-586; duplicated semester reasons now appear once in the PROPERTIES.md row; table row stays a single line; git diff --check clean; no unrelated changes. Documentation only, no tests run.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 71273.96,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4ce4d021-cf24-48bd-b3fc-98213680027d",
+      "event": "ticket/created",
+      "at": "2026-12-29T13:04:46.569308Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b3aa05f7-2997-41e5-aa18-32802576b1e7",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T13:04:46.822921Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d0ddc56e-4854-454b-84ba-8869b62d387f",
+      "event": "task/progress",
+      "at": "2026-12-29T13:04:57.640244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Implementation started on branch ticket/32e9e223-7e6c-436a-8192-96c52976fe21"
+    },
+    {
+      "event_id": "ca211904-95d9-4216-8e62-6eacf3db0e49",
+      "event": "ticket/started",
+      "at": "2026-12-29T13:04:57.641022Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/32e9e223-7e6c-436a-8192-96c52976fe21",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "51ca7221-c03c-4c23-ad28-b99642d6bb53",
+      "event": "task/progress",
+      "at": "2026-12-29T13:05:08.393919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Implementer launched",
+      "attempt_id": "3fb5cddb-8347-4fff-aa7b-1db910ab9e87",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "9a1900d3-06eb-4626-8673-bab89ef6ed55",
+      "event": "task/progress",
+      "at": "2026-12-29T13:05:54.752341Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Removing duplicated reasons and aligning scheduler reason lists with the code"
+    },
+    {
+      "event_id": "553218c3-868f-4a79-9595-7ae8827edf3f",
+      "event": "ticket/note",
+      "at": "2026-12-29T13:05:55.498037Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduced: PROPERTIES.md AGENT_SCHEDULER_TASKS row listed 'no semester start set' and 'semester starts at <ISO>' twice; after the fix each appears once. SCHEDULER.md and the guide were aligned with the reason texts and order in accounting.c and publish.c (source audit).",
+      "tokens": null
+    },
+    {
+      "event_id": "75bba3cb-8c54-467e-ad3c-6f32cc829581",
+      "event": "task/progress",
+      "at": "2026-12-29T13:05:56.201588Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e4a07682-d8da-4107-a4c3-046f405e52b5",
+      "event": "task/progress",
+      "at": "2026-12-29T13:05:56.321490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "80968c56-c8e3-448d-a666-0f065b63ade3",
+      "event": "check/passed",
+      "at": "2026-12-29T13:05:56.326351Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d43cbd66b07594aa81c83efd71218ec149215d19",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "fda71bff-3944-4f52-881b-e959263d6469",
+      "event": "task/progress",
+      "at": "2026-12-29T13:06:13.414570Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "07f4810a-0b11-4ad4-bca5-137fe270f294",
+      "event": "task/progress",
+      "at": "2026-12-29T13:06:13.484310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "859ead14-a034-404c-87fd-200eaa872b63",
+      "event": "check/passed",
+      "at": "2026-12-29T13:06:13.488805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b7ae99d451b4fd0d76613f4005fe751e23408890",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8c3ea82c-81ce-465b-88f1-4eabca90c606",
+      "event": "task/progress",
+      "at": "2026-12-29T13:06:22.683857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d9295cb5-66cd-4dcc-ac15-3536ea5a242f",
+      "event": "review/started",
+      "at": "2026-12-29T13:06:22.684741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e652575d-1937-4b9e-b3d1-13552b32238f",
+      "event": "task/progress",
+      "at": "2026-12-29T13:06:32.598008Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "text": "Reviewer launched",
+      "attempt_id": "7ef31884-4703-4a55-ab80-061ef96dee8d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "9199d67d-64da-43e1-af0d-67c050f3da04",
+      "event": "task/progress",
+      "at": "2026-12-29T13:07:01.996213Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "7ca7b0a6-b6c0-46ab-bf1c-44cf54d179d8",
+      "event": "task/progress",
+      "at": "2026-12-29T13:07:01.996252Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "254e8640-3677-4c91-9cbb-2590c8e46faf",
+      "event": "review/changes_requested",
+      "at": "2026-12-29T13:07:01.996856Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b7ae99d451b4fd0d76613f4005fe751e23408890",
+      "returned": 0
+    },
+    {
+      "event_id": "eb74e14d-66fb-4aa4-9edc-6c52fc804209",
+      "event": "task/progress",
+      "at": "2026-12-29T13:07:12.458947Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2197e3a6-34dc-4fe2-a6f8-f91302b10141",
+      "event": "task/progress",
+      "at": "2026-12-29T13:07:12.528917Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cbf17e0b-9ed7-4045-b36d-8ed4db311de1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "dfb2481c-e4e3-4100-bade-1395fc008800",
+      "event": "check/passed",
+      "at": "2026-12-29T13:07:12.534047Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a5306712c1b5858505004512322bd616d3dd4778",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2d749d08-2c82-45f2-a2a0-8f76fe172b71",
+      "event": "task/progress",
+      "at": "2026-12-29T13:07:18.778180Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "text": "Review started"
+    },
+    {
+      "event_id": "0563b259-7440-4253-88e5-894777746127",
+      "event": "review/started",
+      "at": "2026-12-29T13:07:18.778846Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c3968ad5-8cfa-42c8-b30b-0c65a9752fa8",
+      "event": "task/progress",
+      "at": "2026-12-29T13:07:28.811248Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "text": "Reviewer round 2 launched",
+      "attempt_id": "47c27d89-d998-4051-88a7-1a37ad2ca2c2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "0c86eb5c-8783-4c38-bb99-28133fe86c78",
+      "event": "task/progress",
+      "at": "2026-12-29T13:07:50.739740Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6ff637e7-68bb-4f2f-aabe-5e34386feb52",
+      "event": "review/passed",
+      "at": "2026-12-29T13:07:50.740431Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c7c499da-dcf8-4de6-90a6-90d551865198",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a5306712c1b5858505004512322bd616d3dd4778",
+      "returned": 0
+    },
+    {
+      "event_id": "107fc959-82bb-42ba-b8f5-6cc72c6db62f",
+      "event": "ticket/title_changed",
+      "at": "2026-12-29T13:08:23.140663Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_docs: duplicated deferral reasons in the AGENT_SCHEDULER_TASKS row of PROPERTIES.md",
+      "title": "indigo_agent_scheduler: correct the task reason lists in the documentation"
+    },
+    {
+      "event_id": "81efcf99-8bc2-4504-9473-4050296ad9cf",
+      "event": "ticket/closed",
+      "at": "2026-12-29T13:08:23.469850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T13:08:23.469803Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "0e6910d64f703d3d572850978346b50a92fb472e"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d43cbd66b07594aa81c83efd71218ec149215d19",
+        "tree": "b3ff308fd87b6439f56c43bf28d3272d63a88ac2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T13:05:56.320786Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/32e9e223-7e6c-436a-8192-96c52976fe21/b3ff308fd87b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b7ae99d451b4fd0d76613f4005fe751e23408890",
+        "tree": "526be24e62b5860b25f141a606ddc1d7caf92d78",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T13:06:13.483586Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/32e9e223-7e6c-436a-8192-96c52976fe21/526be24e62b5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a5306712c1b5858505004512322bd616d3dd4778",
+        "tree": "c18b631b2d59d82897b5f5a1b69e392a4d1a2780",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T13:07:12.528055Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/32e9e223-7e6c-436a-8192-96c52976fe21/c18b631b2d59-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_docs/PROPERTIES.md:809 (AGENT_SCHEDULER_TASKS row) still says REASON is filled only for an unreachable, deferred or unplanned task and for a task whose constraints fail now; it omits that the running task shows `paused` while the scheduler is paused (indigo_agent_scheduler_select.c:499, hooks excluded). The diff adds this to SCHEDULER.md, SCHEDULER_DATA_MODEL.md and the guide, but not to PROPERTIES.md, so that list still disagrees with the code. Add the same clause there, keeping the row on one line. All other changed statements match the code.",
+        "coverage": "git diff of the 4 files; reason texts in accounting.c (scheduler_accounting_check), select.c scheduler_task_row/shown_block, publish.c unplanned reasons, suffix and precedence; duplicates counted in the PROPERTIES.md row",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b7ae99d451b4fd0d76613f4005fe751e23408890",
+        "tree": "526be24e62b5860b25f141a606ddc1d7caf92d78",
+        "at": "2026-12-29T13:07:01.996114Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Round 2: re-read the 4-file diff (word diff) against indigo_agent_scheduler_accounting.c, _select.c and _publish.c. Verified the added paused clause against select.c:499; all accounting reason texts match; '; semester ... follows at' suffix matches publish.c:618-623; sky-condition-before-quota matches publish.c:576-586; duplicated semester reasons now appear once in the PROPERTIES.md row; table row stays a single line; git diff --check clean; no unrelated changes. Documentation only, no tests run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a5306712c1b5858505004512322bd616d3dd4778",
+        "tree": "c18b631b2d59d82897b5f5a1b69e392a4d1a2780",
+        "at": "2026-12-29T13:07:50.739631Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-29T13:05:55.497494Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduced: PROPERTIES.md AGENT_SCHEDULER_TASKS row listed 'no semester start set' and 'semester starts at <ISO>' twice; after the fix each appears once. SCHEDULER.md and the guide were aligned with the reason texts and order in accounting.c and publish.c (source audit).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "0e6910d64f703d3d572850978346b50a92fb472e",
+      "tree": "c18b631b2d59d82897b5f5a1b69e392a4d1a2780",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T13:08:23.346083Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-29T13:04:46.568642Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T13:04:46.822825Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 173099.346,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 37,
+    "sha256": "c53375523a1484a754abce6b009b404d95dafcb2934fa9a3767f5309a9a5def0"
+  }
+}
