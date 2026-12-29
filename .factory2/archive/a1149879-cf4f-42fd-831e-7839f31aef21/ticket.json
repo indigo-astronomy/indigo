@@ -1,0 +1,1244 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a1149879-cf4f-42fd-831e-7839f31aef21",
+  "revision": 64,
+  "title": "indigo_agent_scheduler: project ID rule, titles and expiry at the semester switch",
+  "description": "Project accounting of the scheduler agent (indigo_drivers/agent_scheduler, scheduler.html).\n1. Project ID format: the @project value is the project ID assigned by the committee and is constant (no rename, no aliases), one word of ASCII letters, digits, dots and dashes, 1 to 56 characters. AGENT_SCHEDULER_PROJECT refuses other IDs for new projects. A project already saved in the configuration with an ID outside the rule still loads, with a warning, so an upgrade keeps its account. A task whose @project breaks the rule stays unknown while accounting is on.\n2. TITLE: optional descriptive title of a project, a new TITLE item of AGENT_SCHEDULER_PROJECT (empty keeps it, '-' clears it), a TITLE column after PROJECT in AGENT_SCHEDULER_PROJECTS, saved in the configuration, shown and filterable in the web page Projects table and the project dialog. Not written to the tasks, the FITS headers or the history. NOTE stays the reason of ADJUST.\n3. Expiry at the semester switch: at the switch to the queued semester a project without a NEXT_QUOTA expires (its tasks stay deferred) instead of keeping its quota, unless it has a per-project 'continues' flag, which carries its quota into the next semester (for long programmes and carry-over). This changes the behaviour committed in e6e132d4.\nUpdate indigo_names.h, PROPERTIES.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, INDIGO_SCHEDULER_GUIDE.md, the integration and page tests, and bump DRIVER_VERSION. Design stage first.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-29T17:08:19.187136Z",
+  "status": "closed",
+  "branch": "ticket/a1149879-cf4f-42fd-831e-7839f31aef21",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "70294149-52d0-48af-b300-a6f7f40cdd28",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T18:00:32.061880Z",
+          "last_activity_at": "2026-12-29T20:15:45.545363Z",
+          "ended_at": "2026-12-29T20:15:45.545363Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 8113483.483,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0d477876-900d-4418-9f8a-74f7d82c8ae4",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T20:19:15.875232Z",
+          "last_activity_at": "2026-12-29T20:44:49.663873Z",
+          "ended_at": "2026-12-29T20:44:49.663873Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1533788.641,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T18:00:32.061880Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/a1149879-cf4f-42fd-831e-7839f31aef21"
+        },
+        {
+          "at": "2026-12-29T20:15:45.545363Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-29T20:19:15.875232Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-29T20:44:49.663873Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 9647272.124,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d3c0d707-2bf2-4ea3-9b7f-0d7339436a7c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-29T18:00:32.240609Z",
+          "last_activity_at": "2026-12-29T18:11:31.848346Z",
+          "ended_at": "2026-12-29T18:11:31.848346Z",
+          "outcome": {
+            "summary": "Owner: the project ID is constant. No rename, no aliases or former IDs. Remove section 4 and everything that depends on it (RENAME_PROJECT, ALIASES column and item, rename event, questions 1, 3, 4, 6, 7 and the ALIASES part of 8). Keep the ID rule, TITLE and expiry with CONTINUES.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 659607.737,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f38ea6e1-fc8f-4486-80cc-78200811c307",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T18:54:35.477645Z",
+          "last_activity_at": "2026-12-29T18:54:35.477673Z",
+          "ended_at": "2026-12-29T18:54:35.477673Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.028,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T18:00:32.240609Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-29T18:11:31.848346Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Owner: the project ID is constant. No rename, no aliases or former IDs. Remove section 4 and everything that depends on it (RENAME_PROJECT, ALIASES column and item, rename event, questions 1, 3, 4, 6, 7 and the ALIASES part of 8). Keep the ID rule, TITLE and expiry with CONTINUES."
+        },
+        {
+          "at": "2026-12-29T18:54:35.477645Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design presented"
+        },
+        {
+          "at": "2026-12-29T18:54:35.477673Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 659607.765,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "071abbd7-b80e-42ab-8288-60972115c440",
+      "title": "Mockup",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a834df78-1ba7-4ba7-908d-4230d81298cf",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-29T18:54:44.369333Z",
+          "last_activity_at": "2026-12-29T19:31:13.989742Z",
+          "ended_at": "2026-12-29T19:31:13.989742Z",
+          "outcome": {
+            "summary": "Approved mockup.png",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2189620.409,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T18:54:44.369333Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Mockup started"
+        },
+        {
+          "at": "2026-12-29T19:31:13.989742Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved mockup.png"
+        }
+      ],
+      "result": {
+        "summary": "Approved mockup.png",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "mockup",
+      "action": "implement",
+      "workflow_step": "mockup/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2189620.409,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2913ae37-9707-440c-bf30-0092b854311c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "32153dc4-4f4d-427c-83ab-6f72fa5b510a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-29T20:15:45.545398Z",
+          "last_activity_at": "2026-12-29T20:19:15.875149Z",
+          "ended_at": "2026-12-29T20:19:15.875149Z",
+          "outcome": {
+            "summary": "1) indigo_drivers/agent_scheduler/indigo_agent_scheduler_accounting.c:182-185 (scheduler_accounting_set): the ID rule is applied whenever scheduler_accounting_find() misses, and find() searches only the current projects. A next-only project restored from the configuration with a legacy ID (accepted by set_next_quota(legacy=true), unit test test_next_quotas 'Lunar 2028') therefore cannot be given a QUOTA: AGENT_SCHEDULER_PROJECT PROJECT='Lunar 2028' QUOTA=5 is refused with 'a project ID is 1 to 56 ...', while NEXT_QUOTA and TITLE on the same project are accepted. The design (section 2, 'Not applied to: a request that names an existing project') and the page (schedulerProjectDialogCheck treats the row as existing, no nameError, so Change sends and gets Alert) both expect it to be accepted. Fix: skip new_name_valid() also when scheduler_accounting_find_next(acc, key) >= 0, and add a unit assertion (legacy next-only entry + set(..., legacy=false, has_quota) succeeds). 2) indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c:1254-1274 (continues_value): the value is copied into char value[8] before the trailing spaces are removed, so 'yes' or 'no' followed by enough spaces/tabs to exceed 7 characters (e.g. 'yes     ') leaves *text != 0 and is refused with 'CONTINUES must be yes or no', contradicting the comment ('without regard to ... the spaces around'). Trim first (e.g. trim into an INDIGO_VALUE_SIZE buffer, or skip trailing blanks before the length check).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 210329.751,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a22a7845-04fd-4c28-8afb-19a93b79a489",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-29T20:44:49.663925Z",
+          "last_activity_at": "2026-12-29T20:45:14.291821Z",
+          "ended_at": "2026-12-29T20:45:14.291821Z",
+          "outcome": {
+            "summary": "Recheck of the diff fd43869e2..e50a6168a (tree b417535428ac): the ID rule is skipped for a next-only project in scheduler_accounting_set, a next-only project becoming current keeps its stored ID spelling (consistent with 'a known project keeps its spelling' in PROPERTIES.md/SCHEDULER.md and with the switch, which already copies the entry name), continues_value trims both ends before the length check. Unit and integration additions assert both fixes. No tests rerun: implementer's whitespace, unit, page 70/70 and integration 388/388 pass on this tree.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 24627.896,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-29T20:15:45.545398Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T20:19:15.875149Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) indigo_drivers/agent_scheduler/indigo_agent_scheduler_accounting.c:182-185 (scheduler_accounting_set): the ID rule is applied whenever scheduler_accounting_find() misses, and find() searches only the current projects. A next-only project restored from the configuration with a legacy ID (accepted by set_next_quota(legacy=true), unit test test_next_quotas 'Lunar 2028') therefore cannot be given a QUOTA: AGENT_SCHEDULER_PROJECT PROJECT='Lunar 2028' QUOTA=5 is refused with 'a project ID is 1 to 56 ...', while NEXT_QUOTA and TITLE on the same project are accepted. The design (section 2, 'Not applied to: a request that names an existing project') and the page (schedulerProjectDialogCheck treats the row as existing, no nameError, so Change sends and gets Alert) both expect it to be accepted. Fix: skip new_name_valid() also when scheduler_accounting_find_next(acc, key) >= 0, and add a unit assertion (legacy next-only entry + set(..., legacy=false, has_quota) succeeds). 2) indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c:1254-1274 (continues_value): the value is copied into char value[8] before the trailing spaces are removed, so 'yes' or 'no' followed by enough spaces/tabs to exceed 7 characters (e.g. 'yes     ') leaves *text != 0 and is refused with 'CONTINUES must be yes or no', contradicting the comment ('without regard to ... the spaces around'). Trim first (e.g. trim into an INDIGO_VALUE_SIZE buffer, or skip trailing blanks before the length check)."
+        },
+        {
+          "at": "2026-12-29T20:44:49.663925Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-29T20:45:14.291821Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the diff fd43869e2..e50a6168a (tree b417535428ac): the ID rule is skipped for a next-only project in scheduler_accounting_set, a next-only project becoming current keeps its stored ID spelling (consistent with 'a known project keeps its spelling' in PROPERTIES.md/SCHEDULER.md and with the switch, which already copies the entry name), continues_value trims both ends before the length check. Unit and integration additions assert both fixes. No tests rerun: implementer's whitespace, unit, page 70/70 and integration 388/388 pass on this tree."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of the diff fd43869e2..e50a6168a (tree b417535428ac): the ID rule is skipped for a next-only project in scheduler_accounting_set, a next-only project becoming current keeps its stored ID spelling (consistent with 'a known project keeps its spelling' in PROPERTIES.md/SCHEDULER.md and with the switch, which already copies the entry name), continues_value trims both ends before the length check. Unit and integration additions assert both fixes. No tests rerun: implementer's whitespace, unit, page 70/70 and integration 388/388 pass on this tree.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 234957.647,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "45740524-398e-4bfe-b40a-e00e04152fd5",
+      "event": "ticket/created",
+      "at": "2026-12-29T17:08:19.188169Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full-ui"
+    },
+    {
+      "event_id": "87846fc6-eb53-4e33-a115-52b2b4abd2bc",
+      "event": "ticket/confirmed",
+      "at": "2026-12-29T18:00:21.368768Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full-ui",
+      "corrected": null
+    },
+    {
+      "event_id": "a7a7a58c-15b1-4270-9a25-cb7e9260aafa",
+      "event": "task/progress",
+      "at": "2026-12-29T18:00:32.062018Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Implementation started on branch ticket/a1149879-cf4f-42fd-831e-7839f31aef21"
+    },
+    {
+      "event_id": "743f752a-9723-4a31-8781-1b94083ade6f",
+      "event": "ticket/started",
+      "at": "2026-12-29T18:00:32.062950Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/a1149879-cf4f-42fd-831e-7839f31aef21",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "fc9e4ee2-25b6-487f-a681-43d85b07d19a",
+      "event": "task/progress",
+      "at": "2026-12-29T18:00:32.240686Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "text": "Design started"
+    },
+    {
+      "event_id": "c24c41e6-0a46-496a-975c-e84fb341fae2",
+      "event": "stage/started",
+      "at": "2026-12-29T18:00:32.241241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd"
+    },
+    {
+      "event_id": "381b36fc-ab63-4810-a0eb-b970bb0a631a",
+      "event": "task/progress",
+      "at": "2026-12-29T18:01:00.772869Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "text": "Design worker launched; reading accounting code",
+      "attempt_id": "d3c0d707-2bf2-4ea3-9b7f-0d7339436a7c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7a88048e-1567-49c6-8ab0-e32ded627e0f",
+      "event": "task/progress",
+      "at": "2026-12-29T18:05:53.888886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "text": "Writing design.md"
+    },
+    {
+      "event_id": "8c886052-c0af-4316-94be-664b18795d3e",
+      "event": "task/progress",
+      "at": "2026-12-29T18:07:41.635083Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "text": "design.md written, 10 open questions for the owner"
+    },
+    {
+      "event_id": "30a49ae2-3e1e-4bc4-a88f-28dfe626bc54",
+      "event": "stage/presented",
+      "at": "2026-12-29T18:08:09.170902Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "3c2a32c5-c8d4-4cea-b943-9229f46da208",
+      "event": "task/progress",
+      "at": "2026-12-29T18:11:31.848447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "text": "Design returned by the owner"
+    },
+    {
+      "event_id": "1011bdd7-d0ed-4c0c-a76a-37ee743a4af1",
+      "event": "stage/returned",
+      "at": "2026-12-29T18:11:31.849282Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "file": "design.md"
+    },
+    {
+      "event_id": "14b85be5-392f-4058-8441-03e35aeb1f92",
+      "event": "ticket/title_changed",
+      "at": "2026-12-29T18:11:39.215706Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: project IDs, titles, renames and expiry at the semester switch",
+      "title": "indigo_agent_scheduler: project ID rule, titles and expiry at the semester switch"
+    },
+    {
+      "event_id": "55afd26f-202b-410b-8bb0-4004eede5a96",
+      "event": "ticket/description_changed",
+      "at": "2026-12-29T18:11:39.215751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Project accounting of the scheduler agent (indigo_drivers/agent_scheduler, scheduler.html).\n1. Project ID format: the @project value is the project ID assigned by the committee, one word of ASCII letters, digits, dots and dashes, 1 to 56 characters. AGENT_SCHEDULER_PROJECT refuses other IDs for new projects. A project already saved in the configuration with an ID outside the rule still loads, with a warning, so an upgrade keeps its account. A task whose @project breaks the rule stays unknown while accounting is on.\n2. TITLE: optional descriptive title of a project, a new TITLE item of AGENT_SCHEDULER_PROJECT (empty keeps it, '-' clears it), a TITLE column after PROJECT in AGENT_SCHEDULER_PROJECTS, saved in the configuration, shown and filterable in the web page Projects table and the project dialog. Not written to the tasks, the FITS headers or the history. NOTE stays the reason of ADJUST.\n3. Rename: a project ID can be renamed keeping its account; the old ID stays as an alias, so tasks whose @project still names it are charged to the same project; the history records a rename event; aliases are saved in the configuration and count toward no extra project. Uploaded task text is never changed.\n4. Expiry at the semester switch: at the switch to the queued semester a project without a NEXT_QUOTA expires (its tasks stay deferred / unknown) instead of keeping its quota, unless it has a per-project 'continues' flag, which carries its quota into the next semester (for long programmes and carry-over). This changes the behaviour committed in e6e132d4.\nUpdate indigo_names.h, PROPERTIES.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, INDIGO_SCHEDULER_GUIDE.md, the integration and page tests, and bump DRIVER_VERSION. Design stage first; open details (alias limits, rename message, whether an expired project keeps its row, the continues flag name) are settled in the design.",
+      "description": "Project accounting of the scheduler agent (indigo_drivers/agent_scheduler, scheduler.html).\n1. Project ID format: the @project value is the project ID assigned by the committee and is constant (no rename, no aliases), one word of ASCII letters, digits, dots and dashes, 1 to 56 characters. AGENT_SCHEDULER_PROJECT refuses other IDs for new projects. A project already saved in the configuration with an ID outside the rule still loads, with a warning, so an upgrade keeps its account. A task whose @project breaks the rule stays unknown while accounting is on.\n2. TITLE: optional descriptive title of a project, a new TITLE item of AGENT_SCHEDULER_PROJECT (empty keeps it, '-' clears it), a TITLE column after PROJECT in AGENT_SCHEDULER_PROJECTS, saved in the configuration, shown and filterable in the web page Projects table and the project dialog. Not written to the tasks, the FITS headers or the history. NOTE stays the reason of ADJUST.\n3. Expiry at the semester switch: at the switch to the queued semester a project without a NEXT_QUOTA expires (its tasks stay deferred) instead of keeping its quota, unless it has a per-project 'continues' flag, which carries its quota into the next semester (for long programmes and carry-over). This changes the behaviour committed in e6e132d4.\nUpdate indigo_names.h, PROPERTIES.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md, INDIGO_SCHEDULER_GUIDE.md, the integration and page tests, and bump DRIVER_VERSION. Design stage first."
+    },
+    {
+      "event_id": "d8769221-80b3-40bd-a486-402935e076ec",
+      "event": "task/progress",
+      "at": "2026-12-29T18:11:49.298353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Revising design.md: IDs constant, removing rename and aliases"
+    },
+    {
+      "event_id": "17b162a4-8dda-4f00-a53b-2b2da8427915",
+      "event": "task/progress",
+      "at": "2026-12-29T18:12:56.528143Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "design.md revision 2 written (IDs constant), 5 open questions"
+    },
+    {
+      "event_id": "a21c93bc-6c71-405c-901c-8343065fc888",
+      "event": "stage/presented",
+      "at": "2026-12-29T18:13:14.743483Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "ed338dbc-24c6-4273-a8a0-e118db2350fb",
+      "event": "ticket/note",
+      "at": "2026-12-29T18:54:35.340922Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner approved design revision 2 with all five recommendations: CONTINUES keeps the full quota with USED reset; expired project keeps its row (revived by QUOTA); EXPIRED is restore-only, unpublished; RESET expires nothing; flag name CONTINUES.",
+      "tokens": null
+    },
+    {
+      "event_id": "3651c184-0fa0-4e6f-9263-ef8a0e873d72",
+      "event": "task/progress",
+      "at": "2026-12-29T18:54:35.477741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "80eb091b-8589-4782-94f1-a9b845d3d476",
+      "event": "stage/approved",
+      "at": "2026-12-29T18:54:35.478376Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "61793559-8142-42a8-a0c5-08827e3107fd",
+      "file": "design.md"
+    },
+    {
+      "event_id": "56cf0b58-1413-47e3-8c26-39d40c19e8ae",
+      "event": "task/progress",
+      "at": "2026-12-29T18:54:44.369417Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "071abbd7-b80e-42ab-8288-60972115c440",
+      "text": "Mockup started"
+    },
+    {
+      "event_id": "fdbbe80f-110a-4445-b35a-ead7986d7980",
+      "event": "stage/started",
+      "at": "2026-12-29T18:54:44.370073Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "mockup",
+      "task_id": "071abbd7-b80e-42ab-8288-60972115c440"
+    },
+    {
+      "event_id": "7cdb9be7-d6df-455a-8df3-08a52b305684",
+      "event": "task/progress",
+      "at": "2026-12-29T18:55:01.470641Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "071abbd7-b80e-42ab-8288-60972115c440",
+      "text": "Mockup worker started",
+      "attempt_id": "a834df78-1ba7-4ba7-908d-4230d81298cf",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "35657026-9113-47cd-b62f-d7905be1dcd3",
+      "event": "task/progress",
+      "at": "2026-12-29T18:56:20.051286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "071abbd7-b80e-42ab-8288-60972115c440",
+      "text": "Writing mockup.html from the current scheduler.html styles"
+    },
+    {
+      "event_id": "c2df6256-3ba6-4eaf-98a3-8ccdf475f078",
+      "event": "task/progress",
+      "at": "2026-12-29T18:58:09.518777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "071abbd7-b80e-42ab-8288-60972115c440",
+      "text": "Mockup written: mockup.html and mockup.png in the ticket directory, 5 open questions in it"
+    },
+    {
+      "event_id": "0c5fe4ad-73f5-4f84-b7a0-5012c981c441",
+      "event": "stage/presented",
+      "at": "2026-12-29T18:58:28.282627Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "mockup",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "1907bfe0-fa5b-4ca0-ae64-f28662392106",
+      "event": "ticket/note",
+      "at": "2026-12-29T19:31:13.858292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner approved the mockup with these decisions on its open questions: (1) a project row whose saved ID breaks the ID rule gets a small warning icon (tooltip: not a project ID by the current rule); (2) the End semester confirmation also shows the switch counts (quotas changed, continued, expired, added) while a next semester is queued; (3) CONTINUES is a badge next to State, no separate page column; (4) the Next column shows 'continues <quota>'; (5) expired rows are not tinted, the Edit dialog is titled \"Edit the project '<ID>'\" with a Change button.",
+      "tokens": null
+    },
+    {
+      "event_id": "c7f05957-1e12-47df-89ca-fbbab4e2bbf5",
+      "event": "task/progress",
+      "at": "2026-12-29T19:31:13.989818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "071abbd7-b80e-42ab-8288-60972115c440",
+      "text": "Mockup approved: mockup.png"
+    },
+    {
+      "event_id": "342c67da-e977-445c-86a9-d6aee482e6e3",
+      "event": "stage/approved",
+      "at": "2026-12-29T19:31:13.990452Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "mockup",
+      "task_id": "071abbd7-b80e-42ab-8288-60972115c440",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "e27fab30-a1ba-4765-85b4-c1d2e68ae7bf",
+      "event": "task/progress",
+      "at": "2026-12-29T19:31:39.334845Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Implementer started: reading design, mockup and scheduler accounting code",
+      "attempt_id": "70294149-52d0-48af-b300-a6f7f40cdd28",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f6e365c3-cd7e-48f7-a815-8c0df883df24",
+      "event": "task/progress",
+      "at": "2026-12-29T19:37:24.261283Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Agent C changes drafted; building indigo_libs and agent_scheduler"
+    },
+    {
+      "event_id": "0aa0ad1a-9ead-4b59-b320-dac05534d97d",
+      "event": "task/progress",
+      "at": "2026-12-29T19:40:55.235038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Unit tests pass; updating the scheduler integration tests"
+    },
+    {
+      "event_id": "f2d3dc4d-e4ad-40a2-b231-4139855ca4f5",
+      "event": "task/progress",
+      "at": "2026-12-29T19:44:29.227731Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Running scheduler integration tests filtered to accounting cases"
+    },
+    {
+      "event_id": "f98a250f-f635-4db7-9454-047715584ddc",
+      "event": "task/progress",
+      "at": "2026-12-29T19:49:20.740936Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Page changes drafted; running the scheduler page tests"
+    },
+    {
+      "event_id": "16b5e051-d92f-4850-87a1-b89d4c810d34",
+      "event": "task/progress",
+      "at": "2026-12-29T19:51:34.245787Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Page tests pass (70); updating PROPERTIES.md, SCHEDULER.md, data model and guide"
+    },
+    {
+      "event_id": "72564a24-afea-48b6-abd8-36419d3f9e9e",
+      "event": "task/progress",
+      "at": "2026-12-29T19:54:28.894633Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Docs updated; running flow checks, page test and the full scheduler integration suite"
+    },
+    {
+      "event_id": "96bf80a4-e645-42f5-bf78-f773e744678c",
+      "event": "task/progress",
+      "at": "2026-12-29T19:54:36.206337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3033135f-a12a-415e-92ee-33c245b33de9",
+      "event": "task/progress",
+      "at": "2026-12-29T19:54:36.276784Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "37a4b888-ec13-481a-a20f-94e6cf9d8c23",
+      "event": "task/progress",
+      "at": "2026-12-29T19:54:36.282737Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "cc81fd25-fe80-41ef-a202-17d226bced83",
+      "event": "task/progress",
+      "at": "2026-12-29T20:02:25.950941Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fe4777df-c052-47c8-903a-f1c9d62a0ac2",
+      "event": "check/passed",
+      "at": "2026-12-29T20:02:25.956900Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fd43869e293aefe6ba14b454497481610f2359b8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "23bb16e9-d155-4106-8e6f-defc0841d334",
+      "event": "task/progress",
+      "at": "2026-12-29T20:02:43.442263Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "503a2a76-1b9f-4ada-9c54-5fa8c55e5967",
+      "event": "task/progress",
+      "at": "2026-12-29T20:02:44.164355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "bb2e119e-f9e1-4536-97d1-b4468b8bc54b",
+      "event": "check/passed",
+      "at": "2026-12-29T20:02:44.170383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fd43869e293aefe6ba14b454497481610f2359b8",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "a51bd263-d1c9-4a9b-a69b-e67aa131f808",
+      "event": "task/progress",
+      "at": "2026-12-29T20:02:55.587674Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "d9341453-212c-4ec2-87fe-58f633969481",
+      "event": "task/progress",
+      "at": "2026-12-29T20:13:50.944461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "7d267312-127d-4b19-81f0-4d508f2a6db5",
+      "event": "check/passed",
+      "at": "2026-12-29T20:13:50.963505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fd43869e293aefe6ba14b454497481610f2359b8",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3f7c47d5-da4b-4404-a18f-358ac59356af",
+      "event": "task/progress",
+      "at": "2026-12-29T20:15:18.645884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Implementation done: whitespace+unit pass, page test 70/70, scheduler integration 388/388"
+    },
+    {
+      "event_id": "14f492f1-397b-41a9-ae5f-1d965dbb2fb7",
+      "event": "task/progress",
+      "at": "2026-12-29T20:15:45.545463Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2913ae37-9707-440c-bf30-0092b854311c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a27b09aa-5737-4f9d-b2b9-e8df96635a8a",
+      "event": "review/started",
+      "at": "2026-12-29T20:15:45.546163Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "50770ede-3bd3-4fb0-b9bb-595722ca8f1b",
+      "event": "task/progress",
+      "at": "2026-12-29T20:16:02.000286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2913ae37-9707-440c-bf30-0092b854311c",
+      "text": "Reviewer started: reading diff and design",
+      "attempt_id": "32153dc4-4f4d-427c-83ab-6f72fa5b510a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5fd993d7-996a-418f-8d0f-4bbb83536114",
+      "event": "task/progress",
+      "at": "2026-12-29T20:19:15.875223Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2913ae37-9707-440c-bf30-0092b854311c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "784d9411-79ee-43ef-8724-68e941de0d76",
+      "event": "task/progress",
+      "at": "2026-12-29T20:19:15.875261Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "19bcc2b3-de76-4131-8d1f-785e582062d8",
+      "event": "review/changes_requested",
+      "at": "2026-12-29T20:19:15.876022Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2913ae37-9707-440c-bf30-0092b854311c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "fd43869e293aefe6ba14b454497481610f2359b8",
+      "returned": 0
+    },
+    {
+      "event_id": "447df326-c190-4968-b946-51eac17b5075",
+      "event": "task/progress",
+      "at": "2026-12-29T20:20:34.152625Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Review fixes: ID rule skipped for next-only projects, CONTINUES trimmed before the length check; running unit and targeted integration tests"
+    },
+    {
+      "event_id": "741688fc-d85c-4735-b78c-fe7672740f13",
+      "event": "task/progress",
+      "at": "2026-12-29T20:21:09.450107Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Running flow check (whitespace, unit)"
+    },
+    {
+      "event_id": "49331d73-fc7f-4222-98fe-284e1d36174e",
+      "event": "task/progress",
+      "at": "2026-12-29T20:21:09.780891Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f1cec353-0f12-4a7a-9292-31c724b5af14",
+      "event": "task/progress",
+      "at": "2026-12-29T20:21:09.908097Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d67c3021-1f79-4687-bcc4-31787f03e780",
+      "event": "task/progress",
+      "at": "2026-12-29T20:21:09.929021Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e8834baa-2a23-4532-a558-21a0a4449093",
+      "event": "task/progress",
+      "at": "2026-12-29T20:28:24.097476Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2f04bac4-cd49-4518-9eb9-77b737c66473",
+      "event": "check/passed",
+      "at": "2026-12-29T20:28:24.104779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e50a6168ad629b35499625b47508bd1e8644ae2f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2f05653a-35ff-4f6b-959e-5d26ac16e105",
+      "event": "task/progress",
+      "at": "2026-12-29T20:29:14.511071Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Configured checks pass; running the page test"
+    },
+    {
+      "event_id": "03356d9d-5454-4f5b-90f0-53bbf60a5a54",
+      "event": "task/progress",
+      "at": "2026-12-29T20:29:14.702347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "c077740c-0c21-44a1-97f7-6c7d3b3736ee",
+      "event": "task/progress",
+      "at": "2026-12-29T20:29:15.375425Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c6a702f9-9e0a-4d71-8798-1a77433f8216",
+      "event": "check/passed",
+      "at": "2026-12-29T20:29:15.381953Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e50a6168ad629b35499625b47508bd1e8644ae2f",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "9cdfb149-b41b-437d-9b68-5b497abc7200",
+      "event": "task/progress",
+      "at": "2026-12-29T20:29:20.584786Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Page test 70/70; running the full scheduler integration suite"
+    },
+    {
+      "event_id": "d33c4a7d-68a1-4074-bc59-b6e58d4df1a5",
+      "event": "task/progress",
+      "at": "2026-12-29T20:29:20.778187Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "6740b3f8-43ab-4b8e-87d5-18629c7afd72",
+      "event": "task/progress",
+      "at": "2026-12-29T20:41:33.857487Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "42de241a-329c-4eb6-844b-c3653362990c",
+      "event": "check/passed",
+      "at": "2026-12-29T20:41:33.864009Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e50a6168ad629b35499625b47508bd1e8644ae2f",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "b0477ef6-db14-4357-a5b9-9badc26d4ed2",
+      "event": "task/progress",
+      "at": "2026-12-29T20:44:34.603416Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bd5be4e6-58c3-42c9-bd2a-3c7b949b7c0d",
+      "text": "Review fixes done: configured checks pass, page 70/70, scheduler integration 388/388"
+    },
+    {
+      "event_id": "698ff7b8-4495-4e5a-950e-33fb7e8ddf7b",
+      "event": "task/progress",
+      "at": "2026-12-29T20:44:49.664084Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2913ae37-9707-440c-bf30-0092b854311c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ba54590a-7bd6-4bb3-8fa3-376947ce934d",
+      "event": "review/started",
+      "at": "2026-12-29T20:44:49.665076Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "a4f751a9-47ca-48df-9bd6-b2ab508c9daa",
+      "event": "task/progress",
+      "at": "2026-12-29T20:45:14.291895Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2913ae37-9707-440c-bf30-0092b854311c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bd800a25-9163-4002-9303-b0c314e396d2",
+      "event": "review/passed",
+      "at": "2026-12-29T20:45:14.292724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2913ae37-9707-440c-bf30-0092b854311c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e50a6168ad629b35499625b47508bd1e8644ae2f",
+      "returned": 0
+    },
+    {
+      "event_id": "46fa4d1b-4d41-49fd-b97e-72ea5cb5859c",
+      "event": "ticket/closed",
+      "at": "2026-12-29T21:00:30.685103Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-29T21:00:30.685073Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "b134753c011e40372e82e935951600874fc22749"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full-ui",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fd43869e293aefe6ba14b454497481610f2359b8",
+        "tree": "8c491abd746b56c2857ad0f54b2fbcca5e6d7a0f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T19:54:36.275700Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/a1149879-cf4f-42fd-831e-7839f31aef21/8c491abd746b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "fd43869e293aefe6ba14b454497481610f2359b8",
+        "tree": "8c491abd746b56c2857ad0f54b2fbcca5e6d7a0f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T20:02:25.949772Z",
+        "duration_s": 469.7,
+        "log": "/tmp/factory-flow/a1149879-cf4f-42fd-831e-7839f31aef21/8c491abd746b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "fd43869e293aefe6ba14b454497481610f2359b8",
+        "tree": "8c491abd746b56c2857ad0f54b2fbcca5e6d7a0f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T20:13:50.938632Z",
+        "duration_s": 655.4,
+        "log": "/tmp/factory-flow/a1149879-cf4f-42fd-831e-7839f31aef21/8c491abd746b-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e50a6168ad629b35499625b47508bd1e8644ae2f",
+        "tree": "b417535428ac8f55341cb19e4302a76cada4f0d1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T20:21:09.901974Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/a1149879-cf4f-42fd-831e-7839f31aef21/b417535428ac-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e50a6168ad629b35499625b47508bd1e8644ae2f",
+        "tree": "b417535428ac8f55341cb19e4302a76cada4f0d1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T20:28:24.095679Z",
+        "duration_s": 434.2,
+        "log": "/tmp/factory-flow/a1149879-cf4f-42fd-831e-7839f31aef21/b417535428ac-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "e50a6168ad629b35499625b47508bd1e8644ae2f",
+        "tree": "b417535428ac8f55341cb19e4302a76cada4f0d1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-29T20:41:33.855793Z",
+        "duration_s": 733.1,
+        "log": "/tmp/factory-flow/a1149879-cf4f-42fd-831e-7839f31aef21/b417535428ac-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) indigo_drivers/agent_scheduler/indigo_agent_scheduler_accounting.c:182-185 (scheduler_accounting_set): the ID rule is applied whenever scheduler_accounting_find() misses, and find() searches only the current projects. A next-only project restored from the configuration with a legacy ID (accepted by set_next_quota(legacy=true), unit test test_next_quotas 'Lunar 2028') therefore cannot be given a QUOTA: AGENT_SCHEDULER_PROJECT PROJECT='Lunar 2028' QUOTA=5 is refused with 'a project ID is 1 to 56 ...', while NEXT_QUOTA and TITLE on the same project are accepted. The design (section 2, 'Not applied to: a request that names an existing project') and the page (schedulerProjectDialogCheck treats the row as existing, no nameError, so Change sends and gets Alert) both expect it to be accepted. Fix: skip new_name_valid() also when scheduler_accounting_find_next(acc, key) >= 0, and add a unit assertion (legacy next-only entry + set(..., legacy=false, has_quota) succeeds). 2) indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c:1254-1274 (continues_value): the value is copied into char value[8] before the trailing spaces are removed, so 'yes' or 'no' followed by enough spaces/tabs to exceed 7 characters (e.g. 'yes     ') leaves *text != 0 and is refused with 'CONTINUES must be yes or no', contradicting the comment ('without regard to ... the spaces around'). Trim first (e.g. trim into an INDIGO_VALUE_SIZE buffer, or skip trailing blanks before the length check).",
+        "coverage": "Read the full C, page and doc diff against design rev 2 and the owner's mockup notes; traced restore (expired, legacy, pre-change configuration, queued semester), switch counts/semantics, plan input, ADJUST/QUOTA revival, RESET, PROJECTS header consumers (only scheduler.html; older-agent header handled by name and tested), End-semester hint clearing (synchronous changeProperty inside try/finally, restored on every path). Ran no tests: implementer's whitespace/unit/command-1 checks pass on fd43869e29 and the findings are evident from the code.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "fd43869e293aefe6ba14b454497481610f2359b8",
+        "tree": "8c491abd746b56c2857ad0f54b2fbcca5e6d7a0f",
+        "at": "2026-12-29T20:19:15.875122Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of the diff fd43869e2..e50a6168a (tree b417535428ac): the ID rule is skipped for a next-only project in scheduler_accounting_set, a next-only project becoming current keeps its stored ID spelling (consistent with 'a known project keeps its spelling' in PROPERTIES.md/SCHEDULER.md and with the switch, which already copies the entry name), continues_value trims both ends before the length check. Unit and integration additions assert both fixes. No tests rerun: implementer's whitespace, unit, page 70/70 and integration 388/388 pass on this tree.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e50a6168ad629b35499625b47508bd1e8644ae2f",
+        "tree": "b417535428ac8f55341cb19e4302a76cada4f0d1",
+        "at": "2026-12-29T20:45:14.291795Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": false,
+        "text": "Owner: the project ID is constant. No rename, no aliases or former IDs. Remove section 4 and everything that depends on it (RENAME_PROJECT, ALIASES column and item, rename event, questions 1, 3, 4, 6, 7 and the ALIASES part of 8). Keep the ID rule, TITLE and expiry with CONTINUES.",
+        "sha256": "360bc7699e989869b480b408bce6d73a3a7db6cedf61562ba3761881ca8c4847",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T18:11:31.845430Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "fdbdfe13e20cbc0e9a8751b4508ab7e6f7158fc35cfaad6108a9b40e32c11f0e",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T18:54:35.475675Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "approved": true,
+        "text": "",
+        "sha256": "6274c28314589b4426da83d81df51faaccba4aa16429e5178d9ddbd2b1fcd9fa",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T19:31:13.988316Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-29T18:54:35.340340Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner approved design revision 2 with all five recommendations: CONTINUES keeps the full quota with USED reset; expired project keeps its row (revived by QUOTA); EXPIRED is restore-only, unpublished; RESET expires nothing; flag name CONTINUES.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-29T19:31:13.857663Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner approved the mockup with these decisions on its open questions: (1) a project row whose saved ID breaks the ID rule gets a small warning icon (tooltip: not a project ID by the current rule); (2) the End semester confirmation also shows the switch counts (quotas changed, continued, expired, added) while a next semester is queued; (3) CONTINUES is a badge next to State, no separate page column; (4) the Next column shows 'continues <quota>'; (5) expired rows are not tinted, the Edit dialog is titled \"Edit the project '<ID>'\" with a Change button.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T18:08:09.170397Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T18:13:14.742942Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-29T18:58:28.282046Z"
+      }
+    ],
+    "landing": {
+      "commit": "b134753c011e40372e82e935951600874fc22749",
+      "tree": "b417535428ac8f55341cb19e4302a76cada4f0d1",
+      "base": "scheduler_accounting",
+      "at": "2026-12-29T21:00:30.519962Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full-ui",
+    "at": "2026-12-29T17:08:19.187136Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-29T18:00:21.368735Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 12731457.945,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 7
+    }
+  },
+  "journal": {
+    "entries": 88,
+    "sha256": "3bc9859c2877e14e507868573023b14b3fe6c2cd62d7521fd579bedbc74621d6"
+  }
+}
