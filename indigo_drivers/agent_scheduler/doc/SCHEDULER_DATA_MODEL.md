@@ -158,7 +158,7 @@ and rows with flags and reasons:
 - `LAST` is the ID and the state of its latest finished record in the store, so `-` once the last run has left the history.
 - `TARGET_TYPE` is the type of the target of the task as in the row format of section 4: `radec` for `@target`, `orbit` for `@orbit`, `-` for a task without a target and for a hook task, also one with a target.
 - `PROJECT`, only while the accounting is on, is the `@project` text with each `|` shown as `/`, `-` for none and for a hook task.
-- `REASON` is filled only for an unreachable, deferred or unplanned task, in this order, and for a task whose constraints fail now (the state machine's `WAITING`), which is `PLANNED` or `QUEUED`; `-` for every other task, a disabled task, a task with a script error and a hook included.
+- `REASON` is filled only for an unreachable, deferred or unplanned task, in this order, and for a task whose constraints fail now (the state machine's `WAITING`), which is `PLANNED` or `QUEUED`; the running task shows `paused` while the scheduler is paused; `-` for every other task, a disabled task, a task with a script error and a hook included.
 - Property state: Alert while any task is `FAILED` or `EXPIRED`, has a script error or is unreachable (a hook task never is); Busy while a task or a hook runs; Ok otherwise.
 - The property is defined again only when a task is added or deleted. Every other change, a rename included, is an update in place.
 
