@@ -5458,10 +5458,10 @@ static void visibility_replans_after_failure(void) {
 	ASSERT_TRUE(wait_message("Task 'Failing' failed", 1, 130));
 	time_t failed = time(NULL);
 	ASSERT_TRUE(wait_task_state("Failing", "RETRY", 5));
-	// the retry is planned after its delay, the other runs keep their order and starts
+	// the retry is planned after its delay, the other runs keep their order and starts; the task list is published before the plan, so the plan seen with RETRY may still be the one with the failed run RUNNING
 	int retry;
-	ASSERT_TRUE(wait_plan_contains("NAME=Failing", true, 10));
-	ASSERT_TRUE(find_plan_item("NAME=Failing", &retry, &end));
+	ASSERT_TRUE(wait_plan_contains("NAME=Failing;STATE=PLANNED", true, 10));
+	ASSERT_TRUE(find_plan_item("NAME=Failing;STATE=PLANNED", &retry, &end));
 	ASSERT_TRUE(minutes_between((int)((failed % 86400) / 60), retry) >= 2 && minutes_between((int)((failed % 86400) / 60), retry) <= 4);
 	int east_after, farther_after;
 	ASSERT_TRUE(find_plan_item("NAME=East", &east_after, &end));
