@@ -10113,6 +10113,10 @@ static bool saved_configuration_contains(const char *text, double timeout) {
 static void config_load_after_first_save(void) {
 	REQUIRE(set_altitude_limits(25, 80, INDIGO_OK_STATE, NULL));
 	REQUIRE(saved_configuration_contains("<oneNumber name='MIN_ALTITUDE'>25</oneNumber>", 10));
+	// the value is in the file while the agent may still be writing the rest of it and has not yet enabled LOAD: an edit then
+	// leaves a hole in the file, which the restore refuses, and a CONFIG.LOAD before LOAD is enabled ignores the file; the save runs in a pass on the
+	// agent's handler queue, so the answer to a later request, here a refused one that changes nothing, comes after its end
+	REQUIRE(set_altitude_limits(80, 25, INDIGO_ALERT_STATE, NULL));
 	REQUIRE(edit_saved_configuration("<oneNumber name='MIN_ALTITUDE'>25</oneNumber>", "<oneNumber name='MIN_ALTITUDE'>35</oneNumber>"));
 	REQUIRE(indigo_change_switch_property_1(&observer, AGENT, CONFIG_PROPERTY_NAME, CONFIG_LOAD_ITEM_NAME, true) == INDIGO_OK);
 	double deadline = indigo_monotonic_time() + 10;
