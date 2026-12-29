@@ -334,19 +334,19 @@ Receivers of alerts (GCN, VOEvent, alert brokers) are not part of a scheduler: t
 
 The cost of slews and filter changes, several telescopes in one plan, and fairness between users are out of scope, as explained above, and are not scored. The accounting of the time awarded to projects is scored.
 
-| Area | LCO | Rubin | ESO VLT | Gemini | ALMA | ZTF | RTS2 | INDIGO |
+| Area | LCO | Gemini | ESO VLT | Rubin | ALMA | INDIGO | ZTF | RTS2 |
 |---|---|---|---|---|---|---|---|---|
-| Constraints on target position | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 2 |
-| Constraints on measured sky conditions | 2 | 3 | 3 | 3 | 3 | 1 | 1 | 2 |
-| Urgent targets interrupting the running work | 3 | 2 | 3 | 3 | 1 | 2 | 3 | 3 |
-| Optimisation of the plan | 3 | 3 | 1 | 1 | 2 | 3 | 1 | 3 |
-| Cadence and revisits | 3 | 3 | 2 | 2 | 1 | 3 | 1 | 1 |
-| Data quality fed back into scheduling | 1 | 2 | 3 | 3 | 3 | 1 | 1 | 0 |
+| Constraints on target position | 3 | 3 | 3 | 3 | 3 | 2 | 3 | 3 |
+| Constraints on measured sky conditions | 2 | 3 | 3 | 3 | 3 | 2 | 1 | 1 |
+| Urgent targets interrupting the running work | 3 | 3 | 3 | 2 | 1 | 3 | 2 | 3 |
+| Optimisation of the plan | 3 | 1 | 1 | 3 | 2 | 3 | 3 | 1 |
+| Cadence and revisits | 3 | 2 | 2 | 3 | 1 | 1 | 3 | 1 |
+| Data quality fed back into scheduling | 1 | 3 | 3 | 2 | 3 | 0 | 1 | 1 |
 | Weather and safety | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
-| Flexibility of a task | 1 | 1 | 1 | 1 | 1 | 1 | 2 | 3 |
-| Moving targets: comets, asteroids | 3 | 1 | 2 | 3 | 2 | 1 | 2 | 2 |
-| Projects and time accounting | 3 | 1 | 3 | 3 | 3 | 2 | 1 | 2 |
-| **Total (max 30)** | **25** | **22** | **24** | **25** | **22** | **20** | **18** | **21** |
+| Flexibility of a task | 1 | 1 | 1 | 1 | 1 | 3 | 1 | 2 |
+| Moving targets: comets, asteroids | 3 | 3 | 2 | 1 | 2 | 2 | 1 | 2 |
+| Projects and time accounting | 3 | 3 | 3 | 1 | 3 | 2 | 2 | 1 |
+| **Total (max 30)** | **25** | **25** | **24** | **22** | **22** | **21** | **20** | **18** |
 
 INDIGO's sky-conditions score is 2, level with LCO: it has transparency, sky brightness and airmass-scaled seeing with a hold time and an optional abort, but checks them against the readings of now and plans with the assumption that they last, where ESO, Gemini, ALMA and Rubin also use forecasts and models of the sky. INDIGO's target-position score is 2 because it has no horizon profile and no per-filter limits; its global altitude band is the same at every azimuth. Its flexibility scores 3 against 1 for the professional systems, whose tasks are declarative blocks run by fixed templates; see [A task is one plain-text document](#2-a-task-is-one-plain-text-document). Rubin and ZTF score 2 for urgent targets: both take gravitational-wave alerts into the scheduler and re-plan around them, but urgent follow-up is a small part of their operation and is driven by a fixed set of strategies.
 
