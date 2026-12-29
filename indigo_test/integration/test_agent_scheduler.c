@@ -10532,7 +10532,8 @@ static void abort_of_a_refused_start_records_no_run(void) {
 	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Task 'Victim' aborted"));
-	ASSERT_TRUE(task_matches("Victim", "STATE=PLANNED;RETRIES=1"));
+	// the task list is published at the end of the pass, after the message of the refusal
+	ASSERT_TRUE(wait_task("Victim", "STATE=PLANNED;RETRIES=1", 5));
 	ASSERT_EQ_INT(0, history_count());
 	// the other sequence runs to its end
 	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 10));
@@ -10573,7 +10574,8 @@ static void unsafe_hold_during_a_refused_start_records_no_run(void) {
 	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 15));
 	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 10));
 	ASSERT_EQ_INT(0, count_messages("Task 'Victim' aborted"));
-	ASSERT_TRUE(task_matches("Victim", "STATE=PLANNED;RETRIES=1"));
+	// the task list is published at the end of the pass, after the message of the refusal
+	ASSERT_TRUE(wait_task("Victim", "STATE=PLANNED;RETRIES=1", 5));
 	ASSERT_TRUE(wait_message("A sequence started by hand was aborted by unsafe conditions", 1, 10));
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends", 1, 10));
