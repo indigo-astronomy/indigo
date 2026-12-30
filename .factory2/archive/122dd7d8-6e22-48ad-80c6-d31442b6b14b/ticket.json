@@ -1,0 +1,516 @@
+{
+  "schema_version": 1,
+  "ticket_id": "122dd7d8-6e22-48ad-80c6-d31442b6b14b",
+  "revision": 17,
+  "title": "indigo_docs: complete the scheduler design and user guide for the project time accounting",
+  "description": "The dedicated accounting sections of the scheduler design (indigo_drivers/agent_scheduler/doc/SCHEDULER.md) and of the user guide (indigo_docs/INDIGO_SCHEDULER_GUIDE.md) are current, but the text around them was written before the project time accounting and is incomplete or wrong while the accounting is on. Documentation only, no source change. Verify every statement against the source.\n\nUser guide:\n1. Features and Introduction: add projects, semesters and hours.\n2. \"How the next task is chosen\": tasks deferred by the accounting are left out before the constraints are checked.\n3. \"The night plan\": runs are planned only within the hours of the project and the semester; deferred tasks are not listed.\n4. \"The automatic stop\" and AGENT_SCHEDULER_STATE: a DEFERRED task counts as finished. State clearly that the scheduler does stop when only deferred tasks are left, so more hours or the next semester do not start anything until START is pressed. Put the same warning in \"Projects, semesters and hours\".\n5. \"Observer and project\": link @project to the accounting.\n6. Urgent task rules: a deferred urgent task does not run, interrupt anything or keep its start free.\n7. \"The task list\": DEFERRED is missing from the order of the states and from the state table; the flags no project, unknown project, no semester, no hours, hours exhausted and semester ends are missing from the flag list and table; the PROJECT column is missing.\n8. \"Views\" and \"The history\": the PROJECT column of the task list and the PROJECT and CHARGE columns of the history while the accounting is on; \"split a row at the first twelve separators only\" is wrong then (fourteen).\n9. Troubleshooting: a DEFERRED task; the scheduler stopped with deferred tasks left; a run that was not charged.\n10. Revision date.\n\nDesign:\n1. Survey table, the list of adopted features and the design principles: add the accounting.\n2. \"Scheduler control\": the automatic stop counts deferred tasks as finished.\n3. \"Task states\": the six accounting flags are missing from the FLAGS list.\n4. \"Urgent preemption\": deferred urgent tasks.\n5. \"Implementation phases\": add the project time accounting as an implemented phase.\n6. \"Testing\": add the unit tests test_agent_scheduler_accounting, _semesters, _projects and _ledger, and the accounting cases of the integration and page tests.\n\nOut of scope: SCHEDULER_COMPARISON.md, the cheat sheet and the generated PDF files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-30T13:20:15.149620Z",
+  "status": "closed",
+  "branch": "ticket/122dd7d8-6e22-48ad-80c6-d31442b6b14b",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "34cd421b-b8b0-41db-8afa-df66d29cf006",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f90fe105-3e1a-4e6e-a45c-72f744ed18ac",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T13:21:03.563128Z",
+          "last_activity_at": "2026-12-30T13:22:33.105123Z",
+          "ended_at": "2026-12-30T13:22:33.105123Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 89541.995,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cf991a1b-852c-46e5-a077-da3037289597",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T13:24:17.979577Z",
+          "last_activity_at": "2026-12-30T13:24:38.254748Z",
+          "ended_at": "2026-12-30T13:24:38.254748Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 20275.171,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T13:21:03.563128Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/122dd7d8-6e22-48ad-80c6-d31442b6b14b"
+        },
+        {
+          "at": "2026-12-30T13:22:33.105123Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T13:24:17.979577Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T13:24:38.254748Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 109817.166,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "9f225309-37b8-4f60-ad6d-7867fcf2f773",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ecd937e0-8dda-4218-8e5d-36e163272eac",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T13:22:33.105181Z",
+          "last_activity_at": "2026-12-30T13:24:17.979495Z",
+          "ended_at": "2026-12-30T13:24:17.979495Z",
+          "outcome": {
+            "summary": "1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1134: 'A START before anything has changed only stops again' is wrong when a STARTUP hook is set: START sets startup_pending (indigo_agent_scheduler_commands.c:803) and idle_steps[] runs idle_startup_hook before idle_all_finished (indigo_agent_scheduler_exec.c:1809), so the STARTUP hook runs, then SHUTDOWN runs again. The equipment moves although no task starts. Say so, e.g. 'A START before anything has changed runs the STARTUP and SHUTDOWN hooks and stops again, without starting a task.' 2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:2167: the troubleshooting row for a stop with unfinished tasks says 'They were all DEFERRED'. scheduler_all_tasks_finished() (indigo_agent_scheduler_select.c) also counts disabled, script error and unreachable tasks as finished: with only those the message is 'All tasks finished, the scheduler stopped', and mixed with a deferred task they give the deferred message although not all are DEFERRED. State those causes too, or limit the row to the deferred message.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 104874.314,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1a452d20-3feb-4bb1-9718-6a8d40a2689d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T13:24:38.254778Z",
+          "last_activity_at": "2026-12-30T13:24:50.040731Z",
+          "ended_at": "2026-12-30T13:24:50.040731Z",
+          "outcome": {
+            "summary": "Recheck of the four lines changed since 274a490bd8 against the sources; the rest of the diff was reviewed in the previous round. Documentation only, nothing was built or run; the survey statements on other products were compared with SCHEDULER_COMPARISON.md only.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 11785.953,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T13:22:33.105181Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T13:24:17.979495Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1134: 'A START before anything has changed only stops again' is wrong when a STARTUP hook is set: START sets startup_pending (indigo_agent_scheduler_commands.c:803) and idle_steps[] runs idle_startup_hook before idle_all_finished (indigo_agent_scheduler_exec.c:1809), so the STARTUP hook runs, then SHUTDOWN runs again. The equipment moves although no task starts. Say so, e.g. 'A START before anything has changed runs the STARTUP and SHUTDOWN hooks and stops again, without starting a task.' 2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:2167: the troubleshooting row for a stop with unfinished tasks says 'They were all DEFERRED'. scheduler_all_tasks_finished() (indigo_agent_scheduler_select.c) also counts disabled, script error and unreachable tasks as finished: with only those the message is 'All tasks finished, the scheduler stopped', and mixed with a deferred task they give the deferred message although not all are DEFERRED. State those causes too, or limit the row to the deferred message."
+        },
+        {
+          "at": "2026-12-30T13:24:38.254778Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T13:24:50.040731Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the four lines changed since 274a490bd8 against the sources; the rest of the diff was reviewed in the previous round. Documentation only, nothing was built or run; the survey statements on other products were compared with SCHEDULER_COMPARISON.md only."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of the four lines changed since 274a490bd8 against the sources; the rest of the diff was reviewed in the previous round. Documentation only, nothing was built or run; the survey statements on other products were compared with SCHEDULER_COMPARISON.md only.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 116660.267,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a927c1c0-ff06-4c5c-96f7-c6e7ef8fb766",
+      "event": "ticket/created",
+      "at": "2026-12-30T13:20:15.150231Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d2918b68-cf37-4a49-88db-575b15f86b48",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T13:20:53.319511Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5dadbdaa-cb46-445a-8e26-082c5f8aa1a9",
+      "event": "task/progress",
+      "at": "2026-12-30T13:21:03.563261Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "34cd421b-b8b0-41db-8afa-df66d29cf006",
+      "text": "Implementation started on branch ticket/122dd7d8-6e22-48ad-80c6-d31442b6b14b"
+    },
+    {
+      "event_id": "7f971e97-9b29-4d06-93f9-91695e6cf531",
+      "event": "ticket/started",
+      "at": "2026-12-30T13:21:03.564253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/122dd7d8-6e22-48ad-80c6-d31442b6b14b",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "4e4666e3-b187-424e-b944-e36d080302c1",
+      "event": "task/progress",
+      "at": "2026-12-30T13:21:32.258100Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "34cd421b-b8b0-41db-8afa-df66d29cf006",
+      "text": "Checking the automatic stop with deferred tasks in the source",
+      "attempt_id": "f90fe105-3e1a-4e6e-a45c-72f744ed18ac",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "0018bbe8-20c0-45cd-b9f8-d8e06f84a834",
+      "event": "task/progress",
+      "at": "2026-12-30T13:22:32.728780Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "34cd421b-b8b0-41db-8afa-df66d29cf006",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d4eedc09-b06a-42cb-b6be-c047671a0c8a",
+      "event": "task/progress",
+      "at": "2026-12-30T13:22:32.899236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "34cd421b-b8b0-41db-8afa-df66d29cf006",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4f5c3918-4ecd-48f9-981d-3f3adcfbaa21",
+      "event": "check/passed",
+      "at": "2026-12-30T13:22:32.905015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "274a490bd8ff8bd61f3167ac88fce4ac203054f5",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2ac4f110-f285-41a2-bdb3-2b613c2696e2",
+      "event": "task/progress",
+      "at": "2026-12-30T13:22:33.105280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f225309-37b8-4f60-ad6d-7867fcf2f773",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b2ceba74-bec8-4b28-82c4-ffee1c48daf8",
+      "event": "review/started",
+      "at": "2026-12-30T13:22:33.105912Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "238e4165-9af9-4c04-864d-e04ecf9de28a",
+      "event": "task/progress",
+      "at": "2026-12-30T13:22:54.879077Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f225309-37b8-4f60-ad6d-7867fcf2f773",
+      "text": "Reviewing the documentation against the scheduler sources",
+      "attempt_id": "ecd937e0-8dda-4218-8e5d-36e163272eac",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "b10ea101-cbe7-423d-9323-0a79c1c861d4",
+      "event": "task/progress",
+      "at": "2026-12-30T13:24:17.979568Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f225309-37b8-4f60-ad6d-7867fcf2f773",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a06ab6b0-25d8-4142-a607-1644c09aaada",
+      "event": "task/progress",
+      "at": "2026-12-30T13:24:17.979605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "34cd421b-b8b0-41db-8afa-df66d29cf006",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "606c182c-77f0-4dd0-a664-8b90860c82f4",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T13:24:17.980189Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f225309-37b8-4f60-ad6d-7867fcf2f773",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "274a490bd8ff8bd61f3167ac88fce4ac203054f5",
+      "returned": 0
+    },
+    {
+      "event_id": "904c737b-dbd2-416d-b35f-97d86be4870e",
+      "event": "task/progress",
+      "at": "2026-12-30T13:24:37.980456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "34cd421b-b8b0-41db-8afa-df66d29cf006",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4685a4de-bde3-450a-ad27-d86e2a06d052",
+      "event": "task/progress",
+      "at": "2026-12-30T13:24:38.100863Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "34cd421b-b8b0-41db-8afa-df66d29cf006",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "51cb6e56-558f-43d2-8718-56749823c06a",
+      "event": "check/passed",
+      "at": "2026-12-30T13:24:38.106195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3e0959a7561f41d485c409c5d84d18de2f36cb05",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b1a9de05-aa02-45cc-89c2-0fd139b07318",
+      "event": "task/progress",
+      "at": "2026-12-30T13:24:38.254854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f225309-37b8-4f60-ad6d-7867fcf2f773",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f050f642-3099-4641-8ba0-95dda9a68c97",
+      "event": "review/started",
+      "at": "2026-12-30T13:24:38.255469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ab2102e2-ee98-4119-a414-6ad9730fb3d4",
+      "event": "task/progress",
+      "at": "2026-12-30T13:24:50.040811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f225309-37b8-4f60-ad6d-7867fcf2f773",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "99f10c47-fcc4-4078-afd3-74e4720dec62",
+      "event": "review/passed",
+      "at": "2026-12-30T13:24:50.041457Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9f225309-37b8-4f60-ad6d-7867fcf2f773",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3e0959a7561f41d485c409c5d84d18de2f36cb05",
+      "returned": 0
+    },
+    {
+      "event_id": "99c11d8e-cc75-4cb7-9eb9-3b8ed537de80",
+      "event": "ticket/closed",
+      "at": "2026-12-30T13:30:45.689669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-30T13:30:45.689643Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "0c461e5bed52bd54ba80365f9fbaacc1de31bae0"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "274a490bd8ff8bd61f3167ac88fce4ac203054f5",
+        "tree": "92cd427191cd1c43599d6b3e589c2bc196137634",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T13:22:32.898438Z",
+        "duration_s": 0.2,
+        "log": "/tmp/factory-flow/122dd7d8-6e22-48ad-80c6-d31442b6b14b/92cd427191cd-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3e0959a7561f41d485c409c5d84d18de2f36cb05",
+        "tree": "387a43b265d903c71c85687f56759e12402afd9f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T13:24:38.100029Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/122dd7d8-6e22-48ad-80c6-d31442b6b14b/387a43b265d9-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1134: 'A START before anything has changed only stops again' is wrong when a STARTUP hook is set: START sets startup_pending (indigo_agent_scheduler_commands.c:803) and idle_steps[] runs idle_startup_hook before idle_all_finished (indigo_agent_scheduler_exec.c:1809), so the STARTUP hook runs, then SHUTDOWN runs again. The equipment moves although no task starts. Say so, e.g. 'A START before anything has changed runs the STARTUP and SHUTDOWN hooks and stops again, without starting a task.' 2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:2167: the troubleshooting row for a stop with unfinished tasks says 'They were all DEFERRED'. scheduler_all_tasks_finished() (indigo_agent_scheduler_select.c) also counts disabled, script error and unreachable tasks as finished: with only those the message is 'All tasks finished, the scheduler stopped', and mixed with a deferred task they give the deferred message although not all are DEFERRED. State those causes too, or limit the row to the deferred message.",
+        "coverage": "Documentation read against the sources and tests; nothing was built or run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "274a490bd8ff8bd61f3167ac88fce4ac203054f5",
+        "tree": "92cd427191cd1c43599d6b3e589c2bc196137634",
+        "at": "2026-12-30T13:24:17.979470Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of the four lines changed since 274a490bd8 against the sources; the rest of the diff was reviewed in the previous round. Documentation only, nothing was built or run; the survey statements on other products were compared with SCHEDULER_COMPARISON.md only.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3e0959a7561f41d485c409c5d84d18de2f36cb05",
+        "tree": "387a43b265d903c71c85687f56759e12402afd9f",
+        "at": "2026-12-30T13:24:50.040704Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "0c461e5bed52bd54ba80365f9fbaacc1de31bae0",
+      "tree": "387a43b265d903c71c85687f56759e12402afd9f",
+      "base": "scheduler_accounting",
+      "at": "2026-12-30T13:30:45.580696Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-30T13:20:15.149620Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-30T13:20:53.319485Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 226477.433,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 30,
+    "sha256": "204b954635069d0eb2e81d9bbfd936fe250ca0556a68121c8706c11b73b89faa"
+  }
+}
