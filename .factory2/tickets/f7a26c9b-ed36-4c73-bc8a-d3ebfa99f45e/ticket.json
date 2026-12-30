@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "ticket_id": "f7a26c9b-ed36-4c73-bc8a-d3ebfa99f45e",
-  "revision": 2,
-  "title": "CCD_PREVIEW_IMAGE has the same stale pointer when CCD_STREAMING_SETTINGS.UPDATE_LIMIT suppresses frames. indigo_process…",
+  "revision": 3,
+  "title": "indigo_ccd_driver: CCD_PREVIEW_IMAGE and CCD_PREVIEW_HISTOGRAM keep a pointer to a freed buffer when UPDATE_LIMIT suppresses frames",
   "description": "CCD_PREVIEW_IMAGE has the same stale pointer when CCD_STREAMING_SETTINGS.UPDATE_LIMIT suppresses frames. indigo_process_image_with_binning (indigo_libs/indigo_ccd_driver.c:2000) and indigo_process_dslr_preview_image (2862) realloc CCD_CONTEXT->preview_image when a preview JPEG is larger than the buffer, but with device->dont_update set no CCD_PREVIEW_IMAGE update follows, so filter agents keep the freed pointer in their cached copy. preview_histogram is reallocated the same way (2014). Scenario: preview enabled, update limit set, streaming, one frame published, a later suppressed frame has a larger preview; a client that enumerates the agent before the next preview update reads freed memory. Demonstrated under AddressSanitizer with a temporary probe on indigo_process_image and a client that keeps the published pointer: heap-use-after-free, freed at indigo_ccd_driver.c:2000. Not demonstrated through a real agent. The code predates this ticket. Drivers that show the update limit: ccd_asi, ccd_iidc, ccd_playerone, ccd_simulator, ccd_svb, ccd_uvc.",
   "type": "bug",
   "discovered_at": null,
@@ -28,6 +28,22 @@
       "actor": "human/Peter Polakovic",
       "previous_type": "reservation",
       "type": "bug"
+    },
+    {
+      "event_id": "20d057e7-241e-4cbb-926d-1a4455deb9d0",
+      "event": "ticket/title_changed",
+      "at": "2026-12-30T16:45:45.518830Z",
+      "actor": "human/Peter Polakovic",
+      "previous_title": "CCD_PREVIEW_IMAGE has the same stale pointer when CCD_STREAMING_SETTINGS.UPDATE_LIMIT suppresses frames. indigo_process…",
+      "title": "indigo_ccd_driver: CCD_PREVIEW_IMAGE and CCD_PREVIEW_HISTOGRAM keep a pointer to a freed buffer when UPDATE_LIMIT suppresses frames"
+    },
+    {
+      "event_id": "208cb671-b3fa-4405-89c1-f8a7a2bca98c",
+      "event": "ticket/difficulty_changed",
+      "at": "2026-12-30T16:45:45.518975Z",
+      "actor": "human/Peter Polakovic",
+      "previous_difficulty": null,
+      "difficulty": "medium"
     }
   ],
   "closure": null,
@@ -57,8 +73,8 @@
     }
   },
   "journal": {
-    "entries": 2,
-    "sha256": "7b2a4bb3a7f010d5f1c3bd7c51e17465b51aeb4d8dc4e09608da8fed0bdfb6aa"
+    "entries": 4,
+    "sha256": "acbed347c2eb8c968851047b7ceb501a4dcd121b64f69540e335f2275f146c45"
   },
   "proposal": {
     "priority": "low",
@@ -68,5 +84,6 @@
     "actor": "human/Peter Polakovic",
     "confirmed_at": null,
     "confirmed_by": null
-  }
+  },
+  "difficulty": "medium"
 }
