@@ -180,7 +180,7 @@
 |  | 2026-09-22 09:51 | 3.0.0.14 | mac arm64 | Atik Titan | 1 / 1 | ✅ OK |
 |  | 2026-09-22 17:22 | 3.0.0.15 | mac arm64 | Atik 11000 | 1 / 0 | ❌ Failed |
 |  | 2026-09-27 08:27 | 3.0.0.18 | linux x64 | fake SDK | 27 / 27 | ✅ OK |
-|  | 2026-11-02 18:38 | 3.0.0.19 | mac arm64 | fake SDK | 29 / 29 | ✅ OK |
+|  | 2026-12-30 17:10 | 3.0.0.20 | mac arm64 | fake SDK | 30 / 30 | ✅ OK |
 | ccd_baccam | 2026-09-27 21:28 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_bresser | 2026-09-27 21:31 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_dsi | 2026-09-30 18:52 | 3.0.0.18 | linux arm64 | DSI Color | 15 / 15 | ✅ OK |
@@ -191,9 +191,9 @@
 |  | 2026-10-02 21:02 | 3.0.0.22 | mac arm64 | Chameleon CMLN-13S2M | 1 / 1 | ✅ OK |
 |  | 2026-10-06 23:55 | 3.0.0.22 | linux arm64 | Chameleon CMLN-13S2M | 1 / 1 | ✅ OK |
 |  | 2026-12-30 16:06 | 3.0.0.23 | mac arm64 | fake SDK | 17 / 17 | ✅ OK |
-| ccd_libcamera | 2026-10-25 00:08 | 3.0.0.1 | mac arm64 | fake SDK | 15 / 15 | ✅ OK |
-|  | 2026-10-25 00:08 | 3.0.0.1 | linux arm64 | fake SDK | 15 / 15 | ✅ OK |
+| ccd_libcamera | 2026-10-25 00:08 | 3.0.0.1 | linux arm64 | fake SDK | 15 / 15 | ✅ OK |
 |  | 2026-10-25 08:23 | 3.0.0.1 | linux arm64 | ov5647 | 10 / 10 | ✅ OK |
+|  | 2026-12-30 17:10 | 3.0.0.2 | mac arm64 | fake SDK | 16 / 16 | ✅ OK |
 | ccd_mallin | 2026-09-27 21:34 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_meade | 2026-09-27 21:37 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_mi | 2026-09-27 08:00 | 3.0.0.39 | linux x64 | fake SDK | 18 / 18 | ✅ OK |

@@ -42,7 +42,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000001
+#define DRIVER_VERSION       0x03000002
 #define DRIVER_NAME          "indigo_ccd_libcamera"
 #define DRIVER_LABEL         "libcamera Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -116,6 +116,14 @@ static bool libcamera_select_mode(indigo_device *device, int index) {
 
 static void libcamera_close(indigo_device *device);
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void libcamera_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool libcamera_open(indigo_device *device) {
 	PRIVATE_DATA->camera = lcam_open(PRIVATE_DATA->id, &PRIVATE_DATA->properties, PRIVATE_DATA->error, sizeof(PRIVATE_DATA->error));
 	INDIGO_DRIVER_DEBUG(DRIVER_NAME, "lcam_open('%s') -> %s", PRIVATE_DATA->id, PRIVATE_DATA->camera ? "OK" : PRIVATE_DATA->error);
@@ -160,6 +168,7 @@ static bool libcamera_open(indigo_device *device) {
 		libcamera_close(device);
 		return false;
 	}
+	libcamera_release_buffer(device);
 	PRIVATE_DATA->buffer_size = FITS_HEADER_SIZE + (size_t)max_width * max_height * 2;
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	if (PRIVATE_DATA->buffer == NULL) {
@@ -176,9 +185,6 @@ static void libcamera_close(indigo_device *device) {
 		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "lcam_close()");
 		PRIVATE_DATA->camera = NULL;
 	}
-	indigo_safe_free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
-	PRIVATE_DATA->buffer_size = 0;
 }
 
 static bool libcamera_start(indigo_device *device, bool streaming) {
@@ -485,6 +491,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	libcamera_release_buffer(device);
+	//- ccd.on_detach
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_ccd_detach(device);
 }

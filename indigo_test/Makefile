@@ -1960,7 +1960,7 @@ test-ccd-iidc-sdk-sanitize: $(INTEGRATION_BUILD)/test_ccd_iidc_sdk_sanitize
 
 # The Andor SDK is not redistributable: the test includes the driver source and compiles it against
 # a minimal stand-in for the SDK header.
-ANDOR_SDK_TEST_DEPS = integration/test_ccd_andor_sdk.c fakes/andor/atmcdLXd.h test_runner.h ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.c ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.h Makefile
+ANDOR_SDK_TEST_DEPS = integration/test_ccd_andor_sdk.c fakes/andor/atmcdLXd.h integration/ccd_retained_image.h test_runner.h ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.c ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.h Makefile
 
 $(INTEGRATION_BUILD)/test_ccd_andor_sdk: $(ANDOR_SDK_TEST_DEPS) | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -I. -Ifakes/andor $< -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
@@ -1985,7 +1985,7 @@ LIBCAMERA_SDK_TEST_DEPENDENCIES = ../indigo_linux_drivers/ccd_libcamera/indigo_c
 $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver.o: $(LIBCAMERA_SDK_TEST_DEPENDENCIES) | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(LIBCAMERA_SDK_TEST_INCLUDE) $(LIBCAMERA_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk: integration/test_ccd_libcamera_sdk.c integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk: integration/test_ccd_libcamera_sdk.c integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(LIBCAMERA_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-libcamera-sdk
@@ -1998,7 +1998,7 @@ LIBCAMERA_SANITIZE_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TOUPTEK_SDK_TEST_
 $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver_sanitize.o: $(LIBCAMERA_SDK_TEST_DEPENDENCIES) | $(INTEGRATION_BUILD)
 	$(CC) $(LIBCAMERA_SANITIZE_CFLAGS) $(LIBCAMERA_SDK_TEST_INCLUDE) $(LIBCAMERA_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk_sanitize: integration/test_ccd_libcamera_sdk.c integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk_sanitize: integration/test_ccd_libcamera_sdk.c integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
 	$(CC) $(LIBCAMERA_SANITIZE_CFLAGS) $(LIBCAMERA_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver_sanitize.o -o $@ $(LIBCAMERA_SANITIZE_LDFLAGS)
 
 .PHONY: test-ccd-libcamera-sdk-sanitize
@@ -3291,7 +3291,7 @@ ATIK2_SDK_TEST_REPLACEMENTS = -Dindigo_queue_create=atik2_test_queue_create -Din
 $(INTEGRATION_BUILD)/ccd_atik2_sdk_driver.o: ../indigo_mac_drivers/ccd_atik2/indigo_ccd_atik2.c ../indigo_mac_drivers/ccd_atik2/indigo_ccd_atik2.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(ATIK2_SDK_TEST_INCLUDE) $(ATIK2_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_atik2_sdk: integration/test_ccd_atik2_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_atik2_sdk_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_atik2_sdk: integration/test_ccd_atik2_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_atik2_sdk_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(ATIK2_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_atik2_sdk_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-atik2-sdk

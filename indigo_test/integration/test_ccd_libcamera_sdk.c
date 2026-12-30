@@ -28,6 +28,7 @@
 #include <indigo_linux_drivers/ccd_libcamera/indigo_ccd_libcamera.h>
 #include <indigo_linux_drivers/ccd_libcamera/indigo_ccd_libcamera_bridge.h>
 #include "simulator_test_common.h"
+#include "ccd_retained_image.h"
 
 #define FAKE_CAMERAS		LCAM_MAX_CAMERAS
 
@@ -807,6 +808,25 @@ static void disconnect_during_exposure_and_shutdown(void) {
 	ASSERT_EQ_INT(0, calls_after_close);
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	ASSERT_TRUE(begin(false, false));
+	retained_image_start();
+	bool result = true;
+	for (int session = 0; session < 2 && result; session++) {
+		result = connect_device();
+		select_raw_format();
+		result = result && expose(0.01);
+		indigo_change_switch_property_1(&simulator_test_client, device_name, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true);
+		result = wait_for_simulator_connection_state(false) && result;
+	}
+	bool valid = retained_image_valid(2);
+	retained_image_stop();
+	end();
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	indigo_test_use_private_home();
@@ -825,7 +845,8 @@ int main(int argc, char **argv) {
 		{ "Finite and aborted streaming", finite_and_aborted_streaming },
 		{ "Bridge failures and recovery", bridge_failures_and_recovery },
 		{ "Busy rejection and overlap", busy_rejection_and_overlap },
-		{ "Disconnect during exposure and shutdown", disconnect_during_exposure_and_shutdown }
+		{ "Disconnect during exposure and shutdown", disconnect_during_exposure_and_shutdown },
+		{ "Published image outlives disconnect", published_image_outlives_disconnect }
 	};
 	int result = 0, matched = 0;
 	for (int i = 0; i < ARRAY_SIZE(tests); i++) {

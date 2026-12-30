@@ -20,9 +20,9 @@
 
 
 // Fake-SDK regression tests of the Andor driver entry point: camera enumeration, initialization
-// failures and shutdown. The Andor SDK is not available here, so the driver source is compiled into
-// this test against fakes/andor/atmcdLXd.h. No camera is ever connected; the SDK calls used only by
-// a connected camera are stubs that the linker needs.
+// failures, shutdown, and the life of the image buffer over a disconnect. The Andor SDK is not
+// available here, so the driver source is compiled into this test against fakes/andor/atmcdLXd.h.
+// The fake camera has no optional capability; the calls for those are stubs that the linker needs.
 
 #include <pthread.h>
 #include <stdlib.h>
@@ -32,6 +32,8 @@
 #define FAKE_CAMERAS 9
 #define FIRST_HANDLE 100
 #define MAX_BLOCKS 64
+#define SENSOR_WIDTH 64
+#define SENSOR_HEIGHT 48
 
 static void *test_malloc(size_t size);
 static void test_free(void *pointer);
@@ -65,13 +67,20 @@ static indigo_result test_detach_device(indigo_device *device);
 #undef indigo_attach_device
 #undef indigo_detach_device
 
-static int camera_count, current_camera, attached, blocks, locks, lock_errors, destroyed;
+#include "ccd_retained_image.h"
+
+static int camera_count, current_camera, attached, blocks;
+static atomic_int locks, lock_errors, destroyed, status_calls, aborts;
+static atomic_bool hold_readout;
+static _Thread_local int held;
+static pthread_mutex_t block_mutex = PTHREAD_MUTEX_INITIALIZER;
 static unsigned int initialize_result[FAKE_CAMERAS];
 static int initialized[FAKE_CAMERAS];
 static void *block[MAX_BLOCKS];
 
 static void *test_malloc(size_t size) {
 	void *pointer = malloc(size);
+	pthread_mutex_lock(&block_mutex);
 	for (int i = 0; i < MAX_BLOCKS; i++) {
 		if (block[i] == NULL) {
 			block[i] = pointer;
@@ -79,10 +88,12 @@ static void *test_malloc(size_t size) {
 			break;
 		}
 	}
+	pthread_mutex_unlock(&block_mutex);
 	return pointer;
 }
 
 static void test_free(void *pointer) {
+	pthread_mutex_lock(&block_mutex);
 	for (int i = 0; i < MAX_BLOCKS; i++) {
 		if (pointer != NULL && block[i] == pointer) {
 			block[i] = NULL;
@@ -90,14 +101,19 @@ static void test_free(void *pointer) {
 			break;
 		}
 	}
+	pthread_mutex_unlock(&block_mutex);
 	free(pointer);
 }
 
-// The driver entry point runs on the test thread only, so a second lock would be a deadlock and is
-// counted instead of being entered. A lock of a destroyed mutex is undefined and is counted too.
+// The driver has one mutex, used by the test thread and by the timer threads. A second lock by the
+// thread which holds it would be a deadlock and is counted instead of being entered. A lock of a
+// destroyed mutex is undefined and is counted too.
 static int test_mutex_lock(pthread_mutex_t *mutex) {
-	if (locks > 0 || destroyed > 0) {
+	if (held > 0 || destroyed > 0) {
 		lock_errors++;
+	}
+	if (held++ == 0) {
+		pthread_mutex_lock(mutex);
 	}
 	locks++;
 	return 0;
@@ -105,6 +121,9 @@ static int test_mutex_lock(pthread_mutex_t *mutex) {
 
 static int test_mutex_unlock(pthread_mutex_t *mutex) {
 	locks--;
+	if (--held == 0) {
+		pthread_mutex_unlock(mutex);
+	}
 	return 0;
 }
 
@@ -172,6 +191,7 @@ unsigned int ShutDown(void) {
 }
 
 unsigned int AbortAcquisition(void) {
+	atomic_fetch_add(&aborts, 1);
 	return DRV_SUCCESS;
 }
 
@@ -188,6 +208,9 @@ unsigned int GetAcquiredData(at_32 *data, at_u32 size) {
 }
 
 unsigned int GetAcquiredData16(unsigned short *data, at_u32 size) {
+	for (at_u32 i = 0; i < size; i++) {
+		data[i] = (unsigned short)(i * 73 + 19);
+	}
 	return DRV_SUCCESS;
 }
 
@@ -200,10 +223,13 @@ unsigned int GetBaselineClamp(int *state) {
 }
 
 unsigned int GetBitDepth(int channel, int *depth) {
+	*depth = 16;
 	return DRV_SUCCESS;
 }
 
 unsigned int GetDetector(int *width, int *height) {
+	*width = SENSOR_WIDTH;
+	*height = SENSOR_HEIGHT;
 	return DRV_SUCCESS;
 }
 
@@ -224,6 +250,7 @@ unsigned int GetMaximumBinning(int mode, int direction, int *binning) {
 }
 
 unsigned int GetNumberADChannels(int *channels) {
+	*channels = 1;
 	return DRV_SUCCESS;
 }
 
@@ -256,6 +283,8 @@ unsigned int GetPreAmpGain(int index, float *gain) {
 }
 
 unsigned int GetStatus(int *status) {
+	atomic_fetch_add(&status_calls, 1);
+	*status = atomic_load(&hold_readout) ? DRV_ACQUIRING : DRV_IDLE;
 	return DRV_SUCCESS;
 }
 
@@ -353,7 +382,8 @@ unsigned int StartAcquisition(void) {
 
 static void reset_fake(int count) {
 	camera_count = count;
-	current_camera = attached = locks = lock_errors = destroyed = 0;
+	current_camera = attached = locks = lock_errors = destroyed = status_calls = aborts = 0;
+	hold_readout = false;
 	for (int i = 0; i < FAKE_CAMERAS; i++) {
 		initialize_result[i] = DRV_SUCCESS;
 		initialized[i] = 0;
@@ -424,13 +454,116 @@ static void excess_cameras_are_ignored(void) {
 	ASSERT_DRIVER(0);
 }
 
+static bool wait_connected(indigo_device *device, bool connected) {
+	for (int i = 0; i < 500; i++) {
+		if (device->is_connected == connected && CONNECTION_PROPERTY->state == INDIGO_OK_STATE) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	return false;
+}
+
+static void request_connection(indigo_device *device, bool connect) {
+	indigo_change_switch_property_1(&retained_image_client, device->name, CONNECTION_PROPERTY_NAME, connect ? CONNECTION_CONNECTED_ITEM_NAME : CONNECTION_DISCONNECTED_ITEM_NAME, true);
+}
+
+static void request_exposure(indigo_device *device, double duration) {
+	indigo_change_switch_property_1(&retained_image_client, device->name, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME, true);
+	indigo_change_number_property_1(&retained_image_client, device->name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, duration);
+}
+
+static indigo_device *start_camera(void) {
+	reset_fake(1);
+	if (indigo_ccd_andor(INDIGO_DRIVER_INIT, NULL) != INDIGO_OK) {
+		return NULL;
+	}
+	retained_image_start();
+	return devices[0];
+}
+
+static void stop_camera(void) {
+	retained_image_stop();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_andor(INDIGO_DRIVER_SHUTDOWN, NULL));
+	ASSERT_DRIVER(0);
+}
+
+// Connects the camera, takes one image and disconnects.
+static bool image_session(indigo_device *device) {
+	int published = atomic_load(&retained_image_published);
+	request_connection(device, true);
+	bool result = wait_connected(device, true);
+	request_exposure(device, 0.01);
+	for (int i = 0; i < 500 && (atomic_load(&retained_image_published) == published || CCD_EXPOSURE_PROPERTY->state != INDIGO_OK_STATE); i++) {
+		indigo_usleep(10000);
+	}
+	result = result && atomic_load(&retained_image_published) == published + 1;
+	request_connection(device, false);
+	return wait_connected(device, false) && result;
+}
+
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	indigo_device *device = start_camera();
+	ASSERT_TRUE(device != NULL);
+	bool result = image_session(device) && image_session(device);
+	bool valid = retained_image_valid(2);
+	stop_camera();
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
+// A disconnect waits for the end of a running readout, the next connection replaces its buffer.
+static void disconnect_waits_for_the_readout(void) {
+	indigo_device *device = start_camera();
+	ASSERT_TRUE(device != NULL);
+	atomic_store(&hold_readout, true);
+	request_connection(device, true);
+	bool result = wait_connected(device, true);
+	request_exposure(device, 0.01);
+	for (int i = 0; i < 500 && atomic_load(&status_calls) == 0; i++) {
+		indigo_usleep(10000);
+	}
+	request_connection(device, false);
+	indigo_usleep(300000);
+	bool waiting = device->is_connected;
+	atomic_store(&hold_readout, false);
+	result = wait_connected(device, false) && result;
+	result = image_session(device) && result;
+	bool valid = retained_image_valid(2);
+	stop_camera();
+	ASSERT_TRUE(waiting);
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
+static void disconnect_aborts_a_running_exposure(void) {
+	indigo_device *device = start_camera();
+	ASSERT_TRUE(device != NULL);
+	request_connection(device, true);
+	bool result = wait_connected(device, true);
+	request_exposure(device, 60);
+	request_connection(device, false);
+	result = wait_connected(device, false) && result;
+	int abort_count = atomic_load(&aborts);
+	result = image_session(device) && result;
+	bool valid = retained_image_valid(1);
+	stop_camera();
+	ASSERT_EQ_INT(1, abort_count);
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	const indigo_test_case tests[] = {
 		{ "Failed initialization is rolled back", failed_initialization_is_rolled_back },
 		{ "Failed camera does not block others", failed_camera_does_not_block_others },
 		{ "Mutex survives shutdown", mutex_survives_shutdown },
-		{ "Excess cameras are ignored", excess_cameras_are_ignored }
+		{ "Excess cameras are ignored", excess_cameras_are_ignored },
+		{ "Published image outlives disconnect", published_image_outlives_disconnect },
+		{ "Disconnect waits for the readout", disconnect_waits_for_the_readout },
+		{ "Disconnect aborts a running exposure", disconnect_aborts_a_running_exposure }
 	};
 	indigo_test_use_private_home();
 	indigo_start();
