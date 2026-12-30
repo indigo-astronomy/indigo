@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "ticket_id": "567bc3d5-42f7-41f8-887f-6854a65efefa",
-  "revision": 2,
-  "title": "CCD_IMAGE keeps a pointer to a freed buffer across a reconnect in non-DSLR camera drivers. The close helper frees PRIVA…",
-  "description": "CCD_IMAGE keeps a pointer to a freed buffer across a reconnect in non-DSLR camera drivers. The close helper frees PRIVATE_DATA->buffer, which indigo_process_image() published in CCD_IMAGE, before indigo_ccd_change_property() deletes CCD_IMAGE, and CCD_IMAGE_ITEM->blob.value is never cleared. After one CLIENT exposure, disconnect and connect, CCD_IMAGE is defined in OK state with the freed pointer and the next exposure publishes it as BUSY; an in-process client that reads the BLOB crashes. Found by code reading in ccd_asi (indigo_ccd_asi.c:303, called at 1165, CCD_IMAGE deleted at 1170), and with the same order in ccd_playerone (887), ccd_svb (321), ccd_sx (751), ccd_fli (286), ccd_iidc (317) and ccd_uvc (273); other drivers were not checked. The same pattern was reproduced under AddressSanitizer only in the CCD File Simulator. ccd_sbig and system_alpaca clear CCD_IMAGE.",
+  "revision": 3,
+  "title": "Camera drivers free the published image on disconnect, CCD_IMAGE keeps a pointer to it after a reconnect (asi, playerone, svb, sx, fli, iidc, uvc)",
+  "description": "The close helper of ccd_asi, ccd_playerone, ccd_svb, ccd_sx, ccd_fli, ccd_iidc and ccd_uvc frees PRIVATE_DATA->buffer, which indigo_process_image() published in CCD_IMAGE, before indigo_ccd_change_property() deletes CCD_IMAGE, and CCD_IMAGE_ITEM->blob.value is never cleared. Agents cache the item until CCD_IMAGE is deleted. After one CLIENT exposure, disconnect and connect, CCD_IMAGE is defined with the freed pointer and the next exposure publishes it as BUSY; an in-process client that reads the BLOB crashes. Fix: keep the buffer over the close, free it and clear CCD_IMAGE on the next open and on detach, when CCD_IMAGE is already deleted. ccd_fli frees the buffer also in its unplug block, before the detach. Edit the .driver sources, regenerate with the unchanged generator, raise the driver versions and add a regression case per driver, run in the sanitizer build where there is one. Out of scope: other camera drivers.",
   "type": "bug",
   "discovered_at": null,
   "created_at": "2026-12-30T14:45:47.117055Z",
@@ -28,6 +28,30 @@
       "actor": "human/Peter Polakovic",
       "previous_type": "reservation",
       "type": "bug"
+    },
+    {
+      "event_id": "51568a29-4e27-4824-9a74-921bb49abcd1",
+      "event": "ticket/title_changed",
+      "at": "2026-12-30T14:59:49.969106Z",
+      "actor": "human/Peter Polakovic",
+      "previous_title": "CCD_IMAGE keeps a pointer to a freed buffer across a reconnect in non-DSLR camera drivers. The close helper frees PRIVA…",
+      "title": "Camera drivers free the published image on disconnect, CCD_IMAGE keeps a pointer to it after a reconnect (asi, playerone, svb, sx, fli, iidc, uvc)"
+    },
+    {
+      "event_id": "636e3a52-7597-4928-be78-9bd1b217bc81",
+      "event": "ticket/description_changed",
+      "at": "2026-12-30T14:59:49.969226Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "CCD_IMAGE keeps a pointer to a freed buffer across a reconnect in non-DSLR camera drivers. The close helper frees PRIVATE_DATA->buffer, which indigo_process_image() published in CCD_IMAGE, before indigo_ccd_change_property() deletes CCD_IMAGE, and CCD_IMAGE_ITEM->blob.value is never cleared. After one CLIENT exposure, disconnect and connect, CCD_IMAGE is defined in OK state with the freed pointer and the next exposure publishes it as BUSY; an in-process client that reads the BLOB crashes. Found by code reading in ccd_asi (indigo_ccd_asi.c:303, called at 1165, CCD_IMAGE deleted at 1170), and with the same order in ccd_playerone (887), ccd_svb (321), ccd_sx (751), ccd_fli (286), ccd_iidc (317) and ccd_uvc (273); other drivers were not checked. The same pattern was reproduced under AddressSanitizer only in the CCD File Simulator. ccd_sbig and system_alpaca clear CCD_IMAGE.",
+      "description": "The close helper of ccd_asi, ccd_playerone, ccd_svb, ccd_sx, ccd_fli, ccd_iidc and ccd_uvc frees PRIVATE_DATA->buffer, which indigo_process_image() published in CCD_IMAGE, before indigo_ccd_change_property() deletes CCD_IMAGE, and CCD_IMAGE_ITEM->blob.value is never cleared. Agents cache the item until CCD_IMAGE is deleted. After one CLIENT exposure, disconnect and connect, CCD_IMAGE is defined with the freed pointer and the next exposure publishes it as BUSY; an in-process client that reads the BLOB crashes. Fix: keep the buffer over the close, free it and clear CCD_IMAGE on the next open and on detach, when CCD_IMAGE is already deleted. ccd_fli frees the buffer also in its unplug block, before the detach. Edit the .driver sources, regenerate with the unchanged generator, raise the driver versions and add a regression case per driver, run in the sanitizer build where there is one. Out of scope: other camera drivers."
+    },
+    {
+      "event_id": "e791dc13-1739-4b92-bf83-3145424b79db",
+      "event": "ticket/difficulty_changed",
+      "at": "2026-12-30T14:59:49.969233Z",
+      "actor": "human/Peter Polakovic",
+      "previous_difficulty": null,
+      "difficulty": "medium"
     }
   ],
   "closure": null,
@@ -57,8 +81,8 @@
     }
   },
   "journal": {
-    "entries": 2,
-    "sha256": "ccdf0904915bb134baa90b07c48b71b4e5964acaf7d541de037534428cc5f9e7"
+    "entries": 5,
+    "sha256": "cd6cda842e3a7266b753d4165c22276780447ab82266c8364cf13f36a9c4709c"
   },
   "proposal": {
     "priority": "low",
@@ -68,5 +92,6 @@
     "actor": "human/Peter Polakovic",
     "confirmed_at": null,
     "confirmed_by": null
-  }
+  },
+  "difficulty": "medium"
 }
