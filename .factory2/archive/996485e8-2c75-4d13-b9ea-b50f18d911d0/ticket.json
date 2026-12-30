@@ -1,0 +1,1042 @@
+{
+  "schema_version": 1,
+  "ticket_id": "996485e8-2c75-4d13-b9ea-b50f18d911d0",
+  "revision": 45,
+  "title": "indigo_server: scheduler Projects tab split into Current semester and Allocations views",
+  "description": "Owner: the property layout of the accounting redesign (6998efa7) is fine, but the page UI is not; split it into separate tables. Page only (indigo_server/resource/scheduler.html, its page test, the scheduler guide); agent and properties unchanged.\n\nProjects tab gets two sub-tabs:\n1. Current semester (default): semester bar with name, START-END, elapsed progress bar, time left, Next and End now. One row per project with hours in the current semester: Project, Title, Hours (inline editable, existing draft behaviour), Used, Planned, Remaining, Tasks, Use progress bar (Used vs Hours, Planned as lighter segment, red over 100%), State; totals footer; Add project, Adjust, Delete; order by Name/Remaining/Use. Projects with no hours in the current semester are omitted, with a footnote count linking to Allocations.\n2. Allocations: project x semester matrix of hours only (inline editable), ended semesters greyed, current marked and highlighted, column header opens the semester dialog (dates, Save, Delete), Total row per semester; Add project, New semester, Delete. Past used/remaining stays in History balance rows.\n\nProfile full-ui: design and mockup approved by the owner before implementation.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-30T07:48:35.345392Z",
+  "status": "closed",
+  "branch": "ticket/996485e8-2c75-4d13-b9ea-b50f18d911d0",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c59e1f86-f46d-4582-ae38-ce1aecb8da39",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T07:50:38.620117Z",
+          "last_activity_at": "2026-12-30T08:29:31.039864Z",
+          "ended_at": "2026-12-30T08:29:31.039864Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2332419.747,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8b299a3b-97be-440f-b84b-44671b2b82c4",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T08:32:57.956734Z",
+          "last_activity_at": "2026-12-30T08:43:35.333903Z",
+          "ended_at": "2026-12-30T08:43:35.333903Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 637377.169,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T07:50:38.620117Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/996485e8-2c75-4d13-b9ea-b50f18d911d0"
+        },
+        {
+          "at": "2026-12-30T08:29:31.039864Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T08:32:57.956734Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T08:43:35.333903Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2969796.916,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "cd4baa5d-9461-48ff-b793-60b752a2f959",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0648465d-d4f5-4668-8f1b-a9b3f6c4547a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T07:50:38.769369Z",
+          "last_activity_at": "2026-12-30T08:01:42.879430Z",
+          "ended_at": "2026-12-30T08:01:42.879430Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 664110.061,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T07:50:38.769369Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-30T08:01:42.879430Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 664110.061,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "8d41f86f-d7cc-4e4e-b801-a14e2862ef63",
+      "title": "Mockup",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "75b9a80c-cab2-4d41-926b-0768610b7790",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T08:01:43.026702Z",
+          "last_activity_at": "2026-12-30T08:10:33.944825Z",
+          "ended_at": "2026-12-30T08:10:33.944825Z",
+          "outcome": {
+            "summary": "Approved mockup.png",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 530918.123,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T08:01:43.026702Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Mockup started"
+        },
+        {
+          "at": "2026-12-30T08:10:33.944825Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Approved mockup.png"
+        }
+      ],
+      "result": {
+        "summary": "Approved mockup.png",
+        "source": "owner",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "phase": "mockup",
+      "action": "implement",
+      "workflow_step": "mockup/implement",
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 530918.123,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bbb6b44b-2ac0-42ab-b398-ff5c14088338",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T08:29:31.039904Z",
+          "last_activity_at": "2026-12-30T08:32:57.956650Z",
+          "ended_at": "2026-12-30T08:32:57.956650Z",
+          "outcome": {
+            "summary": "indigo_server/resource/scheduler.html:1184 (Add project dialog: 'The hours are set in the grid after the project is added.') and :1267 (Semester dialog: 'The name cannot be changed. Hours are edited in the grid.') still point to 'the grid', which this change removes: the Projects tab now has Current semester and Allocations views, and the change itself already rewrote the toolbar tooltip 'its hours are set in the grid' to 'in the table' / 'in Allocations'. A user adding a project from the Current view does not see the new project there (it has no current hours) and the dialog sends them to a grid that no longer exists. Expected: both texts name Allocations, e.g. 'The hours are set in Allocations after the project is added.' and 'Hours are edited in Allocations.'",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 206916.746,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fc04b60d-4f35-40cd-942d-e177e97986ab",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T08:43:35.333932Z",
+          "last_activity_at": "2026-12-30T08:44:01.753278Z",
+          "ended_at": "2026-12-30T08:44:01.753278Z",
+          "outcome": {
+            "summary": "Round 2: verified the round-1 finding is fixed (scheduler.html:1184 Add project dialog and :1267 Semester dialog now name Allocations); the only change since round 1 (ab600b0dd..2dd886bf2) is those two lines, no regressions. Skimmed all added user-visible strings in scheduler.html (toolbar tooltips, empty-state and footnote texts, dialogs) and the guide's Projects/Tasks/Overview paragraphs: no remaining reference to the removed single grid; 'in the table' at :877 is the Allocations toolbar and correct. Round-1 coverage of logic, tests and guide stands; not re-verified in a browser. Recorded checks unit, command-1 and whitespace passed on 2dd886bf22; not rerun.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 26419.346,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T08:29:31.039904Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T08:32:57.956650Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_server/resource/scheduler.html:1184 (Add project dialog: 'The hours are set in the grid after the project is added.') and :1267 (Semester dialog: 'The name cannot be changed. Hours are edited in the grid.') still point to 'the grid', which this change removes: the Projects tab now has Current semester and Allocations views, and the change itself already rewrote the toolbar tooltip 'its hours are set in the grid' to 'in the table' / 'in Allocations'. A user adding a project from the Current view does not see the new project there (it has no current hours) and the dialog sends them to a grid that no longer exists. Expected: both texts name Allocations, e.g. 'The hours are set in Allocations after the project is added.' and 'Hours are edited in Allocations.'"
+        },
+        {
+          "at": "2026-12-30T08:43:35.333932Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T08:44:01.753278Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2: verified the round-1 finding is fixed (scheduler.html:1184 Add project dialog and :1267 Semester dialog now name Allocations); the only change since round 1 (ab600b0dd..2dd886bf2) is those two lines, no regressions. Skimmed all added user-visible strings in scheduler.html (toolbar tooltips, empty-state and footnote texts, dialogs) and the guide's Projects/Tasks/Overview paragraphs: no remaining reference to the removed single grid; 'in the table' at :877 is the Allocations toolbar and correct. Round-1 coverage of logic, tests and guide stands; not re-verified in a browser. Recorded checks unit, command-1 and whitespace passed on 2dd886bf22; not rerun."
+        }
+      ],
+      "result": {
+        "summary": "Round 2: verified the round-1 finding is fixed (scheduler.html:1184 Add project dialog and :1267 Semester dialog now name Allocations); the only change since round 1 (ab600b0dd..2dd886bf2) is those two lines, no regressions. Skimmed all added user-visible strings in scheduler.html (toolbar tooltips, empty-state and footnote texts, dialogs) and the guide's Projects/Tasks/Overview paragraphs: no remaining reference to the removed single grid; 'in the table' at :877 is the Allocations toolbar and correct. Round-1 coverage of logic, tests and guide stands; not re-verified in a browser. Recorded checks unit, command-1 and whitespace passed on 2dd886bf22; not rerun.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 233336.092,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "84f991b6-9944-44bc-834b-50e8f1518830",
+      "event": "ticket/created",
+      "at": "2026-12-30T07:48:35.346269Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full-ui"
+    },
+    {
+      "event_id": "48c65e8f-e68b-4c99-a2d0-52ebb7afa3d2",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T07:50:28.502427Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full-ui",
+      "corrected": null
+    },
+    {
+      "event_id": "608504e4-6597-45a1-b0b9-6380a2625925",
+      "event": "task/progress",
+      "at": "2026-12-30T07:50:38.620228Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Implementation started on branch ticket/996485e8-2c75-4d13-b9ea-b50f18d911d0"
+    },
+    {
+      "event_id": "1970c7fc-5185-47e9-b1c4-57cecc204c6b",
+      "event": "ticket/started",
+      "at": "2026-12-30T07:50:38.621074Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/996485e8-2c75-4d13-b9ea-b50f18d911d0",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "344ca94b-06f4-48d7-9ea3-069231bc7920",
+      "event": "task/progress",
+      "at": "2026-12-30T07:50:38.769505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd4baa5d-9461-48ff-b793-60b752a2f959",
+      "text": "Design started"
+    },
+    {
+      "event_id": "76a0d685-f838-46a3-8bb1-e10f55e75ff9",
+      "event": "stage/started",
+      "at": "2026-12-30T07:50:38.770270Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "cd4baa5d-9461-48ff-b793-60b752a2f959"
+    },
+    {
+      "event_id": "9a0699fc-2a1f-457e-acfa-1b4df53de083",
+      "event": "task/progress",
+      "at": "2026-12-30T07:50:55.955171Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd4baa5d-9461-48ff-b793-60b752a2f959",
+      "text": "Design worker launched",
+      "attempt_id": "0648465d-d4f5-4668-8f1b-a9b3f6c4547a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "12d894c1-2931-44f9-8724-3222296483b0",
+      "event": "task/progress",
+      "at": "2026-12-30T07:52:44.637792Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd4baa5d-9461-48ff-b793-60b752a2f959",
+      "text": "Writing design.md for the Current semester and Allocations sub-tabs"
+    },
+    {
+      "event_id": "6ced45f4-ceb5-4228-9339-63e438a2ed0f",
+      "event": "task/progress",
+      "at": "2026-12-30T07:53:49.948207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd4baa5d-9461-48ff-b793-60b752a2f959",
+      "text": "Design written: design.md, 7 open questions with defaults"
+    },
+    {
+      "event_id": "deb304db-feca-4e8d-8a0b-d8e8db9cb81f",
+      "event": "stage/presented",
+      "at": "2026-12-30T07:54:08.837059Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "d5c2efaa-f717-4e8d-a637-ff3f2ced6944",
+      "event": "ticket/note",
+      "at": "2026-12-30T08:01:42.751542Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner approved the design with the recommended answers to all 7 open questions: 1 sub-tab kept in localStorage; 2 Title edited only in Allocations, read-only in Current; 3 Adjust... also in the Allocations toolbar; 4 Runs/Adjusted dropped from Current, in the Used tooltip, Used links to history; 5 Planned segment hatched; 6 over 100% both red '!' and red used segment; 7 Project column sticky in Allocations.",
+      "tokens": null
+    },
+    {
+      "event_id": "032bd55f-e495-48a8-86ff-ffd285fc1977",
+      "event": "task/progress",
+      "at": "2026-12-30T08:01:42.879559Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cd4baa5d-9461-48ff-b793-60b752a2f959",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "669154a7-d6da-4922-b8ec-a81e63b41103",
+      "event": "stage/approved",
+      "at": "2026-12-30T08:01:42.880391Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "design",
+      "task_id": "cd4baa5d-9461-48ff-b793-60b752a2f959",
+      "file": "design.md"
+    },
+    {
+      "event_id": "c1bc3743-2cdc-4326-8b45-0f20ed6cb41c",
+      "event": "task/progress",
+      "at": "2026-12-30T08:01:43.026794Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8d41f86f-d7cc-4e4e-b801-a14e2862ef63",
+      "text": "Mockup started"
+    },
+    {
+      "event_id": "3f01cd13-464e-4aad-a958-af5bb3239e4c",
+      "event": "stage/started",
+      "at": "2026-12-30T08:01:43.027433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "mockup",
+      "task_id": "8d41f86f-d7cc-4e4e-b801-a14e2862ef63"
+    },
+    {
+      "event_id": "739a48bd-7659-48d4-8919-2d55f4b8f03f",
+      "event": "task/progress",
+      "at": "2026-12-30T08:01:59.369640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8d41f86f-d7cc-4e4e-b801-a14e2862ef63",
+      "text": "Mockup worker launched",
+      "attempt_id": "75b9a80c-cab2-4d41-926b-0768610b7790",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "65f5eff9-63af-412b-afad-7c44980aedf5",
+      "event": "task/progress",
+      "at": "2026-12-30T08:03:31.006301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8d41f86f-d7cc-4e4e-b801-a14e2862ef63",
+      "text": "Writing mockup.html: Current semester and Allocations views, sample data"
+    },
+    {
+      "event_id": "d44defa9-7386-495e-b614-b0bf6ed4e07d",
+      "event": "task/progress",
+      "at": "2026-12-30T08:05:40.949679Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8d41f86f-d7cc-4e4e-b801-a14e2862ef63",
+      "text": "Mockup written: mockup.html and mockup.png, both sub-tabs plus narrow and no-semester variants"
+    },
+    {
+      "event_id": "f367756c-4508-47c8-a0a7-f94c715a1c85",
+      "event": "stage/presented",
+      "at": "2026-12-30T08:06:11.387410Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "mockup",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "66aa7af4-9f1e-4523-82b8-cde3d872de03",
+      "event": "ticket/note",
+      "at": "2026-12-30T08:10:33.813705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner approved the mockup as drawn, including the mockup-only choices: (a) sub-tabs as a second, slightly smaller tab row between the answer note and the semester bar; (b) thin green elapsed bar with percentage between the dates and time left, End now at the right end of the semester bar; (c) Allocations toolbar order Add project..., New semester..., Adjust..., Delete; (d) exhausted tint only in the Current view. While a draft is pending, totals use the agent's old value.",
+      "tokens": null
+    },
+    {
+      "event_id": "bb4a7ed3-5503-45c8-9ce5-2cfe28524635",
+      "event": "task/progress",
+      "at": "2026-12-30T08:10:33.944897Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8d41f86f-d7cc-4e4e-b801-a14e2862ef63",
+      "text": "Mockup approved: mockup.png"
+    },
+    {
+      "event_id": "241ebf52-d288-4220-a28e-3a736a6c6bb8",
+      "event": "stage/approved",
+      "at": "2026-12-30T08:10:33.945488Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "stage": "mockup",
+      "task_id": "8d41f86f-d7cc-4e4e-b801-a14e2862ef63",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "37f3d984-a0bd-4e9b-b63a-5ea02a4e14e0",
+      "event": "task/progress",
+      "at": "2026-12-30T08:10:50.948250Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Implementer launched",
+      "attempt_id": "c59e1f86-f46d-4582-ae38-ce1aecb8da39",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3a1b7d06-fdb9-40c9-bf1a-d0c64b4388cd",
+      "event": "task/progress",
+      "at": "2026-12-30T08:15:58.112481Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Page code written; rendering it with fake data in headless Chrome"
+    },
+    {
+      "event_id": "3c8af2d2-25b7-4fa3-82bc-1f5185626c47",
+      "event": "task/progress",
+      "at": "2026-12-30T08:17:28.604756Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Running page tests: test_scheduler_page.js"
+    },
+    {
+      "event_id": "a42c729d-c10b-49db-8ec0-889c6cae2424",
+      "event": "task/progress",
+      "at": "2026-12-30T08:19:34.462800Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "eef4c8e6-51b5-4236-8738-c5673a507f32",
+      "event": "task/progress",
+      "at": "2026-12-30T08:19:34.583377Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f4236bdd-97ae-4834-ba93-b291ef667868",
+      "event": "task/progress",
+      "at": "2026-12-30T08:19:34.589136Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b3e27af3-6ff5-4565-8e83-5cdfaaa686a6",
+      "event": "task/progress",
+      "at": "2026-12-30T08:28:05.783970Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0ce57d68-b9bd-40f6-99f8-e78dd38cd0c2",
+      "event": "check/passed",
+      "at": "2026-12-30T08:28:05.790718Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ab600b0dd6e6c6941bea9b357c4a57314e06c2d3",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "24f51f54-0b3f-47ab-9b92-1231415815d4",
+      "event": "task/progress",
+      "at": "2026-12-30T08:28:39.741375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "e9814674-0176-417f-9744-45145174587a",
+      "event": "task/progress",
+      "at": "2026-12-30T08:28:40.413371Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "4aef93ad-2967-41e0-b15c-bca302a274d4",
+      "event": "check/passed",
+      "at": "2026-12-30T08:28:40.419694Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ab600b0dd6e6c6941bea9b357c4a57314e06c2d3",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ddd6a305-e39a-467c-9438-bdd516baf2fc",
+      "event": "task/progress",
+      "at": "2026-12-30T08:29:31.039973Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f86683f8-83e8-4f23-9e7c-cf1a1b2b9a81",
+      "event": "review/started",
+      "at": "2026-12-30T08:29:31.040651Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f3622538-62ac-42f9-86d8-c869d30f7d91",
+      "event": "task/progress",
+      "at": "2026-12-30T08:29:48.983816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "text": "Reviewer launched",
+      "attempt_id": "bbb6b44b-2ac0-42ab-b398-ff5c14088338",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5eaa6602-0413-4d63-a79f-b091777d95d5",
+      "event": "task/progress",
+      "at": "2026-12-30T08:32:57.956725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "69b937ad-f684-470f-b6dd-1312bb053e9b",
+      "event": "task/progress",
+      "at": "2026-12-30T08:32:57.956763Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "04832ac5-903b-46f6-81d7-de0c3d374aa1",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T08:32:57.957474Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ab600b0dd6e6c6941bea9b357c4a57314e06c2d3",
+      "returned": 0
+    },
+    {
+      "event_id": "e0df98fd-4cba-4fc2-8ea8-991442fafefd",
+      "event": "reservation/added",
+      "at": "2026-12-30T08:32:57.976079Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reservation_id": "b40381f2-1e92-4e8f-934e-531b3de8da4e",
+      "kind": "finding",
+      "title": "Pre-existing on scheduler_accounting, not introduced by this ticket: in the dark appearance indigo_server/resource/indi…"
+    },
+    {
+      "event_id": "aa969c01-e6d5-4389-b13c-0723b059d7bd",
+      "event": "task/progress",
+      "at": "2026-12-30T08:33:45.001710Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6f63e429-fb3c-4225-84d4-cfa5f667624d",
+      "event": "task/progress",
+      "at": "2026-12-30T08:33:45.122993Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a8fe6c0b-7661-4b1f-8a65-13f9c80ba48e",
+      "event": "task/progress",
+      "at": "2026-12-30T08:33:45.130352Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0d1e8fce-c05c-4437-95b8-e44df6923410",
+      "event": "task/progress",
+      "at": "2026-12-30T08:40:30.729661Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "83e3c986-3ef2-4657-a58f-5895f5d2b8f7",
+      "event": "check/passed",
+      "at": "2026-12-30T08:40:30.736398Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2dd886bf22014a28be42c1bce8f933058634ebbf",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "c2087641-5160-45d2-a63e-a738d3979925",
+      "event": "task/progress",
+      "at": "2026-12-30T08:43:12.565854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check command-1 started: ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js"
+    },
+    {
+      "event_id": "8bfc1d06-3237-49a2-bd1d-531820ac0455",
+      "event": "task/progress",
+      "at": "2026-12-30T08:43:13.239265Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e0c7d3dc-21ac-4868-b0ec-825ec19e251a",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "2a1f6dc0-6726-4c0c-877b-b9a8c605d4c8",
+      "event": "check/passed",
+      "at": "2026-12-30T08:43:13.247425Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2dd886bf22014a28be42c1bce8f933058634ebbf",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "a0569989-5c89-4ae6-9efb-23358e84bcf9",
+      "event": "task/progress",
+      "at": "2026-12-30T08:43:35.334025Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "text": "Review started"
+    },
+    {
+      "event_id": "24720ec6-bb9f-4bb9-9b44-b485cf1a7018",
+      "event": "review/started",
+      "at": "2026-12-30T08:43:35.334854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "3ac1a389-ef22-47b7-a8f3-28f5ca31ab31",
+      "event": "task/progress",
+      "at": "2026-12-30T08:43:39.899678Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "text": "Reviewer round 2 launched",
+      "attempt_id": "fc04b60d-4f35-40cd-942d-e177e97986ab",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "eed6d6cb-0257-4c48-b1fb-6c51dbe4d114",
+      "event": "task/progress",
+      "at": "2026-12-30T08:44:01.753350Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "88d09615-d3d3-4f34-96a2-0fab29b81cb7",
+      "event": "review/passed",
+      "at": "2026-12-30T08:44:01.754194Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "53409945-c35c-478a-8cea-eb5c8ad620a7",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "2dd886bf22014a28be42c1bce8f933058634ebbf",
+      "returned": 0
+    },
+    {
+      "event_id": "8024cf2d-0305-44ba-907f-eb445a1511d3",
+      "event": "ticket/closed",
+      "at": "2026-12-30T08:45:45.836021Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 1
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-30T08:45:45.835995Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "b0ad3978089a38fb6e49164df5b344aa1a1da1e7"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "full-ui",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ab600b0dd6e6c6941bea9b357c4a57314e06c2d3",
+        "tree": "d144aa88ba91b8a4a182a081a441128fbb54a22b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T08:19:34.582376Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/996485e8-2c75-4d13-b9ea-b50f18d911d0/d144aa88ba91-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ab600b0dd6e6c6941bea9b357c4a57314e06c2d3",
+        "tree": "d144aa88ba91b8a4a182a081a441128fbb54a22b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T08:28:05.782733Z",
+        "duration_s": 511.2,
+        "log": "/tmp/factory-flow/996485e8-2c75-4d13-b9ea-b50f18d911d0/d144aa88ba91-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js",
+        "commit": "ab600b0dd6e6c6941bea9b357c4a57314e06c2d3",
+        "tree": "d144aa88ba91b8a4a182a081a441128fbb54a22b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T08:28:40.412418Z",
+        "duration_s": 0.7,
+        "log": "/tmp/factory-flow/996485e8-2c75-4d13-b9ea-b50f18d911d0/d144aa88ba91-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2dd886bf22014a28be42c1bce8f933058634ebbf",
+        "tree": "705683cb91c7034b683b53f728555a6b0d1f5a2c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T08:33:45.121712Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/996485e8-2c75-4d13-b9ea-b50f18d911d0/705683cb91c7-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "2dd886bf22014a28be42c1bce8f933058634ebbf",
+        "tree": "705683cb91c7034b683b53f728555a6b0d1f5a2c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T08:40:30.728429Z",
+        "duration_s": 405.6,
+        "log": "/tmp/factory-flow/996485e8-2c75-4d13-b9ea-b50f18d911d0/705683cb91c7-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "ELECTRON_RUN_AS_NODE=1 /usr/share/code/code --test indigo_test/unit/test_scheduler_page.js",
+        "commit": "2dd886bf22014a28be42c1bce8f933058634ebbf",
+        "tree": "705683cb91c7034b683b53f728555a6b0d1f5a2c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T08:43:13.237727Z",
+        "duration_s": 0.7,
+        "log": "/tmp/factory-flow/996485e8-2c75-4d13-b9ea-b50f18d911d0/705683cb91c7-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_server/resource/scheduler.html:1184 (Add project dialog: 'The hours are set in the grid after the project is added.') and :1267 (Semester dialog: 'The name cannot be changed. Hours are edited in the grid.') still point to 'the grid', which this change removes: the Projects tab now has Current semester and Allocations views, and the change itself already rewrote the toolbar tooltip 'its hours are set in the grid' to 'in the table' / 'in Allocations'. A user adding a project from the Current view does not see the new project there (it has no current hours) and the dialog sends them to a grid that no longer exists. Expected: both texts name Allocations, e.g. 'The hours are set in Allocations after the project is added.' and 'Hours are edited in Allocations.'",
+        "coverage": "",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ab600b0dd6e6c6941bea9b357c4a57314e06c2d3",
+        "tree": "d144aa88ba91b8a4a182a081a441128fbb54a22b",
+        "at": "2026-12-30T08:32:57.956624Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Round 2: verified the round-1 finding is fixed (scheduler.html:1184 Add project dialog and :1267 Semester dialog now name Allocations); the only change since round 1 (ab600b0dd..2dd886bf2) is those two lines, no regressions. Skimmed all added user-visible strings in scheduler.html (toolbar tooltips, empty-state and footnote texts, dialogs) and the guide's Projects/Tasks/Overview paragraphs: no remaining reference to the removed single grid; 'in the table' at :877 is the Allocations toolbar and correct. Round-1 coverage of logic, tests and guide stands; not re-verified in a browser. Recorded checks unit, command-1 and whitespace passed on 2dd886bf22; not rerun.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "2dd886bf22014a28be42c1bce8f933058634ebbf",
+        "tree": "705683cb91c7034b683b53f728555a6b0d1f5a2c",
+        "at": "2026-12-30T08:44:01.753253Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "176733a7d2445ebd052270a067788609fb3aa70e9bab890dd26116548871c47d",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-30T08:01:42.877719Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "approved": true,
+        "text": "",
+        "sha256": "c485c1d0f2d68055dc5a2528ab82b9d52a221757ccb9f814623937208c6686e9",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-30T08:10:33.943431Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-30T08:01:42.751004Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner approved the design with the recommended answers to all 7 open questions: 1 sub-tab kept in localStorage; 2 Title edited only in Allocations, read-only in Current; 3 Adjust... also in the Allocations toolbar; 4 Runs/Adjusted dropped from Current, in the Used tooltip, Used links to history; 5 Planned segment hatched; 6 over 100% both red '!' and red used segment; 7 Project column sticky in Allocations.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T08:10:33.813048Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner approved the mockup as drawn, including the mockup-only choices: (a) sub-tabs as a second, slightly smaller tab row between the answer note and the semester bar; (b) thin green elapsed bar with percentage between the dates and time left, End now at the right end of the semester bar; (c) Allocations toolbar order Add project..., New semester..., Adjust..., Delete; (d) exhausted tint only in the Current view. While a draft is pending, totals use the agent's old value.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-30T07:54:08.836309Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "actor": "human/Rumen G.Bogdanovski",
+        "at": "2026-12-30T08:06:11.386703Z"
+      }
+    ],
+    "landing": {
+      "commit": "b0ad3978089a38fb6e49164df5b344aa1a1da1e7",
+      "tree": "705683cb91c7034b683b53f728555a6b0d1f5a2c",
+      "base": "scheduler_accounting",
+      "at": "2026-12-30T08:45:45.737685Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full-ui",
+    "at": "2026-12-30T07:48:35.345392Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-30T07:50:28.502400Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4398161.192,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 66,
+    "sha256": "b553d9b3f8363b7493650ced3257bb43837ac1d137f6ef9707763604202d56a0"
+  }
+}
