@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "ticket_id": "567bc3d5-42f7-41f8-887f-6854a65efefa",
-  "revision": 1,
+  "revision": 2,
   "title": "CCD_IMAGE keeps a pointer to a freed buffer across a reconnect in non-DSLR camera drivers. The close helper frees PRIVA…",
   "description": "CCD_IMAGE keeps a pointer to a freed buffer across a reconnect in non-DSLR camera drivers. The close helper frees PRIVATE_DATA->buffer, which indigo_process_image() published in CCD_IMAGE, before indigo_ccd_change_property() deletes CCD_IMAGE, and CCD_IMAGE_ITEM->blob.value is never cleared. After one CLIENT exposure, disconnect and connect, CCD_IMAGE is defined in OK state with the freed pointer and the next exposure publishes it as BUSY; an in-process client that reads the BLOB crashes. Found by code reading in ccd_asi (indigo_ccd_asi.c:303, called at 1165, CCD_IMAGE deleted at 1170), and with the same order in ccd_playerone (887), ccd_svb (321), ccd_sx (751), ccd_fli (286), ccd_iidc (317) and ccd_uvc (273); other drivers were not checked. The same pattern was reproduced under AddressSanitizer only in the CCD File Simulator. ccd_sbig and system_alpaca clear CCD_IMAGE.",
-  "type": "reservation",
+  "type": "bug",
   "discovered_at": null,
   "created_at": "2026-12-30T14:45:47.117055Z",
   "status": "open",
@@ -20,6 +20,14 @@
       "actor": "human/Peter Polakovic",
       "kind": "finding",
       "origin_ticket_id": "e5708071-e818-4844-a08a-94916a6ebb5f"
+    },
+    {
+      "event_id": "b440d534-bcc9-45db-ae81-d4c5c0d9cf8a",
+      "event": "ticket/type_changed",
+      "at": "2026-12-30T14:59:49.693197Z",
+      "actor": "human/Peter Polakovic",
+      "previous_type": "reservation",
+      "type": "bug"
     }
   ],
   "closure": null,
@@ -49,7 +57,16 @@
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "7751879ed5e856f18f2f3a49b9e029d5b8d095ca6fe5219d5c389d3b81cea44f"
+    "entries": 2,
+    "sha256": "ccdf0904915bb134baa90b07c48b71b4e5964acaf7d541de037534428cc5f9e7"
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-30T14:59:49.693068Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
   }
 }
