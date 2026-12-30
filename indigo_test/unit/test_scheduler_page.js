@@ -2057,7 +2057,7 @@ test('the sub-tab starts in Current semester, is stored, and a project link open
 	assert.match(page, /<button type="button" class="btn btn-sm idle-state ms-auto" :disabled="!window\.schedulerCanEndNow\(\)"/);
 });
 
-test('the use bar is Used of Hours with Planned hatched up to Hours, red with the tip over 100 %', () => {
+test('the use bar is Used of Hours with Planned in pale yellow-green up to Hours, red with the tip over 100 %', () => {
 	const bar = (hours, used, planned) => plain(js.schedulerProjectBar({ hours, used, planned }));
 	assert.deepEqual(bar(1200, 750, 90), { used: 62.5, planned: 7.5, over: false, tip: 'used 12h30 + planned 1h30 of 20h00' });
 	// the plan is cut at Hours
@@ -2070,6 +2070,11 @@ test('the use bar is Used of Hours with Planned hatched up to Hours, red with th
 	assert.equal(js.schedulerProjectUse({ hours: 600, used: 300 }), 0.5);
 	assert.match(page, /<div class="scheduler-use" role="img" :aria-label="row\.bar\.tip" :title="row\.bar\.tip">\s*<div class="scheduler-use-quota">\s*<div class="scheduler-use-used" :class="\{ 'scheduler-use-red': row\.bar\.over \}" :style="\{ width: row\.bar\.used \+ '%' \}"><\/div>\s*<div class="scheduler-use-planned" :style="\{ width: row\.bar\.planned \+ '%' \}"><\/div>\s*<\/div>\s*<div v-if="row\.bar\.over" class="scheduler-use-over">!<\/div>/);
 	assert.match(page, /\.scheduler-use-used\.scheduler-use-red \{\s*background-color: var\(--scheduler-failed\);/);
+	assert.match(page, /\.scheduler-use-planned \{\s*background-color: #dce775;\s*\}/);
+});
+
+test('the progress bars have no width transition, a finished exposure, batch or task empties its bar at once', () => {
+	assert.match(page, /\.scheduler-progress \.progress-bar \{[^}]*\btransition: none;[^}]*\}/);
 });
 
 test('the elapsed part of the current semester follows the clock of the page and stays within 0 and 100 %', () => {

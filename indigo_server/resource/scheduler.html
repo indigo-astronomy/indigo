@@ -113,6 +113,8 @@
 			}
 			.scheduler-progress .progress-bar {
 				background-color: #5cb85c;
+				/* a finished exposure, batch or task empties its bar at once */
+				transition: none;
 			}
 			.scheduler-progress-label {
 				font-size: 0.8rem;
@@ -180,7 +182,7 @@
 			.scheduler-matrix > thead .scheduler-sticky {
 				z-index: 3;
 			}
-			/* the use bar of a project in the current semester: the width is Hours, solid used time, hatched planned time;
+			/* the use bar of a project in the current semester: the width is Hours, solid used time, pale yellow-green planned time;
 			   over 100 % the used segment fills the bar in red and a red tip follows */
 			.scheduler-use {
 				display: flex;
@@ -202,7 +204,7 @@
 				background-color: var(--scheduler-failed);
 			}
 			.scheduler-use-planned {
-				background: repeating-linear-gradient(-45deg, #5cb85c 0, #5cb85c 2px, transparent 2px, transparent 4px);
+				background-color: #dce775;
 			}
 			.scheduler-use-over {
 				flex: 0 0 0.5rem;
