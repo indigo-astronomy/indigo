@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "ticket_id": "41901e73-98d6-441f-85d8-e6ed8e1cd364",
+  "revision": 1,
+  "title": "indigo_agent_guider: calibration at declination 90 stores a meaningless RA speed and guiding then never corrects RA",
+  "description": "indigo_drivers/agent_guider/indigo_agent_guider.c, confirmed on 2026-12-30 with a 3.0-13 build, the code is unchanged at 166c50863.\n\nThe guard \"if (DEVICE_PRIVATE_DATA->cos_dec == 0)\" (lines 3245 and 5786) never matches: cos(90 deg) in double is 6.1e-17, not 0. After a calibration, line 3250 divides the measured RA speed by this value.\n\nReproduction on two clean servers with CCD Guider Simulator as camera and guider, everything the same except AGENT_GUIDER_MOUNT_COORDINATES.DEC:\n- DEC 0: SPEED_RA = 0.496 px/s.\n- DEC 90: the calibration ends OK with SPEED_RA = 3.07e14 px/s (the item range is -500 to 500), and the value is saved in the configuration.\nGuiding at DEC 0 afterwards: with the first calibration the RA drift returned to zero. With the one made at 90 deg CORR_RA stayed 0 and the RA drift grew from -1.1 to -1.6 px, with no alert. Dec was corrected.\n\nWhen it happens: the mount reports exactly 90 deg (for example a home position at the pole) and RA pulses still move the star. In the reproduction the simulated camera itself was at DEC 0, only the agent was told 90. It was not tried with a real mount. guide() and guide_ao() refuse to guide above 89 deg; calibrate() only sends a message below 5 deg from the pole.\n\nExpected: a calibration near the pole does not store a meaningless RA speed. To decide: refuse the calibration above 89 deg like guiding, or use MIN_COS_DEC (0.017) for every smaller cos_dec, as guide() and dithering already do. Consider -90 deg as well, and a value out of range already saved in a configuration.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-30T14:55:56.664580Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "d5119cc3-869b-4868-a845-ccac7a457fcb",
+      "event": "ticket/created",
+      "at": "2026-12-30T14:55:56.666572Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "medium",
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-30T14:55:56.664580Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "b75c368ec2a3bbc43856e8e69b68fee046bf93e323d67be32406b6a83b1b9650"
+  }
+}
