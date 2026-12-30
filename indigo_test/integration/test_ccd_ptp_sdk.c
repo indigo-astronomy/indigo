@@ -73,6 +73,8 @@ static char saved_image_path[INDIGO_VALUE_SIZE];
 static bool fuji_priority_profile, fuji_reject_bulb, fuji_af_error, fuji_reject_cancel;
 static atomic_int fuji_shutter_readback, fuji_bulb_started, shutter_state;
 static int fuji_action_profile;
+// RAW + JPEG quality: every shot leaves two objects, the RAF first.
+static bool fuji_dual_profile;
 static atomic_int fail_once_operation;
 static int partial_profile, destination_profile, destination_failure;
 static bool combined_transfer_profile;
@@ -714,14 +716,17 @@ static void prepare(fake_camera *c) {
 	} else if (code == ptp_operation_GetStorageIDs || code == ptp_operation_canon_GetStorageIDs) {
 		word32(&p, 0);
 	} else if (code == ptp_operation_GetObjectHandles) {
+		word32(&p, fuji_dual_profile ? 2 : 1);
 		word32(&p, 1);
-		word32(&p, 1);
+		if (fuji_dual_profile) {
+			word32(&p, 2);
+		}
 	} else if (code == ptp_operation_GetObjectInfo) {
 		memset(p, 0, 52);
 		uint8_t *size = p + 8;
 		word32(&size, (nikon_dual_profile && arg == 2 ? dng_size : jpeg_size) + object_info_delta);
 		p += 52;
-		string(&p, nikon_dual_profile && arg == 2 ? "FAKE.DNG" : sony_dual_order && ((sony_memory_objects == 2) == (sony_dual_order == 1)) ? "FAKE.ARW" : object_filename);
+		string(&p, nikon_dual_profile && arg == 2 ? "FAKE.DNG" : sony_dual_order && ((sony_memory_objects == 2) == (sony_dual_order == 1)) ? "FAKE.ARW" : fuji_dual_profile && arg == 1 ? "FAKE.RAF" : object_filename);
 		if (object_info_short) {
 			p = c->input + 20;
 		}
@@ -1341,6 +1346,10 @@ static void reset_fake(uint16_t vendor, uint16_t product) {
 		cameras[0].values[0] = bulb_profile ? 0xffffffff : 10000;
 		cameras[0].values[1] = 100;
 		cameras[0].values[3] = fuji_priority_profile ? 1 : 0;
+		if (fuji_dual_profile) {
+			cameras[0].properties[4] = ptp_property_fuji_CompressionSetting;
+			cameras[0].values[4] = 4;
+		}
 		atomic_store(&fuji_shutter_readback, 0);
 		atomic_store(&fuji_bulb_started, 0);
 	} else if (vendor == 0x054c) {
@@ -1439,6 +1448,7 @@ static void end_profile(void) {
 	sony_late_write_target = NULL;
 	fuji_priority_profile = fuji_reject_bulb = fuji_af_error = fuji_reject_cancel = false;
 	fuji_action_profile = 0;
+	fuji_dual_profile = false;
 	dual_profile = false;
 	nikon_dual_profile = nikon_raw_output = nikon_bad_jpeg = false;
 	sony_dual_order = sony_memory_objects = 0;
@@ -3967,6 +3977,172 @@ cleanup:
 	finish_bounds_case();
 }
 
+static uint64_t retained_hash;
+static const uint8_t *retained_data;
+static long retained_size;
+static atomic_int retained_deleted;
+static atomic_int retained_published, retained_reread, retained_mismatch;
+
+static uint64_t retained_hash_of(const uint8_t *data, long size) {
+	uint64_t hash = 14695981039346656037ULL;
+	for (long i = 0; i < size; i++) {
+		hash = (hash ^ data[i]) * 1099511628211ULL;
+	}
+	return hash;
+}
+
+// Reads the image of every CCD_IMAGE update, as a client does. A BUSY or ALERT update carries the last published image.
+static indigo_result retained_update(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->name, CCD_IMAGE_PROPERTY_NAME) && property->items->blob.value) {
+		retained_data = property->items->blob.value;
+		retained_size = property->items->blob.size;
+		uint64_t hash = retained_hash_of(retained_data, retained_size);
+		if (property->state == INDIGO_OK_STATE) {
+			retained_hash = hash;
+			atomic_fetch_add(&retained_published, 1);
+		} else {
+			atomic_fetch_add(&retained_reread, 1);
+			if (hash != retained_hash) {
+				atomic_fetch_add(&retained_mismatch, 1);
+			}
+		}
+	}
+	return INDIGO_OK;
+}
+
+// An agent drops its cached copy of CCD_IMAGE here, so the copy must be readable until now.
+static indigo_result retained_delete(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->name, CCD_IMAGE_PROPERTY_NAME) && retained_data != NULL) {
+		if (retained_hash_of(retained_data, retained_size) != retained_hash) {
+			atomic_fetch_add(&retained_mismatch, 1);
+		}
+		retained_data = NULL;
+		atomic_fetch_add(&retained_deleted, 1);
+	}
+	return INDIGO_OK;
+}
+
+static indigo_client retained_client = { .name = "PTP retained image observer", .version = INDIGO_VERSION_CURRENT, .update_property = retained_update, .delete_property = retained_delete };
+
+// The property cache follows one device name, so the driver's own property is checked.
+static bool retained_switch(const char *name, const char *item) {
+	indigo_device *device = logical[0];
+	indigo_property *property = !strcmp(name, CCD_IMAGE_FORMAT_PROPERTY_NAME) ? CCD_IMAGE_FORMAT_PROPERTY : CCD_UPLOAD_MODE_PROPERTY;
+	indigo_change_switch_property_1(&simulator_test_client, device->name, name, item, true);
+	for (int i = 0; i < 300 && !indigo_get_switch(property, (char *)item); i++) {
+		indigo_usleep(10000);
+	}
+	return indigo_get_switch(property, (char *)item);
+}
+
+static bool retained_capture(bool stream, int state) {
+	if (stream) {
+		indigo_change_number_property_1(&simulator_test_client, logical[0]->name, CCD_STREAMING_PROPERTY_NAME, CCD_STREAMING_COUNT_ITEM_NAME, 2);
+		return wait_value(&streaming_state, state);
+	}
+	indigo_change_number_property_1(&simulator_test_client, logical[0]->name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, 0.02);
+	return wait_value(&exposure_state, state);
+}
+
+// An image which isn't published to clients must not free the one CCD_IMAGE still refers to.
+static void retained_image(uint16_t vendor, uint16_t product, bool stream, bool convert) {
+	atomic_store(&retained_published, 0);
+	atomic_store(&retained_reread, 0);
+	atomic_store(&retained_mismatch, 0);
+	PTP_CHECK(begin_profile(vendor, product));
+	indigo_attach_client(&retained_client);
+	PTP_CHECK(retained_switch(CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_NATIVE_ITEM_NAME));
+	PTP_CHECK(retained_capture(stream, INDIGO_OK_STATE));
+	int published = atomic_load(&retained_published);
+	PTP_CHECK(published > 0);
+	if (convert) {
+		// a JPEG can't be converted to FITS
+		PTP_CHECK(retained_switch(CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_FITS_ITEM_NAME));
+		PTP_CHECK(retained_capture(stream, INDIGO_ALERT_STATE));
+		PTP_CHECK(retained_switch(CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_NATIVE_ITEM_NAME));
+	} else {
+		PTP_CHECK(retained_switch(CCD_UPLOAD_MODE_PROPERTY_NAME, CCD_UPLOAD_MODE_LOCAL_ITEM_NAME));
+		PTP_CHECK(retained_capture(stream, INDIGO_OK_STATE));
+		PTP_CHECK(retained_switch(CCD_UPLOAD_MODE_PROPERTY_NAME, CCD_UPLOAD_MODE_CLIENT_ITEM_NAME));
+	}
+	PTP_CHECK(atomic_load(&retained_published) == published);
+	int reread = atomic_load(&retained_reread);
+	PTP_CHECK(retained_capture(stream, INDIGO_OK_STATE));
+	PTP_CHECK(atomic_load(&retained_reread) > reread);
+	PTP_CHECK(atomic_load(&retained_published) > published);
+	PTP_CHECK(atomic_load(&retained_mismatch) == 0);
+cleanup:
+	indigo_detach_client(&retained_client);
+	end_profile();
+	ASSERT_EQ_INT(0, atomic_load(&calls_after_close));
+}
+
+static void canon_retained_after_local(void) {
+	retained_image(0x04a9, 0x3218, false, false);
+}
+
+static void canon_retained_after_failed_conversion(void) {
+	retained_image(0x04a9, 0x3218, false, true);
+}
+
+static void canon_transfer_retained_after_local(void) {
+	canon_transfer_event = 0xC186;
+	retained_image(0x04a9, 0x3218, false, false);
+}
+
+static void canon_stream_retained_after_local(void) {
+	retained_image(0x04a9, 0x3218, true, false);
+}
+
+static void nikon_retained_after_local(void) {
+	retained_image(0x04b0, 0x0421, false, false);
+}
+
+static void sony_retained_after_local(void) {
+	retained_image(0x054c, 0x0d18, false, false);
+}
+
+static void fuji_retained_after_local(void) {
+	retained_image(0x04cb, 0x02bf, false, false);
+}
+
+static void olympus_retained_after_local(void) {
+	retained_image(0x07b4, 0x0136, false, false);
+}
+
+// The JPEG preview following the RAF must not free the published RAF.
+static void fuji_dual_raw_retained(void) {
+	fuji_dual_profile = true;
+	retained_image(0x04cb, 0x02bf, false, false);
+}
+
+// The published image is freed on disconnect only after CCD_IMAGE is deleted.
+static void canon_disconnect_image_retained(void) {
+	atomic_store(&retained_published, 0);
+	atomic_store(&retained_mismatch, 0);
+	atomic_store(&retained_deleted, 0);
+	retained_data = NULL;
+	PTP_CHECK(begin_profile(0x04a9, 0x3218));
+	indigo_attach_client(&retained_client);
+	for (int i = 1; i <= 2; i++) {
+		PTP_CHECK(retained_switch(CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_NATIVE_ITEM_NAME));
+		PTP_CHECK(retained_capture(false, INDIGO_OK_STATE));
+		PTP_CHECK(atomic_load(&retained_published) == i);
+		indigo_change_switch_property_1(&simulator_test_client, logical[0]->name, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true);
+		PTP_CHECK(wait_value(&retained_deleted, i));
+		PTP_CHECK(wait_value(&connection_state, INDIGO_OK_STATE));
+		PTP_CHECK(atomic_load(&retained_mismatch) == 0);
+		if (i == 1) {
+			indigo_change_switch_property_1(&simulator_test_client, logical[0]->name, CONNECTION_PROPERTY_NAME, CONNECTION_CONNECTED_ITEM_NAME, true);
+			PTP_CHECK(wait_value(&connection_state, INDIGO_OK_STATE));
+		}
+	}
+cleanup:
+	indigo_detach_client(&retained_client);
+	end_profile();
+	ASSERT_EQ_INT(0, atomic_load(&calls_after_close));
+}
+
 int main(void) {
 	indigo_test_use_private_home();
 	make_jpeg();
@@ -4154,7 +4330,17 @@ int main(void) {
 		{ "olympus_abort", olympus_abort },
 		{ "olympus_start_error", olympus_start_error },
 		{ "olympus_timeout", olympus_timeout },
-		{ "olympus_reconnect", olympus_reconnect }
+		{ "olympus_reconnect", olympus_reconnect },
+		{ "canon_retained_after_local", canon_retained_after_local },
+		{ "canon_retained_after_failed_conversion", canon_retained_after_failed_conversion },
+		{ "canon_transfer_retained_after_local", canon_transfer_retained_after_local },
+		{ "canon_stream_retained_after_local", canon_stream_retained_after_local },
+		{ "nikon_retained_after_local", nikon_retained_after_local },
+		{ "sony_retained_after_local", sony_retained_after_local },
+		{ "fuji_retained_after_local", fuji_retained_after_local },
+		{ "olympus_retained_after_local", olympus_retained_after_local },
+		{ "fuji_dual_raw_retained", fuji_dual_raw_retained },
+		{ "canon_disconnect_image_retained", canon_disconnect_image_retained }
 	};
 	indigo_test_case selected[ARRAY_SIZE(tests)];
 	unsigned count = 0;

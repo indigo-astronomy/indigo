@@ -1829,6 +1829,17 @@ bool ptp_initialise(indigo_device *device) {
 	return false;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the published image until the next one is published.
+// Takes over the buffer: keeps it if CCD_IMAGE refers to the image in it, frees it otherwise.
+void ptp_retain_image(indigo_device *device, void *buffer, void *image) {
+	if (CCD_IMAGE_ITEM->blob.value == image) {
+		free(PRIVATE_DATA->image_buffer);
+		PRIVATE_DATA->image_buffer = buffer;
+	} else {
+		free(buffer);
+	}
+}
+
 bool ptp_handle_event(indigo_device *device, ptp_event_code code, uint32_t *params) {
 	switch (code) {
 		case ptp_event_ObjectAdded: {
@@ -1859,10 +1870,7 @@ bool ptp_handle_event(indigo_device *device, ptp_event_code code, uint32_t *para
 							}
 						} else {
 							indigo_process_dslr_image(device, buffer, size, ext, false);
-							if (PRIVATE_DATA->image_buffer) {
-								free(PRIVATE_DATA->image_buffer);
-							}
-							PRIVATE_DATA->image_buffer = buffer;
+							ptp_retain_image(device, buffer, buffer);
 							buffer = NULL;
 						}
 						if (DSLR_DELETE_IMAGE_ON_ITEM->sw.value) {
@@ -2016,8 +2024,7 @@ void ptp_stream_frame(indigo_device *device, void *buffer, void *image, uint32_t
 	if (!CCD_UPLOAD_MODE_NONE_ITEM->sw.value) {
 		indigo_process_dslr_image(device, image, size, ".jpeg", true);
 	}
-	free(PRIVATE_DATA->image_buffer);
-	PRIVATE_DATA->image_buffer = buffer;
+	ptp_retain_image(device, buffer, image);
 	CCD_STREAMING_COUNT_ITEM->number.value = CCD_STREAMING_COUNT_ITEM->number.value > 0 ? CCD_STREAMING_COUNT_ITEM->number.value - 1 : -1;
 	PRIVATE_DATA->stream_retries = 0;
 	indigo_update_property(device, CCD_STREAMING_PROPERTY, NULL);

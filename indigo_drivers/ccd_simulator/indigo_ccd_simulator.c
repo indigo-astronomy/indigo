@@ -54,7 +54,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000031
+#define DRIVER_VERSION       0x03000032
 #define DRIVER_NAME          "indigo_ccd_simulator"
 #define DRIVER_LABEL         "Camera Simulator"
 #define IMAGER_CCD_DEVICE_NAME "CCD Imager Simulator"
@@ -268,6 +268,7 @@ typedef struct {
 	char bahtinov_image[FITS_HEADER_SIZE + BAHTINOV_WIDTH * BAHTINOV_HEIGHT + 2880];
 	char dslr_image[FITS_HEADER_SIZE + 3 * DSLR_WIDTH * DSLR_HEIGHT + 2880];
 	char *file_image, *raw_file_image;
+	void *dslr_native_image;
 	indigo_raw_header file_image_header;
 	double ra, dec, lat, lon, ew_error, ns_error, lst;
 	int side_of_pier, star_count, star_a[GUIDER_MAX_STARS];
@@ -585,7 +586,13 @@ static void create_frame(indigo_device *device) {
 				indigo_process_dslr_preview_image(device, data_out, (int)size_out);
 			}
 			indigo_process_dslr_image(device, data_out, (int)size_out, ".jpeg", CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE);
-			free(data_out);
+			// CCD_IMAGE refers to the published image until the next one is published
+			if (CCD_IMAGE_ITEM->blob.value == data_out) {
+				indigo_safe_free(PRIVATE_DATA->dslr_native_image);
+				PRIVATE_DATA->dslr_native_image = data_out;
+			} else {
+				free(data_out);
+			}
 		} else {
 			indigo_process_image(device, PRIVATE_DATA->dslr_image, DSLR_WIDTH, DSLR_HEIGHT, 24, true, true, NULL, CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE);
 		}
@@ -633,11 +640,10 @@ static void create_frame(indigo_device *device) {
 		if (radius > 0 && PRIVATE_DATA->file_image_header.signature == INDIGO_RAW_MONO16) {
 			char *tmp = indigo_alloc_blob_buffer(size + FITS_HEADER_SIZE);
 			blur_image((uint16_t *)(PRIVATE_DATA->file_image + FITS_HEADER_SIZE), (uint16_t *)(tmp + FITS_HEADER_SIZE), PRIVATE_DATA->file_image_header.width, PRIVATE_DATA->file_image_header.height, radius);
-			indigo_process_image(device, tmp, PRIVATE_DATA->file_image_header.width, PRIVATE_DATA->file_image_header.height, bpp, true, true, strlen(BAYERPAT_ITEM->text.value) == 4 ? keywords : NULL, CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE);
+			memcpy(PRIVATE_DATA->file_image + FITS_HEADER_SIZE, tmp + FITS_HEADER_SIZE, size);
 			free(tmp);
-		} else {
-			indigo_process_image(device, PRIVATE_DATA->file_image, PRIVATE_DATA->file_image_header.width, PRIVATE_DATA->file_image_header.height, bpp, true, true, strlen(BAYERPAT_ITEM->text.value) == 4 ? keywords : NULL, CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE);
 		}
+		indigo_process_image(device, PRIVATE_DATA->file_image, PRIVATE_DATA->file_image_header.width, PRIVATE_DATA->file_image_header.height, bpp, true, true, strlen(BAYERPAT_ITEM->text.value) == 4 ? keywords : NULL, CCD_STREAMING_PROPERTY->state == INDIGO_BUSY_STATE);
 	} else if (device == PRIVATE_DATA->bahtinov) {
 		double angle = ROTATION_ITEM->number.value * M_PI / 180.0;
 		int focus = PRIVATE_DATA->current_position;
@@ -1006,7 +1012,18 @@ static void abort_acquisition(indigo_device *device) {
 	INDIGO_UPDATE_PROPERTY_STATE(CCD_ABORT_EXPOSURE_PROPERTY, INDIGO_OK_STATE, NULL);
 }
 
+// CCD_IMAGE and its copies cached by agents refer to file_image, so it is freed only when CCD_IMAGE is deleted: on the next connect or on detach
+static void close_file_image(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->file_image);
+	indigo_safe_free(PRIVATE_DATA->raw_file_image);
+	PRIVATE_DATA->file_image = NULL;
+	PRIVATE_DATA->raw_file_image = NULL;
+}
+
 static bool open_file_image(indigo_device *device) {
+	close_file_image(device);
 	indigo_uni_handle *handle = indigo_uni_open_file(PATH_ITEM->text.value, -INDIGO_LOG_TRACE);
 	if (handle == NULL) {
 		return false;
@@ -1118,13 +1135,6 @@ static void configure_ccd(indigo_device *device, int kind) {
 		CCD_BIN_PROPERTY->hidden = CCD_INFO_PROPERTY->hidden = true;
 		CCD_FRAME_PROPERTY->perm = INDIGO_RO_PERM;
 	}
-}
-
-static void close_file_image(indigo_device *device) {
-	indigo_safe_free(PRIVATE_DATA->file_image);
-	indigo_safe_free(PRIVATE_DATA->raw_file_image);
-	PRIVATE_DATA->file_image = NULL;
-	PRIVATE_DATA->raw_file_image = NULL;
 }
 
 //- code
@@ -1980,6 +1990,12 @@ static indigo_result dslr_ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		dslr_ccd_connection_handler(device);
 	}
+	//+ dslr_ccd.on_detach
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->dslr_native_image);
+	PRIVATE_DATA->dslr_native_image = NULL;
+	//- dslr_ccd.on_detach
 	indigo_release_property(DSLR_PROGRAM_PROPERTY);
 	indigo_release_property(DSLR_CAPTURE_MODE_PROPERTY);
 	indigo_release_property(DSLR_SHUTTER_PROPERTY);
@@ -2014,7 +2030,6 @@ static void file_ccd_connection_handler(indigo_device *device) {
 		indigo_cancel_pending_handler(device, file_ccd_ccd_exposure_handler);
 		indigo_cancel_pending_handler(device, file_ccd_ccd_streaming_handler);
 		abort_acquisition(device);
-		close_file_image(device);
 		//- file_ccd.on_disconnect
 		// Cancelled change handlers must not leave properties BUSY: a new session starts in a clean state.
 		indigo_property *cancelled_properties[] = {
@@ -2133,6 +2148,9 @@ static indigo_result file_ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		file_ccd_connection_handler(device);
 	}
+	//+ file_ccd.on_detach
+	close_file_image(device);
+	//- file_ccd.on_detach
 	indigo_release_property(FILE_NAME_PROPERTY);
 	indigo_release_property(BAYERPAT_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);

@@ -1299,10 +1299,7 @@ static void ptp_canon_get_event(indigo_device *device) {
 									}
 								} else {
 									indigo_process_dslr_image(device, buffer, (int)length, ext, false);
-									if (PRIVATE_DATA->image_buffer) {
-										free(PRIVATE_DATA->image_buffer);
-									}
-									PRIVATE_DATA->image_buffer = buffer;
+									ptp_retain_image(device, buffer, buffer);
 									buffer = NULL;
 								}
 								if (DSLR_DELETE_IMAGE_ON_ITEM->sw.value)
@@ -1344,10 +1341,7 @@ static void ptp_canon_get_event(indigo_device *device) {
 									}
 								} else {
 									indigo_process_dslr_image(device, image_buffer, (int)length, ext, false);
-									if (PRIVATE_DATA->image_buffer) {
-										free(PRIVATE_DATA->image_buffer);
-									}
-									PRIVATE_DATA->image_buffer = image_buffer;
+									ptp_retain_image(device, image_buffer, image_buffer);
 									image_buffer = NULL;
 								}
 							}

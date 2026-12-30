@@ -1580,10 +1580,7 @@ bool ptp_sony_handle_event(indigo_device *device, ptp_event_code code, uint32_t 
 						}
 					} else {
 						indigo_process_dslr_image(device, buffer, size, ext, false);
-						if (PRIVATE_DATA->image_buffer) {
-							free(PRIVATE_DATA->image_buffer);
-						}
-						PRIVATE_DATA->image_buffer = buffer;
+						ptp_retain_image(device, buffer, buffer);
 						PRIVATE_DATA->image_added = true;
 						PRIVATE_DATA->pending_shot_until = 0;
 						buffer = NULL;
