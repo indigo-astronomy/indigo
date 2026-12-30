@@ -72,6 +72,9 @@ typedef struct {
 	atomic_int accepts_gain_before_exposure, exposure_written;
 	// The reported SV905C2 timeouts were not observed on a camera here: the hang fields are assumed models of them.
 	atomic_int hang, hang_at_start, hang_at_start_mode, first_frame_delay_ms, first_frame_pending;
+	// The debug logs of an SV905C2 (2026-12-26 and 2026-12-27) show the first exposure after every open (6 of 6) timing out.
+	// The next one succeeded after 5 of them; after one open three exposures in a row were lost, which this model does not cover.
+	atomic_int loses_first_frame;
 	atomic_int keeps_frame_over_stop, ignores_shortened_exposure, stale_reads;
 	atomic_int forgets_settings, stop_delay_ms, polls, cut_pulses;
 	atomic_int close_error, close_uncertain, mode_error;
@@ -1056,7 +1059,7 @@ SVB_ERROR_CODE SVBSendSoftTrigger(int id) {
 	if (c->hang_at_start == c->starts + 1) {
 		c->hang = c->hang_at_start_mode;
 	}
-	c->deadline = c->hang ? INFINITY : indigo_monotonic_time() + atomic_load(&c->config[SVB_EXPOSURE]) / 1000000.0 + c->video_delay_ms / 1000.0 + (c->first_frame_pending ? c->first_frame_delay_ms / 1000.0 : 0);
+	c->deadline = c->hang || (c->first_frame_pending && c->loses_first_frame) ? INFINITY : indigo_monotonic_time() + atomic_load(&c->config[SVB_EXPOSURE]) / 1000000.0 + c->video_delay_ms / 1000.0 + (c->first_frame_pending ? c->first_frame_delay_ms / 1000.0 : 0);
 	c->first_frame_pending = 0;
 	c->polls = 0;
 	atomic_store(&c->video_operation, 5);
@@ -1221,9 +1224,9 @@ static bool expire_readout(int starts) {
 	return true;
 }
 
-// The exposure itself, the retake after the capture restart and the retake after the reopen.
+// The exposure itself and the retakes after the capture restart, after the reopen and after the capture restart that follows it.
 static bool expire_all_readouts(int starts) {
-	return expire_readout(starts) && expire_readout(starts + 1) && expire_readout(starts + 2);
+	return expire_readout(starts) && expire_readout(starts + 1) && expire_readout(starts + 2) && expire_readout(starts + 3);
 }
 
 static void properties_and_exposure(void) {
@@ -2353,12 +2356,12 @@ static void snapshot_watchdog_recovery(void) {
 	ASSERT_TRUE(expire_all_readouts(1));
 	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_ALERT_STATE));
 	ASSERT_EQ_INT(0, blobs);
-	ASSERT_EQ_INT(3, cameras[0].starts); // the exposure, one capture restart, one reopen
+	ASSERT_EQ_INT(4, cameras[0].starts); // the exposure, one capture restart, one reopen, one more capture restart
 	ASSERT_EQ_INT(opens + 1, cameras[0].opens);
 	ASSERT_FALSE(cameras[0].video);
 	cameras[0].hang = HANG_NONE;
 	ASSERT_TRUE(take_image(0, 0.01));
-	ASSERT_EQ_INT(4, cameras[0].starts);
+	ASSERT_EQ_INT(5, cameras[0].starts);
 }
 
 static bool request_exposure(double exposure) {
@@ -2449,6 +2452,44 @@ static void recovery_by_reopen_restores_settings(void) {
 	ASSERT_TRUE(cameras[0].opened);
 	ASSERT_TRUE(connect_device(1, false));
 	ASSERT_FALSE(cameras[0].opened);
+}
+
+// A camera that loses the first frame after every open: a reopen ends the hang, but the exposure retaken after it is lost again.
+static void recovery_lost_first_frame(void) {
+	cameras[0].loses_first_frame = 1;
+	ASSERT_TRUE(connect_device(0, true));
+	ASSERT_TRUE(change_settings());
+	cameras[0].forgets_settings = 1;
+	int opens = cameras[0].opens;
+	ASSERT_TRUE(request_exposure(0.01));
+	ASSERT_TRUE(expire_readout(1));
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(1, blobs);
+	ASSERT_EQ_INT(2, cameras[0].starts);
+	ASSERT_EQ_INT(opens, cameras[0].opens);
+	cameras[0].hang = HANG_UNTIL_REOPEN;
+	ASSERT_TRUE(request_exposure(0.01));
+	ASSERT_TRUE(expire_readout(3));
+	ASSERT_TRUE(expire_readout(4));
+	ASSERT_TRUE(expire_readout(5));
+	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(2, blobs);
+	ASSERT_EQ_INT(6, cameras[0].starts);
+	ASSERT_EQ_INT(opens + 1, cameras[0].opens);
+	assert_settings();
+	// The next exposure needs no recovery.
+	ASSERT_TRUE(take_image(0, 0.01));
+	ASSERT_EQ_INT(7, cameras[0].starts);
+	cameras[0].hang = HANG_UNTIL_REOPEN;
+	ASSERT_TRUE(request_streaming(0.01, 2));
+	ASSERT_TRUE(expire_readout(8));
+	ASSERT_TRUE(expire_readout(9));
+	ASSERT_TRUE(expire_readout(10));
+	ASSERT_TRUE(wait_state(0, "CCD_STREAMING", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(5, blobs);
+	ASSERT_EQ_INT(12, cameras[0].starts);
+	ASSERT_EQ_INT(opens + 2, cameras[0].opens);
+	assert_settings();
 }
 
 static bool fail_reopen(void) {
@@ -2577,7 +2618,7 @@ static void recovery_restore_failure(void) {
 	assert_settings();
 }
 
-enum { STAGE_CLEAR, STAGE_RESTARTED, STAGE_REOPENING, STAGE_REOPENED, STAGES };
+enum { STAGE_CLEAR, STAGE_RESTARTED, STAGE_REOPENING, STAGE_REOPENED, STAGE_RESTARTED_AGAIN, STAGES };
 
 // Brings an exposure into a recovery stage; the gated stages hold the driver inside the SDK call.
 static bool enter_stage(int stage) {
@@ -2603,7 +2644,10 @@ static bool enter_stage(int stage) {
 		arm_gate(&open_gate);
 		return expire_readout(starts + 2) && wait_count(&open_gate.entered, 1);
 	}
-	return expire_readout(starts + 2) && wait_polled(starts + 3);
+	if (!expire_readout(starts + 2) || !wait_polled(starts + 3)) {
+		return false;
+	}
+	return stage == STAGE_REOPENED || (expire_readout(starts + 3) && wait_polled(starts + 4));
 }
 
 static void leave_stage(int stage) {
@@ -2740,7 +2784,7 @@ static void recovery_streaming(void) {
 	ASSERT_TRUE(request_streaming(0.01, -1));
 	ASSERT_TRUE(expire_all_readouts(11));
 	ASSERT_TRUE(wait_state(0, "CCD_STREAMING", INDIGO_ALERT_STATE));
-	ASSERT_EQ_INT(13, cameras[0].starts);
+	ASSERT_EQ_INT(14, cameras[0].starts);
 	ASSERT_EQ_INT(opens + 3, cameras[0].opens);
 	ASSERT_EQ_INT(5, blobs);
 	ASSERT_FALSE(cameras[0].video);
@@ -3243,6 +3287,7 @@ int main(int argc, char **argv) {
 		{ "Recovery late first frame", recovery_late_first_frame },
 		{ "Recovery by capture restart", recovery_by_capture_restart },
 		{ "Recovery by reopen restores settings", recovery_by_reopen_restores_settings },
+		{ "Recovery lost first frame", recovery_lost_first_frame },
 		{ "Recovery reopen failure", recovery_reopen_failure },
 		{ "Recovery close and reopen failure", recovery_close_and_reopen_failure },
 		{ "Recovery close and reopen failure with guider", recovery_close_and_reopen_failure_with_guider },

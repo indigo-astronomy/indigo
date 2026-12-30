@@ -44,7 +44,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000024
+#define DRIVER_VERSION       0x03000025
 #define DRIVER_NAME          "indigo_ccd_svb"
 #define DRIVER_LABEL         "SVBONY Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -105,7 +105,7 @@ typedef struct {
 	bool can_check_temperature, has_temperature_sensor, has_cooler, first_frame;
 	bool acquisition_active, streaming, frame_ready, video_started;
 	double exposure_duration, stale_until, exposure_end, readout_deadline;
-	enum { RECOVERY_NONE, RECOVERY_RESTART, RECOVERY_REOPEN } recovery; // last recovery step used since the exposure request or the last streamed frame
+	enum { RECOVERY_NONE, RECOVERY_RESTART, RECOVERY_REOPEN, RECOVERY_REOPEN_RESTART } recovery; // last recovery step used since the exposure request or the last streamed frame
 	enum { CLEAR_NONE, CLEAR_START, CLEAR_RESTART, CLEAR_FAIL, CLEAR_ABORT } clear_action; // what follows the clear in progress
 	double clear_quiet, clear_deadline, reopen_deadline, guide_end;
 	bool frame_outstanding; // a triggered frame was not received, the SDK may still deliver it
@@ -657,18 +657,19 @@ static void acquisition_resume_handler(indigo_device *device) {
 // Recovery of an exposure or a streamed frame that did not arrive before readout_deadline:
 //   1st timeout: clear the pending frame, restart the capture and retake the exposure
 //   2nd timeout: close and open the camera, restore its settings and retake the exposure
-//   3rd timeout: clear the pending frame and report the failure
+//   3rd timeout: the same as the 1st one, SV905C2 loses the first exposure after every open
+//   4th timeout: clear the pending frame and report the failure
 // Every step is a separate queued handler, so abort and disconnect get between them. The camera is closed and
 // opened on the driver queue, which serializes it with discovery and with connections of all SVBONY devices.
 static void acquisition_timeout(indigo_device *device) {
-	if (PRIVATE_DATA->recovery == RECOVERY_NONE) {
-		PRIVATE_DATA->recovery = RECOVERY_RESTART;
+	if (PRIVATE_DATA->recovery == RECOVERY_NONE || PRIVATE_DATA->recovery == RECOVERY_REOPEN) {
+		PRIVATE_DATA->recovery = PRIVATE_DATA->recovery == RECOVERY_NONE ? RECOVERY_RESTART : RECOVERY_REOPEN_RESTART;
 		INDIGO_DRIVER_LOG(DRIVER_NAME, "%s: no frame received, restarting the capture", device->name);
 		acquisition_clear(device, CLEAR_RESTART);
 	} else if (PRIVATE_DATA->recovery == RECOVERY_RESTART) {
 		acquisition_reopen(device);
 	} else {
-		INDIGO_DRIVER_ERROR(DRIVER_NAME, "%s: no frame received after the capture restart and the camera reopen", device->name);
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "%s: no frame received after the camera reopen and the capture restarts", device->name);
 		acquisition_clear(device, CLEAR_FAIL);
 	}
 }
@@ -725,7 +726,7 @@ static void acquisition_finalizer(indigo_device *device) {
 		PRIVATE_DATA->frame_ready = true;
 		PRIVATE_DATA->frame_outstanding = false;
 		if (PRIVATE_DATA->recovery != RECOVERY_NONE) {
-			INDIGO_DRIVER_LOG(DRIVER_NAME, "%s: frame received after the %s", device->name, PRIVATE_DATA->recovery == RECOVERY_RESTART ? "capture restart" : "camera reopen");
+			INDIGO_DRIVER_LOG(DRIVER_NAME, "%s: frame received after the %s", device->name, PRIVATE_DATA->recovery == RECOVERY_REOPEN ? "camera reopen" : "capture restart");
 			PRIVATE_DATA->recovery = RECOVERY_NONE;
 		}
 	}
