@@ -1,0 +1,598 @@
+{
+  "schema_version": 1,
+  "ticket_id": "57c19ee6-53c9-4410-850c-bd21213fdabe",
+  "revision": 23,
+  "title": "indigo_agent_scheduler: the scheduler stops before the end of a semester although the next one is defined",
+  "description": "With the project time accounting on, the automatic stop counts every deferred task as finished. In the last hours of a semester every task whose run cannot end by END is deferred with 'semester ends'; when that holds for every task left, the scheduler stops and stays stopped across the boundary, although the next semester is defined and has hours for the projects. The same happens in a gap between semesters ('no semester').\n\nExpected: a task deferred only by 'semester ends' or 'no semester' whose project has hours left in a later semester is not finished; the scheduler keeps waiting and starts it once that semester is current. With no later semester, or no hours of the project in one, it stops as now. Tasks deferred for 'no project', 'unknown project', 'no hours' or 'hours exhausted' still count as finished.\n\nReproduce with a unit test first. Add an integration test across a boundary. Update SCHEDULER.md and INDIGO_SCHEDULER_GUIDE.md, which describe the present behaviour as a limitation.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-30T13:32:22.609215Z",
+  "status": "closed",
+  "branch": "ticket/57c19ee6-53c9-4410-850c-bd21213fdabe",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1de3e288-72df-47ba-b42d-34c3905b212c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T13:32:32.151060Z",
+          "last_activity_at": "2026-12-30T13:55:16.690880Z",
+          "ended_at": "2026-12-30T13:55:16.690880Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1364539.82,
+          "tokens": null
+        },
+        {
+          "attempt_id": "94a0b22b-6e08-4d2c-8a5a-c977d38e7e93",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T13:57:07.994562Z",
+          "last_activity_at": "2026-12-30T14:05:55.277267Z",
+          "ended_at": "2026-12-30T14:05:55.277267Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 527282.705,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T13:32:32.151060Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/57c19ee6-53c9-4410-850c-bd21213fdabe"
+        },
+        {
+          "at": "2026-12-30T13:55:16.690880Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T13:57:07.994562Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T14:05:55.277267Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1891822.525,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4771dc86-7b80-465b-93dd-42b32e3d0f75",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T13:55:16.690913Z",
+          "last_activity_at": "2026-12-30T13:57:07.994480Z",
+          "ended_at": "2026-12-30T13:57:07.994480Z",
+          "outcome": {
+            "summary": "1. indigo_docs/PROPERTIES.md:832 (AGENT_SCHEDULER_ACCOUNTING) still says that the DEFERRED tasks 'count as finished for the automatic stop'. This is no longer true for no semester / semester ends with hours left in a later semester; add the exception.\n2. indigo_agent_scheduler_accounting.c:97-103 accepts hours in any later semester, but the task is not started when a semester without hours of its project comes first. Probe: current semester ends in 30 min, A follows without hours of the project, B follows A with 1 h. Near END: semester ends, all_tasks_finished = false (keeps running). At START of A: no hours, all_tasks_finished = true, so the scheduler stops there and B never starts the task. INDIGO_SCHEDULER_GUIDE.md:1142 ('keeps running and starts the task once that semester is current'), the summary row at 1663 and SCHEDULER.md:1495 promise the start. Make code and text agree, with a unit case: either wait only when the next semester has hours of the project left, or keep the code and document that the scheduler stops at the start of a semester without hours of the project.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 111303.567,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cdfa4fa7-c403-4111-a8cb-b0e25c24b1ce",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:05:55.277289Z",
+          "last_activity_at": "2026-12-30T14:06:08.329559Z",
+          "ended_at": "2026-12-30T14:06:08.329559Z",
+          "outcome": {
+            "summary": "Re-review of f4945dc44: read the diff since 87dd6f1d1 and searched for leftover 'later semester' text. Both earlier findings are fixed. No tests repeated: the recorded unit and whitespace checks and the implementer's report of 395 of 395 integration cases were relied on. The integration case was not run repeatedly for flakiness.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 13052.27,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T13:55:16.690913Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T13:57:07.994480Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. indigo_docs/PROPERTIES.md:832 (AGENT_SCHEDULER_ACCOUNTING) still says that the DEFERRED tasks 'count as finished for the automatic stop'. This is no longer true for no semester / semester ends with hours left in a later semester; add the exception.\n2. indigo_agent_scheduler_accounting.c:97-103 accepts hours in any later semester, but the task is not started when a semester without hours of its project comes first. Probe: current semester ends in 30 min, A follows without hours of the project, B follows A with 1 h. Near END: semester ends, all_tasks_finished = false (keeps running). At START of A: no hours, all_tasks_finished = true, so the scheduler stops there and B never starts the task. INDIGO_SCHEDULER_GUIDE.md:1142 ('keeps running and starts the task once that semester is current'), the summary row at 1663 and SCHEDULER.md:1495 promise the start. Make code and text agree, with a unit case: either wait only when the next semester has hours of the project left, or keep the code and document that the scheduler stops at the start of a semester without hours of the project."
+        },
+        {
+          "at": "2026-12-30T14:05:55.277289Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T14:06:08.329559Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of f4945dc44: read the diff since 87dd6f1d1 and searched for leftover 'later semester' text. Both earlier findings are fixed. No tests repeated: the recorded unit and whitespace checks and the implementer's report of 395 of 395 integration cases were relied on. The integration case was not run repeatedly for flakiness."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of f4945dc44: read the diff since 87dd6f1d1 and searched for leftover 'later semester' text. Both earlier findings are fixed. No tests repeated: the recorded unit and whitespace checks and the implementer's report of 395 of 395 integration cases were relied on. The integration case was not run repeatedly for flakiness.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 124355.837,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ffdc7b3b-4cc5-4959-93ee-d8145ea1dbac",
+      "event": "ticket/created",
+      "at": "2026-12-30T13:32:22.609818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b7c8e480-fedc-4cea-9112-3f420cc9259a",
+      "event": "task/progress",
+      "at": "2026-12-30T13:32:32.151150Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Implementation started on branch ticket/57c19ee6-53c9-4410-850c-bd21213fdabe"
+    },
+    {
+      "event_id": "67926ae0-bcae-4bcc-8ab5-f065b2f0ced4",
+      "event": "ticket/started",
+      "at": "2026-12-30T13:32:32.151669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/57c19ee6-53c9-4410-850c-bd21213fdabe",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "d8aca9f8-a0de-4d96-bc42-5db68831a106",
+      "event": "task/progress",
+      "at": "2026-12-30T13:32:32.289798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Reading the automatic stop and the idle reasons",
+      "attempt_id": "1de3e288-72df-47ba-b42d-34c3905b212c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "75d7ebbc-e809-43e1-b289-3ae5531054fc",
+      "event": "task/progress",
+      "at": "2026-12-30T13:47:27.450355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a764d684-0ed8-4682-b760-4e6f920e9c9e",
+      "event": "task/progress",
+      "at": "2026-12-30T13:47:27.570285Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "79f15bed-45a8-4c9c-adac-b76b9f3b493a",
+      "event": "task/progress",
+      "at": "2026-12-30T13:47:27.574983Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d5f6dce2-0164-4068-ad15-2c791ca4afe7",
+      "event": "task/progress",
+      "at": "2026-12-30T13:55:16.516618Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f511bfa6-dfa4-4930-ae9e-d29fee8fb54c",
+      "event": "check/passed",
+      "at": "2026-12-30T13:55:16.521691Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "87dd6f1d1aff3822444121840bf62d4208553b32",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "9e2b3e9b-7f10-42dd-b509-1c93bd83de0a",
+      "event": "task/progress",
+      "at": "2026-12-30T13:55:16.690975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "text": "Review started"
+    },
+    {
+      "event_id": "cc0770c4-fc6c-40a3-929c-4036321dab76",
+      "event": "review/started",
+      "at": "2026-12-30T13:55:16.691489Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "888fb1d6-c4de-44fc-aa16-95346975b6bb",
+      "event": "task/progress",
+      "at": "2026-12-30T13:55:41.443000Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "text": "Reviewing the automatic stop and semester logic",
+      "attempt_id": "4771dc86-7b80-465b-93dd-42b32e3d0f75",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "a336dc03-503e-4ee4-81bd-72dce9113b75",
+      "event": "task/progress",
+      "at": "2026-12-30T13:56:51.339391Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "text": "Probing a next semester without hours followed by one with hours"
+    },
+    {
+      "event_id": "833d7c16-d6d9-4a1f-9130-fd847317a4b1",
+      "event": "task/progress",
+      "at": "2026-12-30T13:57:07.994553Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a8669b0a-7dc9-4963-ac43-ba7a04cdee34",
+      "event": "task/progress",
+      "at": "2026-12-30T13:57:07.994591Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "5c505069-47e7-4d67-8290-92ce871d6080",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T13:57:07.995185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "87dd6f1d1aff3822444121840bf62d4208553b32",
+      "returned": 0
+    },
+    {
+      "event_id": "805b5fae-ddf3-4971-9a62-56af72d79cb2",
+      "event": "task/progress",
+      "at": "2026-12-30T13:58:40.710984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Running the full integration suite with 12 jobs beside the configured checks"
+    },
+    {
+      "event_id": "d33c954c-e894-4631-ba7e-3258439b3287",
+      "event": "task/progress",
+      "at": "2026-12-30T13:58:41.044747Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "df6e705c-6118-423f-ae9b-16bbe1c6bea9",
+      "event": "task/progress",
+      "at": "2026-12-30T13:58:41.166459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "35ff7dc8-4c76-4562-8076-87a358ede432",
+      "event": "task/progress",
+      "at": "2026-12-30T13:58:41.172146Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9943a803-d0c5-43b8-9c05-afcad57a252c",
+      "event": "task/progress",
+      "at": "2026-12-30T14:05:48.824410Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1115955f-6c78-40c4-82d1-cac2345858f5",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a9518cd4-43ea-4ded-aae7-44e326682aee",
+      "event": "check/passed",
+      "at": "2026-12-30T14:05:48.830704Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f4945dc44ec9c96302090a9b10f647e9ccfa79c8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a875f55e-25d1-4eec-aadf-d9db4ebea0bc",
+      "event": "task/progress",
+      "at": "2026-12-30T14:05:55.277364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "text": "Review started"
+    },
+    {
+      "event_id": "0ce62172-fe69-4f18-a8ba-b64004d32b47",
+      "event": "review/started",
+      "at": "2026-12-30T14:05:55.277983Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "396e0f1f-d43d-4d8e-833e-579ff274b578",
+      "event": "task/progress",
+      "at": "2026-12-30T14:06:08.329632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9e8f6557-10d5-4bef-b5ef-51eafd5adb21",
+      "event": "review/passed",
+      "at": "2026-12-30T14:06:08.330289Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a35f87a7-2308-410c-a5a2-184f971f0646",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f4945dc44ec9c96302090a9b10f647e9ccfa79c8",
+      "returned": 0
+    },
+    {
+      "event_id": "95f30a3b-fc70-4303-b8eb-a26927d002f7",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T14:17:33.746980Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "805b2366-a524-421d-b518-589e58c30dce",
+      "event": "ticket/closed",
+      "at": "2026-12-30T14:17:34.043698Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-30T14:17:34.043663Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "a0ff8d62a13e1496f00559e1d380d0d9ddc88f05"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "87dd6f1d1aff3822444121840bf62d4208553b32",
+        "tree": "e961ea3a1b0b75d268d7cc9014853fb1fd81a8eb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T13:47:27.569619Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/57c19ee6-53c9-4410-850c-bd21213fdabe/e961ea3a1b0b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "87dd6f1d1aff3822444121840bf62d4208553b32",
+        "tree": "e961ea3a1b0b75d268d7cc9014853fb1fd81a8eb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T13:55:16.515902Z",
+        "duration_s": 468.9,
+        "log": "/tmp/factory-flow/57c19ee6-53c9-4410-850c-bd21213fdabe/e961ea3a1b0b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f4945dc44ec9c96302090a9b10f647e9ccfa79c8",
+        "tree": "95b37fce55dbc2fab3aa5c65f30f43e15db294b8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T13:58:41.165584Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/57c19ee6-53c9-4410-850c-bd21213fdabe/95b37fce55db-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f4945dc44ec9c96302090a9b10f647e9ccfa79c8",
+        "tree": "95b37fce55dbc2fab3aa5c65f30f43e15db294b8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:05:48.823330Z",
+        "duration_s": 427.7,
+        "log": "/tmp/factory-flow/57c19ee6-53c9-4410-850c-bd21213fdabe/95b37fce55db-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. indigo_docs/PROPERTIES.md:832 (AGENT_SCHEDULER_ACCOUNTING) still says that the DEFERRED tasks 'count as finished for the automatic stop'. This is no longer true for no semester / semester ends with hours left in a later semester; add the exception.\n2. indigo_agent_scheduler_accounting.c:97-103 accepts hours in any later semester, but the task is not started when a semester without hours of its project comes first. Probe: current semester ends in 30 min, A follows without hours of the project, B follows A with 1 h. Near END: semester ends, all_tasks_finished = false (keeps running). At START of A: no hours, all_tasks_finished = true, so the scheduler stops there and B never starts the task. INDIGO_SCHEDULER_GUIDE.md:1142 ('keeps running and starts the task once that semester is current'), the summary row at 1663 and SCHEDULER.md:1495 promise the start. Make code and text agree, with a unit case: either wait only when the next semester has hours of the project left, or keep the code and document that the scheduler stops at the start of a semester without hours of the project.",
+        "coverage": "Read the full diff, the selection, idle decision, accounting step, semesters, night hook conditions and both documents' passages on deferral and the stop. One temporary unit probe for finding 2; the recorded unit, whitespace and integration runs were not repeated.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "87dd6f1d1aff3822444121840bf62d4208553b32",
+        "tree": "e961ea3a1b0b75d268d7cc9014853fb1fd81a8eb",
+        "at": "2026-12-30T13:57:07.994455Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review of f4945dc44: read the diff since 87dd6f1d1 and searched for leftover 'later semester' text. Both earlier findings are fixed. No tests repeated: the recorded unit and whitespace checks and the implementer's report of 395 of 395 integration cases were relied on. The integration case was not run repeatedly for flakiness.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f4945dc44ec9c96302090a9b10f647e9ccfa79c8",
+        "tree": "95b37fce55dbc2fab3aa5c65f30f43e15db294b8",
+        "at": "2026-12-30T14:06:08.329534Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "a0ff8d62a13e1496f00559e1d380d0d9ddc88f05",
+      "tree": "95b37fce55dbc2fab3aa5c65f30f43e15db294b8",
+      "base": "scheduler_accounting",
+      "at": "2026-12-30T14:17:33.945081Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-30T13:32:22.609215Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-30T14:17:33.746943Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2016178.362,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 36,
+    "sha256": "b1d17c666ec9ed75e8cf14feec8bbbcc0a01dda0dcf4762cf0f1ffd375e62c66"
+  }
+}
