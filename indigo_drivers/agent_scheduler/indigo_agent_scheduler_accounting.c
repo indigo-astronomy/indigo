@@ -95,7 +95,7 @@ long long scheduler_accounting_remaining(const scheduler_project *project) {
 scheduler_account_block scheduler_accounting_check(const scheduler_accounting *acc, scheduler_task *task, int duration, time_t now, char *reason, size_t size) {
 	char iso[SCHEDULER_ISO_SIZE], hours[32];
 	if (*task->header.project == 0) {
-		snprintf(reason, size, "no @project, accounting is on");
+		snprintf(reason, size, "no project given, the accounting runs only tasks of known projects");
 		return ACCOUNT_NO_PROJECT;
 	}
 	int account = scheduler_accounting_resolve(acc, task);

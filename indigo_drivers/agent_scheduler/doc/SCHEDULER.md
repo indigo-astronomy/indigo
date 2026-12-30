@@ -1446,7 +1446,7 @@ An observatory awards observing time to projects for a semester, as hours. `AGEN
 
 **Start rule.** While the accounting is on, a task that is not a hook, urgent tasks included, starts a run only when all of these hold, checked in this order:
 
-1. it has `@project` (otherwise the flag `no project`, reason `no @project, accounting is on`);
+1. it has `@project` (otherwise the flag `no project`, reason `no project given, the accounting runs only tasks of known projects`);
 2. the project is known (`unknown project`, `project '<name>' is not known`, or `project '<name>' is not known, it begins with semester '<next>'` for a project only of the queued next semester);
 3. the project has not expired at a semester switch (`project expired`, `project '<name>' has expired, it has no quota in semester '<semester>'`);
 4. `REMAINING` is above 0 (`quota exhausted`, `project '<name>' quota exhausted (<REMAINING>)`);

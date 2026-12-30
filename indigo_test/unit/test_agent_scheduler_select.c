@@ -2218,7 +2218,7 @@ static void test_accounting_deferred_selection(void) {
 	accounting_on(now - 86400);
 	char reason[INDIGO_VALUE_SIZE];
 	ASSERT_EQ_INT(ACCOUNT_NO_PROJECT, scheduler_task_deferred(&model, none, now, reason, sizeof(reason)));
-	ASSERT_STREQ("no @project, accounting is on", reason);
+	ASSERT_STREQ("no project given, the accounting runs only tasks of known projects", reason);
 	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_task_deferred(&model, unknown, now, NULL, 0));
 	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_task_deferred(&model, exhausted, now, NULL, 0));
 	ASSERT_EQ_INT(ACCOUNT_OK, scheduler_task_deferred(&model, ok, now, NULL, 0));
@@ -2341,7 +2341,7 @@ static void test_accounting_rows(void) {
 	scheduler_task_flags(&model, task, flags, sizeof(flags));
 	ASSERT_STREQ("no project", flags);
 	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
-	ASSERT_STREQ("#12 | M31 | DEFERRED | no project | high 70 | 0/1 | 0 | 1h15 set | - | - | - | - | no @project, accounting is on", row);
+	ASSERT_STREQ("#12 | M31 | DEFERRED | no project | high 70 | 0/1 | 0 | 1h15 set | - | - | - | - | no project given, the accounting runs only tasks of known projects", row);
 	// a disabled, finished or running task is not shown deferred
 	task->header.enabled = false;
 	ASSERT_STREQ("DISABLED", scheduler_task_status(&model, task, false));

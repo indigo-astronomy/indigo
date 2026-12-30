@@ -13139,12 +13139,12 @@ static void accounting_defers_tasks_without_a_known_project(void) {
 	REQUIRE(upload("// @task Work\n// @priority low\n// @project m31\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Park\n// @project Galaxies\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Park", ""));
-	ASSERT_TRUE(wait_task("None", "STATE=DEFERRED;FLAGS=no project;PROJECT=-;REASON=no @project, accounting is on", 10));
+	ASSERT_TRUE(wait_task("None", "STATE=DEFERRED;FLAGS=no project;PROJECT=-;REASON=no project given, the accounting runs only tasks of known projects", 10));
 	ASSERT_TRUE(wait_task("Unknown", "STATE=DEFERRED;FLAGS=unknown project;PROJECT=Galaxies;REASON=project 'Galaxies' is not known", 5));
 	ASSERT_TRUE(wait_task("Park", "STATE=HOOK;PROJECT=-", 5));
 	ASSERT_TRUE(wait_project("M31", "M31 | - | 1h00 | 0h00 | ", 5));
 	REQUIRE(urgent("// @task Rush\n// @priority urgent\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_message("Urgent task 'Rush' accepted, it is deferred: no @project, accounting is on", 1, 5));
+	ASSERT_TRUE(wait_message("Urgent task 'Rush' accepted, it is deferred: no project given, the accounting runs only tasks of known projects", 1, 5));
 	ASSERT_TRUE(wait_task("Rush", "STATE=DEFERRED;FLAGS=no project", 5));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));

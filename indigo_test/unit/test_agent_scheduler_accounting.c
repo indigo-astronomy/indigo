@@ -194,7 +194,7 @@ static void test_start_rule(void) {
 	scheduler_task task;
 	task_of(&task, "");
 	ASSERT_EQ_INT(ACCOUNT_NO_PROJECT, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
-	ASSERT_STREQ("no @project, accounting is on", reason);
+	ASSERT_STREQ("no project given, the accounting runs only tasks of known projects", reason);
 	ASSERT_STREQ("no project", scheduler_account_flag(ACCOUNT_NO_PROJECT));
 	task_of(&task, "M31-survey");
 	ASSERT_EQ_INT(ACCOUNT_UNKNOWN_PROJECT, scheduler_accounting_check(&acc, &task, HOUR, T_NOW, reason, sizeof(reason)));
