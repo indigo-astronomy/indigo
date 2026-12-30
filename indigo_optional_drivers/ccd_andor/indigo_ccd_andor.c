@@ -23,7 +23,7 @@
   \file indigo_ccd_andor.c
   */
 
-#define DRIVER_VERSION 0x02000010
+#define DRIVER_VERSION 0x02000011
 #define DRIVER_NAME	"indigo_ccd_andor"
 
 #include <stdlib.h>
@@ -778,6 +778,14 @@ static indigo_result ccd_enumerate_properties(indigo_device *device, indigo_clie
 	return indigo_ccd_enumerate_properties(device, client, property);
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: when the next session starts or on detach
+static void andor_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static void ccd_connect_callback(indigo_device *device) {
 	int res;
 	if (CONNECTION_CONNECTED_ITEM->sw.value) {
@@ -841,10 +849,9 @@ static void ccd_connect_callback(indigo_device *device) {
 			CCD_INFO_HEIGHT_ITEM->number.value = height;
 			CCD_FRAME_WIDTH_ITEM->number.value = CCD_FRAME_WIDTH_ITEM->number.max = CCD_FRAME_LEFT_ITEM->number.max = CCD_INFO_WIDTH_ITEM->number.value;
 			CCD_FRAME_HEIGHT_ITEM->number.value = CCD_FRAME_HEIGHT_ITEM->number.max = CCD_FRAME_TOP_ITEM->number.max = CCD_INFO_HEIGHT_ITEM->number.value;
-			if (PRIVATE_DATA->buffer == NULL) {
-				PRIVATE_DATA->buffer_size = width * height * 4 + FITS_HEADER_SIZE;
-				PRIVATE_DATA->buffer = (unsigned char*)indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
-			}
+			andor_release_buffer(device);
+			PRIVATE_DATA->buffer_size = width * height * 4 + FITS_HEADER_SIZE;
+			PRIVATE_DATA->buffer = (unsigned char*)indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 
 			float x_size = 0, y_size = 0;
 			res = GetPixelSize(&x_size, &y_size);
@@ -949,6 +956,16 @@ static void ccd_connect_callback(indigo_device *device) {
 	} else {
 		if (device->is_connected) {  /* Do not double close device */
 			indigo_cancel_timer_sync(device, &PRIVATE_DATA->temperature_timer);
+			// A running readout uses the image buffer, which the next connection replaces, so wait for its end
+			indigo_cancel_timer_sync(device, &PRIVATE_DATA->exposure_timer);
+			if (CCD_EXPOSURE_PROPERTY->state == INDIGO_BUSY_STATE) {
+				andor_abort_exposure(device);
+				indigo_ccd_failure_cleanup(device);
+				CCD_EXPOSURE_ITEM->number.value = 0;
+				CCD_EXPOSURE_PROPERTY->state = INDIGO_ALERT_STATE;
+				indigo_update_property(device, CCD_EXPOSURE_PROPERTY, "Exposure aborted by disconnect");
+			}
+			PRIVATE_DATA->no_check_temperature = false;
 			if (CAP_SET_VREADOUT) {
 				indigo_delete_property(device, VSSPEED_PROPERTY, NULL);
 			}
@@ -975,11 +992,6 @@ static void ccd_connect_callback(indigo_device *device) {
 			}
 			if (CAP_SET_TEMPERATURE) {
 				indigo_delete_property(device, COOLERMODE_PROPERTY, NULL);
-			}
-
-			if (PRIVATE_DATA->buffer != NULL) {
-				free(PRIVATE_DATA->buffer);
-				PRIVATE_DATA->buffer = NULL;
 			}
 			device->is_connected = false;
 			CONNECTION_PROPERTY->state = INDIGO_OK_STATE;

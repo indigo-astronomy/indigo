@@ -48,7 +48,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000028
+#define DRIVER_VERSION       0x03000029
 #define DRIVER_NAME          "indigo_ccd_mi"
 #define DRIVER_LABEL         "Moravian Instruments Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -189,6 +189,14 @@ static void mi_close(indigo_device *device) {
 
 //+ ccd.code
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: when the next session starts or on detach
+static void mi_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool initialize_ccd(indigo_device *device) {
 	int width = 0, height = 0, pixel_width = 0, pixel_height = 0, max_bin_x = 0, max_bin_y = 0;
 	if (!get_integer(device, GIP_CHIP_W, &width) || !get_integer(device, GIP_CHIP_D, &height) || !get_integer(device, GIP_PIXEL_W, &pixel_width) || !get_integer(device, GIP_PIXEL_D, &pixel_height) || !get_integer(device, GIP_MAX_BINNING_X, &max_bin_x) || !get_integer(device, GIP_MAX_BINNING_Y, &max_bin_y)) {
@@ -317,6 +325,7 @@ static bool initialize_ccd(indigo_device *device) {
 			}
 		}
 	}
+	mi_release_buffer(device);
 	PRIVATE_DATA->buffer_size = (size_t)width * (size_t)height * 2 + FITS_HEADER_SIZE;
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	if (PRIVATE_DATA->buffer == NULL) {
@@ -458,11 +467,6 @@ static void ccd_connection_handler(indigo_device *device) {
 			//+ ccd.on_connect
 			indigo_lock_master_device(device);
 			connection_result = initialize_ccd(device);
-			if (!connection_result && PRIVATE_DATA->buffer != NULL) {
-				free(PRIVATE_DATA->buffer);
-				PRIVATE_DATA->buffer = NULL;
-				PRIVATE_DATA->buffer_size = 0;
-			}
 			indigo_unlock_master_device(device);
 			//- ccd.on_connect
 		}
@@ -486,9 +490,6 @@ static void ccd_connection_handler(indigo_device *device) {
 			PRIVATE_DATA->acquisition_active = false;
 			indigo_ccd_abort_exposure_cleanup(device);
 		}
-		free(PRIVATE_DATA->buffer);
-		PRIVATE_DATA->buffer = NULL;
-		PRIVATE_DATA->buffer_size = 0;
 		indigo_unlock_master_device(device);
 		//- ccd.on_disconnect
 		// Cancelled change handlers must not leave properties BUSY: a new session starts in a clean state.
@@ -736,6 +737,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	mi_release_buffer(device);
+	//- ccd.on_detach
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_ccd_detach(device);
 }

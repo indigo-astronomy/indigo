@@ -32,6 +32,7 @@
 #include <indigo/indigo_usb_utils.h>
 #include <indigo_drivers/ccd_svb/indigo_ccd_svb.h>
 #include "simulator_test_common.h"
+#include "ccd_retained_image.h"
 
 #define CAMERAS 8
 #define PROPERTIES 80
@@ -2745,8 +2746,9 @@ static void recovery_keeps_a_running_guide_pulse(void) {
 	ASSERT_TRUE(reopen_during_pulse(700));
 	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
 	ASSERT_EQ_INT(opens + 1, cameras[0].opens);
+	// Under load the exposure can end before the pulse does.
+	ASSERT_TRUE(wait_state(1, "GUIDER_GUIDE_RA", INDIGO_OK_STATE));
 	ASSERT_EQ_INT(0, cameras[0].cut_pulses);
-	ASSERT_EQ_INT(INDIGO_OK_STATE, state(1, "GUIDER_GUIDE_RA"));
 	ASSERT_EQ_INT(0, number_value(1, "GUIDER_GUIDE_RA", "EAST"));
 	pthread_mutex_lock(&pulse_mutex);
 	double duration = pulse_measurements[0][SVB_GUIDE_EAST].duration_ms;
@@ -3225,6 +3227,19 @@ static void end_fixture(void) {
 	}
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	retained_image_start();
+	bool result = true;
+	for (int session = 0; session < 2 && result; session++) {
+		result = connect_device(0, true) && take_image(0, 0.01) && connect_device(0, false);
+	}
+	bool valid = retained_image_valid(2);
+	retained_image_stop();
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
 int main(int argc, char **argv) {
 	bus_thread = pthread_self();
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -3234,6 +3249,7 @@ int main(int argc, char **argv) {
 	indigo_start();
 	indigo_attach_client(&test_client);
 	const indigo_test_case tests[] = {
+		{ "Published image outlives disconnect", published_image_outlives_disconnect },
 		{ "Timing guide ON-OFF", guide_timing_measurements },
 		{ "Snapshot watchdog recovery", snapshot_watchdog_recovery },
 		{ "Sensor only and absent", sensor_only_and_sensor_absent },

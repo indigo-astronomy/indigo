@@ -1,6 +1,6 @@
 # INDIGO Guider Agent - Adaptive Optics Guiding
 
-Revision: 25.12.2026 (draft)
+Revision: 30.12.2026 (draft)
 
 Author: **Peter Polakovic**
 
@@ -61,7 +61,7 @@ Allow enough guide-camera field and selection radius for calibration movement. I
 
 Every AO guiding start centres the AO before taking its new reference and resets dithering offsets. This can shift the image. Start guiding and let it settle before starting science exposures. Recalibrate after changing the camera/AO orientation, binning, optical configuration or AO device; saved numbers are not proof that they still describe the current setup.
 
-For combined guiding, supply current mount coordinates and side of pier through the related Mount Agent as for mount-only guiding. These affect mount pulse conversion and meridian-flip handling. AO image response has its own calibration and is not adjusted by the mount declination factor. Combined guiding refuses to start above an absolute declination of 89 degrees; AO-only guiding does not apply that mount limit.
+For combined guiding, supply current mount coordinates and side of pier through the related Mount Agent as for mount-only guiding. These affect mount pulse conversion and meridian-flip handling. AO image response has its own calibration and is not adjusted by the mount declination factor. Combined calibration and combined guiding refuse to start above an absolute declination of 89 degrees; a calibration refused at its start keeps the stored AO and mount calibrations. If the mount passes the limit during the AO calibration, that one is completed and saved and the mount calibration is refused; if it is beyond the limit at the end of the mount calibration, that one fails and the previous mount calibration is put back. AO-only calibration and guiding do not apply that mount limit.
 
 ## How the correction loop differs
 

@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000049
+#define DRIVER_VERSION 0x0300004A
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -437,7 +437,7 @@ typedef struct {
 	double rmse_ra_sum, rmse_dec_sum;
 	double rmse_ra_s_sum, rmse_dec_s_sum;
 	double rmse_ra_threshold, rmse_dec_threshold;
-	double cos_dec;
+	double cos_dec;                                      /* cos of the mount declination, never below MIN_COS_DEC: guiding goes on when the mount passes 89 degrees */
 	unsigned long rmse_count;
 	double corr_resp_ra[INDIGO_CORR_RESPONSE_WINDOW];    /* ring buffer of RA residuals (px) for the correction-response and short-term RMSE estimates */
 	double corr_resp_dec[INDIGO_CORR_RESPONSE_WINDOW];   /* ring buffer of Dec residuals (px) */
@@ -943,8 +943,7 @@ static void do_dither(indigo_device *device) {
 	if (gp != NULL && gp->model != NULL) {
 		double angle = -PI * get_rotation_angle(device) / 180;
 		double dither_ra = x_value * cos(angle) + y_value * sin(angle);
-		double cos_dec = (DEVICE_PRIVATE_DATA->cos_dec > MIN_COS_DEC) ? DEVICE_PRIVATE_DATA->cos_dec : MIN_COS_DEC;
-		double ra_rate = AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * cos_dec;
+		double ra_rate = AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * DEVICE_PRIVATE_DATA->cos_dec;
 		indigo_gp_guider_dithered(gp->model, dither_ra, ra_rate);
 	}
 	for (int i = 0; i < 15; i++) { // wait up to 3s to start dithering
@@ -3006,8 +3005,28 @@ static bool clear_backlash(indigo_device *device, bool ra, int round_pulses) {
 	return false;
 }
 
+/* A mount calibration does not start above the declination guide() refuses, where the RA speed can not be measured. The
+   process ends in ALERT and the previous calibration stays. calibrate() handles a mount that gets there later. */
+static bool calibration_refused(indigo_device *device) {
+	if (fabs(AGENT_GUIDER_MOUNT_COORDINATES_DEC_ITEM->number.value) <= 89) {
+		return false;
+	}
+	if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+		AGENT_ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, AGENT_ABORT_PROCESS_PROPERTY, NULL);
+	}
+	AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
+	AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
+	indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+	indigo_send_message(device, ALERT_PROPERTY, "Calibration failed (too close to the pole)");
+	return true;
+}
+
 /* Mount calibration. With last_phase false a successful calibration leaves AGENT_START_PROCESS BUSY for the next phase. */
 static bool calibrate(indigo_device *device, bool last_phase) {
+	if (calibration_refused(device)) {
+		return false;
+	}
 	bool success = false;
 	double last_drift = 0, dec_angle = 0;
 	int last_count = 0; // Number of completed pulses in the preceding outward leg.
@@ -3032,9 +3051,26 @@ static bool calibrate(indigo_device *device, bool last_phase) {
 	seed_calibration_step(device);
 	DEVICE_PRIVATE_DATA->calibration_pulse = AGENT_GUIDER_SETTINGS_STEP_ITEM->number.value;
 	DEVICE_PRIVATE_DATA->first_frame = true;
+	indigo_item *results[5] = { AGENT_GUIDER_SETTINGS_ANGLE_ITEM, AGENT_GUIDER_SETTINGS_SOP_ITEM, AGENT_GUIDER_SETTINGS_BACKLASH_ITEM, AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM, AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM };
+	double previous[5];
+	for (int i = 0; i < 5; i++) {
+		previous[i] = results[i]->number.value;
+	}
 	while (AGENT_START_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE && !success) {
 		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
 			DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+		}
+		// the mount may get too close to the pole before a restart after a star loss or before the end: the previous calibration
+		// comes back, the values measured so far would be saved with the next change of the settings or at the shutdown
+		if ((DEVICE_PRIVATE_DATA->phase == INDIGO_GUIDER_PHASE_INITIALIZING || DEVICE_PRIVATE_DATA->phase == INDIGO_GUIDER_PHASE_DONE) && fabs(AGENT_GUIDER_MOUNT_COORDINATES_DEC_ITEM->number.value) > 89) {
+			for (int i = 0; i < 5; i++) {
+				results[i]->number.value = results[i]->number.target = previous[i];
+			}
+			indigo_update_property(device, AGENT_GUIDER_SETTINGS_PROPERTY, NULL);
+			indigo_send_message(device, ALERT_PROPERTY, "Calibration failed (too close to the pole)");
+			AGENT_GUIDER_STATS_PHASE_ITEM->number.value = DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+			AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
+			break;
 		}
 		AGENT_GUIDER_STATS_PHASE_ITEM->number.value = DEVICE_PRIVATE_DATA->phase;
 		switch (DEVICE_PRIVATE_DATA->phase) {
@@ -3241,9 +3277,6 @@ static bool calibrate(indigo_device *device, bool last_phase) {
 				/* Declination is > 85deg or < -85deg */
 				if (pole_distance < 5) {
 					indigo_send_message(device, BUSY_PROPERTY, "Pole distance %.1f°. RA calibration may be off", pole_distance);
-				}
-				if (DEVICE_PRIVATE_DATA->cos_dec == 0) {
-					DEVICE_PRIVATE_DATA->cos_dec = MIN_COS_DEC;
 				}
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Calculated RA speed = %.3f, RA speed at equator = %.3f (cos_dec = %.3f)", AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value, AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value / DEVICE_PRIVATE_DATA->cos_dec, DEVICE_PRIVATE_DATA->cos_dec);
 				AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value =
@@ -3992,8 +4025,7 @@ static bool guide(indigo_device *device) {
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "RA correction = %.4fpx will lose stars with radius = %.2fpx, reduced RA correction = %.4fpx", correction_ra, AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value, copysign(1.0, correction_ra) * max_safe_correction);
 				correction_ra = copysign(1.0, correction_ra) * max_safe_correction;
 			}
-			double cos_dec = (DEVICE_PRIVATE_DATA->cos_dec > MIN_COS_DEC) ? DEVICE_PRIVATE_DATA->cos_dec : MIN_COS_DEC;
-			correction_ra = correction_ra / (AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * cos_dec);
+			correction_ra = correction_ra / (AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * DEVICE_PRIVATE_DATA->cos_dec);
 			if (correction_ra > max_pulse) {
 				correction_ra = max_pulse;
 			} else if (correction_ra < -max_pulse) {
@@ -4710,10 +4742,9 @@ static bool guide_ao(indigo_device *device) {
 					move_ra = fmax(-max_safe_correction, fmin(max_safe_correction, move_ra));
 					move_dec = fmax(-max_safe_correction, fmin(max_safe_correction, move_dec));
 				}
-				double cos_dec = (DEVICE_PRIVATE_DATA->cos_dec > MIN_COS_DEC) ? DEVICE_PRIVATE_DATA->cos_dec : MIN_COS_DEC;
 				double min_pulse = AGENT_GUIDER_SETTINGS_MIN_PULSE_ITEM->number.value;
 				double max_pulse = AGENT_GUIDER_SETTINGS_MAX_PULSE_ITEM->number.value;
-				pulse_ra = fmax(-max_pulse, fmin(max_pulse, move_ra / (AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * cos_dec)));
+				pulse_ra = fmax(-max_pulse, fmin(max_pulse, move_ra / (AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * DEVICE_PRIVATE_DATA->cos_dec)));
 				/* Dec speed is read once per offload pulse, so that the zero check, the Dec pulse and the backlash below use the same value; get_dec_speed() reads the property and applies the meridian flip reversal, and == 0 also matches -0 */
 				double speed_dec = get_dec_speed(device);
 				pulse_dec = speed_dec == 0 ? 0 : fmax(-max_pulse, fmin(max_pulse, move_dec / speed_dec));
@@ -4829,7 +4860,8 @@ static void calibrate_process(indigo_device *device) {
 	if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_AO) {
 		calibrate_ao(device, true);
 	} else if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH) {
-		if (calibrate_ao(device, false) && !abort_before_next_phase(device, true)) {
+		// refused before the AO calibration, which would be measured and stored in vain
+		if (!calibration_refused(device) && calibrate_ao(device, false) && !abort_before_next_phase(device, true)) {
 			calibrate(device, true);
 		}
 	} else {
@@ -4855,7 +4887,8 @@ static void calibrate_and_guide_process(indigo_device *device) {
 			guide_ao(device);
 		}
 	} else if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH) {
-		if (calibrate_ao(device, false) && !abort_before_next_phase(device, true) && calibrate(device, false) && !abort_before_next_phase(device, false)) {
+		// refused before the AO calibration, which would be measured and stored in vain
+		if (!calibration_refused(device) && calibrate_ao(device, false) && !abort_before_next_phase(device, true) && calibrate(device, false) && !abort_before_next_phase(device, false)) {
 			// the process stays BUSY from both calibrations into guiding
 			AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
 			AGENT_GUIDER_START_GUIDING_ITEM->sw.value = true;
@@ -5782,10 +5815,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		indigo_property_copy_values(AGENT_GUIDER_MOUNT_COORDINATES_PROPERTY, property, false);
 		AGENT_GUIDER_MOUNT_COORDINATES_PROPERTY->state = INDIGO_OK_STATE;
 		if (dec != AGENT_GUIDER_MOUNT_COORDINATES_DEC_ITEM->number.target) {
-			DEVICE_PRIVATE_DATA->cos_dec = cos(-PI * AGENT_GUIDER_MOUNT_COORDINATES_DEC_ITEM->number.value / 180);
-			if (DEVICE_PRIVATE_DATA->cos_dec == 0) {
-				DEVICE_PRIVATE_DATA->cos_dec = MIN_COS_DEC;
-			}
+			DEVICE_PRIVATE_DATA->cos_dec = fmax(cos(-PI * AGENT_GUIDER_MOUNT_COORDINATES_DEC_ITEM->number.value / 180), MIN_COS_DEC);
 		}
 		/* force -1, 0, 1 */
 		if (AGENT_GUIDER_MOUNT_COORDINATES_SOP_ITEM->number.target != 0) {

@@ -24,6 +24,7 @@
 #include <indigo/indigo_ccd_driver.h>
 #include <indigo_drivers/ccd_iidc/indigo_ccd_iidc.h>
 #include "simulator_test_common.h"
+#include "ccd_retained_image.h"
 #include "ccd_test_noise.h"
 
 #define CAMERAS 12
@@ -717,9 +718,32 @@ static void rejected_shutdown_and_reconnect(void) {
 	end();
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	ASSERT_TRUE(begin(false));
+	retained_image_start();
+	bool result = true;
+	for (int session = 0; session < 2 && result; session++) {
+		indigo_change_switch_property_1(&simulator_test_client, device_name, CONNECTION_PROPERTY_NAME, CONNECTION_CONNECTED_ITEM_NAME, true);
+		result = wait_for_simulator_connection_state(true);
+		indigo_change_switch_property_1(&simulator_test_client, device_name, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME, true);
+		unsigned revision = property_revision(CCD_EXPOSURE_PROPERTY_NAME);
+		indigo_change_number_property_1(&simulator_test_client, device_name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, .01);
+		result = result && wait_for_property_state_seen_after(CCD_EXPOSURE_PROPERTY_NAME, INDIGO_BUSY_STATE, revision) && wait_for_property_state_after(CCD_EXPOSURE_PROPERTY_NAME, INDIGO_OK_STATE, revision);
+		indigo_change_switch_property_1(&simulator_test_client, device_name, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true);
+		result = wait_for_simulator_connection_state(false) && result;
+	}
+	bool valid = retained_image_valid(2);
+	retained_image_stop();
+	end();
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	const indigo_test_case tests[] = {
+		{ "Published image outlives disconnect", published_image_outlives_disconnect },
 		{ "Metadata and property contract", metadata_and_property_contract },
 		{ "Exposure and image contract", exposure_and_image_contract },
 		{ "Format7 ROI and RAW16", format7_roi_and_raw16 },

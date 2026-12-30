@@ -1759,7 +1759,7 @@ TOUPTEK_SDK_TEST_LDFLAGS += -lm -lpthread
 $(INTEGRATION_BUILD)/ccd_touptek_sdk_framework.o: ../indigo_libs/indigo_driver.c Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_touptek_sdk: integration/test_ccd_touptek_sdk.c integration/ccd_test_noise.h test_runner.h $(INTEGRATION_BUILD)/ccd_touptek_sdk_driver.o $(INTEGRATION_BUILD)/ccd_touptek_sdk_framework.o
+$(INTEGRATION_BUILD)/test_ccd_touptek_sdk: integration/test_ccd_touptek_sdk.c integration/ccd_test_noise.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_touptek_sdk_driver.o $(INTEGRATION_BUILD)/ccd_touptek_sdk_framework.o
 	$(CC) $(TEST_CFLAGS) $(TOUPTEK_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_touptek_sdk_driver.o $(INTEGRATION_BUILD)/ccd_touptek_sdk_framework.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 # OEM SDK regressions: the wrappers include the shared ToupTek fake-SDK test
@@ -1777,7 +1777,7 @@ SVB2_SDK_TEST_INCLUDE = -I../indigo_drivers/ccd_svb2/bin_externals/libsvbonycam/
 
 $(INTEGRATION_BUILD)/ccd_altair_sdk_driver.o: ../indigo_drivers/ccd_altair/indigo_ccd_altair.c ../indigo_drivers/ccd_touptek/indigo_ccd_touptek.c ../indigo_drivers/ccd_touptek/indigo_ccd_touptek_vendors.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(ALTAIR_SDK_TEST_INCLUDE) $(TOUPTEK_SDK_TEST_REPLACEMENTS) -c $< -o $@
-$(INTEGRATION_BUILD)/test_ccd_altair_sdk: integration/test_ccd_altair_sdk.c integration/test_ccd_touptek_sdk.c integration/ccd_test_noise.h test_runner.h $(INTEGRATION_BUILD)/ccd_altair_sdk_driver.o $(INTEGRATION_BUILD)/ccd_touptek_sdk_framework.o
+$(INTEGRATION_BUILD)/test_ccd_altair_sdk: integration/test_ccd_altair_sdk.c integration/test_ccd_touptek_sdk.c integration/ccd_test_noise.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_altair_sdk_driver.o $(INTEGRATION_BUILD)/ccd_touptek_sdk_framework.o
 	$(CC) $(TEST_CFLAGS) $(ALTAIR_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_altair_sdk_driver.o $(INTEGRATION_BUILD)/ccd_touptek_sdk_framework.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 $(INTEGRATION_BUILD)/ccd_baccam_sdk_driver.o: ../indigo_drivers/ccd_baccam/indigo_ccd_baccam.c ../indigo_drivers/ccd_touptek/indigo_ccd_touptek.c ../indigo_drivers/ccd_touptek/indigo_ccd_touptek_vendors.h Makefile | $(INTEGRATION_BUILD)
@@ -1919,7 +1919,7 @@ $(INTEGRATION_BUILD)/ccd_playerone_sdk_driver.o: ../indigo_drivers/ccd_playerone
 $(INTEGRATION_BUILD)/ccd_playerone_sdk_framework.o: ../indigo_libs/indigo_driver.c Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_playerone_sdk: integration/test_ccd_playerone_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_playerone_sdk_driver.o $(INTEGRATION_BUILD)/ccd_playerone_sdk_framework.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_playerone_sdk: integration/test_ccd_playerone_sdk.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_playerone_sdk_driver.o $(INTEGRATION_BUILD)/ccd_playerone_sdk_framework.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(POA_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_playerone_sdk_driver.o $(INTEGRATION_BUILD)/ccd_playerone_sdk_framework.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 MI_SDK_TEST_INCLUDE = -I../indigo_drivers/ccd_mi/bin_externals/libgxccd/include
@@ -1928,7 +1928,7 @@ MI_SDK_TEST_REPLACEMENTS = -Dindigo_monotonic_time=mi_test_monotonic_time -Dindi
 $(INTEGRATION_BUILD)/ccd_mi_sdk_driver.o: ../indigo_drivers/ccd_mi/indigo_ccd_mi.c ../indigo_drivers/ccd_mi/indigo_ccd_mi.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(if $(findstring clang,$(CC)),-Wunreachable-code -Werror=unreachable-code) $(MI_SDK_TEST_INCLUDE) $(MI_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_mi_sdk: integration/test_ccd_mi_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_mi_sdk_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_mi_sdk: integration/test_ccd_mi_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_mi_sdk_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(MI_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_mi_sdk_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-mi-sdk
@@ -1941,7 +1941,7 @@ MI_SANITIZE_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TOUPTEK_SDK_TEST_LDFLAGS
 $(INTEGRATION_BUILD)/ccd_mi_sdk_driver_sanitize.o: ../indigo_drivers/ccd_mi/indigo_ccd_mi.c ../indigo_drivers/ccd_mi/indigo_ccd_mi.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(MI_SANITIZE_CFLAGS) $(if $(findstring clang,$(CC)),-Wunreachable-code -Werror=unreachable-code) $(MI_SDK_TEST_INCLUDE) $(MI_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_mi_sdk_sanitize: integration/test_ccd_mi_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_mi_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_mi_sdk_sanitize: integration/test_ccd_mi_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_mi_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
 	$(CC) $(MI_SANITIZE_CFLAGS) $(MI_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_mi_sdk_driver_sanitize.o -o $@ $(MI_SANITIZE_LDFLAGS)
 
 .PHONY: test-ccd-mi-sdk-sanitize
@@ -1954,7 +1954,7 @@ IIDC_SDK_TEST_REPLACEMENTS = -Ddc1394_new=iidc_test_new -Ddc1394_free=iidc_test_
 $(INTEGRATION_BUILD)/ccd_iidc_sdk_driver.o: ../indigo_drivers/ccd_iidc/indigo_ccd_iidc.c ../indigo_drivers/ccd_iidc/indigo_ccd_iidc.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(IIDC_SDK_TEST_INCLUDE) $(IIDC_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_iidc_sdk: integration/test_ccd_iidc_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_iidc_sdk_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_iidc_sdk: integration/test_ccd_iidc_sdk.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_iidc_sdk_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(IIDC_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_iidc_sdk_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-iidc-sdk
@@ -1967,7 +1967,7 @@ IIDC_SANITIZE_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TOUPTEK_SDK_TEST_LDFLA
 $(INTEGRATION_BUILD)/ccd_iidc_sdk_driver_sanitize.o: ../indigo_drivers/ccd_iidc/indigo_ccd_iidc.c ../indigo_drivers/ccd_iidc/indigo_ccd_iidc.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(IIDC_SANITIZE_CFLAGS) $(IIDC_SDK_TEST_INCLUDE) $(IIDC_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_iidc_sdk_sanitize: integration/test_ccd_iidc_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_iidc_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_iidc_sdk_sanitize: integration/test_ccd_iidc_sdk.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_iidc_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
 	$(CC) $(IIDC_SANITIZE_CFLAGS) $(IIDC_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_iidc_sdk_driver_sanitize.o -o $@ $(IIDC_SANITIZE_LDFLAGS)
 
 .PHONY: test-ccd-iidc-sdk-sanitize
@@ -1976,7 +1976,7 @@ test-ccd-iidc-sdk-sanitize: $(INTEGRATION_BUILD)/test_ccd_iidc_sdk_sanitize
 
 # The Andor SDK is not redistributable: the test includes the driver source and compiles it against
 # a minimal stand-in for the SDK header.
-ANDOR_SDK_TEST_DEPS = integration/test_ccd_andor_sdk.c fakes/andor/atmcdLXd.h test_runner.h ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.c ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.h Makefile
+ANDOR_SDK_TEST_DEPS = integration/test_ccd_andor_sdk.c fakes/andor/atmcdLXd.h integration/ccd_retained_image.h test_runner.h ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.c ../indigo_optional_drivers/ccd_andor/indigo_ccd_andor.h Makefile
 
 $(INTEGRATION_BUILD)/test_ccd_andor_sdk: $(ANDOR_SDK_TEST_DEPS) | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -I. -Ifakes/andor $< -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
@@ -2001,7 +2001,7 @@ LIBCAMERA_SDK_TEST_DEPENDENCIES = ../indigo_linux_drivers/ccd_libcamera/indigo_c
 $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver.o: $(LIBCAMERA_SDK_TEST_DEPENDENCIES) | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(LIBCAMERA_SDK_TEST_INCLUDE) $(LIBCAMERA_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk: integration/test_ccd_libcamera_sdk.c integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk: integration/test_ccd_libcamera_sdk.c integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(LIBCAMERA_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-libcamera-sdk
@@ -2014,7 +2014,7 @@ LIBCAMERA_SANITIZE_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TOUPTEK_SDK_TEST_
 $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver_sanitize.o: $(LIBCAMERA_SDK_TEST_DEPENDENCIES) | $(INTEGRATION_BUILD)
 	$(CC) $(LIBCAMERA_SANITIZE_CFLAGS) $(LIBCAMERA_SDK_TEST_INCLUDE) $(LIBCAMERA_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk_sanitize: integration/test_ccd_libcamera_sdk.c integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_libcamera_sdk_sanitize: integration/test_ccd_libcamera_sdk.c integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
 	$(CC) $(LIBCAMERA_SANITIZE_CFLAGS) $(LIBCAMERA_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_libcamera_sdk_driver_sanitize.o -o $@ $(LIBCAMERA_SANITIZE_LDFLAGS)
 
 .PHONY: test-ccd-libcamera-sdk-sanitize
@@ -2051,7 +2051,7 @@ UVC_SDK_TEST_REPLACEMENTS = -Dindigo_monotonic_time=uvc_test_monotonic_time -Din
 $(INTEGRATION_BUILD)/ccd_uvc_sdk_driver.o: ../indigo_drivers/ccd_uvc/indigo_ccd_uvc.c ../indigo_drivers/ccd_uvc/indigo_ccd_uvc.h ../indigo_drivers/ccd_uvc/libuvc.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(if $(findstring clang,$(CC)),-Wunreachable-code -Werror=unreachable-code) $(UVC_SDK_TEST_INCLUDE) $(UVC_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_uvc_sdk: integration/test_ccd_uvc_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h fixtures/ccd_uvc/original_reference_trace.txt fixtures/ccd_uvc/generated_reference_trace.txt test_runner.h $(INTEGRATION_BUILD)/ccd_uvc_sdk_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_uvc_sdk: integration/test_ccd_uvc_sdk.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h fixtures/ccd_uvc/original_reference_trace.txt fixtures/ccd_uvc/generated_reference_trace.txt test_runner.h $(INTEGRATION_BUILD)/ccd_uvc_sdk_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(UVC_SDK_TEST_INCLUDE) -DUVC_REFERENCE_TRACE_PATH='"$(abspath fixtures/ccd_uvc/generated_reference_trace.txt)"' $< $(INTEGRATION_BUILD)/ccd_uvc_sdk_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-uvc-sdk
@@ -2064,7 +2064,7 @@ UVC_SANITIZE_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TOUPTEK_SDK_TEST_LDFLAG
 $(INTEGRATION_BUILD)/ccd_uvc_sdk_driver_sanitize.o: ../indigo_drivers/ccd_uvc/indigo_ccd_uvc.c ../indigo_drivers/ccd_uvc/indigo_ccd_uvc.h ../indigo_drivers/ccd_uvc/libuvc.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(UVC_SANITIZE_CFLAGS) $(UVC_SDK_TEST_INCLUDE) $(UVC_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_uvc_sdk_sanitize: integration/test_ccd_uvc_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h fixtures/ccd_uvc/original_reference_trace.txt fixtures/ccd_uvc/generated_reference_trace.txt test_runner.h $(INTEGRATION_BUILD)/ccd_uvc_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_uvc_sdk_sanitize: integration/test_ccd_uvc_sdk.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h fixtures/ccd_uvc/original_reference_trace.txt fixtures/ccd_uvc/generated_reference_trace.txt test_runner.h $(INTEGRATION_BUILD)/ccd_uvc_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
 	$(CC) $(UVC_SANITIZE_CFLAGS) $(UVC_SDK_TEST_INCLUDE) -DUVC_REFERENCE_TRACE_PATH='"$(abspath fixtures/ccd_uvc/generated_reference_trace.txt)"' $< $(INTEGRATION_BUILD)/ccd_uvc_sdk_driver_sanitize.o -o $@ $(UVC_SANITIZE_LDFLAGS)
 
 .PHONY: test-ccd-uvc-sdk-sanitize
@@ -2274,7 +2274,7 @@ SX_USB_TEST_REPLACEMENTS = -Dlibusb_open=sx_test_open -Dlibusb_close=sx_test_clo
 $(INTEGRATION_BUILD)/ccd_sx_usb_driver.o: ../indigo_drivers/ccd_sx/indigo_ccd_sx.c Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(SX_USB_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_sx_usb: integration/test_ccd_sx_usb.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_sx_usb_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_sx_usb: integration/test_ccd_sx_usb.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_sx_usb_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $< $(INTEGRATION_BUILD)/ccd_sx_usb_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 SSAG_USB_TEST_REPLACEMENTS = -Dlibusb_open=ssag_test_open -Dlibusb_close=ssag_test_close -Dlibusb_kernel_driver_active=ssag_test_kernel -Dlibusb_detach_kernel_driver=ssag_test_detach_kernel -Dlibusb_set_configuration=ssag_test_set_configuration -Dlibusb_claim_interface=ssag_test_claim -Dlibusb_release_interface=ssag_test_release -Dlibusb_control_transfer=ssag_test_control -Dlibusb_bulk_transfer=ssag_test_bulk -Dlibusb_ref_device=ssag_test_ref -Dlibusb_unref_device=ssag_test_unref -Dlibusb_get_device_descriptor=ssag_test_descriptor -Dindigo_get_usb_path=ssag_test_path -Dindigo_start_usb_event_handler=ssag_test_usb_start -Dlibusb_hotplug_register_callback=ssag_test_register -Dlibusb_hotplug_register_callback_sim=ssag_test_register_sim -Dlibusb_hotplug_deregister_callback=ssag_test_deregister -Dlibusb_hotplug_deregister_callback_poll=ssag_test_deregister_poll -Dindigo_attach_device=ssag_test_attach -Dindigo_detach_device=ssag_test_detach -Dindigo_queue_create=ssag_test_queue_create
@@ -2282,7 +2282,7 @@ SSAG_USB_TEST_REPLACEMENTS = -Dlibusb_open=ssag_test_open -Dlibusb_close=ssag_te
 $(INTEGRATION_BUILD)/ccd_ssag_usb_driver.o: ../indigo_drivers/ccd_ssag/indigo_ccd_ssag.c Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(SSAG_USB_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_ssag_usb: integration/test_ccd_ssag_usb.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_ssag_usb_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_ssag_usb: integration/test_ccd_ssag_usb.c integration/ccd_test_noise.h integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_ssag_usb_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $< $(INTEGRATION_BUILD)/ccd_ssag_usb_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 SSAG_SANITIZE_CFLAGS = $(filter-out -arch arm64 x86_64,$(TEST_CFLAGS)) $(SANITIZE_ARCH) -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
@@ -2291,7 +2291,7 @@ SSAG_SANITIZE_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TOUPTEK_SDK_TEST_LDFLA
 $(INTEGRATION_BUILD)/ccd_ssag_usb_driver_sanitize.o: ../indigo_drivers/ccd_ssag/indigo_ccd_ssag.c Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(SSAG_SANITIZE_CFLAGS) $(SSAG_USB_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_ssag_usb_sanitize: integration/test_ccd_ssag_usb.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_ssag_usb_driver_sanitize.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_ssag_usb_sanitize: integration/test_ccd_ssag_usb.c integration/ccd_test_noise.h integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_ssag_usb_driver_sanitize.o | $(INTEGRATION_BUILD)
 	$(CC) $(SSAG_SANITIZE_CFLAGS) $< $(INTEGRATION_BUILD)/ccd_ssag_usb_driver_sanitize.o -o $@ $(SSAG_SANITIZE_LDFLAGS)
 
 test-ccd-ssag-hw: check-lib $(TEST_BUILD)/hardware/test_ccd_ssag_hw
@@ -3113,7 +3113,7 @@ $(INTEGRATION_BUILD)/ccd_asi_sdk_driver.o: ../indigo_drivers/ccd_asi/indigo_ccd_
 $(INTEGRATION_BUILD)/ccd_asi_sdk_framework.o: ../indigo_libs/indigo_driver.c Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_asi_sdk: integration/test_ccd_asi_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_asi_sdk_driver.o $(INTEGRATION_BUILD)/ccd_asi_sdk_framework.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_asi_sdk: integration/test_ccd_asi_sdk.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_asi_sdk_driver.o $(INTEGRATION_BUILD)/ccd_asi_sdk_framework.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(ASI_CCD_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_asi_sdk_driver.o $(INTEGRATION_BUILD)/ccd_asi_sdk_framework.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 
@@ -3130,7 +3130,7 @@ $(INTEGRATION_BUILD)/ccd_svb_sdk_driver.o: ../indigo_drivers/ccd_svb/indigo_ccd_
 $(INTEGRATION_BUILD)/ccd_svb_sdk_framework.o: ../indigo_libs/indigo_driver.c Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_svb_sdk: integration/test_ccd_svb_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_svb_sdk_driver.o $(INTEGRATION_BUILD)/ccd_svb_sdk_framework.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_svb_sdk: integration/test_ccd_svb_sdk.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_svb_sdk_driver.o $(INTEGRATION_BUILD)/ccd_svb_sdk_framework.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(SVB_CCD_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_svb_sdk_driver.o $(INTEGRATION_BUILD)/ccd_svb_sdk_framework.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-svb-sdk
@@ -3146,7 +3146,7 @@ $(INTEGRATION_BUILD)/ccd_svb_sdk_driver_sanitize.o: ../indigo_drivers/ccd_svb/in
 $(INTEGRATION_BUILD)/ccd_svb_sdk_framework_sanitize.o: ../indigo_libs/indigo_driver.c Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(SVB_CCD_SANITIZE_CFLAGS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_svb_sdk_sanitize: integration/test_ccd_svb_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_svb_sdk_driver_sanitize.o $(INTEGRATION_BUILD)/ccd_svb_sdk_framework_sanitize.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_svb_sdk_sanitize: integration/test_ccd_svb_sdk.c integration/ccd_retained_image.h integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_svb_sdk_driver_sanitize.o $(INTEGRATION_BUILD)/ccd_svb_sdk_framework_sanitize.o | $(INTEGRATION_BUILD)
 	$(CC) $(SVB_CCD_SANITIZE_CFLAGS) $(SVB_CCD_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_svb_sdk_driver_sanitize.o $(INTEGRATION_BUILD)/ccd_svb_sdk_framework_sanitize.o -o $@ $(SVB_CCD_SANITIZE_LDFLAGS)
 
 .PHONY: test-ccd-svb-sdk-sanitize
@@ -3177,10 +3177,10 @@ $(INTEGRATION_BUILD)/ccd_qhy_sdk_driver.o: ../indigo_drivers/ccd_qhy/indigo_ccd_
 $(INTEGRATION_BUILD)/ccd_qhy2_sdk_driver.o: ../indigo_drivers/ccd_qhy2/indigo_ccd_qhy2.cpp Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(QHY_TEST_CXXFLAGS) -I../indigo_drivers/ccd_qhy2/bin_externals/qhyccd/include $(QHY_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_qhy_sdk: integration/test_ccd_qhy_sdk.cpp test_runner.h $(INTEGRATION_BUILD)/ccd_qhy_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qhy_sdk_framework.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_qhy_sdk: integration/test_ccd_qhy_sdk.cpp integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_qhy_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qhy_sdk_framework.o | $(INTEGRATION_BUILD)
 	$(CC) $(QHY_LEGACY_CXXFLAGS) -I../indigo_drivers/ccd_qhy/bin_externals/qhyccd/include $< $(INTEGRATION_BUILD)/ccd_qhy_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qhy_sdk_framework.o -o $@ $(QHY_LEGACY_LDFLAGS)
 
-$(INTEGRATION_BUILD)/test_ccd_qhy2_sdk: integration/test_ccd_qhy_sdk.cpp test_runner.h $(INTEGRATION_BUILD)/ccd_qhy2_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qhy_sdk_framework.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_qhy2_sdk: integration/test_ccd_qhy_sdk.cpp integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_qhy2_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qhy_sdk_framework.o | $(INTEGRATION_BUILD)
 	$(CC) $(QHY_TEST_CXXFLAGS) -DQHY2 -I../indigo_drivers/ccd_qhy2/bin_externals/qhyccd/include $< $(INTEGRATION_BUILD)/ccd_qhy2_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qhy_sdk_framework.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-qhy-sdk
@@ -3226,7 +3226,7 @@ $(INTEGRATION_BUILD)/ccd_qsi_sdk_driver.o: ../indigo_drivers/ccd_qsi/indigo_ccd_
 $(INTEGRATION_BUILD)/ccd_qsi_fake_sdk.o: integration/qsi_fake_sdk.cpp integration/qsi_fake_sdk.h integration/ccd_test_noise.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(QSI_TEST_CXXFLAGS) $(QSI_SDK_TEST_INCLUDE) -Iintegration -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_qsi_sdk: integration/test_ccd_qsi_sdk.c integration/qsi_fake_sdk.h integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_qsi_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qsi_fake_sdk.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_qsi_sdk: integration/test_ccd_qsi_sdk.c integration/qsi_fake_sdk.h integration/ccd_test_noise.h integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_qsi_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qsi_fake_sdk.o | $(INTEGRATION_BUILD)
 	$(CC) $(QSI_TEST_CFLAGS) $(QSI_SDK_TEST_INCLUDE) -Iintegration $< $(INTEGRATION_BUILD)/ccd_qsi_sdk_driver.o $(INTEGRATION_BUILD)/ccd_qsi_fake_sdk.o -o $@ $(QSI_TEST_LDFLAGS)
 
 .PHONY: test-ccd-qsi-sdk
@@ -3292,7 +3292,7 @@ ATIK_SDK_TEST_REPLACEMENTS = -Dindigo_queue_create=atik_test_queue_create -Dindi
 $(INTEGRATION_BUILD)/ccd_atik_sdk_driver.o: ../indigo_drivers/ccd_atik/indigo_ccd_atik.c ../indigo_drivers/ccd_atik/indigo_ccd_atik.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(ATIK_SDK_TEST_INCLUDE) $(ATIK_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_atik_sdk: integration/test_ccd_atik_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_atik_sdk_driver.o $(INTEGRATION_BUILD)/ccd_atik_sdk_framework.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_atik_sdk: integration/test_ccd_atik_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_atik_sdk_driver.o $(INTEGRATION_BUILD)/ccd_atik_sdk_framework.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(ATIK_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_atik_sdk_driver.o $(INTEGRATION_BUILD)/ccd_atik_sdk_framework.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-atik-sdk
@@ -3307,7 +3307,7 @@ ATIK2_SDK_TEST_REPLACEMENTS = -Dindigo_queue_create=atik2_test_queue_create -Din
 $(INTEGRATION_BUILD)/ccd_atik2_sdk_driver.o: ../indigo_mac_drivers/ccd_atik2/indigo_ccd_atik2.c ../indigo_mac_drivers/ccd_atik2/indigo_ccd_atik2.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(ATIK2_SDK_TEST_INCLUDE) $(ATIK2_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_atik2_sdk: integration/test_ccd_atik2_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_atik2_sdk_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_atik2_sdk: integration/test_ccd_atik2_sdk.c integration/ccd_test_noise.h integration/simulator_test_common.h integration/ccd_retained_image.h test_runner.h $(INTEGRATION_BUILD)/ccd_atik2_sdk_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(ATIK2_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_atik2_sdk_driver.o -o $@ $(TOUPTEK_SDK_TEST_LDFLAGS)
 
 .PHONY: test-ccd-atik2-sdk
@@ -3423,7 +3423,7 @@ $(INTEGRATION_BUILD)/test_focuser_fli_sdk_asan: integration/test_focuser_fli_sdk
 $(INTEGRATION_BUILD)/ccd_fli_sdk_driver.o: ../indigo_drivers/ccd_fli/indigo_ccd_fli.c ../indigo_drivers/ccd_fli/indigo_ccd_fli.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(FLI_SDK_TEST_INCLUDE) $(FLI_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_fli_sdk: integration/test_ccd_fli_sdk.c integration/fli_fake_sdk.h integration/fli_sdk_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_fli_sdk_driver.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_fli_sdk: integration/test_ccd_fli_sdk.c integration/ccd_retained_image.h integration/fli_fake_sdk.h integration/fli_sdk_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_fli_sdk_driver.o | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(FLI_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_fli_sdk_driver.o -o $@ $(TEST_LDFLAGS) -lusb-1.0
 
 .PHONY: test-ccd-fli-sdk
@@ -3433,7 +3433,7 @@ test-ccd-fli-sdk: $(INTEGRATION_BUILD)/test_ccd_fli_sdk
 $(INTEGRATION_BUILD)/ccd_fli_sdk_driver_asan.o: ../indigo_drivers/ccd_fli/indigo_ccd_fli.c ../indigo_drivers/ccd_fli/indigo_ccd_fli.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(FLI_SANITIZE_CFLAGS) $(FLI_SDK_TEST_INCLUDE) $(FLI_SDK_TEST_REPLACEMENTS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/test_ccd_fli_sdk_asan: integration/test_ccd_fli_sdk.c integration/fli_fake_sdk.h integration/fli_sdk_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_fli_sdk_driver_asan.o | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_ccd_fli_sdk_asan: integration/test_ccd_fli_sdk.c integration/ccd_retained_image.h integration/fli_fake_sdk.h integration/fli_sdk_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_fli_sdk_driver_asan.o | $(INTEGRATION_BUILD)
 	$(CC) $(FLI_SANITIZE_CFLAGS) $(FLI_SDK_TEST_INCLUDE) $< $(INTEGRATION_BUILD)/ccd_fli_sdk_driver_asan.o -o $@ $(FLI_SANITIZE_LDFLAGS) -lusb-1.0
 
 # Physical Shoestring GPUSB hardware is opt-in and excluded from normal integration tests. The

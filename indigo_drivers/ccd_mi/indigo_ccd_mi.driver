@@ -23,7 +23,7 @@ driver mi {
 	label = "Moravian Instruments Camera";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2018-2026 CloudMakers, s. r. o.";
-	version = 40;
+	version = 41;
 	multi_device_support = true;
 	include {
 		#include <ctype.h>
@@ -213,6 +213,14 @@ driver mi {
 	ccd {
 		name = "%s";
 		code {
+			// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: when the next session starts or on detach
+			static void mi_release_buffer(indigo_device *device) {
+				CCD_IMAGE_ITEM->blob.value = NULL;
+				CCD_IMAGE_ITEM->blob.size = 0;
+				indigo_safe_free(PRIVATE_DATA->buffer);
+				PRIVATE_DATA->buffer = NULL;
+			}
+
 			static bool initialize_ccd(indigo_device *device) {
 				int width = 0, height = 0, pixel_width = 0, pixel_height = 0, max_bin_x = 0, max_bin_y = 0;
 				if (!get_integer(device, GIP_CHIP_W, &width) || !get_integer(device, GIP_CHIP_D, &height) || !get_integer(device, GIP_PIXEL_W, &pixel_width) || !get_integer(device, GIP_PIXEL_D, &pixel_height) || !get_integer(device, GIP_MAX_BINNING_X, &max_bin_x) || !get_integer(device, GIP_MAX_BINNING_Y, &max_bin_y)) {
@@ -341,6 +349,7 @@ driver mi {
 						}
 					}
 				}
+				mi_release_buffer(device);
 				PRIVATE_DATA->buffer_size = (size_t)width * (size_t)height * 2 + FITS_HEADER_SIZE;
 				PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 				if (PRIVATE_DATA->buffer == NULL) {
@@ -428,11 +437,6 @@ driver mi {
 		on_connect {
 			indigo_lock_master_device(device);
 			connection_result = initialize_ccd(device);
-			if (!connection_result && PRIVATE_DATA->buffer != NULL) {
-				free(PRIVATE_DATA->buffer);
-				PRIVATE_DATA->buffer = NULL;
-				PRIVATE_DATA->buffer_size = 0;
-			}
 			indigo_unlock_master_device(device);
 		}
 		on_disconnect {
@@ -442,11 +446,9 @@ driver mi {
 				PRIVATE_DATA->acquisition_active = false;
 				indigo_ccd_abort_exposure_cleanup(device);
 			}
-			free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
-			PRIVATE_DATA->buffer_size = 0;
 			indigo_unlock_master_device(device);
 		}
+		on_detach { mi_release_buffer(device); }
 		inherited CCD_READ_MODE {
 			hidden = true;
 			reject_change {

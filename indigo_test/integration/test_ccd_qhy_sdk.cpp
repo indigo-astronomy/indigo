@@ -27,6 +27,7 @@
 #include <indigo/indigo_usb_utils.h>
 #include <indigo/indigo_ccd_driver.h>
 #include "../test_runner.h"
+#include "ccd_retained_image.h"
 
 #ifdef QHY2
 #define ENTRY indigo_ccd_qhy2
@@ -1276,11 +1277,30 @@ static void discovery_capacity_and_identity(void) {
 	end(); ASSERT_EQ_INT(0, refs.load()); ASSERT_EQ_INT(0, active.load()); camera_mask = 1; cfw = true;
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	ASSERT_TRUE(begin());
+	retained_image_start();
+	bool result = true;
+	for (int session = 0; session < 2 && result; session++) {
+		result = connect(0, true);
+		sw(0, "CCD_IMAGE_FORMAT", "RAW");
+		number(0, "CCD_EXPOSURE", "EXPOSURE", 0.1);
+		result = result && wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE);
+		result = connect(0, false) && result;
+	}
+	bool valid = retained_image_valid(2);
+	retained_image_stop();
+	end();
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
 int main(int argc, char **argv) {
 	if (!indigo_test_mkdtemp_home(config_folder)) { return 1; }
 	bus_thread = pthread_self(); indigo_start(); indigo_attach_client(&client);
 	indigo_driver_info info; ENTRY(INDIGO_DRIVER_INFO, &info); migrated = info.version > 0x0300001A;
-	const indigo_test_case cases[] = { { "discovery capacity identity", discovery_capacity_and_identity }, { "property contract frame types", property_contract_and_frame_types }, { "sibling orders guide overlap", sibling_orders_and_guide_overlap }, { "RAW color payload", raw_color_payload }, { "zero stream failed setting", zero_stream_and_failed_setting }, { "cooler failure recovery", cooler_failure_recovery }, { "lifecycle", basic_lifecycle }, { "acquisition", acquisition }, { "open rollback", open_rollback }, { "advanced failure", failed_advanced }, { "initialization failures", initialization_failures }, { "start and read failures", start_and_read_failures }, { "fractional exposures", fractional_exposures }, { "abort restart", abort_and_restart }, { "streams abort", streams_and_abort }, { "stream errors", stream_errors }, { "guide directions errors", guider_directions_and_failures }, { "wheel position errors", wheel_position_and_errors }, { "controls no bus IO", controls_and_no_bus_io }, { "read modes", read_modes }, { "ROI formats bins", roi_formats_and_bins }, { "acquisition conflicts", acquisition_conflicts }, { "disconnect sibling", disconnect_and_sibling_survival }, { "discovery lifecycle", startup_only_discovery }, { "init enumeration attachment", init_enumeration_and_attachment_rollback }, { "discovery failure reload", discovery_failure_and_reload }, { "metadata readback", metadata_and_readback_errors }, { "queued abort", queued_abort_before_start }, { "wheel timeout status", wheel_timeout_and_malformed_status }, { "setup reinitialize", setup_reinitialize_recovery }, { "mode depth errors", mode_and_depth_errors }, { "stream reset error", stream_reset_error }, { "readout buffer contract", bounded_readout_and_buffer_contract }, { "cooling sensor", cooling_and_sensor_profiles }, { "optional sparse profiles", optional_interfaces_and_sparse_formats }, { "configuration restore", config_and_reopen_settings }, { "guide blocking zero", guide_blocking_and_zero }, 
+	const indigo_test_case cases[] = { { "published image outlives disconnect", published_image_outlives_disconnect }, { "discovery capacity identity", discovery_capacity_and_identity }, { "property contract frame types", property_contract_and_frame_types }, { "sibling orders guide overlap", sibling_orders_and_guide_overlap }, { "RAW color payload", raw_color_payload }, { "zero stream failed setting", zero_stream_and_failed_setting }, { "cooler failure recovery", cooler_failure_recovery }, { "lifecycle", basic_lifecycle }, { "acquisition", acquisition }, { "open rollback", open_rollback }, { "advanced failure", failed_advanced }, { "initialization failures", initialization_failures }, { "start and read failures", start_and_read_failures }, { "fractional exposures", fractional_exposures }, { "abort restart", abort_and_restart }, { "streams abort", streams_and_abort }, { "stream errors", stream_errors }, { "guide directions errors", guider_directions_and_failures }, { "wheel position errors", wheel_position_and_errors }, { "controls no bus IO", controls_and_no_bus_io }, { "read modes", read_modes }, { "ROI formats bins", roi_formats_and_bins }, { "acquisition conflicts", acquisition_conflicts }, { "disconnect sibling", disconnect_and_sibling_survival }, { "discovery lifecycle", startup_only_discovery }, { "init enumeration attachment", init_enumeration_and_attachment_rollback }, { "discovery failure reload", discovery_failure_and_reload }, { "metadata readback", metadata_and_readback_errors }, { "queued abort", queued_abort_before_start }, { "wheel timeout status", wheel_timeout_and_malformed_status }, { "setup reinitialize", setup_reinitialize_recovery }, { "mode depth errors", mode_and_depth_errors }, { "stream reset error", stream_reset_error }, { "readout buffer contract", bounded_readout_and_buffer_contract }, { "cooling sensor", cooling_and_sensor_profiles }, { "optional sparse profiles", optional_interfaces_and_sparse_formats }, { "configuration restore", config_and_reopen_settings }, { "guide blocking zero", guide_blocking_and_zero },
 	#ifdef QHY_COUPLED_REQUESTS_FIXED
 		{ "queued coupled requests keep the last", queued_coupled_requests_keep_the_last },
 	#endif

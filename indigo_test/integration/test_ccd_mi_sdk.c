@@ -32,6 +32,7 @@
 #include <indigo/indigo_usb_utils.h>
 #include <indigo_drivers/ccd_mi/indigo_ccd_mi.h>
 
+#include "ccd_retained_image.h"
 #include "ccd_test_noise.h"
 #include "simulator_test_common.h"
 
@@ -1385,8 +1386,26 @@ static void repeated_init_shutdown_and_resource_balance(void) {
 	fixture_stop();
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	bool up = fixture_start(true);
+	retained_image_start();
+	MI_CHECK_TRUE(up);
+	for (int session = 0; session < 2; session++) {
+		MI_CHECK_TRUE(connect_device(&ccd_case));
+		MI_CHECK_TRUE(indigo_change_switch_property_1(&simulator_test_client, ccd_case.device_name, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME, true) == INDIGO_OK);
+		MI_CHECK_TRUE(expose(0.02));
+		MI_CHECK_TRUE(disconnect_device(&ccd_case));
+	}
+	MI_CHECK_TRUE(retained_image_valid(2));
+cleanup:
+	retained_image_stop();
+	fixture_stop();
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
+		{ "published image outlives disconnect", published_image_outlives_disconnect },
 		{ "metadata and CCD/guider/wheel property profiles", metadata_and_property_profiles },
 		{ "shared connection orders and reconnect", shared_connection_orders_and_reconnect },
 		{ "connection failures roll back and recover", connection_failures_roll_back_and_recover },

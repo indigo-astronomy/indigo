@@ -1133,6 +1133,7 @@ static void cleanup_related(void);
 static void install_ao_spy(void);
 static void stop_files_server(void);
 static bool files_server_started;
+static bool restart_agent(void);
 static int start_states_now(void);
 static double first_idle_start_state(int first);
 static void abort_at_handover(double seconds);
@@ -4939,6 +4940,190 @@ static void ao_guiding_not_calibrated(void) {
 	ASSERT_EQ_INT(0, ao_moves);
 }
 
+#define CALIBRATION_ITEMS 5
+static const char *calibration_items[CALIBRATION_ITEMS] = { "ANGLE", "BACKLASH", "SPEED_RA", "SPEED_DEC", "SIDE_OF_PIER" };
+static const double stored_calibration[CALIBRATION_ITEMS] = { 33, 0.5, 10, -9, 1 };
+
+static bool store_calibration(void) {
+	for (int i = 0; i < CALIBRATION_ITEMS; i++) {
+		REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", calibration_items[i], stored_calibration[i]));
+	}
+	return true;
+}
+
+static bool calibration_kept(void) {
+	bool result = true;
+	for (int i = 0; i < CALIBRATION_ITEMS; i++) {
+		double current = value(AGENT, "AGENT_GUIDER_SETTINGS", calibration_items[i]);
+		if (!(fabs(current - stored_calibration[i]) < 1e-6)) {
+			fprintf(stderr, "%s = %g, stored %g\n", calibration_items[i], current, stored_calibration[i]);
+			result = false;
+		}
+	}
+	return result;
+}
+
+// The process ends in ALERT without a pulse and without guiding, the stored calibration stays
+static bool calibration_refused(const char *process, double seconds) {
+	clear_messages();
+	int first = events_now();
+	bool result = run_until(process, INDIGO_ALERT_STATE, seconds);
+	result = calibration_kept() && result;
+	REQUIRE(result);
+	REQUIRE(wait_message("Calibration failed (too close to the pole)", 5));
+	REQUIRE(!saw_message("Guiding started"));
+	REQUIRE(count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC) == 0);
+	const char *processes[] = { "CALIBRATION", "CALIBRATION_AND_GUIDING", "GUIDING" };
+	for (int i = 0; i < ARRAY_SIZE(processes); i++) {
+		REQUIRE(value(AGENT, "AGENT_START_PROCESS", processes[i]) == 0);
+	}
+	REQUIRE(state(AGENT, "AGENT_ABORT_PROCESS") == INDIGO_OK_STATE);
+	return true;
+}
+
+// A restarted agent loads the stored calibration from the saved configuration
+static bool stored_calibration_saved(void) {
+	REQUIRE(restart_agent());
+	return calibration_kept();
+}
+
+static void calibration_refused_at_pole(const char *process, double dec) {
+	ASSERT_TRUE(model_camera());
+	ASSERT_TRUE(store_calibration());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", dec));
+	int requests = camera_requests;
+	ASSERT_TRUE(calibration_refused(process, 60));
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_TRUE(stored_calibration_saved());
+}
+
+static void calibration_refused_north(void) { calibration_refused_at_pole("CALIBRATION", 90); }
+
+static void calibration_refused_south(void) { calibration_refused_at_pole("CALIBRATION", -90); }
+
+static void calibration_and_guiding_refused_north(void) { calibration_refused_at_pole("CALIBRATION_AND_GUIDING", 90); }
+
+static void calibration_and_guiding_refused_south(void) { calibration_refused_at_pole("CALIBRATION_AND_GUIDING", -90); }
+
+// 89 degrees is the last declination that calibrates, as it is the last one that guides
+static void calibration_pole_limit(void) {
+	ASSERT_TRUE(model_camera());
+	motion_scale = 0.005;
+	ASSERT_TRUE(store_calibration());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", -89.1));
+	ASSERT_TRUE(calibration_refused("CALIBRATION", 60));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", -89));
+	ASSERT_TRUE(run_until("CALIBRATION", INDIGO_OK_STATE, 60));
+	ASSERT_NEAR(5 / cos(M_PI * 89 / 180), value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA"), 10);
+}
+
+// Start a calibration with a stored one at DEC 0
+static bool start_calibration_with_stored(const char *process) {
+	REQUIRE(model_camera());
+	REQUIRE(store_calibration());
+	REQUIRE(sw(AGENT, "CCD_IMAGE_FORMAT", "FITS", true, INDIGO_OK_STATE));
+	clear_messages();
+	REQUIRE(run(process, INDIGO_BUSY_STATE));
+	return true;
+}
+
+// A calibration the pole ended: no success and no guiding, the stored calibration is back, also in the saved configuration
+static void calibration_failed_at_pole(void) {
+	double deadline = indigo_monotonic_time() + 60;
+	while (state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Ended in state %d with SPEED_RA = %g\n", state(AGENT, "AGENT_START_PROCESS"), value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA"));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(wait_message("Calibration failed (too close to the pole)", 5));
+	ASSERT_FALSE(saw_message("Calibration complete"));
+	ASSERT_FALSE(saw_message("Guiding started"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "GUIDING"));
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_FAILED, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	ASSERT_EQ_INT(1, value(AGENT, "CCD_IMAGE_FORMAT", "FITS"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_ABORT_PROCESS"));
+	ASSERT_TRUE(calibration_kept());
+	ASSERT_TRUE(stored_calibration_saved());
+}
+
+// The mount reports the pole while the calibration runs
+static void calibration_reaches_pole(const char *process, const char *phase, double dec) {
+	ASSERT_TRUE(start_calibration_with_stored(process));
+	ASSERT_TRUE(wait_message(phase, 30));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", dec));
+	calibration_failed_at_pole();
+}
+
+static void calibration_reaches_north_pole(void) { calibration_reaches_pole("CALIBRATION", "Moving north", 90); }
+
+static void calibration_and_guiding_reaches_south_pole(void) { calibration_reaches_pole("CALIBRATION_AND_GUIDING", "Moving east", -90); }
+
+// The star is lost, the mount reports the pole and the star comes back: the calibration does not start again there
+static void calibration_retry_at_pole(void) {
+	ASSERT_TRUE(start_calibration_with_stored("CALIBRATION"));
+	// the west leg has set the raw RA speed already
+	ASSERT_TRUE(wait_message("Moving east", 30));
+	blank_image = true;
+	ASSERT_TRUE(wait_message("Resetting and waiting for stars to reappear", 10));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", 90));
+	clear_messages();
+	blank_image = false;
+	calibration_failed_at_pole();
+	ASSERT_FALSE(saw_message("Moving north"));
+}
+
+static void ao_both_calibration_refused_at_pole(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(store_calibration());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	int requests = camera_requests;
+	int first = events_now();
+	const double poles[] = { 90, -90 };
+	for (int i = 0; i < ARRAY_SIZE(poles); i++) {
+		ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", poles[i]));
+		ASSERT_TRUE(calibration_refused("CALIBRATION", AO_CALIBRATION_TIME));
+		ASSERT_TRUE(calibration_refused("CALIBRATION_AND_GUIDING", AO_CALIBRATION_TIME));
+	}
+	// refused before the AO calibration: the AO did not move and its calibration stays as well
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_EQ_INT(0, ao_moves);
+	ASSERT_EQ_INT(0, count_events(first, EVENT_AO_RESET));
+	ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_WEST"));
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"));
+}
+
+// The mount reports the pole during the AO calibration: that one completes, the mount calibration after it is refused
+static void ao_both_reaches_pole(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(store_calibration());
+	clear_messages();
+	int first = events_now();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING", true));
+	ASSERT_TRUE(wait_message("AO calibration started", 10));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", 90));
+	ASSERT_TRUE(wait_message("Calibration failed (too close to the pole)", AO_CALIBRATION_TIME));
+	ASSERT_TRUE(saw_message("AO calibration complete"));
+	ASSERT_TRUE(!saw_message("Guiding started"));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING"));
+	ASSERT_EQ_INT(0, count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC));
+	ASSERT_TRUE(calibration_kept());
+	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.03);
+}
+
+// Without the mount among the outputs the declination does not matter
+static void ao_only_at_pole(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", 90));
+	ASSERT_TRUE(run_until("CALIBRATION", INDIGO_OK_STATE, AO_CALIBRATION_TIME));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING", true));
+	ASSERT_TRUE(guiding_frames(3, AO_CALIBRATION_TIME));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+}
+
 // Events of one calibration after its travel search: centre and reference frame, then for each of the four directions
 // one or more probes and three points, each a move followed by one exposure, and a centred frame, then the final centre
 static bool calibration_pattern(int first) {
@@ -7442,6 +7627,14 @@ static const indigo_test_case tests[] = {
 	{ "calibration single pulse speed", calibration_single_pulse_speed },
 	{ "calibration directional speed", calibration_directional_speed },
 	{ "calibration abort", calibration_abort },
+	{ "calibration refused at DEC +90", calibration_refused_north },
+	{ "calibration refused at DEC -90", calibration_refused_south },
+	{ "calibration and guiding refused at DEC +90", calibration_and_guiding_refused_north },
+	{ "calibration and guiding refused at DEC -90", calibration_and_guiding_refused_south },
+	{ "calibration pole limit", calibration_pole_limit },
+	{ "calibration reaches the north pole", calibration_reaches_north_pole },
+	{ "calibration and guiding reaches the south pole", calibration_and_guiding_reaches_south_pole },
+	{ "calibration retry at the pole", calibration_retry_at_pole },
 	{ "dither strategies", dither_strategies },
 	{ "dither RA projection preserves magnitude", dither_ra_projection },
 	{ "reset defaults", reset_defaults },
@@ -7480,6 +7673,9 @@ static const indigo_test_case tests[] = {
 	{ "AO logging columns", ao_logging_columns },
 	{ "AO calibration stored and reused", ao_calibration_reuse },
 	{ "AO guiding not calibrated", ao_guiding_not_calibrated },
+	{ "AO both calibration refused at the pole", ao_both_calibration_refused_at_pole },
+	{ "AO both reaches the pole", ao_both_reaches_pole },
+	{ "AO only at the pole", ao_only_at_pole },
 	{ "AO calibration repeatability and exposure pattern", ao_calibration_repeatability },
 	{ "AO calibration abort", ao_calibration_abort },
 	{ "AO both abort between phases", ao_both_abort_between_phases },

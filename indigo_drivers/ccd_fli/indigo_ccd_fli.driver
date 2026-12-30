@@ -26,7 +26,7 @@ driver fli {
 	label = "FLI Camera";
 	author = "Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (C) 2016-2026 Rumen G. Bogdanovski";
-	version = 15;
+	version = 16;
 	multi_device_support = true;
 	include {
 		#include <libfli.h>
@@ -129,6 +129,14 @@ driver fli {
 			FLI_CAMERA_MODE_PROPERTY->count = count > 0 ? count : FLI_MAX_MODES;
 		}
 
+		// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+		static void fli_release_buffer(indigo_device *device) {
+			CCD_IMAGE_ITEM->blob.value = NULL;
+			CCD_IMAGE_ITEM->blob.size = 0;
+			indigo_safe_free(PRIVATE_DATA->buffer);
+			PRIVATE_DATA->buffer = NULL;
+		}
+
 		static bool fli_open(indigo_device *device) {
 			long result = FLIOpen(&PRIVATE_DATA->dev_id, PRIVATE_DATA->dev_file_name, PRIVATE_DATA->domain);
 			if (result) {
@@ -149,11 +157,9 @@ driver fli {
 			long width = array_lr_x - array_ul_x;
 			long height = array_lr_y - array_ul_y;
 			long buffer_size = width * height * 2 + FITS_HEADER_SIZE;
-			if (PRIVATE_DATA->buffer == NULL || PRIVATE_DATA->buffer_size != buffer_size) {
-				indigo_safe_free(PRIVATE_DATA->buffer);
-				PRIVATE_DATA->buffer_size = buffer_size;
-				PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(buffer_size);
-			}
+			fli_release_buffer(device);
+			PRIVATE_DATA->buffer_size = buffer_size;
+			PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(buffer_size);
 			if (PRIVATE_DATA->buffer == NULL) {
 				INDIGO_DRIVER_ERROR(DRIVER_NAME, "Image buffer could not be allocated");
 				FLIClose(PRIVATE_DATA->dev_id);
@@ -221,9 +227,6 @@ driver fli {
 				INDIGO_DRIVER_ERROR(DRIVER_NAME, "FLIClose(%ld) = %ld", (long)PRIVATE_DATA->dev_id, result);
 			}
 			PRIVATE_DATA->dev_id = -1;
-			indigo_safe_free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
-			PRIVATE_DATA->buffer_size = 0;
 		}
 
 		// Programs one frame and starts it. dark selects the closed shutter and
@@ -415,10 +418,6 @@ driver fli {
 		unplug_match {
 			unplug_result = !fli_is_enumerated(private_data->dev_file_name);
 		}
-		unplug {
-			indigo_safe_free(private_data->buffer);
-			private_data->buffer = NULL;
-		}
 	}
 	ccd {
 		name = "%s";
@@ -452,6 +451,7 @@ driver fli {
 			}
 			PRIVATE_DATA->rbi_phase = false;
 		}
+		on_detach { fli_release_buffer(device); }
 		inherited CCD_EXPOSURE {
 			on_change {
 				indigo_use_shortest_exposure_if_bias(device);

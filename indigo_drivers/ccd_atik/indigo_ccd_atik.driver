@@ -20,7 +20,7 @@ driver atik {
 	label = "Atik Camera";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 54;
+	version = 55;
 	max_devices = 16;
 	multi_device_support = true;
 	include {
@@ -137,6 +137,14 @@ driver atik {
 			CCD_OFFSET_ITEM->number.value = CCD_OFFSET_ITEM->number.target = offset[2];
 			CCD_GAIN_PROPERTY->state = CCD_OFFSET_PROPERTY->state = INDIGO_OK_STATE;
 			return true;
+		}
+
+		// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: when the next session starts or on detach
+		static void atik_release_buffer(indigo_device *device) {
+			CCD_IMAGE_ITEM->blob.value = NULL;
+			CCD_IMAGE_ITEM->blob.size = 0;
+			indigo_safe_free(PRIVATE_DATA->buffer);
+			PRIVATE_DATA->buffer = NULL;
 		}
 
 		// Only ArtemisProperties(), the sensor geometry and the image buffer are required; each refusal is
@@ -267,6 +275,7 @@ driver atik {
 					INDIGO_DRIVER_LOG(DRIVER_NAME, "Preset readback failed, presets not available");
 				}
 			}
+			atik_release_buffer(device);
 			PRIVATE_DATA->buffer_size = 2 * (size_t)info.nPixelsX * info.nPixelsY + FITS_HEADER_SIZE;
 			PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 			if (PRIVATE_DATA->buffer == NULL) {
@@ -484,11 +493,9 @@ driver atik {
 			if (PRIVATE_DATA->has_cooler) {
 				ArtemisCoolerWarmUp(PRIVATE_DATA->handle);
 			}
-			indigo_safe_free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
-			PRIVATE_DATA->buffer_size = 0;
 			indigo_unlock_master_device(device);
 		}
+		on_detach { atik_release_buffer(device); }
 		on_timer {
 			if (PRIVATE_DATA->readout_pending) {
 				int state = ArtemisCameraState(PRIVATE_DATA->handle);
