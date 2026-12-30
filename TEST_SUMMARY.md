@@ -222,7 +222,7 @@
 | ccd_ptp | 2026-10-25 12:38 | 3.0.0.58 | linux arm64 | X-T1 | 15 / 15 | ✅ OK |
 |  | 2026-10-25 19:07 | 3.0.0.60 | linux arm64 | ILCE-7RM2 | 15 / 15 | ✅ OK |
 |  | 2026-10-25 20:55 | 3.0.0.61 | linux arm64 | ILCE-7RM4 | 16 / 16 | ✅ OK |
-|  | 2026-11-20 20:09 | 3.0.0.63 | mac arm64 | fake SDK | 184 / 184 | ✅ OK |
+|  | 2026-12-30 15:34 | 3.0.0.65 | mac arm64 | fake SDK | 197 / 197 | ✅ OK |
 | ccd_qhy | 2026-09-22 20:15 | 3.0.0.37 | mac arm64 | QHY5LII-M | 1 / 0 | ❌ Failed |
 |  | 2026-09-27 09:18 | 3.0.0.41 | linux x64 | fake SDK | 39 / 39 | ✅ OK |
 |  | 2026-09-27 23:37 | 3.0.0.41 | mac arm64 | fake SDK | 39 / 39 | ✅ OK |
@@ -243,16 +243,16 @@
 | ccd_sbig | 2026-11-28 14:05 | 3.0.0.20 | mac x64 | EthSim2 | 10 / 10 | ✅ OK |
 |  | 2026-11-28 15:24 | 3.0.0.21 | mac arm64 | fake SDK | 138 / 138 | ✅ OK |
 | ccd_simulator | 2026-10-25 19:48 | 3.0.0.43 | linux x64 | simulator | 26 / 26 | ✅ OK |
-|  | 2026-12-12 19:52 | 3.0.0.49 | mac arm64 | simulator | 32 / 32 | ✅ OK |
+|  | 2026-12-30 15:47 | 3.0.0.50 | mac arm64 | simulator | 35 / 35 | ✅ OK |
 | ccd_ssag | 2026-09-22 10:13 | 3.0.0.14 | mac arm64 | QHY5 | 1 / 1 | ✅ OK |
 |  | 2026-09-27 21:53 | 3.0.0.16 | mac arm64 | fake SDK | 13 / 13 | ✅ OK |
 | ccd_ssg | 2026-09-27 21:53 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_svb | 2026-09-27 09:06 | 3.0.0.33 | linux x64 | fake SDK | 48 / 48 | ✅ OK |
 |  | 2026-10-01 23:07 | 3.0.0.34 | linux x64 | SVBONY SV405CC | 1 / 1 | ✅ OK |
-|  | 2026-12-28 10:41 | 3.0.0.36 | mac arm64 | fake SDK | 65 / 65 | ✅ OK |
 |  | 2026-12-28 10:43 | 3.0.0.36 | linux arm64 | fake SDK | 65 / 65 | ✅ OK |
 |  | 2026-12-28 10:44 | 3.0.0.36 | linux arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
-|  | 2026-12-28 11:31 | 3.0.0.36 | mac arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
+|  | 2026-12-30 15:17 | 3.0.0.37 | mac arm64 | fake SDK | 66 / 66 | ✅ OK |
+|  | 2026-12-30 15:34 | 3.0.0.37 | mac arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
 | ccd_svb2 | 2026-09-27 21:56 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_sx | 2026-09-22 15:52 | 3.0.0.20 | mac arm64 | SXVR-H694 and LodeStar | 9 / 9 | ✅ OK |
 |  | 2026-09-27 08:17 | 3.0.0.23 | linux x64 | fake SDK | 25 / 25 | ✅ OK |

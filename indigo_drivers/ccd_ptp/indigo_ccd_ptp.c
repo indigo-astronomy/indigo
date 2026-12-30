@@ -181,10 +181,6 @@ static void release_camera_properties(indigo_device *device) {
 	memset(PRIVATE_DATA->properties, 0, sizeof(PRIVATE_DATA->properties));
 	free(PRIVATE_DATA->vendor_private_data);
 	PRIVATE_DATA->vendor_private_data = NULL;
-	CCD_IMAGE_ITEM->blob.value = NULL;
-	CCD_IMAGE_ITEM->blob.size = 0;
-	free(PRIVATE_DATA->image_buffer);
-	PRIVATE_DATA->image_buffer = NULL;
 	PRIVATE_DATA->shutter_open = false;
 	PRIVATE_DATA->stream_started = false;
 	PRIVATE_DATA->focus_temporary_lv = false;
@@ -291,6 +287,13 @@ static void handle_connection(indigo_device *device) {
 		CONNECTION_PROPERTY->state = INDIGO_OK_STATE;
 	}
 	indigo_ccd_change_property(device, NULL, CONNECTION_PROPERTY);
+	if (!CONNECTION_CONNECTED_ITEM->sw.value) {
+		// agents drop their cached copy when CCD_IMAGE is deleted, so the image can't be freed before
+		CCD_IMAGE_ITEM->blob.value = NULL;
+		CCD_IMAGE_ITEM->blob.size = 0;
+		free(PRIVATE_DATA->image_buffer);
+		PRIVATE_DATA->image_buffer = NULL;
+	}
 }
 
 static void handle_lock(indigo_device *device) {

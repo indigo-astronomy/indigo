@@ -1,0 +1,754 @@
+{
+  "schema_version": 1,
+  "ticket_id": "684937b7-a02d-44d0-a702-aadf1ccd4f3f",
+  "revision": 32,
+  "title": "indigo_ccd_svb: restart the capture once more after the camera reopen, the first exposure after an open is lost (SV905C2)",
+  "description": "Follow-up of 9f19d12f-0c6c-4a71-9995-90991a2a6392, based on debug logs from the reporting user (SV905C2, Raspberry Pi 5, INDIGO 3.0-12, driver 3.0.0.35, 2026-12-26 and 2026-12-27).\n\nEvidence from the logs:\n- The first exposure after every camera open times out (6 of 6). The SDK resets the USB device while that exposure is being started; all 9 exposures started with such a reset timed out. The next exposure without a reset normally succeeds.\n- Three times the camera stopped delivering frames during a run. Repeated exposures did not help (13 timeouts in a row on 2026-12-26 from 20:49:52). A reconnect did, but the first exposure after it timed out again and the second one succeeded.\n\nProblem in 3.0.0.36: the recovery is capture restart, then close and reopen, then ALERT. The exposure retaken after the reopen is the first one after an open, so on this camera it is expected to time out and the request ends in ALERT although the camera works again.\n\nRequested change, in indigo_ccd_svb.driver with regenerated outputs and a version bump to 37:\n- After the reopen allow one more capture restart and retake; report ALERT only when that one times out as well. It applies to single exposures and streaming. Abort, disconnect, the discard of late frames and the log messages must cover the new step.\n- Extend the fake SDK with a camera that loses the first frame after every open, and test: first exposure after connect, a hang cleared only by a reopen followed by a lost first frame, streaming, and abort and disconnect in the new step. The permanent hang must still end in ALERT after a bounded number of steps.\n\nConfirmation on the SV905C2 has to come from the reporting user.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-30T14:11:09.389940Z",
+  "status": "closed",
+  "branch": "ticket/684937b7-a02d-44d0-a702-aadf1ccd4f3f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6c42c9d2-b66b-41e3-acf6-b40abd9d10f0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:11:23.448167Z",
+          "last_activity_at": "2026-12-30T14:15:29.063377Z",
+          "ended_at": "2026-12-30T14:15:29.063377Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 245615.21,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1ceec348-97da-4dc7-bf24-5a04c6ccdf4b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:16:50.616950Z",
+          "last_activity_at": "2026-12-30T14:18:27.645208Z",
+          "ended_at": "2026-12-30T14:18:27.645208Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 97028.258,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T14:11:23.448167Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/684937b7-a02d-44d0-a702-aadf1ccd4f3f"
+        },
+        {
+          "at": "2026-12-30T14:15:29.063377Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T14:16:50.616950Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T14:18:27.645208Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 342643.468,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "59f6f230-c873-4e9e-b8ac-bf5e7ecf9656",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "claude",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T14:15:29.063553Z",
+          "last_activity_at": "2026-12-30T14:16:50.616835Z",
+          "ended_at": "2026-12-30T14:16:50.616835Z",
+          "outcome": {
+            "summary": "indigo_test/integration/test_ccd_svb_sdk.c:75 (comment on loses_first_frame): it states that the SV905C2 debug logs show 'the first exposure after every open timing out and the next one succeeding'. The logs contradict the second half for 1 of 6 opens: after the open at 2026-12-26 17:44:13 the first exposure (reset 17:51:56, timeout 17:52:01) and the next two (resets 17:52:05 and 17:52:13, timeouts 17:52:09 and 17:52:17) all timed out; the first frame came at 17:52:54. Only the other 5 opens were followed by a success on the second exposure. Impact: the comment is the recorded provenance of the fake SDK model and presents the one-lost-frame model as what the camera always does, so a reader would take one capture restart after the reopen as proven sufficient. Correction: say that the next exposure normally succeeded (5 of 6 opens) and that after one open three exposures in a row were lost, which the model does not cover.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 81553.282,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0d6e5f0a-56ab-4941-81c1-9496c88c8291",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "claude",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:18:27.645380Z",
+          "last_activity_at": "2026-12-30T14:18:40.259778Z",
+          "ended_at": "2026-12-30T14:18:40.259778Z",
+          "outcome": {
+            "summary": "Re-review of d552b3467..95108fb40 on top of the earlier review of the whole diff. The driver files are unchanged since then; the corrected comment on loses_first_frame matches the six opens in the reporter's logs. No test was run by the reviewer: the repeated recorded run (2026-12-30 15:17, fake SDK 66/66, mac arm64) is relied on; the ASan/UBSan run reported by the implementer predates this comment-only source change. Not verified: hardware, Linux, Windows; the SV905C2 needs confirmation by the reporting user. No test drives a late frame, or abort and disconnect during the clear, specifically in the restart after the reopen; that step uses the same code as the first restart. Several lost exposures in a row after a reopen still end in ALERT, a limit recorded in the ticket.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 12614.398,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fa8fcd4a-8898-40ce-98e8-db3b2e457666",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "claude",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:37:46.086854Z",
+          "last_activity_at": "2026-12-30T14:38:10.507393Z",
+          "ended_at": "2026-12-30T14:38:10.507393Z",
+          "outcome": {
+            "summary": "Re-review of 95108fb40..55c92b385: only the ccd_svb README.md and TEST_SUMMARY.md run records changed. The new line follows indigo_test/AGENTS.md: format, replacement of the older mac arm64 SV305PRO line, timestamp order, matching summary row. The ticket notes were compared with the saved logs of the failed runs (3.0.0.37 twice, 3.0.0.36 once), the recorded pass and the probe, and agree with them. The conclusion that this change did not cause the missing frames is supported by the 3.0.0.36 failure and by unchanged code up to and including the reopen. The cause of the missing frames, and of SVBOpenCamera() returning 1 in both 3.0.0.37 runs but not in the single 3.0.0.36 run, is not established, as the notes say. The recorded hardware run had no timeout, so it shows no regression but does not exercise the recovery; only the unrecorded probe did that with a real camera, by withholding frames from a working one. The reviewer ran no test and did not review the probe source. Not verified: Linux, Windows, SV905C2. Several lost exposures in a row after a reopen still end in ALERT.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 24420.539,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T14:15:29.063553Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T14:16:50.616835Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "indigo_test/integration/test_ccd_svb_sdk.c:75 (comment on loses_first_frame): it states that the SV905C2 debug logs show 'the first exposure after every open timing out and the next one succeeding'. The logs contradict the second half for 1 of 6 opens: after the open at 2026-12-26 17:44:13 the first exposure (reset 17:51:56, timeout 17:52:01) and the next two (resets 17:52:05 and 17:52:13, timeouts 17:52:09 and 17:52:17) all timed out; the first frame came at 17:52:54. Only the other 5 opens were followed by a success on the second exposure. Impact: the comment is the recorded provenance of the fake SDK model and presents the one-lost-frame model as what the camera always does, so a reader would take one capture restart after the reopen as proven sufficient. Correction: say that the next exposure normally succeeded (5 of 6 opens) and that after one open three exposures in a row were lost, which the model does not cover."
+        },
+        {
+          "at": "2026-12-30T14:18:27.645380Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T14:18:40.259778Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of d552b3467..95108fb40 on top of the earlier review of the whole diff. The driver files are unchanged since then; the corrected comment on loses_first_frame matches the six opens in the reporter's logs. No test was run by the reviewer: the repeated recorded run (2026-12-30 15:17, fake SDK 66/66, mac arm64) is relied on; the ASan/UBSan run reported by the implementer predates this comment-only source change. Not verified: hardware, Linux, Windows; the SV905C2 needs confirmation by the reporting user. No test drives a late frame, or abort and disconnect during the clear, specifically in the restart after the reopen; that step uses the same code as the first restart. Several lost exposures in a row after a reopen still end in ALERT, a limit recorded in the ticket."
+        },
+        {
+          "at": "2026-12-30T14:37:46.086854Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T14:38:10.507393Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of 95108fb40..55c92b385: only the ccd_svb README.md and TEST_SUMMARY.md run records changed. The new line follows indigo_test/AGENTS.md: format, replacement of the older mac arm64 SV305PRO line, timestamp order, matching summary row. The ticket notes were compared with the saved logs of the failed runs (3.0.0.37 twice, 3.0.0.36 once), the recorded pass and the probe, and agree with them. The conclusion that this change did not cause the missing frames is supported by the 3.0.0.36 failure and by unchanged code up to and including the reopen. The cause of the missing frames, and of SVBOpenCamera() returning 1 in both 3.0.0.37 runs but not in the single 3.0.0.36 run, is not established, as the notes say. The recorded hardware run had no timeout, so it shows no regression but does not exercise the recovery; only the unrecorded probe did that with a real camera, by withholding frames from a working one. The reviewer ran no test and did not review the probe source. Not verified: Linux, Windows, SV905C2. Several lost exposures in a row after a reopen still end in ALERT."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 95108fb40..55c92b385: only the ccd_svb README.md and TEST_SUMMARY.md run records changed. The new line follows indigo_test/AGENTS.md: format, replacement of the older mac arm64 SV305PRO line, timestamp order, matching summary row. The ticket notes were compared with the saved logs of the failed runs (3.0.0.37 twice, 3.0.0.36 once), the recorded pass and the probe, and agree with them. The conclusion that this change did not cause the missing frames is supported by the 3.0.0.36 failure and by unchanged code up to and including the reopen. The cause of the missing frames, and of SVBOpenCamera() returning 1 in both 3.0.0.37 runs but not in the single 3.0.0.36 run, is not established, as the notes say. The recorded hardware run had no timeout, so it shows no regression but does not exercise the recovery; only the unrecorded probe did that with a real camera, by withholding frames from a working one. The reviewer ran no test and did not review the probe source. Not verified: Linux, Windows, SV905C2. Several lost exposures in a row after a reopen still end in ALERT.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 118588.219,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "be66898f-320b-4b2c-b04d-92e5931e47b9",
+      "event": "ticket/created",
+      "at": "2026-12-30T14:11:09.391243Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d1b19e6c-e626-4447-b36a-23ca73535b66",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T14:11:14.491236Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5b25b278-a25e-4630-be32-481b413e0817",
+      "event": "task/progress",
+      "at": "2026-12-30T14:11:23.448448Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Implementation started on branch ticket/684937b7-a02d-44d0-a702-aadf1ccd4f3f"
+    },
+    {
+      "event_id": "c35de5d7-cf7c-4a33-8528-af5c2f87d1f1",
+      "event": "ticket/started",
+      "at": "2026-12-30T14:11:23.449902Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/684937b7-a02d-44d0-a702-aadf1ccd4f3f",
+      "base": "master"
+    },
+    {
+      "event_id": "2a227c48-558b-4478-8f2c-ad780d89b4a5",
+      "event": "task/progress",
+      "at": "2026-12-30T14:11:52.936889Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Coordinator implements: adding the fake SDK model of a lost first frame and its tests",
+      "attempt_id": "6c42c9d2-b66b-41e3-acf6-b40abd9d10f0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "aa42d344-4d06-4a1b-b722-bc9abae55545",
+      "event": "task/progress",
+      "at": "2026-12-30T14:13:59.078309Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Running the recorded fake SDK suite and the sanitizer build"
+    },
+    {
+      "event_id": "558ccbcb-6023-46a6-920d-d48749871e0b",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:15:28.555054Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction on the unmodified 3.0.0.36 driver with the fake SDK extended by a camera that loses the first frame after every open (model taken from the SV905C2 debug logs): the new case 'Recovery lost first frame' ends in CCD_EXPOSURE ALERT after the reopen; the five cases adapted to the additional step (watchdog, finite video, streaming, abort and disconnect in every stage) fail as well. With 3.0.0.37 all six pass. Recorded run tools/run_driver_test.py ccd_svb 66/66 OK on mac arm64, ASan/UBSan build 66/66 without reports. A permanent hang now ends in ALERT after four timeouts instead of three, about 7-8 s later plus the exposure time. Not run: SV305PRO hardware, Linux, Windows. The SV905C2 stays unconfirmed until the reporting user tries it.",
+      "tokens": null
+    },
+    {
+      "event_id": "3dd90811-4ebd-42a6-b66c-c6abcad6648b",
+      "event": "task/progress",
+      "at": "2026-12-30T14:15:28.915042Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e08f96f6-ec08-4e84-bd11-0a3398d8777c",
+      "event": "task/progress",
+      "at": "2026-12-30T14:15:28.939356Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c59b53c7-05f0-4be2-b1cd-0e7696545f02",
+      "event": "check/passed",
+      "at": "2026-12-30T14:15:28.941253Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d552b3467644bd0e92524f384ca1ea672d4edb02",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2ef2be5b-42a1-4098-ad0f-fc019dede018",
+      "event": "task/progress",
+      "at": "2026-12-30T14:15:29.063629Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2ac7d133-96b8-4b90-9eea-5102285fb906",
+      "event": "review/started",
+      "at": "2026-12-30T14:15:29.065007Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "9c7bcf6d-a233-4c88-95e7-8355bac31b1f",
+      "event": "task/progress",
+      "at": "2026-12-30T14:15:43.886345Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Review started: reading the diff and driver",
+      "attempt_id": "59f6f230-c873-4e9e-b8ac-bf5e7ecf9656",
+      "worker": {
+        "provider": "claude",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "60a79811-5119-41d1-b50e-bfe6b82ea3c8",
+      "event": "task/progress",
+      "at": "2026-12-30T14:16:50.616945Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "d3581de9-2009-4f1f-be58-a506dac0c32b",
+      "event": "task/progress",
+      "at": "2026-12-30T14:16:50.616972Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "d6edd955-a70c-408d-b927-86d1806892cd",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T14:16:50.618341Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "d552b3467644bd0e92524f384ca1ea672d4edb02",
+      "returned": 0
+    },
+    {
+      "event_id": "10c383fd-bcd1-4389-abbb-a0e10fc44cb0",
+      "event": "task/progress",
+      "at": "2026-12-30T14:17:07.518642Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Corrected the model comment, repeating the recorded fake SDK suite"
+    },
+    {
+      "event_id": "657a9068-5063-4fa2-816a-ee9d2fe4f96b",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:18:27.014603Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review finding fixed: the comment on loses_first_frame now states 5 of 6 opens and the one open followed by three lost exposures. Known limit: such a sequence after a reopen still ends in ALERT; the ticket asks for one additional restart. Recorded fake SDK run repeated.",
+      "tokens": null
+    },
+    {
+      "event_id": "ce1ccfa5-3109-4829-a00b-0bb7ec9600c8",
+      "event": "task/progress",
+      "at": "2026-12-30T14:18:27.464235Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bfcf059e-7234-4cd1-9393-106f0d07c95e",
+      "event": "task/progress",
+      "at": "2026-12-30T14:18:27.504114Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a0e5ad55-be90-4eea-87d5-d46d78569b76",
+      "event": "check/passed",
+      "at": "2026-12-30T14:18:27.506780Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "95108fb40b58727cdbfb78130eea82437b9d48e8",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e0105f84-6545-4af1-9764-433ff0e09607",
+      "event": "task/progress",
+      "at": "2026-12-30T14:18:27.645479Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4b581913-2cb1-4b1d-bd1b-e405a88acd5a",
+      "event": "review/started",
+      "at": "2026-12-30T14:18:27.647476Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "8ad2b5f7-580f-4653-a6db-c37278df9298",
+      "event": "task/progress",
+      "at": "2026-12-30T14:18:34.586811Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Re-review started: checking the corrected comment and the repeated run record",
+      "attempt_id": "0d6e5f0a-56ab-4941-81c1-9496c88c8291",
+      "worker": {
+        "provider": "claude",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "6571f83f-7161-4e9f-9c84-45138beab66b",
+      "event": "task/progress",
+      "at": "2026-12-30T14:18:40.259862Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "aaf1b52f-5559-4f7f-bd4f-d1d965309418",
+      "event": "review/passed",
+      "at": "2026-12-30T14:18:40.261113Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "95108fb40b58727cdbfb78130eea82437b9d48e8",
+      "returned": 0
+    },
+    {
+      "event_id": "4406fe11-720d-48a1-84d5-586d5694c0f4",
+      "event": "task/progress",
+      "at": "2026-12-30T14:27:01.319269Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Running the SV305PRO hardware suite, non-interactive, no hot-plug"
+    },
+    {
+      "event_id": "93abda27-936a-4074-8f55-2c021da148ad",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:31:27.888687Z",
+      "actor": "human/Peter Polakovic",
+      "text": "SV305PRO hardware run on mac arm64, 2026-12-30, non-interactive, no hot-plug: recorded run of 3.0.0.37 FAILED 0/1. The first exposure and the retake after the capture restart got no frame, then SVBOpenCamera() returned 1 (invalid index) during the reopen, so the new recovery step was not reached. The same suite built with the 3.0.0.36 driver fails on the same camera minutes later (no frame in all three attempts, its reopen succeeded), a second 3.0.0.37 run failed like the first. 3.0.0.36 passed on this camera on 2026-12-28, so the failure is not introduced by this ticket; its cause (camera state, USB, another program) is not established. The ticket stays open.",
+      "tokens": null
+    },
+    {
+      "event_id": "00f56abf-ee20-4706-a55f-cee4980009f3",
+      "event": "task/progress",
+      "at": "2026-12-30T14:34:53.305382Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b058cae-8ade-4f7c-a0f2-96936f9b840d",
+      "text": "Repeating the SV305PRO hardware suite after the camera was replugged"
+    },
+    {
+      "event_id": "2aa4ba7c-a661-4dc4-adbc-763f9d81518b",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:37:45.521688Z",
+      "actor": "human/Peter Polakovic",
+      "text": "SV305PRO on mac arm64 after the camera was unplugged and replugged, 2026-12-30, non-interactive, no hot-plug scenario: recorded run of 3.0.0.37 1/1 OK, no timeout in it. The earlier failures (3.0.0.37 twice, 3.0.0.36 once) are therefore not caused by this change; the camera delivered no frames until it was replugged, why is not established (a ChatGPT process that had the USB device open before the replug no longer has it, so it is not excluded). Open observation from those runs: SVBOpenCamera() returned 1 during the reopen in both 3.0.0.37 runs and succeeded in the 3.0.0.36 run; the code up to that point is the same. Unrecorded probe outside the repository, driver compiled with a shim that withheld real frames, 0.5 s exposure, gain 123: 3 withheld frames recovered by restart, reopen and restart (25.3 s, 4 triggers, 1 open), a stream of 3 frames with the first 3 frames withheld recovered the same way (26.4 s), 4 withheld ended in ALERT after 32.4 s and the next exposure succeeded in 0.6 s; the gain was kept in all of them. Linux and Windows not run; the SV905C2 is unconfirmed.",
+      "tokens": null
+    },
+    {
+      "event_id": "c83152d7-0248-400b-9cbc-c005fb082e4a",
+      "event": "task/progress",
+      "at": "2026-12-30T14:37:45.942743Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "384ccef0-f738-4cf1-8afb-4dce4f536cdf",
+      "event": "task/progress",
+      "at": "2026-12-30T14:37:45.967155Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cd78fbd4-3e33-47be-8c28-d6be864ecaf6",
+      "event": "check/passed",
+      "at": "2026-12-30T14:37:45.969744Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "55c92b385d1a648efe3469ed73170ba5eb03765e",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "41781670-35cf-4375-b89a-2028a6483ac6",
+      "event": "task/progress",
+      "at": "2026-12-30T14:37:46.087079Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d8674395-dd24-4aa1-bbad-8b6af7224349",
+      "event": "review/started",
+      "at": "2026-12-30T14:37:46.088507Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "a1d7b11c-c23c-4403-85b0-5921ffebc1fe",
+      "event": "task/progress",
+      "at": "2026-12-30T14:37:55.299119Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Re-review started: checking the SV305PRO run record and the ticket notes",
+      "attempt_id": "fa8fcd4a-8898-40ce-98e8-db3b2e457666",
+      "worker": {
+        "provider": "claude",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "ab4efcdd-c0f4-4675-b225-9d5e4b61ab3d",
+      "event": "task/progress",
+      "at": "2026-12-30T14:38:10.507506Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "10d0e650-dcb9-4137-be9a-75a547d9a045",
+      "event": "review/passed",
+      "at": "2026-12-30T14:38:10.509013Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8416e217-df18-4e40-b055-aaf677b5ad5b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "55c92b385d1a648efe3469ed73170ba5eb03765e",
+      "returned": 0
+    },
+    {
+      "event_id": "1165fd0a-71f4-4c46-969e-a2c765d8d20f",
+      "event": "ticket/closed",
+      "at": "2026-12-30T14:38:54.170394Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-30T14:38:54.170360Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "a97ec66cb8350880c7ef205dc54e84a0e6ef923b"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d552b3467644bd0e92524f384ca1ea672d4edb02",
+        "tree": "1fab2aa65034187865e1ca148e730b2eed5ac5c6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:15:28.938587Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/684937b7-a02d-44d0-a702-aadf1ccd4f3f/1fab2aa65034-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "95108fb40b58727cdbfb78130eea82437b9d48e8",
+        "tree": "9b919f99b5b4fbcd28d54e49275e4656d435f3c2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:18:27.503149Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/684937b7-a02d-44d0-a702-aadf1ccd4f3f/9b919f99b5b4-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "55c92b385d1a648efe3469ed73170ba5eb03765e",
+        "tree": "d1956678f674cf86dc2d7c0c3d882b42e2c84a4a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:37:45.966191Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/684937b7-a02d-44d0-a702-aadf1ccd4f3f/d1956678f674-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_test/integration/test_ccd_svb_sdk.c:75 (comment on loses_first_frame): it states that the SV905C2 debug logs show 'the first exposure after every open timing out and the next one succeeding'. The logs contradict the second half for 1 of 6 opens: after the open at 2026-12-26 17:44:13 the first exposure (reset 17:51:56, timeout 17:52:01) and the next two (resets 17:52:05 and 17:52:13, timeouts 17:52:09 and 17:52:17) all timed out; the first frame came at 17:52:54. Only the other 5 opens were followed by a success on the second exposure. Impact: the comment is the recorded provenance of the fake SDK model and presents the one-lost-frame model as what the camera always does, so a reader would take one capture restart after the reopen as proven sufficient. Correction: say that the next exposure normally succeeded (5 of 6 opens) and that after one open three exposures in a row were lost, which the model does not cover.",
+        "coverage": "Reviewed by reading the diff, the recovery state machine, the tests and the reporter's two logs; regenerating indigo_ccd_svb.driver in a scratch directory gives byte-identical .c, .h and _main.c. No test was run: the implementer's 66/66 recorded run and ASan/UBSan run are relied on. Not verified: hardware, Linux, Windows. No test drives a late frame, or abort and disconnect during the clear, specifically in the restart after the reopen; that step uses the same code as the first restart. If a reopen is followed by several lost exposures, as after the open on 2026-12-26 17:44, the request still ends in ALERT, which is within the single extra restart the ticket asks for.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d552b3467644bd0e92524f384ca1ea672d4edb02",
+        "tree": "1fab2aa65034187865e1ca148e730b2eed5ac5c6",
+        "at": "2026-12-30T14:16:50.616657Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review of d552b3467..95108fb40 on top of the earlier review of the whole diff. The driver files are unchanged since then; the corrected comment on loses_first_frame matches the six opens in the reporter's logs. No test was run by the reviewer: the repeated recorded run (2026-12-30 15:17, fake SDK 66/66, mac arm64) is relied on; the ASan/UBSan run reported by the implementer predates this comment-only source change. Not verified: hardware, Linux, Windows; the SV905C2 needs confirmation by the reporting user. No test drives a late frame, or abort and disconnect during the clear, specifically in the restart after the reopen; that step uses the same code as the first restart. Several lost exposures in a row after a reopen still end in ALERT, a limit recorded in the ticket.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "95108fb40b58727cdbfb78130eea82437b9d48e8",
+        "tree": "9b919f99b5b4fbcd28d54e49275e4656d435f3c2",
+        "at": "2026-12-30T14:18:40.259620Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Re-review of 95108fb40..55c92b385: only the ccd_svb README.md and TEST_SUMMARY.md run records changed. The new line follows indigo_test/AGENTS.md: format, replacement of the older mac arm64 SV305PRO line, timestamp order, matching summary row. The ticket notes were compared with the saved logs of the failed runs (3.0.0.37 twice, 3.0.0.36 once), the recorded pass and the probe, and agree with them. The conclusion that this change did not cause the missing frames is supported by the 3.0.0.36 failure and by unchanged code up to and including the reopen. The cause of the missing frames, and of SVBOpenCamera() returning 1 in both 3.0.0.37 runs but not in the single 3.0.0.36 run, is not established, as the notes say. The recorded hardware run had no timeout, so it shows no regression but does not exercise the recovery; only the unrecorded probe did that with a real camera, by withholding frames from a working one. The reviewer ran no test and did not review the probe source. Not verified: Linux, Windows, SV905C2. Several lost exposures in a row after a reopen still end in ALERT.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "55c92b385d1a648efe3469ed73170ba5eb03765e",
+        "tree": "d1956678f674cf86dc2d7c0c3d882b42e2c84a4a",
+        "at": "2026-12-30T14:38:10.507206Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-30T14:15:28.553433Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction on the unmodified 3.0.0.36 driver with the fake SDK extended by a camera that loses the first frame after every open (model taken from the SV905C2 debug logs): the new case 'Recovery lost first frame' ends in CCD_EXPOSURE ALERT after the reopen; the five cases adapted to the additional step (watchdog, finite video, streaming, abort and disconnect in every stage) fail as well. With 3.0.0.37 all six pass. Recorded run tools/run_driver_test.py ccd_svb 66/66 OK on mac arm64, ASan/UBSan build 66/66 without reports. A permanent hang now ends in ALERT after four timeouts instead of three, about 7-8 s later plus the exposure time. Not run: SV305PRO hardware, Linux, Windows. The SV905C2 stays unconfirmed until the reporting user tries it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T14:18:27.012753Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review finding fixed: the comment on loses_first_frame now states 5 of 6 opens and the one open followed by three lost exposures. Known limit: such a sequence after a reopen still ends in ALERT; the ticket asks for one additional restart. Recorded fake SDK run repeated.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T14:31:27.887257Z",
+        "actor": "human/Peter Polakovic",
+        "text": "SV305PRO hardware run on mac arm64, 2026-12-30, non-interactive, no hot-plug: recorded run of 3.0.0.37 FAILED 0/1. The first exposure and the retake after the capture restart got no frame, then SVBOpenCamera() returned 1 (invalid index) during the reopen, so the new recovery step was not reached. The same suite built with the 3.0.0.36 driver fails on the same camera minutes later (no frame in all three attempts, its reopen succeeded), a second 3.0.0.37 run failed like the first. 3.0.0.36 passed on this camera on 2026-12-28, so the failure is not introduced by this ticket; its cause (camera state, USB, another program) is not established. The ticket stays open.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T14:37:45.520222Z",
+        "actor": "human/Peter Polakovic",
+        "text": "SV305PRO on mac arm64 after the camera was unplugged and replugged, 2026-12-30, non-interactive, no hot-plug scenario: recorded run of 3.0.0.37 1/1 OK, no timeout in it. The earlier failures (3.0.0.37 twice, 3.0.0.36 once) are therefore not caused by this change; the camera delivered no frames until it was replugged, why is not established (a ChatGPT process that had the USB device open before the replug no longer has it, so it is not excluded). Open observation from those runs: SVBOpenCamera() returned 1 during the reopen in both 3.0.0.37 runs and succeeded in the 3.0.0.36 run; the code up to that point is the same. Unrecorded probe outside the repository, driver compiled with a shim that withheld real frames, 0.5 s exposure, gain 123: 3 withheld frames recovered by restart, reopen and restart (25.3 s, 4 triggers, 1 open), a stream of 3 frames with the first 3 frames withheld recovered the same way (26.4 s), 4 withheld ended in ALERT after 32.4 s and the next exposure succeeded in 0.6 s; the gain was kept in all of them. Linux and Windows not run; the SV905C2 is unconfirmed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "a97ec66cb8350880c7ef205dc54e84a0e6ef923b",
+      "tree": "d1956678f674cf86dc2d7c0c3d882b42e2c84a4a",
+      "base": "master",
+      "at": "2026-12-30T14:38:54.088880Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-30T14:11:09.389940Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-30T14:11:14.491120Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 461231.687,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 49,
+    "sha256": "e34cab6682a3a6c049b248f4ac1a9a50e8c4c48a0844917468fa9008788ca188"
+  }
+}

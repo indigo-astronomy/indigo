@@ -1074,6 +1074,172 @@ cleanup:
 	sim_end(context.driver_case);
 }
 
+static uint64_t sim_native_hash[2];
+static atomic_int sim_native_updates[2];
+
+// reads the CCD_IMAGE content of the OK and of the BUSY updates
+static indigo_result sim_native_update(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->device, context.driver_case->device_name) && !strcmp(property->name, "CCD_IMAGE") && property->items[0].blob.value && (property->state == INDIGO_OK_STATE || property->state == INDIGO_BUSY_STATE)) {
+		int index = property->state == INDIGO_BUSY_STATE;
+		const unsigned char *data = property->items[0].blob.value;
+		uint64_t hash = 14695981039346656037ULL;
+		for (long i = 0; i < property->items[0].blob.size; i++) {
+			hash = (hash ^ data[i]) * 1099511628211ULL;
+		}
+		sim_native_hash[index] = hash;
+		atomic_fetch_add(&sim_native_updates[index], 1);
+	}
+	return sim_update(client, device, property, message);
+}
+
+// the native image (JPEG) of the DSLR stays readable until the next one is published, so the BUSY update of the next exposure carries it
+static void simulator_dslr_native_image_stays_readable(void) {
+	atomic_store(&sim_native_updates[0], 0);
+	atomic_store(&sim_native_updates[1], 0);
+	sim_begin(&ccd_dslr_simulator);
+	simulator_test_client.update_property = sim_native_update;
+	SIM_CHECK(sim_switch("CCD_IMAGE_FORMAT", "JPEG", INDIGO_OK_STATE));
+	for (int i = 0; i < 3; i++) {
+		uint64_t published = sim_native_hash[0];
+		SIM_CHECK(sim_number("CCD_EXPOSURE", 1, (const char *[]){ "EXPOSURE" }, (double []){ 0.03 }, INDIGO_OK_STATE));
+		SIM_CHECK(atomic_load(&sim_native_updates[0]) == i + 1);
+		SIM_CHECK(atomic_load(&sim_native_updates[1]) == i);
+		SIM_CHECK(i == 0 || sim_native_hash[1] == published);
+	}
+cleanup:
+	sim_end(&ccd_dslr_simulator);
+}
+
+static const unsigned char *sim_limited_image;
+static long sim_limited_size;
+static uint64_t sim_limited_hash;
+static atomic_int sim_limited_updates;
+
+static uint64_t sim_limited_hash_now(void) {
+	uint64_t hash = 14695981039346656037ULL;
+	for (long i = 0; i < sim_limited_size; i++) {
+		hash = (hash ^ sim_limited_image[i]) * 1099511628211ULL;
+	}
+	return hash;
+}
+
+// keeps the published pointer, as the property cache of an agent does
+static indigo_result sim_limited_update(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->device, context.driver_case->device_name) && !strcmp(property->name, "CCD_IMAGE") && property->state == INDIGO_OK_STATE && property->items[0].blob.value) {
+		sim_limited_image = property->items[0].blob.value;
+		sim_limited_size = property->items[0].blob.size;
+		sim_limited_hash = sim_limited_hash_now();
+		atomic_fetch_add(&sim_limited_updates, 1);
+	}
+	return sim_update(client, device, property, message);
+}
+
+// frames suppressed by the update limit don't free the last published native image
+static void simulator_dslr_update_limit_keeps_published_image(void) {
+	atomic_store(&sim_limited_updates, 0);
+	sim_begin(&ccd_dslr_simulator);
+	simulator_test_client.update_property = sim_limited_update;
+	SIM_CHECK(sim_switch("CCD_IMAGE_FORMAT", "JPEG", INDIGO_OK_STATE));
+	SIM_CHECK(indigo_change_number_property_1(&simulator_test_client, ccd_dslr_simulator.device_name, "CCD_STREAMING_SETTINGS", "UPDATE_LIMIT", 0.01) == INDIGO_OK);
+	SIM_CHECK(sim_number("CCD_STREAMING", 2, (const char *[]){ "EXPOSURE", "COUNT" }, (double []){ 0.02, 4 }, INDIGO_OK_STATE));
+	SIM_CHECK(atomic_load(&sim_limited_updates) == 1);
+	SIM_CHECK(sim_limited_hash_now() == sim_limited_hash);
+cleanup:
+	sim_end(&ccd_dslr_simulator);
+}
+
+static atomic_int sim_file_defined;
+
+// a new session must not start with the image of the previous one
+static indigo_result sim_file_define(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->device, context.driver_case->device_name) && !strcmp(property->name, "CCD_IMAGE") && property->items[0].blob.value) {
+		atomic_fetch_add(&sim_file_defined, 1);
+	}
+	return simulator_client_define_property(client, device, property, message);
+}
+
+// a client caching CCD_IMAGE drops its copy here
+static indigo_result sim_file_delete(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->device, context.driver_case->device_name) && !strcmp(property->name, "CCD_IMAGE") && sim_limited_image != NULL) {
+		sim_native_hash[1] = sim_limited_hash_now();
+		sim_limited_image = NULL;
+		atomic_fetch_add(&sim_native_updates[1], 1);
+	}
+	return simulator_client_delete_property(client, device, property, message);
+}
+
+// keeps the published pointer and reads the content of the BUSY updates
+static indigo_result sim_file_update(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	sim_native_update(client, device, property, message);
+	return sim_limited_update(client, device, property, message);
+}
+
+// the image of the file camera, defocused or not, stays readable until the next one is published or CCD_IMAGE is deleted
+static void simulator_file_image_stays_readable(void) {
+	const char *focuser = "CCD Imager Simulator (focuser)";
+	char path[] = "/tmp/indigo_ccd_file_XXXXXX";
+	uint64_t focused = 0;
+	reset_simulator_context(&ccd_file_simulator);
+	atomic_store(&sim_file_defined, 0);
+	simulator_test_client.update_property = sim_file_update;
+	simulator_test_client.define_property = sim_file_define;
+	simulator_test_client.delete_property = sim_file_delete;
+	indigo_start();
+	indigo_attach_client(&simulator_test_client);
+	indigo_ccd_simulator(INDIGO_DRIVER_INIT, NULL);
+	enumerate_simulator_device();
+	int fd = mkstemp(path);
+	SIM_CHECK(fd >= 0);
+	FILE *file = fdopen(fd, "wb");
+	SIM_CHECK(file != NULL);
+	indigo_raw_header header = { INDIGO_RAW_MONO16, 640, 480 };
+	bool written = fwrite(&header, sizeof(header), 1, file) == 1;
+	for (int i = 0; i < 640 * 480 * 2; i++) {
+		written = fputc(ccd_test_noise(i, 0) >> 8, file) != EOF && written;
+	}
+	SIM_CHECK(fclose(file) == 0 && written);
+	SIM_CHECK(indigo_change_text_property_1(&simulator_test_client, ccd_file_simulator.device_name, "FILE_NAME", "PATH", path) == INDIGO_OK);
+	SIM_CHECK(indigo_change_switch_property_1(&simulator_test_client, focuser, "CONNECTION", "CONNECTED", true) == INDIGO_OK);
+	for (int session = 0; session < 2; session++) {
+		SIM_CHECK(sim_switch("CONNECTION", "CONNECTED", INDIGO_OK_STATE));
+		SIM_CHECK(atomic_load(&sim_file_defined) == 0);
+		SIM_CHECK(sim_switch("CCD_IMAGE_FORMAT", "RAW", INDIGO_OK_STATE));
+		SIM_CHECK(sim_switch("CCD_UPLOAD_MODE", "CLIENT", INDIGO_OK_STATE));
+		atomic_store(&sim_native_updates[0], 0);
+		atomic_store(&sim_native_updates[1], 0);
+		// the first session is focused, the second one defocused
+		for (int i = 0; i < 2; i++) {
+			uint64_t published = sim_native_hash[0];
+			SIM_CHECK(sim_number("CCD_EXPOSURE", 1, (const char *[]){ "EXPOSURE" }, (double []){ 0.03 }, INDIGO_OK_STATE));
+			SIM_CHECK(atomic_load(&sim_native_updates[0]) == i + 1);
+			SIM_CHECK(atomic_load(&sim_native_updates[1]) == i);
+			SIM_CHECK(i == 0 || sim_native_hash[1] == published);
+		}
+		if (session == 0) {
+			focused = sim_native_hash[0];
+		} else {
+			SIM_CHECK(sim_native_hash[0] != focused);
+		}
+		SIM_CHECK(sim_switch("CONNECTION", "DISCONNECTED", INDIGO_OK_STATE));
+		SIM_CHECK(atomic_load(&sim_native_updates[1]) == 2);
+		SIM_CHECK(sim_native_hash[1] == sim_native_hash[0]);
+		SIM_CHECK(indigo_change_number_property_1(&simulator_test_client, focuser, "FOCUSER_SETUP", "FOCUS", 60) == INDIGO_OK);
+		indigo_usleep(300000);
+	}
+cleanup:
+	if (context.connected) { sim_switch("CONNECTION", "DISCONNECTED", INDIGO_OK_STATE); }
+	indigo_change_switch_property_1(&simulator_test_client, focuser, "CONNECTION", "DISCONNECTED", true);
+	indigo_usleep(300000);
+	indigo_ccd_simulator(INDIGO_DRIVER_SHUTDOWN, NULL);
+	indigo_detach_client(&simulator_test_client);
+	indigo_stop();
+	release_cached_properties();
+	unlink(path);
+	simulator_test_client.update_property = simulator_client_update_property;
+	simulator_test_client.define_property = simulator_client_define_property;
+	simulator_test_client.delete_property = simulator_client_delete_property;
+}
+
 static void simulator_file_noise_formats_and_failure(void) {
 	const unsigned signatures[] = { INDIGO_RAW_MONO8, INDIGO_RAW_MONO16, INDIGO_RAW_RGB24, INDIGO_RAW_RGB48 };
 	const int bytes[] = { 1, 2, 3, 6 };
@@ -1838,6 +2004,9 @@ int main(int argc, char **argv) {
 		{ "simulator_guider_offset_model_pulses_follow_mount_axes", simulator_guider_offset_model_pulses_follow_mount_axes },
 		{ "simulator_guider_camera_follows_mount_simulator_guiding", simulator_guider_camera_follows_mount_simulator_guiding },
 		{ "simulator_focuser_direction_queued_behind_a_move_keeps_the_last", simulator_focuser_direction_queued_behind_a_move_keeps_the_last },
+		{ "simulator_dslr_native_image_stays_readable", simulator_dslr_native_image_stays_readable },
+		{ "simulator_dslr_update_limit_keeps_published_image", simulator_dslr_update_limit_keeps_published_image },
+		{ "simulator_file_image_stays_readable", simulator_file_image_stays_readable },
 		{ "driver_info_reports_simulator_metadata", driver_info_reports_simulator_metadata },
 		{ "simulator_initializes_enumerates_connects_disconnects_and_shuts_down", simulator_initializes_enumerates_connects_disconnects_and_shuts_down },
 		{ "ccd_imager_passes_compliance_checks", ccd_imager_passes_compliance_checks },

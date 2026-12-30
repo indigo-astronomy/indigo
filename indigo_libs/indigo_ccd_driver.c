@@ -1129,6 +1129,7 @@ indigo_result indigo_ccd_detach(indigo_device *device) {
 	if (CCD_CONTEXT->preview_image) {
 		free(CCD_CONTEXT->preview_image);
 	}
+	free(CCD_CONTEXT->converted_image);
 	return indigo_device_detach(device);
 }
 
@@ -2530,6 +2531,17 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 	}
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the published image until the next one is published, so it can't be freed before
+static void retain_converted_image(indigo_device *device, void *image, unsigned long size) {
+	char *value = CCD_IMAGE_ITEM->blob.value;
+	if (value >= (char *)image && value < (char *)image + size) {
+		free(CCD_CONTEXT->converted_image);
+		CCD_CONTEXT->converted_image = image;
+	} else {
+		free(image);
+	}
+}
+
 void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long data_size, const char *suffix, bool streaming) {
 	assert(device != NULL);
 	assert(data != NULL);
@@ -2643,14 +2655,17 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			}
 			if (CCD_UPLOAD_MODE_CLIENT_ITEM->sw.value || CCD_UPLOAD_MODE_BOTH_ITEM->sw.value) {
 				*CCD_IMAGE_ITEM->blob.url = 0;
-				CCD_IMAGE_ITEM->blob.value = (char*)image + FITS_HEADER_SIZE - sizeof(indigo_raw_header);
-				CCD_IMAGE_ITEM->blob.size = image_size + sizeof(indigo_raw_header);
-				INDIGO_COPY_NAME(CCD_IMAGE_ITEM->blob.format, ".raw");
+				// a frame suppressed by the update limit doesn't replace the published one
+				if (!device->dont_update) {
+					CCD_IMAGE_ITEM->blob.value = (char*)image + FITS_HEADER_SIZE - sizeof(indigo_raw_header);
+					CCD_IMAGE_ITEM->blob.size = image_size + sizeof(indigo_raw_header);
+					INDIGO_COPY_NAME(CCD_IMAGE_ITEM->blob.format, ".raw");
+				}
 				CCD_IMAGE_PROPERTY->state = INDIGO_OK_STATE;
 				indigo_update_property(device, CCD_IMAGE_PROPERTY, NULL);
 				INDIGO_DEBUG(indigo_debug("Client upload in %gs", get_time_hd() - start));
 			}
-			free(image);
+			retain_converted_image(device, image, image_size + FITS_HEADER_SIZE);
 			return;
 		}
 	} else if (CCD_IMAGE_FORMAT_FITS_ITEM->sw.value || CCD_IMAGE_FORMAT_XISF_ITEM->sw.value || CCD_IMAGE_FORMAT_RAW_ITEM->sw.value) {
@@ -2684,8 +2699,18 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 		image = indigo_alloc_blob_buffer((long)output_image.size + FITS_HEADER_SIZE);
 		memcpy((char*)image + FITS_HEADER_SIZE, output_image.data, output_image.size);
 		free(output_image.data);
+		void *published_value = CCD_IMAGE_ITEM->blob.value;
+		long published_size = CCD_IMAGE_ITEM->blob.size;
+		char published_format[INDIGO_NAME_SIZE];
+		INDIGO_COPY_NAME(published_format, CCD_IMAGE_ITEM->blob.format);
 		indigo_process_image(device, image, output_image.width, output_image.height, output_image.bits, true, true, keywords, streaming);
-		free(image);
+		// a frame suppressed by the update limit doesn't replace the published one
+		if (device->dont_update) {
+			CCD_IMAGE_ITEM->blob.value = published_value;
+			CCD_IMAGE_ITEM->blob.size = published_size;
+			INDIGO_COPY_NAME(CCD_IMAGE_ITEM->blob.format, published_format);
+		}
+		retain_converted_image(device, image, output_image.size + FITS_HEADER_SIZE);
 		return;
 	}
 	if (CCD_UPLOAD_MODE_LOCAL_ITEM->sw.value || CCD_UPLOAD_MODE_BOTH_ITEM->sw.value) {
@@ -2767,9 +2792,12 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 	}
 	if (CCD_UPLOAD_MODE_CLIENT_ITEM->sw.value || CCD_UPLOAD_MODE_BOTH_ITEM->sw.value) {
 		*CCD_IMAGE_ITEM->blob.url = 0;
-		CCD_IMAGE_ITEM->blob.value = data;
-		CCD_IMAGE_ITEM->blob.size = data_size;
-		INDIGO_COPY_NAME(CCD_IMAGE_ITEM->blob.format, standard_suffix);
+		// a frame suppressed by the update limit doesn't replace the published one
+		if (!device->dont_update) {
+			CCD_IMAGE_ITEM->blob.value = data;
+			CCD_IMAGE_ITEM->blob.size = data_size;
+			INDIGO_COPY_NAME(CCD_IMAGE_ITEM->blob.format, standard_suffix);
+		}
 		CCD_IMAGE_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, CCD_IMAGE_PROPERTY, NULL);
 		INDIGO_DEBUG(indigo_debug("Client upload in %gs", get_time_hd() - start));

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f7a26c9b-ed36-4c73-bc8a-d3ebfa99f45e",
+  "revision": 1,
+  "title": "CCD_PREVIEW_IMAGE has the same stale pointer when CCD_STREAMING_SETTINGS.UPDATE_LIMIT suppresses frames. indigo_process…",
+  "description": "CCD_PREVIEW_IMAGE has the same stale pointer when CCD_STREAMING_SETTINGS.UPDATE_LIMIT suppresses frames. indigo_process_image_with_binning (indigo_libs/indigo_ccd_driver.c:2000) and indigo_process_dslr_preview_image (2862) realloc CCD_CONTEXT->preview_image when a preview JPEG is larger than the buffer, but with device->dont_update set no CCD_PREVIEW_IMAGE update follows, so filter agents keep the freed pointer in their cached copy. preview_histogram is reallocated the same way (2014). Scenario: preview enabled, update limit set, streaming, one frame published, a later suppressed frame has a larger preview; a client that enumerates the agent before the next preview update reads freed memory. Demonstrated under AddressSanitizer with a temporary probe on indigo_process_image and a client that keeps the published pointer: heap-use-after-free, freed at indigo_ccd_driver.c:2000. Not demonstrated through a real agent. The code predates this ticket. Drivers that show the update limit: ccd_asi, ccd_iidc, ccd_playerone, ccd_simulator, ccd_svb, ccd_uvc.",
+  "type": "reservation",
+  "discovered_at": null,
+  "created_at": "2026-12-30T14:54:07.029325Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "2470628f-e54a-450a-a3f6-d4bc11e95a52",
+      "event": "ticket/created",
+      "at": "2026-12-30T14:54:07.029340Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "finding",
+      "origin_ticket_id": "e5708071-e818-4844-a08a-94916a6ebb5f"
+    }
+  ],
+  "closure": null,
+  "origin": {
+    "ticket_id": "e5708071-e818-4844-a08a-94916a6ebb5f"
+  },
+  "reservation": {
+    "kind": "finding",
+    "step": "The owner decides whether it becomes a ticket",
+    "reason": "Outside the scope of indigo_ccd_driver: CCD_IMAGE keeps a pointer to a freed buffer after a DSLR image conversion, client crashes on the next exposure"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "6a542d2dcacdaf8766168ce53fd238a71bad33c0032a23c25b80606bc4993d75"
+  }
+}
