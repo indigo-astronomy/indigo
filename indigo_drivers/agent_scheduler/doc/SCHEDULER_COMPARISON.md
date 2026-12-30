@@ -226,14 +226,15 @@ The others:
 
 ### 12. Observing time awarded to projects
 
-With `AGENT_SCHEDULER_ACCOUNTING` on, every project has a quota in hours for a semester, and a task names its project with `@project`. See [Project time accounting](SCHEDULER.md#project-time-accounting).
+With `AGENT_SCHEDULER_ACCOUNTING` on, a project has hours in each semester, set in `AGENT_SCHEDULER_PROJECT_<id>`, and a task names its project with `@project`. A semester has a start and an end and can be defined in advance, with the hours copied from another one. See [Project time accounting](SCHEDULER.md#project-time-accounting).
 
-- A task starts only while its project has time left and the semester runs; otherwise it is `DEFERRED`, with the reason. Urgent tasks are not exempt.
+- A task starts only while a semester is current, its project has time left in it and the run ends before the semester does; otherwise it is `DEFERRED`, with the reason. Urgent tasks are not exempt.
 - Only successful runs are charged, with their measured run time without pauses; failed, interrupted and unsafe runs are free.
 - Both strategies plan within the remaining time of each project.
-- The time can be corrected by hand with a note, and every charge, correction and semester reset is in the history.
+- The time can be corrected by hand with a note, and every charge, change of hours and correction is in the history, as is the balance of each project at the end of a semester.
+- At the end of a semester the scheduler keeps running and goes on with the hours of the next one, when that is defined and a waiting project has hours left in it.
 
-No time quota was found in the documentation of the other tools of this group. ACP Scheduler, N.I.N.A. Target Scheduler and Voyager group their targets into projects or sets, without a budget of hours. The accounting is off by default, and a single user does not need it; it matters to a shared, school or small professional observatory.
+No budget of observing time was found in the documentation of the other tools of this group. ACP Scheduler, N.I.N.A. Target Scheduler and Voyager group their targets into projects or sets, without a budget of hours. The accounting is off by default, and a single user does not need it; it matters to a shared, school or small professional observatory.
 
 ## Where INDIGO is weaker or incomplete
 
@@ -272,7 +273,7 @@ Ekos, N.I.N.A. Target Scheduler and ACP support a custom horizon for trees and b
 
 ### 7. Limits of the time accounting
 
-- There are no user accounts and no balancing between projects: a quota only allows or defers a start, it does not raise the priority of a project that is behind.
+- There are no user accounts and no balancing between projects: the hours only allow or defer a start, they do not raise the priority of a project that is behind.
 - There is one kind of time per project, where LCO has separate standard, rapid-response and time-critical allocations.
 - The charge depends on the success of the run, not on the quality of the data; a refund is a manual adjustment.
 
@@ -302,7 +303,7 @@ Professional observatories schedule at a different level from the tools above. T
 | Optimising a whole night or longer | LCO and ZTF (integer programming), Rubin (simulated over the whole survey) | yes, `VISIBILITY` plans the whole night |
 | Cost of slews and filter changes in the plan | Rubin, ZTF | no |
 | Several telescopes scheduled together | LCO | no, one scheduler per observatory |
-| Projects and time accounting | ESO, Gemini, ALMA, LCO; ZTF balances its programmes | yes: per-project semester quotas in hours (`AGENT_SCHEDULER_PROJECT`) that gate the starts, limit the plan and are charged with the run time; one kind of time |
+| Projects and time accounting | ESO, Gemini, ALMA, LCO; ZTF balances its programmes | yes: hours per project and semester (`AGENT_SCHEDULER_PROJECT_<id>`) that gate the starts, limit the plan and are charged with the run time; one kind of time |
 | Fairness between users | ESO, Gemini, ALMA, LCO | no |
 | Cadence and revisit requirements | Rubin, ZTF, LCO | partly, with `@repeat … every` |
 | Data quality fed back into scheduling: an observation is repeated if the data are poor | ESO, Gemini, ALMA, Rubin | no |
@@ -325,7 +326,7 @@ Professional observatories schedule at a different level from the tools above. T
 - fairness between users;
 - feedback from data quality.
 
-The cost of slews and filter changes, several telescopes in one plan, and fairness between users matter to observatories shared by many users and to surveys. They are out of scope for INDIGO and are not scored below. Time allocation itself is covered as far as one observatory needs it, and is scored: a time allocation committee's award is entered as a quota in hours per project for a semester, and the scheduler starts a project's tasks only while its quota lasts. Sky-condition forecasts and data-quality feedback are in scope: they would help a single observatory too.
+The cost of slews and filter changes, several telescopes in one plan, and fairness between users matter to observatories shared by many users and to surveys. They are out of scope for INDIGO and are not scored below. Time allocation itself is covered as far as one observatory needs it, and is scored: a time allocation committee's award is entered as hours per project and semester, and the scheduler starts a project's tasks only while its hours last. Sky-condition forecasts and data-quality feedback are in scope: they would help a single observatory too.
 
 ### Ranking of the professional systems
 
@@ -353,7 +354,7 @@ INDIGO's sky-conditions score is 2, level with LCO: it has transparency, sky bri
 
 INDIGO, LCO and Gemini score 3 for moving targets. INDIGO and LCO take orbital elements in the task or request, and a separate program finds them: AIN Imager for INDIGO, the NEOExchange portal for LCO. In INDIGO the plan and every constraint follow the orbit. Gemini takes the ephemeris from JPL Horizons. ESO and ALMA score 2 because they work from ephemerides prepared for the observation, RTS2 scores 2 for MPC elements stored as a target. Rubin and ZTF score 1: they serve moving objects by the choice of survey fields, such as twilight surveys or alerts for hazardous asteroids, not by following a target.
 
-INDIGO scores 2 for time accounting: a quota per project and semester that limits the starts and the plan and is charged for successful runs, but with one kind of time and no balancing. LCO, ESO, Gemini and ALMA score 3 for full allocation systems, for example the separate kinds of time of LCO or the charge classes of Gemini. ZTF scores 2 because it balances the shares of its programmes, Rubin 1 because it divides the time between parts of one survey, and RTS2 1: it has accounts and tickets for targets, but their effect on the selection was not found documented.
+INDIGO scores 2 for time accounting: hours per project and semester that limit the starts and the plan and are charged for successful runs, but with one kind of time and no balancing. LCO, ESO, Gemini and ALMA score 3 for full allocation systems, for example the separate kinds of time of LCO or the charge classes of Gemini. ZTF scores 2 because it balances the shares of its programmes, Rubin 1 because it divides the time between parts of one survey, and RTS2 1: it has accounts and tickets for targets, but their effect on the selection was not found documented.
 
 By total:
 
@@ -364,7 +365,7 @@ By total:
 3. **Rubin feature-based scheduler (22)**, **ALMA dynamic scheduling (22)** and **INDIGO Scheduler Agent (22)**, level:
    - Rubin: the most advanced survey optimisation, with sky conditions, cadence and gravitational-wave follow-up; as a single survey it has little use for moving targets and project accounts;
    - ALMA: ranks live by the atmosphere and data quality, and balances the shares of its partners.
-   - INDIGO: whole-night planning, urgent interruption, safety hold, measured sky conditions, script tasks, orbital elements and project quotas, without data-quality feedback or a horizon profile.
+   - INDIGO: whole-night planning, urgent interruption, safety hold, measured sky conditions, script tasks, orbital elements and project hours, without data-quality feedback or a horizon profile.
 4. **ZTF scheduler (20):** optimises a survey night with integer programming, cadence and programme balance.
 5. **RTS2 (18):** a robotic observatory system with priority selection, urgent interruption and MPC elements; the closest to INDIGO in purpose.
 
@@ -446,7 +447,7 @@ Notes on individual scores:
 - INDIGO's target-position score is 2: it has no horizon profile and no per-filter limits. Its global minimum and maximum altitude are the same at every azimuth.
 - INDIGO scores 2 for sky conditions, level with LCO: transparency, sky brightness and airmass-scaled seeing per task with a hold time and an optional abort, but checked against the readings of now and planned as if they last, without the forecasts and sky models of ESO, Gemini, ALMA and Rubin. It is the 3 of the amateur ranking above.
 - INDIGO scores 3 for moving targets, level with LCO, Gemini, ACP and Voyager: the plan and every constraint follow the orbit. Finding the elements is the job of the client.
-- INDIGO scores 2 for time accounting: quotas per project and semester that limit the starts and the plan, without the kinds of time and the balancing of the large observatories. It is the 3 of the amateur ranking above.
+- INDIGO scores 2 for time accounting: hours per project and semester that limit the starts and the plan, without the kinds of time and the balancing of the large observatories. It is the 3 of the amateur ranking above.
 - Voyager scores 1 for sky conditions: RoboTarget can use a sky-quality (SQM) limit.
 - N.I.N.A. Target Scheduler has no sky-condition constraints yet; its documentation lists them as planned.
 - Ekos scores 2 for urgent targets because its greedy scheduler interrupts a running job for a higher-priority one, and 0 for cadence because it repeats jobs without a revisit interval.
@@ -468,7 +469,7 @@ By total:
 11. **Sequence Generator Pro (9)**
 12. **APT SessionCraft (5)**
 
-INDIGO is behind only LCO, just ahead of Rubin and Gemini, and ahead of every other amateur tool. Its strengths are night planning, task flexibility, urgent interruption, safety handling, night automation and headless operation, and it has no zero. Orbital elements and project quotas add 5 points; without these two areas it had 24 of 30, behind Rubin (26) and LCO (25). A horizon profile (+1) would bring it to 30; data-quality reruns (+1 to 2) and a predicted sky brightness of the Moon (+1) to about 32 to 33, level with or above LCO. Differences of one or two points are within the uncertainty of the scores.
+INDIGO is behind only LCO, just ahead of Rubin and Gemini, and ahead of every other amateur tool. Its strengths are night planning, task flexibility, urgent interruption, safety handling, night automation and headless operation, and it has no zero. Orbital elements and project hours add 5 points; without these two areas it had 24 of 30, behind Rubin (26) and LCO (25). A horizon profile (+1) would bring it to 30; data-quality reruns (+1 to 2) and a predicted sky brightness of the Moon (+1) to about 32 to 33, level with or above LCO. Differences of one or two points are within the uncertainty of the scores.
 
 ## Suggested priorities
 
