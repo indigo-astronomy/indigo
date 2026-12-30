@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e57e36ef-d6c8-4ec8-ab18-e836f71c2c10",
+  "revision": 1,
+  "title": "Camera drivers outside indigo_drivers free the published image on disconnect (libcamera, atik2, andor, rpi)",
+  "description": "Same defect as in tickets 567bc3d5 and 7de95835: the driver frees PRIVATE_DATA->buffer on disconnect while CCD_IMAGE still refers to it, before indigo_ccd_change_property() deletes the property, and CCD_IMAGE_ITEM->blob.value is never cleared, so agents and the next session keep a pointer to freed memory. Affected by reading: indigo_linux_drivers/ccd_libcamera, indigo_mac_drivers/ccd_atik2, indigo_optional_drivers/ccd_andor and indigo_optional_drivers/ccd_rpi. Fix as there: keep the buffer over the disconnect, free it and clear CCD_IMAGE_ITEM when the next session allocates its own and on detach. Add the 'published image outlives disconnect' case (indigo_test/integration/ccd_retained_image.h) to the suites that exist, and state what could not be built or run on macOS.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-30T16:07:05.619125Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "91aa87ac-5682-412c-8856-2ffcb5744050",
+      "event": "ticket/created",
+      "at": "2026-12-30T16:07:05.620084Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-30T16:07:05.619125Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "133ffbd400cd5a26f8310a9f7f420fe5f4895ab0d28a581e32415619d681e3a2"
+  }
+}
