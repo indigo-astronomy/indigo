@@ -44,70 +44,8 @@ void save_config(indigo_device *device) {
 	indigo_save_property(device, NULL, SETTINGS_PROPERTY);
 	indigo_save_property(device, NULL, OPERATION_DURATIONS_PROPERTY);
 	indigo_save_property(device, NULL, HOOKS_PROPERTY);
-	// the accounting only while it is on, the semester only when it is set, and the projects with their used time before the tasks; with nothing configured the file is as without the accounting
-	if (ACCOUNTING_ENABLED_ITEM->sw.value) {
-		indigo_save_property(device, NULL, ACCOUNTING_PROPERTY);
-	}
-	// the queued next semester only while it is set, so the semester line is as without it otherwise; the semester is restored before the projects, which need it for their quotas of the next semester
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	if (acc->next_set) {
-		indigo_save_property(device, NULL, SEMESTER_PROPERTY);
-	} else if (*indigo_get_text_item_value(SEMESTER_NAME_ITEM) || *indigo_get_text_item_value(SEMESTER_START_ITEM) || *indigo_get_text_item_value(SEMESTER_END_ITEM)) {
-		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, ACCOUNTING_GROUP, "Semester", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
-		indigo_init_text_item(property->items + 0, AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, "Name", indigo_get_text_item_value(SEMESTER_NAME_ITEM));
-		indigo_init_text_item(property->items + 1, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, "Start", indigo_get_text_item_value(SEMESTER_START_ITEM));
-		indigo_init_text_item(property->items + 2, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, "End", indigo_get_text_item_value(SEMESTER_END_ITEM));
-		indigo_save_property(device, NULL, property);
-		indigo_release_property(property);
-	}
-	// a project with its quota of the next semester only while it has one, its title only when it has one, CONTINUES and EXPIRED only when they are set; a next-only project with its quota of the next semester, its title and CONTINUES alone. A configuration without these is as before them
-	int order[SCHEDULER_MAX_PROJECTS];
-	int projects = scheduler_accounting_listing(acc, order);
-	for (int i = 0; i < projects; i++) {
-		char next[32] = "";
-		indigo_property *property = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, ACCOUNTING_GROUP, "Project", INDIGO_OK_STATE, INDIGO_RW_PERM, 9);
-		int count = 0;
-		const char *title;
-		bool continues, expired = false;
-		if (order[i] < 0) {
-			scheduler_next_quota *entry = acc->next_quotas - 1 - order[i];
-			scheduler_hours_decimal(entry->quota, next, sizeof(next));
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", entry->name);
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Next quota (h)", next);
-			title = entry->title;
-			continues = entry->continues;
-		} else {
-			scheduler_project *project = acc->projects + order[i];
-			char quota[32], used[32];
-			scheduler_hours_decimal(project->quota, quota, sizeof(quota));
-			scheduler_hours_decimal(project->used_time, used, sizeof(used));
-			int index = acc->next_set ? scheduler_accounting_find_next(acc, project->name) : -1;
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME, "Project", project->name);
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME, "Quota (h)", quota);
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME, "Adjust (h)", "");
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME, "Note", "");
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME, "Used (h)", used);
-			if (index >= 0) {
-				scheduler_hours_decimal(acc->next_quotas[index].quota, next, sizeof(next));
-				indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME, "Next quota (h)", next);
-			}
-			title = project->title;
-			continues = project->continues;
-			expired = project->expired;
-		}
-		if (*title) {
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "Title", title);
-		}
-		if (continues) {
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_CONTINUES_ITEM_NAME, "Continues", "yes");
-		}
-		if (expired) {
-			indigo_init_text_item(property->items + count++, AGENT_SCHEDULER_PROJECT_EXPIRED_ITEM_NAME, "Expired", "yes");
-		}
-		property->count = count;
-		indigo_save_property(device, NULL, property);
-		indigo_release_property(property);
-	}
+	// the accounting only while it is on, then the semesters and the projects with their allocations before the tasks; with nothing configured the file is as without the accounting
+	accounting_save(device);
 	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
 		if (!task->stored) {
@@ -136,16 +74,12 @@ void save_config(indigo_device *device) {
 	snprintf(urgent_done, sizeof(urgent_done), "%d", PRIVATE_DATA->urgent_done);
 	snprintf(urgent_failed, sizeof(urgent_failed), "%d", PRIVATE_DATA->urgent_failed);
 	scheduler_safety_text(PRIVATE_DATA->safety.last_unsafe, unsafe, safety, sizeof(safety));
-	// the closed semester only while it is closed
-	indigo_property *state = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, ADVANCED_GROUP, "Restore state", INDIGO_OK_STATE, INDIGO_RW_PERM, PRIVATE_DATA->semester_closed ? 6 : 5);
+	indigo_property *state = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, ADVANCED_GROUP, "Restore state", INDIGO_OK_STATE, INDIGO_RW_PERM, 5);
 	indigo_init_text_item(state->items + 0, AGENT_SCHEDULER_RESTORE_STATE_NEXT_TASK_ID_ITEM_NAME, "Next task ID", next_task_id);
 	indigo_init_text_item(state->items + 1, AGENT_SCHEDULER_RESTORE_STATE_NEXT_EVENT_ID_ITEM_NAME, "Next event ID", next_event_id);
 	indigo_init_text_item(state->items + 2, AGENT_SCHEDULER_RESTORE_STATE_URGENT_DONE_ITEM_NAME, "Urgent done", urgent_done);
 	indigo_init_text_item(state->items + 3, AGENT_SCHEDULER_RESTORE_STATE_URGENT_FAILED_ITEM_NAME, "Urgent failed or expired", urgent_failed);
 	indigo_init_text_item(state->items + 4, AGENT_SCHEDULER_RESTORE_STATE_SAFETY_ITEM_NAME, "Safety", safety);
-	if (PRIVATE_DATA->semester_closed) {
-		indigo_init_text_item(state->items + 5, AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME, "Semester closed", "yes");
-	}
 	indigo_save_property(device, NULL, state);
 	indigo_release_property(state);
 	if (DEVICE_CONTEXT->property_save_file_handle != NULL) {
@@ -241,7 +175,7 @@ void set_history_length(indigo_device *device, int length) {
 // a record that ends: appended to the log and to the history, where it takes the place of the oldest record at the history length
 void finish_record(indigo_device *device, scheduler_record *record) {
 	char path[512];
-	if (!history_log_path(device, path, sizeof(path)) || !scheduler_log_append_mode(path, record, PRIVATE_DATA->accounting.enabled)) {
+	if (!history_log_path(device, path, sizeof(path)) || !scheduler_log_append_mode(path, record, PRIVATE_DATA->accounting.model.enabled)) {
 		indigo_send_message(device, NULL, "The history log could not be written");
 	}
 	scheduler_records_add(&PRIVATE_DATA->records, record);
@@ -313,7 +247,7 @@ void write_shutdown_records(indigo_device *device) {
 		run->end = now;
 		run->state = RECORD_ABORTED;
 		scheduler_record_set_text(run, run->name, run->priority, "agent stopped");
-		scheduler_log_append_mode(path, run, PRIVATE_DATA->accounting.enabled);
+		scheduler_log_append_mode(path, run, PRIVATE_DATA->accounting.model.enabled);
 		PRIVATE_DATA->records.running_valid = false;
 	}
 	for (int i = 0; i < RECORD_EVENT_KINDS; i++) {
@@ -321,7 +255,7 @@ void write_shutdown_records(indigo_device *device) {
 			scheduler_record *event = PRIVATE_DATA->records.events + i;
 			event->end = now;
 			event->state = RECORD_ENDED;
-			scheduler_log_append_mode(path, event, PRIVATE_DATA->accounting.enabled);
+			scheduler_log_append_mode(path, event, PRIVATE_DATA->accounting.model.enabled);
 			PRIVATE_DATA->records.event_valid[i] = false;
 		}
 	}
@@ -330,7 +264,7 @@ void write_shutdown_records(indigo_device *device) {
 // CLEAR_HISTORY: the log is emptied to its header line at once and the history removed; the ID counters are kept and saved, so no ID is given again; false when the log could not be cleared
 bool clear_history(indigo_device *device) {
 	char path[512];
-	if (history_log_path(device, path, sizeof(path)) && !scheduler_log_clear_mode(path, PRIVATE_DATA->accounting.enabled)) {
+	if (history_log_path(device, path, sizeof(path)) && !scheduler_log_clear_mode(path, PRIVATE_DATA->accounting.model.enabled)) {
 		return false;
 	}
 	scheduler_records_clear(&PRIVATE_DATA->records);

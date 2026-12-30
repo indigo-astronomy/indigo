@@ -2191,14 +2191,25 @@ static void test_refresh_waiting_held(void) {
 
 static scheduler_accounting accounting;
 
-// accounting on with a semester from START and the projects M31 (20 h) and Comets (2 h, 3 h used)
+// the only semester, 2026B, from START to END (0 for an open one), which keeps its slot and so the allocations in it
+static void semester_at(time_t start, time_t end) {
+	char error[256];
+	int fixed;
+	scheduler_semesters_init(&accounting.semesters);
+	scheduler_semesters_add(&accounting.semesters, "2026B", start, end, &fixed, error, sizeof(error));
+}
+
+// accounting on with an open semester from START and the projects M31 (20 h) and Comets (2 h, 3 h used)
 static void accounting_on(time_t start) {
 	char error[256];
 	scheduler_accounting_init(&accounting);
 	accounting.enabled = true;
-	accounting.start = start;
-	scheduler_accounting_set(&accounting, "M31", false, true, 20 * 3600, false, 0, NULL, false, 0, NULL, -1, error, sizeof(error));
-	scheduler_accounting_set(&accounting, "Comets", false, true, 2 * 3600, false, 0, NULL, true, 3 * 3600, NULL, -1, error, sizeof(error));
+	semester_at(start, 0);
+	int m31 = scheduler_projects_add(&accounting.projects, "M31", "", error, sizeof(error));
+	int comets = scheduler_projects_add(&accounting.projects, "Comets", "", error, sizeof(error));
+	scheduler_ledger_set_hours(&accounting.ledger, m31, 0, true, 20 * 3600, error, sizeof(error));
+	scheduler_ledger_set_hours(&accounting.ledger, comets, 0, true, 2 * 3600, error, sizeof(error));
+	scheduler_ledger_charge(&accounting.ledger, comets, 0, 3 * 3600);
 	model.accounting = &accounting;
 }
 
@@ -2241,18 +2252,19 @@ static void test_accounting_deferred_selection(void) {
 	scheduler_select_task(&model, now, &selection);
 	ASSERT_EQ_INT(-1, selection.slot);
 	ASSERT_EQ_INT(SELECTION_NOT_READY, selection.reason);
-	// before the semester starts and without a START no task starts
+	// before the semester starts and without a semester no task starts
 	ok->header.enabled = true;
-	accounting.start = now + 60;
+	semester_at(now + 60, 0);
 	scheduler_select_task(&model, now, &selection);
 	ASSERT_EQ_INT(-1, selection.slot);
-	accounting.start = 0;
 	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, ok, now, NULL, 0));
+	scheduler_semesters_init(&accounting.semesters);
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, ok, now, reason, sizeof(reason)));
+	ASSERT_STREQ("no current semester", reason);
 	// a run that would end after END does not start
-	accounting.start = now - 86400;
-	accounting.end = now + 60;
-	ASSERT_EQ_INT(ACCOUNT_SEMESTER_ENDED, scheduler_task_deferred(&model, ok, now, NULL, 0));
-	accounting.end = 0;
+	semester_at(now - 86400, now + 60);
+	ASSERT_EQ_INT(ACCOUNT_SEMESTER_ENDS, scheduler_task_deferred(&model, ok, now, NULL, 0));
+	semester_at(now - 86400, 0);
 	scheduler_select_task(&model, now, &selection);
 	ASSERT_EQ_INT(3, selection.slot);
 }
@@ -2292,7 +2304,7 @@ static void test_accounting_all_finished(void) {
 	accounting_on(now - 86400);
 	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
 	ASSERT_TRUE(scheduler_any_deferred(&model));
-	// a hook keeps nothing running, a task with quota left does
+	// a hook keeps nothing running, a task with hours left does
 	add(2, "// @task Helper\n// @priority hook\n", 3);
 	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
 	scheduler_task *m31 = add(3, "// @task M31\n// @project M31\n", 4);
@@ -2325,17 +2337,17 @@ static void test_accounting_rows(void) {
 	task->unplanned = true;
 	strcpy(task->unplanned_reason, "no time left tonight");
 	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
-	ASSERT_STREQ("#12 | M31 | DEFERRED | quota exhausted | high 70 | 0/1 | 0 | 1h15 set | - | - | - | Comets | project 'Comets' quota exhausted (-1h00)", row);
+	ASSERT_STREQ("#12 | M31 | DEFERRED | hours exhausted | high 70 | 0/1 | 0 | 1h15 set | - | - | - | Comets | project 'Comets' hours exhausted in semester '2026B' (-1h00)", row);
 	task->unplanned = false;
-	// an expired project: its own block before the quota
-	int comets = scheduler_accounting_find(&accounting, "Comets");
-	accounting.projects[comets].expired = true;
+	// a project without hours in the current semester
+	int comets = scheduler_projects_find(&accounting.projects, "Comets");
+	scheduler_allocation kept = accounting.ledger.cells[comets][0];
+	memset(&accounting.ledger.cells[comets][0], 0, sizeof(scheduler_allocation));
 	scheduler_task_flags(&model, task, flags, sizeof(flags));
-	ASSERT_STREQ("project expired", flags);
+	ASSERT_STREQ("no hours", flags);
 	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
-	ASSERT_TRUE(strstr(row, "| DEFERRED | project expired |") != NULL);
-	ASSERT_TRUE(strstr(row, "| Comets | project 'Comets' has expired, it has no quota in semester '") != NULL);
-	accounting.projects[comets].expired = false;
+	ASSERT_STREQ("#12 | M31 | DEFERRED | no hours | high 70 | 0/1 | 0 | 1h15 set | - | - | - | Comets | project 'Comets' has no hours in semester '2026B'", row);
+	accounting.ledger.cells[comets][0] = kept;
 	*task->header.project = 0;
 	task->account_generation = 0;
 	scheduler_task_flags(&model, task, flags, sizeof(flags));
@@ -2394,11 +2406,12 @@ static void test_accounting_plan_input(void) {
 		ASSERT_TRUE(plan_tasks[i].selectable);
 	}
 	accounting_on(now - 86400);
-	accounting.end = now + 30 * 86400;
+	semester_at(now - 86400, now + 30 * 86400);
 	ASSERT_EQ_INT(3, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
-	ASSERT_EQ_INT(scheduler_accounting_find(&accounting, "M31") + 1, plan_tasks[0].account);
+	ASSERT_EQ_INT(scheduler_projects_find(&accounting.projects, "M31") + 1, plan_tasks[0].account);
 	ASSERT_TRUE(plan_tasks[0].account_left == 20 * 3600);
-	ASSERT_TRUE(plan_tasks[0].latest_end == accounting.end);
+	// the first second after END
+	ASSERT_TRUE(plan_tasks[0].latest_end == now + 30 * 86400 + 1);
 	ASSERT_TRUE(plan_tasks[0].selectable);
 	// the deferred tasks get no new runs and no budget
 	ASSERT_FALSE(plan_tasks[1].selectable);
@@ -2411,7 +2424,7 @@ static void test_accounting_plan_input(void) {
 	model.run_start = now - 600;
 	ASSERT_EQ_INT(3, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
 	ASSERT_TRUE(plan_tasks[1].running);
-	ASSERT_EQ_INT(scheduler_accounting_find(&accounting, "Comets") + 1, plan_tasks[1].account);
+	ASSERT_EQ_INT(scheduler_projects_find(&accounting.projects, "Comets") + 1, plan_tasks[1].account);
 	ASSERT_TRUE(plan_tasks[1].account_left == -3600);
 }
 

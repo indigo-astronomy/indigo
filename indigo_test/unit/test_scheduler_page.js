@@ -32,7 +32,7 @@ const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 const plain = value => JSON.parse(JSON.stringify(value));
 const ROW = 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | REASON';
 const TASKS = 'ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | REASON';
-const PROJECTS = 'PROJECT | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE';
+const PROJECTS = 'PROJECT | TITLE | HOURS | RUNS | ADJUSTED | USED | PLANNED | REMAINING | TASKS | STATE';
 const ACCOUNTING_ROW = 'NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | TARGET_TYPE | TARGET | PROJECT | CHARGE | REASON';
 const ACCOUNTING_TASKS = 'ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | PROJECT | REASON';
 
@@ -242,12 +242,12 @@ test('a task deferred by the project time accounting is held back, the PROJECT c
 	f.agent('AGENT_SCHEDULER_TASKS', {
 		HEADER: 'ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | TARGET_TYPE | PROJECT | REASON',
 		3: '#3 | M31 | PLANNED | - | normal 60 | 0/1 | 0 | 1h00 set | 2026-11-20T22:44:00Z | - | radec | M31 survey | -',
-		5: '#5 | Comet | DEFERRED | quota exhausted | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | Comets | project \'Comets\' quota exhausted (-1h00)',
+		5: '#5 | Comet | DEFERRED | hours exhausted | normal 50 | 0/1 | 0 | 1h00 set | - | - | radec | Comets | project \'Comets\' hours exhausted in semester \'2026B\' (-1h00)',
 		6: '#6 | Off | DISABLED | disabled | normal 50 | 0/1 | 0 | 1h00 set | - | - | - | - | -'
 	});
 	const groups = f.js.schedulerTaskGroups().map(group => [ group.title, group.tasks.map(task => task.id) ]);
 	assert.deepEqual(plain(groups), [ [ 'Running & planned', [ '3' ] ], [ 'Held back', [ '5', '6' ] ] ]);
-	assert.equal(f.js.schedulerTask('5').REASON, "project 'Comets' quota exhausted (-1h00)");
+	assert.equal(f.js.schedulerTask('5').REASON, "project 'Comets' hours exhausted in semester '2026B' (-1h00)");
 	assert.equal(f.js.schedulerTask('5').PROJECT, 'Comets');
 	assert.equal(f.js.schedulerTask('5').TARGET_TYPE, 'radec');
 	assert.equal(f.js.schedulerTaskLight(f.js.schedulerTask('5')), 'idle-state');
@@ -1311,12 +1311,36 @@ test('the navigation bar shows an agent link only while its agent is loaded', ()
 
 // ---- Project time accounting ----
 
-const SAMPLE_PROJECTS = [ 'Comets | 10h00 | 10h45 | 0h00 | -0h45 | 2 | exhausted', 'M31-deep | 20h00 | 12h30 | 1h30 | 7h30 | 4 | active', 'Survey | 5h00 | 0h00 | 2h00 | 5h00 | 9 | active' ];
+const SAMPLE_PROJECTS = [ 'Comets | Comet monitoring | 10h00 | 10h30 | +0h15 | 10h45 | 0h00 | -0h45 | 2 | exhausted', 'M31-deep | - | 20h00 | 12h15 | +0h15 | 12h30 | 1h30 | 7h30 | 4 | active', 'Survey | Sky survey | - | - | - | - | - | - | 9 | no allocation' ];
 
-// AGENT_SCHEDULER_PROJECTS as the agent publishes it: HEADER and one item per project, labelled with its name
+// AGENT_SCHEDULER_PROJECTS as the agent publishes it: HEADER and one item per project
 const projects = (f, rows = SAMPLE_PROJECTS, header = PROJECTS, state = 'Ok', define = true) => f.agent('AGENT_SCHEDULER_PROJECTS', Object.assign({ HEADER: header }, Object.fromEntries(rows.map((row, index) => [ String(index + 1), { value: row, label: row.split(' | ')[0] } ]))), state, define);
 const accounting = (f, on, define = true) => f.agent('AGENT_SCHEDULER_ACCOUNTING', { ENABLED: on, DISABLED: !on }, 'Ok', define);
-const projectProperty = f => f.agent('AGENT_SCHEDULER_PROJECT', { PROJECT: '', QUOTA: '', ADJUST: '', NOTE: '', USED: '' });
+// AGENT_SCHEDULER_SEMESTER_<name> with its label, each '.' of the name written as '_'
+const semester = (f, name, start, end, state = 'Ok', define = true, extra = {}) => f.publish('Scheduler Agent', 'AGENT_SCHEDULER_SEMESTER_' + name.replace(/\./g, '_'), { START: start, END: end }, state, define, Object.assign({ label: 'Semester ' + name }, extra));
+// AGENT_SCHEDULER_PROJECT_<id>: TITLE and the hours of each semester in decimal hours
+const project = (f, id, title, hours, state = 'Ok', define = true, extra = {}) => f.publish('Scheduler Agent', 'AGENT_SCHEDULER_PROJECT_' + id.replace(/\./g, '_'), Object.assign({ TITLE: title }, hours), state, define, Object.assign({ label: title != '' ? id + ' ' + title : id }, extra));
+const current = (f, items, state = 'Ok', define = true) => f.agent('AGENT_SCHEDULER_CURRENT_SEMESTER', Object.assign({ NAME: '', START: '', END: '', LEFT: 'no current semester', NEXT: '' }, items), state, define);
+// three semesters: 2020B ended by the clock, 2021A current by the agent, 2099A open and later
+const semesters = f => {
+	semester(f, '2099A', '2099-01-01T00:00:00Z', '');
+	semester(f, '2020B', '2020-07-01T00:00:00Z', '2020-12-31T23:59:59Z');
+	semester(f, '2021A', '2021-01-01T00:00:00Z', '2098-12-31T23:59:59Z');
+	current(f, { NAME: '2021A', START: '2021-01-01T00:00:00Z', END: '2098-12-31T23:59:59Z', LEFT: '10d 10h', NEXT: '2099A' });
+};
+const sample = f => {
+	accounting(f, true);
+	semesters(f);
+	projects(f);
+	project(f, 'Comets', 'Comet monitoring', { '2020B': '8', '2021A': '10', '2099A': '' });
+	project(f, 'M31-deep', '', { '2020B': '', '2021A': '20', '2099A': '12.5' });
+	project(f, 'Survey', 'Sky survey', { '2020B': '', '2021A': '', '2099A': '' });
+	f.agent('AGENT_SCHEDULER_ADD_SEMESTER', { NAME: '', START: '', END: '', COPY_FROM: '' });
+	f.agent('AGENT_SCHEDULER_DELETE_SEMESTER', { NAME: { value: '', hints: 'warn_on_set:"Delete the semester? The hours of every project in it are deleted, the history keeps the balances";' } });
+	f.agent('AGENT_SCHEDULER_ADD_PROJECT', { PROJECT: '', TITLE: '' });
+	f.agent('AGENT_SCHEDULER_DELETE_PROJECT', { PROJECT: '' });
+	f.agent('AGENT_SCHEDULER_ADJUST', { PROJECT: '', SEMESTER: '', HOURS: '', NOTE: '' });
+};
 
 test('the hours of the projects are read and written as the agent writes them', () => {
 	for (const [ text, minutes ] of [ [ '20h00', 1200 ], [ '-0h45', -45 ], [ '+1h30', 90 ], [ '0h00', 0 ], [ '-0h00', 0 ], [ ' 112h05 ', 6725 ], [ '12h5', null ], [ '1.5', null ], [ '', null ], [ '-', null ], [ null, null ] ]) {
@@ -1330,34 +1354,43 @@ test('the hours of the projects are read and written as the agent writes them', 
 	assert.equal(js.schedulerDecimalHours(750), '12.5');
 	assert.equal(js.schedulerDecimalHours(1200), '20');
 	assert.equal(js.schedulerDecimalHours(20), '0.3333');
+	assert.equal(js.schedulerCellMinutes('18'), 1080);
+	assert.equal(js.schedulerCellMinutes('1.5'), 90);
+	assert.equal(js.schedulerCellMinutes('18h30'), 1110);
+	assert.equal(js.schedulerCellMinutes('-1'), null);
+	assert.equal(js.schedulerCellMinutes('100001'), null);
+	assert.equal(js.schedulerCellMinutes('lots'), null);
+	// the property names of the agent: each '.' written as '_'
+	assert.equal(js.schedulerDynamicName('AGENT_SCHEDULER_PROJECT_', 'P112.C-0034'), 'AGENT_SCHEDULER_PROJECT_P112_C-0034');
+	assert.equal(js.schedulerDynamicName('AGENT_SCHEDULER_SEMESTER_', '2026.2'), 'AGENT_SCHEDULER_SEMESTER_2026_2');
 });
 
-test('the projects table is read by its header, with the totals, the exhausted rows and the use bars', () => {
+test('the projects table is read by its header, with the totals of every semester and of the current one', () => {
 	const f = fixture();
-	projects(f);
-	assert.deepEqual(plain(f.js.schedulerProjects().map(row => [ row.PROJECT, row.quota, row.used, row.planned, row.remaining, row.tasks, row.STATE ])), [ [ 'Comets', 600, 645, 0, -45, 2, 'exhausted' ], [ 'M31-deep', 1200, 750, 90, 450, 4, 'active' ], [ 'Survey', 300, 0, 120, 300, 9, 'active' ] ]);
+	sample(f);
+	assert.deepEqual(plain(f.js.schedulerProjects().map(row => [ row.PROJECT, row.TITLE, row.hours, row.runs, row.adjusted, row.used, row.planned, row.remaining, row.tasks, row.STATE, row.allocated, row.property ])), [
+		[ 'Comets', 'Comet monitoring', 600, 630, 15, 645, 0, -45, 2, 'exhausted', true, 'AGENT_SCHEDULER_PROJECT_Comets' ],
+		[ 'M31-deep', '', 1200, 735, 15, 750, 90, 450, 4, 'active', true, 'AGENT_SCHEDULER_PROJECT_M31-deep' ],
+		[ 'Survey', 'Sky survey', null, null, null, null, null, null, 9, 'no allocation', false, 'AGENT_SCHEDULER_PROJECT_Survey' ]
+	]);
 	// the columns are found by name, in any order
 	const g = fixture();
-	projects(g, [ 'exhausted | 2 | -0h45 | 0h00 | 10h45 | 10h00 | Comets', 'active | 4 | 7h30 | 1h30 | 12h30 | 20h00 | M31-deep' ], 'STATE | TASKS | REMAINING | PLANNED | USED | QUOTA | PROJECT');
-	assert.deepEqual(plain(g.js.schedulerProjects().map(row => [ row.PROJECT, row.QUOTA, row.REMAINING, row.remaining, row.STATE ])), [ [ 'Comets', '10h00', '-0h45', -45, 'exhausted' ], [ 'M31-deep', '20h00', '7h30', 450, 'active' ] ]);
+	projects(g, [ 'exhausted | 2 | -0h45 | Comets', 'active | 4 | 7h30 | M31-deep' ], 'STATE | TASKS | REMAINING | PROJECT');
+	assert.deepEqual(plain(g.js.schedulerProjects().map(row => [ row.PROJECT, row.REMAINING, row.remaining, row.STATE ])), [ [ 'Comets', '-0h45', -45, 'exhausted' ], [ 'M31-deep', '7h30', 450, 'active' ] ]);
 	const total = f.js.schedulerProjectTotal();
-	assert.deepEqual([ total.QUOTA, total.USED, total.PLANNED, total.REMAINING, total.TASKS ], [ '35h00', '23h15', '3h30', '11h45', '15' ]);
-	projects(g, [ 'Comets | 10h00 | 10h45 | 0h00 | -0h45 | 2 | exhausted', 'Old | 1h00 | 1h30 | 0h00 | -0h30 | 0 | exhausted' ]);
-	assert.equal(g.js.schedulerProjectTotal().REMAINING, '-1h15');
+	assert.deepEqual(plain(total.semesters), { '2020B': '8h00', '2021A': '30h00', '2099A': '12h30' });
+	assert.deepEqual([ total.RUNS, total.ADJUSTED, total.USED, total.PLANNED, total.REMAINING, total.TASKS ], [ '22h45', '+0h30', '23h15', '1h30', '6h45', '15' ]);
+	f.view.projectFilter = 'comet';
+	assert.deepEqual(plain(f.js.schedulerProjectTotal().semesters), { '2020B': '8h00', '2021A': '10h00', '2099A': '0h00' });
 	assert.equal(f.js.schedulerExhausted(), 1);
-	// the bar: solid used time and hatched planned time in percent of the quota, the planned time beyond the quota only in the tooltip, a tip for used time over the quota
-	const bars = f => Object.fromEntries(f.js.schedulerProjectRows().map(row => [ row.PROJECT, plain(row.bar) ]));
-	assert.deepEqual(bars(f)['M31-deep'], { used: 62.5, planned: 7.5, over: false, tip: 'used 12h30 + planned 1h30 of 20h00' });
-	assert.deepEqual(bars(f).Comets, { used: 100, planned: 0, over: true, tip: 'used 10h45 + planned 0h00 of 10h00, used over the quota by 0h45' });
-	projects(g, [ 'Late | 2h00 | 1h30 | 1h00 | 0h30 | 1 | active', 'Zero | 0h00 | 0h10 | 0h00 | -0h10 | 0 | exhausted', 'Empty | 0h00 | 0h00 | 0h00 | 0h00 | 0 | exhausted' ]);
-	assert.deepEqual(bars(g).Late, { used: 75, planned: 25, over: false, tip: 'used 1h30 + planned 1h00 of 2h00, the plan may overrun by 0h30' });
-	assert.deepEqual(bars(g).Zero, { used: 0, planned: 0, over: true, tip: 'used 0h10 + planned 0h00 of 0h00, used over the quota by 0h10' });
-	assert.deepEqual(bars(g).Empty, { used: 0, planned: 0, over: false, tip: 'used 0h00 + planned 0h00 of 0h00' });
-	// the exhausted row is marked in the table
+	// the exhausted row is marked, the Adjusted value opens the history of the project
 	assert.match(page, /'scheduler-exhausted': row\.STATE == 'exhausted'/);
+	f.js.schedulerShowProjectHistory('M31-deep');
+	assert.deepEqual([ f.view.tab, f.view.historyProject ], [ 'history', 'M31-deep' ]);
+	assert.match(page, /@click\.prevent\.stop="window\.schedulerShowProjectHistory\(row\.PROJECT\)">\{\{row\.ADJUSTED\}\}<\/a>/);
 });
 
-test('the projects are ordered by name, remaining time or use, and the order is stored', () => {
+test('the projects are ordered by name, remaining time or used time, and the order is stored', () => {
 	const storage = {};
 	const f = fixture(storage);
 	projects(f, [ SAMPLE_PROJECTS[2], SAMPLE_PROJECTS[0], SAMPLE_PROJECTS[1] ]);
@@ -1365,12 +1398,12 @@ test('the projects are ordered by name, remaining time or use, and the order is 
 	assert.equal(f.view.projectOrder, 'name');
 	assert.deepEqual(order(), [ 'Comets', 'M31-deep', 'Survey' ]);
 	f.js.schedulerSetProjectOrder('remaining');
-	assert.deepEqual(order(), [ 'Comets', 'Survey', 'M31-deep' ]);
-	f.js.schedulerSetProjectOrder('use');
 	assert.deepEqual(order(), [ 'Comets', 'M31-deep', 'Survey' ]);
-	assert.equal(storage.scheduler_project_order, 'use');
-	assert.equal(fixture(storage).view.projectOrder, 'use');
-	assert.equal(fixture({ scheduler_project_order: 'bogus' }).view.projectOrder, 'name');
+	f.js.schedulerSetProjectOrder('used');
+	assert.deepEqual(order(), [ 'M31-deep', 'Comets', 'Survey' ]);
+	assert.equal(storage.scheduler_project_order, 'used');
+	assert.equal(fixture(storage).view.projectOrder, 'used');
+	assert.equal(fixture({ scheduler_project_order: 'use' }).view.projectOrder, 'name');
 });
 
 test('the accounting switch sends only a change, and the note says when the accounting is off', () => {
@@ -1390,616 +1423,354 @@ test('the accounting switch sends only a change, and the note says when the acco
 	assert.match(page, /<div v-if="!window\.schedulerAccountingOn\(\)"[^>]*>Accounting is off: all tasks run without limits; the table only shows the configured values\.<\/div>/);
 });
 
-test('the semester is saved in one request, a date alone is expanded and a draft stays until the agent accepts it', () => {
+test('the semesters come from their properties in START order, named by the label, with the current one of the agent', () => {
 	const f = fixture();
-	const semester = (items, state = 'Ok', extra = {}) => f.publish('Scheduler Agent', 'AGENT_SCHEDULER_SEMESTER', items, state, false, extra);
-	semester({ NAME: '2027A', START: '2027-01-01T00:00:00Z', END: '2027-06-30T23:59:59Z' });
-	assert.equal(f.js.schedulerCanSaveSemester(), false);
-	assert.deepEqual([ 'name', 'start', 'end' ].map(key => f.js.schedulerSemesterValue(key)), [ '2027A', '2027-01-01T00:00:00Z', '2027-06-30T23:59:59Z' ]);
-	f.js.schedulerSemesterInput('start', ' 2027-02-01 ');
-	f.js.schedulerSemesterInput('end', '2027-07-31');
-	assert.equal(f.js.schedulerCanSaveSemester(), true);
-	// an update from another client does not overwrite the draft
-	semester({ NAME: '2027X', START: '2027-01-01T00:00:00Z', END: '' });
-	assert.deepEqual([ 'name', 'start', 'end' ].map(key => f.js.schedulerSemesterValue(key)), [ '2027A', ' 2027-02-01 ', '2027-07-31' ]);
-	f.js.schedulerSemesterSave();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SEMESTER', values: { NAME: '2027A', START: '2027-02-01T00:00:00Z', END: '2027-07-31T23:59:59Z' } });
-	assert.equal(f.js.schedulerCanSaveSemester(), false);
-	// a refusal keeps the draft, marks the inputs and shows the message
-	semester({ NAME: '2027X', START: '2027-01-01T00:00:00Z', END: '' }, 'Alert', { message: 'Semester rejected: END must be after START' });
-	assert.equal(f.view.semester.dirty, true);
-	assert.equal(f.js.schedulerSemesterValue('end'), '2027-07-31');
-	assert.equal(f.js.schedulerSemesterInvalid(), 'is-invalid');
-	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_SEMESTER', text: 'Semester rejected: END must be after START', ok: false });
-	f.js.schedulerSemesterInput('end', '2027-07-31T12:00:00Z');
-	f.js.schedulerSemesterSave();
-	assert.deepEqual(f.changes.pop().values, { NAME: '2027A', START: '2027-02-01T00:00:00Z', END: '2027-07-31T12:00:00Z' });
-	assert.equal(f.view.accountingNote, null);
-	// the answer Ok ends the draft, the inputs show the values of the agent
-	semester({ NAME: '2027A', START: '2027-02-01T00:00:00Z', END: '2027-07-31T12:00:00Z' }, 'Ok', { message: "Semester '2027A' set" });
-	assert.equal(f.view.semester.dirty, false);
-	assert.equal(f.js.schedulerSemesterInvalid(), '');
-	assert.equal(f.js.schedulerSemesterValue('start'), '2027-02-01T00:00:00Z');
-	assert.equal(f.view.accountingNote.ok, true);
-	assert.equal(f.js.schedulerSemesterDate('2027-02-01', false), '2027-02-01T00:00:00Z');
-	assert.equal(f.js.schedulerSemesterDate('2027-02-01', true), '2027-02-01T23:59:59Z');
-	assert.equal(f.js.schedulerSemesterDate('1 Feb', true), '1 Feb');
-	assert.equal(f.js.schedulerSemesterDate('', true), '');
-});
-
-test('the days left of the semester follow the flags of the agent and the clock of the page', () => {
-	const f = fixture();
-	f.view.minute = Date.parse('2027-04-18T01:00:00Z') / 60000;
-	const status = (name, start, end) => {
-		f.agent('AGENT_SCHEDULER_SEMESTER', { NAME: name, START: start, END: end });
-		const value = f.js.schedulerSemesterStatus();
-		return [ value.line, value.name, value.light, value.alert ];
-	};
-	assert.deepEqual(status('', '', ''), [ 'no semester: no start set', 'none', 'idle-state', false ]);
-	assert.deepEqual(status('2027B', '2027-05-01T00:00:00Z', ''), [ 'no semester: starts 2027-05-01 00:00 UTC', '2027B', 'idle-state', false ]);
-	assert.deepEqual(status('2027A', '2027-01-01T00:00:00Z', '2027-04-01T00:00:00Z'), [ 'semester ended 2027-04-01 00:00 UTC', '2027A', 'alert-state', true ]);
-	assert.deepEqual(status('2027A', '2027-01-01T00:00:00Z', ''), [ 'open semester, no end', '2027A', 'ok-state', false ]);
-	assert.deepEqual(status('2027A', '2027-01-01T00:00:00Z', '2027-06-30T23:59:59Z'), [ '74 days left, ends 2027-06-30 23:59 UTC', '2027A', 'ok-state', false ]);
-	assert.deepEqual([ f.js.schedulerSemesterStatus().text, f.js.schedulerSemesterStatus().detail ], [ '74 days left', 'ends 2027-06-30 23:59 UTC' ]);
-	assert.equal(status('2027A', '2027-01-01T00:00:00Z', '2027-04-19T00:00:00Z')[0], '1 day left, ends 2027-04-19 00:00 UTC');
-	assert.equal(status('2027A', '2027-01-01T00:00:00Z', '2027-04-18T01:00:00Z')[0], 'semester ended 2027-04-18 01:00 UTC');
-});
-
-// AGENT_SCHEDULER_SEMESTER of an agent with the queued next semester, begun in the past and ending far ahead unless given
-const semesterProperty = (f, items = {}, state = 'Ok', define = true, extra = {}) => f.publish('Scheduler Agent', 'AGENT_SCHEDULER_SEMESTER', Object.assign({ NAME: '2026B', START: '2026-08-01T00:00:00Z', END: '2099-01-16T00:00:00Z', NEXT_NAME: '', NEXT_START: '', NEXT_END: '' }, items), state, define, extra);
-const semesterCommand = (f, state = 'Ok', define = true, hints = 'warn_on_set:"End the semester now? No task of any project starts until the next semester";') => f.agent('AGENT_SCHEDULER_SEMESTER_COMMAND', { RESET: false, END: { value: false, hints } }, state, define);
-const NEXT_PROJECTS = 'PROJECT | TITLE | QUOTA | USED | PLANNED | REMAINING | TASKS | STATE | CONTINUES | NEXT';
-const NEXT_ROWS = [ 'Comets | Comet monitoring | 10h00 | 10h45 | 0h00 | -0h45 | 2 | exhausted | yes | continues', 'Lunar-2027 | - | - | - | - | - | 1 | next | no | 3h00', 'M31-deep | - | 20h00 | 12h30 | 1h30 | 7h30 | 4 | active | no | 25h00' ];
-
-test('End semester sends END while the semester runs, a hint is confirmed by changeProperty, otherwise by the page', () => {
-	const f = fixture();
-	semesterProperty(f);
-	semesterCommand(f);
-	assert.equal(f.js.schedulerCanEndSemester(), true);
-	assert.match(f.js.schedulerEndSemesterTitle(), /^End the semester now: no task of any project starts until the next semester/);
-	f.view.accountingNote = { name: 'AGENT_SCHEDULER_PROJECT', text: 'old', ok: true };
-	f.js.schedulerEndSemester();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SEMESTER_COMMAND', values: { END: true } });
-	assert.equal(f.modals.length, 0);
-	assert.equal(f.view.accountingNote, null);
-	// without the hint the page asks
-	semesterCommand(f, 'Ok', false, null);
-	f.js.schedulerEndSemester();
-	assert.equal(f.changes.length, 0);
-	assert.equal(f.view.confirm.title, 'End the semester now?');
-	f.js.schedulerConfirmed();
-	assert.deepEqual(f.changes.pop().values, { END: true });
-	// a running task does not block it, the agent writes the balances after the run
-	f.agent('AGENT_SCHEDULER_CURRENT', { CURRENT: '#4.2 M31', REASON: '', STATE: 'RUNNING' });
-	assert.equal(f.js.schedulerCanEndSemester(), true);
-	// not before the start, not after the end, not without the item
-	semesterProperty(f, { START: '2099-01-01T00:00:00Z', END: '' }, 'Ok', false);
-	assert.equal(f.js.schedulerEndSemesterTitle(), 'End semester: the semester has not begun');
-	semesterProperty(f, { END: '2026-09-01T00:00:00Z' }, 'Ok', false);
-	assert.equal(f.js.schedulerEndSemesterTitle(), 'End semester: the semester has ended');
-	f.js.schedulerEndSemester();
-	assert.equal(f.changes.length, 0);
-	semesterProperty(f, {}, 'Ok', false);
-	f.agent('AGENT_SCHEDULER_SEMESTER_COMMAND', { RESET: false });
-	assert.equal(f.js.schedulerCanEndSemester(), false);
-	assert.match(page, /<button[^>]*:disabled="!window\.schedulerCanEndSemester\(\)"[^>]*@click="window\.schedulerEndSemester\(\)">\s*<span class="glyphicons glyphicons-flag" aria-hidden="true"><\/span>End semester/);
-});
-
-test('New semester ends the semester and queues the new one once the agent has accepted the END', () => {
-	const f = fixture();
-	semesterProperty(f);
-	semesterCommand(f);
-	assert.equal(f.js.schedulerCanNewSemester(), true);
-	f.js.schedulerOpenSemesterDialog('new');
-	assert.equal(f.modals.length, 1);
-	const dialog = f.view.semesterDialog;
-	assert.deepEqual([ dialog.mode, dialog.name, dialog.start, dialog.end ], [ 'new', '', '', '' ]);
-	let check = f.js.schedulerSemesterDialogCheck();
-	assert.deepEqual([ check.title, check.button, check.startPlaceholder, check.ok ], [ 'New semester', 'End and start', 'empty = now', false ]);
-	// the name rules of the agent and a name other than the current one
-	for (const [ name, error ] of [ [ '2026b', "the name must differ from the current semester '2026B'" ], [ 'a|b', "the name must not contain '|' or control characters" ], [ 'x'.repeat(41), 'the name has at most 40 characters' ] ]) {
-		dialog.name = name;
-		assert.equal(f.js.schedulerSemesterDialogCheck().nameError, error, name);
-		assert.equal(f.js.schedulerSemesterDialogCheck().ok, false, name);
-	}
-	dialog.name = ' 2027A ';
-	assert.equal(f.js.schedulerSemesterDialogCheck().ok, true);
-	// a start before now and an end before the start are refused, a date alone is expanded
-	dialog.start = '2026-01-01';
-	assert.equal(f.js.schedulerSemesterDialogCheck().startError, 'the start must not be before now');
-	dialog.start = '2099-02-01';
-	dialog.end = '2099-01-31';
-	assert.equal(f.js.schedulerSemesterDialogCheck().endError, 'the end must be after the start');
-	dialog.end = 'soon';
-	assert.equal(f.js.schedulerSemesterDialogCheck().endError, 'the end is not YYYY-MM-DDTHH:MM:SSZ');
-	dialog.start = '';
-	dialog.end = '2099-07-31';
-	check = f.js.schedulerSemesterDialogCheck();
-	assert.deepEqual([ check.start, check.end, check.ok ], [ '', '2099-07-31T23:59:59Z', true ]);
-	// END first; the queue follows the answer of the agent, at its END when the start is empty
-	f.js.schedulerSemesterDialogSend();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SEMESTER_COMMAND', values: { END: true } });
-	assert.equal(f.js.schedulerCanNewSemester(), false);
-	semesterCommand(f, 'Busy', false);
-	assert.equal(f.changes.length, 0);
-	semesterProperty(f, { END: '2026-12-29T10:00:00Z' }, 'Ok', false);
-	semesterCommand(f, 'Ok', false);
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SEMESTER', values: { NEXT_NAME: '2027A', NEXT_START: '2026-12-29T10:00:00Z', NEXT_END: '2099-07-31T23:59:59Z' } });
-	assert.equal(f.view.newSemester, null);
-	// an ended semester: the start is not before its END, which the agent keeps
-	semesterProperty(f, { END: '2026-12-29T10:00:00Z' }, 'Ok', false);
-	f.js.schedulerOpenSemesterDialog('new');
-	dialog.name = '2027A';
-	dialog.start = '2026-12-29T09:00:00Z';
-	assert.equal(f.js.schedulerSemesterDialogCheck().startError, "the start must not be before the end 2026-12-29T10:00:00Z of '2026B'");
-	dialog.start = '2027-01-16';
-	dialog.end = '';
-	f.js.schedulerSemesterDialogSend();
-	assert.deepEqual(f.changes.pop().values, { END: true });
-	// a refusal of the END ends the request, nothing is queued
-	semesterCommand(f, 'Alert', false);
-	assert.equal(f.changes.length, 0);
-	assert.equal(f.view.newSemester, null);
-	// an END cancelled at the hint sends nothing more
-	f.js.changeProperty = () => false;
-	f.js.schedulerOpenSemesterDialog('new');
-	dialog.name = '2027A';
-	f.js.schedulerSemesterDialogSend();
-	assert.equal(f.view.newSemester, null);
-	// a request without an answer stops waiting
-	const g = fixture();
-	semesterProperty(g);
-	semesterCommand(g);
-	g.js.schedulerOpenSemesterDialog('new');
-	g.view.semesterDialog.name = '2027A';
-	g.js.schedulerSemesterDialogSend();
-	assert.notEqual(g.view.newSemester, null);
-	g.timeouts.pop().handler();
-	assert.equal(g.view.newSemester, null);
-	// not before the semester has begun, not while a semester is queued, not for an agent without the queue
-	semesterProperty(g, { START: '2099-01-01T00:00:00Z' }, 'Ok', false);
-	assert.equal(g.js.schedulerNewSemesterTitle(), 'New semester: the semester has not begun, set its start and Save');
-	semesterProperty(g, { NEXT_NAME: '2027A', NEXT_START: '2099-01-16T00:00:00Z' }, 'Ok', false);
-	assert.equal(g.js.schedulerNewSemesterTitle(), 'New semester: a next semester is queued, change or cancel it');
-	g.agent('AGENT_SCHEDULER_SEMESTER', { NAME: '2026B', START: '2026-08-01T00:00:00Z', END: '' });
-	assert.equal(g.js.schedulerCanNewSemester(), false);
-	assert.match(page, /<button[^>]*:disabled="!window\.schedulerCanNewSemester\(\)"[^>]*@click="window\.schedulerOpenSemesterDialog\('new'\)">\s*<span class="glyphicons glyphicons-calendar" aria-hidden="true"><\/span>New semester\.\.\./);
-});
-
-test('the next semester is shown under the current one, queued and changed with its three items only, and cancelled after a confirmation', () => {
-	const f = fixture();
-	// an agent without the queue shows nothing of it
-	f.agent('AGENT_SCHEDULER_SEMESTER', { NAME: '2026B', START: '2026-08-01T00:00:00Z', END: '2099-01-16T00:00:00Z' });
-	assert.equal(f.js.schedulerHasNextSemester(), false);
-	assert.equal(f.js.schedulerCanQueueSemester(), false);
-	assert.match(page, /<div v-if="window\.schedulerHasNextSemester\(\)" class="d-flex/);
-	semesterProperty(f, { END: '' });
-	assert.equal(f.js.schedulerNextSemester(), null);
-	assert.equal(f.js.schedulerQueueSemesterTitle(), 'Queue next semester: the current semester needs an END first');
-	semesterProperty(f, {}, 'Ok', false);
-	assert.equal(f.js.schedulerCanQueueSemester(), true);
-	f.js.schedulerOpenSemesterDialog('queue');
-	const dialog = f.view.semesterDialog;
-	assert.deepEqual([ dialog.mode, dialog.name, dialog.start, dialog.end ], [ 'queue', '', '2099-01-16T00:00:00Z', '' ]);
-	dialog.name = '2027A';
-	let check = f.js.schedulerSemesterDialogCheck();
-	assert.deepEqual([ check.title, check.button, check.ok ], [ 'Queue the next semester', 'Queue', true ]);
-	// no overlap with the current semester, a start is needed
-	dialog.start = '2099-01-15T23:59:59Z';
-	assert.equal(f.js.schedulerSemesterDialogCheck().startError, "the start must not be before the end 2099-01-16T00:00:00Z of '2026B'");
-	dialog.start = '';
-	assert.equal(f.js.schedulerSemesterDialogCheck().ok, false);
-	dialog.start = '2099-01-20';
-	dialog.end = '2099-08-01';
-	// only the three items of the next semester, a draft of the current semester stays
-	f.js.schedulerSemesterInput('name', 'draft');
-	f.js.schedulerSemesterDialogSend();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SEMESTER', values: { NEXT_NAME: '2027A', NEXT_START: '2099-01-20T00:00:00Z', NEXT_END: '2099-08-01T23:59:59Z' } });
-	assert.equal(f.view.semester.dirty, true);
-	// the queued semester with what its quotas change
-	semesterProperty(f, { NEXT_NAME: '2027A', NEXT_START: '2099-01-20T00:00:00Z', NEXT_END: '2099-08-01T23:59:59Z' }, 'Ok', false);
-	projects(f, NEXT_ROWS, NEXT_PROJECTS);
-	const next = f.js.schedulerNextSemester();
-	assert.deepEqual([ next.line, next.quotas ], [ "Next: '2027A' 2099-01-20 00:00 UTC → 2099-08-01 23:59 UTC", 'quotas of 1 project change, 1 project continues, 0 projects expire, 1 project is added' ]);
-	f.view.minute = Date.parse('2026-12-29T12:00:00Z') / 60000;
-	assert.equal(f.js.schedulerSemesterStatus().title, "26316 days left, ends 2099-01-16 00:00 UTC, then '2027A' from 2099-01-20 00:00 UTC");
-	assert.match(page, /:title="window\.schedulerSemesterStatus\(\)\.title"/);
-	f.js.schedulerOpenSemesterDialog('change');
-	assert.deepEqual([ dialog.mode, dialog.name, dialog.start, dialog.end ], [ 'change', '2027A', '2099-01-20T00:00:00Z', '2099-08-01T23:59:59Z' ]);
-	assert.equal(f.js.schedulerSemesterDialogCheck().title, 'Change the next semester');
-	dialog.end = '';
-	f.js.schedulerSemesterDialogSend();
-	assert.deepEqual(f.changes.pop().values, { NEXT_NAME: '2027A', NEXT_START: '2099-01-20T00:00:00Z', NEXT_END: '' });
-	f.js.schedulerCancelNextSemester();
-	assert.equal(f.view.confirm.title, "Cancel the next semester '2027A'?");
-	assert.equal(f.view.confirm.text, 'Its quotas for 2 projects are discarded.');
-	assert.equal(f.view.confirm.button, 'Cancel semester');
-	assert.equal(f.changes.length, 0);
-	f.js.schedulerConfirmed();
-	assert.deepEqual(f.changes.pop().values, { NEXT_NAME: '', NEXT_START: '', NEXT_END: '' });
-});
-
-test('the projects table shows the next quotas and the next-only projects while a next semester is queued', () => {
-	const f = fixture();
-	semesterProperty(f, { NEXT_NAME: '2027A', NEXT_START: '2099-01-16T00:00:00Z' });
-	projects(f, NEXT_ROWS, NEXT_PROJECTS);
-	assert.equal(f.js.schedulerHasColumn('AGENT_SCHEDULER_PROJECTS', 'NEXT'), true);
-	const rows = f.js.schedulerProjectRows();
-	assert.deepEqual(plain(rows.map(row => [ row.PROJECT, row.nextOnly, row.next, row.quota ])), [ [ 'Comets', false, 600, 600 ], [ 'Lunar-2027', true, 180, null ], [ 'M31-deep', false, 1500, 1200 ] ]);
-	assert.deepEqual(plain(rows[1].bar), { used: 0, planned: 0, over: false, tip: 'begins with the next semester, quota 3h00' });
-	// the totals of the current semester leave the next-only project out, the next total takes the quotas that are kept
-	const total = f.js.schedulerProjectTotal();
-	assert.deepEqual([ total.QUOTA, total.USED, total.REMAINING, total.TASKS, total.NEXT ], [ '30h00', '23h15', '6h45', '7', '38h00' ]);
-	assert.equal(f.js.schedulerExhausted(), 1);
-	assert.deepEqual(plain(f.js.schedulerCurrentProjects().map(row => row.PROJECT)), [ 'Comets', 'M31-deep' ]);
-	// a project that continues shows its quota muted, the badge of a next-only project, no Adjust for it
-	assert.match(page, /<th v-if="window\.schedulerHasColumn\('AGENT_SCHEDULER_PROJECTS', 'NEXT'\)" class="text-end"[^>]*>Next<\/th>/);
-	assert.match(page, /:class="window\.schedulerProjectNext\(row\)\.style" :title="window\.schedulerProjectNext\(row\)\.title">\{\{window\.schedulerProjectNext\(row\)\.text\}\}/);
-	assert.deepEqual(plain(f.js.schedulerProjectNext(rows[0])), { text: 'continues 10h00', style: 'scheduler-muted', title: 'no quota of the next semester: continues with its quota' });
-	assert.deepEqual(plain(f.js.schedulerProjectNext(rows[2])), { text: '25h00', style: '', title: 'the quota of the next semester' });
-	assert.deepEqual(plain([ rows[1].QUOTA, rows[1].USED, rows[1].REMAINING, rows[0].NEXT ]), [ '-', '-', '-', 'continues' ]);
-	assert.match(page, /row\.STATE == 'next' \|\| row\.STATE == 'expired' \? 'idle-state'/);
-	assert.match(page, /:disabled="window\.schedulerSelectedProject\(\) == null \|\| window\.schedulerSelectedProject\(\)\.nextOnly \|\|/);
-	// the editor tells when a project begins with the next semester
-	accounting(f, true);
-	f.js.schedulerNew();
-	f.view.editor.text = f.js.schedulerSetKey(f.view.editor.text, 'project', 'lunar-2027');
-	assert.equal(f.js.schedulerEditorProjectWarning(), "project 'lunar-2027' begins with the next semester '2027A': the task will not run before 2099-01-16T00:00:00Z");
-	// without the queue the table is as before
-	projects(f, SAMPLE_PROJECTS, PROJECTS, 'Ok', true);
-	assert.equal(f.js.schedulerHasColumn('AGENT_SCHEDULER_PROJECTS', 'NEXT'), false);
-	assert.equal(f.js.schedulerProjects()[0].next, null);
-});
-
-// AGENT_SCHEDULER_PROJECTS and AGENT_SCHEDULER_PROJECT of an agent with TITLE and CONTINUES, a next semester queued
-const TITLE_ROWS = [
-	'2026B-012 | Comet monitoring | 0h00 | 0h00 | 0h00 | 0h00 | 3 | expired | no | -',
-	'2027A-005 | Supernova follow-up | 20h00 | 12h30 | 1h30 | 7h30 | 4 | active | no | 15h00',
-	'2027A-011 | - | 8h00 | 8h45 | 0h00 | -0h45 | 2 | exhausted | no | expires',
-	'2027B-003 | Lunar occultations | - | - | - | - | 2 | next | no | 10h00',
-	'LP-2025.1 | Long-period variables, large programme | 30h00 | 21h10 | 2h00 | 8h50 | 6 | active | yes | continues',
-	'M31 survey | M31 deep survey | 10h00 | 4h00 | 1h00 | 6h00 | 3 | active | no | expires'
-];
-const titleAgent = f => {
-	f.agent('AGENT_SCHEDULER_PROJECT', { PROJECT: '', QUOTA: '', ADJUST: '', NOTE: '', USED: '', NEXT_QUOTA: '', TITLE: '', CONTINUES: '' });
-	semesterProperty(f, { NAME: '2027A', NEXT_NAME: '2027B', NEXT_START: '2099-01-16T00:00:00Z' });
-	projects(f, TITLE_ROWS, NEXT_PROJECTS);
-};
-
-test('the projects table shows the title, the continues and expired states, the Next of each project and filters by ID or title', () => {
-	const f = fixture();
-	titleAgent(f);
-	const rows = f.js.schedulerProjectRows();
-	assert.deepEqual(plain(rows.map(row => [ row.PROJECT, row.TITLE, row.STATE, row.continues, row.legacy, row.next ])), [
-		[ '2026B-012', 'Comet monitoring', 'expired', false, false, 0 ],
-		[ '2027A-005', 'Supernova follow-up', 'active', false, false, 900 ],
-		[ '2027A-011', '', 'exhausted', false, false, 0 ],
-		[ '2027B-003', 'Lunar occultations', 'next', false, false, 600 ],
-		[ 'LP-2025.1', 'Long-period variables, large programme', 'active', true, false, 1800 ],
-		[ 'M31 survey', 'M31 deep survey', 'active', false, true, 0 ]
+	sample(f);
+	semester(f, '2026.2', '2050-01-01T00:00:00Z', '2050-06-30T23:59:59Z');
+	assert.deepEqual(plain(f.js.schedulerSemesters().map(entry => [ entry.name, entry.property, entry.current, entry.ended, entry.open ])), [
+		[ '2020B', 'AGENT_SCHEDULER_SEMESTER_2020B', false, true, false ],
+		[ '2021A', 'AGENT_SCHEDULER_SEMESTER_2021A', true, false, false ],
+		[ '2026.2', 'AGENT_SCHEDULER_SEMESTER_2026_2', false, false, false ],
+		[ '2099A', 'AGENT_SCHEDULER_SEMESTER_2099A', false, false, true ]
 	]);
-	// the Next cell: the quota, continues with the quota, expires in the warning colour, a dash for a project that has expired
-	assert.deepEqual(plain(rows.map(row => f.js.schedulerProjectNext(row).text)), [ '—', '15h00', 'expires', '10h00', 'continues 30h00', 'expires' ]);
-	assert.equal(f.js.schedulerProjectNext(rows[2]).style, 'text-warning');
-	assert.equal(f.js.schedulerProjectNext(rows[0]).style, 'scheduler-muted');
-	// the total Next takes the quotas, a project that continues with its quota, nothing for one that expires
-	let total = f.js.schedulerProjectTotal();
-	assert.deepEqual([ total.QUOTA, total.USED, total.PLANNED, total.REMAINING, total.TASKS, total.NEXT ], [ '68h00', '46h25', '4h30', '21h35', '20', '55h00' ]);
-	// the summary of the queued semester counts what the switch does
-	assert.equal(f.js.schedulerNextSemester().quotas, 'quotas of 1 project change, 1 project continues, 2 projects expire, 1 project is added');
-	// the filter matches the ID or the title without regard to case, the total covers the rows shown
-	f.view.projectFilter = ' COMET ';
-	assert.deepEqual(plain(f.js.schedulerProjectRows().map(row => row.PROJECT)), [ '2026B-012' ]);
-	total = f.js.schedulerProjectTotal();
-	assert.deepEqual([ total.QUOTA, total.TASKS ], [ '0h00', '3' ]);
-	f.view.projectFilter = '2027a';
-	assert.deepEqual(plain(f.js.schedulerProjectRows().map(row => row.PROJECT)), [ '2027A-005', '2027A-011' ]);
-	f.view.projectFilter = 'nothing';
-	assert.equal(f.js.schedulerProjectRows().length, 0);
-	assert.match(page, /No project matches the filter\./);
-	f.view.projectFilter = '';
-	// the filters of the tasks and the history label a project with its title
-	const options = plain(f.js.schedulerProjectOptions([]).map(option => option.label));
-	assert.deepEqual(options, [ 'All projects', '2026B-012 — Comet monitoring', '2027A-005 — Supernova follow-up', '2027A-011', '2027B-003 — Lunar occultations', 'LP-2025.1 — Long-period variables, large programme', 'M31 survey — M31 deep survey', 'No project' ]);
-	// the markup: the title after the project, a muted dash when empty, the warning of an ID outside the rule, the badges of the state
-	assert.match(page, /<th>Project<\/th><th>Title<\/th><th class="text-end">Quota<\/th>/);
-	assert.match(page, /\{\{row\.TITLE == '' \? '—' : row\.TITLE\}\}/);
-	assert.match(page, /<span v-if="row\.legacy" class="glyphicons glyphicons-warning-sign text-warning ms-1" title="not a project ID by the current rule"/);
-	assert.match(page, /row\.STATE == 'expired' \? 'no quota in this semester'/);
-	assert.match(page, /<span v-if="row\.continues" class="badge scheduler-badge idle-state ms-1"[^>]*>continues<\/span>/);
-	assert.match(page, /'scheduler-exhausted': row\.STATE == 'exhausted' \}/);
-	assert.match(page, /placeholder="ID or title"[^>]*:value="window\.schedulerView\.projectFilter"/);
+	// AGENT_SCHEDULER_PROJECTS does not match the prefix of the project properties
+	assert.equal(f.js.schedulerFindSemester('2026.2').property, 'AGENT_SCHEDULER_SEMESTER_2026_2');
+	assert.equal(f.js.schedulerIsAccountingProperty('AGENT_SCHEDULER_PROJECTS'), false);
+	assert.equal(f.js.schedulerIsAccountingProperty('AGENT_SCHEDULER_PROJECT_M31-deep'), true);
+	// the column header: the name, a short line, the full times in the tooltip
+	const columns = plain(f.js.schedulerSemesters().map(entry => f.js.schedulerSemesterColumn(entry).line));
+	assert.deepEqual(columns, [ 'ended 12-31', 'current, to 12-31', 'from 01-01', 'from 01-01, open' ]);
+	assert.equal(f.js.schedulerSemesterColumn(f.js.schedulerFindSemester('2021a')).title, '2021A: 2021-01-01 00:00 UTC to 2098-12-31 23:59 UTC, the current semester; opens the semester');
+	assert.match(page, /@click="window\.schedulerOpenSemester\(semester\.name\)"/);
+	// the cells of a project: the hours of the agent as the page shows them, empty for no allocation
+	const row = f.js.schedulerFindProject('m31-DEEP');
+	assert.deepEqual(plain([ '2020B', '2021A', '2099A' ].map(name => f.js.schedulerCell(row, name).value)), [ '', '20h00', '12h30' ]);
+	assert.equal(f.js.schedulerCell(row, 'TITLE').value, '');
+	assert.equal(f.js.schedulerProjectHours('Comets', '2020b'), '8');
 });
 
-test('the Edit dialog keeps the ID, sends TITLE and CONTINUES, and the Add dialog takes a title', () => {
+test('the semester bar and the side panel follow AGENT_SCHEDULER_CURRENT_SEMESTER and its state', () => {
 	const f = fixture();
-	titleAgent(f);
-	const dialog = f.view.projectDialog;
-	f.view.project = 'lp-2025.1';
-	f.js.schedulerOpenProjectDialog('edit');
-	assert.deepEqual(plain([ dialog.name, dialog.title, dialog.quota, dialog.next, dialog.continues ]), [ 'LP-2025.1', 'Long-period variables, large programme', '30', '', true ]);
-	let check = f.js.schedulerProjectDialogCheck();
-	assert.deepEqual(plain([ check.title, check.button, check.titleShown, check.continuesShown, check.nextPlaceholder, check.ok ]), [ "Edit the project 'LP-2025.1'", 'Change', true, true, 'empty = continues', true ]);
-	assert.match(page, /:readonly="window\.schedulerView\.projectDialog\.mode != 'add'"/);
-	assert.match(page, /The project ID is assigned by the committee and cannot be changed/);
-	// an unchanged title is kept, the flag is always sent
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'LP-2025.1', QUOTA: '30', ADJUST: '', NOTE: '', TITLE: '', CONTINUES: 'yes', NEXT_QUOTA: '' });
-	// a cleared title is "-", the checkbox off makes the empty next quota expire
-	f.js.schedulerOpenProjectDialog('edit');
-	dialog.title = ' ';
-	dialog.continues = false;
-	assert.equal(f.js.schedulerProjectDialogCheck().nextPlaceholder, 'empty = expires');
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'LP-2025.1', QUOTA: '30', ADJUST: '', NOTE: '', TITLE: '-', CONTINUES: 'no', NEXT_QUOTA: '' });
-	// a title with '|', a control character or more than 127 bytes is refused with the text of the agent
-	f.js.schedulerOpenProjectDialog('edit');
-	for (const title of [ 'a|b', 'a\tb', 'x'.repeat(128), '\u00e9'.repeat(64) ]) {
-		dialog.title = title;
-		check = f.js.schedulerProjectDialogCheck();
-		assert.deepEqual([ check.titleError, check.ok ], [ "Project 'LP-2025.1' rejected: TITLE has at most 127 bytes, without '|' or control characters", false ], title);
-	}
-	dialog.title = 'x'.repeat(127);
-	assert.equal(f.js.schedulerProjectDialogCheck().ok, true);
-	// an expired project opens without its quota of 0, a title alone is sent without a quota, a quota revives it
-	f.view.project = '2026B-012';
-	f.js.schedulerOpenProjectDialog('edit');
-	assert.deepEqual(plain([ dialog.quota, dialog.next, f.js.schedulerProjectDialogCheck().quotaPlaceholder, f.js.schedulerProjectDialogCheck().ok ]), [ '', '', 'expired: a quota revives it', false ]);
-	dialog.title = 'Comets';
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: '2026B-012', QUOTA: '', ADJUST: '', NOTE: '', TITLE: 'Comets', CONTINUES: 'no', NEXT_QUOTA: '' });
-	f.js.schedulerOpenProjectDialog('edit');
-	dialog.quota = '5';
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: '2026B-012', QUOTA: '5', ADJUST: '', NOTE: '', TITLE: '', CONTINUES: 'no', NEXT_QUOTA: '' });
-	// a next-only project changes its title and flag with its next quota
-	f.view.project = '2027B-003';
-	f.js.schedulerOpenProjectDialog('edit');
-	dialog.continues = true;
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: '2027B-003', QUOTA: '', ADJUST: '', NOTE: '', TITLE: '', CONTINUES: 'yes', NEXT_QUOTA: '10' });
-	// a legacy ID is changed like any project; Add takes a new project ID with its title
-	f.view.project = 'M31 survey';
-	f.js.schedulerOpenProjectDialog('edit');
-	assert.equal(f.js.schedulerProjectDialogCheck().nameError, '');
-	f.js.schedulerOpenProjectDialog('add');
-	assert.deepEqual(plain([ dialog.title, dialog.continues ]), [ '', false ]);
-	dialog.name = 'NGC 891_halo';
-	dialog.title = 'Edge-on galaxy halo';
-	dialog.quota = '12';
-	assert.deepEqual(plain([ f.js.schedulerProjectDialogCheck().nameError, f.js.schedulerProjectDialogCheck().nextPlaceholder, f.js.schedulerProjectDialogCheck().ok ]), [ "Project 'NGC 891_halo' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes", 'empty = expires', false ]);
-	dialog.name = 'm31 SURVEY';
-	assert.deepEqual(plain([ f.js.schedulerProjectDialogCheck().nameError, f.js.schedulerProjectDialogCheck().exists ]), [ '', "'M31 survey' exists: its quota is changed" ]);
-	dialog.name = 'NGC891-halo';
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'NGC891-halo', QUOTA: '12', ADJUST: '', NOTE: '', TITLE: 'Edge-on galaxy halo', CONTINUES: 'no', NEXT_QUOTA: '' });
-	assert.equal(f.view.project, 'NGC891-halo');
-});
-
-test('End semester tells what the switch to a queued semester does and asks once', () => {
-	const f = fixture();
-	titleAgent(f);
-	semesterCommand(f);
-	f.js.schedulerEndSemester();
-	assert.equal(f.changes.length, 0);
-	assert.equal(f.view.confirm.title, 'End the semester now?');
-	assert.equal(f.view.confirm.text, "No task of any project starts until the next semester; the closing balances of the projects are written to the history. Then '2027B' follows: quotas of 1 project change, 1 project continues, 2 projects expire, 1 project is added.");
-	// the hint of the agent is set aside while the change is sent, so changeProperty does not ask again, and kept afterwards
-	let hints = 'unset';
-	f.js.changeProperty = (device, name, values) => { hints = f.js.schedulerItem(name, 'END').hints; f.changes.push(plain({ device, name, values })); return true; };
-	f.js.schedulerConfirmed();
-	assert.equal(hints, null);
-	assert.deepEqual(f.changes.pop().values, { END: true });
-	assert.match(f.js.schedulerItem('AGENT_SCHEDULER_SEMESTER_COMMAND', 'END').hints, /^warn_on_set:/);
-});
-
-test('the project dialog sends NEXT_QUOTA only while a next semester is queued, "-" for a quota emptied', () => {
-	const f = fixture();
-	f.agent('AGENT_SCHEDULER_PROJECT', { PROJECT: '', QUOTA: '', ADJUST: '', NOTE: '', USED: '', NEXT_QUOTA: '' });
-	semesterProperty(f);
-	projects(f);
-	// without a queue the request is as before
-	f.view.project = 'Comets';
-	f.js.schedulerOpenProjectDialog('edit');
-	assert.equal(f.js.schedulerProjectDialogCheck().nextShown, false);
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'Comets', QUOTA: '10', ADJUST: '', NOTE: '' });
-	semesterProperty(f, { NEXT_NAME: '2027A', NEXT_START: '2099-01-16T00:00:00Z' }, 'Ok', false);
-	projects(f, NEXT_ROWS, NEXT_PROJECTS);
-	// the field opens with the queued quota, emptied it sends "-"
-	f.view.project = 'M31-deep';
-	f.js.schedulerOpenProjectDialog('edit');
-	const dialog = f.view.projectDialog;
-	assert.equal(dialog.next, '25');
-	assert.equal(f.js.schedulerProjectDialogCheck().nextShown, true);
-	// an agent without CONTINUES keeps the quota of a project without a next quota
-	assert.equal(f.js.schedulerProjectDialogCheck().nextPlaceholder, 'empty = continues');
-	assert.match(page, /:placeholder="check\.nextPlaceholder"/);
-	dialog.next = 'x';
-	assert.equal(f.js.schedulerProjectDialogCheck().ok, false);
-	dialog.next = '';
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'M31-deep', QUOTA: '20', ADJUST: '', NOTE: '', NEXT_QUOTA: '-' });
-	// a project that continues sends nothing for it, a number sets one
-	f.view.project = 'Comets';
-	f.js.schedulerOpenProjectDialog('edit');
-	assert.equal(dialog.next, '');
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'Comets', QUOTA: '10', ADJUST: '', NOTE: '', NEXT_QUOTA: '' });
-	f.js.schedulerOpenProjectDialog('edit');
-	dialog.next = ' 12 ';
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'Comets', QUOTA: '10', ADJUST: '', NOTE: '', NEXT_QUOTA: '12' });
-	// a new project with only a next quota begins with the next semester
-	f.js.schedulerOpenProjectDialog('add');
-	dialog.name = 'Asteroids';
-	assert.equal(f.js.schedulerProjectDialogCheck().ok, false);
-	dialog.next = '4';
-	let check = f.js.schedulerProjectDialogCheck();
-	assert.deepEqual([ check.ok, check.nextOnly ], [ true, "'Asteroids' begins with the next semester '2027A'" ]);
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'Asteroids', QUOTA: '', ADJUST: '', NOTE: '', NEXT_QUOTA: '4' });
-	// a next-only project opens with its next quota, a quota makes it a current project too
-	f.view.project = 'Lunar-2027';
-	f.js.schedulerOpenProjectDialog('edit');
-	assert.deepEqual([ dialog.quota, dialog.next ], [ '', '3' ]);
-	dialog.quota = '1';
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'Lunar-2027', QUOTA: '1', ADJUST: '', NOTE: '', NEXT_QUOTA: '3' });
-});
-
-test('a new project needs a project ID and a quota, an existing name changes its quota', () => {
-	const f = fixture();
-	projects(f);
-	projectProperty(f);
-	f.js.schedulerOpenProjectDialog('add');
-	assert.equal(f.modals.length, 1);
-	const dialog = f.view.projectDialog;
-	assert.deepEqual([ dialog.mode, dialog.name, dialog.quota ], [ 'add', '', '' ]);
-	dialog.name = 'M31|deep';
-	dialog.quota = '12.5';
-	let check = f.js.schedulerProjectDialogCheck();
-	assert.deepEqual([ check.title, check.button, check.nameError, check.ok ], [ 'Add a project', 'Add', "Project 'M31|deep' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes", false ]);
-	f.js.schedulerProjectDialogSend();
-	assert.equal(f.changes.length, 0);
-	// the rule of the agent: 1 to 56 ASCII letters, digits, dots and dashes
-	for (const name of [ 'NGC 7000', 'NGC_7000', "O'Hara", 'Caf\u00e9', 'x'.repeat(57) ]) {
-		dialog.name = name;
-		assert.equal(f.js.schedulerProjectDialogCheck().nameError, "Project '" + name + "' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes", name);
-	}
-	for (const name of [ '2027A-001', 'P112.C-0034', 'x'.repeat(56) ]) {
-		dialog.name = name;
-		assert.equal(f.js.schedulerProjectDialogCheck().nameError, '', name);
-	}
-	dialog.name = ' NGC7000 ';
-	for (const quota of [ '', 'abc', '1e3', '100001', '-1', '12.5.1' ]) {
-		dialog.quota = quota;
-		assert.equal(f.js.schedulerProjectDialogCheck().ok, false, quota);
-	}
-	dialog.quota = ' 12.5 ';
-	check = f.js.schedulerProjectDialogCheck();
-	assert.deepEqual([ check.nameError, check.exists, check.ok ], [ '', '', true ]);
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_PROJECT', values: { PROJECT: 'NGC7000', QUOTA: '12.5', ADJUST: '', NOTE: '' } });
-	dialog.name = '';
-	dialog.quota = '1';
-	assert.equal(f.js.schedulerProjectDialogCheck().ok, false);
-	dialog.name = 'comets';
-	check = f.js.schedulerProjectDialogCheck();
-	assert.deepEqual([ check.exists, check.ok ], [ "'Comets' exists: its quota is changed", true ]);
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop().values, { PROJECT: 'comets', QUOTA: '1', ADJUST: '', NOTE: '' });
-});
-
-test('an edit sends the stored name of the selected project', () => {
-	const f = fixture();
-	projects(f);
-	projectProperty(f);
-	f.js.schedulerOpenProjectDialog('edit');
-	assert.equal(f.modals.length, 0);
-	f.view.project = 'm31-DEEP';
-	assert.equal(f.js.schedulerSelectedProject().PROJECT, 'M31-deep');
-	f.js.schedulerOpenProjectDialog('edit');
-	const dialog = f.view.projectDialog;
-	assert.deepEqual([ dialog.mode, dialog.name, dialog.quota ], [ 'edit', 'M31-deep', '20' ]);
-	assert.deepEqual([ f.js.schedulerProjectDialogCheck().title, f.js.schedulerProjectDialogCheck().button ], [ "Edit the project 'M31-deep'", 'Change' ]);
-	dialog.quota = ' 25 ';
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_PROJECT', values: { PROJECT: 'M31-deep', QUOTA: '25', ADJUST: '', NOTE: '' } });
-	// a row double clicked is selected and opened in the dialog
-	assert.match(page, /@dblclick="window\.schedulerView\.project = row\.PROJECT; window\.schedulerOpenProjectDialog\('edit'\)"/);
-});
-
-test('an adjustment needs hours other than 0 and a note, and previews the used and remaining time', () => {
-	const f = fixture();
-	projects(f);
-	projectProperty(f);
-	f.view.project = 'M31-deep';
-	f.js.schedulerOpenProjectDialog('adjust');
-	const dialog = f.view.projectDialog;
-	assert.deepEqual([ dialog.mode, dialog.name, dialog.hours, dialog.note ], [ 'adjust', 'M31-deep', '', '' ]);
-	dialog.hours = '+1.5';
-	let check = f.js.schedulerProjectDialogCheck();
-	assert.deepEqual([ check.title, check.button, check.preview, check.previewAlert, check.ok ], [ "Adjust the used time of 'M31-deep'", 'Adjust', 'Used 12h30 → 14h00, remaining 7h30 → 6h00', false, false ]);
-	dialog.note = 'guider failure';
-	assert.equal(f.js.schedulerProjectDialogCheck().ok, true);
-	for (const hours of [ '0', '-0.0', '', 'x', '100001' ]) {
-		dialog.hours = hours;
-		assert.equal(f.js.schedulerProjectDialogCheck().ok, false, hours);
-	}
-	dialog.hours = '-13';
-	check = f.js.schedulerProjectDialogCheck();
-	assert.deepEqual([ check.preview, check.previewAlert, check.ok ], [ 'Used 12h30 → -0h30, remaining 7h30 → 20h30', true, true ]);
-	dialog.note = 'x'.repeat(512);
-	assert.equal(f.js.schedulerProjectDialogCheck().ok, false);
-	dialog.note = ' dome closed early ';
-	dialog.hours = '-0.75';
-	f.js.schedulerProjectDialogSend();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_PROJECT', values: { PROJECT: 'M31-deep', QUOTA: '', ADJUST: '-0.75', NOTE: 'dome closed early' } });
-});
-
-test('a project is deleted after a confirmation that names its tasks', () => {
-	const f = fixture();
-	projects(f, SAMPLE_PROJECTS.concat([ 'Idle | 1h00 | 0h00 | 0h00 | 1h00 | 0 | active', 'One | 1h00 | 0h00 | 0h00 | 1h00 | 1 | active' ]));
-	f.agent('AGENT_SCHEDULER_DELETE_PROJECT', { PROJECT: '' });
-	f.view.project = 'comets';
-	f.js.schedulerConfirmDeleteProject();
-	assert.equal(f.view.confirm.title, "Delete the project 'Comets'?");
-	assert.equal(f.view.confirm.text, "Its used time and quota are removed. While the accounting is on, its 2 tasks will not run: they are DEFERRED as 'unknown project'.");
-	assert.equal(f.changes.length, 0);
-	f.js.schedulerConfirmed();
-	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_DELETE_PROJECT', values: { PROJECT: 'Comets' } });
-	f.view.project = 'Idle';
-	f.js.schedulerConfirmDeleteProject();
-	assert.equal(f.view.confirm.text, 'Its used time and quota are removed.');
-	f.view.project = 'One';
-	f.js.schedulerConfirmDeleteProject();
-	assert.equal(f.view.confirm.text, "Its used time and quota are removed. While the accounting is on, its 1 task will not run: it is DEFERRED as 'unknown project'.");
-});
-
-test('the answers of the agent to the accounting requests are shown, also from a message of its own', () => {
-	const f = fixture();
-	const items = { PROJECT: '', QUOTA: '', ADJUST: '', NOTE: '', USED: '' };
-	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_PROJECT', items, 'Alert', false, { message: "Project 'X' rejected: an ADJUST needs a NOTE" });
-	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_PROJECT', text: "Project 'X' rejected: an ADJUST needs a NOTE", ok: false });
-	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_PROJECT', items, 'Ok', false, { message: "Project 'M31-deep' adjusted by +1h30 (guider failure), used 14h00 of 20h00" });
-	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_PROJECT', text: "Project 'M31-deep' adjusted by +1h30 (guider failure), used 14h00 of 20h00", ok: true });
-	// an update without a message keeps the note
-	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_PROJECT', items, 'Ok', false);
-	assert.equal(f.view.accountingNote.ok, true);
-	f.agent('AGENT_SCHEDULER_DELETE_PROJECT', { PROJECT: '' }, 'Alert', false);
-	f.message('AGENT_SCHEDULER_DELETE_PROJECT', "Project 'Y' not found");
-	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_DELETE_PROJECT', text: "Project 'Y' not found", ok: false });
-	f.agent('AGENT_SCHEDULER_SEMESTER_COMMAND', { RESET: false }, 'Alert', false);
-	f.message('AGENT_SCHEDULER_SEMESTER_COMMAND', "Semester reset refused: task 'M31' is running");
-	assert.equal(f.view.accountingNote.text, "Semester reset refused: task 'M31' is running");
-	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_ACCOUNTING', { ENABLED: true, DISABLED: false }, 'Ok', false, { message: 'Project time accounting enabled' });
-	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_ACCOUNTING', text: 'Project time accounting enabled', ok: true });
-	// the messages of other properties and of other agents are not shown here
-	f.view.accountingNote = null;
-	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_TASKS', { HEADER: TASKS }, 'Alert', false, { message: 'something else' });
-	f.message('AGENT_SCHEDULER_HOOKS', 'a hook message');
-	f.publish('Scheduler Agent @ remote', 'AGENT_SCHEDULER_PROJECT', items, 'Alert', true, { message: "Project 'Z' not found" });
-	assert.equal(f.view.accountingNote, null);
-});
-
-test('the side panel shows the semester and the exhausted projects only while the accounting is on', () => {
-	const f = fixture();
-	projects(f);
-	accounting(f, false);
-	assert.equal(f.js.schedulerAccountingOn(), false);
-	assert.match(page, /<template v-if="window\.schedulerAccountingOn\(\)">\s*<div class="scheduler-heading">\s*Semester/);
-	accounting(f, true, false);
-	assert.equal(f.js.schedulerAccountingOn(), true);
-	assert.equal(f.js.schedulerExhausted(), 1);
-	projects(f, SAMPLE_PROJECTS.slice(1), PROJECTS, 'Ok', true);
-	assert.equal(f.js.schedulerExhausted(), 0);
-	// the tile opens the Projects tab, an open editor stays open
+	sample(f);
+	const bar = () => { const value = f.js.schedulerSemesterBar(); return [ value.name, value.light, value.span, value.left, value.next, value.detail, value.alert ]; };
+	assert.deepEqual(bar(), [ '2021A', 'ok-state', '2021-01-01 00:00 – 2098-12-31 23:59 UTC', '10d 10h left', 'next: 2099A from 2099-01-01 00:00 UTC', 'ends 2098-12-31 23:59 UTC · next 2099A', false ]);
+	current(f, { NAME: '2099A', START: '2099-01-01T00:00:00Z', END: '', LEFT: 'open', NEXT: '' }, 'Ok', false);
+	assert.deepEqual(bar(), [ '2099A', 'ok-state', 'from 2099-01-01 00:00 UTC', 'open', '', 'from 2099-01-01 00:00 UTC, no end', false ]);
+	current(f, { NEXT: '2099A' }, 'Alert', false);
+	assert.deepEqual(bar(), [ 'none', 'alert-state', '', 'no current semester', 'next: 2099A from 2099-01-01 00:00 UTC', 'next: 2099A from 2099-01-01 00:00 UTC', true ]);
+	// accounting off: the same values, the badge Idle
+	current(f, { NAME: '2021A', START: '2021-01-01T00:00:00Z', END: '2098-12-31T23:59:59Z', LEFT: '10d 10h', NEXT: '2099A' }, 'Idle', false);
+	assert.equal(f.js.schedulerSemesterBar().light, 'idle-state');
+	// the side panel block only while the accounting is on, the tile opens the Projects tab and an open editor stays open
+	assert.match(page, /<template v-if="window\.schedulerAccountingOn\(\)">\s*<template v-for="bar in \[ window\.schedulerSemesterBar\(\) \]" :key="'semester'">\s*<div class="scheduler-heading">\s*Semester/);
 	f.js.schedulerNew();
 	f.js.schedulerShowProjects();
 	assert.equal(f.view.tab, 'projects');
 	assert.equal(f.view.editor.open, true);
 	assert.match(page, /role="button" tabindex="0"[^>]*@click="window\.schedulerShowProjects\(\)" @keydown\.enter="window\.schedulerShowProjects\(\)"/);
+});
+
+test('an hours cell sends its item alone, keeps the draft until the answer, and marks a refusal', () => {
+	const f = fixture();
+	sample(f);
+	const row = () => f.js.schedulerFindProject('M31-deep');
+	const cell = name => { const value = f.js.schedulerCell(row(), name); return [ value.value, value.sent, value.invalid, value.note ]; };
+	f.js.schedulerCellInput(row(), '2021A', '18');
+	assert.deepEqual(cell('2021A'), [ '18', false, false, '' ]);
+	f.js.schedulerCellCommit(row(), '2021A', '18');
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_PROJECT_M31-deep', values: { '2021A': '18' } });
+	assert.deepEqual(cell('2021A'), [ '18', true, false, 'sent' ]);
+	// a re-render or a Busy update keeps the draft, the first answer that is not Busy drops it
+	project(f, 'M31-deep', '', { '2020B': '', '2021A': '20', '2099A': '12.5' }, 'Busy', false);
+	assert.deepEqual(cell('2021A'), [ '18', true, false, 'sent' ]);
+	project(f, 'M31-deep', '', { '2020B': '', '2021A': '18', '2099A': '12.5' }, 'Ok', false, { message: "Project 'M31-deep' hours in '2021A' 18h00 (was 20h00)" });
+	assert.deepEqual(cell('2021A'), [ '18h00', false, false, '' ]);
+	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_PROJECT_M31-deep', text: "Project 'M31-deep' hours in '2021A' 18h00 (was 20h00)", ok: true });
+	// the format the page shows is taken too, an unchanged value sends nothing
+	f.js.schedulerCellCommit(row(), '2099A', '12h45');
+	assert.deepEqual(f.changes.pop().values, { '2099A': '12.75' });
+	project(f, 'M31-deep', '', { '2020B': '', '2021A': '18', '2099A': '12.5' }, 'Alert', false, { message: "Project 'M31-deep' rejected: ..." });
+	assert.deepEqual(cell('2099A'), [ '12h30', false, true, '' ]);
+	f.js.schedulerCellInput(row(), '2099A', '12h30');
+	assert.deepEqual(cell('2099A'), [ '12h30', false, false, '' ]);
+	f.js.schedulerCellCommit(row(), '2099A', '12.5');
+	assert.equal(f.changes.length, 0);
+	assert.deepEqual(cell('2099A'), [ '12h30', false, false, '' ]);
+	// invalid input is marked and not sent, and stays when the cell is left
+	f.js.schedulerCellInput(row(), '2099A', 'lots');
+	f.js.schedulerCellCommit(row(), '2099A', 'lots');
+	f.js.schedulerCellBlur(row(), '2099A');
+	assert.equal(f.changes.length, 0);
+	assert.deepEqual(cell('2099A'), [ 'lots', false, true, '0 to 100000 hours' ]);
+	// leaving a cell without a change drops what is typed
+	f.js.schedulerCellInput(row(), '2020B', '3');
+	f.js.schedulerCellBlur(row(), '2020B');
+	assert.deepEqual(cell('2020B'), [ '', false, false, '' ]);
+	// clearing the current cell of a project that used time is refused by the page; another semester is sent
+	f.js.schedulerCellInput(row(), '2021A', '');
+	f.js.schedulerCellCommit(row(), '2021A', '');
+	assert.equal(f.changes.length, 0);
+	assert.deepEqual(cell('2021A'), [ '', false, true, 'set 0 instead' ]);
+	f.js.schedulerCellCommit(row(), '2099A', '');
+	assert.deepEqual(f.changes.pop().values, { '2099A': '' });
+	f.js.schedulerCellCommit(row(), '2020B', '');
+	assert.equal(f.changes.length, 0);
+	// a project ID with a dot: the property name with '_', the item the real semester name
+	projects(f, SAMPLE_PROJECTS.concat([ 'P112.C-0034 | - | - | - | - | - | - | - | 0 | no allocation' ]), PROJECTS, 'Ok', false);
+	project(f, 'P112.C-0034', '', { '2021A': '' });
+	f.js.schedulerCellCommit(f.js.schedulerFindProject('p112.c-0034'), '2021A', '1.25');
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_PROJECT_P112_C-0034', values: { '2021A': '1.25' } });
+	assert.match(page, /@input="window\.schedulerCellInput\(row, semester\.name, \$event\.target\.value\)" @change="window\.schedulerCellCommit\(row, semester\.name, \$event\.target\.value\)" @keydown\.enter="\$event\.target\.blur\(\)" @blur="window\.schedulerCellBlur\(row, semester\.name\)"/);
+	assert.match(page, /'scheduler-draft': cell\.sent/);
+	// a deleted project property takes its drafts with it, another agent drops them all
+	f.js.schedulerCellInput(row(), '2020B', '3');
+	f.js.onDeleteProperty(f.devices['Scheduler Agent']['AGENT_SCHEDULER_PROJECT_M31-deep']);
+	assert.deepEqual(Object.keys(f.view.settingDraft).filter(key => key.startsWith('AGENT_SCHEDULER_PROJECT_M31-deep.')), []);
+	f.view.cellInvalid['AGENT_SCHEDULER_PROJECT_Comets.2021A'] = true;
+	f.js.schedulerSelectAgent('Scheduler Agent');
+	assert.deepEqual(plain(f.view.cellInvalid), { });
+});
+
+test('a refused cell is marked only until the next answer of its project that is not an Alert', () => {
+	const f = fixture();
+	sample(f);
+	const row = () => f.js.schedulerFindProject('M31-deep');
+	const cell = name => { const value = f.js.schedulerCell(row(), name); return [ value.value, value.invalid, value.note ]; };
+	f.js.schedulerCellInput(row(), '2099A', '200000');
+	f.js.schedulerCellCommit(row(), '2099A', '200000');
+	f.js.schedulerCellBlur(row(), '2099A');
+	f.js.schedulerCellCommit(row(), '2021A', '25');
+	f.changes.length = 0;
+	project(f, 'M31-deep', '', { '2020B': '', '2021A': '20', '2099A': '12.5' }, 'Alert', false, { message: "Project 'M31-deep' rejected: ..." });
+	assert.deepEqual(cell('2021A'), [ '20h00', true, '' ]);
+	// a later successful edit of the title of the same project drops the mark, the local note of the invalid input stays
+	f.js.schedulerCellCommit(row(), 'TITLE', 'Andromeda');
+	project(f, 'M31-deep', 'Andromeda', { '2020B': '', '2021A': '20', '2099A': '12.5' }, 'Ok', false, { message: "Project 'M31-deep' title 'Andromeda'" });
+	assert.deepEqual(cell('2021A'), [ '20h00', false, '' ]);
+	assert.deepEqual(cell('2099A'), [ '200000', true, '0 to 100000 hours' ]);
+	// another client changes the refused cell: the value of the agent is shown unmarked
+	f.js.schedulerCellCommit(row(), '2020B', '4');
+	project(f, 'M31-deep', 'Andromeda', { '2020B': '', '2021A': '20', '2099A': '12.5' }, 'Alert', false);
+	assert.equal(cell('2020B')[1], true);
+	project(f, 'M31-deep', 'Andromeda', { '2020B': '3', '2021A': '20', '2099A': '12.5' }, 'Busy', false);
+	assert.equal(cell('2020B')[1], true);
+	project(f, 'M31-deep', 'Andromeda', { '2020B': '3', '2021A': '20', '2099A': '12.5' }, 'Ok', false);
+	assert.deepEqual(cell('2020B'), [ '3h00', false, '' ]);
+	// an answer of another project keeps the mark
+	f.js.schedulerCellCommit(row(), '2020B', '5');
+	project(f, 'M31-deep', 'Andromeda', { '2020B': '3', '2021A': '20', '2099A': '12.5' }, 'Alert', false);
+	project(f, 'Comets', 'Comet monitoring', { '2020B': '8', '2021A': '10', '2099A': '' }, 'Ok', false);
+	assert.equal(cell('2020B')[1], true);
+});
+
+test('the title is edited inline and sent as TITLE', () => {
+	const f = fixture();
+	sample(f);
+	const row = () => f.js.schedulerFindProject('Comets');
+	assert.equal(f.js.schedulerCell(row(), 'TITLE').value, 'Comet monitoring');
+	f.js.schedulerCellInput(row(), 'TITLE', 'a|b');
+	f.js.schedulerCellCommit(row(), 'TITLE', 'a|b');
+	assert.equal(f.changes.length, 0);
+	assert.equal(f.js.schedulerCell(row(), 'TITLE').invalid, true);
+	f.js.schedulerCellCommit(row(), 'TITLE', ' Comet monitoring ');
+	assert.equal(f.changes.length, 0);
+	f.js.schedulerCellCommit(row(), 'TITLE', ' Comets of 2021 ');
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_PROJECT_Comets', values: { TITLE: 'Comets of 2021' } });
+	f.js.schedulerCellCommit(row(), 'TITLE', '');
+	assert.deepEqual(f.changes.pop().values, { TITLE: '' });
+	// no Edit button and no project dialog
+	assert.equal(/schedulerOpenProjectDialog|id="scheduler-project"/.test(page), false);
+});
+
+test('New semester checks the rules of the agent and sends ADD_SEMESTER', () => {
+	const f = fixture();
+	sample(f);
+	f.js.schedulerOpenNewSemester();
+	assert.equal(f.modals.length, 1);
+	const dialog = f.view.newSemesterDialog;
+	const check = () => { const value = f.js.schedulerNewSemesterCheck(); return [ value.nameError, value.startError, value.endError, value.warning, value.ok ]; };
+	Object.assign(dialog, { name: 'title', start: '', end: '', from: '' });
+	assert.deepEqual(check(), [ 'a semester name is 1 to 32 ASCII letters, digits, dots and dashes, not TITLE or PROJECT', '', '', '', false ]);
+	dialog.name = '2021a';
+	assert.equal(check()[0], "'2021a' exists");
+	dialog.name = '2099B';
+	dialog.start = '2099-06-01';
+	// a date alone is the start of that day, the open last semester ends the second before
+	assert.deepEqual(check(), [ '', '', '', "'2099A' will end at 2099-05-31T23:59:59Z", true ]);
+	assert.equal(f.js.schedulerNewSemesterCheck().start, '2099-06-01T00:00:00Z');
+	dialog.end = '2099-12-31';
+	assert.equal(f.js.schedulerNewSemesterCheck().end, '2099-12-31T23:59:59Z');
+	dialog.end = '2099-05-01';
+	assert.deepEqual(check(), [ '', '', 'END must be after START', '', false ]);
+	dialog.end = 'soon';
+	assert.equal(check()[2], "END 'soon' is not YYYY-MM-DDTHH:MM:SSZ");
+	dialog.end = '';
+	dialog.start = '2020-12-01';
+	assert.equal(check()[2], "only the last semester can be open, '2021A' starts at 2021-01-01T00:00:00Z");
+	dialog.end = '2020-12-15';
+	assert.equal(check()[1], "it overlaps '2020B', 2020-07-01T00:00:00Z to 2020-12-31T23:59:59Z");
+	dialog.start = '2019-01-01';
+	dialog.end = '2019-12-31';
+	assert.deepEqual(check(), [ '', '', '', '', true ]);
+	// the semesters to copy from, the latest first, and what the copy does
+	assert.deepEqual(plain(f.js.schedulerCopyOptions()), [ '2099A', '2021A', '2020B' ]);
+	dialog.from = '2021A';
+	assert.equal(f.js.schedulerNewSemesterCheck().copy, 'the hours of 2 projects in 2021A become their hours in 2099B, with nothing used');
+	f.view.accountingNote = { name: 'AGENT_SCHEDULER_ADJUST', text: 'old', ok: true };
+	f.js.schedulerNewSemesterSend();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_ADD_SEMESTER', values: { NAME: '2099B', START: '2019-01-01T00:00:00Z', END: '2019-12-31T23:59:59Z', COPY_FROM: '2021A' } });
+	assert.equal(f.view.accountingNote, null);
+});
+
+test('the Semester dialog saves START and END of its property and deletes the semester after a confirmation', () => {
+	const f = fixture();
+	sample(f);
+	f.js.schedulerOpenSemester('2021a');
+	assert.deepEqual(plain(f.view.semesterDialog), { name: '2021A', start: '2021-01-01T00:00:00Z', end: '2098-12-31T23:59:59Z' });
+	assert.equal(f.js.schedulerSemesterDialogCheck().ok, false);
+	f.view.semesterDialog.end = '2098-06-30';
+	assert.equal(f.js.schedulerSemesterDialogCheck().ok, true);
+	f.view.semesterDialog.end = '2099-06-30';
+	assert.equal(f.js.schedulerSemesterDialogCheck().startError, "it overlaps '2099A', 2099-01-01T00:00:00Z to open");
+	f.view.semesterDialog.end = '2098-06-30';
+	f.js.schedulerSemesterDialogSend();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_SEMESTER_2021A', values: { START: '2021-01-01T00:00:00Z', END: '2098-06-30T23:59:59Z' } });
+	// the current semester gets the stronger wording; the page confirms, so the hint is not asked again
+	f.js.schedulerDeleteSemester('2021A');
+	assert.equal(f.view.confirm.title, "Delete the current semester '2021A'?");
+	assert.equal(f.view.confirm.text, 'No task of a project starts until a semester is current. The hours of 2 projects in it are deleted; their balances are written to the history first.');
+	let hints = null;
+	f.js.changeProperty = (device, name, values) => { hints = f.devices['Scheduler Agent'][name].item('NAME').hints; f.changes.push(plain({ device, name, values })); return true; };
+	f.js.schedulerConfirmed();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_DELETE_SEMESTER', values: { NAME: '2021A' } });
+	assert.equal(hints, null);
+	assert.match(f.devices['Scheduler Agent'].AGENT_SCHEDULER_DELETE_SEMESTER.item('NAME').hints, /^warn_on_set:/);
+	f.js.schedulerDeleteSemester('2020B');
+	assert.equal(f.view.confirm.title, "Delete the semester '2020B'?");
+	assert.equal(f.view.confirm.text, 'The hours of every project in it are deleted, the history keeps the balances.');
+});
+
+test('End now confirms, then sends the current second as the END of the current semester', () => {
+	const f = fixture();
+	sample(f);
+	assert.equal(f.js.schedulerCanEndNow(), true);
+	f.js.schedulerEndNow();
+	assert.equal(f.view.confirm.title, "End the semester '2021A' now?");
+	assert.match(f.view.confirm.text, /^Its end becomes \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\. Its balances are written, and no task of a project starts until '2099A' begins on 2099-01-01 00:00 UTC\.$/);
+	f.js.schedulerConfirmed();
+	const change = f.changes.pop();
+	assert.equal(change.name, 'AGENT_SCHEDULER_SEMESTER_2021A');
+	assert.match(change.values.END, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+	assert.ok(Math.abs(Date.parse(change.values.END) - Date.now()) < 5000);
+	// usable while the accounting is off, not without a current semester
+	accounting(f, false, false);
+	f.js.schedulerEndNow();
+	assert.match(f.view.confirm.text, /Its balances are written once the accounting is on\.$/);
+	current(f, { NEXT: '2099A' }, 'Alert', false);
+	assert.equal(f.js.schedulerCanEndNow(), false);
+	assert.match(page, /:disabled="!window\.schedulerCanEndNow\(\)"[^>]*@click="window\.schedulerEndNow\(\)"/);
+});
+
+test('Add project checks the project ID and the title and sends ADD_PROJECT', () => {
+	const f = fixture();
+	sample(f);
+	f.js.schedulerOpenAddProject();
+	const dialog = f.view.addProjectDialog;
+	const check = () => { const value = f.js.schedulerAddProjectCheck(); return [ value.idError, value.titleError, value.ok ]; };
+	assert.deepEqual(check(), [ '', '', false ]);
+	dialog.id = 'NGC891_halo';
+	assert.deepEqual(check(), [ "Project 'NGC891_halo' rejected: a project ID is 1 to 56 ASCII letters, digits, dots and dashes", '', false ]);
+	dialog.id = 'comets';
+	assert.equal(check()[0], "Project 'comets' rejected: it exists");
+	dialog.id = ' NGC891 ';
+	dialog.title = 'a|b';
+	assert.equal(check()[1], "Project 'NGC891' rejected: TITLE has at most 127 bytes, without '|' or control characters");
+	dialog.title = ' Edge-on galaxy halo ';
+	assert.deepEqual(check(), [ '', '', true ]);
+	f.js.schedulerAddProjectSend();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_ADD_PROJECT', values: { PROJECT: 'NGC891', TITLE: 'Edge-on galaxy halo' } });
+	assert.equal(f.view.project, 'NGC891');
+});
+
+test('Adjust lists the semesters where the project has hours, previews the current one and sends SEMESTER empty for it', () => {
+	const f = fixture();
+	sample(f);
+	f.view.project = 'm31-deep';
+	assert.deepEqual(plain(f.js.schedulerAdjustSemesters('M31-deep').map(entry => entry.name)), [ '2021A', '2099A' ]);
+	f.js.schedulerOpenAdjust();
+	const dialog = f.view.adjustDialog;
+	assert.deepEqual(plain(dialog), { project: 'M31-deep', semester: '2021A', hours: '', note: '' });
+	assert.equal(f.js.schedulerAdjustCheck().ok, false);
+	dialog.hours = '+1.5';
+	dialog.note = 'guider lost, run repeated by hand';
+	const check = f.js.schedulerAdjustCheck();
+	assert.equal(check.preview, 'used 12h30 → 14h00 of 20h00, remaining 7h30 → 6h00');
+	assert.equal(check.ok, true);
+	f.js.schedulerAdjustSend();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_ADJUST', values: { PROJECT: 'M31-deep', SEMESTER: '', HOURS: '+1.5', NOTE: 'guider lost, run repeated by hand' } });
+	dialog.hours = '-13';
+	assert.deepEqual([ f.js.schedulerAdjustCheck().previewAlert, f.js.schedulerAdjustCheck().ok ], [ true, false ]);
+	dialog.hours = '0';
+	assert.equal(f.js.schedulerAdjustCheck().ok, false);
+	// another semester: no preview, its name is sent
+	dialog.semester = '2099A';
+	dialog.hours = '-0.5';
+	assert.equal(f.js.schedulerAdjustCheck().preview, '');
+	f.js.schedulerAdjustSend();
+	assert.deepEqual(f.changes.pop().values, { PROJECT: 'M31-deep', SEMESTER: '2099A', HOURS: '-0.5', NOTE: 'guider lost, run repeated by hand' });
+	// a project without hours in any semester is not adjusted
+	f.view.project = 'Survey';
+	assert.equal(f.js.schedulerAdjustSemesters('Survey').length, 0);
+	assert.match(page, /window\.schedulerAdjustSemesters\(window\.schedulerSelectedProject\(\)\.PROJECT\)\.length == 0/);
+});
+
+test('a project is deleted after a confirmation that names its tasks', () => {
+	const f = fixture();
+	projects(f, SAMPLE_PROJECTS.concat([ 'Idle | - | 1h00 | 0h00 | 0h00 | 0h00 | 0h00 | 1h00 | 0 | active', 'One | - | 1h00 | 0h00 | 0h00 | 0h00 | 0h00 | 1h00 | 1 | active' ]));
+	f.agent('AGENT_SCHEDULER_DELETE_PROJECT', { PROJECT: '' });
+	f.view.project = 'comets';
+	f.js.schedulerConfirmDeleteProject();
+	assert.equal(f.view.confirm.title, "Delete the project 'Comets'?");
+	assert.equal(f.view.confirm.text, "Its hours in every semester are removed; their balances are written to the history first. While the accounting is on, its 2 tasks will not run: they are DEFERRED as 'unknown project'.");
+	assert.equal(f.changes.length, 0);
+	f.js.schedulerConfirmed();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_DELETE_PROJECT', values: { PROJECT: 'Comets' } });
+	f.view.project = 'Idle';
+	f.js.schedulerConfirmDeleteProject();
+	assert.equal(f.view.confirm.text, 'Its hours in every semester are removed; their balances are written to the history first.');
+	f.view.project = 'One';
+	f.js.schedulerConfirmDeleteProject();
+	assert.equal(f.view.confirm.text, "Its hours in every semester are removed; their balances are written to the history first. While the accounting is on, its 1 task will not run: it is DEFERRED as 'unknown project'.");
+});
+
+test('the answers of the agent to the accounting requests are shown, also from a message of its own', () => {
+	const f = fixture();
+	const items = { PROJECT: '', SEMESTER: '', HOURS: '', NOTE: '' };
+	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_ADJUST', items, 'Alert', false, { message: 'Adjustment rejected: a NOTE is required' });
+	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_ADJUST', text: 'Adjustment rejected: a NOTE is required', ok: false });
+	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_ADJUST', items, 'Ok', false, { message: "Project 'M31-deep' semester '2021A' adjusted by +1h30 (guider failure), used 14h00 of 20h00" });
+	assert.equal(f.view.accountingNote.ok, true);
+	// an update without a message keeps the note
+	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_ADJUST', items, 'Ok', false);
+	assert.equal(f.view.accountingNote.ok, true);
+	f.agent('AGENT_SCHEDULER_DELETE_PROJECT', { PROJECT: '' }, 'Alert', false);
+	f.message('AGENT_SCHEDULER_DELETE_PROJECT', "Project 'Y' not found");
+	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_DELETE_PROJECT', text: "Project 'Y' not found", ok: false });
+	// the dynamic properties and the boundary messages of the current semester
+	semester(f, '2021A', '2021-01-01T00:00:00Z', '', 'Alert', true, { message: "Semester '2021A' rejected: END must be after START" });
+	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_SEMESTER_2021A', text: "Semester '2021A' rejected: END must be after START", ok: false });
+	current(f, {}, 'Alert');
+	f.message('AGENT_SCHEDULER_CURRENT_SEMESTER', 'No semester is current');
+	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_CURRENT_SEMESTER', text: 'No semester is current', ok: false });
+	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_ACCOUNTING', { ENABLED: true, DISABLED: false }, 'Ok', false, { message: 'Accounting enabled' });
+	assert.deepEqual(plain(f.view.accountingNote), { name: 'AGENT_SCHEDULER_ACCOUNTING', text: 'Accounting enabled', ok: true });
+	// the messages of other properties and of other agents are not shown here
+	f.view.accountingNote = null;
+	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_TASKS', { HEADER: TASKS }, 'Alert', false, { message: 'something else' });
+	f.publish('Scheduler Agent', 'AGENT_SCHEDULER_PROJECTS', { HEADER: PROJECTS }, 'Ok', false, { message: 'a view' });
+	f.message('AGENT_SCHEDULER_HOOKS', 'a hook message');
+	f.publish('Scheduler Agent @ remote', 'AGENT_SCHEDULER_ADJUST', items, 'Alert', true, { message: "Project 'Z' not found" });
+	assert.equal(f.view.accountingNote, null);
 });
 
 test('the task list shows the project and filters by it while the agent publishes the PROJECT column', () => {
@@ -2011,13 +1782,13 @@ test('the task list shows the project and filters by it while the agent publishe
 	f.agent('AGENT_SCHEDULER_TASKS', {
 		HEADER: ACCOUNTING_TASKS,
 		3: '#3 | M31 core | RUNNING | - | normal 50 | 1/3 | 2 | 1h05 measured | - | - | radec | M31-deep | -',
-		5: '#5 | C/2026 A1 | DEFERRED | quota exhausted | high 70 | 1/2 | 1 | 3h00 set | - | - | orbit | comets | project \'Comets\' quota exhausted (-0h45)',
+		5: '#5 | C/2026 A1 | DEFERRED | hours exhausted | high 70 | 1/2 | 1 | 3h00 set | - | - | orbit | comets | project \'Comets\' hours exhausted in semester \'2021A\' (-0h45)',
 		9: '#9 | NGC 2264 | DEFERRED | unknown project | normal 50 | 0/1 | 1 | 1h00 set | - | - | radec | M31 deep | project \'M31 deep\' is not known',
 		17: '#17 | NGC 2244 | DEFERRED | unknown project | normal 50 | 0/1 | 1 | 1h00 set | - | - | radec | m31 DEEP | project \'m31 DEEP\' is not known',
 		6: '#6 | Flat | PLANNED | - | normal 50 | 0/1 | 0 | 0h10 set | - | - | - | - | -'
 	}, 'Ok', false);
 	assert.deepEqual(plain(f.js.schedulerTaskColumns()), [ 'ID', 'NAME', 'STATE', 'FLAGS', 'PRIORITY', 'RUNS', 'RETRIES', 'DURATION', 'NEXT', 'LAST', 'TARGET_TYPE', 'PROJECT', 'REASON' ]);
-	assert.deepEqual(plain(f.js.schedulerProjectOptions(f.js.schedulerTasks())), [ { value: '', label: 'All projects' }, { value: 'Comets', label: 'Comets' }, { value: 'M31-deep', label: 'M31-deep' }, { value: 'Survey', label: 'Survey' }, { value: '|none', label: 'No project' }, { value: 'M31 deep', label: 'M31 deep (not known)' } ]);
+	assert.deepEqual(plain(f.js.schedulerProjectOptions(f.js.schedulerTasks())), [ { value: '', label: 'All projects' }, { value: 'Comets', label: 'Comets — Comet monitoring' }, { value: 'M31-deep', label: 'M31-deep' }, { value: 'Survey', label: 'Survey — Sky survey' }, { value: '|none', label: 'No project' }, { value: 'M31 deep', label: 'M31 deep (not known)' } ]);
 	const groups = () => plain(f.js.schedulerTaskGroups().map(group => [ group.title, group.tasks.map(task => task.id) ]));
 	assert.equal(groups().length, 2);
 	f.view.taskProject = 'Comets';
@@ -2042,47 +1813,47 @@ test('the task list shows the project and filters by it while the agent publishe
 	assert.equal(f.view.taskProject, '');
 });
 
-test('the history shows the project and the charge, the semester and adjust events, and filters by project', () => {
+test('the history shows the project and the charge, the events of the accounting, and filters by project', () => {
 	const f = fixture();
 	projects(f);
 	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: ACCOUNTING_ROW, ENTRIES: [
-		"2026-12-31 | 2026-12-31T12:00:00Z | 2026-12-31T12:00:00Z | E4 | - | semester | - | ENDED | - | - | - | - | - | - | semester '2027A' started at 2027-01-01T00:00:00Z, used time of 3 projects cleared",
+		"2026-12-31 | 2026-12-31T12:00:00Z | 2026-12-31T12:00:00Z | E4 | - | semester | - | ENDED | - | - | - | - | - | - | semester '2027A' added, 2027-01-01T00:00:00Z to 2027-06-30T23:59:59Z",
+		"2026-12-31 | 2026-12-31T12:01:00Z | 2026-12-31T12:01:00Z | E5 | - | allocation | - | ENDED | - | - | - | - | M31-deep | - | project 'M31-deep' semester '2027A' hours 20h00 (new)",
 		'2027-04-16 | 2027-04-16T21:10:00Z | 2027-04-16T22:15:00Z | #3.1 | M31 core | task | normal 50 | SUCCEEDED | 1/3 | 92% | radec | 00:42:44 +41:16:09 | M31-deep | 1h05 | -',
-		"2027-04-17 | 2027-04-17T09:12:00Z | 2027-04-17T09:12:00Z | E5 | - | adjust | - | ENDED | - | - | - | - | M31-deep | +1h30 | project 'M31-deep' adjusted by +1h30: guider failure",
+		"2027-04-17 | 2027-04-17T09:12:00Z | 2027-04-17T09:12:00Z | E6 | - | adjust | - | ENDED | - | - | - | - | M31-deep | +1h30 | project 'M31-deep' semester '2027A' adjusted by +1h30: guider failure",
 		'2027-04-17 | 2027-04-17T20:00:00Z | 2027-04-17T23:00:00Z | #5.1 | C/2026 A1 | task | high 70 | SUCCEEDED | 1/2 | - | orbit | 01:00:00 +10:00:00 | Comets | 3h00 | -',
-		"2027-04-17 | 2027-04-17T09:20:00Z | 2027-04-17T09:20:00Z | E6 | - | adjust | - | ENDED | - | - | - | - | m31-DEEP | -0h20 | project 'M31-deep' adjusted by -0h20: dome closed early",
+		"2027-04-17 | 2027-04-17T09:20:00Z | 2027-04-17T09:20:00Z | E7 | - | adjust | - | ENDED | - | - | - | - | m31-DEEP | -0h20 | project 'M31-deep' semester '2027A' adjusted by -0h20: dome closed early",
 		'2027-04-17 | 2027-04-17T23:10:00Z | 2027-04-17T23:20:00Z | #8.1 | Flat | task | normal 50 | SUCCEEDED | 1/1 | - | - | - | - | - | -'
 	].join('\n') });
 	assert.deepEqual(plain(f.js.schedulerHistoryColumns()), ACCOUNTING_ROW.split(' | '));
 	const rows = f.js.schedulerHistoryRows();
-	assert.deepEqual(plain(rows.map(row => [ row.ID, row.PROJECT, row.CHARGE ])), [ [ 'E4', '', '' ], [ '#3.1', 'M31-deep', '1h05' ], [ 'E5', 'M31-deep', '+1h30' ], [ '#5.1', 'Comets', '3h00' ], [ 'E6', 'm31-DEEP', '-0h20' ], [ '#8.1', '', '' ] ]);
-	assert.deepEqual(plain(rows.map(row => [ f.js.schedulerRowTitle(row), f.js.schedulerRowIcon(row) ])), [ [ 'New semester', 'glyphicons-calendar' ], [ 'M31 core', '' ], [ 'Adjustment', 'glyphicons-adjust-alt' ], [ 'C/2026 A1', '' ], [ 'Adjustment', 'glyphicons-adjust-alt' ], [ 'Flat', '' ] ]);
-	assert.equal(rows[2].REASON, "project 'M31-deep' adjusted by +1h30: guider failure");
+	assert.deepEqual(plain(rows.map(row => [ row.ID, row.PROJECT, row.CHARGE ])), [ [ 'E4', '', '' ], [ 'E5', 'M31-deep', '' ], [ '#3.1', 'M31-deep', '1h05' ], [ 'E6', 'M31-deep', '+1h30' ], [ '#5.1', 'Comets', '3h00' ], [ 'E7', 'm31-DEEP', '-0h20' ], [ '#8.1', '', '' ] ]);
+	assert.deepEqual(plain(rows.map(row => [ f.js.schedulerRowTitle(row), f.js.schedulerRowIcon(row) ])), [ [ 'Semester', 'glyphicons-calendar' ], [ 'Hours', 'glyphicons-clock' ], [ 'M31 core', '' ], [ 'Adjustment', 'glyphicons-adjust-alt' ], [ 'C/2026 A1', '' ], [ 'Adjustment', 'glyphicons-adjust-alt' ], [ 'Flat', '' ] ]);
 	const ids = () => plain(f.js.schedulerHistoryRows().map(row => row.ID));
-	// a project keeps its runs and adjustments, matched without regard to case, and every semester event
+	// a project keeps its runs, hours and adjustments, matched without regard to case, and every semester event
 	f.js.schedulerHistoryProject('M31-deep');
-	assert.deepEqual(ids(), [ 'E4', '#3.1', 'E5', 'E6' ]);
+	assert.deepEqual(ids(), [ 'E4', 'E5', '#3.1', 'E6', 'E7' ]);
 	f.js.schedulerHistoryFilter('adjust');
-	assert.deepEqual(ids(), [ 'E5', 'E6' ]);
+	assert.deepEqual(ids(), [ 'E6', 'E7' ]);
 	f.js.schedulerHistoryFilter('#3');
 	assert.deepEqual(ids(), [ '#3.1' ]);
 	f.js.schedulerHistoryFilter('');
 	f.js.schedulerHistoryProject('|none');
 	assert.deepEqual(ids(), [ 'E4', '#8.1' ]);
 	f.js.schedulerHistoryProject('');
-	assert.equal(ids().length, 6);
+	assert.equal(ids().length, 7);
 	// a negative charge is in the alert colour
 	assert.match(page, /:class="\{ 'scheduler-negative': String\(row\.CHARGE\)\.startsWith\('-'\) \}">\{\{row\.CHARGE\}\}/);
-	// the end of a semester stays with any project, a closing balance with its project
+	// a balance is of its project; an "end" of an older log stays with any project
 	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: ACCOUNTING_ROW, ENTRIES: [
-		"2027-06-30 | 2027-06-30T23:59:59Z | 2027-06-30T23:59:59Z | E7 | - | end | - | ENDED | - | - | - | - | - | - | semester '2027A' ended at 2027-06-30T23:59:59Z, balances of 2 projects follow",
-		"2027-06-30 | 2027-06-30T23:59:59Z | 2027-06-30T23:59:59Z | E8 | - | balance | - | ENDED | - | - | - | - | Comets | - | project 'Comets' semester '2027A' closed: quota 10h00, used 10h45, remaining -0h45",
-		"2027-06-30 | 2027-06-30T23:59:59Z | 2027-06-30T23:59:59Z | E9 | - | balance | - | ENDED | - | - | - | - | M31-deep | - | project 'M31-deep' semester '2027A' closed: quota 20h00, used 12h30, remaining 7h30"
+		"2026-06-30 | 2026-06-30T23:59:59Z | 2026-06-30T23:59:59Z | E1 | - | end | - | ENDED | - | - | - | - | - | - | semester '2026A' ended at 2026-06-30T23:59:59Z, balances of 2 projects follow",
+		"2027-06-30 | 2027-07-01T00:00:10Z | 2027-07-01T00:00:10Z | E8 | - | balance | - | ENDED | - | - | - | - | Comets | - | project 'Comets' semester '2027A' ended at 2027-06-30T23:59:59Z: hours 10h00, runs 10h30, adjusted +0h15, used 10h45, remaining -0h45",
+		"2027-06-30 | 2027-07-01T00:00:10Z | 2027-07-01T00:00:10Z | E9 | - | balance | - | ENDED | - | - | - | - | M31-deep | - | project 'M31-deep' semester '2027A' ended at 2027-06-30T23:59:59Z: hours 20h00, runs 12h15, adjusted +0h15, used 12h30, remaining 7h30"
 	].join('\n') }, 'Ok', false);
 	f.js.schedulerHistoryProject('');
-	assert.deepEqual(plain(f.js.schedulerHistoryRows().map(row => [ f.js.schedulerRowTitle(row), f.js.schedulerRowIcon(row) ])), [ [ 'Semester end', 'glyphicons-flag' ], [ 'Closing balance', 'glyphicons-calculator' ], [ 'Closing balance', 'glyphicons-calculator' ] ]);
+	assert.deepEqual(plain(f.js.schedulerHistoryRows().map(row => [ f.js.schedulerRowTitle(row), f.js.schedulerRowIcon(row) ])), [ [ 'Semester end', 'glyphicons-flag' ], [ 'Balance', 'glyphicons-calculator' ], [ 'Balance', 'glyphicons-calculator' ] ]);
 	f.js.schedulerHistoryProject('m31-deep');
-	assert.deepEqual(ids(), [ 'E7', 'E9' ]);
+	assert.deepEqual(ids(), [ 'E1', 'E9' ]);
 	// without the columns of the accounting the filter goes back to all
 	f.js.schedulerHistoryProject('Comets');
 	f.agent('AGENT_SCHEDULER_HISTORY', { HEADER: ROW, ENTRIES: '' }, 'Ok', false);
@@ -2095,7 +1866,7 @@ test('the editor suggests the known projects and warns of an unknown project whi
 	projects(f);
 	accounting(f, true);
 	assert.equal(f.js.schedulerFields.project.suggest, 'projects');
-	assert.deepEqual(plain(f.js.schedulerProjects().map(project => project.PROJECT)), [ 'Comets', 'M31-deep', 'Survey' ]);
+	assert.deepEqual(plain(f.js.schedulerProjects().map(entry => entry.PROJECT)), [ 'Comets', 'M31-deep', 'Survey' ]);
 	assert.match(page, /<datalist id="scheduler-project-list">\s*<option v-for="project in window\.schedulerProjects\(\)" :value="project\.PROJECT"><\/option>\s*<\/datalist>/);
 	assert.match(page, /:list="field\.suggest == 'projects' \? 'scheduler-project-list' : null"/);
 	f.js.schedulerNew();
@@ -2138,25 +1909,28 @@ test('the Projects tab is listed only while the agent has the accounting', () =>
 	f.js.onDeleteProperty(property);
 	delete f.devices['Scheduler Agent'].AGENT_SCHEDULER_ACCOUNTING;
 	assert.equal(f.view.tab, 'tasks');
-	// another agent without the accounting: the tab falls back and the draft of the semester is dropped
+	// another agent without the accounting: the tab falls back and the drafts of the cells are dropped
 	accounting(f, true);
 	f.publish('Scheduler Agent @ remote', 'AGENT_SCHEDULER_STATE', { DONE: 0, FAILED: 0, URGENT_DONE: 0, URGENT_FAILED: 0, TOTAL: 0 });
 	f.view.tab = 'projects';
-	f.js.schedulerSemesterInput('name', '2027B');
+	f.view.settingDraft['AGENT_SCHEDULER_PROJECT_X.2021A'] = { property: 'AGENT_SCHEDULER_PROJECT_X', value: '3', sent: false };
 	f.js.schedulerSelectAgent('Scheduler Agent @ remote');
 	assert.equal(f.js.schedulerAgent(), 'Scheduler Agent @ remote');
 	assert.equal(f.view.tab, 'tasks');
-	assert.equal(f.view.semester.dirty, false);
+	assert.deepEqual(plain(f.view.settingDraft), { });
 });
 
-test('a project row has an id of its own, also for a project named like a field of the project dialog', () => {
+test('a project row has an id of its own, also for a project named like a field of a project dialog', () => {
 	const f = fixture();
-	projects(f, [ 'Quota | 1h00 | 0h00 | 0h00 | 1h00 | 0 | active', 'Title | 1h00 | 0h00 | 0h00 | 1h00 | 0 | active', 'Note | 1h00 | 0h00 | 0h00 | 1h00 | 0 | active' ]);
-	const dialog = page.match(/<div id="scheduler-project" class="modal"[^]*?<\/template>\s*<\/div>\s*<\/div>\s*<\/div>/)[0];
-	const ids = [ ...dialog.matchAll(/ (?:id|for|aria-labelledby)="([^"]+)"/g) ].map(match => match[1]);
-	assert.deepEqual(ids.filter(id => id != 'scheduler-project').sort(), [ 'scheduler-project-continues', 'scheduler-project-continues', 'scheduler-project-hours', 'scheduler-project-hours', 'scheduler-project-name', 'scheduler-project-name', 'scheduler-project-next', 'scheduler-project-next', 'scheduler-project-note', 'scheduler-project-note', 'scheduler-project-quota', 'scheduler-project-quota', 'scheduler-project-title', 'scheduler-project-title', 'scheduler-project-title-input', 'scheduler-project-title-input' ]);
-	const rows = [ 'Quota', 'Title', 'Note' ].map(name => f.js.schedulerProjectRowId(name));
-	assert.deepEqual(plain(rows), [ 'scheduler-project-row-quota', 'scheduler-project-row-title', 'scheduler-project-row-note' ]);
+	projects(f, [ 'Id | - | 1h00 | 0h00 | 0h00 | 0h00 | 0h00 | 1h00 | 0 | active', 'Title | - | 1h00 | 0h00 | 0h00 | 0h00 | 0h00 | 1h00 | 0 | active', 'Note | - | 1h00 | 0h00 | 0h00 | 0h00 | 0h00 | 1h00 | 0 | active' ]);
+	const ids = [ 'scheduler-add-project', 'scheduler-adjust' ].flatMap(dialog => {
+		const text = page.match(new RegExp('<div id="' + dialog + '" class="modal"[^]*?</template>\\s*</div>\\s*</div>\\s*</div>'))[0];
+		return [ ...text.matchAll(/ (?:id|for|aria-labelledby)="([^"]+)"/g) ].map(match => match[1]);
+	});
+	assert.ok(ids.includes('scheduler-add-project-id'));
+	assert.ok(ids.includes('scheduler-adjust-note'));
+	const rows = [ 'Id', 'Title', 'Note' ].map(name => f.js.schedulerProjectRowId(name));
+	assert.deepEqual(plain(rows), [ 'scheduler-project-row-id', 'scheduler-project-row-title', 'scheduler-project-row-note' ]);
 	for (const id of rows) {
 		assert.equal(ids.includes(id), false, id);
 	}
@@ -2165,41 +1939,7 @@ test('a project row has an id of its own, also for a project named like a field 
 	// a project link scrolls to the row with that id
 	const looked = [];
 	f.js.document.getElementById = id => { looked.push(id); return { scrollIntoView() { } }; };
-	f.js.schedulerShowProject('quota');
+	f.js.schedulerShowProject('title');
 	f.timeouts.pop().handler();
-	assert.deepEqual(looked, [ 'scheduler-project-row-quota' ]);
-});
-
-test('a semester Save waits for the first answer that is not Busy, and a request without an answer stops waiting', () => {
-	const f = fixture();
-	const semester = (state, extra = {}) => f.publish('Scheduler Agent', 'AGENT_SCHEDULER_SEMESTER', { NAME: '2027A', START: '2027-01-01T00:00:00Z', END: '' }, state, false, extra);
-	semester('Ok');
-	f.js.schedulerSemesterInput('end', '2027-06-30');
-	f.js.schedulerSemesterSave();
-	assert.equal(f.changes.length, 1);
-	assert.equal(f.js.schedulerCanSaveSemester(), false);
-	semester('Busy');
-	assert.equal(f.js.schedulerCanSaveSemester(), false);
-	// the answer Alert ends the wait and keeps the draft
-	semester('Alert', { message: 'Semester rejected: ...' });
-	assert.equal(f.js.schedulerCanSaveSemester(), true);
-	assert.equal(f.js.schedulerSemesterValue('end'), '2027-06-30');
-	// a request that gets no answer: the wait ends after the time the page waits for an answer, the draft stays
-	const first = f.timeouts.splice(0);
-	assert.deepEqual(first.map(timeout => timeout.delay), [ 10000 ]);
-	f.js.schedulerSemesterSave();
-	assert.equal(f.js.schedulerCanSaveSemester(), false);
-	// the timer of an earlier request does not end the wait of a later one
-	first[0].handler();
-	assert.equal(f.js.schedulerCanSaveSemester(), false);
-	f.timeouts.pop().handler();
-	assert.equal(f.js.schedulerCanSaveSemester(), true);
-	assert.equal(f.view.semester.dirty, true);
-	assert.equal(f.js.schedulerSemesterValue('end'), '2027-06-30');
-	f.js.schedulerSemesterSave();
-	assert.deepEqual(f.changes.pop().values, { NAME: '2027A', START: '2027-01-01T00:00:00Z', END: '2027-06-30T23:59:59Z' });
-	// the answer Ok ends the wait and the draft
-	semester('Ok');
-	assert.equal(f.view.semester.saving, false);
-	assert.equal(f.view.semester.dirty, false);
+	assert.deepEqual(looked, [ 'scheduler-project-row-title' ]);
 });

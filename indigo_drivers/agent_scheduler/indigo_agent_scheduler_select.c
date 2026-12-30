@@ -130,12 +130,7 @@ static void plan_task_input(const scheduler_model *model, int slot, time_t now, 
 	plan_task->account_left = 0;
 	plan_task->latest_end = 0;
 	if (model->accounting != NULL && (plan_task->selectable || running)) {
-		int account = scheduler_accounting_resolve(model->accounting, task);
-		if (account > 0) {
-			plan_task->account = account;
-			plan_task->account_left = scheduler_accounting_remaining(model->accounting->projects + account - 1);
-			plan_task->latest_end = model->accounting->end;
-		}
+		scheduler_accounting_plan_task(model->accounting, task, now, &plan_task->account, &plan_task->account_left, &plan_task->latest_end);
 	}
 	plan_task->duration = task_duration(task, NULL);
 	plan_task->runs_left = task->header.repeat - task->runs;

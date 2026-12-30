@@ -64,14 +64,15 @@ typedef enum {
 	RECORD_KIND_HOOK,
 	RECORD_KIND_HOLD,
 	RECORD_KIND_STOPPED,
-	// the instantaneous events of the accounting, never active: a new semester, an adjustment of the used time of a project, the end of a semester and the closing balance of a project
+	// the instantaneous events of the accounting, never active: a semester added, changed or deleted, an adjustment of the used time of a project, the end of a semester (no longer written, still read from older logs), the balance of a project at the end of a semester and a change of the hours of a project in a semester
 	RECORD_KIND_SEMESTER,
 	RECORD_KIND_ADJUST,
 	RECORD_KIND_END,
-	RECORD_KIND_BALANCE
+	RECORD_KIND_BALANCE,
+	RECORD_KIND_ALLOCATION
 } scheduler_record_kind;
 
-#define RECORD_KIND_COUNT							9
+#define RECORD_KIND_COUNT							10
 
 #define RECORD_EVENT_KINDS						2
 

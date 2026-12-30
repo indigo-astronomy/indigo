@@ -192,7 +192,7 @@ extern int scheduler_plan_input(const scheduler_model *model, time_t now, time_t
  */
 extern const char *scheduler_task_priority_text(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
 
-/** The FLAGS column of the task list: the conditions that are not states, "disabled", "script error", "unreachable", "hook", "unplanned", the block of the accounting ("no project", "unknown project", "project expired", "quota exhausted", "no semester", "semester ended", for a task that is otherwise selectable, never with "unplanned") and "no defaults" (a task with @defaults no), separated by commas, "-" for none.
+/** The FLAGS column of the task list: the conditions that are not states, "disabled", "script error", "unreachable", "hook", "unplanned", the block of the accounting ("no project", "unknown project", "no semester", "no hours", "hours exhausted", "semester ends", for a task that is otherwise selectable, never with "unplanned") and "no defaults" (a task with @defaults no), separated by commas, "-" for none.
  */
 extern void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
 

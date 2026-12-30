@@ -496,6 +496,7 @@ static void begin_run_record(indigo_device *device, scheduler_task *task, run_ki
 	memset(run, 0, sizeof(*run));
 	run->task = task->id;
 	run->number = PRIVATE_DATA->run_id;
+	run->start = PRIVATE_DATA->run_start;
 	if (kind != RUN_TASK) {
 		run->kind = RECORD_KIND_HOOK;
 		snprintf(priority, sizeof(priority), "hook %s", plan_hook_name(kind));
@@ -505,11 +506,9 @@ static void begin_run_record(indigo_device *device, scheduler_task *task, run_ki
 		run->done = task->runs;
 		run->repeat = task->header.repeat;
 		run->target_type = indigo_scheduler_header_target_type(&task->header);
-		// the project the run is charged to at its end, whatever the accounting mode and a later edit: the stored spelling of a known project, otherwise the @project text
-		int account = scheduler_accounting_resolve(&PRIVATE_DATA->accounting, task);
-		snprintf(run->project, sizeof(run->project), "%s", account > 0 ? PRIVATE_DATA->accounting.projects[account - 1].name : task->header.project);
+		// the project of the run, whatever the accounting mode and a later edit: the stored spelling of a known project, otherwise the @project text; the run is bound to the project and the current semester it is charged to at its end
+		accounting_run_started(device, task, run);
 	}
-	run->start = PRIVATE_DATA->run_start;
 	run->end = run->start + task_duration(task, NULL);
 	run->state = RECORD_RUNNING;
 	run->quality = run_quality(device, task, run->start, run->end);
@@ -697,41 +696,12 @@ static bool remove_finished_task(indigo_device *device, int slot, scheduler_task
 	return true;
 }
 
-// a SUCCEEDED run is charged with its measured time to the project it started with, SCHEDULER.md "Project time accounting"; the history row carries the charge
-static void charge_run(indigo_device *device, scheduler_task *task, long long measured) {
-	scheduler_record *run = &PRIVATE_DATA->records.running;
+// a SUCCEEDED run is charged with its measured time to the project and the semester it started with, SCHEDULER.md "Charge"; the history row carries the charge
+static void charge_run(indigo_device *device, scheduler_task *task, bool success, long long measured) {
 	if (!PRIVATE_DATA->records.running_valid) {
 		begin_run_record(device, task, PRIVATE_DATA->kind, "");
 	}
-	if (*run->project == 0) {
-		return;
-	}
-	if (measured < 0) {
-		measured = 0;
-	}
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	char id[32];
-	scheduler_record_id(run, id, sizeof(id));
-	int slot = scheduler_accounting_find(acc, run->project);
-	if (slot < 0) {
-		indigo_send_message(device, NULL, "Run %s of '%s' was not charged: project '%s' is not known", id, run->name, run->project);
-		return;
-	}
-	scheduler_project *project = acc->projects + slot;
-	bool active = scheduler_accounting_remaining(project) > 0;
-	scheduler_accounting_charge(acc, run->project, measured);
-	run->charged = true;
-	run->charge = measured;
-	char hours[32];
-	scheduler_hours_text(measured, false, hours, sizeof(hours));
-	INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Run %s charged %s to project '%s'", id, hours, project->name);
-	long long remaining = scheduler_accounting_remaining(project);
-	if (active && remaining <= 0) {
-		scheduler_hours_text(remaining, false, hours, sizeof(hours));
-		indigo_send_message(device, NULL, "Project '%s' quota exhausted (%s)", project->name, hours);
-		PRIVATE_DATA->due.plan_changed = true;
-	}
-	schedule_save_now(device);
+	accounting_run_finished(device, task, &PRIVATE_DATA->records.running, success, measured);
 }
 
 static void finish_task(indigo_device *device, bool success, const char *message) {
@@ -747,9 +717,7 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	clear_track_rate_offset(device);
 	// the measured duration leaves out the pauses of the run, as AGENT_SCHEDULER_TASK_PROGRESS does
 	time_t paused = PRIVATE_DATA->run_paused + (PRIVATE_DATA->run_pause_start != 0 ? now - PRIVATE_DATA->run_pause_start : 0);
-	if (success && PRIVATE_DATA->accounting.enabled) {
-		charge_run(device, task, now - (PRIVATE_DATA->run_start + paused));
-	}
+	charge_run(device, task, success, now - (PRIVATE_DATA->run_start + paused));
 	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
 	scheduler_task_outcome outcome = scheduler_task_finish_run(task, success, PRIVATE_DATA->run_start + paused, now);
 	send_task_message(device, task, outcome.message, message);
@@ -1896,80 +1864,14 @@ static void step_estimation(indigo_device *device, scheduler_pass_state *pass) {
 	process_estimation(device);
 }
 
-// a task run is charged when it ends, so it holds the closing of the semester back; a hook does not
+// a task run is charged when it ends, so it holds the balances of its semester back; a hook does not
 bool task_run_in_progress(indigo_device *device) {
 	return PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->kind == RUN_TASK && PRIVATE_DATA->current >= 0;
 }
 
-// SCHEDULER.md "End of a semester and closing balances": once END has passed and the semester is not closed, its closing balances are written as soon as no task run is in progress, then a queued next semester follows; a next semester whose END has passed too is closed in the same call.
-// While the accounting is off only a request does it, and nothing is done while the configuration is restored. Returns 0 when nothing was done, 1 when the semester was closed, 2 when the next semester followed, 3 when the closing waits for the running task run.
-// The message is returned in message, or sent when message is NULL
-int semester_boundary(indigo_device *device, time_t now, bool requested, char *message, size_t size) {
-	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
-	bool restoring = PRIVATE_DATA->restore != RESTORE_NONE;
-	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	if (restoring || (!requested && !acc->enabled)) {
-		return 0;
-	}
-	int result = 0;
-	char text[INDIGO_VALUE_SIZE] = "", step[INDIGO_VALUE_SIZE];
-	// there is one queue, so the second round ends it
-	for (int round = 0; round < 2; round++) {
-		// a semester that never began has nothing to close
-		if (acc->start == 0 || acc->end == 0 || acc->end > now) {
-			break;
-		}
-		// without the accounting no run is charged, so there is nothing to wait for
-		if (acc->enabled && task_run_in_progress(device)) {
-			result = 3;
-			break;
-		}
-		if (round > 0 && *text) {
-			indigo_send_message(device, NULL, "%s", text);
-			*text = 0;
-		}
-		if (!PRIVATE_DATA->semester_closed) {
-			close_semester(device, acc->end, text, sizeof(text));
-			result = 1;
-		}
-		if (!acc->next_set) {
-			break;
-		}
-		switch_semester(device, step, sizeof(step));
-		if (*text) {
-			size_t length = strlen(text);
-			snprintf(text + length, sizeof(text) - length, "; %c%s", tolower((unsigned char)*step), step + 1);
-		} else {
-			INDIGO_COPY_VALUE(text, step);
-		}
-		result = 2;
-	}
-	if (message != NULL) {
-		snprintf(message, size, "%s", text);
-	} else if (*text) {
-		indigo_send_message(device, NULL, "%s", text);
-	}
-	return result;
-}
-
-// the semester state of the accounting at now: a START or an END that passed changes the next decision and the plan at once; an END that passed closes the semester first and lets a queued next semester follow
+// the current semester at now, a boundary changes the next decision and the plan at once; the balances of the semesters that ended, SCHEDULER.md "End of a semester and balances"
 static void step_accounting(indigo_device *device, scheduler_pass_state *pass) {
-	semester_boundary(device, pass->now, false, NULL, 0);
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	int state = 0;
-	if (acc->enabled) {
-		state = acc->start == 0 || acc->start > pass->now ? 1 : acc->end != 0 && acc->end <= pass->now ? 3 : 2;
-		if (acc->start > pass->now) {
-			check_at_start(device, pass->now, acc->start);
-		} else if (acc->end > pass->now) {
-			check_at_start(device, pass->now, acc->end);
-		}
-	}
-	if (state != PRIVATE_DATA->semester_state) {
-		PRIVATE_DATA->semester_state = state;
-		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
-	}
+	accounting_step(device, pass->now);
 }
 
 // delays and expiry, at every idle pass and at the checks while a task runs

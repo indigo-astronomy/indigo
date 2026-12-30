@@ -776,9 +776,6 @@ static void restore_state(indigo_device *device, indigo_property *request) {
 	if (safety != NULL) {
 		scheduler_safety_restore(indigo_get_text_item_value(safety), time(NULL), &PRIVATE_DATA->saved_unsafe, &PRIVATE_DATA->safety.last_unsafe);
 	}
-	// saved only while the semester is closed, a missing item is an open semester
-	indigo_item *closed = indigo_get_item(request, AGENT_SCHEDULER_RESTORE_STATE_SEMESTER_CLOSED_ITEM_NAME);
-	PRIVATE_DATA->semester_closed = closed != NULL && !strcmp(indigo_get_text_item_value(closed), "yes");
 }
 
 // AGENT_START_PROCESS: START starts the scheduler, also during a graceful stop, which it cancels; the property shows the scheduler, see publish_start_process()
@@ -991,462 +988,6 @@ static void pause_process(indigo_device *device, indigo_property *request) {
 	PRIVATE_DATA->due.dirty = true;
 }
 
-// -------------------------------------------------------------------------------- Project time accounting
-
-// a change of the accounting changes the next decision and the plan
-static void accounting_changed(indigo_device *device) {
-	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
-}
-
-// the text value of an item of a request, empty when the request lacks it
-static const char *request_text(indigo_property *request, const char *name) {
-	indigo_item *item = indigo_get_item(request, name);
-	return item != NULL ? indigo_get_text_item_value(item) : "";
-}
-
-// AGENT_SCHEDULER_ACCOUNTING: the extra columns of the task list and the history follow the switch, the next decision and the plan too
-static void set_accounting(indigo_device *device, indigo_property *request, bool config_reader) {
-	indigo_property_copy_values(ACCOUNTING_PROPERTY, request, false);
-	bool enabled = ACCOUNTING_ENABLED_ITEM->sw.value;
-	ACCOUNTING_DISABLED_ITEM->sw.value = !enabled;
-	bool changed = enabled != PRIVATE_DATA->accounting.enabled;
-	PRIVATE_DATA->accounting.enabled = enabled;
-	ACCOUNTING_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, ACCOUNTING_PROPERTY, config_reader || !changed ? NULL : enabled ? "Accounting enabled" : "Accounting disabled");
-	if (!config_reader) {
-		schedule_save(device);
-	}
-	if (changed) {
-		// the history is shown in the layout of the mode
-		scheduler_records_touch(&PRIVATE_DATA->records);
-		PRIVATE_DATA->semester_state = 0;
-		accounting_changed(device);
-	}
-}
-
-// a time of the semester as AGENT_SCHEDULER_SEMESTER shows it, empty for 0
-static void semester_time_text(time_t time, char *text, size_t size) {
-	*text = 0;
-	if (time != 0) {
-		scheduler_time_to_iso(time, text, size);
-	}
-}
-
-// AGENT_SCHEDULER_SEMESTER shows the semester and the queued next semester of the accounting
-static void publish_semester(indigo_device *device, const char *message) {
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	char text[SCHEDULER_ISO_SIZE];
-	indigo_set_text_item_value(SEMESTER_NAME_ITEM, acc->semester_name);
-	semester_time_text(acc->start, text, sizeof(text));
-	indigo_set_text_item_value(SEMESTER_START_ITEM, text);
-	semester_time_text(acc->end, text, sizeof(text));
-	indigo_set_text_item_value(SEMESTER_END_ITEM, text);
-	indigo_set_text_item_value(SEMESTER_NEXT_NAME_ITEM, acc->next_set ? acc->next_name : "");
-	semester_time_text(acc->next_set ? acc->next_start : 0, text, sizeof(text));
-	indigo_set_text_item_value(SEMESTER_NEXT_START_ITEM, text);
-	semester_time_text(acc->next_set ? acc->next_end : 0, text, sizeof(text));
-	indigo_set_text_item_value(SEMESTER_NEXT_END_ITEM, text);
-	SEMESTER_PROPERTY->state = INDIGO_OK_STATE;
-	if (message != NULL) {
-		indigo_update_property(device, SEMESTER_PROPERTY, "%s", message);
-	} else {
-		indigo_update_property(device, SEMESTER_PROPERTY, NULL);
-	}
-}
-
-// the value of an item of the request, the published value when the request lacks it
-static void semester_value(indigo_property *request, const char *name, indigo_item *published, char *value, size_t size) {
-	indigo_item *item = indigo_get_item(request, name);
-	snprintf(value, size, "%s", indigo_get_text_item_value(item != NULL ? item : published));
-}
-
-// AGENT_SCHEDULER_SEMESTER: an item the request lacks keeps its value; a refused semester keeps the previous one and the queue.
-// A closed semester whose END is moved after now, or cleared, is open again and closes again at its END; a next semester queued after the closing of the current one follows at once, also while the accounting is off
-static void set_semester(indigo_device *device, indigo_property *request, bool config_reader) {
-	char name[INDIGO_VALUE_SIZE], start[INDIGO_VALUE_SIZE], end[INDIGO_VALUE_SIZE], next_name[INDIGO_VALUE_SIZE], next_start[INDIGO_VALUE_SIZE], next_end[INDIGO_VALUE_SIZE], error[INDIGO_VALUE_SIZE];
-	semester_value(request, AGENT_SCHEDULER_SEMESTER_NAME_ITEM_NAME, SEMESTER_NAME_ITEM, name, sizeof(name));
-	semester_value(request, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME, SEMESTER_START_ITEM, start, sizeof(start));
-	semester_value(request, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, SEMESTER_END_ITEM, end, sizeof(end));
-	semester_value(request, AGENT_SCHEDULER_SEMESTER_NEXT_NAME_ITEM_NAME, SEMESTER_NEXT_NAME_ITEM, next_name, sizeof(next_name));
-	semester_value(request, AGENT_SCHEDULER_SEMESTER_NEXT_START_ITEM_NAME, SEMESTER_NEXT_START_ITEM, next_start, sizeof(next_start));
-	semester_value(request, AGENT_SCHEDULER_SEMESTER_NEXT_END_ITEM_NAME, SEMESTER_NEXT_END_ITEM, next_end, sizeof(next_end));
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	bool was_queued = acc->next_set;
-	char old_next[SCHEDULER_SEMESTER_NAME_SIZE];
-	snprintf(old_next, sizeof(old_next), "%s", acc->next_name);
-	int replaced, continued, expired, added;
-	scheduler_accounting_next_counts(acc, &replaced, &continued, &expired, &added);
-	if (!scheduler_accounting_set_semester(acc, name, start, end, next_name, next_start, next_end, error, sizeof(error))) {
-		reject(device, SEMESTER_PROPERTY, "%s", error);
-		return;
-	}
-	time_t now = time(NULL);
-	bool reopened = !config_reader && PRIVATE_DATA->semester_closed && (acc->end == 0 || acc->end > now);
-	if (reopened) {
-		PRIVATE_DATA->semester_closed = false;
-	}
-	char start_text[SCHEDULER_ISO_SIZE], end_text[SCHEDULER_ISO_SIZE], message[INDIGO_VALUE_SIZE];
-	semester_time_text(acc->start, start_text, sizeof(start_text));
-	semester_time_text(acc->end, end_text, sizeof(end_text));
-	if (was_queued && !acc->next_set) {
-		snprintf(message, sizeof(message), "Next semester '%s' cancelled, the next quotas of %d projects were discarded", old_next, replaced + added);
-	} else if (acc->next_set) {
-		char next_start_text[SCHEDULER_ISO_SIZE], next_end_text[SCHEDULER_ISO_SIZE];
-		semester_time_text(acc->next_start, next_start_text, sizeof(next_start_text));
-		semester_time_text(acc->next_end, next_end_text, sizeof(next_end_text));
-		snprintf(message, sizeof(message), "Semester '%s' %s to %s, then '%s' %s to %s", acc->semester_name, *start_text ? start_text : "-", *end_text ? end_text : "open", acc->next_name, next_start_text, *next_end_text ? next_end_text : "open");
-	} else {
-		snprintf(message, sizeof(message), "Semester '%s' %s to %s", acc->semester_name, *start_text ? start_text : "-", *end_text ? end_text : "open");
-	}
-	publish_semester(device, config_reader ? NULL : message);
-	if (!config_reader) {
-		// the queue and the closed state are saved at once, as the closing and the switch they decide
-		if (was_queued || acc->next_set || reopened) {
-			schedule_save_now(device);
-		} else {
-			schedule_save(device);
-		}
-	}
-	PRIVATE_DATA->semester_state = 0;
-	accounting_changed(device);
-	// the message of the switch goes with this property, so a client shows it as the answer
-	if (!config_reader && acc->next_set && PRIVATE_DATA->semester_closed && semester_boundary(device, now, true, message, sizeof(message)) > 0) {
-		indigo_send_message(device, SEMESTER_PROPERTY, "%s", message);
-	}
-}
-
-void close_semester(indigo_device *device, time_t ended, char *message, size_t size) {
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	int order[SCHEDULER_MAX_PROJECTS];
-	int count = scheduler_accounting_order(acc, order);
-	char iso[SCHEDULER_ISO_SIZE], reason[INDIGO_VALUE_SIZE];
-	scheduler_time_to_iso(ended, iso, sizeof(iso));
-	snprintf(reason, sizeof(reason), "semester '%s' ended at %s, balances of %d projects follow", acc->semester_name, iso, count);
-	write_event(device, RECORD_KIND_END, "", false, 0, reason);
-	for (int i = 0; i < count; i++) {
-		scheduler_accounting_balance_text(acc, order[i], reason, sizeof(reason));
-		write_event(device, RECORD_KIND_BALANCE, acc->projects[order[i]].name, false, 0, reason);
-	}
-	PRIVATE_DATA->semester_closed = true;
-	schedule_save_now(device);
-	snprintf(message, size, "Semester '%s' ended at %s, the balances of %d projects were written", acc->semester_name, iso, count);
-	INDIGO_DRIVER_LOG(DRIVER_NAME, "%s", message);
-	PRIVATE_DATA->semester_state = 0;
-	accounting_changed(device);
-}
-
-void switch_semester(indigo_device *device, char *message, size_t size) {
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	char old[SCHEDULER_SEMESTER_NAME_SIZE];
-	snprintf(old, sizeof(old), "%s", acc->semester_name);
-	int replaced, continued, expired, added, expected_replaced, expected_continued, expected_expired, expected_added;
-	scheduler_accounting_next_counts(acc, &expected_replaced, &expected_continued, &expected_expired, &expected_added);
-	int count = scheduler_accounting_switch(acc, &replaced, &continued, &expired, &added);
-	if (count < 0) {
-		return;
-	}
-	PRIVATE_DATA->semester_closed = false;
-	publish_semester(device, NULL);
-	char start[SCHEDULER_ISO_SIZE], end[SCHEDULER_ISO_SIZE], reason[INDIGO_VALUE_SIZE];
-	semester_time_text(acc->start, start, sizeof(start));
-	semester_time_text(acc->end, end, sizeof(end));
-	snprintf(reason, sizeof(reason), "semester '%s' follows '%s', %s to %s, used time of %d projects cleared, %d quotas replaced, %d quotas continued, %d projects expired, %d projects added", acc->semester_name, old, start, *end ? end : "open", count, replaced, continued, expired, added);
-	write_event(device, RECORD_KIND_SEMESTER, "", false, 0, reason);
-	if (added < expected_added) {
-		indigo_send_message(device, NULL, "%d projects of semester '%s' were not created: at most %d projects", expected_added - added, acc->semester_name, SCHEDULER_MAX_PROJECTS);
-	}
-	snprintf(message, size, "Semester '%s' %s to %s follows '%s', %d quotas replaced, %d quotas continued, %d projects expired, %d projects added, the used time of %d projects was cleared", acc->semester_name, start, *end ? end : "open", old, replaced, continued, expired, added, count);
-	INDIGO_DRIVER_LOG(DRIVER_NAME, "%s", message);
-	schedule_save_now(device);
-	PRIVATE_DATA->semester_state = 0;
-	accounting_changed(device);
-}
-
-// AGENT_SCHEDULER_SEMESTER_COMMAND.END: END becomes now when it is empty or after now, then the semester closes at once, or after the running task run while the accounting is on, and a queued next semester follows; also while the accounting is off
-static void end_semester(indigo_device *device) {
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	time_t now = time(NULL);
-	char error[INDIGO_VALUE_SIZE], iso[SCHEDULER_ISO_SIZE];
-	int ended = scheduler_accounting_end(acc, now, error, sizeof(error));
-	if (ended < 0) {
-		reject(device, SEMESTER_COMMAND_PROPERTY, "%s", error);
-		return;
-	}
-	scheduler_time_to_iso(acc->end, iso, sizeof(iso));
-	SEMESTER_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
-	if (ended == 0 && PRIVATE_DATA->semester_closed && !acc->next_set) {
-		indigo_update_property(device, SEMESTER_COMMAND_PROPERTY, "Semester '%s' already ended at %s", acc->semester_name, iso);
-		return;
-	}
-	if (ended > 0) {
-		// a closed semester whose END was after now is closed again by this request
-		PRIVATE_DATA->semester_closed = false;
-		publish_semester(device, NULL);
-		schedule_save_now(device);
-	}
-	char name[SCHEDULER_SEMESTER_NAME_SIZE], next[SCHEDULER_SEMESTER_NAME_SIZE], message[INDIGO_VALUE_SIZE];
-	snprintf(name, sizeof(name), "%s", acc->semester_name);
-	snprintf(next, sizeof(next), "%s", acc->next_set ? acc->next_name : "");
-	int result = semester_boundary(device, now, true, message, sizeof(message));
-	if (result == 3) {
-		indigo_update_property(device, SEMESTER_COMMAND_PROPERTY, "Semester '%s' ended at %s, the balances are written when task '%s' ends%s%s%s", name, iso, PRIVATE_DATA->tasks[PRIVATE_DATA->current].header.name, *next ? ", then semester '" : "", next, *next ? "' follows" : "");
-	} else if (result > 0) {
-		indigo_update_property(device, SEMESTER_COMMAND_PROPERTY, "%s", message);
-	} else {
-		indigo_update_property(device, SEMESTER_COMMAND_PROPERTY, "Semester '%s' ended at %s", name, iso);
-	}
-	PRIVATE_DATA->semester_state = 0;
-	accounting_changed(device);
-}
-
-// AGENT_SCHEDULER_SEMESTER_COMMAND: RESET starts a new semester, refused while a task runs and after the END of the semester; a semester that has begun is closed first. END ends the semester now
-static void semester_command(indigo_device *device, indigo_property *request) {
-	indigo_item *item = indigo_get_item(request, AGENT_SCHEDULER_SEMESTER_COMMAND_RESET_ITEM_NAME);
-	indigo_item *end_item = indigo_get_item(request, AGENT_SCHEDULER_SEMESTER_COMMAND_END_ITEM_NAME);
-	SEMESTER_COMMAND_RESET_ITEM->sw.value = SEMESTER_COMMAND_END_ITEM->sw.value = false;
-	if (end_item != NULL && end_item->sw.value) {
-		end_semester(device);
-		return;
-	}
-	if (item == NULL || !item->sw.value) {
-		SEMESTER_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, SEMESTER_COMMAND_PROPERTY, NULL);
-		return;
-	}
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	time_t now = time(NULL);
-	if (task_run_in_progress(device)) {
-		reject(device, SEMESTER_COMMAND_PROPERTY, "Semester reset refused: task '%s' is running", PRIVATE_DATA->tasks[PRIVATE_DATA->current].header.name);
-		return;
-	}
-	if (acc->end != 0 && acc->end <= now) {
-		char end[SCHEDULER_ISO_SIZE];
-		scheduler_time_to_iso(acc->end, end, sizeof(end));
-		reject(device, SEMESTER_COMMAND_PROPERTY, "Semester reset refused: the semester ended at %s, set a new END or clear it", end);
-		return;
-	}
-	if (*acc->semester_name == 0) {
-		reject(device, SEMESTER_COMMAND_PROPERTY, "Semester reset refused: the semester needs a name");
-		return;
-	}
-	if (!PRIVATE_DATA->semester_closed && acc->start != 0 && acc->start <= now) {
-		char message[INDIGO_VALUE_SIZE];
-		close_semester(device, now, message, sizeof(message));
-		indigo_send_message(device, NULL, "%s", message);
-	}
-	int count = scheduler_accounting_reset(acc, now);
-	PRIVATE_DATA->semester_closed = false;
-	char start[SCHEDULER_ISO_SIZE], reason[INDIGO_VALUE_SIZE];
-	scheduler_time_to_iso(acc->start, start, sizeof(start));
-	indigo_set_text_item_value(SEMESTER_START_ITEM, start);
-	SEMESTER_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, SEMESTER_PROPERTY, NULL);
-	snprintf(reason, sizeof(reason), "semester '%s' started at %s, used time of %d projects cleared", acc->semester_name, start, count);
-	write_event(device, RECORD_KIND_SEMESTER, "", false, 0, reason);
-	schedule_save_now(device);
-	SEMESTER_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, SEMESTER_COMMAND_PROPERTY, "Semester '%s' started, the used time of %d projects was cleared", acc->semester_name, count);
-	PRIVATE_DATA->semester_state = 0;
-	accounting_changed(device);
-}
-
-// the CONTINUES value of a request, "yes" or "no" without regard to ASCII case and the spaces around: -1 for empty (keep), 0 for "no", 1 for "yes", -2 for any other text
-static int continues_value(const char *text) {
-	char value[8];
-	while (*text == ' ' || *text == '\t') {
-		text++;
-	}
-	size_t end = strlen(text);
-	while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\t')) {
-		end--;
-	}
-	if (end == 0) {
-		return -1;
-	}
-	if (end >= sizeof(value)) {
-		return -2;
-	}
-	for (size_t i = 0; i < end; i++) {
-		value[i] = (text[i] >= 'A' && text[i] <= 'Z') ? (char)(text[i] - 'A' + 'a') : text[i];
-	}
-	value[end] = 0;
-	return !strcmp(value, "yes") ? 1 : !strcmp(value, "no") ? 0 : -2;
-}
-
-// AGENT_SCHEDULER_PROJECT: adds or changes a project; USED and EXPIRED are honoured only from the configuration, like ADD_TASK.STATUS, which also restores a project whose ID breaks the project ID rule
-static void set_project(indigo_device *device, indigo_property *request, bool config_reader) {
-	char name[INDIGO_VALUE_SIZE], quota_text[INDIGO_VALUE_SIZE], adjust_text[INDIGO_VALUE_SIZE], note[INDIGO_VALUE_SIZE], used_text[INDIGO_VALUE_SIZE], next_text[INDIGO_VALUE_SIZE], title[INDIGO_VALUE_SIZE], continues_text[INDIGO_VALUE_SIZE], expired_text[INDIGO_VALUE_SIZE];
-	INDIGO_COPY_VALUE(name, request_text(request, AGENT_SCHEDULER_PROJECT_PROJECT_ITEM_NAME));
-	INDIGO_COPY_VALUE(next_text, request_text(request, AGENT_SCHEDULER_PROJECT_NEXT_QUOTA_ITEM_NAME));
-	INDIGO_COPY_VALUE(quota_text, request_text(request, AGENT_SCHEDULER_PROJECT_QUOTA_ITEM_NAME));
-	INDIGO_COPY_VALUE(adjust_text, request_text(request, AGENT_SCHEDULER_PROJECT_ADJUST_ITEM_NAME));
-	INDIGO_COPY_VALUE(note, request_text(request, AGENT_SCHEDULER_PROJECT_NOTE_ITEM_NAME));
-	INDIGO_COPY_VALUE(used_text, config_reader ? request_text(request, AGENT_SCHEDULER_PROJECT_USED_ITEM_NAME) : "");
-	INDIGO_COPY_VALUE(title, request_text(request, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME));
-	INDIGO_COPY_VALUE(continues_text, request_text(request, AGENT_SCHEDULER_PROJECT_CONTINUES_ITEM_NAME));
-	INDIGO_COPY_VALUE(expired_text, config_reader ? request_text(request, AGENT_SCHEDULER_PROJECT_EXPIRED_ITEM_NAME) : "");
-	for (int i = 0; i < PROJECT_PROPERTY->count; i++) {
-		indigo_set_text_item_value(PROJECT_PROPERTY->items + i, "");
-	}
-	// the note is one line of the history
-	for (char *c = note; *c; c++) {
-		if (*c == '\t' || *c == '\n' || *c == '\r') {
-			*c = ' ';
-		}
-	}
-	long long quota = 0, adjust = 0, used = 0;
-	bool has_quota = *quota_text != 0, has_adjust = *adjust_text != 0, has_used = *used_text != 0;
-	if (has_quota && !scheduler_hours_parse(quota_text, 0, SCHEDULER_HOURS_LIMIT, &quota)) {
-		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: QUOTA '%s' is not a number of hours from 0 to %d", name, quota_text, SCHEDULER_HOURS_LIMIT);
-		return;
-	}
-	if (has_adjust && !scheduler_hours_parse(adjust_text, -SCHEDULER_HOURS_LIMIT, SCHEDULER_HOURS_LIMIT, &adjust)) {
-		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: ADJUST '%s' is not a number of hours from -%d to %d", name, adjust_text, SCHEDULER_HOURS_LIMIT, SCHEDULER_HOURS_LIMIT);
-		return;
-	}
-	if (has_used && !scheduler_hours_parse(used_text, 0, 1e9, &used)) {
-		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: USED '%s' is not a number of hours", name, used_text);
-		return;
-	}
-	int continues = continues_value(continues_text);
-	if (continues == -2) {
-		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: CONTINUES must be 'yes' or 'no'", name);
-		return;
-	}
-	bool has_title = *title != 0 && strspn(title, " \t") < strlen(title), has_continues = continues >= 0, expired = continues_value(expired_text) == 1;
-	// NEXT_QUOTA: a quota of the queued next semester, "-" removes it
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	long long next_quota = 0;
-	bool has_next = *next_text != 0, clear_next = !strcmp(next_text, "-");
-	if (has_next && !clear_next && !scheduler_hours_parse(next_text, 0, SCHEDULER_HOURS_LIMIT, &next_quota)) {
-		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: NEXT_QUOTA '%s' is not a number of hours from 0 to %d", name, next_text, SCHEDULER_HOURS_LIMIT);
-		return;
-	}
-	if (has_next && !acc->next_set) {
-		reject(device, PROJECT_PROPERTY, "Project '%s' rejected: no next semester is queued", name);
-		return;
-	}
-	char error[INDIGO_VALUE_SIZE];
-	if (scheduler_accounting_find(acc, name) < 0 && !has_quota) {
-		int next = scheduler_accounting_find_next(acc, name);
-		if (has_adjust && next >= 0) {
-			reject(device, PROJECT_PROPERTY, "Project '%s' rejected: it begins with the next semester, an ADJUST needs a current project", name);
-			return;
-		}
-		// a next-only project begins with the next semester; its title and flag change without a quota
-		if (!has_adjust && !has_used && ((has_next && (!clear_next || next >= 0)) || (!has_next && next >= 0 && (has_title || has_continues)))) {
-			char stored[INDIGO_VALUE_SIZE];
-			INDIGO_COPY_VALUE(stored, next >= 0 ? acc->next_quotas[next].name : "");
-			if (!scheduler_accounting_set_next_quota(acc, name, config_reader, has_next && !clear_next, clear_next, next_quota, title, continues, error, sizeof(error))) {
-				reject(device, PROJECT_PROPERTY, "%s", error);
-				return;
-			}
-			if (config_reader && !scheduler_project_id_valid(name)) {
-				INDIGO_DRIVER_LOG(DRIVER_NAME, "Project '%s' does not follow the project ID rule (1 to %d ASCII letters, digits, dots and dashes)", name, SCHEDULER_FITS_TEXT_SIZE - 1);
-			}
-			PROJECT_PROPERTY->state = INDIGO_OK_STATE;
-			accounting_changed(device);
-			if (config_reader) {
-				indigo_update_property(device, PROJECT_PROPERTY, NULL);
-				return;
-			}
-			schedule_save(device);
-			if (clear_next) {
-				indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' deleted from the next semester", stored);
-			} else {
-				scheduler_next_quota *entry = acc->next_quotas + scheduler_accounting_find_next(acc, name);
-				char next_hours[32];
-				scheduler_hours_text(entry->quota, false, next_hours, sizeof(next_hours));
-				if (!has_next && has_title && !has_continues && *entry->title) {
-					indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' title '%s'", entry->name, entry->title);
-				} else if (!has_next && has_title && !has_continues) {
-					indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' title cleared", entry->name);
-				} else {
-					indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' next quota %s", entry->name, next_hours);
-				}
-			}
-			return;
-		}
-	}
-	int slot = scheduler_accounting_set(acc, name, config_reader, has_quota, quota, has_adjust, adjust, note, has_used, used, title, continues, error, sizeof(error));
-	if (slot < 0) {
-		reject(device, PROJECT_PROPERTY, "%s", error);
-		return;
-	}
-	scheduler_project *project = acc->projects + slot;
-	if (expired) {
-		project->expired = true;
-	}
-	if (config_reader && !scheduler_project_id_valid(project->name)) {
-		INDIGO_DRIVER_LOG(DRIVER_NAME, "Project '%s' does not follow the project ID rule (1 to %d ASCII letters, digits, dots and dashes)", project->name, SCHEDULER_FITS_TEXT_SIZE - 1);
-	}
-	// a current project and a queued semester: the quota is set or removed without a refusal
-	if (has_next && !scheduler_accounting_set_next_quota(acc, project->name, true, !clear_next, clear_next, next_quota, NULL, -1, error, sizeof(error))) {
-		INDIGO_DRIVER_ERROR(DRIVER_NAME, "%s", error);
-	}
-	PROJECT_PROPERTY->state = INDIGO_OK_STATE;
-	accounting_changed(device);
-	if (config_reader) {
-		indigo_update_property(device, PROJECT_PROPERTY, NULL);
-		return;
-	}
-	char quota_hours[32], used_hours[32];
-	scheduler_hours_text(project->quota, false, quota_hours, sizeof(quota_hours));
-	scheduler_hours_text(project->used_time, false, used_hours, sizeof(used_hours));
-	if (has_adjust) {
-		char adjust_hours[32], reason[INDIGO_VALUE_SIZE];
-		scheduler_hours_text(adjust, true, adjust_hours, sizeof(adjust_hours));
-		snprintf(reason, sizeof(reason), "project '%s' adjusted by %s: %s", project->name, adjust_hours, note);
-		write_event(device, RECORD_KIND_ADJUST, project->name, true, adjust, reason);
-		schedule_save_now(device);
-		indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' adjusted by %s (%s), used %s of %s", project->name, adjust_hours, note, used_hours, quota_hours);
-	} else if (has_next && clear_next) {
-		schedule_save(device);
-		indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' has no quota in the next semester, it %s", project->name, project->continues ? "continues with its quota" : "expires at the switch");
-	} else if (has_next) {
-		char next_hours[32];
-		scheduler_hours_text(next_quota, false, next_hours, sizeof(next_hours));
-		schedule_save(device);
-		indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' quota %s, used %s, next quota %s", project->name, quota_hours, used_hours, next_hours);
-	} else if (has_title && !has_quota && !has_continues && *project->title) {
-		schedule_save(device);
-		indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' title '%s'", project->name, project->title);
-	} else if (has_title && !has_quota && !has_continues) {
-		schedule_save(device);
-		indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' title cleared", project->name);
-	} else {
-		schedule_save(device);
-		indigo_update_property(device, PROJECT_PROPERTY, "Project '%s' quota %s, used %s", project->name, quota_hours, used_hours);
-	}
-}
-
-// AGENT_SCHEDULER_DELETE_PROJECT: the tasks of the project then show "unknown project", a run of it still going on is not charged
-static void delete_project(indigo_device *device, indigo_property *request) {
-	char name[INDIGO_VALUE_SIZE];
-	INDIGO_COPY_VALUE(name, request_text(request, AGENT_SCHEDULER_DELETE_PROJECT_PROJECT_ITEM_NAME));
-	indigo_set_text_item_value(DELETE_PROJECT_PROJECT_ITEM, "");
-	scheduler_accounting *acc = &PRIVATE_DATA->accounting;
-	int slot = scheduler_accounting_find(acc, name);
-	int next = scheduler_accounting_find_next(acc, name);
-	if (slot < 0 && next < 0) {
-		reject(device, DELETE_PROJECT_PROPERTY, "Project '%s' not found", name);
-		return;
-	}
-	char stored[INDIGO_VALUE_SIZE];
-	INDIGO_COPY_VALUE(stored, slot >= 0 ? acc->projects[slot].name : acc->next_quotas[next].name);
-	DELETE_PROJECT_PROPERTY->state = INDIGO_OK_STATE;
-	// the quota of the next semester goes with the project
-	if (slot >= 0) {
-		scheduler_accounting_delete(acc, name);
-		indigo_update_property(device, DELETE_PROJECT_PROPERTY, next >= 0 ? "Project '%s' deleted, also from the next semester" : "Project '%s' deleted", stored);
-	} else {
-		scheduler_accounting_delete_next(acc, name);
-		indigo_update_property(device, DELETE_PROJECT_PROPERTY, "Project '%s' deleted from the next semester", stored);
-	}
-	schedule_save(device);
-	accounting_changed(device);
-}
-
 // stops the handler queue; requests that never ran are released and new ones are ignored
 void stop_commands(indigo_device *device) {
 	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
@@ -1479,11 +1020,22 @@ void command_handler(indigo_device *device, void *data) {
 	indigo_property *request = command->property;
 	// a task deleted after the request was queued leaves its slot free or to a new task, whose property is the same object under another name
 	bool task_target = false, task_found = false;
-	for (int i = 0; i < MAX_TASKS && !task_target; i++) {
+	for (int i = 0; i < MAX_TASKS && !task_target && !command->accounting; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + i;
 		if (task->property == command->target) {
 			task_target = true;
 			task_found = task->used && task->stored && indigo_property_match_changeable(task->property, request);
+		}
+	}
+	// a semester or project property deleted after the request was queued, or defined again meanwhile, is found by name
+	if (command->accounting) {
+		command->target = accounting_target(device, request);
+		if (command->target == NULL) {
+			indigo_send_message(device, ALERT_PROPERTY, "Property '%s' no longer exists", request->name);
+			indigo_release_property(request);
+			free(command);
+			pass_unless_restoring(device);
+			return;
 		}
 	}
 	if (task_target && !task_found) {
@@ -1501,7 +1053,9 @@ void command_handler(indigo_device *device, void *data) {
 		command->target->state = INDIGO_BUSY_STATE;
 		indigo_update_property(device, command->target, NULL);
 	}
-	if (indigo_property_match_changeable(ADD_TASK_PROPERTY, request)) {
+	if (command->accounting) {
+		accounting_request(device, command->target, request, command->config_reader);
+	} else if (indigo_property_match_changeable(ADD_TASK_PROPERTY, request)) {
 		add_task(device, request, command->config_reader);
 	} else if (indigo_property_match_changeable(DELETE_TASK_PROPERTY, request)) {
 		delete_task(device, request);
@@ -1537,16 +1091,6 @@ void command_handler(indigo_device *device, void *data) {
 			}
 		}
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
-	} else if (indigo_property_match_changeable(ACCOUNTING_PROPERTY, request)) {
-		set_accounting(device, request, command->config_reader);
-	} else if (indigo_property_match_changeable(SEMESTER_PROPERTY, request)) {
-		set_semester(device, request, command->config_reader);
-	} else if (indigo_property_match_changeable(SEMESTER_COMMAND_PROPERTY, request)) {
-		semester_command(device, request);
-	} else if (indigo_property_match_changeable(PROJECT_PROPERTY, request)) {
-		set_project(device, request, command->config_reader);
-	} else if (indigo_property_match_changeable(DELETE_PROJECT_PROPERTY, request)) {
-		delete_project(device, request);
 	} else if (indigo_property_match_changeable(CLEAR_HISTORY_PROPERTY, request)) {
 		CLEAR_HISTORY_ITEM->sw.value = false;
 		if (clear_history(device)) {

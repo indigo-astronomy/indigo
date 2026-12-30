@@ -762,10 +762,20 @@ static void test_accounting_rows(void) {
 	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
 	ASSERT_EQ_INT(RECORD_KIND_SEMESTER, parsed.kind);
 	ASSERT_STREQ("", parsed.project);
-	// the closing of a semester: the end event and a balance per project, with the project and no charge, in both layouts
+	// the balances of a semester: a balance per project, with the project and no charge, in both layouts
 	ASSERT_STREQ("end", scheduler_record_kind_names[RECORD_KIND_END]);
 	ASSERT_STREQ("balance", scheduler_record_kind_names[RECORD_KIND_BALANCE]);
-	ASSERT_EQ_INT(9, RECORD_KIND_COUNT);
+	ASSERT_STREQ("allocation", scheduler_record_kind_names[RECORD_KIND_ALLOCATION]);
+	ASSERT_EQ_INT(10, RECORD_KIND_COUNT);
+	// a change of the hours of a project in a semester, with the project and no charge
+	scheduler_record allocation = make(0, 8, RECORD_KIND_ALLOCATION, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "project 'M31 survey' semester '2026B' hours 20h00 (new)");
+	strcpy(allocation.project, "M31 survey");
+	scheduler_record_row_mode(&allocation, true, row, sizeof(row));
+	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E8 | - | allocation | - | ENDED | - | - | - | - | M31 survey | - | project 'M31 survey' semester '2026B' hours 20h00 (new)", row);
+	ASSERT_TRUE(scheduler_record_parse_fields(row, columns, count, &parsed));
+	ASSERT_EQ_INT(RECORD_KIND_ALLOCATION, parsed.kind);
+	ASSERT_STREQ("M31 survey", parsed.project);
+	// the end event of an earlier version still reads back
 	scheduler_record end = make(0, 6, RECORD_KIND_END, "", T_NIGHT, T_NIGHT, RECORD_ENDED, "semester '2026B' ended at 2026-11-12T23:00:00Z, balances of 1 projects follow");
 	scheduler_record_row_mode(&end, true, row, sizeof(row));
 	ASSERT_STREQ("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:00:00Z | E6 | - | end | - | ENDED | - | - | - | - | - | - | semester '2026B' ended at 2026-11-12T23:00:00Z, balances of 1 projects follow", row);

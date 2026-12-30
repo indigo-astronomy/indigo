@@ -60,6 +60,9 @@ UNIT_TESTS = \
 	$(UNIT_BUILD)/test_agent_scheduler_history \
 	$(UNIT_BUILD)/test_agent_scheduler_records \
 	$(UNIT_BUILD)/test_agent_scheduler_accounting \
+	$(UNIT_BUILD)/test_agent_scheduler_semesters \
+	$(UNIT_BUILD)/test_agent_scheduler_projects \
+	$(UNIT_BUILD)/test_agent_scheduler_ledger \
 	$(UNIT_BUILD)/test_agent_scheduler_script \
 	$(UNIT_BUILD)/test_agent_scheduler_observe \
 	$(UNIT_BUILD)/test_agent_scheduler_safety \
@@ -628,7 +631,16 @@ $(UNIT_BUILD)/test_agent_scheduler_task: unit/test_agent_scheduler_task.c test_r
 $(UNIT_BUILD)/test_agent_scheduler_history: unit/test_agent_scheduler_history.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_history.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_records.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
 
-$(UNIT_BUILD)/test_agent_scheduler_accounting: unit/test_agent_scheduler_accounting.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_accounting.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_records.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_task.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+$(UNIT_BUILD)/test_agent_scheduler_accounting: unit/test_agent_scheduler_accounting.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_accounting.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_semesters.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_projects.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_ledger.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_records.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_task.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_semesters: unit/test_agent_scheduler_semesters.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_semesters.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_records.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_projects: unit/test_agent_scheduler_projects.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_projects.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_semesters.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_task.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_ledger: unit/test_agent_scheduler_ledger.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_ledger.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_records.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
 
 $(UNIT_BUILD)/test_agent_scheduler_records: unit/test_agent_scheduler_records.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_records.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)

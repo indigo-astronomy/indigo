@@ -73,7 +73,7 @@ typedef struct {
 	// the measured sky conditions as they are now, assumed to persist: the task is blocked by them for the whole plan, or its seeing allows a start only up to this airmass of its target (0 for no limit, see scheduler_conditions_seeing_airmass())
 	bool conditions_blocked;
 	double seeing_airmass;
-	// the project time accounting, all 0 for a task that is not accounted, which leaves the plans as without the accounting: the account (project slot + 1, at most SCHEDULER_PLAN_MAX_ACCOUNTS), the REMAINING of its project in seconds, the same in every task of the account, and the latest end of a run, the semester END (0 for none). A run starts only while the balance of its account is above 0, see indigo_scheduler_plan_with_hooks() and indigo_scheduler_plan_visibility()
+	// the project time accounting, all 0 for a task that is not accounted, which leaves the plans as without the accounting: the account (project slot + 1, at most SCHEDULER_PLAN_MAX_ACCOUNTS), the REMAINING of its project in seconds, the same in every task of the account, and the latest end of a run, the first second after the END of the current semester (0 for an open semester). A run starts only while the balance of its account is above 0, see indigo_scheduler_plan_with_hooks() and indigo_scheduler_plan_visibility()
 	int account;
 	long long account_left;
 	time_t latest_end;
