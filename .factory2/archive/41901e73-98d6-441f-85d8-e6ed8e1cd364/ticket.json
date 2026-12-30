@@ -1,0 +1,709 @@
+{
+  "schema_version": 1,
+  "ticket_id": "41901e73-98d6-441f-85d8-e6ed8e1cd364",
+  "revision": 34,
+  "title": "indigo_agent_guider: calibration at declination 90 stores a meaningless RA speed and guiding then never corrects RA",
+  "description": "indigo_drivers/agent_guider/indigo_agent_guider.c, confirmed on 2026-12-30 with a 3.0-13 build, the code is unchanged at 166c50863.\n\nThe guard \"if (DEVICE_PRIVATE_DATA->cos_dec == 0)\" (lines 3245 and 5786) never matches: cos(90 deg) in double is 6.1e-17, not 0. After a calibration, line 3250 divides the measured RA speed by this value.\n\nReproduction on two clean servers with CCD Guider Simulator as camera and guider, everything the same except AGENT_GUIDER_MOUNT_COORDINATES.DEC:\n- DEC 0: SPEED_RA = 0.496 px/s.\n- DEC 90: the calibration ends OK with SPEED_RA = 3.07e14 px/s (the item range is -500 to 500), and the value is saved in the configuration.\nGuiding at DEC 0 afterwards: with the first calibration the RA drift returned to zero. With the one made at 90 deg CORR_RA stayed 0 and the RA drift grew from -1.1 to -1.6 px, with no alert. Dec was corrected.\n\nWhen it happens: the mount reports exactly 90 deg (for example a home position at the pole) and RA pulses still move the star. In the reproduction the simulated camera itself was at DEC 0, only the agent was told 90. It was not tried with a real mount. guide() and guide_ao() refuse to guide above 89 deg; calibrate() only sends a message below 5 deg from the pole.\n\nExpected: a calibration near the pole does not store a meaningless RA speed. To decide: refuse the calibration above 89 deg like guiding, or use MIN_COS_DEC (0.017) for every smaller cos_dec, as guide() and dithering already do. Consider -90 deg as well, and a value out of range already saved in a configuration.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-30T14:55:56.664580Z",
+  "status": "closed",
+  "branch": "ticket/41901e73-98d6-441f-85d8-e6ed8e1cd364",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a8c1deba-4dcd-4aae-acad-7c3df75ff40e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T15:03:50.712657Z",
+          "last_activity_at": "2026-12-30T16:04:14.462812Z",
+          "ended_at": "2026-12-30T16:04:14.462812Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3623750.155,
+          "tokens": null
+        },
+        {
+          "attempt_id": "46e7a553-8203-464f-ab40-8e1d4362dbb3",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T16:07:45.561043Z",
+          "last_activity_at": "2026-12-30T16:39:25.136575Z",
+          "ended_at": "2026-12-30T16:39:25.136575Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1899575.532,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T15:03:50.712657Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/41901e73-98d6-441f-85d8-e6ed8e1cd364"
+        },
+        {
+          "at": "2026-12-30T16:04:14.462812Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T16:07:45.561043Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T16:39:25.136575Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 5523325.687,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "198c8db0-562b-44df-8728-51e764f5aba3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T16:04:14.462975Z",
+          "last_activity_at": "2026-12-30T16:07:45.560744Z",
+          "ended_at": "2026-12-30T16:07:45.560744Z",
+          "outcome": {
+            "summary": "1. Calibration above 89 degrees is only refused at the entry of calibrate(); a calibration that is restarted or finishes there still stores a meaningless RA speed and ends OK.\nWhere: indigo_drivers/agent_guider/indigo_agent_guider.c:3027 (the only check in calibrate()), 2825-2839 (retry), 3060 (INITIALIZING), 3258-3277 (DONE).\na) Retry: RESET_ON_CALIBRATION_ERROR is the default policy. When the star is lost (for example the mount moves away), guide_and_capture_frame() waits for stars and sets the phase back to INITIALIZING inside the same calibrate() loop, so calibration_refused() is not asked again. The whole new calibration is then measured with the mount at the pole.\nb) DEC reaching the pole in a later phase: DONE divides by the clamped cos_dec and saves the result.\nEvidence (temporary copy, synthetic model of test_agent_guider, probes only):\n- star lost during \"Moving north\", DEC set to 90, star back: Initializing/Moving north/Moving east all ran again at DEC 90, \"Calibration complete\", AGENT_START_PROCESS OK, SPEED_RA 294.118 for a real 5 px/s, no \"too close to the pole\" message, and 294.118 is still there after an agent restart (saved configuration).\n- calibration_reaches_pole() with the model's default motion_scale 0.01 (10 px/s): SPEED_RA 588.294, above the item maximum of 500; 500 after an agent restart.\nImpact: the defect of the ticket remains on these paths: the stored speed is 1/0.017 = 59 times too high, saved, reported as success, and guiding afterwards hardly corrects RA without any alert. The owner's note of 2026-12-30 rejects exactly this result (\"Clamping alone is not enough: it would store a speed about 59 times off but inside the item range\"). It also contradicts the comment at 3008-3009 and indigo_docs/mcp/agents/guider.md:137 (calibration is refused above 89 degrees).\nCorrection: check the declination also when the phase machine enters INITIALIZING and in DONE before SPEED_RA is divided and saved, and end through the normal cleanup of calibrate",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 211097.769,
+          "tokens": null
+        },
+        {
+          "attempt_id": "672def3d-dbbf-4671-9cfe-19cd52ab247a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T16:39:25.136712Z",
+          "last_activity_at": "2026-12-30T16:40:09.697830Z",
+          "ended_at": "2026-12-30T16:40:09.697830Z",
+          "outcome": {
+            "summary": "Recheck of the diff 9aca4cc35..b2b2829ed: the loop check and cleanup in calibrate(), the restored items, the three replacement tests, documents and records. Judged by reading; no test or probe was run in this round. The recorded run 238/238 and the implementer's evidence that the new cases fail on 9aca4cc35 were relied on. Without a test of their own: the pole reached during the mount calibration of the BOTH output, and refusal with USE_STREAMING on, with a master dark selected or with an abort pending. mac arm64 simulator evidence only; no hardware, Linux or Windows run.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 44561.118,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T16:04:14.462975Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T16:07:45.560744Z",
+          "status": "failed",
+          "actor": "claude-opus-5-6",
+          "reason": "1. Calibration above 89 degrees is only refused at the entry of calibrate(); a calibration that is restarted or finishes there still stores a meaningless RA speed and ends OK.\nWhere: indigo_drivers/agent_guider/indigo_agent_guider.c:3027 (the only check in calibrate()), 2825-2839 (retry), 3060 (INITIALIZING), 3258-3277 (DONE).\na) Retry: RESET_ON_CALIBRATION_ERROR is the default policy. When the star is lost (for example the mount moves away), guide_and_capture_frame() waits for stars and sets the phase back to INITIALIZING inside the same calibrate() loop, so calibration_refused() is not asked again. The whole new calibration is then measured with the mount at the pole.\nb) DEC reaching the pole in a later phase: DONE divides by the clamped cos_dec and saves the result.\nEvidence (temporary copy, synthetic model of test_agent_guider, probes only):\n- star lost during \"Moving north\", DEC set to 90, star back: Initializing/Moving north/Moving east all ran again at DEC 90, \"Calibration complete\", AGENT_START_PROCESS OK, SPEED_RA 294.118 for a real 5 px/s, no \"too close to the pole\" message, and 294.118 is still there after an agent restart (saved configuration).\n- calibration_reaches_pole() with the model's default motion_scale 0.01 (10 px/s): SPEED_RA 588.294, above the item maximum of 500; 500 after an agent restart.\nImpact: the defect of the ticket remains on these paths: the stored speed is 1/0.017 = 59 times too high, saved, reported as success, and guiding afterwards hardly corrects RA without any alert. The owner's note of 2026-12-30 rejects exactly this result (\"Clamping alone is not enough: it would store a speed about 59 times off but inside the item range\"). It also contradicts the comment at 3008-3009 and indigo_docs/mcp/agents/guider.md:137 (calibration is refused above 89 degrees).\nCorrection: check the declination also when the phase machine enters INITIALIZING and in DONE before SPEED_RA is divided and saved, and end through the normal cleanup of calibrate"
+        },
+        {
+          "at": "2026-12-30T16:39:25.136712Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T16:40:09.697830Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Recheck of the diff 9aca4cc35..b2b2829ed: the loop check and cleanup in calibrate(), the restored items, the three replacement tests, documents and records. Judged by reading; no test or probe was run in this round. The recorded run 238/238 and the implementer's evidence that the new cases fail on 9aca4cc35 were relied on. Without a test of their own: the pole reached during the mount calibration of the BOTH output, and refusal with USE_STREAMING on, with a master dark selected or with an abort pending. mac arm64 simulator evidence only; no hardware, Linux or Windows run."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of the diff 9aca4cc35..b2b2829ed: the loop check and cleanup in calibrate(), the restored items, the three replacement tests, documents and records. Judged by reading; no test or probe was run in this round. The recorded run 238/238 and the implementer's evidence that the new cases fail on 9aca4cc35 were relied on. Without a test of their own: the pole reached during the mount calibration of the BOTH output, and refusal with USE_STREAMING on, with a master dark selected or with an abort pending. mac arm64 simulator evidence only; no hardware, Linux or Windows run.",
+        "source": "review",
+        "recorded_by": "claude-opus-5-6"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 255658.887,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d5119cc3-869b-4868-a845-ccac7a457fcb",
+      "event": "ticket/created",
+      "at": "2026-12-30T14:55:56.666572Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "dd3a5e85-667c-44ad-87b9-ef880746c08f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T15:03:43.798784Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": "priority",
+      "previous_priority": "medium"
+    },
+    {
+      "event_id": "62ea58e4-9b80-4270-a67a-7f8322e2d4c1",
+      "event": "ticket/note",
+      "at": "2026-12-30T15:03:43.989449Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-12-30: refuse mount calibration at |DEC| > 89 deg like guiding does, before the stored calibration values are reset (indigo_agent_guider.c around line 3042), so CALIBRATION and CALIBRATION_AND_GUIDING keep the previous calibration. Replace the cos_dec == 0 comparisons with a comparison against MIN_COS_DEC. Clamping alone is not enough: it would store a speed about 59 times off but inside the item range. Add tests for +90 and -90 deg. A value already saved in a configuration is fixed by a new calibration, no migration.",
+      "tokens": null
+    },
+    {
+      "event_id": "00f80606-20d8-4b86-80a4-30d52cc69f26",
+      "event": "task/progress",
+      "at": "2026-12-30T15:03:50.713170Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Implementation started on branch ticket/41901e73-98d6-441f-85d8-e6ed8e1cd364"
+    },
+    {
+      "event_id": "f524050f-b130-41a0-b2f9-23349b405ba4",
+      "event": "ticket/started",
+      "at": "2026-12-30T15:03:50.715150Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/41901e73-98d6-441f-85d8-e6ed8e1cd364",
+      "base": "master"
+    },
+    {
+      "event_id": "f6876bb0-e05c-4eaa-bdb3-fa34b082e960",
+      "event": "task/progress",
+      "at": "2026-12-30T15:05:15.400881Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Building the library and writing the pole calibration tests",
+      "attempt_id": "a8c1deba-4dcd-4aae-acad-7c3df75ff40e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0129ade7-f523-403d-87a5-55af75e3c114",
+      "event": "task/progress",
+      "at": "2026-12-30T15:07:29.209841Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Running the new pole cases on the unfixed agent (reproduction)"
+    },
+    {
+      "event_id": "e427ed62-61ff-403e-96f2-a3f05dd97576",
+      "event": "task/progress",
+      "at": "2026-12-30T15:11:14.660873Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Running the new pole cases on the fixed agent"
+    },
+    {
+      "event_id": "6e22880f-94cb-48e1-835d-66630f6eddda",
+      "event": "ticket/note",
+      "at": "2026-12-30T15:13:57.127246Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction (simulator, mac arm64, 9 new cases of test_agent_guider built against the unfixed agent 3.0.0.73): 1/9 passed. CALIBRATION at DEC +90 and -90 ended OK with SPEED_RA 6.19e15 px/s in place of the stored 10; CALIBRATION_AND_GUIDING at +90 and -90 ended in ALERT but overwrote the stored calibration the same way; -89.1 was calibrated; a DEC change to 90 during the calibration stored SPEED_RA above 500; output BOTH calibrated at the pole. The passing case is the control: output AO calibrates and guides at DEC 90. After the fix (3.0.0.74) the same 9 cases: 9/9 passed. Calibration above 89 deg is refused with ALERT and 'Calibration failed (too close to the pole)', values in memory and in the saved configuration unchanged, no exposure and no guide pulse.",
+      "tokens": null
+    },
+    {
+      "event_id": "44283fea-3a6d-4c81-8614-61972e5f96d2",
+      "event": "task/progress",
+      "at": "2026-12-30T15:13:57.325307Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Recorded run: tools/run_driver_test.py agent_guider"
+    },
+    {
+      "event_id": "339de41d-6277-4a96-9873-2a4795a5a9e6",
+      "event": "task/progress",
+      "at": "2026-12-30T15:38:15.602663Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Recorded run 236/236 cases but 'dark temperature' failed in cleanup; comparing with the old agent"
+    },
+    {
+      "event_id": "107ea693-1ec9-4629-9561-41c96ced0a22",
+      "event": "ticket/note",
+      "at": "2026-12-30T15:39:47.351390Z",
+      "actor": "human/Peter Polakovic",
+      "text": "First recorded run of 3.0.0.74 (started 2026-12-30 16:14): 236/236 cases passed, but the run was Failed because 'dark temperature' failed in the cleanup after its case ('INDIGO Bus: can't stop, CCD Imager Simulator is attached'). It is an existing race of the test cleanup, not of this change: interleaved repeats of that case gave 2 failures in 15 runs with the old agent and old test (HEAD) and 3 in 15 with the fix. cleanup() finds the imager simulator no longer CONNECTED while its disconnection by the agent shutdown is still BUSY, so indigo_ccd_simulator() refuses the shutdown. The test was not changed; the full recorded run is repeated.",
+      "tokens": null
+    },
+    {
+      "event_id": "fb4536da-91fa-4e1a-9129-711927ea4e12",
+      "event": "task/progress",
+      "at": "2026-12-30T15:39:47.470310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Repeating the full recorded run of agent_guider"
+    },
+    {
+      "event_id": "d26755b8-2c8c-438c-996d-471d40f6d971",
+      "event": "task/progress",
+      "at": "2026-12-30T16:03:47.731461Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3b2efc33-c5c1-4cb0-8e0c-7f74aa53e606",
+      "event": "task/progress",
+      "at": "2026-12-30T16:03:47.779323Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5f763943-608f-413c-9838-60f01738e7d0",
+      "event": "check/passed",
+      "at": "2026-12-30T16:03:47.781747Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "9aca4cc35e80bb7beaa13aa2fc7c89ed4c5b06e3",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a634cbea-939f-4e20-acf7-acc44f844d57",
+      "event": "ticket/note",
+      "at": "2026-12-30T16:03:53.607990Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final recorded run (non-interactive simulator, mac arm64, started 2026-12-30 16:39, agent 3.0.0.74): 236/236 OK, recorded in README.md and TEST_SUMMARY.md. No hardware run. MIGRATION_STATUS.md case count updated from 174 to 236.",
+      "tokens": null
+    },
+    {
+      "event_id": "5ef8088d-ba8a-4899-9395-238e0d9766ff",
+      "event": "task/progress",
+      "at": "2026-12-30T16:03:53.766928Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Implementation finished: recorded run 236/236 OK, flow check passed"
+    },
+    {
+      "event_id": "2c9c966f-eb45-4642-b067-d8ab74f5f3de",
+      "event": "task/progress",
+      "at": "2026-12-30T16:04:14.463055Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e6e0f6fa-b3f5-4862-8d56-7d113cb20505",
+      "event": "review/started",
+      "at": "2026-12-30T16:04:14.464330Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "b59ebb04-bbba-4d48-9b2c-20b4fb08fa17",
+      "event": "task/progress",
+      "at": "2026-12-30T16:04:45.800258Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "text": "Reading the diff, the calibration callers and every cos_dec use",
+      "attempt_id": "198c8db0-562b-44df-8728-51e764f5aba3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5df95029-f872-494e-bf96-752c8bee9b92",
+      "event": "task/progress",
+      "at": "2026-12-30T16:05:47.956730Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "text": "Probing DEC changing to the pole during a calibration and its retry in a temporary copy"
+    },
+    {
+      "event_id": "2c0c2827-d794-4607-a070-0c40ac540fc8",
+      "event": "task/progress",
+      "at": "2026-12-30T16:07:45.561022Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "700e97f7-d210-4fd0-a4d0-d7d5a7f3fdd2",
+      "event": "task/progress",
+      "at": "2026-12-30T16:07:45.561295Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "9bf9351e-6149-4362-b344-1c96c78e5ce8",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T16:07:45.564949Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "9aca4cc35e80bb7beaa13aa2fc7c89ed4c5b06e3",
+      "returned": 0
+    },
+    {
+      "event_id": "8bb6858b-12f5-4bb8-bf69-6358eda965d8",
+      "event": "task/progress",
+      "at": "2026-12-30T16:08:20.583466Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Fixing the review findings: DEC passing 89 during a calibration",
+      "attempt_id": "46e7a553-8203-464f-ab40-8e1d4362dbb3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ca2b4686-220f-4166-94d8-6900c5abbeb1",
+      "event": "ticket/note",
+      "at": "2026-12-30T16:14:46.148192Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review findings fixed: calibrate() checks DEC again whenever it enters INITIALIZING (first start or restart after a star loss) and before DONE scales and saves the RA speed. Above 89 deg it ends in ALERT with 'Calibration failed (too close to the pole)' through its normal cleanup and puts the previous calibration back in memory; zeroing the RA speed was tried and rejected, because agent_device_detach() saves the settings at every shutdown and the stored calibration was lost. Evidence with the default motion_scale (10 px/s), new cases against the agent of 9aca4cc35: 'calibration reaches the north pole' failed (ended OK, SPEED_RA 588.294), 'calibration and guiding reaches the south pole' failed (SPEED_RA 588.294), 'calibration retry at the pole' failed (ended OK, SPEED_RA 587.941): 0/3. After the fix 3/3 passed, stored calibration unchanged in memory and after an agent restart.",
+      "tokens": null
+    },
+    {
+      "event_id": "e90982c1-8938-4735-a484-74b483b7f711",
+      "event": "task/progress",
+      "at": "2026-12-30T16:14:46.253494Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Recorded run after the review fixes: tools/run_driver_test.py agent_guider"
+    },
+    {
+      "event_id": "22683ed8-92dc-46d3-954c-9923920a1614",
+      "event": "ticket/note",
+      "at": "2026-12-30T16:38:58.163304Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Recorded run after the review fixes (non-interactive simulator, mac arm64, started 2026-12-30 17:14, agent 3.0.0.74): 238/238 OK, first attempt. MIGRATION_STATUS.md case count 238.",
+      "tokens": null
+    },
+    {
+      "event_id": "08e05887-eb94-42c6-88ac-7b943d548c11",
+      "event": "task/progress",
+      "at": "2026-12-30T16:38:58.696282Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2076c926-dade-4e61-88c4-7a3895548826",
+      "event": "task/progress",
+      "at": "2026-12-30T16:38:58.739386Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f3faeef0-bd87-46b0-b4c2-54b3c606827c",
+      "event": "check/passed",
+      "at": "2026-12-30T16:38:58.741822Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b2b2829edf03287d73e6e0ea429b9e3b24320861",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "42788567-92f0-4ca7-b4c2-2a0dc835cbe5",
+      "event": "task/progress",
+      "at": "2026-12-30T16:38:58.857720Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b801472b-c3da-4074-b632-d9a97a16e3cd",
+      "text": "Review fixes finished: recorded run 238/238 OK, flow check done"
+    },
+    {
+      "event_id": "d1defde8-c7ca-4e80-b128-28d25428f16d",
+      "event": "task/progress",
+      "at": "2026-12-30T16:39:25.136819Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a0ed3d08-c0d2-4648-8c95-0ca459ca261f",
+      "event": "review/started",
+      "at": "2026-12-30T16:39:25.138323Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "c53bfad0-b8f2-4456-90b9-706c8db44af2",
+      "event": "task/progress",
+      "at": "2026-12-30T16:39:31.719618Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "text": "Rechecking the fixes of round 1 on b2b2829ed",
+      "attempt_id": "672def3d-dbbf-4671-9cfe-19cd52ab247a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "da9a96ec-a734-4319-9ea5-10cd3259c85e",
+      "event": "task/progress",
+      "at": "2026-12-30T16:40:09.698085Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9edb6f96-a1f2-49e1-80c5-1841ca747d5f",
+      "event": "review/passed",
+      "at": "2026-12-30T16:40:09.701049Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "446cb227-fba5-4343-9986-30c8a785d276",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b2b2829edf03287d73e6e0ea429b9e3b24320861",
+      "returned": 0
+    },
+    {
+      "event_id": "5079e565-52c3-4883-bae3-14cd5dcc61a0",
+      "event": "ticket/closed",
+      "at": "2026-12-30T16:43:17.737716Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-30T16:43:17.737685Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8da15d7b1f48972fbe5cbdfd525e552d0b565f60"
+  },
+  "priority": "low",
+  "severity": "medium",
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-30T14:55:56.664580Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-30T15:03:43.798643Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 5778984.574,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 47,
+    "sha256": "a24d1326b189c255ee332fb105c7c690c736fb596b696c6f726bce1a12cd2838"
+  },
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9aca4cc35e80bb7beaa13aa2fc7c89ed4c5b06e3",
+        "tree": "ea08a427bd5e81ef8c012c04f050a013366313e1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T16:03:47.778431Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/41901e73-98d6-441f-85d8-e6ed8e1cd364/ea08a427bd5e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b2b2829edf03287d73e6e0ea429b9e3b24320861",
+        "tree": "422aa7bdd43d4e2f9c6e98dea8bb53b6add92700",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T16:38:58.738374Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/41901e73-98d6-441f-85d8-e6ed8e1cd364/422aa7bdd43d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. Calibration above 89 degrees is only refused at the entry of calibrate(); a calibration that is restarted or finishes there still stores a meaningless RA speed and ends OK.\nWhere: indigo_drivers/agent_guider/indigo_agent_guider.c:3027 (the only check in calibrate()), 2825-2839 (retry), 3060 (INITIALIZING), 3258-3277 (DONE).\na) Retry: RESET_ON_CALIBRATION_ERROR is the default policy. When the star is lost (for example the mount moves away), guide_and_capture_frame() waits for stars and sets the phase back to INITIALIZING inside the same calibrate() loop, so calibration_refused() is not asked again. The whole new calibration is then measured with the mount at the pole.\nb) DEC reaching the pole in a later phase: DONE divides by the clamped cos_dec and saves the result.\nEvidence (temporary copy, synthetic model of test_agent_guider, probes only):\n- star lost during \"Moving north\", DEC set to 90, star back: Initializing/Moving north/Moving east all ran again at DEC 90, \"Calibration complete\", AGENT_START_PROCESS OK, SPEED_RA 294.118 for a real 5 px/s, no \"too close to the pole\" message, and 294.118 is still there after an agent restart (saved configuration).\n- calibration_reaches_pole() with the model's default motion_scale 0.01 (10 px/s): SPEED_RA 588.294, above the item maximum of 500; 500 after an agent restart.\nImpact: the defect of the ticket remains on these paths: the stored speed is 1/0.017 = 59 times too high, saved, reported as success, and guiding afterwards hardly corrects RA without any alert. The owner's note of 2026-12-30 rejects exactly this result (\"Clamping alone is not enough: it would store a speed about 59 times off but inside the item range\"). It also contradicts the comment at 3008-3009 and indigo_docs/mcp/agents/guider.md:137 (calibration is refused above 89 degrees).\nCorrection: check the declination also when the phase machine enters INITIALIZING and in DONE before SPEED_RA is divided and saved, and end through the normal cleanup of calibrate() (upload mode, image format, log, allow_abort_by_mount_agent) in ALERT with the same message, without save_config(). An early return through calibration_refused() from inside the loop would skip that cleanup.\n\n2. The test \"calibration reaches the pole\" accepts the wrong result.\nWhere: indigo_test/integration/test_agent_guider.c:5019-5030.\nIt expects \"Calibration complete\" and only |SPEED_RA| <= 500, so it passes with 294 px/s stored for a real 5 px/s. The comment \"the stored RA speed stays in the range of its item\" is not true in general: it holds only because motion_scale is lowered to 0.005; with the default 0.01 the value is 588 (see 1).\nCorrection: expect ALERT, the pole message and an unchanged saved configuration, and add a case for the retry of 1a.\n",
+        "coverage": "Read: the whole diff, calibrate(), calibrate_ao(), guide()/guide_ao() entry, the process functions, the streaming and dark start wrappers, every cos_dec use, the new tests and the changed documents. The implementer's passing cases were not rerun. The implementer's evidence was relied on for the new cases failing on the old agent. Two temporary probes were run in a separate copy with a private HOME, mac arm64, synthetic camera and guider only. No hardware, Linux or Windows run; the refusal with USE_STREAMING on, with a master dark selected and with an abort pending at the refusal was judged by reading only.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "9aca4cc35e80bb7beaa13aa2fc7c89ed4c5b06e3",
+        "tree": "ea08a427bd5e81ef8c012c04f050a013366313e1",
+        "at": "2026-12-30T16:07:45.560354Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Recheck of the diff 9aca4cc35..b2b2829ed: the loop check and cleanup in calibrate(), the restored items, the three replacement tests, documents and records. Judged by reading; no test or probe was run in this round. The recorded run 238/238 and the implementer's evidence that the new cases fail on 9aca4cc35 were relied on. Without a test of their own: the pole reached during the mount calibration of the BOTH output, and refusal with USE_STREAMING on, with a master dark selected or with an abort pending. mac arm64 simulator evidence only; no hardware, Linux or Windows run.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "b2b2829edf03287d73e6e0ea429b9e3b24320861",
+        "tree": "422aa7bdd43d4e2f9c6e98dea8bb53b6add92700",
+        "at": "2026-12-30T16:40:09.697123Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-30T15:03:43.987914Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-12-30: refuse mount calibration at |DEC| > 89 deg like guiding does, before the stored calibration values are reset (indigo_agent_guider.c around line 3042), so CALIBRATION and CALIBRATION_AND_GUIDING keep the previous calibration. Replace the cos_dec == 0 comparisons with a comparison against MIN_COS_DEC. Clamping alone is not enough: it would store a speed about 59 times off but inside the item range. Add tests for +90 and -90 deg. A value already saved in a configuration is fixed by a new calibration, no migration.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T15:13:57.124164Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction (simulator, mac arm64, 9 new cases of test_agent_guider built against the unfixed agent 3.0.0.73): 1/9 passed. CALIBRATION at DEC +90 and -90 ended OK with SPEED_RA 6.19e15 px/s in place of the stored 10; CALIBRATION_AND_GUIDING at +90 and -90 ended in ALERT but overwrote the stored calibration the same way; -89.1 was calibrated; a DEC change to 90 during the calibration stored SPEED_RA above 500; output BOTH calibrated at the pole. The passing case is the control: output AO calibrates and guides at DEC 90. After the fix (3.0.0.74) the same 9 cases: 9/9 passed. Calibration above 89 deg is refused with ALERT and 'Calibration failed (too close to the pole)', values in memory and in the saved configuration unchanged, no exposure and no guide pulse.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T15:39:47.349307Z",
+        "actor": "human/Peter Polakovic",
+        "text": "First recorded run of 3.0.0.74 (started 2026-12-30 16:14): 236/236 cases passed, but the run was Failed because 'dark temperature' failed in the cleanup after its case ('INDIGO Bus: can't stop, CCD Imager Simulator is attached'). It is an existing race of the test cleanup, not of this change: interleaved repeats of that case gave 2 failures in 15 runs with the old agent and old test (HEAD) and 3 in 15 with the fix. cleanup() finds the imager simulator no longer CONNECTED while its disconnection by the agent shutdown is still BUSY, so indigo_ccd_simulator() refuses the shutdown. The test was not changed; the full recorded run is repeated.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T16:03:53.606054Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final recorded run (non-interactive simulator, mac arm64, started 2026-12-30 16:39, agent 3.0.0.74): 236/236 OK, recorded in README.md and TEST_SUMMARY.md. No hardware run. MIGRATION_STATUS.md case count updated from 174 to 236.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T16:14:46.146774Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review findings fixed: calibrate() checks DEC again whenever it enters INITIALIZING (first start or restart after a star loss) and before DONE scales and saves the RA speed. Above 89 deg it ends in ALERT with 'Calibration failed (too close to the pole)' through its normal cleanup and puts the previous calibration back in memory; zeroing the RA speed was tried and rejected, because agent_device_detach() saves the settings at every shutdown and the stored calibration was lost. Evidence with the default motion_scale (10 px/s), new cases against the agent of 9aca4cc35: 'calibration reaches the north pole' failed (ended OK, SPEED_RA 588.294), 'calibration and guiding reaches the south pole' failed (SPEED_RA 588.294), 'calibration retry at the pole' failed (ended OK, SPEED_RA 587.941): 0/3. After the fix 3/3 passed, stored calibration unchanged in memory and after an agent restart.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T16:38:58.161042Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Recorded run after the review fixes (non-interactive simulator, mac arm64, started 2026-12-30 17:14, agent 3.0.0.74): 238/238 OK, first attempt. MIGRATION_STATUS.md case count 238.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8da15d7b1f48972fbe5cbdfd525e552d0b565f60",
+      "tree": "422aa7bdd43d4e2f9c6e98dea8bb53b6add92700",
+      "base": "master",
+      "at": "2026-12-30T16:43:17.603870Z"
+    }
+  }
+}
