@@ -1365,7 +1365,7 @@ test('the hours of the projects are read and written as the agent writes them', 
 	assert.equal(js.schedulerDynamicName('AGENT_SCHEDULER_SEMESTER_', '2026.2'), 'AGENT_SCHEDULER_SEMESTER_2026_2');
 });
 
-test('the projects table is read by its header, with the totals of every semester and of the current one', () => {
+test('the projects table is read by its header, with the totals of the Current view and of every semester in Allocations', () => {
 	const f = fixture();
 	sample(f);
 	assert.deepEqual(plain(f.js.schedulerProjects().map(row => [ row.PROJECT, row.TITLE, row.hours, row.runs, row.adjusted, row.used, row.planned, row.remaining, row.tasks, row.STATE, row.allocated, row.property ])), [
@@ -1377,33 +1377,53 @@ test('the projects table is read by its header, with the totals of every semeste
 	const g = fixture();
 	projects(g, [ 'exhausted | 2 | -0h45 | Comets', 'active | 4 | 7h30 | M31-deep' ], 'STATE | TASKS | REMAINING | PROJECT');
 	assert.deepEqual(plain(g.js.schedulerProjects().map(row => [ row.PROJECT, row.REMAINING, row.remaining, row.STATE ])), [ [ 'Comets', '-0h45', -45, 'exhausted' ], [ 'M31-deep', '7h30', 450, 'active' ] ]);
-	const total = f.js.schedulerProjectTotal();
-	assert.deepEqual(plain(total.semesters), { '2020B': '8h00', '2021A': '30h00', '2099A': '12h30' });
-	assert.deepEqual([ total.RUNS, total.ADJUSTED, total.USED, total.PLANNED, total.REMAINING, total.TASKS ], [ '22h45', '+0h30', '23h15', '1h30', '6h45', '15' ]);
+	// the Current totals sum the rows with hours in the current semester, Survey has none
+	const total = f.js.schedulerCurrentTotal();
+	assert.deepEqual([ total.HOURS, total.USED, total.PLANNED, total.REMAINING, total.TASKS ], [ '30h00', '23h15', '1h30', '6h45', '6' ]);
+	assert.equal(total.bar.tip, 'used 23h15 + planned 1h30 of 30h00');
+	assert.deepEqual(plain(f.js.schedulerAllocationTotal()), { '2020B': '8h00', '2021A': '30h00', '2099A': '12h30' });
 	f.view.projectFilter = 'comet';
-	assert.deepEqual(plain(f.js.schedulerProjectTotal().semesters), { '2020B': '8h00', '2021A': '10h00', '2099A': '0h00' });
+	assert.deepEqual(plain(f.js.schedulerAllocationTotal()), { '2020B': '8h00', '2021A': '10h00', '2099A': '0h00' });
+	assert.equal(f.js.schedulerCurrentTotal().HOURS, '10h00');
 	assert.equal(f.js.schedulerExhausted(), 1);
-	// the exhausted row is marked, the Adjusted value opens the history of the project
-	assert.match(page, /'scheduler-exhausted': row\.STATE == 'exhausted'/);
+	// a pending draft does not change the totals: they use the values of the agent
+	f.view.projectFilter = '';
+	f.js.schedulerCellCommit(f.js.schedulerFindProject('M31-deep'), '2021A', '25');
+	f.js.schedulerCellCommit(f.js.schedulerFindProject('Comets'), '2099A', '4');
+	assert.equal(f.js.schedulerCurrentTotal().HOURS, '30h00');
+	assert.equal(f.js.schedulerAllocationTotal()['2099A'], '12h30');
+	// the exhausted row is marked in the Current view only, Used opens the history of the project with runs and adjusted as tooltip
+	assert.equal((page.match(/'scheduler-exhausted': row\.STATE == 'exhausted'/g) || []).length, 1);
+	assert.match(page, /<tr v-for="row in window\.schedulerCurrentRows\(\)"[^>]*'scheduler-exhausted': row\.STATE == 'exhausted'/);
 	f.js.schedulerShowProjectHistory('M31-deep');
 	assert.deepEqual([ f.view.tab, f.view.historyProject ], [ 'history', 'M31-deep' ]);
-	assert.match(page, /@click\.prevent\.stop="window\.schedulerShowProjectHistory\(row\.PROJECT\)">\{\{row\.ADJUSTED\}\}<\/a>/);
+	assert.equal(f.js.schedulerUsedTip(f.js.schedulerFindProject('M31-deep')), 'runs 12h15, adjusted +0h15; opens the history of M31-deep');
+	assert.match(page, /<a href="#" :title="window\.schedulerUsedTip\(row\)" @click\.prevent\.stop="window\.schedulerShowProjectHistory\(row\.PROJECT\)">\{\{row\.USED \|\| '-'\}\}<\/a>/);
+	// Runs and Adjusted are no columns any more, the grouped header is gone
+	assert.equal(/<th class="text-end">Runs<\/th>|<th class="text-end">Adjusted<\/th>|Hours by semester/.test(page), false);
 });
 
-test('the projects are ordered by name, remaining time or used time, and the order is stored', () => {
+test('the Current rows are ordered by name, remaining time or use, the order is stored, Allocations stays in name order', () => {
 	const storage = {};
 	const f = fixture(storage);
-	projects(f, [ SAMPLE_PROJECTS[2], SAMPLE_PROJECTS[0], SAMPLE_PROJECTS[1] ]);
-	const order = () => plain(f.js.schedulerProjectRows().map(row => row.PROJECT));
+	const extra = [ 'Big | - | 100h00 | 20h00 | 0h00 | 20h00 | 0h00 | 80h00 | 1 | active', 'Zero | - | 0h00 | 0h10 | 0h00 | 0h10 | 0h00 | -0h10 | 1 | exhausted' ];
+	projects(f, [ SAMPLE_PROJECTS[2], SAMPLE_PROJECTS[0], extra[0], SAMPLE_PROJECTS[1], extra[1] ]);
+	const order = () => plain(f.js.schedulerCurrentRows().map(row => row.PROJECT));
 	assert.equal(f.view.projectOrder, 'name');
-	assert.deepEqual(order(), [ 'Comets', 'M31-deep', 'Survey' ]);
+	assert.deepEqual(order(), [ 'Big', 'Comets', 'M31-deep', 'Zero' ]);
 	f.js.schedulerSetProjectOrder('remaining');
-	assert.deepEqual(order(), [ 'Comets', 'M31-deep', 'Survey' ]);
-	f.js.schedulerSetProjectOrder('used');
-	assert.deepEqual(order(), [ 'M31-deep', 'Comets', 'Survey' ]);
-	assert.equal(storage.scheduler_project_order, 'used');
-	assert.equal(fixture(storage).view.projectOrder, 'used');
-	assert.equal(fixture({ scheduler_project_order: 'use' }).view.projectOrder, 'name');
+	assert.deepEqual(order(), [ 'Comets', 'Zero', 'M31-deep', 'Big' ]);
+	// Use is Used / Hours descending, Hours 0 with time used first
+	f.js.schedulerSetProjectOrder('use');
+	assert.deepEqual(order(), [ 'Zero', 'Comets', 'M31-deep', 'Big' ]);
+	assert.deepEqual(plain(f.js.schedulerAllocationRows().map(row => row.PROJECT)), [ 'Big', 'Comets', 'M31-deep', 'Survey', 'Zero' ]);
+	assert.equal(storage.scheduler_project_order, 'use');
+	assert.equal(fixture(storage).view.projectOrder, 'use');
+	assert.equal(fixture({ scheduler_project_order: 'remaining' }).view.projectOrder, 'remaining');
+	// the value of the page before, any other too, reads as name
+	assert.equal(fixture({ scheduler_project_order: 'used' }).view.projectOrder, 'name');
+	assert.equal(fixture({ scheduler_project_order: 'x' }).view.projectOrder, 'name');
+	assert.match(page, /<option value="name">Name<\/option>\s*<option value="remaining">Remaining<\/option>\s*<option value="use">Use<\/option>/);
 });
 
 test('the accounting switch sends only a change, and the note says when the accounting is off', () => {
@@ -1464,8 +1484,10 @@ test('the semester bar and the side panel follow AGENT_SCHEDULER_CURRENT_SEMESTE
 	// the side panel block only while the accounting is on, the tile opens the Projects tab and an open editor stays open
 	assert.match(page, /<template v-if="window\.schedulerAccountingOn\(\)">\s*<template v-for="bar in \[ window\.schedulerSemesterBar\(\) \]" :key="'semester'">\s*<div class="scheduler-heading">\s*Semester/);
 	f.js.schedulerNew();
+	f.view.projectView = 'allocations';
 	f.js.schedulerShowProjects();
 	assert.equal(f.view.tab, 'projects');
+	assert.equal(f.view.projectView, 'current');
 	assert.equal(f.view.editor.open, true);
 	assert.match(page, /role="button" tabindex="0"[^>]*@click="window\.schedulerShowProjects\(\)" @keydown\.enter="window\.schedulerShowProjects\(\)"/);
 });
@@ -1578,8 +1600,11 @@ test('the title is edited inline and sent as TITLE', () => {
 	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_PROJECT_Comets', values: { TITLE: 'Comets of 2021' } });
 	f.js.schedulerCellCommit(row(), 'TITLE', '');
 	assert.deepEqual(f.changes.pop().values, { TITLE: '' });
-	// no Edit button and no project dialog
+	// no Edit button and no project dialog; the title is an input in Allocations only, text in the Current view
 	assert.equal(/schedulerOpenProjectDialog|id="scheduler-project"/.test(page), false);
+	assert.equal((page.match(/@change="window\.schedulerCellCommit\(row, 'TITLE', \$event\.target\.value\)"/g) || []).length, 1);
+	assert.match(page, /<template v-if="window\.schedulerView\.projectView == 'allocations'">[^]*:aria-label="'Title of ' \+ row\.PROJECT"[^]*<template v-else>/);
+	assert.match(page, /<td class="scheduler-current-title" :title="row\.TITLE"><div class="text-truncate" :class="\{ 'scheduler-muted': row\.TITLE == '' \}">\{\{row\.TITLE == '' \? '—' : row\.TITLE\}\}<\/div><\/td>/);
 });
 
 test('New semester checks the rules of the agent and sends ADD_SEMESTER', () => {
@@ -1721,7 +1746,7 @@ test('Adjust lists the semesters where the project has hours, previews the curre
 	// a project without hours in any semester is not adjusted
 	f.view.project = 'Survey';
 	assert.equal(f.js.schedulerAdjustSemesters('Survey').length, 0);
-	assert.match(page, /window\.schedulerAdjustSemesters\(window\.schedulerSelectedProject\(\)\.PROJECT\)\.length == 0/);
+	assert.equal((page.match(/window\.schedulerAdjustSemesters\(window\.schedulerShownProject\(\)\.PROJECT\)\.length == 0/g) || []).length, 2);
 });
 
 test('a project is deleted after a confirmation that names its tasks', () => {
@@ -1935,11 +1960,159 @@ test('a project row has an id of its own, also for a project named like a field 
 		assert.equal(ids.includes(id), false, id);
 	}
 	assert.equal(/ id="scheduler-project-row-/.test(page), false);
-	assert.match(page, /<tr v-for="row in window\.schedulerProjectRows\(\)" :key="row\.PROJECT" :id="window\.schedulerProjectRowId\(row\.PROJECT\)"/);
+	// one table at a time, so the ids stay unique
+	assert.match(page, /<tr v-for="row in window\.schedulerCurrentRows\(\)" :key="row\.PROJECT" :id="window\.schedulerProjectRowId\(row\.PROJECT\)"/);
+	assert.match(page, /<tr v-for="row in window\.schedulerAllocationRows\(\)" :key="row\.PROJECT" :id="window\.schedulerProjectRowId\(row\.PROJECT\)"/);
 	// a project link scrolls to the row with that id
 	const looked = [];
 	f.js.document.getElementById = id => { looked.push(id); return { scrollIntoView() { } }; };
 	f.js.schedulerShowProject('title');
 	f.timeouts.pop().handler();
 	assert.deepEqual(looked, [ 'scheduler-project-row-title' ]);
+});
+
+test('the Current view lists the projects with hours in the current semester, the footnote counts the others that match the filter', () => {
+	const f = fixture();
+	sample(f);
+	projects(f, SAMPLE_PROJECTS.concat([ 'Later | Next year | - | - | - | - | - | - | 0 | no allocation' ]), PROJECTS, 'Ok', false);
+	project(f, 'Later', 'Next year', { '2020B': '', '2021A': '', '2099A': '3' });
+	assert.deepEqual(plain(f.js.schedulerCurrentRows().map(row => row.PROJECT)), [ 'Comets', 'M31-deep' ]);
+	assert.deepEqual(plain(f.js.schedulerAllocationRows().map(row => row.PROJECT)), [ 'Comets', 'Later', 'M31-deep', 'Survey' ]);
+	assert.equal(f.js.schedulerOmittedCount(), 2);
+	assert.equal(f.js.schedulerOmittedNote(), '2 projects have no hours in 2021A; see');
+	f.view.projectFilter = 'sky';
+	assert.equal(f.js.schedulerOmittedCount(), 1);
+	assert.equal(f.js.schedulerOmittedNote(), '1 project has no hours in 2021A; see');
+	assert.equal(f.js.schedulerCurrentEmptyRow(), 'No project has hours in 2021A.');
+	f.view.projectFilter = 'nothing';
+	assert.equal(f.js.schedulerOmittedCount(), 0);
+	assert.equal(f.js.schedulerCurrentEmptyRow(), 'No project matches the filter.');
+	f.view.projectFilter = '';
+	// the Hours input of the Current view edits the item of the current semester, the same draft as its Allocations cell
+	const row = () => f.js.schedulerFindProject('Comets');
+	assert.equal(f.js.schedulerCurrentSemesterEntry().name, '2021A');
+	assert.equal(f.js.schedulerCell(row(), '2021A').value, '10h00');
+	assert.match(page, /<td v-for="cell in \[ window\.schedulerCell\(row, current\.name\) \]" :key="'hours'">/);
+	assert.match(page, /@change="window\.schedulerCellCommit\(row, current\.name, \$event\.target\.value\)"/);
+	// emptied with nothing used it is sent, the answer moves the project out of the view and into the footnote
+	projects(f, [ 'Comets | Comet monitoring | 10h00 | 0h00 | 0h00 | 0h00 | 0h00 | 10h00 | 2 | active', SAMPLE_PROJECTS[1], SAMPLE_PROJECTS[2], 'Later | Next year | - | - | - | - | - | - | 0 | no allocation' ], PROJECTS, 'Ok', false);
+	f.js.schedulerCellInput(row(), '2021A', '');
+	f.js.schedulerCellCommit(row(), '2021A', '');
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_PROJECT_Comets', values: { '2021A': '' } });
+	project(f, 'Comets', 'Comet monitoring', { '2020B': '8', '2021A': '', '2099A': '' }, 'Ok', false);
+	projects(f, [ 'Comets | Comet monitoring | - | - | - | - | - | - | 2 | no allocation', SAMPLE_PROJECTS[1], SAMPLE_PROJECTS[2], 'Later | Next year | - | - | - | - | - | - | 0 | no allocation' ], PROJECTS, 'Ok', false);
+	assert.deepEqual(plain(f.js.schedulerCurrentRows().map(row => row.PROJECT)), [ 'M31-deep' ]);
+	assert.equal(f.js.schedulerOmittedCount(), 3);
+	assert.match(page, /<div v-if="window\.schedulerOmittedCount\(\) > 0" class="px-1 pb-1 small scheduler-muted">\{\{window\.schedulerOmittedNote\(\)\}\} <a href="#" @click\.prevent="window\.schedulerSetProjectView\('allocations'\)">Allocations<\/a>\.<\/div>/);
+});
+
+test('the Current view says why it has no table: no semesters, no current semester, no projects', () => {
+	const f = fixture();
+	accounting(f, true);
+	assert.equal(f.js.schedulerCurrentEmpty(), 'No semesters yet. Add one with New semester... in');
+	semester(f, '2099A', '2099-01-01T00:00:00Z', '');
+	current(f, { NEXT: '2099A' }, 'Alert');
+	assert.equal(f.js.schedulerCurrentEmpty(), 'No semester is current. Hours are given per semester in');
+	assert.equal(f.js.schedulerSemesterProgress(), null);
+	current(f, { NAME: '2099A', START: '2099-01-01T00:00:00Z', END: '', LEFT: 'open' }, 'Ok', false);
+	assert.equal(f.js.schedulerCurrentEmpty(), '');
+	assert.equal(f.js.schedulerCurrentEmptyRow(), 'No projects. Add one with Add project.');
+	assert.match(page, /<div v-if="window\.schedulerCurrentEmpty\(\) != ''" class="text-center small scheduler-muted p-2">\{\{window\.schedulerCurrentEmpty\(\)\}\} <a href="#" @click\.prevent="window\.schedulerSetProjectView\('allocations'\)">Allocations<\/a>\.<\/div>/);
+	assert.match(page, /<td colspan="9" class="text-center scheduler-muted">\{\{window\.schedulerCurrentEmptyRow\(\)\}\}<\/td>/);
+	// Allocations: the projects text, the semesters row without a Total row
+	assert.match(page, /\{\{window\.schedulerProjects\(\)\.length == 0 \? 'No projects\. Add one with Add project\.' : 'No project matches the filter\.'\}\}/);
+	assert.match(page, /<tr v-if="semesters\.length == 0">\s*<td colspan="2" class="text-center scheduler-muted">No semesters\. Add one with New semester\.<\/td>/);
+	assert.match(page, /<tfoot v-if="window\.schedulerAllocationRows\(\)\.length > 0 && semesters\.length > 0">/);
+});
+
+test('the sub-tab starts in Current semester, is stored, and a project link opens the view that lists the project', () => {
+	const storage = {};
+	const f = fixture(storage);
+	assert.equal(f.view.projectView, 'current');
+	f.js.schedulerSetProjectView('allocations');
+	assert.deepEqual([ f.view.projectView, storage.scheduler_project_view ], [ 'allocations', 'allocations' ]);
+	assert.equal(fixture(storage).view.projectView, 'allocations');
+	assert.equal(fixture({ scheduler_project_view: 'grid' }).view.projectView, 'current');
+	f.js.schedulerSetProjectView('other');
+	assert.equal(f.view.projectView, 'current');
+	sample(f);
+	f.js.schedulerShowProject('survey');
+	assert.deepEqual([ f.view.tab, f.view.projectView, f.view.project ], [ 'projects', 'allocations', 'Survey' ]);
+	f.js.schedulerShowProject('comets');
+	assert.deepEqual([ f.view.projectView, f.view.project ], [ 'current', 'Comets' ]);
+	// another main tab keeps the sub-tab
+	f.js.schedulerSetProjectView('allocations');
+	f.view.tab = 'history';
+	f.view.tab = 'projects';
+	assert.equal(f.view.projectView, 'allocations');
+	assert.match(page, /<ul class="nav nav-tabs scheduler-tabs scheduler-subtabs mx-1 mt-2" role="tablist">/);
+	assert.match(page, /<a href="#" class="nav-link" :class="\{ active: window\.schedulerView\.projectView == view\.id \}" role="tab" :aria-selected="window\.schedulerView\.projectView == view\.id" aria-controls="scheduler-project-view" @click\.prevent="window\.schedulerSetProjectView\(view\.id\)">\{\{view\.title\}\}<\/a>/);
+	assert.match(page, /<div id="scheduler-project-view" role="tabpanel">/);
+	// the semester header opens its dialog by click, Enter and Space
+	assert.match(page, /role="button" tabindex="0" :title="window\.schedulerSemesterColumn\(semester\)\.title" @click="window\.schedulerOpenSemester\(semester\.name\)" @keydown\.enter="window\.schedulerOpenSemester\(semester\.name\)" @keydown\.space\.prevent="window\.schedulerOpenSemester\(semester\.name\)"/);
+	// New semester... is in the Allocations toolbar, End now in the semester bar of the Current view
+	const allocations = page.match(/<template v-if="window\.schedulerView\.projectView == 'allocations'">[^]*?<template v-else>/)[0];
+	assert.match(allocations, /window\.schedulerOpenNewSemester\(\)/);
+	assert.doesNotMatch(allocations, /window\.schedulerEndNow\(\)/);
+	assert.match(page, /<button type="button" class="btn btn-sm idle-state ms-auto" :disabled="!window\.schedulerCanEndNow\(\)"/);
+});
+
+test('the use bar is Used of Hours with Planned hatched up to Hours, red with the tip over 100 %', () => {
+	const bar = (hours, used, planned) => plain(js.schedulerProjectBar({ hours, used, planned }));
+	assert.deepEqual(bar(1200, 750, 90), { used: 62.5, planned: 7.5, over: false, tip: 'used 12h30 + planned 1h30 of 20h00' });
+	// the plan is cut at Hours
+	assert.deepEqual(bar(360, 300, 120), { used: 83.3, planned: 16.7, over: false, tip: 'used 5h00 + planned 2h00 of 6h00, the plan may overrun by 1h00' });
+	assert.deepEqual(bar(1800, 1840, 0), { used: 100, planned: 0, over: true, tip: 'used 30h40 + planned 0h00 of 30h00, used over the hours by 0h40' });
+	assert.deepEqual(bar(600, 645, 30), { used: 100, planned: 0, over: true, tip: 'used 10h45 + planned 0h30 of 10h00, used over the hours by 0h45, the plan may overrun by 0h30' });
+	assert.deepEqual(bar(0, 10, 0), { used: 100, planned: 0, over: true, tip: 'used 0h10 + planned 0h00 of 0h00, used over the hours by 0h10' });
+	assert.deepEqual(bar(0, 0, 0), { used: 0, planned: 0, over: false, tip: 'used 0h00 + planned 0h00 of 0h00' });
+	assert.equal(js.schedulerProjectUse({ hours: 0, used: 10 }), Infinity);
+	assert.equal(js.schedulerProjectUse({ hours: 600, used: 300 }), 0.5);
+	assert.match(page, /<div class="scheduler-use" role="img" :aria-label="row\.bar\.tip" :title="row\.bar\.tip">\s*<div class="scheduler-use-quota">\s*<div class="scheduler-use-used" :class="\{ 'scheduler-use-red': row\.bar\.over \}" :style="\{ width: row\.bar\.used \+ '%' \}"><\/div>\s*<div class="scheduler-use-planned" :style="\{ width: row\.bar\.planned \+ '%' \}"><\/div>\s*<\/div>\s*<div v-if="row\.bar\.over" class="scheduler-use-over">!<\/div>/);
+	assert.match(page, /\.scheduler-use-used\.scheduler-use-red \{\s*background-color: var\(--scheduler-failed\);/);
+});
+
+test('the elapsed part of the current semester follows the clock of the page and stays within 0 and 100 %', () => {
+	const f = fixture();
+	current(f, { NAME: '2026B', START: '2026-08-01T00:00:00Z', END: '2027-01-31T23:59:59Z', LEFT: '32d 10h', NEXT: '2027A' });
+	f.view.minute = Date.parse('2026-12-30T13:40:00Z') / 60000;
+	assert.deepEqual(plain(f.js.schedulerSemesterProgress()), { percent: 82.4, value: 82, text: '82%', tip: 'elapsed 151d 13h of 183d 23h' });
+	f.view.minute = Date.parse('2026-01-01T00:00:00Z') / 60000;
+	assert.deepEqual([ f.js.schedulerSemesterProgress().percent, f.js.schedulerSemesterProgress().text ], [ 0, '0%' ]);
+	f.view.minute = Date.parse('2028-01-01T00:00:00Z') / 60000;
+	assert.deepEqual([ f.js.schedulerSemesterProgress().percent, f.js.schedulerSemesterProgress().text ], [ 100, '100%' ]);
+	// none for an open semester or without a current one
+	current(f, { NAME: '2027B', START: '2027-08-01T00:00:00Z', END: '', LEFT: 'open' }, 'Ok', false);
+	assert.equal(f.js.schedulerSemesterProgress(), null);
+	current(f, { }, 'Alert', false);
+	assert.equal(f.js.schedulerSemesterProgress(), null);
+	assert.match(page, /<div class="progress scheduler-progress scheduler-elapsed" role="progressbar" aria-label="Elapsed part of the semester" :aria-valuenow="progress\.value" aria-valuemin="0" aria-valuemax="100" :title="progress\.tip">/);
+});
+
+test('Adjust and Delete act on the selection only while it is a row of the view shown, a focused input selects its row', () => {
+	const f = fixture();
+	sample(f);
+	f.view.project = 'survey';
+	assert.equal(f.js.schedulerShownProject(), null);
+	f.js.schedulerConfirmDeleteProject();
+	assert.equal(f.view.confirm.title, '');
+	f.js.schedulerSetProjectView('allocations');
+	assert.equal(f.js.schedulerShownProject().PROJECT, 'Survey');
+	f.js.schedulerConfirmDeleteProject();
+	assert.equal(f.view.confirm.title, "Delete the project 'Survey'?");
+	// the filter hides it: nothing to act on
+	f.view.projectFilter = 'comet';
+	assert.equal(f.js.schedulerShownProject(), null);
+	f.view.projectFilter = '';
+	// the selection is kept across a switch
+	f.view.project = 'Comets';
+	f.js.schedulerSetProjectView('current');
+	assert.equal(f.js.schedulerShownProject().PROJECT, 'Comets');
+	f.js.schedulerOpenAdjust();
+	assert.equal(f.view.adjustDialog.project, 'Comets');
+	assert.equal((page.match(/:disabled="window\.schedulerShownProject\(\) == null \|\| !window\.schedulerWritable\('AGENT_SCHEDULER_DELETE_PROJECT'\)"/g) || []).length, 2);
+	assert.equal((page.match(/@click="window\.schedulerView\.project = row\.PROJECT" @focusin="window\.schedulerView\.project = row\.PROJECT"/g) || []).length, 2);
+	// the Project column of Allocations stays visible while the table scrolls
+	assert.match(page, /<td class="text-break scheduler-name scheduler-sticky">\{\{row\.PROJECT\}\}<\/td>/);
+	assert.match(page, /\.scheduler-matrix \.scheduler-sticky \{\s*position: sticky;\s*left: 0;/);
 });
