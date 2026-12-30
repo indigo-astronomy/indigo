@@ -21,7 +21,16 @@
 #ifndef CCD_RETAINED_IMAGE_H
 #define CCD_RETAINED_IMAGE_H
 
+#ifdef __cplusplus
+#include <atomic>
+using std::atomic_fetch_add;
+using std::atomic_int;
+using std::atomic_load;
+using std::atomic_store;
+#else
 #include <stdatomic.h>
+#endif
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <indigo/indigo_bus.h>
@@ -52,7 +61,7 @@ static indigo_result retained_image_define(indigo_client *client, indigo_device 
 
 static indigo_result retained_image_update(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
 	if (!strcmp(property->name, CCD_IMAGE_PROPERTY_NAME) && property->state == INDIGO_OK_STATE && property->items[0].blob.value != NULL) {
-		retained_image = property->items[0].blob.value;
+		retained_image = (const unsigned char *)property->items[0].blob.value;
 		retained_image_size = property->items[0].blob.size;
 		retained_image_hash = retained_image_hash_now();
 		atomic_fetch_add(&retained_image_published, 1);

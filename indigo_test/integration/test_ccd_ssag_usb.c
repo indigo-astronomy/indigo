@@ -23,6 +23,7 @@
 #include <indigo/indigo_usb_utils.h>
 #include <indigo_drivers/ccd_ssag/indigo_ccd_ssag.h>
 
+#include "ccd_retained_image.h"
 #include "ccd_test_noise.h"
 #include "simulator_test_common.h"
 
@@ -659,6 +660,24 @@ cleanup:
 	indigo_stop();
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	ssag_start();
+	retained_image_start();
+	for (int session = 0; session < 2; session++) {
+		SSAG_CHECK(change_connection(camera_name, 0, true));
+		SSAG_CHECK(indigo_change_switch_property_1(&simulator_test_client, camera_name, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME, true) == INDIGO_OK);
+		SSAG_CHECK(indigo_change_number_property_1(&simulator_test_client, camera_name, CCD_EXPOSURE_PROPERTY_NAME, CCD_EXPOSURE_ITEM_NAME, 0.02) == INDIGO_OK);
+		SSAG_CHECK(wait_atomic(&retained_image_published, session + 1));
+		SSAG_CHECK(wait_for_property_state(CCD_EXPOSURE_PROPERTY_NAME, INDIGO_OK_STATE));
+		SSAG_CHECK(change_connection(camera_name, 0, false));
+	}
+	SSAG_CHECK(retained_image_valid(2));
+cleanup:
+	retained_image_stop();
+	ssag_end();
+}
+
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	const indigo_test_case tests[] = {
@@ -674,7 +693,8 @@ int main(int argc, char **argv) {
 		{ "Discovery, capacity and recovery", discovery_capacity_and_recovery },
 		{ "Loader firmware and reference balance", loader_firmware_and_reference_balance },
 		{ "Attach failure and retry", attach_failure_and_retry },
-		{ "Queue and registration rollback", initialization_registration_and_queue_rollback }
+		{ "Queue and registration rollback", initialization_registration_and_queue_rollback },
+		{ "Published image outlives disconnect", published_image_outlives_disconnect }
 	};
 	if (argc == 2) {
 		for (int i = 0; i < ARRAY_SIZE(tests); i++) {

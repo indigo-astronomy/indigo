@@ -48,7 +48,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000017
+#define DRIVER_VERSION       0x03000018
 #define DRIVER_NAME          "indigo_ccd_qsi"
 #define DRIVER_LABEL         "QSI Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -279,13 +279,18 @@ static bool qsi_read_capabilities(indigo_device *device) {
 	return true;
 }
 
-static void qsi_close(indigo_device *device) {
-	indigo_lock_master_device(device);
-	// The SDK connection and the blob buffer are released unconditionally,
-	// so a failing disconnect cannot strand either of them.
-	QSI_CALL("put_Connected(false)", cam.put_Connected(false));
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void qsi_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
 	indigo_safe_free(PRIVATE_DATA->buffer);
 	PRIVATE_DATA->buffer = NULL;
+}
+
+static void qsi_close(indigo_device *device) {
+	indigo_lock_master_device(device);
+	// The SDK connection is released unconditionally, so a failing disconnect cannot strand it.
+	QSI_CALL("put_Connected(false)", cam.put_Connected(false));
 	PRIVATE_DATA->exposure_active = false;
 	PRIVATE_DATA->can_check_temperature = true;
 	indigo_unlock_master_device(device);
@@ -319,6 +324,7 @@ static bool qsi_open(indigo_device *device) {
 	if (result) {
 		result = qsi_read_capabilities(device);
 		if (result) {
+			qsi_release_buffer(device);
 			PRIVATE_DATA->buffer = (unsigned short *)indigo_alloc_blob_buffer(2 * PRIVATE_DATA->width * PRIVATE_DATA->height + FITS_HEADER_SIZE);
 			result = PRIVATE_DATA->buffer != NULL;
 		}
@@ -326,8 +332,6 @@ static bool qsi_open(indigo_device *device) {
 			// Roll back the SDK connection, otherwise the camera stays
 			// claimed and can never be opened again.
 			QSI_CALL("put_Connected(false)", cam.put_Connected(false));
-			indigo_safe_free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
 		}
 	}
 	PRIVATE_DATA->exposure_active = false;
@@ -951,6 +955,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	qsi_release_buffer(device);
+	//- ccd.on_detach
 	indigo_release_property(X_QSI_READOUT_SPEED_PROPERTY);
 	indigo_release_property(X_QSI_ANTI_BLOOM_PROPERTY);
 	indigo_release_property(X_QSI_PRE_EXPOSURE_FLUSH_PROPERTY);
@@ -1432,7 +1439,7 @@ indigo_result indigo_ccd_qsi(indigo_driver_action action, indigo_driver_info *in
 #include "indigo_ccd_qsi.h"
 
 indigo_result indigo_ccd_qsi(indigo_driver_action action, indigo_driver_info *info) {
-	SET_DRIVER_INFO(info, "QSI Camera", __FUNCTION__, 0x03000017, true, INDIGO_DRIVER_SHUTDOWN);
+	SET_DRIVER_INFO(info, "QSI Camera", __FUNCTION__, 0x03000018, true, INDIGO_DRIVER_SHUTDOWN);
 	return action == INDIGO_DRIVER_INFO ? INDIGO_OK : INDIGO_UNSUPPORTED_ARCH;
 }
 #endif

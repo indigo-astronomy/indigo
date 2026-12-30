@@ -37,6 +37,7 @@
 #include <indigo/indigo_usb_utils.h>
 #include <indigo_drivers/ccd_qsi/indigo_ccd_qsi.h>
 
+#include "ccd_retained_image.h"
 #include "ccd_test_noise.h"
 #include "qsi_fake_sdk.h"
 #include "simulator_test_common.h"
@@ -1635,6 +1636,23 @@ static int capture_reference_trace(const char *path) {
 	return ok ? 0 : 1;
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void qsi_published_image_outlives_disconnect(void) {
+	bool up = fixture_start(1);
+	retained_image_start();
+	QSI_CHECK_TRUE(up);
+	for (int session = 0; session < 2; session++) {
+		QSI_CHECK_TRUE(connect_device(&ccd_case));
+		QSI_CHECK_TRUE(indigo_change_switch_property_1(&simulator_test_client, ccd_case.device_name, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME, true) == INDIGO_OK);
+		QSI_CHECK_TRUE(expose(0.02));
+		QSI_CHECK_TRUE(disconnect_device(&ccd_case));
+	}
+	QSI_CHECK_TRUE(retained_image_valid(2));
+cleanup:
+	retained_image_stop();
+	fixture_stop();
+}
+
 int main(int argc, char **argv) {
 	// --only <substring> narrows a debugging run; --trace <path> captures the
 	// normalized SDK interaction trace used for the migration comparison.
@@ -1648,6 +1666,7 @@ int main(int argc, char **argv) {
 		}
 	}
 	const indigo_test_case tests[] = {
+		{ "qsi_published_image_outlives_disconnect", qsi_published_image_outlives_disconnect },
 		{ "qsi_reports_driver_metadata", qsi_reports_driver_metadata },
 		{ "qsi_attaches_all_enumerated_cameras", qsi_attaches_all_enumerated_cameras },
 		{ "qsi_enumerates_common_properties_before_connect", qsi_enumerates_common_properties_before_connect },

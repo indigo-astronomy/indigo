@@ -29,7 +29,7 @@ driver ssag {
 	label = "SSAG/QHY5 Camera";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 16;
+	version = 17;
 	multi_device_support = true;
 	libusb {
 		hotplug = true;
@@ -223,6 +223,14 @@ driver ssag {
 
 		static void ssag_close(indigo_device *device);
 
+		// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+		static void ssag_release_buffer(indigo_device *device) {
+			CCD_IMAGE_ITEM->blob.value = NULL;
+			CCD_IMAGE_ITEM->blob.size = 0;
+			indigo_safe_free(PRIVATE_DATA->buffer);
+			PRIVATE_DATA->buffer = NULL;
+		}
+
 		static bool ssag_open(indigo_device *device) {
 			indigo_set_handler_max_run_time(1);
 			int rc = libusb_open(PRIVATE_DATA->usbdev, &PRIVATE_DATA->handle);
@@ -253,6 +261,7 @@ driver ssag {
 				rc = LIBUSB_ERROR_IO;
 			}
 			if (rc >= 0) {
+				ssag_release_buffer(device);
 				PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(FITS_HEADER_SIZE + BUFFER_SIZE);
 				if (PRIVATE_DATA->buffer == NULL) {
 					rc = LIBUSB_ERROR_NO_MEM;
@@ -266,10 +275,6 @@ driver ssag {
 		}
 
 		static void ssag_close(indigo_device *device) {
-			if (PRIVATE_DATA->buffer != NULL) {
-				free(PRIVATE_DATA->buffer);
-				PRIVATE_DATA->buffer = NULL;
-			}
 			if (PRIVATE_DATA->handle != NULL) {
 				if (PRIVATE_DATA->interface_claimed) {
 					libusb_release_interface(PRIVATE_DATA->handle, 0);
@@ -368,6 +373,7 @@ driver ssag {
 				indigo_ccd_abort_exposure_cleanup(device);
 			}
 		}
+		on_detach { ssag_release_buffer(device); }
 		on_attach {
 			CCD_INFO_BITS_PER_PIXEL_ITEM->number.value = 8;
 			CCD_INFO_WIDTH_ITEM->number.value = CCD_FRAME_WIDTH_ITEM->number.value = CCD_FRAME_WIDTH_ITEM->number.max = CCD_FRAME_LEFT_ITEM->number.max = IMAGE_WIDTH;

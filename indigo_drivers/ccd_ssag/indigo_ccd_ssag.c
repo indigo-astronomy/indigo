@@ -43,7 +43,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000010
+#define DRIVER_VERSION       0x03000011
 #define DRIVER_NAME          "indigo_ccd_ssag"
 #define DRIVER_LABEL         "SSAG/QHY5 Camera"
 #define CCD_DEVICE_NAME      "SSAG%s"
@@ -251,6 +251,14 @@ static void ssag_set_gain(indigo_device *device, int gain) {
 
 static void ssag_close(indigo_device *device);
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void ssag_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool ssag_open(indigo_device *device) {
 	indigo_set_handler_max_run_time(1);
 	int rc = libusb_open(PRIVATE_DATA->usbdev, &PRIVATE_DATA->handle);
@@ -281,6 +289,7 @@ static bool ssag_open(indigo_device *device) {
 		rc = LIBUSB_ERROR_IO;
 	}
 	if (rc >= 0) {
+		ssag_release_buffer(device);
 		PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(FITS_HEADER_SIZE + BUFFER_SIZE);
 		if (PRIVATE_DATA->buffer == NULL) {
 			rc = LIBUSB_ERROR_NO_MEM;
@@ -294,10 +303,6 @@ static bool ssag_open(indigo_device *device) {
 }
 
 static void ssag_close(indigo_device *device) {
-	if (PRIVATE_DATA->buffer != NULL) {
-		free(PRIVATE_DATA->buffer);
-		PRIVATE_DATA->buffer = NULL;
-	}
 	if (PRIVATE_DATA->handle != NULL) {
 		if (PRIVATE_DATA->interface_claimed) {
 			libusb_release_interface(PRIVATE_DATA->handle, 0);
@@ -572,6 +577,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	ssag_release_buffer(device);
+	//- ccd.on_detach
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_ccd_detach(device);
 }

@@ -38,7 +38,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION											0x03000038
+#define DRIVER_VERSION											0x03000039
 #define PRIVATE_DATA												((DRIVER_PRIVATE_DATA *)device->private_data)
 
 #define ADVANCED_GROUP											"Advanced"
@@ -980,6 +980,14 @@ static void focuser_temperature_handler(indigo_device *device) {
 
 #pragma mark - High level code (ccd)
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: when the next session starts or on detach
+static void touptek_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static void ccd_connection_handler(indigo_device *device) {
 	HRESULT result;
 	bool failed_connection = false;
@@ -1007,6 +1015,7 @@ static void ccd_connection_handler(indigo_device *device) {
 			INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Open(%s) -> %p", id, PRIVATE_DATA->handle);
 		}
 		if (PRIVATE_DATA->handle) {
+			touptek_release_buffer(device);
 			PRIVATE_DATA->buffer = (char *)indigo_alloc_blob_buffer(3 * (int)CCD_INFO_WIDTH_ITEM->number.value * (int)CCD_INFO_HEIGHT_ITEM->number.value + FITS_HEADER_SIZE);
 			if (PRIVATE_DATA->cam.model->flag & SDK_DEF(FLAG_GETTEMPERATURE)) {
 				if (CCD_TEMPERATURE_PROPERTY->perm == INDIGO_RW_PERM) {
@@ -1192,14 +1201,10 @@ disconnect:
 			atomic_store(&PRIVATE_DATA->event_generation, (atomic_load(&PRIVATE_DATA->event_generation) + 1) & (UINTPTR_MAX >> 16));
 			INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Stop() -> %08x", result);
 		}
-		// Stop has joined the SDK callback; drain its last queued notifications before freeing the buffer.
+		// Stop has joined the SDK callback; drain its last queued notifications before closing the camera.
 		indigo_unlock_master_device(device);
 		indigo_cancel_pending_handlers(device);
 		indigo_lock_master_device(device);
-		if (PRIVATE_DATA->buffer != NULL) {
-			free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
-		}
 		if (X_CCD_ADVANCED_PROPERTY) {
 			indigo_delete_property(device, X_CCD_ADVANCED_PROPERTY, NULL);
 		}
@@ -1947,6 +1952,7 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	touptek_release_buffer(device);
 	if (X_CCD_ADVANCED_PROPERTY) {
 		indigo_release_property(X_CCD_ADVANCED_PROPERTY);
 	}

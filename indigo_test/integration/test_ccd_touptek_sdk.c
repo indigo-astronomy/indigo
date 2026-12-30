@@ -32,6 +32,7 @@
 #include <time.h>
 #include <dirent.h>
 #include <unistd.h>
+#include "ccd_retained_image.h"
 #include "ccd_test_noise.h"
 
 // The branded OEM drivers compile the same source with a vendor SDK prefix.
@@ -2323,10 +2324,35 @@ cleanup:
 	clear_observer();
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it,
+// also while the guider keeps the camera open.
+static void published_image_outlives_disconnect(void) {
+	enable_full_camera();
+	bool up = start_properties();
+	retained_image_start();
+	CHECK_TRUE(up);
+	atomic_store(&deliver_image, true);
+	for (int session = 0; session < 2; session++) {
+		CHECK_TRUE(change_switch(0, "CCD_UPLOAD_MODE", "CLIENT", INDIGO_OK_STATE));
+		CHECK_TRUE(change_switch(0, "CCD_IMAGE_FORMAT", "RAW", INDIGO_OK_STATE));
+		CHECK_TRUE(change_number(0, "CCD_EXPOSURE", "EXPOSURE", 0.1, INDIGO_OK_STATE));
+		CHECK_TRUE(wait_value(&retained_image_published, session + 1));
+		connect_device(0, false);
+		CHECK_TRUE(wait_value(&connection[0], 0));
+		connect_device(0, true);
+		CHECK_TRUE(wait_value(&connection[0], 1));
+	}
+	CHECK_TRUE(retained_image_valid(2));
+cleanup:
+	retained_image_stop();
+	restore_camera();
+}
+
 int main(void) {
 	if (indigo_test_mkdtemp_home(test_output_folder) == NULL) { return 1; }
 	snprintf(config_folder, sizeof(config_folder), "%s/.indigo", test_output_folder);
 	const indigo_test_case tests[] = {
+		{ "Published image outlives disconnect", published_image_outlives_disconnect },
 		{ "Multiple camera identity and capacity recovery", multiple_camera_identity_and_capacity },
 		{ "Camera read failures and cooling", camera_read_failures_and_cooling },
 		{ "Bayer metadata and failed acquisition setup", bayer_metadata_and_failed_setup },

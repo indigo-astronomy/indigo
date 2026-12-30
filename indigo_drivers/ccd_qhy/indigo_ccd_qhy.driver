@@ -20,7 +20,7 @@ driver qhy {
 	label = "QHY CCD (legacy) Camera";
 	author = "Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (c) 2017-2026 Rumen G. Bogdanovski";
-	version = 42;
+	version = 43;
 	multi_device_support = true;
 	cpp = true;
 	include {
@@ -85,14 +85,19 @@ driver qhy {
 			return true;
 		}
 
+		// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+		static void qhy_release_buffer(indigo_device *device) {
+			CCD_IMAGE_ITEM->blob.value = NULL;
+			CCD_IMAGE_ITEM->blob.size = 0;
+			indigo_safe_free(PRIVATE_DATA->buffer);
+			PRIVATE_DATA->buffer = NULL;
+		}
+
 		static void qhy_close(indigo_device *device) {
 			if (PRIVATE_DATA->handle) {
 				qhy_result(CloseQHYCCD(PRIVATE_DATA->handle), "CloseQHYCCD");
 				PRIVATE_DATA->handle = NULL;
 			}
-			indigo_safe_free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
-			PRIVATE_DATA->buffer_size = 0;
 		}
 
 		static bool qhy_open(indigo_device *device) {
@@ -106,6 +111,7 @@ driver qhy {
 			PRIVATE_DATA->last_live = false;
 			PRIVATE_DATA->last_bpp = 0;
 			PRIVATE_DATA->acquiring = false;
+			qhy_release_buffer(device);
 			PRIVATE_DATA->buffer_size = QHY_BUFFER_LIMIT + FITS_HEADER_SIZE;
 			PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 			if (!PRIVATE_DATA->buffer) {
@@ -666,6 +672,7 @@ driver qhy {
 			CCD_STREAMING_SETTINGS_PROPERTY->hidden = false;
 			CCD_IMAGE_FORMAT_PROPERTY->count = 7;
 		}
+		on_detach { qhy_release_buffer(device); }
 		on_connect {
 			connection_result = qhy_initialize_ccd(device);
 		}

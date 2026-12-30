@@ -2746,8 +2746,9 @@ static void recovery_keeps_a_running_guide_pulse(void) {
 	ASSERT_TRUE(reopen_during_pulse(700));
 	ASSERT_TRUE(wait_state(0, "CCD_EXPOSURE", INDIGO_OK_STATE));
 	ASSERT_EQ_INT(opens + 1, cameras[0].opens);
+	// Under load the exposure can end before the pulse does.
+	ASSERT_TRUE(wait_state(1, "GUIDER_GUIDE_RA", INDIGO_OK_STATE));
 	ASSERT_EQ_INT(0, cameras[0].cut_pulses);
-	ASSERT_EQ_INT(INDIGO_OK_STATE, state(1, "GUIDER_GUIDE_RA"));
 	ASSERT_EQ_INT(0, number_value(1, "GUIDER_GUIDE_RA", "EAST"));
 	pthread_mutex_lock(&pulse_mutex);
 	double duration = pulse_measurements[0][SVB_GUIDE_EAST].duration_ms;

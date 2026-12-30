@@ -56,4 +56,4 @@ This will come at the cost of substantially reduced performance.
 
 - 2026-09-22 20:15 3.0.0.37 mac arm64 QHY5LII-M 1/0 Failed
 - 2026-09-27 09:18 3.0.0.41 linux x64 fake SDK 39/39 OK
-- 2026-09-27 23:37 3.0.0.41 mac arm64 fake SDK 39/39 OK
+- 2026-12-30 16:54 3.0.0.43 mac arm64 fake SDK 40/40 OK

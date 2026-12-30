@@ -152,8 +152,8 @@
 | aux_wcv4ec | 2026-09-27 21:08 | 3.0.0.11 | mac arm64 | simulator | 20 / 20 | ✅ OK |
 |  | 2026-12-07 11:07 | 3.0.0.18 | linux x64 | simulator | 25 / 25 | ✅ OK |
 | ccd_altair | 2026-09-21 20:54 | 3.0.0.49 | mac arm64 | Altair ALTAIRGP224C | 28 / 28 | ✅ OK |
-|  | 2026-09-27 21:24 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 |  | 2026-09-30 18:27 | 3.0.0.55 | linux arm64 | ALTAIRGP224C | 28 / 28 | ✅ OK |
+|  | 2026-12-30 16:54 | 3.0.0.57 | mac arm64 | fake SDK | 37 / 37 | ✅ OK |
 | ccd_asi | 2026-09-21 21:17 | 3.0.0.65 | mac arm64 | ASI294MC Pro | 28 / 28 | ✅ OK |
 |  | 2026-09-26 19:59 | 3.0.0.68 | mac arm64 | ZWO ASI120MC-S (hot-plug) | 32 / 32 | ✅ OK |
 |  | 2026-09-27 08:50 | 3.0.0.70 | linux x64 | fake SDK | 54 / 54 | ✅ OK |
@@ -169,12 +169,12 @@
 |  | 2026-09-30 19:06 | 3.0.0.49 | linux arm64 | Atik One | 1 / 1 | ✅ OK |
 |  | 2026-10-07 07:15 | 3.0.0.50 | linux arm64 | Atik Titan | 1 / 1 | ✅ OK |
 |  | 2026-11-23 21:07 | 3.0.0.51 | linux arm64 | ArtemisCCD VS | 1 / 1 | ✅ OK |
-|  | 2026-12-19 20:55 | 3.0.0.54 | mac arm64 | fake SDK | 54 / 54 | ✅ OK |
 |  | 2026-12-19 21:07 | 3.0.0.54 | mac arm64 | Atik Horizon | 1 / 1 | ✅ OK |
 |  | 2026-12-19 21:11 | 3.0.0.54 | mac arm64 | ArtemisCCD VS | 1 / 1 | ✅ OK |
 |  | 2026-12-19 21:16 | 3.0.0.54 | mac arm64 | Atik One | 1 / 1 | ✅ OK |
 |  | 2026-12-19 21:25 | 3.0.0.54 | mac arm64 | Atik 11000 | 1 / 1 | ✅ OK |
 |  | 2026-12-19 22:28 | 3.0.0.54 | mac arm64 | Atik Titan | 1 / 1 | ✅ OK |
+|  | 2026-12-30 16:52 | 3.0.0.55 | mac arm64 | fake SDK | 55 / 55 | ✅ OK |
 | ccd_atik2 | 2026-09-22 09:45 | 3.0.0.14 | mac arm64 | Atik One | 1 / 1 | ✅ OK |
 |  | 2026-09-22 09:48 | 3.0.0.14 | mac arm64 | Atik VS | 1 / 1 | ✅ OK |
 |  | 2026-09-22 09:51 | 3.0.0.14 | mac arm64 | Atik Titan | 1 / 1 | ✅ OK |
@@ -197,9 +197,9 @@
 | ccd_mallin | 2026-09-27 21:34 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_meade | 2026-09-27 21:37 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_mi | 2026-09-27 08:00 | 3.0.0.39 | linux x64 | fake SDK | 18 / 18 | ✅ OK |
-|  | 2026-09-27 21:39 | 3.0.0.39 | mac arm64 | fake SDK | 18 / 18 | ✅ OK |
 |  | 2026-09-30 18:21 | 3.0.0.39 | linux arm64 | MI G0-0300 | 1 / 1 | ✅ OK |
 |  | 2026-10-02 20:56 | 3.0.0.39 | mac arm64 | MI G0-0300 | 1 / 1 | ✅ OK |
+|  | 2026-12-30 16:52 | 3.0.0.41 | mac arm64 | fake SDK | 19 / 19 | ✅ OK |
 | ccd_ogma | 2026-09-27 21:40 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_omegonpro | 2026-09-27 21:42 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_pentax | 2026-10-26 23:38 | 3.0.0.3 | mac arm64 | PENTAX K-m | 1 / 0 | ❌ Failed |
@@ -225,11 +225,10 @@
 |  | 2026-12-30 15:34 | 3.0.0.65 | mac arm64 | fake SDK | 197 / 197 | ✅ OK |
 | ccd_qhy | 2026-09-22 20:15 | 3.0.0.37 | mac arm64 | QHY5LII-M | 1 / 0 | ❌ Failed |
 |  | 2026-09-27 09:18 | 3.0.0.41 | linux x64 | fake SDK | 39 / 39 | ✅ OK |
-|  | 2026-09-27 23:37 | 3.0.0.41 | mac arm64 | fake SDK | 39 / 39 | ✅ OK |
+|  | 2026-12-30 16:54 | 3.0.0.43 | mac arm64 | fake SDK | 40 / 40 | ✅ OK |
 | ccd_qhy2 | 2026-09-22 19:37 | 3.0.0.40 | mac arm64 | QHY5-M | 1 / 1 | ✅ OK |
 |  | 2026-09-22 19:39 | 3.0.0.40 | mac arm64 | QHY8PRO-C | 1 / 1 | ✅ OK |
 |  | 2026-09-27 09:27 | 3.0.0.44 | linux x64 | fake SDK | 41 / 41 | ✅ OK |
-|  | 2026-09-27 21:48 | 3.0.0.44 | mac arm64 | fake SDK | 42 / 42 | ✅ OK |
 |  | 2026-09-30 17:25 | 3.0.0.45 | linux arm64 | fake SDK | 41 / 41 | ✅ OK |
 |  | 2026-09-30 17:27 | 3.0.0.45 | linux arm64 | QHY5III178M (hot-plug) | 6 / 6 | ✅ OK |
 |  | 2026-09-30 17:50 | 3.0.0.45 | linux arm64 | QHY5LII-M | 1 / 1 | ✅ OK |
@@ -238,21 +237,23 @@
 |  | 2026-10-06 22:33 | 3.0.0.46 | mac arm64 | QHY5III178M | 1 / 1 | ✅ OK |
 |  | 2026-10-06 22:36 | 3.0.0.46 | mac arm64 | QHY5LII-M | 1 / 1 | ✅ OK |
 |  | 2026-10-06 23:52 | 3.0.0.46 | linux arm64 | QHY5III178M | 1 / 1 | ✅ OK |
+|  | 2026-12-30 16:54 | 3.0.0.48 | mac arm64 | fake SDK | 44 / 44 | ✅ OK |
 | ccd_qsi | 2026-09-27 08:05 | 3.0.0.23 | linux x64 | fake SDK | 61 / 61 | ✅ OK |
+|  | 2026-12-30 16:54 | 3.0.0.24 | mac x64 | fake SDK | 62 / 62 | ✅ OK |
 | ccd_rising | 2026-09-27 21:49 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_sbig | 2026-11-28 14:05 | 3.0.0.20 | mac x64 | EthSim2 | 10 / 10 | ✅ OK |
 |  | 2026-11-28 15:24 | 3.0.0.21 | mac arm64 | fake SDK | 138 / 138 | ✅ OK |
 | ccd_simulator | 2026-10-25 19:48 | 3.0.0.43 | linux x64 | simulator | 26 / 26 | ✅ OK |
 |  | 2026-12-30 15:47 | 3.0.0.50 | mac arm64 | simulator | 35 / 35 | ✅ OK |
 | ccd_ssag | 2026-09-22 10:13 | 3.0.0.14 | mac arm64 | QHY5 | 1 / 1 | ✅ OK |
-|  | 2026-09-27 21:53 | 3.0.0.16 | mac arm64 | fake SDK | 13 / 13 | ✅ OK |
+|  | 2026-12-30 16:58 | 3.0.0.17 | mac arm64 | fake SDK | 14 / 14 | ✅ OK |
 | ccd_ssg | 2026-09-27 21:53 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_svb | 2026-09-27 09:06 | 3.0.0.33 | linux x64 | fake SDK | 48 / 48 | ✅ OK |
 |  | 2026-10-01 23:07 | 3.0.0.34 | linux x64 | SVBONY SV405CC | 1 / 1 | ✅ OK |
 |  | 2026-12-28 10:43 | 3.0.0.36 | linux arm64 | fake SDK | 65 / 65 | ✅ OK |
 |  | 2026-12-28 10:44 | 3.0.0.36 | linux arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
 |  | 2026-12-30 15:34 | 3.0.0.37 | mac arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
-|  | 2026-12-30 16:09 | 3.0.0.38 | mac arm64 | fake SDK | 67 / 67 | ✅ OK |
+|  | 2026-12-30 16:57 | 3.0.0.38 | mac arm64 | fake SDK | 67 / 67 | ✅ OK |
 | ccd_svb2 | 2026-09-27 21:56 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_sx | 2026-09-22 15:52 | 3.0.0.20 | mac arm64 | SXVR-H694 and LodeStar | 9 / 9 | ✅ OK |
 |  | 2026-09-27 08:17 | 3.0.0.23 | linux x64 | fake SDK | 25 / 25 | ✅ OK |
@@ -263,12 +264,12 @@
 | ccd_touptek | 2026-09-21 21:02 | 3.0.0.49 | mac arm64 | Touptek GPCMOS01200KMB | 28 / 28 | ✅ OK |
 |  | 2026-09-22 00:14 | 3.0.0.49 | linux arm64 | Touptek GPCMOS01200KMB | 6 / 6 | ✅ OK |
 |  | 2026-09-27 08:36 | 3.0.0.55 | linux x64 | fake SDK | 36 / 36 | ✅ OK |
-|  | 2026-09-27 22:00 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 |  | 2026-09-30 18:22 | 3.0.0.55 | linux arm64 | GPCMOS01200KMB | 28 / 28 | ✅ OK |
 |  | 2026-10-01 23:23 | 3.0.0.55 | linux x64 | focuser | 0 / 0 | ❌ Failed |
 |  | 2026-10-02 00:32 | 3.0.0.55 | linux x64 | ATR585M (hot-plug) | 30 / 30 | ✅ OK |
 |  | 2026-10-02 00:37 | 3.0.0.55 | linux x64 | ATR585M | 27 / 27 | ✅ OK |
 |  | 2026-10-06 22:34 | 3.0.0.56 | mac arm64 | GPCMOS01200KMB | 27 / 27 | ✅ OK |
+|  | 2026-12-30 16:52 | 3.0.0.57 | mac arm64 | fake SDK | 37 / 37 | ✅ OK |
 | ccd_uvc | 2026-09-21 20:24 | 3.0.0.27 | linux arm64 | SVBONY SV205 | 11 / 11 | ✅ OK |
 |  | 2026-09-21 20:26 | 3.0.0.27 | linux arm64 | Creative Live! Cam Sync HD VF0770 | 11 / 11 | ✅ OK |
 |  | 2026-10-07 07:16 | 3.0.0.30 | linux arm64 | SVBONY SV205 USB Camera | 11 / 11 | ✅ OK |
