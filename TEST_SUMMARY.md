@@ -157,13 +157,13 @@
 | ccd_asi | 2026-09-21 21:17 | 3.0.0.65 | mac arm64 | ASI294MC Pro | 28 / 28 | ✅ OK |
 |  | 2026-09-26 19:59 | 3.0.0.68 | mac arm64 | ZWO ASI120MC-S (hot-plug) | 32 / 32 | ✅ OK |
 |  | 2026-09-27 08:50 | 3.0.0.70 | linux x64 | fake SDK | 54 / 54 | ✅ OK |
-|  | 2026-09-30 18:17 | 3.0.0.70 | linux arm64 | ZWO ASI120MC-S | 28 / 28 | ✅ OK |
 |  | 2026-09-30 18:19 | 3.0.0.70 | linux arm64 | ZWO ASI294MC Pro | 28 / 28 | ✅ OK |
 |  | 2026-10-01 23:12 | 3.0.0.70 | linux x64 | ZWO ASI071MC-Cool | 28 / 28 | ✅ OK |
 |  | 2026-10-01 23:15 | 3.0.0.70 | linux x64 | ZWO ASI224MC | 28 / 28 | ✅ OK |
 |  | 2026-10-02 20:48 | 3.0.0.70 | mac arm64 | ZWO ASI120MC-S | 28 / 28 | ✅ OK |
 |  | 2026-10-02 20:50 | 3.0.0.70 | mac arm64 | ZWO ASI294MC Pro | 28 / 28 | ✅ OK |
 |  | 2026-12-30 16:06 | 3.0.0.72 | mac arm64 | fake SDK | 55 / 55 | ✅ OK |
+|  | 2026-12-30 18:38 | 3.0.0.72 | linux arm64 | ZWO ASI120MC-S | 28 / 28 | ✅ OK |
 | ccd_atik | 2026-09-26 17:43 | 3.0.0.46 | linux arm64 | fake SDK | 43 / 43 | ✅ OK |
 |  | 2026-09-27 07:55 | 3.0.0.49 | linux x64 | fake SDK | 44 / 44 | ✅ OK |
 |  | 2026-09-30 19:06 | 3.0.0.49 | linux arm64 | Atik One | 1 / 1 | ✅ OK |
@@ -251,9 +251,9 @@
 | ccd_svb | 2026-09-27 09:06 | 3.0.0.33 | linux x64 | fake SDK | 48 / 48 | ✅ OK |
 |  | 2026-10-01 23:07 | 3.0.0.34 | linux x64 | SVBONY SV405CC | 1 / 1 | ✅ OK |
 |  | 2026-12-28 10:43 | 3.0.0.36 | linux arm64 | fake SDK | 65 / 65 | ✅ OK |
-|  | 2026-12-28 10:44 | 3.0.0.36 | linux arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
 |  | 2026-12-30 15:34 | 3.0.0.37 | mac arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
 |  | 2026-12-30 16:57 | 3.0.0.38 | mac arm64 | fake SDK | 67 / 67 | ✅ OK |
+|  | 2026-12-30 18:37 | 3.0.0.38 | linux arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
 | ccd_svb2 | 2026-09-27 21:56 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_sx | 2026-09-22 15:52 | 3.0.0.20 | mac arm64 | SXVR-H694 and LodeStar | 9 / 9 | ✅ OK |
 |  | 2026-09-27 08:17 | 3.0.0.23 | linux x64 | fake SDK | 25 / 25 | ✅ OK |
