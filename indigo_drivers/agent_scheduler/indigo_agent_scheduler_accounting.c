@@ -89,6 +89,19 @@ const char *scheduler_account_flag(scheduler_account_block block) {
 	return flags[block];
 }
 
+bool scheduler_accounting_waits(const scheduler_accounting *acc, scheduler_task *task, scheduler_account_block block, time_t now) {
+	if (block != ACCOUNT_NO_SEMESTER && block != ACCOUNT_SEMESTER_ENDS) {
+		return false;
+	}
+	int account = scheduler_projects_resolve(&acc->projects, task);
+	int next = scheduler_semesters_next(&acc->semesters, now);
+	if (account == 0 || next < 0) {
+		return false;
+	}
+	const scheduler_allocation *allocation = &acc->ledger.cells[account - 1][next];
+	return allocation->set && scheduler_allocation_remaining(allocation) > 0;
+}
+
 void scheduler_accounting_plan_task(const scheduler_accounting *acc, scheduler_task *task, time_t now, int *account, long long *left, time_t *latest_end) {
 	*account = 0;
 	*left = 0;

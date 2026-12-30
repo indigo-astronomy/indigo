@@ -345,6 +345,12 @@ int scheduler_track_conditions(const scheduler_model *model, time_t now) {
 	return result;
 }
 
+// a deferred task counts as finished, unless it only waits for the next semester, in which its project has hours
+static bool deferred_for_good(const scheduler_model *model, scheduler_task *task) {
+	scheduler_account_block block = scheduler_task_deferred(model, task, model->now, NULL, 0);
+	return block != ACCOUNT_OK && !scheduler_accounting_waits(model->accounting, task, block, model->now);
+}
+
 // an empty list keeps the scheduler running, ready for urgent tasks
 bool scheduler_all_tasks_finished(const scheduler_model *model) {
 	if (model->slot_count == 0) {
@@ -357,7 +363,7 @@ bool scheduler_all_tasks_finished(const scheduler_model *model) {
 			continue;
 		}
 		any = true;
-		if (is_enabled(task) && !is_terminal_state(task->state) && !task->script_error && !is_unreachable(task) && (task->state == TASK_RUNNING || !deferred(model, task, model->now))) {
+		if (is_enabled(task) && !is_terminal_state(task->state) && !task->script_error && !is_unreachable(task) && (task->state == TASK_RUNNING || !deferred_for_good(model, task))) {
 			return false;
 		}
 	}

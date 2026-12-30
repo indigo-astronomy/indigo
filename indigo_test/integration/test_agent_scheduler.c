@@ -13715,6 +13715,27 @@ static void accounting_balance_waits_for_the_running_task(void) {
 	ASSERT_TRUE(wait_saved_runs("P", "2026B", 4, 60, 5));
 }
 
+// near END no run of the task can end in the semester: the scheduler keeps running over the gap and starts the task in the next semester, then stops
+static void accounting_keeps_running_until_the_next_semester(void) {
+	char end[32], next[32];
+	const char *projects[] = { "P=1" };
+	REQUIRE(accounting_with(projects, 1));
+	time_t now = time(NULL);
+	iso(now + 8, end);
+	iso(now + 12, next);
+	REQUIRE(edit_semester("2026B", NULL, end, INDIGO_OK_STATE, NULL));
+	REQUIRE(add_semester("2027A", next, "", "2026B", INDIGO_OK_STATE, NULL));
+	REQUIRE(upload("// @task Late\n// @project P\n// @duration 1\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_task("Late", "STATE=DEFERRED;FLAGS=semester ends", 5));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task("Late", "STATE=DEFERRED;FLAGS=no semester", 15));
+	ASSERT_EQ_INT(0, count_messages("All remaining tasks are deferred by accounting"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Late'"));
+	ASSERT_TRUE(wait_message("Task 'Late' completed", 1, 25));
+	ASSERT_TRUE(wait_saved_runs("P", "2027A", 0.5, 60, 5));
+	ASSERT_TRUE(wait_message("All tasks finished, the scheduler stopped", 1, 15));
+}
+
 // a run that started in a semester is charged to it, also when it ends in the next one
 static void accounting_run_across_a_boundary_is_charged_to_its_start_semester(void) {
 	char end[32], next[32];
@@ -14708,6 +14729,7 @@ static const indigo_test_case cases[] = {
 	{ "accounting_ended_semester_stays_editable", accounting_ended_semester_stays_editable },
 	{ "accounting_balances_at_the_semester_end", accounting_balances_at_the_semester_end },
 	{ "accounting_balance_waits_for_the_running_task", accounting_balance_waits_for_the_running_task },
+	{ "accounting_keeps_running_until_the_next_semester", accounting_keeps_running_until_the_next_semester },
 	{ "accounting_run_across_a_boundary_is_charged_to_its_start_semester", accounting_run_across_a_boundary_is_charged_to_its_start_semester },
 	{ "accounting_delete_current_semester", accounting_delete_current_semester },
 	{ "accounting_delete_project_defers_its_tasks", accounting_delete_project_defers_its_tasks },

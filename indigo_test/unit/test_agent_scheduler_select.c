@@ -2317,6 +2317,61 @@ static void test_accounting_all_finished(void) {
 	ASSERT_FALSE(scheduler_any_deferred(&model));
 }
 
+// a task that waits only for the next semester with hours of its project is not finished: the scheduler keeps running across the boundary and in a gap
+static void test_accounting_next_semester_keeps_running(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	model.now = now;
+	char error[256];
+	int fixed;
+	scheduler_task *task = add(0, "// @task M31\n// @duration 60\n// @project M31\n", 1);
+	accounting_on(now - 86400);
+	int m31 = scheduler_projects_find(&accounting.projects, "M31");
+	// the run cannot end by END and no semester follows
+	semester_at(now - 86400, now + 1800);
+	ASSERT_EQ_INT(ACCOUNT_SEMESTER_ENDS, scheduler_task_deferred(&model, task, now, NULL, 0));
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// a semester follows, but the project has no hours or no time left in it
+	int next = scheduler_semesters_add(&accounting.semesters, "2027A", now + 1801, 0, &fixed, error, sizeof(error));
+	ASSERT_TRUE(next >= 0);
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	scheduler_ledger_set_hours(&accounting.ledger, m31, next, true, 0, error, sizeof(error));
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// hours only in the semester after the next one start nothing at the next boundary
+	semester_at(now - 86400, now + 1800);
+	next = scheduler_semesters_add(&accounting.semesters, "2027A", now + 1801, now + 86400, &fixed, error, sizeof(error));
+	int after = scheduler_semesters_add(&accounting.semesters, "2027B", now + 86401, 0, &fixed, error, sizeof(error));
+	ASSERT_TRUE(next >= 0 && after >= 0);
+	scheduler_ledger_set_hours(&accounting.ledger, m31, after, true, 3600, error, sizeof(error));
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// with hours in the next one the task waits, still deferred
+	scheduler_ledger_set_hours(&accounting.ledger, m31, next, true, 3600, error, sizeof(error));
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	ASSERT_TRUE(scheduler_any_deferred(&model));
+	// also a RETRY task, but not a disabled one
+	task->state = TASK_RETRY;
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	task->state = TASK_QUEUED;
+	task->header.enabled = false;
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	task->header.enabled = true;
+	// exhausted hours in the current semester stop the scheduler as before
+	scheduler_ledger_charge(&accounting.ledger, m31, 0, 20 * 3600);
+	ASSERT_EQ_INT(ACCOUNT_EXHAUSTED, scheduler_task_deferred(&model, task, now, NULL, 0));
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	// a gap before the next semester, which stops the scheduler while the project has no time left in that one
+	model.now = now - 2 * 86400;
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	ASSERT_TRUE(scheduler_ledger_adjust(&accounting.ledger, m31, 0, -3600, error, sizeof(error)));
+	ASSERT_EQ_INT(ACCOUNT_NO_SEMESTER, scheduler_task_deferred(&model, task, model.now, NULL, 0));
+	ASSERT_FALSE(scheduler_all_tasks_finished(&model));
+	// a task of an unknown project waits for nothing
+	strcpy(task->header.project, "Galaxies");
+	task->account_generation = 0;
+	ASSERT_TRUE(scheduler_all_tasks_finished(&model));
+	accounting.enabled = false;
+}
+
 static void test_accounting_rows(void) {
 	reset(T_NOVEMBER_NOON);
 	time_t now = T_NOVEMBER_NOON + 3600;
@@ -2464,6 +2519,7 @@ int main(void) {
 		{ "accounting_deferred_selection", test_accounting_deferred_selection },
 		{ "accounting_urgent_and_hooks", test_accounting_urgent_and_hooks },
 		{ "accounting_all_finished", test_accounting_all_finished },
+		{ "accounting_next_semester_keeps_running", test_accounting_next_semester_keeps_running },
 		{ "accounting_rows", test_accounting_rows },
 		{ "accounting_project_with_bar", test_accounting_project_with_bar },
 		{ "accounting_plan_input", test_accounting_plan_input },

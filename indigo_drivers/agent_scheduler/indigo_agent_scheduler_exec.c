@@ -1722,7 +1722,7 @@ static bool idle_all_finished(indigo_device *device, scheduler_idle *idle) {
 		scheduler_process_state from = process_state(device);
 		scheduler_model model;
 		build_model(device, &model);
-		// the tasks the accounting keeps from starting count as finished
+		// the tasks the accounting keeps from starting count as finished, unless they wait for the next semester
 		bool deferred = scheduler_any_deferred(&model);
 		set_reason(device, deferred ? "all tasks deferred by accounting" : "all tasks finished");
 		request_stop(device, INDIGO_OK_STATE, deferred ? "All remaining tasks are deferred by accounting, the scheduler stopped" : "All tasks finished, the scheduler stopped");

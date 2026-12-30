@@ -81,6 +81,10 @@ extern scheduler_account_block scheduler_accounting_check(const scheduler_accoun
  */
 extern const char *scheduler_account_flag(scheduler_account_block block);
 
+/** Whether a task blocked with block at now only waits for the next semester: "no semester" or "semester ends", and its project has REMAINING above 0 in the first semester that starts after now.
+ */
+extern bool scheduler_accounting_waits(const scheduler_accounting *acc, scheduler_task *task, scheduler_account_block block, time_t now);
+
 /** The plan input of a task of a project with hours in the current semester at now: the account (project slot + 1), its REMAINING and the first second after the semester END (0 for an open semester); all 0 otherwise.
  */
 extern void scheduler_accounting_plan_task(const scheduler_accounting *acc, scheduler_task *task, time_t now, int *account, long long *left, time_t *latest_end);

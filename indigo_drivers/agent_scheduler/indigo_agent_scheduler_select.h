@@ -176,7 +176,7 @@ extern int scheduler_track_conditions(const scheduler_model *model, time_t now);
  */
 extern scheduler_account_block scheduler_task_deferred(const scheduler_model *model, scheduler_task *task, time_t now, char *reason, size_t size);
 
-/** Every task that is not a hook is finished, disabled, has a script error, is unreachable or is deferred by the accounting at model->now; an empty list or a list of hooks keeps the scheduler running, ready for urgent tasks.
+/** Every task that is not a hook is finished, disabled, has a script error, is unreachable or is deferred by the accounting at model->now and does not only wait for the next semester, see scheduler_accounting_waits(); an empty list or a list of hooks keeps the scheduler running, ready for urgent tasks.
  */
 extern bool scheduler_all_tasks_finished(const scheduler_model *model);
 
