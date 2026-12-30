@@ -20,7 +20,7 @@
  \file indigo_ccd_rpi.c
  */
 
-#define DRIVER_VERSION 0x003
+#define DRIVER_VERSION 0x004
 #define DRIVER_NAME "indigo_ccd_rpi"
 
 #include <algorithm>
@@ -1182,6 +1182,14 @@ static indigo_result ccd_attach(indigo_device *device) {
 	return INDIGO_FAILED;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void rpi_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static void ccd_close(indigo_device *device) {
 	RPiCamera *pRPiCamera = PRIVATE_DATA->pRPiCamera;
 	indigo_delete_property(device, RPI_AF_PROPERTY, NULL);
@@ -1206,11 +1214,6 @@ static void ccd_close(indigo_device *device) {
 	INDIGO_DRIVER_DEBUG(DRIVER_NAME, "pRPiCamera->CloseCamera()");
 	delete pRPiCamera;
 	PRIVATE_DATA->pRPiCamera = nullptr;
-	if (PRIVATE_DATA->buffer != NULL) {
-		free(PRIVATE_DATA->buffer);
-		PRIVATE_DATA->buffer = NULL;
-		PRIVATE_DATA->buffer_size = 0;
-	}
 }
 
 static bool ccd_open(indigo_device *device) {
@@ -1363,6 +1366,7 @@ static bool ccd_open(indigo_device *device) {
 		PRIVATE_DATA->focus = pRPiCamera;
 		indigo_attach_device(PRIVATE_DATA->focuser);
 	}
+	rpi_release_buffer(device);
 	// Large enough for 24 bit colour and 16 bit monochrome frames
 	PRIVATE_DATA->buffer_size = 3 * maxImageSize.width * maxImageSize.height + FITS_HEADER_SIZE;
 	PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);

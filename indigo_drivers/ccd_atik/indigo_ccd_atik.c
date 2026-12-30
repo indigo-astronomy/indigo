@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000036
+#define DRIVER_VERSION       0x03000037
 #define DRIVER_NAME          "indigo_ccd_atik"
 #define DRIVER_LABEL         "Atik Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -203,6 +203,14 @@ static bool atik_gain_offset(indigo_device *device) {
 	return true;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: when the next session starts or on detach
+static void atik_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 // Only ArtemisProperties(), the sensor geometry and the image buffer are required; each refusal is
 // logged with the SDK result and the values. The driver before the generator migration ignored the
 // results of the capability queries as its workaround for SDK_2020_06_23, an earlier SDK that
@@ -331,6 +339,7 @@ static bool atik_initialize_ccd(indigo_device *device) {
 			INDIGO_DRIVER_LOG(DRIVER_NAME, "Preset readback failed, presets not available");
 		}
 	}
+	atik_release_buffer(device);
 	PRIVATE_DATA->buffer_size = 2 * (size_t)info.nPixelsX * info.nPixelsY + FITS_HEADER_SIZE;
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	if (PRIVATE_DATA->buffer == NULL) {
@@ -543,9 +552,6 @@ static void ccd_connection_handler(indigo_device *device) {
 		if (PRIVATE_DATA->has_cooler) {
 			ArtemisCoolerWarmUp(PRIVATE_DATA->handle);
 		}
-		indigo_safe_free(PRIVATE_DATA->buffer);
-		PRIVATE_DATA->buffer = NULL;
-		PRIVATE_DATA->buffer_size = 0;
 		indigo_unlock_master_device(device);
 		//- ccd.on_disconnect
 		// Cancelled change handlers must not leave properties BUSY: a new session starts in a clean state.
@@ -842,6 +848,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	atik_release_buffer(device);
+	//- ccd.on_detach
 	indigo_release_property(X_PRESETS_PROPERTY);
 	indigo_release_property(X_WINDOW_HEATER_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);

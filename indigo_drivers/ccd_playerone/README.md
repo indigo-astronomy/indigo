@@ -41,4 +41,4 @@ Custom properties use the `X_` prefix: `PIXEL_FORMAT` becomes `X_PIXEL_FORMAT`, 
 - 2026-09-30 22:23 3.0.0.32 linux x64 Poseidon-C PRO (IMX571) 27/27 OK
 - 2026-09-30 22:31 3.0.0.32 linux x64 Sedna-M (IMX178) 27/27 OK
 - 2026-10-02 20:47 3.0.0.32 mac arm64 Mars-C II (IMX662) 27/27 OK
-- 2026-10-26 19:23 3.0.0.32 mac arm64 fake SDK 52/52 OK
+- 2026-12-30 16:07 3.0.0.33 mac arm64 fake SDK 53/53 OK

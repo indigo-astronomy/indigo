@@ -1,0 +1,659 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e57e36ef-d6c8-4ec8-ab18-e836f71c2c10",
+  "revision": 27,
+  "title": "Camera drivers outside indigo_drivers free the published image on disconnect (libcamera, atik2, andor, rpi)",
+  "description": "Same defect as in tickets 567bc3d5 and 7de95835: the driver frees PRIVATE_DATA->buffer on disconnect while CCD_IMAGE still refers to it, before indigo_ccd_change_property() deletes the property, and CCD_IMAGE_ITEM->blob.value is never cleared, so agents and the next session keep a pointer to freed memory. Affected by reading: indigo_linux_drivers/ccd_libcamera, indigo_mac_drivers/ccd_atik2, indigo_optional_drivers/ccd_andor and indigo_optional_drivers/ccd_rpi. Fix as there: keep the buffer over the disconnect, free it and clear CCD_IMAGE_ITEM when the next session allocates its own and on detach. Add the 'published image outlives disconnect' case (indigo_test/integration/ccd_retained_image.h) to the suites that exist, and state what could not be built or run on macOS.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-30T16:07:05.619125Z",
+  "status": "closed",
+  "branch": "ticket/e57e36ef-d6c8-4ec8-ab18-e836f71c2c10",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "33a6847f-1526-4539-ab8c-eb5467946589",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T16:07:20.778473Z",
+          "last_activity_at": "2026-12-30T16:14:41.280365Z",
+          "ended_at": "2026-12-30T16:14:41.280365Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 440501.892,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c2d4d8ba-ca5f-4a05-9f9d-f6a6f30ea269",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T16:16:45.570596Z",
+          "last_activity_at": "2026-12-30T16:21:32.747343Z",
+          "ended_at": "2026-12-30T16:21:32.747343Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 287176.747,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T16:07:20.778473Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/e57e36ef-d6c8-4ec8-ab18-e836f71c2c10"
+        },
+        {
+          "at": "2026-12-30T16:14:41.280365Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T16:16:45.570596Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T16:21:32.747343Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 727678.639,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "965d607a-9b3d-4409-88b8-1fdcdb9f223a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T16:14:41.280757Z",
+          "last_activity_at": "2026-12-30T16:16:45.570459Z",
+          "ended_at": "2026-12-30T16:16:45.570459Z",
+          "outcome": {
+            "summary": "1. indigo_optional_drivers/ccd_andor/indigo_ccd_andor.c:852 (new andor_release_buffer() call in ccd_connect_callback) and the disconnect branch from line 957: the connect frees a buffer that the previous session's exposure callback is still using. The disconnect cancels only temperature_timer, not exposure_timer. exposure_timer_callback() holds driver_mutex only in andor_read_pixels() and calls indigo_process_image(PRIVATE_DATA->buffer) at line 665 after releasing it.\nScenario: disconnect during the readout (up to 120 s) succeeds immediately; a following connect waits for driver_mutex; when the readout ends, the connect gets the mutex and frees the buffer while indigo_process_image() works on it. Reproduced 3/3 by a scratch probe with the fake SDK, a held GetStatus(), real mutexes, a 4096x4096 sensor and ASAN: heap-use-after-free, WRITE in indigo_process_image_with_binning (indigo_ccd_driver.c:2073) from exposure_timer_callback:665, freed by andor_release_buffer:785 from ccd_connect_callback:852. The late callback can also set CCD_IMAGE_ITEM->blob.value to the freed buffer after the release cleared it, which is the defect of this ticket. The old driver was unsafe here as well (it freed the buffer in the disconnect).\nCorrection: finish the exposure callback before the disconnect completes, for example indigo_cancel_timer_sync(device, &PRIVATE_DATA->exposure_timer) beside the temperature timer, as ccd_rpi does in ccd_close(), and abort an acquisition still running. Do not hold driver_mutex while waiting, the callback needs it. Cover it with a case in test_ccd_andor_sdk.c; that case needs a lock that really excludes, see 2.\n\n2. indigo_test/integration/test_ccd_andor_sdk.c:22-25 and the comment above test_mutex_lock(): both are false since the new case. They say \"No camera is ever connected; the SDK calls used only by a connected camera are stubs that the linker needs\" and \"The driver entry point runs on the test thread only\". The new case connects a camera and exposes;",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 124289.702,
+          "tokens": null
+        },
+        {
+          "attempt_id": "86a259fc-13dc-43f4-879d-64096eeb51cd",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T16:21:32.747521Z",
+          "last_activity_at": "2026-12-30T16:23:01.754781Z",
+          "ended_at": "2026-12-30T16:23:01.754781Z",
+          "outcome": {
+            "summary": "Verdict covers the whole diff master...17f447106: the first round's reading of libcamera, atik2 and rpi (unchanged since) plus the andor fix and its tests. Two scratch ASAN probes against the fixed andor driver (reconnect after a disconnect during the readout; the same with a user abort during the readout) ran clean 3/3 each. Not covered: ccd_rpi was not compiled or run, no hardware, real Andor SDK timing, andor shutdown with a camera still connected during a readout; suites were not rerun.",
+            "recorded_by": "claude-opus-5-6",
+            "source": "human_report"
+          },
+          "duration_ms": 89007.26,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T16:14:41.280757Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T16:16:45.570459Z",
+          "status": "failed",
+          "actor": "claude-opus-5-6",
+          "reason": "1. indigo_optional_drivers/ccd_andor/indigo_ccd_andor.c:852 (new andor_release_buffer() call in ccd_connect_callback) and the disconnect branch from line 957: the connect frees a buffer that the previous session's exposure callback is still using. The disconnect cancels only temperature_timer, not exposure_timer. exposure_timer_callback() holds driver_mutex only in andor_read_pixels() and calls indigo_process_image(PRIVATE_DATA->buffer) at line 665 after releasing it.\nScenario: disconnect during the readout (up to 120 s) succeeds immediately; a following connect waits for driver_mutex; when the readout ends, the connect gets the mutex and frees the buffer while indigo_process_image() works on it. Reproduced 3/3 by a scratch probe with the fake SDK, a held GetStatus(), real mutexes, a 4096x4096 sensor and ASAN: heap-use-after-free, WRITE in indigo_process_image_with_binning (indigo_ccd_driver.c:2073) from exposure_timer_callback:665, freed by andor_release_buffer:785 from ccd_connect_callback:852. The late callback can also set CCD_IMAGE_ITEM->blob.value to the freed buffer after the release cleared it, which is the defect of this ticket. The old driver was unsafe here as well (it freed the buffer in the disconnect).\nCorrection: finish the exposure callback before the disconnect completes, for example indigo_cancel_timer_sync(device, &PRIVATE_DATA->exposure_timer) beside the temperature timer, as ccd_rpi does in ccd_close(), and abort an acquisition still running. Do not hold driver_mutex while waiting, the callback needs it. Cover it with a case in test_ccd_andor_sdk.c; that case needs a lock that really excludes, see 2.\n\n2. indigo_test/integration/test_ccd_andor_sdk.c:22-25 and the comment above test_mutex_lock(): both are false since the new case. They say \"No camera is ever connected; the SDK calls used only by a connected camera are stubs that the linker needs\" and \"The driver entry point runs on the test thread only\". The new case connects a camera and exposes;"
+        },
+        {
+          "at": "2026-12-30T16:21:32.747521Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T16:23:01.754781Z",
+          "status": "succeeded",
+          "actor": "claude-opus-5-6",
+          "reason": "Verdict covers the whole diff master...17f447106: the first round's reading of libcamera, atik2 and rpi (unchanged since) plus the andor fix and its tests. Two scratch ASAN probes against the fixed andor driver (reconnect after a disconnect during the readout; the same with a user abort during the readout) ran clean 3/3 each. Not covered: ccd_rpi was not compiled or run, no hardware, real Andor SDK timing, andor shutdown with a camera still connected during a readout; suites were not rerun."
+        }
+      ],
+      "result": {
+        "summary": "Verdict covers the whole diff master...17f447106: the first round's reading of libcamera, atik2 and rpi (unchanged since) plus the andor fix and its tests. Two scratch ASAN probes against the fixed andor driver (reconnect after a disconnect during the readout; the same with a user abort during the readout) ran clean 3/3 each. Not covered: ccd_rpi was not compiled or run, no hardware, real Andor SDK timing, andor shutdown with a camera still connected during a readout; suites were not rerun.",
+        "source": "review",
+        "recorded_by": "claude-opus-5-6"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 213296.962,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "91aa87ac-5682-412c-8856-2ffcb5744050",
+      "event": "ticket/created",
+      "at": "2026-12-30T16:07:05.620084Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "c2d38959-de3c-490c-bf7d-58ecef54078c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T16:07:05.912278Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "63dc039c-8331-4841-b776-8c28b76fbeec",
+      "event": "task/progress",
+      "at": "2026-12-30T16:07:20.783780Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Implementation started on branch ticket/e57e36ef-d6c8-4ec8-ab18-e836f71c2c10"
+    },
+    {
+      "event_id": "8fadca85-d393-4bb6-b9cb-d6db787ceb8f",
+      "event": "ticket/started",
+      "at": "2026-12-30T16:07:20.789737Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/e57e36ef-d6c8-4ec8-ab18-e836f71c2c10",
+      "base": "master"
+    },
+    {
+      "event_id": "56d2449d-50aa-408c-a138-343b09709765",
+      "event": "task/progress",
+      "at": "2026-12-30T16:07:21.128652Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Implementer started",
+      "attempt_id": "33a6847f-1526-4539-ab8c-eb5467946589",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "ac973c80-0b91-4c9f-981b-baf4b695da46",
+      "event": "ticket/note",
+      "at": "2026-12-30T16:10:56.444019Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fix as in 567bc3d5 and 7de95835: <driver>_release_buffer clears CCD_IMAGE and frees the buffer when the next session allocates its own, and on detach in the generated drivers; disconnect no longer frees it. ccd_andor and ccd_rpi are hand-written and keep the existing free after indigo_detach_device() in the shutdown. Versions: libcamera 3.0.0.2, atik2 3.0.0.20, andor 0x02000011, rpi 0x004. Case 'published image outlives disconnect' in the libcamera, atik2 and andor suites (the andor fake SDK delivers a frame now) fails with the old and passes with the new driver, heap-use-after-free in the libcamera and andor sanitizer builds. Recorded: libcamera 16/16, atik2 30/30; both full sanitizer suites pass (libcamera 16, andor 5). ccd_andor 5/5 run directly with make test-ccd-andor-sdk and not recorded: tools/run_driver_test.py builds the driver package first, which needs the proprietary Andor SDK. ccd_rpi cannot be built here (needs Linux on ARM with libcamera) and has no hardware-free suite: checked by reading, and a syntax pass with empty libcamera headers gives the same diagnostics before and after.",
+      "tokens": null
+    },
+    {
+      "event_id": "a6bc9e59-ce2e-438c-9716-53607dbddc2d",
+      "event": "task/progress",
+      "at": "2026-12-30T16:10:56.897918Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c1aad163-e1c6-4d6f-a439-ad9589e6be4d",
+      "event": "task/progress",
+      "at": "2026-12-30T16:10:56.942836Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a99c4f49-08c4-4d1c-91b5-8d6429363d5a",
+      "event": "task/progress",
+      "at": "2026-12-30T16:10:56.944898Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ee6354dc-9131-4236-8abb-fc8efd10cd84",
+      "event": "task/progress",
+      "at": "2026-12-30T16:14:41.071638Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c434102e-ab47-4f14-a199-8741f381cad8",
+      "event": "check/passed",
+      "at": "2026-12-30T16:14:41.077665Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "be6fbea93f29df1a484bc749f0e325f7ff39878f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "08fd66cf-8c10-4cb0-96f7-83227252c89a",
+      "event": "task/progress",
+      "at": "2026-12-30T16:14:41.280830Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "text": "Review started"
+    },
+    {
+      "event_id": "725abe44-1455-4ce0-b356-90a3c7b612bf",
+      "event": "review/started",
+      "at": "2026-12-30T16:14:41.282377Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "8fe65b50-088c-4212-863a-db7f525acf5e",
+      "event": "task/progress",
+      "at": "2026-12-30T16:15:07.159915Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "text": "Reviewing the buffer lifecycle in the four camera drivers",
+      "attempt_id": "965d607a-9b3d-4409-88b8-1fdcdb9f223a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "5a2c8193-bec0-4fe0-bef7-af54be29dd2f",
+      "event": "task/progress",
+      "at": "2026-12-30T16:16:25.837534Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "text": "Probing andor reconnect during a readout of the previous session (scratch, ASAN)"
+    },
+    {
+      "event_id": "17cb8c4d-4f16-49ee-af42-a87dc565521e",
+      "event": "task/progress",
+      "at": "2026-12-30T16:16:45.570590Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a5b69d72-0138-41f2-a7dc-fc28aeaa2bac",
+      "event": "task/progress",
+      "at": "2026-12-30T16:16:45.570619Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "eeb8af01-2540-4f3e-84b4-3b40218d4f9d",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T16:16:45.572171Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "be6fbea93f29df1a484bc749f0e325f7ff39878f",
+      "returned": 0
+    },
+    {
+      "event_id": "165b2171-c223-4aa7-b156-366c6b066fa4",
+      "event": "task/progress",
+      "at": "2026-12-30T16:18:36.302889Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Review finding fixed: Andor disconnect waits for the readout and aborts a running exposure"
+    },
+    {
+      "event_id": "f87c5ade-13a8-4df5-bc2e-d98204133180",
+      "event": "ticket/note",
+      "at": "2026-12-30T16:18:42.282617Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review findings fixed in ccd_andor: the disconnect waits for a running readout (indigo_cancel_timer_sync on exposure_timer, without holding driver_mutex) and aborts an exposure still running, so no callback of the old session uses the buffer the next connection frees. The replaced mutex of the andor suite really locks now, its counters are protected and the comments are corrected. New cases 'Disconnect waits for the readout' and 'Disconnect aborts a running exposure' fail with the previous revision of this ticket and pass now. Full andor suite 7/7, also in the sanitizer build; the disconnect cases passed 40 of 40 runs with 8 processes at once. The base class resets CCD_EXPOSURE to OK on every disconnect, so the ALERT of the aborted exposure is visible only as an update.",
+      "tokens": null
+    },
+    {
+      "event_id": "d68a1571-2662-4a4b-8c35-cd80941ab516",
+      "event": "task/progress",
+      "at": "2026-12-30T16:18:42.683912Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b721e681-ac47-4b0a-a9ee-0e89e5932380",
+      "event": "task/progress",
+      "at": "2026-12-30T16:18:42.727054Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4831a9fe-b341-446c-a0ee-a8ee1db10576",
+      "event": "task/progress",
+      "at": "2026-12-30T16:18:42.731284Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bd95f342-3424-43b6-9458-780653aae522",
+      "event": "task/progress",
+      "at": "2026-12-30T16:21:32.563655Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "945614cf-f426-4ce1-89f3-411afe560df0",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a12ac65e-e816-4392-831a-7406fa7039bb",
+      "event": "check/passed",
+      "at": "2026-12-30T16:21:32.567089Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "17f44710673c85d6bc6a116b2d7d79c8795ae8b2",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "bb008196-6d37-4a58-87c2-d5c2378603f8",
+      "event": "task/progress",
+      "at": "2026-12-30T16:21:32.747621Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5c6526fd-db91-4e3e-8f8f-4ebf81e48edb",
+      "event": "review/started",
+      "at": "2026-12-30T16:21:32.749139Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "27f1364c-e362-423b-99da-3abf3125dec4",
+      "event": "task/progress",
+      "at": "2026-12-30T16:21:46.417760Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "text": "Second review: the andor disconnect and the reworked test locks",
+      "attempt_id": "86a259fc-13dc-43f4-879d-64096eeb51cd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "494e271a-b739-483c-b414-a4e79c50d47d",
+      "event": "task/progress",
+      "at": "2026-12-30T16:23:01.754906Z",
+      "actor": "claude-opus-5-6",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0cc22a50-4099-4f7e-be30-b097a35df1d3",
+      "event": "review/passed",
+      "at": "2026-12-30T16:23:01.756603Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13fcbbe3-5f7b-4d3c-b2d5-fc42de6d9b95",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "17f44710673c85d6bc6a116b2d7d79c8795ae8b2",
+      "returned": 0
+    },
+    {
+      "event_id": "7eb50132-5f23-459c-8ec5-b1c20d4c905b",
+      "event": "ticket/note",
+      "at": "2026-12-30T16:28:44.423348Z",
+      "actor": "human/Peter Polakovic",
+      "text": "ccd_rpi built on a Raspberry Pi 5 (Debian 12 arm64, libcamera 0.5.2) with the owner's permission: the old and the new version both compile (g++ -std=gnu++20 -Wall -O3, headers of this branch) and link as shared library and executable against the installed INDIGO 3.0-1 beta library, without errors and with the same single -Wsign-compare warning. The compiler was called by hand with the flags of the driver Makefile; the libcamera-dev headers were unpacked in a temporary folder, not installed, and the folder was removed. The driver was not run, no camera is attached there.",
+      "tokens": null
+    },
+    {
+      "event_id": "467f6c23-d153-4e53-9934-89800049836e",
+      "event": "ticket/closed",
+      "at": "2026-12-30T16:42:49.426278Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-30T16:42:49.426249Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7be60dcbabea1d22f50b8d9684d8bfe2bd9d16dc"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "be6fbea93f29df1a484bc749f0e325f7ff39878f",
+        "tree": "80c123afafe2eda2661721bedefed3cc5221c715",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T16:10:56.942048Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e57e36ef-d6c8-4ec8-ab18-e836f71c2c10/80c123afafe2-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "be6fbea93f29df1a484bc749f0e325f7ff39878f",
+        "tree": "80c123afafe2eda2661721bedefed3cc5221c715",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T16:14:41.066138Z",
+        "duration_s": 224.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e57e36ef-d6c8-4ec8-ab18-e836f71c2c10/80c123afafe2-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "17f44710673c85d6bc6a116b2d7d79c8795ae8b2",
+        "tree": "242672aeea59364cab92bfa5dcb4851db135a832",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T16:18:42.725979Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e57e36ef-d6c8-4ec8-ab18-e836f71c2c10/242672aeea59-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "17f44710673c85d6bc6a116b2d7d79c8795ae8b2",
+        "tree": "242672aeea59364cab92bfa5dcb4851db135a832",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T16:21:32.561880Z",
+        "duration_s": 169.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e57e36ef-d6c8-4ec8-ab18-e836f71c2c10/242672aeea59-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. indigo_optional_drivers/ccd_andor/indigo_ccd_andor.c:852 (new andor_release_buffer() call in ccd_connect_callback) and the disconnect branch from line 957: the connect frees a buffer that the previous session's exposure callback is still using. The disconnect cancels only temperature_timer, not exposure_timer. exposure_timer_callback() holds driver_mutex only in andor_read_pixels() and calls indigo_process_image(PRIVATE_DATA->buffer) at line 665 after releasing it.\nScenario: disconnect during the readout (up to 120 s) succeeds immediately; a following connect waits for driver_mutex; when the readout ends, the connect gets the mutex and frees the buffer while indigo_process_image() works on it. Reproduced 3/3 by a scratch probe with the fake SDK, a held GetStatus(), real mutexes, a 4096x4096 sensor and ASAN: heap-use-after-free, WRITE in indigo_process_image_with_binning (indigo_ccd_driver.c:2073) from exposure_timer_callback:665, freed by andor_release_buffer:785 from ccd_connect_callback:852. The late callback can also set CCD_IMAGE_ITEM->blob.value to the freed buffer after the release cleared it, which is the defect of this ticket. The old driver was unsafe here as well (it freed the buffer in the disconnect).\nCorrection: finish the exposure callback before the disconnect completes, for example indigo_cancel_timer_sync(device, &PRIVATE_DATA->exposure_timer) beside the temperature timer, as ccd_rpi does in ccd_close(), and abort an acquisition still running. Do not hold driver_mutex while waiting, the callback needs it. Cover it with a case in test_ccd_andor_sdk.c; that case needs a lock that really excludes, see 2.\n\n2. indigo_test/integration/test_ccd_andor_sdk.c:22-25 and the comment above test_mutex_lock(): both are false since the new case. They say \"No camera is ever connected; the SDK calls used only by a connected camera are stubs that the linker needs\" and \"The driver entry point runs on the test thread only\". The new case connects a camera and exposes; connect, temperature and exposure callbacks run on timer threads and use the replaced mutex, which gives no exclusion and changes the plain int counters locks, lock_errors and blocks from several threads. Correct the comments, and make the replaced lock really lock (at least in the connected case) with the counters protected.\n",
+        "coverage": "libcamera, atik2 and rpi: no defect found by reading; generated files of libcamera and atik2 are identical to a fresh generator run. ccd_rpi was not compiled or run; no hardware; suites not rerun, the recorded results were relied on. Andor shutdown with a camera still connected during a readout was not probed.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "be6fbea93f29df1a484bc749f0e325f7ff39878f",
+        "tree": "80c123afafe2eda2661721bedefed3cc5221c715",
+        "at": "2026-12-30T16:16:45.570239Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Verdict covers the whole diff master...17f447106: the first round's reading of libcamera, atik2 and rpi (unchanged since) plus the andor fix and its tests. Two scratch ASAN probes against the fixed andor driver (reconnect after a disconnect during the readout; the same with a user abort during the readout) ran clean 3/3 each. Not covered: ccd_rpi was not compiled or run, no hardware, real Andor SDK timing, andor shutdown with a camera still connected during a readout; suites were not rerun.",
+        "returned": [],
+        "reviewer": "claude-opus-5-6",
+        "commit": "17f44710673c85d6bc6a116b2d7d79c8795ae8b2",
+        "tree": "242672aeea59364cab92bfa5dcb4851db135a832",
+        "at": "2026-12-30T16:23:01.754369Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-30T16:10:56.442125Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fix as in 567bc3d5 and 7de95835: <driver>_release_buffer clears CCD_IMAGE and frees the buffer when the next session allocates its own, and on detach in the generated drivers; disconnect no longer frees it. ccd_andor and ccd_rpi are hand-written and keep the existing free after indigo_detach_device() in the shutdown. Versions: libcamera 3.0.0.2, atik2 3.0.0.20, andor 0x02000011, rpi 0x004. Case 'published image outlives disconnect' in the libcamera, atik2 and andor suites (the andor fake SDK delivers a frame now) fails with the old and passes with the new driver, heap-use-after-free in the libcamera and andor sanitizer builds. Recorded: libcamera 16/16, atik2 30/30; both full sanitizer suites pass (libcamera 16, andor 5). ccd_andor 5/5 run directly with make test-ccd-andor-sdk and not recorded: tools/run_driver_test.py builds the driver package first, which needs the proprietary Andor SDK. ccd_rpi cannot be built here (needs Linux on ARM with libcamera) and has no hardware-free suite: checked by reading, and a syntax pass with empty libcamera headers gives the same diagnostics before and after.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T16:18:42.280876Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review findings fixed in ccd_andor: the disconnect waits for a running readout (indigo_cancel_timer_sync on exposure_timer, without holding driver_mutex) and aborts an exposure still running, so no callback of the old session uses the buffer the next connection frees. The replaced mutex of the andor suite really locks now, its counters are protected and the comments are corrected. New cases 'Disconnect waits for the readout' and 'Disconnect aborts a running exposure' fail with the previous revision of this ticket and pass now. Full andor suite 7/7, also in the sanitizer build; the disconnect cases passed 40 of 40 runs with 8 processes at once. The base class resets CCD_EXPOSURE to OK on every disconnect, so the ALERT of the aborted exposure is visible only as an update.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T16:28:44.419792Z",
+        "actor": "human/Peter Polakovic",
+        "text": "ccd_rpi built on a Raspberry Pi 5 (Debian 12 arm64, libcamera 0.5.2) with the owner's permission: the old and the new version both compile (g++ -std=gnu++20 -Wall -O3, headers of this branch) and link as shared library and executable against the installed INDIGO 3.0-1 beta library, without errors and with the same single -Wsign-compare warning. The compiler was called by hand with the flags of the driver Makefile; the libcamera-dev headers were unpacked in a temporary folder, not installed, and the folder was removed. The driver was not run, no camera is attached there.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "7be60dcbabea1d22f50b8d9684d8bfe2bd9d16dc",
+      "tree": "242672aeea59364cab92bfa5dcb4851db135a832",
+      "base": "master",
+      "at": "2026-12-30T16:42:49.250143Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-30T16:07:05.619125Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-30T16:07:05.912037Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 940975.601,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 40,
+    "sha256": "acf0098c88af30557ff68546940e3a977f4104b7160b1ee0bf98128edb088597"
+  }
+}

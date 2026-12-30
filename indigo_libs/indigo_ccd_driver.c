@@ -1129,6 +1129,7 @@ indigo_result indigo_ccd_detach(indigo_device *device) {
 	if (CCD_CONTEXT->preview_image) {
 		free(CCD_CONTEXT->preview_image);
 	}
+	free(CCD_CONTEXT->preview_histogram);
 	free(CCD_CONTEXT->converted_image);
 	return indigo_device_detach(device);
 }
@@ -1904,6 +1905,23 @@ static bool create_file_name(indigo_device *device, void *blob_value, long blob_
 	return false;
 }
 
+// copies a preview or its histogram to the buffer the property refers to and publishes it; clients read the published buffer until they get
+// the next update, so a buffer that is too small is replaced and freed only after the update
+static void publish_preview(indigo_device *device, indigo_property *property, void **buffer, unsigned long *buffer_size, const void *data, unsigned long size) {
+	void *replaced = NULL;
+	if (*buffer == NULL || *buffer_size < size) {
+		replaced = *buffer;
+		*buffer = indigo_safe_malloc(*buffer_size = size);
+	}
+	memcpy(*buffer, data, size);
+	property->items->blob.value = *buffer;
+	property->items->blob.size = size;
+	INDIGO_COPY_NAME(property->items->blob.format, ".jpeg");
+	property->state = INDIGO_OK_STATE;
+	indigo_update_property(device, property, NULL);
+	indigo_safe_free(replaced);
+}
+
 void indigo_process_image(indigo_device *device, void *data, int frame_width, int frame_height, int bpp, bool little_endian, bool byte_order_rgb, indigo_fits_keyword *keywords, bool streaming) {
 	indigo_process_image_with_binning(device, data, frame_width, frame_height, bpp, (int)CCD_BIN_HORIZONTAL_ITEM->number.value, (int)CCD_BIN_VERTICAL_ITEM->number.value, little_endian, byte_order_rgb, keywords, streaming);
 }
@@ -1991,46 +2009,25 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 		double C = CCD_JPEG_SETTINGS_CLIPPING_POINT_ITEM->number.target;
 		int reference_channel = (int)CCD_JPEG_SETTINGS_REF_CHANNEL_ITEM->number.target;
 		indigo_raw_to_jpeg_with_quality(device, (char*)data + FITS_HEADER_SIZE, frame_width, frame_height, bpp, bayerpat, &jpeg_data, &jpeg_size,  CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value ? &histogram_data : NULL, CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value ? &histogram_size : NULL, B, C, reference_channel, (int)CCD_JPEG_SETTINGS_QUALITY_ITEM->number.target);
-		if (CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
+		// a frame suppressed by the update limit doesn't replace the published preview
+		if (!device->dont_update && (CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value)) {
 			CCD_PREVIEW_IMAGE_PROPERTY->state = INDIGO_BUSY_STATE;
 			indigo_update_property(device, CCD_PREVIEW_IMAGE_PROPERTY, NULL);
 			if (jpeg_data) {
-				if (CCD_CONTEXT->preview_image) {
-					if (CCD_CONTEXT->preview_image_size < jpeg_size) {
-						CCD_CONTEXT->preview_image = indigo_safe_realloc(CCD_CONTEXT->preview_image, CCD_CONTEXT->preview_image_size = jpeg_size);
-					}
-				} else {
-					CCD_CONTEXT->preview_image = indigo_safe_malloc(CCD_CONTEXT->preview_image_size = jpeg_size);
-				}
-				memcpy(CCD_CONTEXT->preview_image, jpeg_data, jpeg_size);
-				CCD_PREVIEW_IMAGE_ITEM->blob.value = CCD_CONTEXT->preview_image;
-				CCD_PREVIEW_IMAGE_ITEM->blob.size = jpeg_size;
-				strcpy(CCD_PREVIEW_IMAGE_ITEM->blob.format, ".jpeg");
-				CCD_PREVIEW_IMAGE_PROPERTY->state = INDIGO_OK_STATE;
+				publish_preview(device, CCD_PREVIEW_IMAGE_PROPERTY, &CCD_CONTEXT->preview_image, &CCD_CONTEXT->preview_image_size, jpeg_data, jpeg_size);
 			} else {
 				CCD_PREVIEW_IMAGE_PROPERTY->state = INDIGO_ALERT_STATE;
+				indigo_update_property(device, CCD_PREVIEW_IMAGE_PROPERTY, NULL);
 			}
-			indigo_update_property(device, CCD_PREVIEW_IMAGE_PROPERTY, NULL);
 			if (CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
 				CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_BUSY_STATE;
 				indigo_update_property(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, NULL);
 				if (histogram_data) {
-					if (CCD_CONTEXT->preview_histogram) {
-						if (CCD_CONTEXT->preview_histogram_size < histogram_size) {
-							CCD_CONTEXT->preview_histogram = indigo_safe_realloc(CCD_CONTEXT->preview_histogram, CCD_CONTEXT->preview_histogram_size = histogram_size);
-						}
-					} else {
-						CCD_CONTEXT->preview_histogram = indigo_safe_malloc(CCD_CONTEXT->preview_histogram_size = histogram_size);
-					}
-					memcpy(CCD_CONTEXT->preview_histogram, histogram_data, histogram_size);
-					CCD_PREVIEW_HISTOGRAM_ITEM->blob.value = CCD_CONTEXT->preview_histogram;
-					CCD_PREVIEW_HISTOGRAM_ITEM->blob.size = histogram_size;
-					strcpy(CCD_PREVIEW_HISTOGRAM_ITEM->blob.format, ".jpeg");
-					CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_OK_STATE;
+					publish_preview(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, &CCD_CONTEXT->preview_histogram, &CCD_CONTEXT->preview_histogram_size, histogram_data, histogram_size);
 				} else {
 					CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_ALERT_STATE;
+					indigo_update_property(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, NULL);
 				}
-				indigo_update_property(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, NULL);
 			}
 		}
 	}
@@ -2841,35 +2838,20 @@ static void process_dslr_preview_histogram(indigo_device *device, void *data, un
 	unsigned long histogram_size = 0;
 	indigo_raw_to_jpeg_with_quality(device, raw, 256, 128, 24, NULL, &histogram, &histogram_size, NULL, NULL, 0, 0, 0, 75);
 	if (histogram && histogram_size) {
-		if (CCD_CONTEXT->preview_histogram_size < histogram_size) {
-			CCD_CONTEXT->preview_histogram = indigo_safe_realloc(CCD_CONTEXT->preview_histogram, CCD_CONTEXT->preview_histogram_size = histogram_size);
-		}
-		memcpy(CCD_CONTEXT->preview_histogram, histogram, histogram_size);
-		CCD_PREVIEW_HISTOGRAM_ITEM->blob.value = CCD_CONTEXT->preview_histogram;
-		CCD_PREVIEW_HISTOGRAM_ITEM->blob.size = histogram_size;
-		INDIGO_COPY_NAME(CCD_PREVIEW_HISTOGRAM_ITEM->blob.format, ".jpeg");
-		CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_OK_STATE;
+		publish_preview(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, &CCD_CONTEXT->preview_histogram, &CCD_CONTEXT->preview_histogram_size, histogram, histogram_size);
 	} else {
 		CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, NULL);
 	}
 	free(histogram);
-	indigo_update_property(device, CCD_PREVIEW_HISTOGRAM_PROPERTY, NULL);
 }
 
 void indigo_process_dslr_preview_image(indigo_device* device, void* data, unsigned long blobsize) {
-	if (CCD_CONTEXT->preview_image) {
-		if (CCD_CONTEXT->preview_image_size < blobsize) {
-			CCD_CONTEXT->preview_image = indigo_safe_realloc(CCD_CONTEXT->preview_image, CCD_CONTEXT->preview_image_size = blobsize);
-		}
-	} else {
-		CCD_CONTEXT->preview_image = indigo_safe_malloc(CCD_CONTEXT->preview_image_size = blobsize);
+	// a frame suppressed by the update limit doesn't replace the published preview
+	if (device->dont_update) {
+		return;
 	}
-	memcpy(CCD_CONTEXT->preview_image, data, blobsize);
-	CCD_PREVIEW_IMAGE_ITEM->blob.value = CCD_CONTEXT->preview_image;
-	CCD_PREVIEW_IMAGE_ITEM->blob.size = blobsize;
-	strcpy(CCD_PREVIEW_IMAGE_ITEM->blob.format, ".jpeg");
-	CCD_PREVIEW_IMAGE_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, CCD_PREVIEW_IMAGE_PROPERTY, NULL);
+	publish_preview(device, CCD_PREVIEW_IMAGE_PROPERTY, &CCD_CONTEXT->preview_image, &CCD_CONTEXT->preview_image_size, data, blobsize);
 	if (CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
 		process_dslr_preview_histogram(device, data, blobsize);
 	}

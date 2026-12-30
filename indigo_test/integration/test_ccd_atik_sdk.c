@@ -29,6 +29,7 @@
 #include <indigo_drivers/ccd_atik/indigo_ccd_atik.h>
 #include "AtikCameras.h"
 #include "simulator_test_common.h"
+#include "ccd_retained_image.h"
 #include "ccd_test_noise.h"
 // More cameras than the driver has device slots, so the capacity case reaches the limit instead of
 // running out of cameras. Camera 0 publishes three logical devices, the rest one each.
@@ -2178,6 +2179,19 @@ static void begin_fixture(void) {
 	ASSERT_TRUE(wait_count(&attached, 3));
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	retained_image_start();
+	bool result = true;
+	for (int session = 0; session < 2 && result; session++) {
+		result = connect_device(0, true) && set_switch(0, "CCD_IMAGE_FORMAT", "RAW", true) && number(0, "CCD_EXPOSURE", "EXPOSURE", .01, INDIGO_OK_STATE) && connect_device(0, false);
+	}
+	bool valid = retained_image_valid(2);
+	retained_image_stop();
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	if (!indigo_test_mkdtemp_home(config_folder)) {
@@ -2188,6 +2202,7 @@ int main(int argc, char **argv) {
 	indigo_start();
 	indigo_attach_client(&test_client);
 	const indigo_test_case tests[] = {
+		{ "published_image_outlives_disconnect", published_image_outlives_disconnect },
 		{ "shutterless_acquisition", shutterless_acquisition },
 		{ "final_mode_bin_synchronization", mode_bin_synchronization },
 		{ "final_configuration_gain_offset", configuration_gain_offset },

@@ -29,7 +29,7 @@ driver svb {
 	label = "SVBONY Camera";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>, Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o. and Rumen G. Bogdanovski";
-	version = 37;
+	version = 38;
 	multi_device_support = true;
 	include {
 		#include <assert.h>
@@ -252,6 +252,14 @@ driver svb {
 			return true;
 		}
 
+		// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+		static void svb_release_buffer(indigo_device *device) {
+			CCD_IMAGE_ITEM->blob.value = NULL;
+			CCD_IMAGE_ITEM->blob.size = 0;
+			indigo_safe_free(PRIVATE_DATA->buffer);
+			PRIVATE_DATA->buffer = NULL;
+		}
+
 		static bool svb_open(indigo_device *device) {
 			indigo_lock_master_device(device);
 			if (!svb_open_camera(device)) {
@@ -260,6 +268,7 @@ driver svb {
 			}
 			PRIVATE_DATA->settings_lost = false;
 			PRIVATE_DATA->buffer_size = PRIVATE_DATA->property.MaxHeight * PRIVATE_DATA->property.MaxWidth * (PRIVATE_DATA->property.IsColorCam ? 3 : 2) + FITS_HEADER_SIZE + 1024;
+			svb_release_buffer(device);
 			PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 			if (PRIVATE_DATA->buffer == NULL) {
 				svb_close_camera(device);
@@ -274,8 +283,6 @@ driver svb {
 			indigo_lock_master_device(device);
 			svb_close_camera(device);
 			PRIVATE_DATA->handle_lost = false;
-			free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
 			indigo_unlock_master_device(device);
 		}
 
@@ -1287,6 +1294,7 @@ driver svb {
 			PRIVATE_DATA->can_check_temperature = false;
 			indigo_unlock_master_device(device);
 		}
+		on_detach { svb_release_buffer(device); }
 		on_timer {
 			if (PRIVATE_DATA->has_temperature_sensor) {
 				ccd_temperature_callback(device);

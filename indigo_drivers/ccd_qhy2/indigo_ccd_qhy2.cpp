@@ -43,7 +43,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300002F
+#define DRIVER_VERSION       0x03000030
 #define DRIVER_NAME          "indigo_ccd_qhy2"
 #define DRIVER_LABEL         "QHY CMOS (modern) Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -165,6 +165,14 @@ static bool qhy2_geometry(indigo_device *device) {
 	return true;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void qhy2_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static void qhy2_close(indigo_device *device) {
 	if (PRIVATE_DATA->handle) {
 		// The SDK runs its own libusb hot-plug listener and releases a camera that has left
@@ -177,9 +185,6 @@ static void qhy2_close(indigo_device *device) {
 		}
 		PRIVATE_DATA->handle = NULL;
 	}
-	indigo_safe_free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
-	PRIVATE_DATA->buffer_size = 0;
 }
 
 static bool qhy2_open(indigo_device *device) {
@@ -193,6 +198,7 @@ static bool qhy2_open(indigo_device *device) {
 	PRIVATE_DATA->last_live = false;
 	PRIVATE_DATA->last_bpp = 0;
 	PRIVATE_DATA->acquiring = false;
+	qhy2_release_buffer(device);
 	PRIVATE_DATA->buffer_size = QHY_BUFFER_LIMIT + FITS_HEADER_SIZE;
 	PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	if (!PRIVATE_DATA->buffer) {
@@ -1177,6 +1183,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	qhy2_release_buffer(device);
+	//- ccd.on_detach
 	indigo_release_property(X_PIXEL_FORMAT_PROPERTY);
 	indigo_release_property(X_ADVANCED_PROPERTY);
 	indigo_release_property(X_READ_MODE_PROPERTY);

@@ -40,7 +40,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300000F
+#define DRIVER_VERSION       0x03000010
 #define DRIVER_NAME          "indigo_ccd_fli"
 #define DRIVER_LABEL         "FLI Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -191,6 +191,14 @@ static void fli_read_camera_modes(indigo_device *device) {
 	FLI_CAMERA_MODE_PROPERTY->count = count > 0 ? count : FLI_MAX_MODES;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void fli_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool fli_open(indigo_device *device) {
 	long result = FLIOpen(&PRIVATE_DATA->dev_id, PRIVATE_DATA->dev_file_name, PRIVATE_DATA->domain);
 	if (result) {
@@ -211,11 +219,9 @@ static bool fli_open(indigo_device *device) {
 	long width = array_lr_x - array_ul_x;
 	long height = array_lr_y - array_ul_y;
 	long buffer_size = width * height * 2 + FITS_HEADER_SIZE;
-	if (PRIVATE_DATA->buffer == NULL || PRIVATE_DATA->buffer_size != buffer_size) {
-		indigo_safe_free(PRIVATE_DATA->buffer);
-		PRIVATE_DATA->buffer_size = buffer_size;
-		PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(buffer_size);
-	}
+	fli_release_buffer(device);
+	PRIVATE_DATA->buffer_size = buffer_size;
+	PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(buffer_size);
 	if (PRIVATE_DATA->buffer == NULL) {
 		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Image buffer could not be allocated");
 		FLIClose(PRIVATE_DATA->dev_id);
@@ -283,9 +289,6 @@ static void fli_close(indigo_device *device) {
 		INDIGO_DRIVER_ERROR(DRIVER_NAME, "FLIClose(%ld) = %ld", (long)PRIVATE_DATA->dev_id, result);
 	}
 	PRIVATE_DATA->dev_id = -1;
-	indigo_safe_free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
-	PRIVATE_DATA->buffer_size = 0;
 }
 
 // Programs one frame and starts it. dark selects the closed shutter and
@@ -735,6 +738,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	fli_release_buffer(device);
+	//- ccd.on_detach
 	indigo_release_property(FLI_NFLUSHES_PROPERTY);
 	indigo_release_property(FLI_CAMERA_MODE_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
@@ -839,10 +845,6 @@ static void process_unplug_event_handler(indigo_device *device, void *data) {
 			}
 			if (unplug_result) {
 				private_data = PRIVATE_DATA;
-				//+ sdk.unplug
-				indigo_safe_free(private_data->buffer);
-				private_data->buffer = NULL;
-				//- sdk.unplug
 				indigo_detach_device(device);
 				indigo_safe_free(device);
 				devices[j] = NULL;

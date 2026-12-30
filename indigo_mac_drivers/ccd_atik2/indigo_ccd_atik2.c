@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000013
+#define DRIVER_VERSION       0x03000014
 #define DRIVER_NAME          "indigo_ccd_atik2"
 #define DRIVER_LABEL         "Atik (legacy) Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -118,6 +118,14 @@ static bool atik2_temperature_valid(indigo_device *device, double temperature, b
 	return !compare || fabs(temperature - PRIVATE_DATA->current_temperature) <= ATIK2_MAX_TEMPERATURE_STEP;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: when the next session starts or on detach
+static void atik2_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool atik2_initialize_ccd(indigo_device *device) {
 	libatik_device_context *context = PRIVATE_DATA->device_context;
 	if (!context || context->width <= 0 || context->height <= 0 || !isfinite(context->pixel_width) || !isfinite(context->pixel_height) || context->pixel_width <= 0 || context->pixel_height <= 0 || !isfinite(context->min_exposure) || context->min_exposure <= 0 || context->max_bin_hor < 1 || context->max_bin_vert < 1 || context->max_bin_hor > context->width || context->max_bin_vert > context->height || (size_t)context->width > (SIZE_MAX - FITS_HEADER_SIZE) / 2 / context->height) {
@@ -160,6 +168,7 @@ static bool atik2_initialize_ccd(indigo_device *device) {
 		CCD_TEMPERATURE_ITEM->number.value = CCD_TEMPERATURE_ITEM->number.target = round(PRIVATE_DATA->current_temperature * 10) / 10;
 		CCD_COOLER_POWER_ITEM->number.value = round(PRIVATE_DATA->cooler_power);
 	}
+	atik2_release_buffer(device);
 	PRIVATE_DATA->buffer_size = 2 * (size_t)context->width * context->height + FITS_HEADER_SIZE;
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	return PRIVATE_DATA->buffer != NULL;
@@ -327,9 +336,6 @@ static void ccd_connection_handler(indigo_device *device) {
 			libatik_abort_exposure(PRIVATE_DATA->device_context);
 		}
 		PRIVATE_DATA->exposure_started = PRIVATE_DATA->acquisition_active = false;
-		indigo_safe_free(PRIVATE_DATA->buffer);
-		PRIVATE_DATA->buffer = NULL;
-		PRIVATE_DATA->buffer_size = 0;
 		indigo_unlock_master_device(device);
 		//- ccd.on_disconnect
 		// Cancelled change handlers must not leave properties BUSY: a new session starts in a clean state.
@@ -536,6 +542,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	atik2_release_buffer(device);
+	//- ccd.on_detach
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_ccd_detach(device);
 }

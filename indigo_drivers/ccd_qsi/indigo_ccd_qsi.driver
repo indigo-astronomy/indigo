@@ -24,7 +24,7 @@ driver qsi {
 	label = "QSI Camera";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 23;
+	version = 24;
 	cpp = true;
 	multi_device_support = true;
 	supported_architecture = "!defined(INDIGO_MACOS) || defined(__x86_64__)";
@@ -195,13 +195,18 @@ driver qsi {
 			return true;
 		}
 
-		static void qsi_close(indigo_device *device) {
-			indigo_lock_master_device(device);
-			// The SDK connection and the blob buffer are released unconditionally,
-			// so a failing disconnect cannot strand either of them.
-			QSI_CALL("put_Connected(false)", cam.put_Connected(false));
+		// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+		static void qsi_release_buffer(indigo_device *device) {
+			CCD_IMAGE_ITEM->blob.value = NULL;
+			CCD_IMAGE_ITEM->blob.size = 0;
 			indigo_safe_free(PRIVATE_DATA->buffer);
 			PRIVATE_DATA->buffer = NULL;
+		}
+
+		static void qsi_close(indigo_device *device) {
+			indigo_lock_master_device(device);
+			// The SDK connection is released unconditionally, so a failing disconnect cannot strand it.
+			QSI_CALL("put_Connected(false)", cam.put_Connected(false));
 			PRIVATE_DATA->exposure_active = false;
 			PRIVATE_DATA->can_check_temperature = true;
 			indigo_unlock_master_device(device);
@@ -235,6 +240,7 @@ driver qsi {
 			if (result) {
 				result = qsi_read_capabilities(device);
 				if (result) {
+					qsi_release_buffer(device);
 					PRIVATE_DATA->buffer = (unsigned short *)indigo_alloc_blob_buffer(2 * PRIVATE_DATA->width * PRIVATE_DATA->height + FITS_HEADER_SIZE);
 					result = PRIVATE_DATA->buffer != NULL;
 				}
@@ -242,8 +248,6 @@ driver qsi {
 					// Roll back the SDK connection, otherwise the camera stays
 					// claimed and can never be opened again.
 					QSI_CALL("put_Connected(false)", cam.put_Connected(false));
-					indigo_safe_free(PRIVATE_DATA->buffer);
-					PRIVATE_DATA->buffer = NULL;
 				}
 			}
 			PRIVATE_DATA->exposure_active = false;
@@ -530,6 +534,7 @@ driver qsi {
 			INFO_PROPERTY->count = 8;
 			INDIGO_COPY_NAME(INFO_DEVICE_SERIAL_NUM_ITEM->text.value, PRIVATE_DATA->serial);
 		}
+		on_detach { qsi_release_buffer(device); }
 		on_connect {
 			connection_result = qsi_initialize_ccd(device);
 		}

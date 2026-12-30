@@ -44,7 +44,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000047
+#define DRIVER_VERSION       0x03000048
 #define DRIVER_NAME          "indigo_ccd_asi"
 #define DRIVER_LABEL         "ZWO ASI Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -274,6 +274,14 @@ static bool pixel_format_supported(indigo_device *device, ASI_IMG_TYPE type) {
 	return false;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void asi_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool asi_open(indigo_device *device) {
 	indigo_lock_master_device(device);
 	ASI_ERROR_CODE result = ASIOpenCamera(PRIVATE_DATA->dev_id);
@@ -288,6 +296,7 @@ static bool asi_open(indigo_device *device) {
 		return false;
 	}
 	PRIVATE_DATA->buffer_size = PRIVATE_DATA->info.MaxHeight * PRIVATE_DATA->info.MaxWidth * 3 + FITS_HEADER_SIZE;
+	asi_release_buffer(device);
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	PRIVATE_DATA->is_asi120 = strstr(PRIVATE_DATA->info.Name, "ASI120M") != NULL;
 	indigo_unlock_master_device(device);
@@ -300,8 +309,6 @@ static void asi_close(indigo_device *device) {
 	if (result != ASI_SUCCESS) {
 		INDIGO_DRIVER_ERROR(DRIVER_NAME, "ASICloseCamera(%d) = %d", PRIVATE_DATA->dev_id, result);
 	}
-	free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
 	indigo_unlock_master_device(device);
 }
 
@@ -1663,6 +1670,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	asi_release_buffer(device);
+	//- ccd.on_detach
 	indigo_release_property(X_PIXEL_FORMAT_PROPERTY);
 	indigo_release_property(X_ADVANCED_PROPERTY);
 	indigo_release_property(X_PRESETS_PROPERTY);

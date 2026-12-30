@@ -28,6 +28,7 @@
 #include <indigo_mac_drivers/ccd_atik2/indigo_ccd_atik2.h>
 #include <indigo_drivers/wheel_atik/bin_externals/libatik/include/libatik.h>
 #include "simulator_test_common.h"
+#include "ccd_retained_image.h"
 #include "ccd_test_noise.h"
 
 #define CAMERAS 6
@@ -1343,6 +1344,19 @@ static void end_fixture(void) {
 	ASSERT_EQ_INT(0, updates_after_detach);
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	retained_image_start();
+	bool result = true;
+	for (int session = 0; session < 2 && result; session++) {
+		result = connect_device(0, true) && request_switch(0, "CCD_IMAGE_FORMAT", "RAW", INDIGO_OK_STATE) && request_number(0, "CCD_EXPOSURE", "EXPOSURE", .02, INDIGO_OK_STATE) && connect_device(0, false);
+	}
+	bool valid = retained_image_valid(2);
+	retained_image_stop();
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	bus_thread = pthread_self();
@@ -1378,7 +1392,8 @@ int main(int argc, char **argv) {
 		{ "hotplug_and_capacity", hotplug_and_capacity },
 		{ "hotplug_filters_and_attach_rollback", hotplug_filters_and_attach_rollback },
 		{ "repeated_init_shutdown", repeated_init_shutdown },
-		{ "driver_lifecycle_and_races", driver_lifecycle_and_races }
+		{ "driver_lifecycle_and_races", driver_lifecycle_and_races },
+		{ "published_image_outlives_disconnect", published_image_outlives_disconnect }
 	};
 	int result = 0, selected = 0;
 	for (int i = 0; i < ARRAY_SIZE(tests); i++) {
