@@ -78,4 +78,4 @@ After aborting a long snapshot, ASI120 video frames may initially arrive more sl
 - 2026-10-01 23:15 3.0.0.70 linux x64 ZWO ASI224MC 28/28 OK
 - 2026-10-02 20:48 3.0.0.70 mac arm64 ZWO ASI120MC-S 28/28 OK
 - 2026-10-02 20:50 3.0.0.70 mac arm64 ZWO ASI294MC Pro 28/28 OK
-- 2026-11-27 19:51 3.0.0.71 mac arm64 fake SDK 54/54 OK
+- 2026-12-30 16:06 3.0.0.72 mac arm64 fake SDK 55/55 OK

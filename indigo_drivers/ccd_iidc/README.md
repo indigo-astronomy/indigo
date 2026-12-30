@@ -30,6 +30,6 @@ Driver is developed and tested with:
 ## Testing
 
 - 2026-09-22 07:51 3.0.0.20 mac arm64 Atik GP 1/1 OK
-- 2026-09-27 21:34 3.0.0.22 mac arm64 fake SDK 16/16 OK
 - 2026-10-02 21:02 3.0.0.22 mac arm64 Chameleon CMLN-13S2M 1/1 OK
 - 2026-10-06 23:55 3.0.0.22 linux arm64 Chameleon CMLN-13S2M 1/1 OK
+- 2026-12-30 16:06 3.0.0.23 mac arm64 fake SDK 17/17 OK

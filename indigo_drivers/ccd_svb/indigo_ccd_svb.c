@@ -44,7 +44,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000025
+#define DRIVER_VERSION       0x03000026
 #define DRIVER_NAME          "indigo_ccd_svb"
 #define DRIVER_LABEL         "SVBONY Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -296,6 +296,14 @@ static bool svb_open_camera(indigo_device *device) {
 	return true;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void svb_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool svb_open(indigo_device *device) {
 	indigo_lock_master_device(device);
 	if (!svb_open_camera(device)) {
@@ -304,6 +312,7 @@ static bool svb_open(indigo_device *device) {
 	}
 	PRIVATE_DATA->settings_lost = false;
 	PRIVATE_DATA->buffer_size = PRIVATE_DATA->property.MaxHeight * PRIVATE_DATA->property.MaxWidth * (PRIVATE_DATA->property.IsColorCam ? 3 : 2) + FITS_HEADER_SIZE + 1024;
+	svb_release_buffer(device);
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	if (PRIVATE_DATA->buffer == NULL) {
 		svb_close_camera(device);
@@ -318,8 +327,6 @@ static void svb_close(indigo_device *device) {
 	indigo_lock_master_device(device);
 	svb_close_camera(device);
 	PRIVATE_DATA->handle_lost = false;
-	free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
 	indigo_unlock_master_device(device);
 }
 
@@ -1711,6 +1718,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	svb_release_buffer(device);
+	//- ccd.on_detach
 	indigo_release_property(X_PIXEL_FORMAT_PROPERTY);
 	indigo_release_property(X_ADVANCED_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);

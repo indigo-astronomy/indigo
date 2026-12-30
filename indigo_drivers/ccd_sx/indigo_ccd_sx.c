@@ -34,7 +34,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000017
+#define DRIVER_VERSION       0x03000018
 #define DRIVER_NAME          "indigo_ccd_sx"
 #define DRIVER_LABEL         "Starlight Xpress Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -203,6 +203,14 @@ typedef enum {
 
 static void sx_close(indigo_device *device);
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void sx_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool sx_open(indigo_device *device) {
 	int rc = 0;
 	libusb_device *usbdev = PRIVATE_DATA->usbdev;
@@ -313,6 +321,7 @@ static bool sx_open(indigo_device *device) {
 					PRIVATE_DATA->ccd_height *= 2;
 					PRIVATE_DATA->pix_height /= 2;
 				}
+				sx_release_buffer(device);
 				PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(2 * PRIVATE_DATA->ccd_width * PRIVATE_DATA->ccd_height + FITS_HEADER_SIZE + 512);
 				assert(PRIVATE_DATA->buffer != NULL);
 				if (PRIVATE_DATA->is_interlaced) {
@@ -748,8 +757,6 @@ static void sx_close(indigo_device *device) {
 		PRIVATE_DATA->handle = NULL;
 		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "libusb_close");
 	}
-	indigo_safe_free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
 	indigo_safe_free(PRIVATE_DATA->even);
 	PRIVATE_DATA->even = NULL;
 	indigo_safe_free(PRIVATE_DATA->odd);
@@ -1201,6 +1208,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	sx_release_buffer(device);
+	//- ccd.on_detach
 	indigo_release_property(X_CCD_FLOOD_LED_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_ccd_detach(device);

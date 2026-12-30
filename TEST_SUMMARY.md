@@ -163,7 +163,7 @@
 |  | 2026-10-01 23:15 | 3.0.0.70 | linux x64 | ZWO ASI224MC | 28 / 28 | ✅ OK |
 |  | 2026-10-02 20:48 | 3.0.0.70 | mac arm64 | ZWO ASI120MC-S | 28 / 28 | ✅ OK |
 |  | 2026-10-02 20:50 | 3.0.0.70 | mac arm64 | ZWO ASI294MC Pro | 28 / 28 | ✅ OK |
-|  | 2026-11-27 19:51 | 3.0.0.71 | mac arm64 | fake SDK | 54 / 54 | ✅ OK |
+|  | 2026-12-30 16:06 | 3.0.0.72 | mac arm64 | fake SDK | 55 / 55 | ✅ OK |
 | ccd_atik | 2026-09-26 17:43 | 3.0.0.46 | linux arm64 | fake SDK | 43 / 43 | ✅ OK |
 |  | 2026-09-27 07:55 | 3.0.0.49 | linux x64 | fake SDK | 44 / 44 | ✅ OK |
 |  | 2026-09-30 19:06 | 3.0.0.49 | linux arm64 | Atik One | 1 / 1 | ✅ OK |
@@ -186,11 +186,11 @@
 | ccd_dsi | 2026-09-30 18:52 | 3.0.0.18 | linux arm64 | DSI Color | 15 / 15 | ✅ OK |
 |  | 2026-09-30 18:52 | 3.0.0.18 | linux arm64 | DSI Color (hot-plug) | 17 / 17 | ✅ OK |
 |  | 2026-10-02 21:06 | 3.0.0.18 | mac arm64 | DSI Color | 15 / 15 | ✅ OK |
-| ccd_fli | 2026-10-05 20:06 | 3.0.0.15 | mac arm64 | fake SDK | 22 / 22 | ✅ OK |
+| ccd_fli | 2026-12-30 16:06 | 3.0.0.16 | mac arm64 | fake SDK | 23 / 23 | ✅ OK |
 | ccd_iidc | 2026-09-22 07:51 | 3.0.0.20 | mac arm64 | Atik GP | 1 / 1 | ✅ OK |
-|  | 2026-09-27 21:34 | 3.0.0.22 | mac arm64 | fake SDK | 16 / 16 | ✅ OK |
 |  | 2026-10-02 21:02 | 3.0.0.22 | mac arm64 | Chameleon CMLN-13S2M | 1 / 1 | ✅ OK |
 |  | 2026-10-06 23:55 | 3.0.0.22 | linux arm64 | Chameleon CMLN-13S2M | 1 / 1 | ✅ OK |
+|  | 2026-12-30 16:06 | 3.0.0.23 | mac arm64 | fake SDK | 17 / 17 | ✅ OK |
 | ccd_libcamera | 2026-10-25 00:08 | 3.0.0.1 | mac arm64 | fake SDK | 15 / 15 | ✅ OK |
 |  | 2026-10-25 00:08 | 3.0.0.1 | linux arm64 | fake SDK | 15 / 15 | ✅ OK |
 |  | 2026-10-25 08:23 | 3.0.0.1 | linux arm64 | ov5647 | 10 / 10 | ✅ OK |
@@ -218,7 +218,7 @@
 |  | 2026-09-30 22:23 | 3.0.0.32 | linux x64 | Poseidon-C PRO (IMX571) | 27 / 27 | ✅ OK |
 |  | 2026-09-30 22:31 | 3.0.0.32 | linux x64 | Sedna-M (IMX178) | 27 / 27 | ✅ OK |
 |  | 2026-10-02 20:47 | 3.0.0.32 | mac arm64 | Mars-C II (IMX662) | 27 / 27 | ✅ OK |
-|  | 2026-10-26 19:23 | 3.0.0.32 | mac arm64 | fake SDK | 52 / 52 | ✅ OK |
+|  | 2026-12-30 16:07 | 3.0.0.33 | mac arm64 | fake SDK | 53 / 53 | ✅ OK |
 | ccd_ptp | 2026-10-25 12:38 | 3.0.0.58 | linux arm64 | X-T1 | 15 / 15 | ✅ OK |
 |  | 2026-10-25 19:07 | 3.0.0.60 | linux arm64 | ILCE-7RM2 | 15 / 15 | ✅ OK |
 |  | 2026-10-25 20:55 | 3.0.0.61 | linux arm64 | ILCE-7RM4 | 16 / 16 | ✅ OK |
@@ -251,15 +251,15 @@
 |  | 2026-10-01 23:07 | 3.0.0.34 | linux x64 | SVBONY SV405CC | 1 / 1 | ✅ OK |
 |  | 2026-12-28 10:43 | 3.0.0.36 | linux arm64 | fake SDK | 65 / 65 | ✅ OK |
 |  | 2026-12-28 10:44 | 3.0.0.36 | linux arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
-|  | 2026-12-30 15:17 | 3.0.0.37 | mac arm64 | fake SDK | 66 / 66 | ✅ OK |
 |  | 2026-12-30 15:34 | 3.0.0.37 | mac arm64 | SVBONY SV305PRO | 1 / 1 | ✅ OK |
+|  | 2026-12-30 16:09 | 3.0.0.38 | mac arm64 | fake SDK | 67 / 67 | ✅ OK |
 | ccd_svb2 | 2026-09-27 21:56 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 | ccd_sx | 2026-09-22 15:52 | 3.0.0.20 | mac arm64 | SXVR-H694 and LodeStar | 9 / 9 | ✅ OK |
 |  | 2026-09-27 08:17 | 3.0.0.23 | linux x64 | fake SDK | 25 / 25 | ✅ OK |
-|  | 2026-09-27 21:59 | 3.0.0.23 | mac arm64 | fake SDK | 25 / 25 | ✅ OK |
 |  | 2026-09-30 18:07 | 3.0.0.23 | linux arm64 | SXVR-H694 #0302 | 9 / 9 | ✅ OK |
 |  | 2026-09-30 18:11 | 3.0.0.23 | linux arm64 | SX LodeStar #0102 | 9 / 9 | ✅ OK |
 |  | 2026-10-02 20:52 | 3.0.0.23 | mac arm64 | SX LodeStar #01010101 and SXVR-H694 #01010103 | 9 / 9 | ✅ OK |
+|  | 2026-12-30 16:07 | 3.0.0.24 | mac arm64 | fake SDK | 26 / 26 | ✅ OK |
 | ccd_touptek | 2026-09-21 21:02 | 3.0.0.49 | mac arm64 | Touptek GPCMOS01200KMB | 28 / 28 | ✅ OK |
 |  | 2026-09-22 00:14 | 3.0.0.49 | linux arm64 | Touptek GPCMOS01200KMB | 6 / 6 | ✅ OK |
 |  | 2026-09-27 08:36 | 3.0.0.55 | linux x64 | fake SDK | 36 / 36 | ✅ OK |
@@ -271,8 +271,8 @@
 |  | 2026-10-06 22:34 | 3.0.0.56 | mac arm64 | GPCMOS01200KMB | 27 / 27 | ✅ OK |
 | ccd_uvc | 2026-09-21 20:24 | 3.0.0.27 | linux arm64 | SVBONY SV205 | 11 / 11 | ✅ OK |
 |  | 2026-09-21 20:26 | 3.0.0.27 | linux arm64 | Creative Live! Cam Sync HD VF0770 | 11 / 11 | ✅ OK |
-|  | 2026-09-27 22:02 | 3.0.0.30 | mac arm64 | fake SDK | 21 / 21 | ✅ OK |
 |  | 2026-10-07 07:16 | 3.0.0.30 | linux arm64 | SVBONY SV205 USB Camera | 11 / 11 | ✅ OK |
+|  | 2026-12-30 16:07 | 3.0.0.31 | mac arm64 | fake SDK | 22 / 22 | ✅ OK |
 | dome_baader | 2026-09-27 16:38 | 3.0.0.16 | linux x64 | simulator | 53 / 53 | ✅ OK |
 |  | 2026-10-09 18:25 | 3.0.0.16 | linux arm64 | Baader Classic Dome Arduino simulator (ESP32-S3) | 9 / 9 | ✅ OK |
 |  | 2026-10-11 01:11 | 3.0.0.17 | mac arm64 | simulator | 53 / 53 | ✅ OK |

@@ -45,7 +45,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000020
+#define DRIVER_VERSION       0x03000021
 #define DRIVER_NAME          "indigo_ccd_playerone"
 #define DRIVER_LABEL         "Player One Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -856,6 +856,14 @@ static void adjust_preset_switches(indigo_device *device) {
 	}
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void playerone_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool playerone_open(indigo_device *device) {
 	PRIVATE_DATA->fan_power = -1;
 	POAErrors result = POAOpenCamera(PRIVATE_DATA->dev_id);
@@ -872,6 +880,7 @@ static bool playerone_open(indigo_device *device) {
 		goto failed;
 	}
 	PRIVATE_DATA->buffer_size = width * height * (PRIVATE_DATA->property.isColorCamera ? 3 : 2) + FITS_HEADER_SIZE + 1024;
+	playerone_release_buffer(device);
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	if (PRIVATE_DATA->buffer != NULL) {
 		return true;
@@ -884,8 +893,6 @@ static bool playerone_open(indigo_device *device) {
 static void playerone_close(indigo_device *device) {
 	indigo_lock_master_device(device);
 	POACloseCamera(PRIVATE_DATA->dev_id);
-	free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
 	indigo_unlock_master_device(device);
 }
 
@@ -1880,6 +1887,9 @@ static indigo_result ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ccd_connection_handler(device);
 	}
+	//+ ccd.on_detach
+	playerone_release_buffer(device);
+	//- ccd.on_detach
 	indigo_release_property(X_PIXEL_FORMAT_PROPERTY);
 	indigo_release_property(X_ADVANCED_PROPERTY);
 	indigo_release_property(X_PRESETS_PROPERTY);

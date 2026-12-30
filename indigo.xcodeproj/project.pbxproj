@@ -5793,6 +5793,7 @@
 		C0DE20260908000200000003 /* test_ccd_playerone_hw.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_playerone_hw.c; sourceTree = "<group>"; };
 		C0DE20260908000200000004 /* indigo_ccd_playerone.driver */ = {isa = PBXFileReference; explicitFileType = sourcecode.c; path = indigo_ccd_playerone.driver; sourceTree = "<group>"; };
 		C0DE20260908000300000001 /* ccd_test_noise.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ccd_test_noise.h; sourceTree = "<group>"; };
+		C0DE20261230000100000001 /* ccd_retained_image.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ccd_retained_image.h; sourceTree = "<group>"; };
 		C0DE20260908000300000002 /* test_ccd_sx_usb.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_sx_usb.c; sourceTree = "<group>"; };
 		C0DE20260909000100000001 /* serial_motion.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = serial_motion.h; sourceTree = "<group>"; };
 		C0DE20260909000200000001 /* aux_upb_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = aux_upb_simulator.c; sourceTree = "<group>"; };
@@ -14726,6 +14727,7 @@
 				59910A59305289D700FB1C2F /* abort_queue_test_common.h */,
 				2D7262A5A6EB6D2BF8614DCA /* aux_test_isolation.h */,
 				C0DE20260908000300000001 /* ccd_test_noise.h */,
+				C0DE20261230000100000001 /* ccd_retained_image.h */,
 				C0DE202F0920000500000007 /* fli_fake_sdk.h */,
 				C0DE20260920003000000003 /* qsi_fake_sdk.h */,
 				C0DE20260920003000000004 /* qsi_fake_sdk.cpp */,

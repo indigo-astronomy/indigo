@@ -32,5 +32,5 @@ Driver is developed and tested with:
 - 2026-10-01 23:07 3.0.0.34 linux x64 SVBONY SV405CC 1/1 OK
 - 2026-12-28 10:43 3.0.0.36 linux arm64 fake SDK 65/65 OK
 - 2026-12-28 10:44 3.0.0.36 linux arm64 SVBONY SV305PRO 1/1 OK
-- 2026-12-30 15:17 3.0.0.37 mac arm64 fake SDK 66/66 OK
 - 2026-12-30 15:34 3.0.0.37 mac arm64 SVBONY SV305PRO 1/1 OK
+- 2026-12-30 16:09 3.0.0.38 mac arm64 fake SDK 67/67 OK

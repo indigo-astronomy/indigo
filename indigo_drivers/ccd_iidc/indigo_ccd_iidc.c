@@ -45,7 +45,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000016
+#define DRIVER_VERSION       0x03000017
 #define DRIVER_NAME          "indigo_ccd_iidc"
 #define DRIVER_LABEL         "IIDC Compatible Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -264,6 +264,14 @@ static bool iidc_select_mode(indigo_device *device, int index) {
 	return true;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void iidc_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static bool iidc_initialize(indigo_device *device) {
 	if (!iidc_discover_modes(device) || !iidc_select_mode(device, 0) || !iidc_setup_feature(device, CCD_EXPOSURE_ITEM, DC1394_FEATURE_SHUTTER)) {
 		return false;
@@ -298,6 +306,7 @@ static bool iidc_initialize(indigo_device *device) {
 	CCD_INFO_BITS_PER_PIXEL_ITEM->number.value = max_bpp;
 	CCD_INFO_PIXEL_SIZE_ITEM->number.value = CCD_INFO_PIXEL_WIDTH_ITEM->number.value = CCD_INFO_PIXEL_HEIGHT_ITEM->number.value = 0;
 	PRIVATE_DATA->buffer_size = FITS_HEADER_SIZE + (size_t)max_width * max_height * 6;
+	iidc_release_buffer(device);
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	return PRIVATE_DATA->buffer != NULL;
 }
@@ -314,9 +323,6 @@ static bool iidc_open(indigo_device *device) {
 
 static void iidc_close(indigo_device *device) {
 	iidc_stop(device);
-	indigo_safe_free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
-	PRIVATE_DATA->buffer_size = 0;
 	indigo_safe_free(PRIVATE_DATA->modes);
 	PRIVATE_DATA->modes = NULL;
 	PRIVATE_DATA->mode_count = 0;
@@ -707,6 +713,7 @@ static indigo_result ccd_detach(indigo_device *device) {
 		ccd_connection_handler(device);
 	}
 	//+ ccd.on_detach
+	iidc_release_buffer(device);
 	if (PRIVATE_DATA->camera) {
 		dc1394_camera_free(PRIVATE_DATA->camera);
 		PRIVATE_DATA->camera = NULL;
@@ -1045,7 +1052,7 @@ indigo_result indigo_ccd_iidc(indigo_driver_action action, indigo_driver_info *i
 #include "indigo_ccd_iidc.h"
 
 indigo_result indigo_ccd_iidc(indigo_driver_action action, indigo_driver_info *info) {
-	SET_DRIVER_INFO(info, "IIDC Compatible Camera", __FUNCTION__, 0x03000016, true, INDIGO_DRIVER_SHUTDOWN);
+	SET_DRIVER_INFO(info, "IIDC Compatible Camera", __FUNCTION__, 0x03000017, true, INDIGO_DRIVER_SHUTDOWN);
 	return action == INDIGO_DRIVER_INFO ? INDIGO_OK : INDIGO_UNSUPPORTED_ARCH;
 }
 #endif

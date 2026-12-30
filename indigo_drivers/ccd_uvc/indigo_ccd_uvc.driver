@@ -20,7 +20,7 @@ driver uvc {
 	label = "UVC Camera";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2019-2026 CloudMakers, s. r. o.";
-	version = 30;
+	version = 31;
 	multi_device_support = true;
 	supported_architecture = "!defined(INDIGO_WINDOWS)";
 	include {
@@ -187,6 +187,14 @@ driver uvc {
 			PRIVATE_DATA->acquisition_active = PRIVATE_DATA->streaming = false;
 		}
 
+		// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+		static void uvc_release_buffer(indigo_device *device) {
+			CCD_IMAGE_ITEM->blob.value = NULL;
+			CCD_IMAGE_ITEM->blob.size = 0;
+			indigo_safe_free(PRIVATE_DATA->buffer);
+			PRIVATE_DATA->buffer = NULL;
+		}
+
 		static void uvc_close(indigo_device *device);
 
 		static bool uvc_open(indigo_device *device) {
@@ -215,6 +223,7 @@ driver uvc {
 				return false;
 			}
 			PRIVATE_DATA->buffer_size = FITS_HEADER_SIZE + (size_t)CCD_INFO_WIDTH_ITEM->number.value * (size_t)CCD_INFO_HEIGHT_ITEM->number.value * 6;
+			uvc_release_buffer(device);
 			PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 			if (!PRIVATE_DATA->buffer) {
 				uvc_close(device);
@@ -230,9 +239,6 @@ driver uvc {
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "uvc_close()");
 				PRIVATE_DATA->handle = NULL;
 			}
-			indigo_safe_free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
-			PRIVATE_DATA->buffer_size = 0;
 			indigo_safe_free(PRIVATE_DATA->modes);
 			PRIVATE_DATA->modes = NULL;
 			PRIVATE_DATA->mode_count = 0;
@@ -497,6 +503,7 @@ driver uvc {
 			uvc_stop(device);
 		}
 		on_detach {
+			uvc_release_buffer(device);
 			if (PRIVATE_DATA->dev) {
 				uvc_unref_device(PRIVATE_DATA->dev);
 				PRIVATE_DATA->dev = NULL;

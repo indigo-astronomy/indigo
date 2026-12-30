@@ -20,7 +20,7 @@ driver iidc {
 	label = "IIDC Compatible Camera";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 22;
+	version = 23;
 	multi_device_support = true;
 	supported_architecture = "defined(INDIGO_LINUX) || defined(INDIGO_MACOS)";
 	include {
@@ -224,6 +224,14 @@ driver iidc {
 			return true;
 		}
 
+		// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+		static void iidc_release_buffer(indigo_device *device) {
+			CCD_IMAGE_ITEM->blob.value = NULL;
+			CCD_IMAGE_ITEM->blob.size = 0;
+			indigo_safe_free(PRIVATE_DATA->buffer);
+			PRIVATE_DATA->buffer = NULL;
+		}
+
 		static bool iidc_initialize(indigo_device *device) {
 			if (!iidc_discover_modes(device) || !iidc_select_mode(device, 0) || !iidc_setup_feature(device, CCD_EXPOSURE_ITEM, DC1394_FEATURE_SHUTTER)) {
 				return false;
@@ -258,6 +266,7 @@ driver iidc {
 			CCD_INFO_BITS_PER_PIXEL_ITEM->number.value = max_bpp;
 			CCD_INFO_PIXEL_SIZE_ITEM->number.value = CCD_INFO_PIXEL_WIDTH_ITEM->number.value = CCD_INFO_PIXEL_HEIGHT_ITEM->number.value = 0;
 			PRIVATE_DATA->buffer_size = FITS_HEADER_SIZE + (size_t)max_width * max_height * 6;
+			iidc_release_buffer(device);
 			PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 			return PRIVATE_DATA->buffer != NULL;
 		}
@@ -274,9 +283,6 @@ driver iidc {
 
 		static void iidc_close(indigo_device *device) {
 			iidc_stop(device);
-			indigo_safe_free(PRIVATE_DATA->buffer);
-			PRIVATE_DATA->buffer = NULL;
-			PRIVATE_DATA->buffer_size = 0;
 			indigo_safe_free(PRIVATE_DATA->modes);
 			PRIVATE_DATA->modes = NULL;
 			PRIVATE_DATA->mode_count = 0;
@@ -498,6 +504,7 @@ driver iidc {
 			iidc_stop(device);
 		}
 		on_detach {
+			iidc_release_buffer(device);
 			if (PRIVATE_DATA->camera) {
 				dc1394_camera_free(PRIVATE_DATA->camera);
 				PRIVATE_DATA->camera = NULL;

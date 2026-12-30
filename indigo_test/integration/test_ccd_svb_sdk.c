@@ -32,6 +32,7 @@
 #include <indigo/indigo_usb_utils.h>
 #include <indigo_drivers/ccd_svb/indigo_ccd_svb.h>
 #include "simulator_test_common.h"
+#include "ccd_retained_image.h"
 
 #define CAMERAS 8
 #define PROPERTIES 80
@@ -3225,6 +3226,19 @@ static void end_fixture(void) {
 	}
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it.
+static void published_image_outlives_disconnect(void) {
+	retained_image_start();
+	bool result = true;
+	for (int session = 0; session < 2 && result; session++) {
+		result = connect_device(0, true) && take_image(0, 0.01) && connect_device(0, false);
+	}
+	bool valid = retained_image_valid(2);
+	retained_image_stop();
+	ASSERT_TRUE(result);
+	ASSERT_TRUE(valid);
+}
+
 int main(int argc, char **argv) {
 	bus_thread = pthread_self();
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -3234,6 +3248,7 @@ int main(int argc, char **argv) {
 	indigo_start();
 	indigo_attach_client(&test_client);
 	const indigo_test_case tests[] = {
+		{ "Published image outlives disconnect", published_image_outlives_disconnect },
 		{ "Timing guide ON-OFF", guide_timing_measurements },
 		{ "Snapshot watchdog recovery", snapshot_watchdog_recovery },
 		{ "Sensor only and absent", sensor_only_and_sensor_absent },

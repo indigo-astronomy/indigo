@@ -45,7 +45,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300001E
+#define DRIVER_VERSION       0x0300001F
 #define DRIVER_NAME          "indigo_ccd_uvc"
 #define DRIVER_LABEL         "UVC Camera"
 #define CCD_DEVICE_NAME      "%s"
@@ -227,6 +227,14 @@ static void uvc_stop(indigo_device *device) {
 	PRIVATE_DATA->acquisition_active = PRIVATE_DATA->streaming = false;
 }
 
+// CCD_IMAGE and its copies cached by agents refer to the buffer, so it is freed only when CCD_IMAGE is deleted: on the next open or on detach
+static void uvc_release_buffer(indigo_device *device) {
+	CCD_IMAGE_ITEM->blob.value = NULL;
+	CCD_IMAGE_ITEM->blob.size = 0;
+	indigo_safe_free(PRIVATE_DATA->buffer);
+	PRIVATE_DATA->buffer = NULL;
+}
+
 static void uvc_close(indigo_device *device);
 
 static bool uvc_open(indigo_device *device) {
@@ -255,6 +263,7 @@ static bool uvc_open(indigo_device *device) {
 		return false;
 	}
 	PRIVATE_DATA->buffer_size = FITS_HEADER_SIZE + (size_t)CCD_INFO_WIDTH_ITEM->number.value * (size_t)CCD_INFO_HEIGHT_ITEM->number.value * 6;
+	uvc_release_buffer(device);
 	PRIVATE_DATA->buffer = indigo_alloc_blob_buffer(PRIVATE_DATA->buffer_size);
 	if (!PRIVATE_DATA->buffer) {
 		uvc_close(device);
@@ -270,9 +279,6 @@ static void uvc_close(indigo_device *device) {
 		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "uvc_close()");
 		PRIVATE_DATA->handle = NULL;
 	}
-	indigo_safe_free(PRIVATE_DATA->buffer);
-	PRIVATE_DATA->buffer = NULL;
-	PRIVATE_DATA->buffer_size = 0;
 	indigo_safe_free(PRIVATE_DATA->modes);
 	PRIVATE_DATA->modes = NULL;
 	PRIVATE_DATA->mode_count = 0;
@@ -626,6 +632,7 @@ static indigo_result ccd_detach(indigo_device *device) {
 		ccd_connection_handler(device);
 	}
 	//+ ccd.on_detach
+	uvc_release_buffer(device);
 	if (PRIVATE_DATA->dev) {
 		uvc_unref_device(PRIVATE_DATA->dev);
 		PRIVATE_DATA->dev = NULL;
@@ -957,7 +964,7 @@ indigo_result indigo_ccd_uvc(indigo_driver_action action, indigo_driver_info *in
 #include "indigo_ccd_uvc.h"
 
 indigo_result indigo_ccd_uvc(indigo_driver_action action, indigo_driver_info *info) {
-	SET_DRIVER_INFO(info, "UVC Camera", __FUNCTION__, 0x0300001E, true, INDIGO_DRIVER_SHUTDOWN);
+	SET_DRIVER_INFO(info, "UVC Camera", __FUNCTION__, 0x0300001F, true, INDIGO_DRIVER_SHUTDOWN);
 	return action == INDIGO_DRIVER_INFO ? INDIGO_OK : INDIGO_UNSUPPORTED_ARCH;
 }
 #endif

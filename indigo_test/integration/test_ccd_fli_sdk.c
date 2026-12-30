@@ -23,6 +23,7 @@
 
 #include "fli_fake_sdk.h"
 #include "fli_sdk_test_common.h"
+#include "ccd_retained_image.h"
 
 #define FLI_NFLUSHES_PROPERTY_NAME    "FLI_NFLUSHES"
 #define FLI_NFLUSHES_ITEM_NAME        "FLI_NFLUSHES"
@@ -428,8 +429,34 @@ cleanup:
 	ASSERT_EQ_INT(0, atomic_load(&fli_fake.invalid_handle_uses));
 }
 
+// The published image stays readable until CCD_IMAGE is deleted and a new session starts without it,
+// also when the camera is unplugged while connected.
+static void published_image_outlives_disconnect(void) {
+	fli_fake_reset(FLIDEVICE_CAMERA, 1);
+	bool up = fli_driver_up(indigo_ccd_fli);
+	retained_image_start();
+	FLI_CHECK_TRUE(up);
+	FLI_CHECK_TRUE(fli_wait_attached(1));
+	for (int session = 0; session < 2; session++) {
+		FLI_CHECK_TRUE(fli_connect(0));
+		FLI_CHECK_TRUE(expose(0, 0.1, INDIGO_OK_STATE));
+		FLI_CHECK_TRUE(fli_disconnect(0));
+	}
+	FLI_CHECK_TRUE(retained_image_valid(2));
+	FLI_CHECK_TRUE(fli_connect(0));
+	FLI_CHECK_TRUE(expose(0, 0.1, INDIGO_OK_STATE));
+	fli_fake_devices[0].present = false;
+	fli_usb_event(0, false);
+	FLI_CHECK_TRUE(fli_wait_attached(0));
+	FLI_CHECK_TRUE(retained_image_valid(3));
+cleanup:
+	retained_image_stop();
+	fli_driver_down(indigo_ccd_fli);
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
+		{ "published_image_outlives_disconnect", published_image_outlives_disconnect },
 		{ "driver_metadata", driver_metadata },
 		{ "attach_and_identify", attach_and_identify },
 		{ "no_rbi_flood_support", no_rbi_flood_support },
