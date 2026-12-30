@@ -42,7 +42,7 @@ endif
 
 all: status $(DRIVER_A) $(DRIVER_SO) $(DRIVER_EXECUTABLE)
 
-indigo_ccd_ptp.o indigo_ptp.o indigo_ptp_canon.o indigo_ptp_nikon.o indigo_ptp_sony.o indigo_ptp_fuji.o indigo_ptp_olympus.o: indigo_ptp.h indigo_ptp_ica.h indigo_ptp_canon.h indigo_ptp_nikon.h indigo_ptp_sony.h indigo_ptp_fuji.h indigo_ptp_olympus.h
+indigo_ccd_ptp.o indigo_ptp.o indigo_ptp_canon.o indigo_ptp_nikon.o indigo_ptp_sony.o indigo_ptp_fuji.o indigo_ptp_olympus.o indigo_ptp_panasonic.o: indigo_ptp.h indigo_ptp_ica.h indigo_ptp_canon.h indigo_ptp_nikon.h indigo_ptp_sony.h indigo_ptp_fuji.h indigo_ptp_olympus.h indigo_ptp_panasonic.h
 
 status:
 	@printf "\n$(DRIVER) ---------------------------------------\n\n"
@@ -73,6 +73,9 @@ indigo_ptp_fuji.o: indigo_ptp_fuji.m  indigo_ptp_fuji.c
 
 indigo_ptp_olympus.o: indigo_ptp_olympus.m  indigo_ptp_olympus.c
 	$(CC) $(MFLAGS) -c -o $@ indigo_ptp_olympus.m
+
+indigo_ptp_panasonic.o: indigo_ptp_panasonic.m  indigo_ptp_panasonic.c
+	$(CC) $(MFLAGS) -c -o $@ indigo_ptp_panasonic.m
 
 $(DRIVER_EXECUTABLE): indigo_ccd_ptp_main.o $(DRIVER_A)
 	$(CC) -o $@ $^ $(LDFLAGS) -lindigo -framework IOKit -framework Cocoa
@@ -105,6 +108,9 @@ indigo_ptp_fuji.o: indigo_ptp_fuji.c
 indigo_ptp_olympus.o: indigo_ptp_olympus.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+indigo_ptp_panasonic.o: indigo_ptp_panasonic.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
 $(DRIVER_EXECUTABLE): indigo_ccd_ptp_main.o $(DRIVER_A)
 	$(CC) -o $@ $^ $(LDFLAGS) -lindigo -lusb-1.0
 
@@ -113,7 +119,7 @@ $(DRIVER_SO): $(DRIVER_A)
 
 endif
 
-$(DRIVER_A): indigo_ccd_ptp.o indigo_ptp.o indigo_ptp_canon.o indigo_ptp_nikon.o indigo_ptp_sony.o indigo_ptp_fuji.o indigo_ptp_olympus.o
+$(DRIVER_A): indigo_ccd_ptp.o indigo_ptp.o indigo_ptp_canon.o indigo_ptp_nikon.o indigo_ptp_sony.o indigo_ptp_fuji.o indigo_ptp_olympus.o indigo_ptp_panasonic.o
 	$(AR) $(ARFLAGS) $@ $^
 
 install: status
