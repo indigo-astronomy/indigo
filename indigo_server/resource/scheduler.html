@@ -817,7 +817,7 @@
 													<option v-for="option in window.schedulerProjectOptions(window.schedulerRows('AGENT_SCHEDULER_HISTORY'))" :value="option.value">{{option.label}}</option>
 												</select>
 											</div>
-											<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_CLEAR_HISTORY')" title="Delete all history entries permanently" @click="window.schedulerClearHistory()">
+											<button type="button" class="btn btn-sm idle-state" :disabled="!window.schedulerWritable('AGENT_SCHEDULER_CLEAR_HISTORY')" title="Clear the history; the old history log is kept in a file" @click="window.schedulerClearHistory()">
 												<span class="glyphicons glyphicons-bin" aria-hidden="true"></span>Clear
 											</button>
 										</div>
@@ -1913,7 +1913,7 @@
 		}
 
 		function schedulerClearHistory() {
-			schedulerCommand("AGENT_SCHEDULER_CLEAR_HISTORY", "CLEAR", "Clear the history?", "All history entries are deleted permanently.", "Clear");
+			schedulerCommand("AGENT_SCHEDULER_CLEAR_HISTORY", "CLEAR", "Clear the history?", "The old history log is kept in a file.", "Clear");
 		}
 
 		/* ---- Task commands ---- */

@@ -240,7 +240,7 @@ From the agent, the whole timeline right after the `GRACEFUL_STOP` of the exampl
 |---|---|---|
 | `AGENT_SCHEDULER_HISTORY_LENGTH` (number) | `LENGTH`, 1 to 1024, default 256 | The most finished records the history shows, saved with the configuration. It changes only what the history and the timeline show: a shorter length drops the oldest records of the store at once, a longer one reads the newest rows of the log again. The log is never changed by it, so a change deletes nothing and carries no confirmation hint. The limits keep `ENTRIES` within what clients read as one value: the JSON protocol reads at most 256 KiB, and a row has about 130 to 250 bytes |
 | `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` (number) | `HOURS`, −1 to 8760, default 16 | The window of the timeline, section 5.4, saved with the configuration |
-| `AGENT_SCHEDULER_CLEAR_HISTORY` (switch) | `CLEAR` | Empties the log file and the finished records, section 6.2, and resets the urgent counters of `AGENT_SCHEDULER_STATE`. `CLEAR` carries the hint `warn_on_set:"Clear the history? All history entries are deleted permanently";` |
+| `AGENT_SCHEDULER_CLEAR_HISTORY` (switch) | `CLEAR` | Keeps the log file under a dated name, starts it again and empties the finished records, section 6.2, and resets the urgent counters of `AGENT_SCHEDULER_STATE`. `CLEAR` carries the hint `warn_on_set:"Clear the history? The old history log is kept in a file";` |
 
 ### 5.7 Other properties
 
@@ -270,7 +270,7 @@ Apart from one text property per stored task, which changes only with an edit of
   - `URGENT_DONE` and `URGENT_FAILED`, the urgent counters of `AGENT_SCHEDULER_STATE`; `CLEAR_HISTORY` resets them to 0;
   - `SAFETY`, `safe <ISO time>` or `unsafe <ISO time>`: the safety state at the save and the time of the latest unsafe report (used by `SAFE_DELAY` after a restart), empty when the conditions have never been unsafe;
 - `AGENT_SCHEDULER_RESTORE_STATE` is used only to restore these values: it is published with empty values and client changes are rejected. The agent saves a temporary copy of it with every save, and the configuration restore replays it.
-- **Load rule for IDs.** At load the next task ID is the largest of the saved counter, the highest ID of a stored task + 1 and the highest task ID in the log file + 1. The next event ID is the larger of the saved counter and the highest event ID in the log file + 1. The result does not depend on the order in which the changes are replayed. An ID that appears in the stored tasks or the log file is therefore never given again, even if the configuration was removed or reset. `CLEAR_HISTORY` empties the log but changes no counter, and the counters are saved with the clear, so the IDs given before the clear are not given again either; only clearing the history and also removing the configuration can give them again.
+- **Load rule for IDs.** At load the next task ID is the largest of the saved counter, the highest ID of a stored task + 1 and the highest task ID in the log file + 1. The next event ID is the larger of the saved counter and the highest event ID in the log file + 1. The result does not depend on the order in which the changes are replayed. An ID that appears in the stored tasks or the log file is therefore never given again, even if the configuration was removed or reset. `CLEAR_HISTORY` starts an empty log but changes no counter, and the counters are saved with the clear, so the IDs given before the clear are not given again either; only clearing the history and also removing the configuration can give them again.
 
 ### 6.2 Log file
 
@@ -282,8 +282,8 @@ Apart from one text property per stored task, which changes only with an edit of
   - A last line without a line feed, left by a crash, is ended before the next row, so it stays an invalid line that the readers ignore.
 - **Reading:** at every configuration load the agent reads the newest rows of the history length from the end of the file into the store, and the highest task and event IDs of the whole file for the load rule. A last line without a line feed and lines that are no valid rows are ignored. The columns of a row are found by the nearest header line above it.
 - **Layouts:** a row of the other layout than that of the last header line, the accounting layout or the base one, is preceded by the header line of its layout, so each switch of the accounting adds one header line.
-- **Clearing:** `CLEAR_HISTORY` empties the file at once: it is created again with only the header line of the current layout, and no copy is kept. When the file cannot be written, the clear is refused with Alert and the history is kept.
-- **Size:** about 200 bytes per run; 30 runs per night make about 2 MB per year, until `CLEAR_HISTORY` empties the file.
+- **Clearing:** `CLEAR_HISTORY` renames the file to `<log file>.<YYYYMMDD-HHMMSS>`, the time in UTC, for example `Scheduler_Agent.history.20261230-205000`, with `-1`, `-2` and so on added when the name is taken, and creates it again with only the header line of the current layout. The update message names the kept file. The agent never reads or deletes a kept file. A file without rows is not kept, only created again. When the file cannot be renamed or created again, the clear is refused with Alert and the history and its log are kept.
+- **Size:** about 200 bytes per run; 30 runs per night make about 2 MB per year, until `CLEAR_HISTORY` starts a new file.
 - **Portability:** the file is written and read only through the portable `indigo_uni_*` functions.
 
 ## 7. Limits
@@ -320,7 +320,7 @@ The owner decided these points of the original design:
 4. **Plan times.** Full ISO times in all three run views, so one parser reads them.
 5. **Order of the views.** `AGENT_SCHEDULER_HISTORY` and `AGENT_SCHEDULER_TIMELINE` are oldest first; the timeline continues below the newest finished run with the running run and then the planned runs. The timeline also lists the active event, with `END` equal to `START` until it ends.
 6. **Timeline window.** One item, `HOURS`; a record belongs to the window while its end falls in it.
-7. **Clearing.** `CLEAR_HISTORY` empties the log file to its header line at once, without a renamed copy, and keeps the ID counters.
+7. **Clearing.** `CLEAR_HISTORY` renames the log file with the time, starts a new one with its header line, and keeps the ID counters.
 8. **Task list state.** `AGENT_SCHEDULER_TASKS` is Busy while a task or a hook runs.
 9. **Restore.** During the configuration restore of a stopped scheduler with no run going on the agent runs no pass; it runs one pass when the restore ends. While the scheduler is started or a run goes on, every pass runs during the restore as at any other time. The result of a duration estimate is taken as soon as it arrives.
 10. **Conditional columns.** The `PROJECT` column of the task list and the `PROJECT` and `CHARGE` columns of the history exist only while the project time accounting is on, so that with it off every view, the log and the configuration are as before; the plan and the timeline never have them.

@@ -507,7 +507,7 @@ extern void finish_record(indigo_device *device, scheduler_record *record);
 extern void begin_event(indigo_device *device, scheduler_record_kind kind, const char *reason);
 extern void end_event(indigo_device *device, scheduler_record_kind kind);
 extern void write_shutdown_records(indigo_device *device);
-extern bool clear_history(indigo_device *device);
+extern bool clear_history(indigo_device *device, char *archive, size_t size);
 
 // indigo_agent_scheduler_publish.c
 extern void define_task_property(indigo_device *device, int slot);

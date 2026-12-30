@@ -24,6 +24,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <unistd.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 
 #include <indigo/indigo_bus.h>
 
@@ -686,7 +690,7 @@ static void test_log_without_target_type(void) {
 	scheduler_records_free(&records);
 }
 
-// CLEAR_HISTORY empties the log to its header line at once, no copy is kept; the next row follows the header
+// the log is emptied to its header line at once; the next row follows the header
 static void test_log_clear(void) {
 	remove(log_path);
 	static char content[65536];
@@ -710,6 +714,104 @@ static void test_log_clear(void) {
 	ASSERT_TRUE(!strncmp(content, "# " SCHEDULER_RECORD_HEADER "\n2026-11-12 | ", strlen(SCHEDULER_RECORD_HEADER) + 16));
 	ASSERT_TRUE(strstr(content, " | Gone | ") == NULL && strstr(content, " | #9.1 | Next | ") != NULL);
 	scheduler_records_free(&records);
+}
+
+// CLEAR_HISTORY keeps the old log under a dated name that is never taken twice; a log without rows is only started again and a failed rename changes nothing
+static void test_log_archive(void) {
+	static char content[65536], old[65536];
+	char archive[512], expected[600];
+	// 2026-12-30T20:50:00Z
+	time_t now = 1798663800;
+	remove(log_path);
+	// a missing log and one with only header lines are not kept
+	for (int i = 0; i < 2; i++) {
+		strcpy(archive, "?");
+		ASSERT_TRUE(scheduler_log_archive(log_path, i == 1, now, archive, sizeof(archive)));
+		ASSERT_STREQ("", archive);
+	}
+	read_file(log_path, content, sizeof(content));
+	ASSERT_STREQ("# " SCHEDULER_RECORD_ACCOUNTING_HEADER "\n", content);
+	// the same second three times: every old log has its own name and content
+	const char *suffixes[] = { "", "-1", "-2" };
+	for (int i = 0; i < 3; i++) {
+		scheduler_record run = make(20 + i, 1, RECORD_KIND_TASK, "Kept", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
+		ASSERT_TRUE(scheduler_log_append(log_path, &run));
+		read_file(log_path, old, sizeof(old));
+		ASSERT_TRUE(scheduler_log_archive(log_path, false, now, archive, sizeof(archive)));
+		snprintf(expected, sizeof(expected), "%s.20261230-205000%s", log_path, suffixes[i]);
+		ASSERT_STREQ(expected, archive);
+		read_file(archive, content, sizeof(content));
+		ASSERT_STREQ(old, content);
+		read_file(log_path, content, sizeof(content));
+		ASSERT_STREQ("# " SCHEDULER_RECORD_HEADER "\n", content);
+	}
+	for (int i = 0; i < 3; i++) {
+		char id[16];
+		snprintf(expected, sizeof(expected), "%s.20261230-205000%s", log_path, suffixes[i]);
+		snprintf(id, sizeof(id), " | #%d.1 | ", 20 + i);
+		read_file(expected, content, sizeof(content));
+		ASSERT_TRUE(strstr(content, id) != NULL);
+		remove(expected);
+	}
+	// a partial line left by a crash is kept too
+	write_file(log_path, "2026-11-12 | 2026-11-12T23:05:00Z | 2026", "ab");
+	ASSERT_TRUE(scheduler_log_archive(log_path, false, now, archive, sizeof(archive)));
+	ASSERT_EQ_INT(0, remove(archive));
+	// the file system refuses the longer name: the clear fails and the log stays as it was
+	char path[512];
+	const char *separator = strrchr(log_path, '/');
+	int used = snprintf(path, sizeof(path), "%.*s/", (int)(separator - log_path), log_path);
+	memset(path + used, 'h', 250);
+	path[used + 250] = 0;
+	scheduler_record run = make(30, 1, RECORD_KIND_TASK, "Stays", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
+	ASSERT_TRUE(scheduler_log_append(path, &run));
+	read_file(path, old, sizeof(old));
+	ASSERT_TRUE(!scheduler_log_archive(path, false, now, archive, sizeof(archive)));
+	ASSERT_STREQ("", archive);
+	read_file(path, content, sizeof(content));
+	ASSERT_STREQ(old, content);
+	// the new log cannot be written: the old one is moved back and no dated file is left
+	remove(path);
+	remove(log_path);
+	ASSERT_TRUE(scheduler_log_append(log_path, &run));
+	read_file(log_path, old, sizeof(old));
+	struct rlimit limit, none;
+	ASSERT_EQ_INT(0, getrlimit(RLIMIT_FSIZE, &limit));
+	none = limit;
+	none.rlim_cur = 0;
+	void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+	ASSERT_EQ_INT(0, setrlimit(RLIMIT_FSIZE, &none));
+	bool archived = scheduler_log_archive(log_path, false, now, archive, sizeof(archive));
+	ASSERT_EQ_INT(0, setrlimit(RLIMIT_FSIZE, &limit));
+	signal(SIGXFSZ, handler);
+	ASSERT_TRUE(!archived);
+	ASSERT_STREQ("", archive);
+	read_file(log_path, content, sizeof(content));
+	ASSERT_STREQ(old, content);
+	snprintf(expected, sizeof(expected), "%s.20261230-205000", log_path);
+	ASSERT_TRUE(access(expected, F_OK) != 0);
+	// a log that cannot be read is kept too, and a taken name that cannot be read is not overwritten
+	write_file(expected, "taken", "wb");
+	ASSERT_EQ_INT(0, chmod(expected, 0));
+	ASSERT_EQ_INT(0, chmod(log_path, 0200));
+	ASSERT_TRUE(scheduler_log_archive(log_path, false, now, archive, sizeof(archive)));
+	ASSERT_EQ_INT(0, chmod(expected, 0600));
+	read_file(expected, content, sizeof(content));
+	ASSERT_STREQ("taken", content);
+	remove(expected);
+	snprintf(expected, sizeof(expected), "%s.20261230-205000-1", log_path);
+	ASSERT_STREQ(expected, archive);
+	ASSERT_EQ_INT(0, chmod(expected, 0600));
+	read_file(expected, content, sizeof(content));
+	ASSERT_STREQ(old, content);
+	remove(expected);
+	// no room for the name
+	ASSERT_TRUE(scheduler_log_append(path, &run));
+	read_file(path, old, sizeof(old));
+	ASSERT_TRUE(!scheduler_log_archive(path, false, now, archive, 64));
+	read_file(path, content, sizeof(content));
+	ASSERT_STREQ(old, content);
+	remove(path);
 }
 
 // -------------------------------------------------------------------------------- Project time accounting
@@ -924,6 +1026,7 @@ int main(void) {
 		{ "log_without_target", test_log_without_target },
 		{ "log_without_target_type", test_log_without_target_type },
 		{ "log_clear", test_log_clear },
+		{ "log_archive", test_log_archive },
 	};
 	int result = indigo_run_tests("test_agent_scheduler_records", cases, sizeof(cases) / sizeof(cases[0]));
 	indigo_test_remove_private_home();

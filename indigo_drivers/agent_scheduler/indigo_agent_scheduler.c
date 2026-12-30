@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x0300006C
+#define DRIVER_VERSION 0x0300006D
 #define CONFLICTING_DRIVER "indigo_agent_planner"
 
 #include <indigo/indigo_client.h>
@@ -349,7 +349,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		if (!accounting_attach(device)) {
 			return INDIGO_FAILED;
 		}
-		INDIGO_COPY_VALUE(CLEAR_HISTORY_ITEM->hints, "warn_on_set:\"Clear the history? All history entries are deleted permanently\";");
+		INDIGO_COPY_VALUE(CLEAR_HISTORY_ITEM->hints, "warn_on_set:\"Clear the history? The old history log is kept in a file\";");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_RESTORE_STATE
 		// used only by the configuration restore, so it is published empty
 		RESTORE_STATE_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, ADVANCED_GROUP, "Restore state", INDIGO_OK_STATE, INDIGO_RW_PERM, 5);

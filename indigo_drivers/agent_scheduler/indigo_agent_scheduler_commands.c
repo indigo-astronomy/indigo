@@ -1101,9 +1101,15 @@ void command_handler(indigo_device *device, void *data) {
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	} else if (indigo_property_match_changeable(CLEAR_HISTORY_PROPERTY, request)) {
 		CLEAR_HISTORY_ITEM->sw.value = false;
-		if (clear_history(device)) {
+		char archive[512];
+		if (clear_history(device, archive, sizeof(archive))) {
 			CLEAR_HISTORY_PROPERTY->state = INDIGO_OK_STATE;
-			indigo_update_property(device, CLEAR_HISTORY_PROPERTY, NULL);
+			if (*archive) {
+				const char *name = strrchr(archive, INDIGO_PATH_SEPATATOR);
+				indigo_update_property(device, CLEAR_HISTORY_PROPERTY, "History cleared, the old log is kept as %s", name != NULL ? name + 1 : archive);
+			} else {
+				indigo_update_property(device, CLEAR_HISTORY_PROPERTY, NULL);
+			}
 			schedule_save(device);
 		} else {
 			reject(device, CLEAR_HISTORY_PROPERTY, "The history log could not be cleared, the history is kept");

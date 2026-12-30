@@ -261,10 +261,12 @@ void write_shutdown_records(indigo_device *device) {
 	}
 }
 
-// CLEAR_HISTORY: the log is emptied to its header line at once and the history removed; the ID counters are kept and saved, so no ID is given again; false when the log could not be cleared
-bool clear_history(indigo_device *device) {
+// CLEAR_HISTORY: the log is renamed with the time and started again with its header line, and the history removed; the ID counters are kept and saved, so no ID is given again; false when the log could not be renamed or started again;
+// archive gets the path of the old log, empty when the log had no rows
+bool clear_history(indigo_device *device, char *archive, size_t size) {
 	char path[512];
-	if (history_log_path(device, path, sizeof(path)) && !scheduler_log_clear_mode(path, PRIVATE_DATA->accounting.model.enabled)) {
+	*archive = 0;
+	if (history_log_path(device, path, sizeof(path)) && !scheduler_log_archive(path, PRIVATE_DATA->accounting.model.enabled, time(NULL), archive, size)) {
 		return false;
 	}
 	scheduler_records_clear(&PRIVATE_DATA->records);

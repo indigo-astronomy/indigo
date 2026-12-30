@@ -284,6 +284,10 @@ extern bool scheduler_log_clear(const char *path);
  */
 extern bool scheduler_log_clear_mode(const char *path, bool accounting);
 
+/** Start the log file again with only the header line of the mode and keep the old one: it is renamed to "<path>.<YYYYMMDD-HHMMSS>", the time now in UTC, with "-1", "-2", ... added when the name is taken. The path of the renamed file goes to archive, which is empty when the log had nothing but header lines and was not kept. False when the log could not be renamed or started again; the old log is then in its place.
+ */
+extern bool scheduler_log_archive(const char *path, bool accounting, time_t now, char *archive, size_t size);
+
 #if defined(__GNUC__)
 #pragma GCC visibility pop
 #endif

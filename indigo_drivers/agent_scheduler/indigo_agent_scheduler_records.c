@@ -31,6 +31,8 @@
 #include <ctype.h>
 #include <limits.h>
 #include <math.h>
+#include <errno.h>
+#include <sys/stat.h>
 
 #include <indigo/indigo_driver.h>
 #include <indigo/indigo_uni_io.h>
@@ -926,4 +928,65 @@ bool scheduler_log_clear_mode(const char *path, bool accounting) {
 		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to clear the history log %s", path);
 	}
 	return written;
+}
+
+// a log with anything but header lines and empty lines, also one with only the partial line of a crash; only a missing file and one known to be empty have no rows, a log that cannot be read counts as one with rows
+static bool log_has_rows(const char *path) {
+	struct stat status;
+	if (stat(path, &status) != 0) {
+		return errno != ENOENT;
+	}
+	if (status.st_size == 0) {
+		return false;
+	}
+	if (!indigo_uni_is_readable(path)) {
+		return true;
+	}
+	size_t size = 0;
+	const char *data = indigo_uni_map_file(path, &size);
+	if (data == NULL) {
+		return true;
+	}
+	bool rows = false;
+	for (size_t offset = 0; offset < size && !rows;) {
+		const char *end = memchr(data + offset, '\n', size - offset);
+		size_t length = end != NULL ? (size_t)(end - data) - offset : size - offset;
+		rows = length > 0 && data[offset] != '#' && data[offset] != '\r';
+		offset += length + 1;
+	}
+	indigo_uni_unmap_file(data, size);
+	return rows;
+}
+
+bool scheduler_log_archive(const char *path, bool accounting, time_t now, char *archive, size_t size) {
+	*archive = 0;
+	if (!log_has_rows(path)) {
+		return scheduler_log_clear_mode(path, accounting);
+	}
+	struct tm tm;
+	indigo_gmtime(&now, &tm);
+	char name[1024];
+	int length = snprintf(name, sizeof(name), "%s.%04d%02d%02d-%02d%02d%02d", path, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+	// room for the number of a taken name
+	if (length < 0 || length + 12 >= (int)sizeof(name) || length + 12 >= (int)size) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "The path of the history log %s is too long", path);
+		return false;
+	}
+	// indigo_uni_replace_file() would overwrite an older log
+	struct stat status;
+	for (int i = 1; stat(name, &status) == 0; i++) {
+		snprintf(name + length, sizeof(name) - length, "-%d", i);
+	}
+	if (!indigo_uni_replace_file(path, name)) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to rename the history log %s to %s", path, name);
+		return false;
+	}
+	if (!scheduler_log_clear_mode(path, accounting)) {
+		if (!indigo_uni_replace_file(name, path)) {
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to rename the history log %s back to %s", name, path);
+		}
+		return false;
+	}
+	snprintf(archive, size, "%s", name);
+	return true;
 }

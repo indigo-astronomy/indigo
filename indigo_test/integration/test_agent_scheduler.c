@@ -5861,6 +5861,30 @@ static int config_files(const char *prefix) {
 	return count;
 }
 
+// the text of the only history log kept by a clear and its name; false when there is none or more than one
+static bool kept_history_log(char *name, size_t name_size, char *content, size_t size) {
+	const char *prefix = "Scheduler_Agent.history.";
+	CHECK(config_files(prefix) == 1);
+	DIR *dir = opendir(indigo_uni_config_folder());
+	CHECK(dir != NULL);
+	struct dirent *entry;
+	*name = 0;
+	while ((entry = readdir(dir)) != NULL) {
+		if (!strncmp(entry->d_name, prefix, strlen(prefix))) {
+			snprintf(name, name_size, "%s", entry->d_name);
+		}
+	}
+	closedir(dir);
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/%s", indigo_uni_config_folder(), name);
+	FILE *file = fopen(path, "rb");
+	CHECK(file != NULL);
+	size_t length = fread(content, 1, size - 1, file);
+	content[length] = 0;
+	fclose(file);
+	return true;
+}
+
 // the row of a run in a run view by its ID; false when the view has none
 static bool view_row(const char *property_name, const char *id, char *row) {
 	static char rows[256][ROW_SIZE];
@@ -6042,15 +6066,28 @@ static void history_records_runs(void) {
 	ASSERT_TRUE(history_matches("Rush #1", 0, "NAME=Rush;KIND=urgent;PRIORITY=urgent;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
 	// the timeline holds the events too
 	ASSERT_TRUE(wait_timeline_composed(6, 10));
-	// CLEAR_HISTORY empties the log to its header line at once, no copy is kept
+	// CLEAR_HISTORY starts the log again with its header line and keeps the old one in a dated file
+	static char old_log[65536], kept_log[65536];
+	char kept_name[300], kept_message[400];
+	history_log_text(old_log, sizeof(old_log));
 	ASSERT_EQ_INT(0, config_files("Scheduler_Agent.history."));
 	unsigned before = revision(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
 	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, true);
 	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_history_count(0, 5));
-	ASSERT_EQ_INT(0, config_files("Scheduler_Agent.history."));
+	REQUIRE(kept_history_log(kept_name, sizeof(kept_name), kept_log, sizeof(kept_log)));
+	ASSERT_STREQ(old_log, kept_log);
+	int date, clock;
+	ASSERT_TRUE(sscanf(kept_name, "Scheduler_Agent.history.%8d-%6d", &date, &clock) == 2 && date > 20200101);
+	snprintf(kept_message, sizeof(kept_message), "History cleared, the old log is kept as %s", kept_name);
+	ASSERT_TRUE(wait_message(kept_message, 1, 5));
 	history_log_text(content, sizeof(content));
 	ASSERT_STREQ(LOG_HEADER, content);
+	// a second clear finds no rows and keeps no further file
+	before = revision(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, true);
+	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL));
+	ASSERT_EQ_INT(1, config_files("Scheduler_Agent.history."));
 	// the clear also empties the history part of the timeline
 	ASSERT_TRUE(wait_timeline_composed(0, 10));
 	// the history is no longer restored from the configuration
@@ -6219,11 +6256,11 @@ static void history_length_limits_the_history(void) {
 	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "ID=#50.1;NAME=Run 0"));
 }
 
-// CLEAR_HISTORY asks for a confirmation, empties the log at once without a copy and resets the urgent counters; the saved ID counters keep the IDs of the cleared rows from being given again
+// CLEAR_HISTORY asks for a confirmation, keeps the old log in a dated file and resets the urgent counters; the saved ID counters keep the IDs of the cleared rows from being given again
 static void clear_history_keeps_ids_unique(void) {
 	indigo_property *clear = snapshot(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
 	REQUIRE(clear != NULL);
-	ASSERT_STREQ("warn_on_set:\"Clear the history? All history entries are deleted permanently\";", clear->items[0].hints);
+	ASSERT_STREQ("warn_on_set:\"Clear the history? The old history log is kept in a file\";", clear->items[0].hints);
 	indigo_release_property(clear);
 	stop_scheduler();
 	REQUIRE(write_eleven_rows());
@@ -6236,7 +6273,7 @@ static void clear_history_keeps_ids_unique(void) {
 	static char content[65536];
 	history_log_text(content, sizeof(content));
 	ASSERT_STREQ(LOG_HEADER, content);
-	ASSERT_EQ_INT(0, config_files("Scheduler_Agent.history."));
+	ASSERT_EQ_INT(1, config_files("Scheduler_Agent.history."));
 	// the log names none of the IDs any more, the saved counters keep them
 	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_TASK_ID'>60</oneText>", 5));
 	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_EVENT_ID'>8</oneText>", 5));

@@ -505,6 +505,17 @@ test('the delete asks first and names the task by its ID; commands with a hint a
 	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_TASK_COMMAND', values: { DELETE_ALL: true } });
 });
 
+test('clearing the history asks once and says that the old log is kept', () => {
+	const f = fixture();
+	f.agent('AGENT_SCHEDULER_CLEAR_HISTORY', { CLEAR: { value: false } });
+	f.js.schedulerClearHistory();
+	assert.equal(f.changes.length, 0);
+	assert.equal(f.view.confirm.text, 'The old history log is kept in a file.');
+	f.js.schedulerConfirmed();
+	assert.deepEqual(f.changes.pop(), { device: 'Scheduler Agent', name: 'AGENT_SCHEDULER_CLEAR_HISTORY', values: { CLEAR: true } });
+	assert.doesNotMatch(page, /history entries (are deleted )?permanently/);
+});
+
 test('a hook change sends the other hooks with the values of the agent', () => {
 	const f = fixture();
 	f.agent('AGENT_SCHEDULER_TASKS', { HEADER: TASKS, 2: '#2 | Park | HOOK | hook | hook shutdown | - | - | 0h05 set | - | - | - | -' });
