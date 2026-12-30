@@ -1,0 +1,1129 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e5708071-e818-4844-a08a-94916a6ebb5f",
+  "revision": 49,
+  "title": "indigo_ccd_driver: CCD_IMAGE keeps a pointer to a freed buffer after a DSLR image conversion, client crashes on the next exposure",
+  "description": "INDIGO A1 6.2 (INDIGO 3.0-11) crashes with SIGSEGV in memmove each time a Canon EOS 1100D starts the second exposure (3 of 3 crash reports, same stack: indigo_ccd_exposure_setup -> indigo_update_property -> indigo_filter_update_property -> client -> memmove). The code is unchanged in 3.0-13.\n\nCause: indigo_process_dslr_image() (indigo_libs/indigo_ccd_driver.c) converts the camera file to RAW, FITS or XISF (and JPEG to RAW) in a temporary buffer, publishes CCD_IMAGE with blob.value pointing into it and frees the buffer right after. The device property and the copies cached by filter agents keep the dangling pointer and the old size. The next exposure publishes CCD_IMAGE as BUSY, and a client that reads the BLOB then reads freed memory. A client that enumerates the properties between exposures receives the same pointer in the OK state. Imager Agent preview always selects RAW, so every DSLR preview is affected.\n\nRequested: the converted image stays valid until the next image has been published (owned by CCD_CONTEXT) and is released on detach. Clearing the pointer in the device property alone is not enough, because agents cache a copy. Check the other callers for the same lifetime problem. Add a regression test. No changes in INDIGO A1.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-30T14:01:30.035900Z",
+  "status": "closed",
+  "branch": "ticket/e5708071-e818-4844-a08a-94916a6ebb5f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a68674ac-e65a-4a3d-b4d5-0d236c7108b6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:01:51.906245Z",
+          "last_activity_at": "2026-12-30T14:16:48.665726Z",
+          "ended_at": "2026-12-30T14:16:48.665726Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 896759.481,
+          "tokens": null
+        },
+        {
+          "attempt_id": "efc1e1ba-4aec-4c6e-9549-a8230ddfa7f8",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:18:49.966358Z",
+          "last_activity_at": "2026-12-30T14:31:02.166645Z",
+          "ended_at": "2026-12-30T14:31:02.166645Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 732200.287,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2bc49ea8-9f26-43d2-8b90-f78a75c6f675",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:34:11.614873Z",
+          "last_activity_at": "2026-12-30T14:42:56.992816Z",
+          "ended_at": "2026-12-30T14:42:56.992816Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 525377.943,
+          "tokens": null
+        },
+        {
+          "attempt_id": "25e03848-3b2a-446d-b4c0-d81b01ef549b",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:45:47.107025Z",
+          "last_activity_at": "2026-12-30T14:51:56.981577Z",
+          "ended_at": "2026-12-30T14:51:56.981577Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 369874.552,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T14:01:51.906245Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/e5708071-e818-4844-a08a-94916a6ebb5f"
+        },
+        {
+          "at": "2026-12-30T14:16:48.665726Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T14:18:49.966358Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T14:31:02.166645Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T14:34:11.614873Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T14:42:56.992816Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-30T14:45:47.107025Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-30T14:51:56.981577Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2524212.263,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    },
+    {
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2f61ea66-4773-4dea-ba36-0e3cc3f9616e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T14:16:48.665905Z",
+          "last_activity_at": "2026-12-30T14:18:49.966245Z",
+          "ended_at": "2026-12-30T14:18:49.966245Z",
+          "outcome": {
+            "summary": "ccd_ptp still leaves CCD_IMAGE (and agent caches) pointing to a freed buffer; the ticket asks to check the other callers and the note 'PTP keep their native buffers' is not correct. After indigo_process_dslr_image() the driver always frees the old PRIVATE_DATA->image_buffer, even when CCD_IMAGE still refers to it: indigo_ptp_canon.c:1302 and 1347, indigo_ptp.c:1862 and 2019 (streaming), indigo_ptp_sony.c:1583, indigo_ptp_fuji.c:405. Reproduced under AddressSanitizer (heap-use-after-free in the client called from indigo_ccd_exposure_setup, the stack of the crash reports): (1) native format, CLIENT upload, exposure; upload LOCAL, exposure; upload CLIENT, next exposure (Canon and Fuji profiles); (2) native JPEG exposure; format FITS, exposure fails with 'Selected source format cannot be converted'; next exposure (Canon). By reading only: Fuji dual RAW+JPEG in native format frees the just published RAF when the JPEG object follows, because indigo_ptp_fuji.c:405 runs for the preview branch too. Fix: replace image_buffer only when CCD_IMAGE now points into the new buffer, otherwise free the new buffer, as ccd_pentax and the fixed ccd_simulator do (in ptp_stream_frame the image lies inside buffer, so compare a range); add regression cases to test_ccd_ptp_sdk.c, raise the ccd_ptp version and record its test run.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 121300.34,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fae7850b-38f6-4ad3-ad34-1eecf37ea88a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T14:31:02.166779Z",
+          "last_activity_at": "2026-12-30T14:34:11.614776Z",
+          "ended_at": "2026-12-30T14:34:11.614776Z",
+          "outcome": {
+            "summary": "ccd_ptp still leaves agent caches of CCD_IMAGE pointing to a freed buffer on every disconnect after a native-format image: indigo_drivers/ccd_ptp/indigo_ccd_ptp.c:184-187 (release_camera_properties, called from handle_connection at line 290) clears only the device property and frees PRIVATE_DATA->image_buffer, while CCD_IMAGE is deleted, and the filter agent cache dropped, only later by indigo_ccd_change_property at the end of handle_connection. This is the case the ticket names (clearing the pointer in the device property is not enough, agents cache a copy; check the other callers); the framework, ccd_simulator and ccd_pentax free after the deletion. Failure scenario: Canon connected through the Imager Agent, native format, CLIENT upload, one exposure, disconnect; a client on another thread that enumerates the agent properties between the free and the CCD_IMAGE deletion gets CCD_IMAGE in OK state with the freed pointer and crashes when it reads it. The window is short (about the deletion of 20 properties to all clients). Order demonstrated with a temporary probe under AddressSanitizer: a client keeping a copy of the CCD_IMAGE item, as indigo_filter_update_property does, and reading it when CCD_INFO is deleted gets heap-use-after-free, freed at indigo_ccd_ptp.c:186; the same probe with RAW format (buffer owned by CCD_CONTEXT) passes. The defect predates the change. Fix: on disconnect clear and free image_buffer after indigo_ccd_change_property has deleted CCD_IMAGE; add a regression case. The finding of the previous round (ptp_retain_image callers) is resolved.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 189447.997,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ef08713f-c1e5-40f7-9e0e-462193d8b92a",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "failed",
+          "started_at": "2026-12-30T14:42:56.992960Z",
+          "last_activity_at": "2026-12-30T14:45:47.106931Z",
+          "ended_at": "2026-12-30T14:45:47.106931Z",
+          "outcome": {
+            "summary": "ccd_simulator, the CCD File Simulator, still has the defect of the ticket, in the same create_frame() that the change fixes for the DSLR (the ticket asks to check the other callers for the same lifetime problem). Both paths predate the change and are demonstrated with a temporary probe under AddressSanitizer. (1) indigo_ccd_simulator.c:641-644 (same code in the .driver): a defocused MONO16 frame is published from the temporary buffer tmp, which is freed right after indigo_process_image(). Scenario: File Simulator with a MONO16 file, focuser simulator connected, FOCUSER_SETUP.FOCUS = 60, RAW format, CLIENT upload, two exposures: the BUSY update of the second one carries the freed pointer; heap-use-after-free in the client called from indigo_ccd_exposure_setup, freed at indigo_ccd_simulator.c:644, the stack of the crash reports. (2) indigo_ccd_simulator.c:2030 -> close_file_image() (1130): file_image is freed on disconnect before CCD_IMAGE is deleted and CCD_IMAGE keeps the pointer. Scenario: one exposure without defocus, disconnect, connect: CCD_IMAGE is defined in OK state with the freed pointer; heap-use-after-free in the define callback, freed at 1131. Fix: publish the blurred frame from a buffer that lives until the next image (for example blur into tmp, copy back to file_image, free tmp, publish file_image, as the star image code at 847-850 does), and do not leave CCD_IMAGE or agent copies pointing to file_image after it is freed (release the published buffer after the CCD_IMAGE deletion, or at the next connect/detach with CCD_IMAGE cleared). Add regression cases. The findings of the two previous rounds (ptp_retain_image callers with the update limit, ccd_ptp disconnect order) are resolved.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 170113.971,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0f4d6e4b-ba88-4433-91ff-1a3f95a6ad5d",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T14:51:56.981720Z",
+          "last_activity_at": "2026-12-30T14:54:07.018737Z",
+          "ended_at": "2026-12-30T14:54:07.018737Z",
+          "outcome": {
+            "summary": "Read the whole diff and every place in indigo_ccd_driver.c, ccd_ptp, ccd_pentax and ccd_simulator (all cameras) where a buffer referred to by CCD_IMAGE is freed or replaced: exposure, streaming, disconnect, failed connect, reconnect, detach. Regenerating ccd_simulator gives output identical to the checked-in .c, .h and _main.c. Suites not rerun, recorded results used. Not checked: a real camera, INDIGO A1, Linux and Windows builds, camera drivers covered by reservation 567bc3d5.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 130037.017,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T14:16:48.665905Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T14:18:49.966245Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "ccd_ptp still leaves CCD_IMAGE (and agent caches) pointing to a freed buffer; the ticket asks to check the other callers and the note 'PTP keep their native buffers' is not correct. After indigo_process_dslr_image() the driver always frees the old PRIVATE_DATA->image_buffer, even when CCD_IMAGE still refers to it: indigo_ptp_canon.c:1302 and 1347, indigo_ptp.c:1862 and 2019 (streaming), indigo_ptp_sony.c:1583, indigo_ptp_fuji.c:405. Reproduced under AddressSanitizer (heap-use-after-free in the client called from indigo_ccd_exposure_setup, the stack of the crash reports): (1) native format, CLIENT upload, exposure; upload LOCAL, exposure; upload CLIENT, next exposure (Canon and Fuji profiles); (2) native JPEG exposure; format FITS, exposure fails with 'Selected source format cannot be converted'; next exposure (Canon). By reading only: Fuji dual RAW+JPEG in native format frees the just published RAF when the JPEG object follows, because indigo_ptp_fuji.c:405 runs for the preview branch too. Fix: replace image_buffer only when CCD_IMAGE now points into the new buffer, otherwise free the new buffer, as ccd_pentax and the fixed ccd_simulator do (in ptp_stream_frame the image lies inside buffer, so compare a range); add regression cases to test_ccd_ptp_sdk.c, raise the ccd_ptp version and record its test run."
+        },
+        {
+          "at": "2026-12-30T14:31:02.166779Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T14:34:11.614776Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "ccd_ptp still leaves agent caches of CCD_IMAGE pointing to a freed buffer on every disconnect after a native-format image: indigo_drivers/ccd_ptp/indigo_ccd_ptp.c:184-187 (release_camera_properties, called from handle_connection at line 290) clears only the device property and frees PRIVATE_DATA->image_buffer, while CCD_IMAGE is deleted, and the filter agent cache dropped, only later by indigo_ccd_change_property at the end of handle_connection. This is the case the ticket names (clearing the pointer in the device property is not enough, agents cache a copy; check the other callers); the framework, ccd_simulator and ccd_pentax free after the deletion. Failure scenario: Canon connected through the Imager Agent, native format, CLIENT upload, one exposure, disconnect; a client on another thread that enumerates the agent properties between the free and the CCD_IMAGE deletion gets CCD_IMAGE in OK state with the freed pointer and crashes when it reads it. The window is short (about the deletion of 20 properties to all clients). Order demonstrated with a temporary probe under AddressSanitizer: a client keeping a copy of the CCD_IMAGE item, as indigo_filter_update_property does, and reading it when CCD_INFO is deleted gets heap-use-after-free, freed at indigo_ccd_ptp.c:186; the same probe with RAW format (buffer owned by CCD_CONTEXT) passes. The defect predates the change. Fix: on disconnect clear and free image_buffer after indigo_ccd_change_property has deleted CCD_IMAGE; add a regression case. The finding of the previous round (ptp_retain_image callers) is resolved."
+        },
+        {
+          "at": "2026-12-30T14:42:56.992960Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T14:45:47.106931Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "ccd_simulator, the CCD File Simulator, still has the defect of the ticket, in the same create_frame() that the change fixes for the DSLR (the ticket asks to check the other callers for the same lifetime problem). Both paths predate the change and are demonstrated with a temporary probe under AddressSanitizer. (1) indigo_ccd_simulator.c:641-644 (same code in the .driver): a defocused MONO16 frame is published from the temporary buffer tmp, which is freed right after indigo_process_image(). Scenario: File Simulator with a MONO16 file, focuser simulator connected, FOCUSER_SETUP.FOCUS = 60, RAW format, CLIENT upload, two exposures: the BUSY update of the second one carries the freed pointer; heap-use-after-free in the client called from indigo_ccd_exposure_setup, freed at indigo_ccd_simulator.c:644, the stack of the crash reports. (2) indigo_ccd_simulator.c:2030 -> close_file_image() (1130): file_image is freed on disconnect before CCD_IMAGE is deleted and CCD_IMAGE keeps the pointer. Scenario: one exposure without defocus, disconnect, connect: CCD_IMAGE is defined in OK state with the freed pointer; heap-use-after-free in the define callback, freed at 1131. Fix: publish the blurred frame from a buffer that lives until the next image (for example blur into tmp, copy back to file_image, free tmp, publish file_image, as the star image code at 847-850 does), and do not leave CCD_IMAGE or agent copies pointing to file_image after it is freed (release the published buffer after the CCD_IMAGE deletion, or at the next connect/detach with CCD_IMAGE cleared). Add regression cases. The findings of the two previous rounds (ptp_retain_image callers with the update limit, ccd_ptp disconnect order) are resolved."
+        },
+        {
+          "at": "2026-12-30T14:51:56.981720Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T14:54:07.018737Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Read the whole diff and every place in indigo_ccd_driver.c, ccd_ptp, ccd_pentax and ccd_simulator (all cameras) where a buffer referred to by CCD_IMAGE is freed or replaced: exposure, streaming, disconnect, failed connect, reconnect, detach. Regenerating ccd_simulator gives output identical to the checked-in .c, .h and _main.c. Suites not rerun, recorded results used. Not checked: a real camera, INDIGO A1, Linux and Windows builds, camera drivers covered by reservation 567bc3d5."
+        }
+      ],
+      "result": {
+        "summary": "Read the whole diff and every place in indigo_ccd_driver.c, ccd_ptp, ccd_pentax and ccd_simulator (all cameras) where a buffer referred to by CCD_IMAGE is freed or replaced: exposure, streaming, disconnect, failed connect, reconnect, detach. Regenerating ccd_simulator gives output identical to the checked-in .c, .h and _main.c. Suites not rerun, recorded results used. Not checked: a real camera, INDIGO A1, Linux and Windows builds, camera drivers covered by reservation 567bc3d5.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 610899.325,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "f01ae983-0986-459a-acb1-a6046f32d357",
+      "event": "ticket/created",
+      "at": "2026-12-30T14:01:30.037483Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "99344bb0-850f-49c8-890c-b4713e2f9a29",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T14:01:44.976433Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "10e6ab19-6a5e-4e85-8904-3e395df911cb",
+      "event": "task/progress",
+      "at": "2026-12-30T14:01:51.906763Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Implementation started on branch ticket/e5708071-e818-4844-a08a-94916a6ebb5f"
+    },
+    {
+      "event_id": "407d2013-bc76-42c3-b3ca-5dc5364e1758",
+      "event": "ticket/started",
+      "at": "2026-12-30T14:01:51.908931Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/e5708071-e818-4844-a08a-94916a6ebb5f",
+      "base": "master"
+    },
+    {
+      "event_id": "d1a91955-a45a-47d3-ad98-4fd7b76cce17",
+      "event": "task/progress",
+      "at": "2026-12-30T14:02:25.652685Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Writing the reproducer test for the freed DSLR image buffer",
+      "attempt_id": "a68674ac-e65a-4a3d-b4d5-0d236c7108b6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "b228bf52-7d75-4faa-b1a3-7ea8cc930482",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:04:16.114155Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduced on the unfixed code: two new cases of indigo_test/unit/test_ccd_dslr_raw.c fail (the BUSY update at the start of the second exposure does not carry the published bytes); AddressSanitizer reports heap-use-after-free in the client called from indigo_ccd_exposure_setup, block freed in indigo_process_dslr_image, the stack of the crash reports. The native format of the DSLR Simulator has the same defect (create_frame frees data_out after publishing it); Pentax and PTP keep their native buffers.",
+      "tokens": null
+    },
+    {
+      "event_id": "1b4d4a8c-00f5-4d66-b4ae-fe28c1bf97d8",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:13:22.780683Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fix: indigo_process_dslr_image keeps the converted buffer in CCD_CONTEXT until the next converted image is published, freed in indigo_ccd_detach; the DSLR Simulator keeps its native JPEG likewise (driver version 50). Evidence: test_ccd_dslr_raw 2 new cases fail before and pass after, clean under AddressSanitizer and UBSan; simulator_dslr_native_image_stays_readable fails before and passes after; ccd_simulator 33/33 (recorded), ccd_ptp 187/187 (not recorded). Not verified on a real camera or in INDIGO A1. Known limit: with CCD_STREAMING_SETTINGS.UPDATE_LIMIT the suppressed frames replace the retained buffer, so agent caches may be stale while a throttled stream runs.",
+      "tokens": null
+    },
+    {
+      "event_id": "51f58768-403f-434c-84b1-8f865e38a3f9",
+      "event": "task/progress",
+      "at": "2026-12-30T14:13:23.189031Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "66476874-ffc3-40c3-9623-0ba5123d5942",
+      "event": "task/progress",
+      "at": "2026-12-30T14:13:23.233132Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0035055a-e04c-4521-bf72-bf114e6d8c82",
+      "event": "task/progress",
+      "at": "2026-12-30T14:13:23.235718Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "069a8808-c224-48e3-a202-6f184de30b4b",
+      "event": "task/progress",
+      "at": "2026-12-30T14:16:48.504141Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5ad1eb0f-8ac7-4f79-90f5-a58f637adf1c",
+      "event": "check/passed",
+      "at": "2026-12-30T14:16:48.508163Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ff0d455d39e357ea1430e5b016c1c2908d913465",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "fb0397a9-a926-4bd1-82f4-34559535f5d7",
+      "event": "task/progress",
+      "at": "2026-12-30T14:16:48.665981Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5edb8861-2c7e-4524-99d4-b863419e8731",
+      "event": "review/started",
+      "at": "2026-12-30T14:16:48.667353Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f8d07a20-6c37-4bab-acf4-8bb34b7ba1a9",
+      "event": "task/progress",
+      "at": "2026-12-30T14:17:50.021052Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Reading the diff and the buffer ownership of all DSLR drivers",
+      "attempt_id": "2f61ea66-4773-4dea-ba36-0e3cc3f9616e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "82b49bcf-dee9-4c55-a4f9-772aacc4ae59",
+      "event": "task/progress",
+      "at": "2026-12-30T14:18:49.966353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "afed6726-6d84-4879-868b-59bab9d7340d",
+      "event": "task/progress",
+      "at": "2026-12-30T14:18:49.966379Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "163caf97-a685-4e02-915e-31f85b9af98e",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T14:18:49.967910Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ff0d455d39e357ea1430e5b016c1c2908d913465",
+      "returned": 0
+    },
+    {
+      "event_id": "935df286-c8b5-4402-b3d8-f25e782c7c80",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:19:04.945987Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review, second finding (belongs to the recorded verdict changes; by code reading, not reproduced): the 'known limit' with CCD_STREAMING_SETTINGS.UPDATE_LIMIT is reachable in the DSLR Simulator, the only DSLR driver that shows the property (configure_ccd, indigo_ccd_simulator.c:1055). Native format, limit 1, streaming: a suppressed frame sets CCD_IMAGE blob.value without an update (indigo_ccd_driver.c:2782, indigo_bus.c:1252), then create_frame frees the last published JPEG (indigo_ccd_simulator.c:590), which agents still cache; indigo_finalize_dslr_video_stream publishes only CCD_STREAMING, so until the next CCD_IMAGE update a client enumerating the agent gets a freed pointer. Possible fix: do not assign CCD_IMAGE_ITEM in indigo_process_dslr_image while device->dont_update is set; the ownership checks then free the suppressed frame and keep the published one.",
+      "tokens": null
+    },
+    {
+      "event_id": "07145237-c9ce-4101-8886-1a07dae74d43",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:28:30.846263Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review findings fixed. (1) ccd_ptp (version 65): new ptp_retain_image replaces image_buffer only when CCD_IMAGE refers to the new buffer and frees the new buffer otherwise; used by the Canon (2 places), Sony, Fuji, generic PTP and streaming paths. The earlier note that PTP already retained its native buffers was wrong. (2) indigo_process_dslr_image no longer moves CCD_IMAGE to a frame suppressed by the update limit, so the known limit from the earlier note is gone. Evidence: 9 new ccd_ptp cases (*_retained*) pass on the fix, all 9 report heap-use-after-free under AddressSanitizer with the old driver; simulator_dslr_update_limit_keeps_published_image fails with the old framework file and passes with the new one. Recorded runs: ccd_ptp 196/196, ccd_simulator 34/34. Noticed by reading, not changed: converted DSLR streaming (FITS, XISF, RAW from camera RAW) evaluates the update limit twice, so with a limit set no frame would be published; no driver in the main tree reaches it.",
+      "tokens": null
+    },
+    {
+      "event_id": "998d4af8-0a46-4d84-aa69-d75327624859",
+      "event": "task/progress",
+      "at": "2026-12-30T14:28:31.266729Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c4e0fc92-429c-40a7-b7b0-398383bc36ce",
+      "event": "task/progress",
+      "at": "2026-12-30T14:28:31.306815Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c7e3cfad-5f25-42b9-881c-414712ec9a0d",
+      "event": "task/progress",
+      "at": "2026-12-30T14:28:31.309247Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "2e454863-64d4-4f8e-93cc-da388e8ce285",
+      "event": "task/progress",
+      "at": "2026-12-30T14:31:01.963005Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "341c1bdf-4410-4ca6-8a0c-6107d72495f8",
+      "event": "check/passed",
+      "at": "2026-12-30T14:31:01.965894Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "97d825d334448c5e6b56cf1f754ccb3e773b0805",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1907a9e0-05b5-4911-9816-8387c064cc3c",
+      "event": "task/progress",
+      "at": "2026-12-30T14:31:02.166881Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "9b73f60f-a9b6-46e3-90c0-a8dc5388b5ba",
+      "event": "review/started",
+      "at": "2026-12-30T14:31:02.168707Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "993a07cc-0fbf-4f28-a3cf-b2d0bc5b0dc1",
+      "event": "task/progress",
+      "at": "2026-12-30T14:31:27.087710Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Second review: reading the whole diff, callers and buffer lifetimes",
+      "attempt_id": "fae7850b-38f6-4ad3-ad34-1eecf37ea88a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "2dd9f336-c5a0-4e6a-80bd-d37be6bdba31",
+      "event": "task/progress",
+      "at": "2026-12-30T14:33:05.099024Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Probing the PTP disconnect order: image buffer freed before CCD_IMAGE is deleted"
+    },
+    {
+      "event_id": "9d02c7fd-bf4e-4007-b7b7-e442ca91561a",
+      "event": "task/progress",
+      "at": "2026-12-30T14:34:11.614869Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "99d8d9f0-08f8-40a7-aca1-efa81ec2cbbe",
+      "event": "task/progress",
+      "at": "2026-12-30T14:34:11.614891Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "43cc62fb-3c65-475e-9aaf-00bdfdfe3f68",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T14:34:11.616357Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "97d825d334448c5e6b56cf1f754ccb3e773b0805",
+      "returned": 0
+    },
+    {
+      "event_id": "a13837ba-c42f-46f1-892c-3696139af75d",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:40:27.310762Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Second review finding fixed: ccd_ptp frees image_buffer and clears CCD_IMAGE at the end of handle_connection, after indigo_ccd_change_property has deleted CCD_IMAGE, instead of in release_camera_properties. New case canon_disconnect_image_retained reads the cached pointer in the delete callback of CCD_IMAGE, over two connections: fails with the old file (hash mismatch, heap-use-after-free under AddressSanitizer), passes with the new one in both builds. Recorded run ccd_ptp 197/197. ccd_simulator and the framework did not change since their recorded runs. After the recorded run one comment was moved in the test file.",
+      "tokens": null
+    },
+    {
+      "event_id": "9fd0e667-f20e-4d94-930c-1082c1b31709",
+      "event": "task/progress",
+      "at": "2026-12-30T14:40:27.716642Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b82243b2-bb24-4b78-86de-27bd082bb684",
+      "event": "task/progress",
+      "at": "2026-12-30T14:40:27.741091Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "681f9595-a8bc-4a08-931d-07b19f406048",
+      "event": "task/progress",
+      "at": "2026-12-30T14:40:27.743651Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "6fc02fc7-bd83-487b-87fd-f23e70c5b94d",
+      "event": "task/progress",
+      "at": "2026-12-30T14:42:56.833726Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5164f773-2b92-4bf1-95a1-5625a6c10431",
+      "event": "check/passed",
+      "at": "2026-12-30T14:42:56.836570Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6b158254f625d07490d38061efd4dcfbe4ed6bda",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "c58dbf54-8108-4afe-b1b8-9a4991d36ab9",
+      "event": "task/progress",
+      "at": "2026-12-30T14:42:56.993041Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "afd8d3d0-d051-4d08-a9ab-5868469ff5a0",
+      "event": "review/started",
+      "at": "2026-12-30T14:42:56.994404Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "cb710b7d-986a-4268-847a-96305901f1f7",
+      "event": "task/progress",
+      "at": "2026-12-30T14:43:24.199292Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Third review: reading the disconnect path and image buffer lifetime",
+      "attempt_id": "ef08713f-c1e5-40f7-9e0e-462193d8b92a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "92ea34d4-5c92-4e53-b119-f86546485192",
+      "event": "task/progress",
+      "at": "2026-12-30T14:45:04.820930Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Probing publish-then-free in the CCD File Simulator (defocused frame, disconnect)"
+    },
+    {
+      "event_id": "4f5e1c84-425c-4f36-8f13-dff315848dad",
+      "event": "task/progress",
+      "at": "2026-12-30T14:45:47.107020Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "4a8426b7-dfe1-4f09-90c3-12168e105315",
+      "event": "task/progress",
+      "at": "2026-12-30T14:45:47.107044Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "20f7526f-82ae-464e-b251-717ae4de5724",
+      "event": "review/changes_requested",
+      "at": "2026-12-30T14:45:47.108504Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "6b158254f625d07490d38061efd4dcfbe4ed6bda",
+      "returned": 0
+    },
+    {
+      "event_id": "e1bd136c-61ed-445e-909b-e787222c7daa",
+      "event": "reservation/added",
+      "at": "2026-12-30T14:45:47.118696Z",
+      "actor": "human/Peter Polakovic",
+      "reservation_id": "567bc3d5-42f7-41f8-887f-6854a65efefa",
+      "kind": "finding",
+      "title": "CCD_IMAGE keeps a pointer to a freed buffer across a reconnect in non-DSLR camera drivers. The close helper frees PRIVA…"
+    },
+    {
+      "event_id": "c2b32fa1-adcc-41df-a13d-51a2ca3bec1a",
+      "event": "ticket/note",
+      "at": "2026-12-30T14:49:26.478823Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Third review finding fixed in ccd_simulator (.driver edited, regenerated, version stays 50 as it is already raised in this ticket): the defocused file frame is copied back to file_image and published from it; file_image is freed and CCD_IMAGE cleared on the next connect or on detach, when CCD_IMAGE is already deleted. New case simulator_file_image_stays_readable covers two sessions, focused and defocused: fails with the old file, fails with only the defocus part reverted, passes on the fix. The same disconnect order in other camera drivers is reservation 567bc3d5-42f7-41f8-887f-6854a65efefa.",
+      "tokens": null
+    },
+    {
+      "event_id": "acb08d38-7637-476d-aa18-aeab7ca4f865",
+      "event": "task/progress",
+      "at": "2026-12-30T14:49:26.897879Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fa748bcd-94fa-4a85-aadf-d1b45343f13b",
+      "event": "task/progress",
+      "at": "2026-12-30T14:49:26.943347Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "7cd69294-0bfb-4cd6-89c1-c7b6d338685b",
+      "event": "task/progress",
+      "at": "2026-12-30T14:49:26.946427Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "6bea44db-4e9c-43dc-a405-7750fec3cedf",
+      "event": "task/progress",
+      "at": "2026-12-30T14:51:56.838490Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9ed15b2a-8b2c-4ddd-a590-c1b11d9abb4f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "92d4110a-f352-4f41-8a37-86fafaee7e09",
+      "event": "check/passed",
+      "at": "2026-12-30T14:51:56.842356Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "da39207cfbf8cf086be8ff6c8ce17e343daf203e",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "18513109-e66a-45ba-a0b4-edd8a291c039",
+      "event": "task/progress",
+      "at": "2026-12-30T14:51:56.981804Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a9984b81-01a9-4451-b27d-b055f7f41d58",
+      "event": "review/started",
+      "at": "2026-12-30T14:51:56.983207Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "bbe6d008-26c2-4539-889c-39faa319b070",
+      "event": "task/progress",
+      "at": "2026-12-30T14:52:19.783263Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Reviewing buffer lifetimes in the framework, PTP, Pentax and simulator",
+      "attempt_id": "0f4d6e4b-ba88-4433-91ff-1a3f95a6ad5d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "eccf2dc4-b92f-4da4-a87e-9d9b2d12e978",
+      "event": "task/progress",
+      "at": "2026-12-30T14:53:47.701531Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Probing the preview buffer under the update limit with AddressSanitizer"
+    },
+    {
+      "event_id": "7096c876-505f-44f7-aa33-710a8d546fed",
+      "event": "task/progress",
+      "at": "2026-12-30T14:54:07.018839Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b18c96ee-1b10-4fcd-84e4-ee43cfcd5ab9",
+      "event": "review/passed",
+      "at": "2026-12-30T14:54:07.020393Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22eb03ca-3025-43ad-80bc-c1fcef75551d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "da39207cfbf8cf086be8ff6c8ce17e343daf203e",
+      "returned": 0
+    },
+    {
+      "event_id": "2cd4ac56-93ba-4b09-b4aa-da73f72a0876",
+      "event": "reservation/added",
+      "at": "2026-12-30T14:54:07.031585Z",
+      "actor": "human/Peter Polakovic",
+      "reservation_id": "f7a26c9b-ed36-4c73-bc8a-d3ebfa99f45e",
+      "kind": "finding",
+      "title": "CCD_PREVIEW_IMAGE has the same stale pointer when CCD_STREAMING_SETTINGS.UPDATE_LIMIT suppresses frames. indigo_process…"
+    },
+    {
+      "event_id": "95e8365b-3d36-48db-aa2c-d7d12919db31",
+      "event": "ticket/closed",
+      "at": "2026-12-30T14:54:28.551893Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 2
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-30T14:54:28.551866Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ef767f5b44402a606559d10d4dc5d79fb8f48739"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ff0d455d39e357ea1430e5b016c1c2908d913465",
+        "tree": "fd8da7494ca922b57ae94dcd4dbd220f3c400e7b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:13:23.232308Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e5708071-e818-4844-a08a-94916a6ebb5f/fd8da7494ca9-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ff0d455d39e357ea1430e5b016c1c2908d913465",
+        "tree": "fd8da7494ca922b57ae94dcd4dbd220f3c400e7b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:16:48.500897Z",
+        "duration_s": 205.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e5708071-e818-4844-a08a-94916a6ebb5f/fd8da7494ca9-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "97d825d334448c5e6b56cf1f754ccb3e773b0805",
+        "tree": "06ba6a54124f45fa1928c1b412d065b578bc7683",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:28:31.305820Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e5708071-e818-4844-a08a-94916a6ebb5f/06ba6a54124f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "97d825d334448c5e6b56cf1f754ccb3e773b0805",
+        "tree": "06ba6a54124f45fa1928c1b412d065b578bc7683",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:31:01.961192Z",
+        "duration_s": 150.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e5708071-e818-4844-a08a-94916a6ebb5f/06ba6a54124f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6b158254f625d07490d38061efd4dcfbe4ed6bda",
+        "tree": "c2adb4b30f015acb8547d395ad3fb98686b5d9fc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:40:27.740055Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e5708071-e818-4844-a08a-94916a6ebb5f/c2adb4b30f01-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6b158254f625d07490d38061efd4dcfbe4ed6bda",
+        "tree": "c2adb4b30f015acb8547d395ad3fb98686b5d9fc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:42:56.831938Z",
+        "duration_s": 149.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e5708071-e818-4844-a08a-94916a6ebb5f/c2adb4b30f01-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "da39207cfbf8cf086be8ff6c8ce17e343daf203e",
+        "tree": "beb9050b29edb25ac5769d929701181965c8c9c8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:49:26.942022Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e5708071-e818-4844-a08a-94916a6ebb5f/beb9050b29ed-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "da39207cfbf8cf086be8ff6c8ce17e343daf203e",
+        "tree": "beb9050b29edb25ac5769d929701181965c8c9c8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T14:51:56.836641Z",
+        "duration_s": 149.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e5708071-e818-4844-a08a-94916a6ebb5f/beb9050b29ed-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "ccd_ptp still leaves CCD_IMAGE (and agent caches) pointing to a freed buffer; the ticket asks to check the other callers and the note 'PTP keep their native buffers' is not correct. After indigo_process_dslr_image() the driver always frees the old PRIVATE_DATA->image_buffer, even when CCD_IMAGE still refers to it: indigo_ptp_canon.c:1302 and 1347, indigo_ptp.c:1862 and 2019 (streaming), indigo_ptp_sony.c:1583, indigo_ptp_fuji.c:405. Reproduced under AddressSanitizer (heap-use-after-free in the client called from indigo_ccd_exposure_setup, the stack of the crash reports): (1) native format, CLIENT upload, exposure; upload LOCAL, exposure; upload CLIENT, next exposure (Canon and Fuji profiles); (2) native JPEG exposure; format FITS, exposure fails with 'Selected source format cannot be converted'; next exposure (Canon). By reading only: Fuji dual RAW+JPEG in native format frees the just published RAF when the JPEG object follows, because indigo_ptp_fuji.c:405 runs for the preview branch too. Fix: replace image_buffer only when CCD_IMAGE now points into the new buffer, otherwise free the new buffer, as ccd_pentax and the fixed ccd_simulator do (in ptp_stream_frame the image lies inside buffer, so compare a range); add regression cases to test_ccd_ptp_sdk.c, raise the ccd_ptp version and record its test run.",
+        "coverage": "Suites not rerun; no real camera, INDIGO A1, Linux or Windows build; Pentax, Sony and generic PTP paths judged by reading only.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ff0d455d39e357ea1430e5b016c1c2908d913465",
+        "tree": "fd8da7494ca922b57ae94dcd4dbd220f3c400e7b",
+        "at": "2026-12-30T14:18:49.966068Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "ccd_ptp still leaves agent caches of CCD_IMAGE pointing to a freed buffer on every disconnect after a native-format image: indigo_drivers/ccd_ptp/indigo_ccd_ptp.c:184-187 (release_camera_properties, called from handle_connection at line 290) clears only the device property and frees PRIVATE_DATA->image_buffer, while CCD_IMAGE is deleted, and the filter agent cache dropped, only later by indigo_ccd_change_property at the end of handle_connection. This is the case the ticket names (clearing the pointer in the device property is not enough, agents cache a copy; check the other callers); the framework, ccd_simulator and ccd_pentax free after the deletion. Failure scenario: Canon connected through the Imager Agent, native format, CLIENT upload, one exposure, disconnect; a client on another thread that enumerates the agent properties between the free and the CCD_IMAGE deletion gets CCD_IMAGE in OK state with the freed pointer and crashes when it reads it. The window is short (about the deletion of 20 properties to all clients). Order demonstrated with a temporary probe under AddressSanitizer: a client keeping a copy of the CCD_IMAGE item, as indigo_filter_update_property does, and reading it when CCD_INFO is deleted gets heap-use-after-free, freed at indigo_ccd_ptp.c:186; the same probe with RAW format (buffer owned by CCD_CONTEXT) passes. The defect predates the change. Fix: on disconnect clear and free image_buffer after indigo_ccd_change_property has deleted CCD_IMAGE; add a regression case. The finding of the previous round (ptp_retain_image callers) is resolved.",
+        "coverage": "By reading: framework, ccd_ptp vendors, ccd_simulator, ccd_pentax, filter and agent caches, tests. Generator output compared: identical. Run: only the disconnect probe (Canon profile). Not checked: real camera, INDIGO A1, ICA transport, Linux and Windows builds, obsoleted_drivers.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "97d825d334448c5e6b56cf1f754ccb3e773b0805",
+        "tree": "06ba6a54124f45fa1928c1b412d065b578bc7683",
+        "at": "2026-12-30T14:34:11.614621Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "ccd_simulator, the CCD File Simulator, still has the defect of the ticket, in the same create_frame() that the change fixes for the DSLR (the ticket asks to check the other callers for the same lifetime problem). Both paths predate the change and are demonstrated with a temporary probe under AddressSanitizer. (1) indigo_ccd_simulator.c:641-644 (same code in the .driver): a defocused MONO16 frame is published from the temporary buffer tmp, which is freed right after indigo_process_image(). Scenario: File Simulator with a MONO16 file, focuser simulator connected, FOCUSER_SETUP.FOCUS = 60, RAW format, CLIENT upload, two exposures: the BUSY update of the second one carries the freed pointer; heap-use-after-free in the client called from indigo_ccd_exposure_setup, freed at indigo_ccd_simulator.c:644, the stack of the crash reports. (2) indigo_ccd_simulator.c:2030 -> close_file_image() (1130): file_image is freed on disconnect before CCD_IMAGE is deleted and CCD_IMAGE keeps the pointer. Scenario: one exposure without defocus, disconnect, connect: CCD_IMAGE is defined in OK state with the freed pointer; heap-use-after-free in the define callback, freed at 1131. Fix: publish the blurred frame from a buffer that lives until the next image (for example blur into tmp, copy back to file_image, free tmp, publish file_image, as the star image code at 847-850 does), and do not leave CCD_IMAGE or agent copies pointing to file_image after it is freed (release the published buffer after the CCD_IMAGE deletion, or at the next connect/detach with CCD_IMAGE cleared). Add regression cases. The findings of the two previous rounds (ptp_retain_image callers with the update limit, ccd_ptp disconnect order) are resolved.",
+        "coverage": "Read: the whole diff, all callers of indigo_process_dslr_image in indigo_drivers, ccd_ptp connect, failed connect, disconnect, detach and unplug, the framework and filter agent delete path, the new tests. Run: only the File Simulator probe. Not checked: real camera, INDIGO A1, Linux and Windows builds, ICA transport at run time; recorded suites were not repeated.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "6b158254f625d07490d38061efd4dcfbe4ed6bda",
+        "tree": "c2adb4b30f015acb8547d395ad3fb98686b5d9fc",
+        "at": "2026-12-30T14:45:47.106756Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the whole diff and every place in indigo_ccd_driver.c, ccd_ptp, ccd_pentax and ccd_simulator (all cameras) where a buffer referred to by CCD_IMAGE is freed or replaced: exposure, streaming, disconnect, failed connect, reconnect, detach. Regenerating ccd_simulator gives output identical to the checked-in .c, .h and _main.c. Suites not rerun, recorded results used. Not checked: a real camera, INDIGO A1, Linux and Windows builds, camera drivers covered by reservation 567bc3d5.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "da39207cfbf8cf086be8ff6c8ce17e343daf203e",
+        "tree": "beb9050b29edb25ac5769d929701181965c8c9c8",
+        "at": "2026-12-30T14:54:07.018515Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-30T14:04:16.112443Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduced on the unfixed code: two new cases of indigo_test/unit/test_ccd_dslr_raw.c fail (the BUSY update at the start of the second exposure does not carry the published bytes); AddressSanitizer reports heap-use-after-free in the client called from indigo_ccd_exposure_setup, block freed in indigo_process_dslr_image, the stack of the crash reports. The native format of the DSLR Simulator has the same defect (create_frame frees data_out after publishing it); Pentax and PTP keep their native buffers.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T14:13:22.778828Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fix: indigo_process_dslr_image keeps the converted buffer in CCD_CONTEXT until the next converted image is published, freed in indigo_ccd_detach; the DSLR Simulator keeps its native JPEG likewise (driver version 50). Evidence: test_ccd_dslr_raw 2 new cases fail before and pass after, clean under AddressSanitizer and UBSan; simulator_dslr_native_image_stays_readable fails before and passes after; ccd_simulator 33/33 (recorded), ccd_ptp 187/187 (not recorded). Not verified on a real camera or in INDIGO A1. Known limit: with CCD_STREAMING_SETTINGS.UPDATE_LIMIT the suppressed frames replace the retained buffer, so agent caches may be stale while a throttled stream runs.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T14:19:04.944659Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review, second finding (belongs to the recorded verdict changes; by code reading, not reproduced): the 'known limit' with CCD_STREAMING_SETTINGS.UPDATE_LIMIT is reachable in the DSLR Simulator, the only DSLR driver that shows the property (configure_ccd, indigo_ccd_simulator.c:1055). Native format, limit 1, streaming: a suppressed frame sets CCD_IMAGE blob.value without an update (indigo_ccd_driver.c:2782, indigo_bus.c:1252), then create_frame frees the last published JPEG (indigo_ccd_simulator.c:590), which agents still cache; indigo_finalize_dslr_video_stream publishes only CCD_STREAMING, so until the next CCD_IMAGE update a client enumerating the agent gets a freed pointer. Possible fix: do not assign CCD_IMAGE_ITEM in indigo_process_dslr_image while device->dont_update is set; the ownership checks then free the suppressed frame and keep the published one.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T14:28:30.844864Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review findings fixed. (1) ccd_ptp (version 65): new ptp_retain_image replaces image_buffer only when CCD_IMAGE refers to the new buffer and frees the new buffer otherwise; used by the Canon (2 places), Sony, Fuji, generic PTP and streaming paths. The earlier note that PTP already retained its native buffers was wrong. (2) indigo_process_dslr_image no longer moves CCD_IMAGE to a frame suppressed by the update limit, so the known limit from the earlier note is gone. Evidence: 9 new ccd_ptp cases (*_retained*) pass on the fix, all 9 report heap-use-after-free under AddressSanitizer with the old driver; simulator_dslr_update_limit_keeps_published_image fails with the old framework file and passes with the new one. Recorded runs: ccd_ptp 196/196, ccd_simulator 34/34. Noticed by reading, not changed: converted DSLR streaming (FITS, XISF, RAW from camera RAW) evaluates the update limit twice, so with a limit set no frame would be published; no driver in the main tree reaches it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T14:40:27.309309Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Second review finding fixed: ccd_ptp frees image_buffer and clears CCD_IMAGE at the end of handle_connection, after indigo_ccd_change_property has deleted CCD_IMAGE, instead of in release_camera_properties. New case canon_disconnect_image_retained reads the cached pointer in the delete callback of CCD_IMAGE, over two connections: fails with the old file (hash mismatch, heap-use-after-free under AddressSanitizer), passes with the new one in both builds. Recorded run ccd_ptp 197/197. ccd_simulator and the framework did not change since their recorded runs. After the recorded run one comment was moved in the test file.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T14:49:26.477108Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Third review finding fixed in ccd_simulator (.driver edited, regenerated, version stays 50 as it is already raised in this ticket): the defocused file frame is copied back to file_image and published from it; file_image is freed and CCD_IMAGE cleared on the next connect or on detach, when CCD_IMAGE is already deleted. New case simulator_file_image_stays_readable covers two sessions, focused and defocused: fails with the old file, fails with only the defocus part reverted, passes on the fix. The same disconnect order in other camera drivers is reservation 567bc3d5-42f7-41f8-887f-6854a65efefa.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ef767f5b44402a606559d10d4dc5d79fb8f48739",
+      "tree": "beb9050b29edb25ac5769d929701181965c8c9c8",
+      "base": "master",
+      "at": "2026-12-30T14:54:28.442576Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-30T14:01:30.035900Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-30T14:01:44.976298Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 3135111.588,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 8
+    }
+  },
+  "journal": {
+    "entries": 76,
+    "sha256": "ab89898713bb4a4e966084c5fca9600f356a271d7be8113c83eb0ca3097a9708"
+  }
+}
