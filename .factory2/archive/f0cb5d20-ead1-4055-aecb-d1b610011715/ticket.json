@@ -1,0 +1,502 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f0cb5d20-ead1-4055-aecb-d1b610011715",
+  "revision": 21,
+  "title": "indigo_server: scheduler progress bars empty at once and planned hours shown in pale yellow-green",
+  "description": "1. On the scheduler page (indigo_server/resource/scheduler.html) the Exposure, Batch and Task progress bars shrink gradually when an exposure, a batch or a task completes; they must be emptied at once. Cause: Bootstrap's .progress-bar has a 0.6 s width transition and the page does not override it. Fix: set transition: none in the .scheduler-progress .progress-bar rule. The bars then also grow in steps instead of sliding.\n2. In the usage bars of the Projects tab the planned (forecast, not yet used) hours are striped green (.scheduler-use-planned). Show them in a solid pale yellow-green instead; the owner chooses the shade from presented variants. It must read in the light and the dark theme.\nAdd checks for both to indigo_test/unit/test_scheduler_page.js.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-30T19:12:40.595267Z",
+  "status": "closed",
+  "branch": "ticket/f0cb5d20-ead1-4055-aecb-d1b610011715",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "30d70fc2-605f-42d7-9ac9-7057808ac4b9",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T19:16:26.154933Z",
+          "last_activity_at": "2026-12-30T19:34:02.065019Z",
+          "ended_at": "2026-12-30T19:34:02.065019Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1055910.086,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T19:16:26.154933Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/f0cb5d20-ead1-4055-aecb-d1b610011715"
+        },
+        {
+          "at": "2026-12-30T19:34:02.065019Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1055910.086,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "58af646e-0453-4226-93e6-a3c1336418de",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "980fe458-5f72-4116-b374-daeb6314cd3d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T19:34:02.065054Z",
+          "last_activity_at": "2026-12-30T19:34:35.917803Z",
+          "ended_at": "2026-12-30T19:34:35.917803Z",
+          "outcome": {
+            "summary": "Diff read in full; page tests 74/74 passed; headless Chrome computed styles confirm the bar empties at once (stock Bootstrap bar keeps 0.6 s) and planned is solid rgb(220,231,117). Not checked against a live server with a running task; theme readability judged from the track colors, not screenshots; unit check not repeated.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 33852.749,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T19:34:02.065054Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T19:34:35.917803Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Diff read in full; page tests 74/74 passed; headless Chrome computed styles confirm the bar empties at once (stock Bootstrap bar keeps 0.6 s) and planned is solid rgb(220,231,117). Not checked against a live server with a running task; theme readability judged from the track colors, not screenshots; unit check not repeated."
+        }
+      ],
+      "result": {
+        "summary": "Diff read in full; page tests 74/74 passed; headless Chrome computed styles confirm the bar empties at once (stock Bootstrap bar keeps 0.6 s) and planned is solid rgb(220,231,117). Not checked against a live server with a running task; theme readability judged from the track colors, not screenshots; unit check not repeated.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 33852.749,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "69a19519-45e9-4c58-a0d3-aa4c4ac4e64d",
+      "event": "ticket/created",
+      "at": "2026-12-30T19:12:40.596047Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "f2b7772c-c571-4827-926e-671944fed412",
+      "event": "ticket/title_changed",
+      "at": "2026-12-30T19:15:13.721371Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_server: scheduler progress bars empty gradually when an exposure or a task completes",
+      "title": "indigo_server: scheduler progress bars empty at once and planned hours shown in pale yellow-green"
+    },
+    {
+      "event_id": "26d1f33a-e37e-4369-abfe-36849b255c71",
+      "event": "ticket/description_changed",
+      "at": "2026-12-30T19:15:13.721398Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "On the scheduler page (indigo_server/resource/scheduler.html) the Exposure, Batch and Task progress bars shrink gradually when an exposure, a batch or a task completes; they must be emptied at once. Cause: Bootstrap's .progress-bar has a 0.6 s width transition and the page does not override it. Fix: set transition: none in the .scheduler-progress .progress-bar rule, and add a check to indigo_test/unit/test_scheduler_page.js. The bars then also grow in steps instead of sliding.",
+      "description": "1. On the scheduler page (indigo_server/resource/scheduler.html) the Exposure, Batch and Task progress bars shrink gradually when an exposure, a batch or a task completes; they must be emptied at once. Cause: Bootstrap's .progress-bar has a 0.6 s width transition and the page does not override it. Fix: set transition: none in the .scheduler-progress .progress-bar rule. The bars then also grow in steps instead of sliding.\n2. In the usage bars of the Projects tab the planned (forecast, not yet used) hours are striped green (.scheduler-use-planned). Show them in a solid pale yellow-green instead; the owner chooses the shade from presented variants. It must read in the light and the dark theme.\nAdd checks for both to indigo_test/unit/test_scheduler_page.js."
+    },
+    {
+      "event_id": "266dbb91-d580-4bf2-8135-e6d26d11b413",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T19:16:15.062393Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "308f73a1-0b55-455d-a3f1-f1bc1c60866e",
+      "event": "ticket/note",
+      "at": "2026-12-30T19:16:15.184759Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner chose variant C, #dce775, for the planned hours. Also change 'hatched' in the Use bar description of indigo_docs/INDIGO_SCHEDULER_GUIDE.md.",
+      "tokens": null
+    },
+    {
+      "event_id": "13d548c3-40ab-48e9-91af-915b7bf634d9",
+      "event": "task/progress",
+      "at": "2026-12-30T19:16:26.155085Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Implementation started on branch ticket/f0cb5d20-ead1-4055-aecb-d1b610011715"
+    },
+    {
+      "event_id": "0a1abcea-8d05-4f7b-af0c-8392e3188c6f",
+      "event": "ticket/started",
+      "at": "2026-12-30T19:16:26.155908Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/f0cb5d20-ead1-4055-aecb-d1b610011715",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "f2231092-cb8c-49c4-b183-cd2757347ea1",
+      "event": "task/progress",
+      "at": "2026-12-30T19:16:37.265449Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Adding the page tests, then the two style changes",
+      "attempt_id": "30d70fc2-605f-42d7-9ac9-7057808ac4b9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "a3483f67-e7c5-4c54-8f8b-35c1cb468c6f",
+      "event": "task/progress",
+      "at": "2026-12-30T19:16:37.728593Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7defc59f-9058-4a84-a3a4-743f44578bf5",
+      "event": "task/progress",
+      "at": "2026-12-30T19:16:37.901013Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6d5a5dc2-6af5-4f33-b916-55a0a1d32a3f",
+      "event": "task/progress",
+      "at": "2026-12-30T19:16:37.906575Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "67382404-c6ad-4bd2-9efe-274e42e15365",
+      "event": "task/progress",
+      "at": "2026-12-30T19:26:20.202670Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d2c1893f-b9e0-4d12-b5f9-878693961558",
+      "event": "check/passed",
+      "at": "2026-12-30T19:26:20.209945Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8f02551b9e0732e9823a7b98e32675a11803159b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2b40bc01-b817-4123-83a8-6e4908ca79a5",
+      "event": "task/progress",
+      "at": "2026-12-30T19:26:49.292401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9b688bb0-1317-471f-8ba7-065f50ed4876",
+      "event": "task/progress",
+      "at": "2026-12-30T19:26:49.413276Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b079e3e4-d46a-4e91-ae3e-227f5fdf4672",
+      "event": "task/progress",
+      "at": "2026-12-30T19:26:49.419112Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "dd679cf3-87c9-495b-8c6e-e6b526a81631",
+      "event": "task/progress",
+      "at": "2026-12-30T19:34:01.864864Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "88010d26-7a8e-49a6-8ddd-7c2284b13aad",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "bae4d454-bb7c-4de5-9e01-e8bd69dd6c33",
+      "event": "check/passed",
+      "at": "2026-12-30T19:34:01.870195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c021cd670ebeb1ea31edf8659d90a870fa1f044",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "073260b4-ab07-4628-824f-b432e68bf502",
+      "event": "task/progress",
+      "at": "2026-12-30T19:34:02.065120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "58af646e-0453-4226-93e6-a3c1336418de",
+      "text": "Review started"
+    },
+    {
+      "event_id": "50fce3e1-82c0-4950-94a7-82c8b56a0c1e",
+      "event": "review/started",
+      "at": "2026-12-30T19:34:02.065695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "416aba5c-051e-491c-889a-54cfddb564dd",
+      "event": "task/progress",
+      "at": "2026-12-30T19:34:32.982965Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "58af646e-0453-4226-93e6-a3c1336418de",
+      "text": "Reviewed the diff, ran the page tests and a Chrome computed-style probe",
+      "attempt_id": "980fe458-5f72-4116-b374-daeb6314cd3d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "0e9e87a6-c80d-4609-8fdc-c7b664d81cd2",
+      "event": "task/progress",
+      "at": "2026-12-30T19:34:35.917876Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "58af646e-0453-4226-93e6-a3c1336418de",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "7840b9dd-34aa-4135-9b42-7e949f5e6a3e",
+      "event": "review/passed",
+      "at": "2026-12-30T19:34:35.918500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "58af646e-0453-4226-93e6-a3c1336418de",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3c021cd670ebeb1ea31edf8659d90a870fa1f044",
+      "returned": 0
+    },
+    {
+      "event_id": "690c4b3e-7b68-476f-9d56-c336c934ec86",
+      "event": "ticket/closed",
+      "at": "2026-12-30T20:10:36.380367Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-30T20:10:36.380321Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "c04f4df7c63783b8ec5f4b7e028e6216b19b0a27"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8f02551b9e0732e9823a7b98e32675a11803159b",
+        "tree": "a16c752beabe5a076ce6a2ca257aae5c6ac3cfd0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T19:16:37.899921Z",
+        "duration_s": 0.2,
+        "log": "/tmp/factory-flow/f0cb5d20-ead1-4055-aecb-d1b610011715/a16c752beabe-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8f02551b9e0732e9823a7b98e32675a11803159b",
+        "tree": "a16c752beabe5a076ce6a2ca257aae5c6ac3cfd0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T19:26:20.201863Z",
+        "duration_s": 582.3,
+        "log": "/tmp/factory-flow/f0cb5d20-ead1-4055-aecb-d1b610011715/a16c752beabe-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3c021cd670ebeb1ea31edf8659d90a870fa1f044",
+        "tree": "b6819e6022db8de9b086bea2d301b6b6eb98c1e2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T19:26:49.412307Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/f0cb5d20-ead1-4055-aecb-d1b610011715/b6819e6022db-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3c021cd670ebeb1ea31edf8659d90a870fa1f044",
+        "tree": "b6819e6022db8de9b086bea2d301b6b6eb98c1e2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T19:34:01.864111Z",
+        "duration_s": 432.4,
+        "log": "/tmp/factory-flow/f0cb5d20-ead1-4055-aecb-d1b610011715/b6819e6022db-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Diff read in full; page tests 74/74 passed; headless Chrome computed styles confirm the bar empties at once (stock Bootstrap bar keeps 0.6 s) and planned is solid rgb(220,231,117). Not checked against a live server with a running task; theme readability judged from the track colors, not screenshots; unit check not repeated.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3c021cd670ebeb1ea31edf8659d90a870fa1f044",
+        "tree": "b6819e6022db8de9b086bea2d301b6b6eb98c1e2",
+        "at": "2026-12-30T19:34:35.917778Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-30T19:16:15.184276Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner chose variant C, #dce775, for the planned hours. Also change 'hatched' in the Use bar description of indigo_docs/INDIGO_SCHEDULER_GUIDE.md.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "c04f4df7c63783b8ec5f4b7e028e6216b19b0a27",
+      "tree": "b6819e6022db8de9b086bea2d301b6b6eb98c1e2",
+      "base": "scheduler_accounting",
+      "at": "2026-12-30T20:10:36.274597Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-30T19:12:40.595267Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-30T19:16:15.062306Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1089762.835,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 28,
+    "sha256": "e399357d56a5531fd59a4998f361fea3d2b26a47b1a75ff51023e0b4b4e94d96"
+  }
+}
