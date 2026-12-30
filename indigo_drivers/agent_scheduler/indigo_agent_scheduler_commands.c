@@ -285,6 +285,10 @@ static void reject(indigo_device *device, indigo_property *property, const char 
 	va_end(args);
 	// only a request is rejected, outside a pass nothing waits for publication
 	assert(!PRIVATE_DATA->publication.deferred);
+	// every item is sent, so that a client learns the kept values it has to roll back to
+	for (int i = 0; i < property->count; i++) {
+		property->items[i].do_update = true;
+	}
 	property->state = INDIGO_ALERT_STATE;
 	indigo_update_property(device, property, "%s", message);
 }
@@ -854,6 +858,10 @@ static void refuse_abort_task(indigo_device *device, const char *format, ...) {
 	if (ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE) {
 		ABORT_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
 	}
+	// every item is sent, so that a client that turned ABORT_TASK on learns it is off
+	for (int i = 0; i < ABORT_PROCESS_PROPERTY->count; i++) {
+		ABORT_PROCESS_PROPERTY->items[i].do_update = true;
+	}
 	indigo_update_property(device, ABORT_PROCESS_PROPERTY, "%s", message);
 }
 
@@ -1170,8 +1178,7 @@ void command_handler(indigo_device *device, void *data) {
 		// only a relative BASE with a '.' or '..' folder or with %nS, %I or %M is refused
 		indigo_item *base = indigo_get_item(request, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME);
 		if (base != NULL && !scheduler_base_valid(indigo_get_text_item_value(base))) {
-			DATA_DIR_PROPERTY->state = INDIGO_ALERT_STATE;
-			indigo_update_property(device, DATA_DIR_PROPERTY, "The relative base folder '%s' must not have a '.' or '..' folder or %%nS, %%I or %%M", indigo_get_text_item_value(base));
+			reject(device, DATA_DIR_PROPERTY, "The relative base folder '%s' must not have a '.' or '..' folder or %%nS, %%I or %%M", indigo_get_text_item_value(base));
 		} else {
 			indigo_property_copy_values(DATA_DIR_PROPERTY, request, false);
 			DATA_DIR_PROPERTY->state = INDIGO_OK_STATE;

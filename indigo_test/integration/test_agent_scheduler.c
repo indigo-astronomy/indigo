@@ -85,6 +85,8 @@ typedef struct {
 	unsigned on_revision, busy_off_revision;
 	// the states of the definitions and updates since the case cleared them, one letter each: I(dle), O(k), B(usy), A(lert)
 	char states[64];
+	// the names of the items the last definition or update carried, each followed by a space
+	char carried[2048];
 } observation;
 
 // the agent's properties, up to 1024 of them task properties, and those of the stand-ins
@@ -162,15 +164,67 @@ static void hold_handler(indigo_device *device) {
 	}
 }
 
-static indigo_result observe(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+// an update carries only the items the bus marked, as the protocol adapters send them; the other items of the cached copy keep the values received before
+static void merge_update(indigo_property *cached, indigo_property *update) {
+	cached->state = update->state;
+	for (int i = 0; i < update->count; i++) {
+		indigo_item *item = update->items + i;
+		indigo_item *target = item->do_update ? indigo_get_item(cached, item->name) : NULL;
+		if (target == NULL) {
+			continue;
+		}
+		switch (update->type) {
+			case INDIGO_TEXT_VECTOR:
+				indigo_set_text_item_value(target, indigo_get_text_item_value(item));
+				break;
+			case INDIGO_NUMBER_VECTOR:
+				target->number.value = item->number.value;
+				target->number.target = item->number.target;
+				break;
+			case INDIGO_SWITCH_VECTOR:
+				target->sw.value = item->sw.value;
+				break;
+			case INDIGO_LIGHT_VECTOR:
+				target->light.value = item->light.value;
+				break;
+			default:
+				break;
+		}
+	}
+}
+
+// the updates of the agent for a property not defined, or deleted, at the time: a client ignores them, every case fails with one; the name of the first
+static int updates_without_definition;
+static char update_without_definition[INDIGO_NAME_SIZE];
+
+// the observer keeps what a remote client receives: a definition replaces the copy, an update changes the marked items only and is ignored without a definition
+static indigo_result observe_received(indigo_device *device, indigo_property *property, bool definition) {
 	if (device != NULL && !strcmp(device->name, AGENT)) {
 		agent_device = device;
 	}
 	pthread_mutex_lock(&cache_mutex);
 	observation *entry = find(property->device, property->name);
+	if (entry && !definition && entry->property == NULL) {
+		if (!strcmp(property->device, AGENT) && updates_without_definition++ == 0) {
+			INDIGO_COPY_NAME(update_without_definition, property->name);
+		}
+		entry = NULL;
+	}
 	if (entry) {
-		indigo_release_property(entry->property);
-		entry->property = indigo_copy_property(NULL, property);
+		entry->carried[0] = 0;
+		for (int i = 0; i < property->count; i++) {
+			if (definition || property->items[i].do_update) {
+				size_t used = strlen(entry->carried);
+				snprintf(entry->carried + used, sizeof(entry->carried) - used, "%s ", property->items[i].name);
+			}
+		}
+		if (definition) {
+			indigo_release_property(entry->property);
+			entry->property = indigo_copy_property(NULL, property);
+		} else {
+			merge_update(entry->property, property);
+		}
+		property = entry->property;
 		entry->revision++;
 		entry->message[0] = 0;
 		bool on = false;
@@ -206,6 +260,10 @@ static indigo_result observe(indigo_client *client, indigo_device *device, indig
 	return INDIGO_OK;
 }
 
+static indigo_result observe(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	return observe_received(device, property, false);
+}
+
 static indigo_result observe_define(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
 	pthread_mutex_lock(&cache_mutex);
 	observation *entry = find(property->device, property->name);
@@ -213,7 +271,7 @@ static indigo_result observe_define(indigo_client *client, indigo_device *device
 		entry->defines++;
 	}
 	pthread_mutex_unlock(&cache_mutex);
-	return observe(client, device, property, message);
+	return observe_received(device, property, true);
 }
 
 static indigo_result deleted(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
@@ -282,6 +340,14 @@ static unsigned defines(const char *name) {
 	unsigned result = entry ? entry->defines : 0;
 	pthread_mutex_unlock(&cache_mutex);
 	return result;
+}
+
+// the names of the items the last definition or update of a property carried, each followed by a space
+static void carried_items(const char *name, char *carried, size_t size) {
+	pthread_mutex_lock(&cache_mutex);
+	observation *entry = find(AGENT, name);
+	snprintf(carried, size, "%s", entry ? entry->carried : "");
+	pthread_mutex_unlock(&cache_mutex);
 }
 
 static int count_messages(const char *text) {
@@ -14037,6 +14103,231 @@ static void accounting_dotted_names_map_to_underscores(void) {
 	ASSERT_TRUE(wait_defined("AGENT_SCHEDULER_PROJECT_P112_C-0034", false, 5));
 }
 
+// the last update of a property carried every item named in names, separated by spaces
+static bool carried_all(const char *property_name, const char *names) {
+	char carried[2050] = " ", name[INDIGO_NAME_SIZE + 2];
+	carried_items(property_name, carried + 1, sizeof(carried) - 1);
+	for (const char *s = names; *s;) {
+		size_t length = strcspn(s, " ");
+		snprintf(name, sizeof(name), " %.*s ", (int)length, s);
+		if (strstr(carried, name) == NULL) {
+			fprintf(stderr, "%s: the last update carried '%s', not '%s'\n", property_name, carried + 1, name + 1);
+			return false;
+		}
+		s += length;
+		s += strspn(s, " ");
+	}
+	return true;
+}
+
+// AGENT_SCHEDULER_PROJECT_<id> as a client receives it: hours set, changed, 0, cleared, in the first and the last semester, TITLE changed, at its maximum length and cleared, a refusal carries the kept values
+static void accounting_project_values_reach_the_clients(void) {
+	char message[INDIGO_VALUE_SIZE], start[32], end[32], later[32], title[160], property[INDIGO_NAME_SIZE];
+	const char *projects[] = { "P=2" };
+	REQUIRE(accounting_with(projects, 1));
+	dynamic_name(AGENT_SCHEDULER_PROJECT_PROPERTY_NAME, "P", property);
+	ASSERT_TRUE(wait_item(property, "2026B", "2", 5));
+	REQUIRE(set_hours("P", "2026B", "3.25", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'P' hours in '2026B' 3h15 (was 2h00)", message);
+	ASSERT_TRUE(wait_item(property, "2026B", "3.25", 5));
+	ASSERT_TRUE(wait_project("P", "P | - | 3h15 | ", 5));
+	REQUIRE(set_hours("P", "2026B", "0", INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_item(property, "2026B", "0", 5));
+	ASSERT_TRUE(wait_project("P", "P | - | 0h00 | 0h00 | 0h00 | 0h00 | 0h00 | 0h00 | 0 | exhausted", 5));
+	REQUIRE(set_hours("P", "2026B", "", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'P' hours in '2026B' cleared (was 0h00)", message);
+	ASSERT_TRUE(wait_item(property, "2026B", "", 5));
+	ASSERT_TRUE(wait_project("P", "P | - | - | - | - | - | - | - | 0 | no allocation", 5));
+	REQUIRE(set_hours("P", "2026B", "2", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item(property, "2026B", "2", 5));
+	// a refusal carries every item with the kept value, so that a client rolls back what it shows
+	REQUIRE(set_hours("P", "2026B", "lots", INDIGO_ALERT_STATE, NULL));
+	ASSERT_TRUE(carried_all(property, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME " 2026B"));
+	ASSERT_TRUE(wait_item(property, "2026B", "2", 5));
+	REQUIRE(adjust("P", "", "0.5", "carried", INDIGO_OK_STATE, NULL));
+	REQUIRE(set_hours("P", "2026B", "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Project 'P' rejected: it used 0h30 in semester '2026B', set 0 instead", message);
+	ASSERT_TRUE(carried_all(property, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME " 2026B"));
+	ASSERT_TRUE(wait_item(property, "2026B", "2", 5));
+	// an adjustment that would make USED negative changes nothing
+	REQUIRE(adjust("P", "", "-1", "refund", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Adjustment rejected: it would make USED of project 'P' in '2026B' negative", message);
+	ASSERT_TRUE(wait_project("P", "P | - | 2h00 | 0h00 | +0h30 | 0h30 | ", 5));
+	// the first and the last semester
+	time_t now = time(NULL);
+	iso(now - 10 * 86400, start);
+	iso(now - 5 * 86400, end);
+	REQUIRE(add_semester("2026A", start, end, "", INDIGO_OK_STATE, NULL));
+	iso(now + 86400, later);
+	REQUIRE(add_semester("2027A", later, "", "", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item(property, "2027A", "", 5));
+	REQUIRE(set_hours("P", "2026A", "1.5", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item(property, "2026A", "1.5", 5));
+	REQUIRE(set_hours("P", "2027a", "4", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'P' hours in '2027A' 4h00 (new)", message);
+	ASSERT_TRUE(wait_item(property, "2027A", "4", 5));
+	ASSERT_TRUE(wait_item(property, "2026B", "2", 5));
+	ASSERT_TRUE(wait_item(property, "2026A", "1.5", 5));
+	// several items in one request
+	const char *items[] = { "2026A", "2027A" };
+	const char *values[] = { "", "5" };
+	REQUIRE(change_items(property, 2, items, values, INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'P' hours in '2026A' cleared (was 1h30); Project 'P' hours in '2027A' 5h00 (was 4h00)", message);
+	ASSERT_TRUE(wait_item(property, "2026A", "", 5));
+	ASSERT_TRUE(wait_item(property, "2027A", "5", 5));
+	indigo_property *project = snapshot(property);
+	REQUIRE(project != NULL);
+	ASSERT_EQ_INT(4, project->count);
+	ASSERT_STREQ("2026A", project->items[1].name);
+	ASSERT_STREQ("2026B", project->items[2].name);
+	ASSERT_STREQ("2027A", project->items[3].name);
+	indigo_release_property(project);
+	// TITLE: set, at its maximum of 127 bytes, cleared; the hours stay
+	REQUIRE(set_project_item("P", AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "Andromeda", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item(property, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "Andromeda", 5));
+	memset(title, 'x', 127);
+	title[127] = 0;
+	REQUIRE(set_project_item("P", AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, title, INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item(property, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, title, 5));
+	strcat(title, "x");
+	REQUIRE(set_project_item("P", AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, title, INDIGO_ALERT_STATE, NULL));
+	ASSERT_TRUE(carried_all(property, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME " 2026A 2026B 2027A"));
+	title[127] = 0;
+	ASSERT_TRUE(wait_item(property, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, title, 5));
+	REQUIRE(set_project_item("P", AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "", INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Project 'P' title cleared", message);
+	ASSERT_TRUE(wait_item(property, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "", 5));
+	ASSERT_TRUE(wait_item(property, "2026B", "2", 5));
+	ASSERT_TRUE(wait_item(property, "2027A", "5", 5));
+	// a TITLE and hours change together
+	const char *both_items[] = { AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "2026B" };
+	const char *both_values[] = { "M31", "6" };
+	REQUIRE(change_items(property, 2, both_items, both_values, INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item(property, AGENT_SCHEDULER_PROJECT_TITLE_ITEM_NAME, "M31", 5));
+	ASSERT_TRUE(wait_item(property, "2026B", "6", 5));
+	ASSERT_TRUE(wait_project("P", "P | M31 | 6h00 | ", 5));
+	// a refused semester edit carries START and END with the kept values
+	char semester[INDIGO_NAME_SIZE];
+	dynamic_name(AGENT_SCHEDULER_SEMESTER_PROPERTY_NAME, "2026A", semester);
+	REQUIRE(edit_semester("2026A", NULL, "soon", INDIGO_ALERT_STATE, NULL));
+	ASSERT_TRUE(carried_all(semester, AGENT_SCHEDULER_SEMESTER_START_ITEM_NAME " " AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME));
+	ASSERT_TRUE(wait_item(semester, AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, end, 5));
+}
+
+// SCHEDULER.md "Semesters": at most 64 semesters, the 65th is refused; the END of the current semester set to now leaves no semester current
+static void accounting_semester_limit_and_end_now(void) {
+	char message[INDIGO_VALUE_SIZE], start[32], end[32], name[16], text[256];
+	time_t first = time(NULL) - 100 * 86400;
+	for (int i = 0; i < 63; i++) {
+		snprintf(name, sizeof(name), "S%02d", i);
+		iso(first + i * 86400, start);
+		iso(first + (i + 1) * 86400 - 1, end);
+		REQUIRE(add_semester(name, start, end, "", INDIGO_OK_STATE, NULL));
+	}
+	REQUIRE(add_project("P", "", INDIGO_OK_STATE, NULL));
+	iso(time(NULL) - 3600, start);
+	REQUIRE(add_semester("Now", start, "", "", INDIGO_OK_STATE, NULL));
+	REQUIRE(set_hours("P", "now", "1", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item("AGENT_SCHEDULER_PROJECT_P", "Now", "1", 5));
+	ASSERT_TRUE(wait_item("AGENT_SCHEDULER_PROJECT_P", "S00", "", 5));
+	indigo_property *project = snapshot("AGENT_SCHEDULER_PROJECT_P");
+	REQUIRE(project != NULL);
+	ASSERT_EQ_INT(65, project->count);
+	ASSERT_STREQ("S00", project->items[1].name);
+	ASSERT_STREQ("Now", project->items[64].name);
+	indigo_release_property(project);
+	iso(time(NULL) + 86400, start);
+	REQUIRE(add_semester("Late", start, "", "", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Semester rejected: at most 64 semesters", message);
+	ASSERT_EQ_INT(-1, property_state("AGENT_SCHEDULER_SEMESTER_Late"));
+	REQUIRE(set_accounting(true));
+	ASSERT_TRUE(wait_state(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_CURRENT_SEMESTER_NAME_ITEM_NAME, "Now", 5));
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_CURRENT_SEMESTER_LEFT_ITEM_NAME, "open", 5));
+	ASSERT_TRUE(wait_project("P", "P | - | 1h00 | ", 5));
+	// END now: the semester has ended, none is current
+	iso(time(NULL), end);
+	REQUIRE(edit_semester("Now", NULL, end, INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item("AGENT_SCHEDULER_SEMESTER_Now", AGENT_SCHEDULER_SEMESTER_END_ITEM_NAME, end, 5));
+	ASSERT_TRUE(wait_state(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, INDIGO_ALERT_STATE, 10));
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_CURRENT_SEMESTER_LEFT_ITEM_NAME, "no current semester", 5));
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_CURRENT_SEMESTER_NAME_ITEM_NAME, "", 5));
+	snprintf(text, sizeof(text), "Semester 'Now' ended at %s, the balances of 1 projects were written", end);
+	ASSERT_TRUE(wait_message(text, 1, 10));
+	ASSERT_TRUE(wait_project("P", "P | - | - | ", 5));
+	// a deleted semester makes room for another
+	REQUIRE(delete_semester("S00", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_DELETE_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_SEMESTER_NAME_ITEM_NAME, "", 5));
+	REQUIRE(add_semester("Late", start, "", "", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_item("AGENT_SCHEDULER_PROJECT_P", "Late", "", 5));
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_CURRENT_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_CURRENT_SEMESTER_NEXT_ITEM_NAME, "Late", 5));
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_ADD_SEMESTER_PROPERTY_NAME, AGENT_SCHEDULER_ADD_SEMESTER_NAME_ITEM_NAME, "", 5));
+	ASSERT_TRUE(wait_item(AGENT_SCHEDULER_ADD_PROJECT_PROPERTY_NAME, AGENT_SCHEDULER_ADD_PROJECT_PROJECT_ITEM_NAME, "", 5));
+}
+
+// the last update of a property carried every item of it
+static bool carried_every_item(const char *property_name) {
+	char names[2048] = "";
+	indigo_property *property = snapshot(property_name);
+	if (property == NULL) {
+		fprintf(stderr, "%s is not defined\n", property_name);
+		return false;
+	}
+	for (int i = 0; i < property->count; i++) {
+		size_t used = strlen(names);
+		snprintf(names + used, sizeof(names) - used, "%s%s", i ? " " : "", property->items[i].name);
+	}
+	indigo_release_property(property);
+	return carried_all(property_name, names);
+}
+
+// a refused request is answered by an Alert update that carries every item with its kept value, so that a client rolls back what it shows
+static void refusals_carry_the_kept_values(void) {
+	char message[INDIGO_VALUE_SIZE], value[128];
+	// SETTINGS: a minimum altitude at or above the maximum
+	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
+	REQUIRE(settings != NULL);
+	double min_altitude = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME)->number.value;
+	indigo_release_property(settings);
+	REQUIRE(set_altitude_limits(60, 30, INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "Settings rejected: ") == message);
+	ASSERT_TRUE(carried_every_item(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME));
+	settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
+	REQUIRE(settings != NULL);
+	ASSERT_TRUE(indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME)->number.value == min_altitude);
+	indigo_release_property(settings);
+	// ADD_TASK: a name that exists
+	REQUIRE(upload("// @task Twice\n" BODY_WAIT(1)));
+	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Twice\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task rejected: a task named 'Twice' already exists", message);
+	ASSERT_TRUE(carried_every_item(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME));
+	// DELETE_TASK: an unknown task
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Nope", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Nope' not found", message);
+	ASSERT_TRUE(carried_every_item(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME));
+	// DATA_DIR: a relative BASE with a '..' folder keeps the base
+	REQUIRE(change_text(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME, "../up", INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "The relative base folder '../up' must not have") == message);
+	ASSERT_TRUE(carried_every_item(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME));
+	ASSERT_TRUE(item_value(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME, value));
+	ASSERT_STREQ("", value);
+	// AGENT_PAUSE_PROCESS and ABORT_TASK while the scheduler is stopped
+	unsigned before = revision(AGENT_PAUSE_PROCESS_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
+	REQUIRE(wait_property_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, before, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("The scheduler is not running", message);
+	ASSERT_TRUE(carried_every_item(AGENT_PAUSE_PROCESS_PROPERTY_NAME));
+	before = revision(AGENT_ABORT_PROCESS_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME, true);
+	REQUIRE(wait_property_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, before, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("The scheduler is not running, no task to abort", message);
+	ASSERT_TRUE(carried_every_item(AGENT_ABORT_PROCESS_PROPERTY_NAME));
+	indigo_property *process = snapshot(AGENT_ABORT_PROCESS_PROPERTY_NAME);
+	REQUIRE(process != NULL);
+	ASSERT_FALSE(indigo_get_item(process, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME)->sw.value);
+	indigo_release_property(process);
+}
+
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
@@ -14429,7 +14720,155 @@ static const indigo_test_case cases[] = {
 	{ "accounting_new_project_id_rule", accounting_new_project_id_rule },
 	{ "accounting_title_is_published_saved_and_restored", accounting_title_is_published_saved_and_restored },
 	{ "accounting_dotted_names_map_to_underscores", accounting_dotted_names_map_to_underscores },
+	{ "accounting_project_values_reach_the_clients", accounting_project_values_reach_the_clients },
+	{ "accounting_semester_limit_and_end_now", accounting_semester_limit_and_end_now },
+	{ "refusals_carry_the_kept_values", refusals_carry_the_kept_values },
 };
+
+// -------------------------------------------------------------------------------- Fresh client
+
+// after every case a client that connects afresh must get the values the observer, connected throughout, has received: an update that does not carry a change shows as a difference
+static indigo_client fresh_client;
+static indigo_property *fresh_properties[ARRAY_SIZE(cache)];
+static int fresh_count;
+static pthread_mutex_t fresh_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static indigo_result fresh_define(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (strcmp(property->device, AGENT)) {
+		return INDIGO_OK;
+	}
+	pthread_mutex_lock(&fresh_mutex);
+	int index = 0;
+	while (index < fresh_count && strcmp(fresh_properties[index]->name, property->name)) {
+		index++;
+	}
+	if (index < fresh_count) {
+		indigo_release_property(fresh_properties[index]);
+		fresh_properties[index] = indigo_copy_property(NULL, property);
+	} else if (fresh_count < (int)ARRAY_SIZE(fresh_properties)) {
+		fresh_properties[fresh_count++] = indigo_copy_property(NULL, property);
+	}
+	pthread_mutex_unlock(&fresh_mutex);
+	return INDIGO_OK;
+}
+
+static void release_fresh(void) {
+	pthread_mutex_lock(&fresh_mutex);
+	for (int i = 0; i < fresh_count; i++) {
+		indigo_release_property(fresh_properties[i]);
+	}
+	fresh_count = 0;
+	pthread_mutex_unlock(&fresh_mutex);
+}
+
+// the difference of the received copy from the fresh one, empty when they agree
+static void property_difference(const indigo_property *received, const indigo_property *fresh, char *difference, size_t size) {
+	*difference = 0;
+	if (received->type != fresh->type || received->count != fresh->count) {
+		snprintf(difference, size, "%s: type %d count %d received, type %d count %d fresh", fresh->name, received->type, received->count, fresh->type, fresh->count);
+		return;
+	}
+	if (received->state != fresh->state) {
+		snprintf(difference, size, "%s: state %d received, %d fresh", fresh->name, received->state, fresh->state);
+		return;
+	}
+	for (int i = 0; i < fresh->count; i++) {
+		const indigo_item *a = received->items + i, *b = fresh->items + i;
+		bool same = !strcmp(a->name, b->name);
+		switch (fresh->type) {
+			case INDIGO_TEXT_VECTOR:
+				same = same && !strcmp(indigo_get_text_item_value((indigo_item *)a), indigo_get_text_item_value((indigo_item *)b));
+				break;
+			case INDIGO_NUMBER_VECTOR:
+				same = same && a->number.value == b->number.value && (fresh->perm == INDIGO_RO_PERM || a->number.target == b->number.target);
+				break;
+			case INDIGO_SWITCH_VECTOR:
+				same = same && a->sw.value == b->sw.value;
+				break;
+			case INDIGO_LIGHT_VECTOR:
+				same = same && a->light.value == b->light.value;
+				break;
+			default:
+				break;
+		}
+		if (!same) {
+			if (fresh->type == INDIGO_TEXT_VECTOR) {
+				snprintf(difference, size, "%s.%s: '%.200s' received, %s.%s '%.200s' fresh", fresh->name, a->name, indigo_get_text_item_value((indigo_item *)a), fresh->name, b->name, indigo_get_text_item_value((indigo_item *)b));
+			} else {
+				snprintf(difference, size, "%s.%s: %g/%g/%d received, %s.%s %g/%g/%d fresh", fresh->name, a->name, a->number.value, a->number.target, a->sw.value, fresh->name, b->name, b->number.value, b->number.target, b->sw.value);
+			}
+			return;
+		}
+	}
+}
+
+// the properties of the agent a fresh client gets compared with those the observer received; false with the first difference
+static bool fresh_client_agrees(char *difference, size_t size) {
+	release_fresh();
+	static indigo_property all;
+	INDIGO_COPY_NAME(all.device, AGENT);
+	indigo_enumerate_properties(&fresh_client, &all);
+	*difference = 0;
+	pthread_mutex_lock(&fresh_mutex);
+	pthread_mutex_lock(&cache_mutex);
+	for (int i = 0; i < fresh_count && *difference == 0; i++) {
+		const observation *entry = NULL;
+		for (unsigned j = 0; j < ARRAY_SIZE(cache) && entry == NULL; j++) {
+			if (cache[j].property != NULL && !strcmp(cache[j].device, AGENT) && !strcmp(cache[j].name, fresh_properties[i]->name)) {
+				entry = cache + j;
+			}
+		}
+		if (entry == NULL) {
+			snprintf(difference, size, "%s: not received, a fresh client gets it", fresh_properties[i]->name);
+		} else {
+			property_difference(entry->property, fresh_properties[i], difference, size);
+		}
+	}
+	for (unsigned j = 0; j < ARRAY_SIZE(cache) && *difference == 0; j++) {
+		if (cache[j].property == NULL || strcmp(cache[j].device, AGENT)) {
+			continue;
+		}
+		bool found = false;
+		for (int i = 0; i < fresh_count && !found; i++) {
+			found = !strcmp(cache[j].name, fresh_properties[i]->name);
+		}
+		if (!found) {
+			snprintf(difference, size, "%s: received, a fresh client does not get it", cache[j].name);
+		}
+	}
+	pthread_mutex_unlock(&cache_mutex);
+	pthread_mutex_unlock(&fresh_mutex);
+	return *difference == 0;
+}
+
+// a difference may be an update on its way, it must stay for 5 s to count
+static void check_fresh_client(void) {
+	if (!scheduler_running) {
+		return;
+	}
+	strcpy(fresh_client.name, "Scheduler test fresh client");
+	fresh_client.version = INDIGO_VERSION_CURRENT;
+	fresh_client.define_property = fresh_define;
+	if (indigo_attach_client(&fresh_client) != INDIGO_OK) {
+		fprintf(stderr, "The fresh client cannot attach\n");
+		indigo_test_failures++;
+		return;
+	}
+	char difference[1024] = "";
+	bool agrees = false;
+	for (int i = 0; i < 100 && !agrees; i++) {
+		agrees = fresh_client_agrees(difference, sizeof(difference));
+		if (!agrees) {
+			indigo_usleep(50000);
+		}
+	}
+	indigo_detach_client(&fresh_client);
+	release_fresh();
+	if (!agrees) {
+		fprintf(stderr, "A fresh client differs from the client connected throughout: %s\n", difference);
+		indigo_test_failures++;
+	}
+}
 
 static const char *case_filter = NULL;
 
@@ -14476,6 +14915,15 @@ static int case_child(int index, const char *fixture) {
 		return 2;
 	}
 	int result = setup() ? indigo_run_tests("test_agent_scheduler", cases + index, 1) : 1;
+	if (result == 0 && indigo_test_failures == 0) {
+		check_fresh_client();
+	}
+	pthread_mutex_lock(&cache_mutex);
+	if (updates_without_definition > 0) {
+		fprintf(stderr, "The agent sent %d updates of properties not defined at the time, the first of %s\n", updates_without_definition, update_without_definition);
+		indigo_test_failures++;
+	}
+	pthread_mutex_unlock(&cache_mutex);
 	cleanup();
 	fflush(NULL);
 	return result || indigo_test_failures ? 1 : 0;

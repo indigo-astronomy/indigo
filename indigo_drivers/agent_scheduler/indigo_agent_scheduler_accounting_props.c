@@ -53,12 +53,16 @@
 
 // -------------------------------------------------------------------------------- Helpers
 
+// every item is sent, so that a client learns the kept values it has to roll back to
 static void refuse(indigo_device *device, indigo_property *property, const char *format, ...) {
 	char message[INDIGO_VALUE_SIZE];
 	va_list args;
 	va_start(args, format);
 	vsnprintf(message, sizeof(message), format, args);
 	va_end(args);
+	for (int i = 0; i < property->count; i++) {
+		property->items[i].do_update = true;
+	}
 	property->state = INDIGO_ALERT_STATE;
 	indigo_update_property(device, property, "%s", message);
 }
@@ -208,17 +212,14 @@ static void follow_layout(indigo_device *device) {
 	}
 }
 
-// an hours item updated in place
-static void update_hours_item(indigo_device *device, int project, int semester) {
-	indigo_property *property = ACC->project_properties[project];
+// the values of a defined project property, TITLE and the hours of every semester, set so that the next update sends the changed ones; called under the property mutex
+static void set_project_values(indigo_device *device, indigo_property *property, int project) {
 	char value[32];
-	hours_item_value(&LEDGER->cells[project][semester], value, sizeof(value));
-	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
-	indigo_item *item = indigo_get_item(property, SEMESTERS->slots[semester].name);
-	if (item != NULL) {
-		indigo_set_text_item_value(item, value);
+	indigo_set_text_item_value(property->items + 0, PROJECTS->slots[project].title);
+	for (int i = 0; i < SEMESTERS->count && 1 + i < property->count; i++) {
+		hours_item_value(&LEDGER->cells[project][SEMESTERS->order[i]], value, sizeof(value));
+		indigo_set_text_item_value(property->items + 1 + i, value);
 	}
-	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 }
 
 static void fill_semester_items(indigo_property *property, const scheduler_semester *semester) {
@@ -816,7 +817,7 @@ static void edit_project(indigo_device *device, int slot, indigo_property *reque
 	if (*error) {
 		// the kept values
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
-		fill_project_property(device, property, slot);
+		set_project_values(device, property, slot);
 		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 		refuse(device, property, "%s", error);
 		return;
@@ -833,7 +834,6 @@ static void edit_project(indigo_device *device, int slot, indigo_property *reque
 		const scheduler_allocation *after = &LEDGER->cells[slot][semester];
 		scheduler_ledger_allocation_text(project->id, SEMESTERS->slots[semester].name, &before, after, NULL, reason, sizeof(reason));
 		write_event(device, RECORD_KIND_ALLOCATION, project->id, false, 0, reason);
-		update_hours_item(device, slot, semester);
 		// "project '<id>' semester '<sem>' hours ..." becomes "Project '<id>' hours in '<sem>' ..."
 		char now_text[32], was[32];
 		scheduler_hours_text(after->hours, false, now_text, sizeof(now_text));
@@ -865,7 +865,7 @@ static void edit_project(indigo_device *device, int slot, indigo_property *reque
 		property = ACC->project_properties[slot];
 	} else {
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
-		fill_project_property(device, property, slot);
+		set_project_values(device, property, slot);
 		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 	}
 	property->state = INDIGO_OK_STATE;
