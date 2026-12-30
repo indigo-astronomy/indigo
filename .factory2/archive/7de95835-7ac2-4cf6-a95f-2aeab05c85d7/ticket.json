@@ -1,0 +1,414 @@
+{
+  "schema_version": 1,
+  "ticket_id": "7de95835-7ac2-4cf6-a95f-2aeab05c85d7",
+  "revision": 15,
+  "title": "Remaining camera drivers free the published image on disconnect (atik, dsi, mi, qhy, qhy2, qsi, ssag, touptek)",
+  "description": "Same defect as in ticket 567bc3d5: the driver frees PRIVATE_DATA->buffer on disconnect while CCD_IMAGE still refers to it, before indigo_ccd_change_property() deletes the property, and CCD_IMAGE_ITEM->blob.value is never cleared. Agents cache the item until the delete, and after a reconnect CCD_IMAGE is defined with the freed pointer. Affected by reading: ccd_atik, ccd_dsi, ccd_mi, ccd_qhy, ccd_qhy2, ccd_qsi, ccd_ssag and ccd_touptek, whose source is shared by the OEM drivers (altair, baccam, bresser, mallin, meade, ogma, omegonpro, rising, ssg, svb2). Fix as there: keep the buffer over the disconnect, free it and clear CCD_IMAGE_ITEM when the next session starts and on detach. Add the 'published image outlives disconnect' case (indigo_test/integration/ccd_retained_image.h) to the suites that exist. Also fix the load-sensitive test 'Recovery keeps a running guide pulse' in test_ccd_svb_sdk.c: it reads the state of GUIDER_GUIDE_RA without waiting for the end of the pulse, and fails under load with the old and the new driver alike.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-30T15:43:25.689714Z",
+  "status": "closed",
+  "branch": "ticket/7de95835-7ac2-4cf6-a95f-2aeab05c85d7",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a1be4410-5382-4fe2-bcd6-d4f8fafb50e1",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b83177ac-ad07-4761-baba-c26333cd49e7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T15:43:35.519889Z",
+          "last_activity_at": "2026-12-30T15:59:28.154140Z",
+          "ended_at": "2026-12-30T15:59:28.154140Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 952634.251,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T15:43:35.519889Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/7de95835-7ac2-4cf6-a95f-2aeab05c85d7"
+        },
+        {
+          "at": "2026-12-30T15:59:28.154140Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 952634.251,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d0e0c3db-4c48-4453-9b31-1b4ded2dbefb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T15:59:28.154284Z",
+          "last_activity_at": "2026-12-30T16:05:51.578753Z",
+          "ended_at": "2026-12-30T16:05:51.578753Z",
+          "outcome": {
+            "summary": "Read all eight drivers in source and generated form, the shared test client, the new cases and the SVB guide pulse case; regenerating the seven .driver files gave output identical to the checked-in files. No test was run by the reviewer. Judged by reading only: ccd_dsi entirely (no hardware-free suite), an open started by the guider or wheel after an image session, a camera reconnect while a sibling keeps the camera open (only touptek and altair have it in the new case), failed connections after an image session, and unplug while connected after an image. The other touptek OEM drivers share the source and were not run at this version. No hardware, Linux or Windows run.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 383424.469,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T15:59:28.154284Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T16:05:51.578753Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Read all eight drivers in source and generated form, the shared test client, the new cases and the SVB guide pulse case; regenerating the seven .driver files gave output identical to the checked-in files. No test was run by the reviewer. Judged by reading only: ccd_dsi entirely (no hardware-free suite), an open started by the guider or wheel after an image session, a camera reconnect while a sibling keeps the camera open (only touptek and altair have it in the new case), failed connections after an image session, and unplug while connected after an image. The other touptek OEM drivers share the source and were not run at this version. No hardware, Linux or Windows run."
+        }
+      ],
+      "result": {
+        "summary": "Read all eight drivers in source and generated form, the shared test client, the new cases and the SVB guide pulse case; regenerating the seven .driver files gave output identical to the checked-in files. No test was run by the reviewer. Judged by reading only: ccd_dsi entirely (no hardware-free suite), an open started by the guider or wheel after an image session, a camera reconnect while a sibling keeps the camera open (only touptek and altair have it in the new case), failed connections after an image session, and unplug while connected after an image. The other touptek OEM drivers share the source and were not run at this version. No hardware, Linux or Windows run.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 383424.469,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ef18297b-458f-41ae-9c28-b37303f022d6",
+      "event": "ticket/created",
+      "at": "2026-12-30T15:43:25.692594Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b7bef55c-9851-4696-9d99-889d6a9c799f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T15:43:26.059025Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "eb7580dc-086b-4171-b9d6-02bb3c1440a9",
+      "event": "task/progress",
+      "at": "2026-12-30T15:43:35.521609Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1be4410-5382-4fe2-bcd6-d4f8fafb50e1",
+      "text": "Implementation started on branch ticket/7de95835-7ac2-4cf6-a95f-2aeab05c85d7"
+    },
+    {
+      "event_id": "459c54ac-11fc-4e2b-bc5f-38ff6d897127",
+      "event": "ticket/started",
+      "at": "2026-12-30T15:43:35.524851Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/7de95835-7ac2-4cf6-a95f-2aeab05c85d7",
+      "base": "master"
+    },
+    {
+      "event_id": "9bd41251-6cff-4042-bae6-770e5e3f6c98",
+      "event": "task/progress",
+      "at": "2026-12-30T15:43:35.828234Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a1be4410-5382-4fe2-bcd6-d4f8fafb50e1",
+      "text": "Implementer started",
+      "attempt_id": "b83177ac-ad07-4761-baba-c26333cd49e7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "5bbd4f52-7ccf-4024-b7cd-248d9c98f1bb",
+      "event": "ticket/note",
+      "at": "2026-12-30T15:59:27.901653Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fix: <driver>_release_buffer clears CCD_IMAGE and frees the buffer right before the next session allocates its own and on detach; disconnect no longer frees it. Generated drivers from .driver with the unchanged generator, ccd_touptek by hand. Versions: atik 55, dsi 20, mi 41, qhy 43, qhy2 48, qsi 24, ssag 17, touptek 57 (shared by its OEM drivers). ccd_mi and ccd_qsi also freed the buffer on a failed connection; that would now free the image of the previous session, so it is removed. Consequence: a disconnected camera keeps its buffer until the next connection or detach, 128 MB allocated for qhy and qhy2. Tests: case 'published image outlives disconnect' fails with the old and passes with the new driver in the atik, mi, qhy, qhy2, qsi, ssag, touptek and altair suites, heap-use-after-free in the mi and ssag sanitizer builds. Recorded: atik 55/55, mi 19/19, qhy 40/40, qhy2 44/44, qsi 62/62 (x64 under Rosetta, the driver has no macOS arm64 build), ssag 14/14 (the first run failed because the new case ran before a case that expects to be the first; order fixed), touptek 37/37, altair 37/37, svb 67/67. ccd_dsi has no hardware-free suite: compiled and checked by reading only. SVB test 'Recovery keeps a running guide pulse' waits for the end of the pulse now: 96 of 96 loaded runs pass, 3 of 64 failed before. The ccd_atik package build fails in this worktree at install_name_tool because the worktree path is too long for the vendor dylib; the driver itself compiles. Seen outside this ticket, not analysed: buffers freed in indigo_linux_drivers/ccd_libcamera, indigo_mac_drivers/ccd_atik2, indigo_optional_drivers/ccd_andor and ccd_rpi.",
+      "tokens": null
+    },
+    {
+      "event_id": "a61abd8b-673e-44ff-81ee-f4c558063762",
+      "event": "task/progress",
+      "at": "2026-12-30T15:59:28.154349Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "77b9e4a8-ec56-414c-8504-7f1a2f932845",
+      "event": "review/started",
+      "at": "2026-12-30T15:59:28.155488Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "d3c484d1-7ff4-4946-baf2-71adcc091b63",
+      "event": "task/progress",
+      "at": "2026-12-30T15:59:35.541699Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c3e58709-2488-4a26-816e-d190064f38d5",
+      "event": "task/progress",
+      "at": "2026-12-30T15:59:35.583359Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5c493c3b-cd5b-4273-abf2-be5223cebeb8",
+      "event": "task/progress",
+      "at": "2026-12-30T15:59:35.585387Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c10655f9-3e1e-4f21-86ad-86887a02b615",
+      "event": "task/progress",
+      "at": "2026-12-30T16:03:36.172193Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "73836295-2185-44d9-9654-5274232d3913",
+      "event": "check/passed",
+      "at": "2026-12-30T16:03:36.175362Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "04a2bfc2f109021e45ba13c76b03b7013b2da1d0",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "dce1b15e-1f35-4466-9444-e4ee11879ca8",
+      "event": "task/progress",
+      "at": "2026-12-30T16:04:05.571291Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "text": "Reviewing buffer ownership in the eight camera drivers",
+      "attempt_id": "d0e0c3db-4c48-4453-9b31-1b4ded2dbefb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "dfd923d4-9a50-4418-b1b2-1c1d13478e5f",
+      "event": "task/progress",
+      "at": "2026-12-30T16:05:51.578892Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c38005c2-d943-44a4-b952-68a6a0381aa7",
+      "event": "review/passed",
+      "at": "2026-12-30T16:05:51.581190Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32e39fcf-1a0b-4599-a313-98087c5191c9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "04a2bfc2f109021e45ba13c76b03b7013b2da1d0",
+      "returned": 0
+    },
+    {
+      "event_id": "dc164f9e-d802-4804-9850-3dd412c0d05e",
+      "event": "ticket/closed",
+      "at": "2026-12-30T16:06:56.196804Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-30T16:06:56.196765Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9148f698c6001837c3dee22f0c39c0c058006481"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "04a2bfc2f109021e45ba13c76b03b7013b2da1d0",
+        "tree": "bc0de977ea0312b9930060c6ae970bb5054a7213",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T15:59:35.582566Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7de95835-7ac2-4cf6-a95f-2aeab05c85d7/bc0de977ea03-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "04a2bfc2f109021e45ba13c76b03b7013b2da1d0",
+        "tree": "bc0de977ea0312b9930060c6ae970bb5054a7213",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T16:03:36.170502Z",
+        "duration_s": 240.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/7de95835-7ac2-4cf6-a95f-2aeab05c85d7/bc0de977ea03-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read all eight drivers in source and generated form, the shared test client, the new cases and the SVB guide pulse case; regenerating the seven .driver files gave output identical to the checked-in files. No test was run by the reviewer. Judged by reading only: ccd_dsi entirely (no hardware-free suite), an open started by the guider or wheel after an image session, a camera reconnect while a sibling keeps the camera open (only touptek and altair have it in the new case), failed connections after an image session, and unplug while connected after an image. The other touptek OEM drivers share the source and were not run at this version. No hardware, Linux or Windows run.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "04a2bfc2f109021e45ba13c76b03b7013b2da1d0",
+        "tree": "bc0de977ea0312b9930060c6ae970bb5054a7213",
+        "at": "2026-12-30T16:05:51.578480Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-30T15:59:27.900135Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fix: <driver>_release_buffer clears CCD_IMAGE and frees the buffer right before the next session allocates its own and on detach; disconnect no longer frees it. Generated drivers from .driver with the unchanged generator, ccd_touptek by hand. Versions: atik 55, dsi 20, mi 41, qhy 43, qhy2 48, qsi 24, ssag 17, touptek 57 (shared by its OEM drivers). ccd_mi and ccd_qsi also freed the buffer on a failed connection; that would now free the image of the previous session, so it is removed. Consequence: a disconnected camera keeps its buffer until the next connection or detach, 128 MB allocated for qhy and qhy2. Tests: case 'published image outlives disconnect' fails with the old and passes with the new driver in the atik, mi, qhy, qhy2, qsi, ssag, touptek and altair suites, heap-use-after-free in the mi and ssag sanitizer builds. Recorded: atik 55/55, mi 19/19, qhy 40/40, qhy2 44/44, qsi 62/62 (x64 under Rosetta, the driver has no macOS arm64 build), ssag 14/14 (the first run failed because the new case ran before a case that expects to be the first; order fixed), touptek 37/37, altair 37/37, svb 67/67. ccd_dsi has no hardware-free suite: compiled and checked by reading only. SVB test 'Recovery keeps a running guide pulse' waits for the end of the pulse now: 96 of 96 loaded runs pass, 3 of 64 failed before. The ccd_atik package build fails in this worktree at install_name_tool because the worktree path is too long for the vendor dylib; the driver itself compiles. Seen outside this ticket, not analysed: buffers freed in indigo_linux_drivers/ccd_libcamera, indigo_mac_drivers/ccd_atik2, indigo_optional_drivers/ccd_andor and ccd_rpi.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9148f698c6001837c3dee22f0c39c0c058006481",
+      "tree": "bc0de977ea0312b9930060c6ae970bb5054a7213",
+      "base": "master",
+      "at": "2026-12-30T16:06:55.955583Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-30T15:43:25.689714Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-30T15:43:26.058719Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1336058.72,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 21,
+    "sha256": "7684618c9ee65c1f157e5cdf4c77cfc04634149765fbc3e7bbc29d3607cba5b4"
+  }
+}
