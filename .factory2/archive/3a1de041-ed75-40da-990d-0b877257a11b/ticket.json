@@ -1,0 +1,668 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3a1de041-ed75-40da-990d-0b877257a11b",
+  "revision": 34,
+  "title": "indigo_agent_scheduler: hours set on a project are not sent to connected clients",
+  "description": "Reproduced on a scratch test server: with the scheduler page open, hours set on AGENT_SCHEDULER_PROJECT_<id> (from indigo_prop_tool or the page) reach the agent (PROJECTS and a reload show them) but the agent's setTextVector updates of that property carry no items ('items': [ ]), so connected clients keep the old/empty values until they reload.\n\nCause: edit_project() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_accounting_props.c calls update_hours_item() (indigo_set_text_item_value marks do_update) and then fill_project_property(), which rebuilds every item with indigo_init_text_item(); that memsets the item (clearing do_update) and sets text.previous_value = value, so indigo_update_property() finds no changed item and sends none.\n\nFix: for an existing project property whose item layout is unchanged, update TITLE and hours values with indigo_set_text_item_value() (keeping change marks) instead of re-initialising the items; check the other callers of fill_project_property() and similar fill helpers in the accounting files for the same pattern (refusal path forces all items, title change redefines). Add an integration test in which a connected client observes the new hours values (and a cleared value) on the property after a change, not only the answer message. Bump DRIVER_VERSION.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-30T08:56:20.554838Z",
+  "status": "closed",
+  "branch": "ticket/3a1de041-ed75-40da-990d-0b877257a11b",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d606fd00-3ddf-4322-bdc4-444349f2d3d4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T08:56:59.246169Z",
+          "last_activity_at": "2026-12-30T09:34:43.883082Z",
+          "ended_at": "2026-12-30T09:34:43.883082Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2264636.913,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T08:56:59.246169Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3a1de041-ed75-40da-990d-0b877257a11b"
+        },
+        {
+          "at": "2026-12-30T09:34:43.883082Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2264636.913,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "91e590e1-5fe8-495f-8a0a-9bd9f24e8861",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T09:34:43.883115Z",
+          "last_activity_at": "2026-12-30T09:38:11.481537Z",
+          "ended_at": "2026-12-30T09:38:11.481537Z",
+          "outcome": {
+            "summary": "Read the full diff against scheduler_accounting; verified edit_project/set_project_values/refuse against indigo_update_property change detection, indigo_set_text_item_value and indigo_reject_change in indigo_libs/indigo_bus.c, and the JSON/XML adapters (indigo_json.c, indigo_xml.c send text/number/switch/light items by do_update; BLOBs ignore it and are not compared). The observer runs synchronously inside indigo_update_property before clear_previous_state, so do_update is exactly what the adapters see; lock order (client_mutex->cache_mutex, client_mutex->fresh_mutex, fresh_mutex->cache_mutex) has no cycle. Agent enumerate uses define_property_to_client, so the fresh-client enumeration does not refresh the observer. Audited item re-inits in indigo_drivers/agent_scheduler/*.c: only fill_project_property in edit_project re-initialised a defined property before an update. Did not rerun tests: make -C indigo_test test-agent-scheduler passed on this tree (command-1). Limits: observe_received still copies a whole property when an update arrives for an undefined/deleted entry, so an update-without-define defect would not be mimicked as a real client sees it; the fresh-client check compares only final state, not refusal rollbacks; reject() in indigo_agent_scheduler_commands.c still sends refusals without forcing items (outside this ticket's accounting scope).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 207598.422,
+          "tokens": null
+        },
+        {
+          "attempt_id": "6888b95a-901c-41a2-bee0-20e48e79f5c9",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-30T09:53:34.195226Z",
+          "last_activity_at": "2026-12-30T09:54:48.119523Z",
+          "ended_at": "2026-12-30T09:54:48.119523Z",
+          "outcome": {
+            "summary": "Round 2 read the diff 5e546e0f7..8cd43f220 (commands.c, test_agent_scheduler.c) against the base. Checked every Alert path in indigo_agent_scheduler_commands.c and the other scheduler sources: all request refusals go through reject() (agents/selectors, SETTINGS, ADD/URGENT/DELETE/RESET_TASK, task edit, TASK_COMMAND, START, PAUSE, CLEAR_HISTORY, RESTORE_STATE, DATA_DIR) or refuse_abort_task(); the remaining Alerts (stop/abort outcomes, hook failures, script errors, hook validation after accepted values, CURRENT_SEMESTER state) are outcomes, not refusals. Forcing do_update only resends the stored items, which for switches already satisfy their rule and for request properties are the emptied kept values; BUSY handling is unchanged (reject() still writes Alert as before; refuse_abort_task keeps Busy). The DATA_DIR message keeps its %% escapes through vsnprintf. Observer: find() allocates an entry, so updates for never-defined and deleted AGENT properties are both counted and fail the case; stand-in devices are excluded. Not rerun: the recorded command-1/whitespace checks on 8cd43f220 (394/394) and the implementer's without-fix failure of refusals_carry_the_kept_values were relied on, not reproduced. Note (preference, not a finding): reject()/refuse() duplicate most of the framework's indigo_reject_change(), which differs only in sending a message for a Busy property.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 73924.297,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T09:34:43.883115Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T09:38:11.481537Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Read the full diff against scheduler_accounting; verified edit_project/set_project_values/refuse against indigo_update_property change detection, indigo_set_text_item_value and indigo_reject_change in indigo_libs/indigo_bus.c, and the JSON/XML adapters (indigo_json.c, indigo_xml.c send text/number/switch/light items by do_update; BLOBs ignore it and are not compared). The observer runs synchronously inside indigo_update_property before clear_previous_state, so do_update is exactly what the adapters see; lock order (client_mutex->cache_mutex, client_mutex->fresh_mutex, fresh_mutex->cache_mutex) has no cycle. Agent enumerate uses define_property_to_client, so the fresh-client enumeration does not refresh the observer. Audited item re-inits in indigo_drivers/agent_scheduler/*.c: only fill_project_property in edit_project re-initialised a defined property before an update. Did not rerun tests: make -C indigo_test test-agent-scheduler passed on this tree (command-1). Limits: observe_received still copies a whole property when an update arrives for an undefined/deleted entry, so an update-without-define defect would not be mimicked as a real client sees it; the fresh-client check compares only final state, not refusal rollbacks; reject() in indigo_agent_scheduler_commands.c still sends refusals without forcing items (outside this ticket's accounting scope)."
+        },
+        {
+          "at": "2026-12-30T09:53:34.195226Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-30T09:54:48.119523Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2 read the diff 5e546e0f7..8cd43f220 (commands.c, test_agent_scheduler.c) against the base. Checked every Alert path in indigo_agent_scheduler_commands.c and the other scheduler sources: all request refusals go through reject() (agents/selectors, SETTINGS, ADD/URGENT/DELETE/RESET_TASK, task edit, TASK_COMMAND, START, PAUSE, CLEAR_HISTORY, RESTORE_STATE, DATA_DIR) or refuse_abort_task(); the remaining Alerts (stop/abort outcomes, hook failures, script errors, hook validation after accepted values, CURRENT_SEMESTER state) are outcomes, not refusals. Forcing do_update only resends the stored items, which for switches already satisfy their rule and for request properties are the emptied kept values; BUSY handling is unchanged (reject() still writes Alert as before; refuse_abort_task keeps Busy). The DATA_DIR message keeps its %% escapes through vsnprintf. Observer: find() allocates an entry, so updates for never-defined and deleted AGENT properties are both counted and fail the case; stand-in devices are excluded. Not rerun: the recorded command-1/whitespace checks on 8cd43f220 (394/394) and the implementer's without-fix failure of refusals_carry_the_kept_values were relied on, not reproduced. Note (preference, not a finding): reject()/refuse() duplicate most of the framework's indigo_reject_change(), which differs only in sending a message for a Busy property."
+        }
+      ],
+      "result": {
+        "summary": "Round 2 read the diff 5e546e0f7..8cd43f220 (commands.c, test_agent_scheduler.c) against the base. Checked every Alert path in indigo_agent_scheduler_commands.c and the other scheduler sources: all request refusals go through reject() (agents/selectors, SETTINGS, ADD/URGENT/DELETE/RESET_TASK, task edit, TASK_COMMAND, START, PAUSE, CLEAR_HISTORY, RESTORE_STATE, DATA_DIR) or refuse_abort_task(); the remaining Alerts (stop/abort outcomes, hook failures, script errors, hook validation after accepted values, CURRENT_SEMESTER state) are outcomes, not refusals. Forcing do_update only resends the stored items, which for switches already satisfy their rule and for request properties are the emptied kept values; BUSY handling is unchanged (reject() still writes Alert as before; refuse_abort_task keeps Busy). The DATA_DIR message keeps its %% escapes through vsnprintf. Observer: find() allocates an entry, so updates for never-defined and deleted AGENT properties are both counted and fail the case; stand-in devices are excluded. Not rerun: the recorded command-1/whitespace checks on 8cd43f220 (394/394) and the implementer's without-fix failure of refusals_carry_the_kept_values were relied on, not reproduced. Note (preference, not a finding): reject()/refuse() duplicate most of the framework's indigo_reject_change(), which differs only in sending a message for a Busy property.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 281522.719,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3c9a4c23-8fc7-424a-a200-a8d951c9fa31",
+      "event": "ticket/created",
+      "at": "2026-12-30T08:56:20.555473Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bca2d8b6-d12e-4cee-9c2f-715a89abe0af",
+      "event": "ticket/confirmed",
+      "at": "2026-12-30T08:56:49.454806Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "01482dde-242a-4f05-8784-82a993c23915",
+      "event": "task/progress",
+      "at": "2026-12-30T08:56:59.246321Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Implementation started on branch ticket/3a1de041-ed75-40da-990d-0b877257a11b"
+    },
+    {
+      "event_id": "61bff882-687b-483b-9f8c-f9a3794c4735",
+      "event": "ticket/started",
+      "at": "2026-12-30T08:56:59.247217Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3a1de041-ed75-40da-990d-0b877257a11b",
+      "base": "scheduler_accounting"
+    },
+    {
+      "event_id": "43d93cbd-3808-443e-a217-88fc123054b4",
+      "event": "task/progress",
+      "at": "2026-12-30T08:57:16.766695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Implementer launched",
+      "attempt_id": "d606fd00-3ddf-4322-bdc4-444349f2d3d4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "69bb1b0a-8caa-4857-8945-b612917d968d",
+      "event": "ticket/note",
+      "at": "2026-12-30T08:58:24.673266Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner addition: add tests for all properties and for corner cases. Scope as passed to the implementer: (1) every accounting property (ACCOUNTING, CURRENT_SEMESTER, PROJECTS, ADD/DELETE_SEMESTER, ADD/DELETE_PROJECT, ADJUST, SEMESTER_<name>, PROJECT_<id>) checked through the values a connected client receives in updates, with corner cases (first/last semester, open END fixed by a later semester, END now, deleting the current semester, 0 hours vs cleared, refused clear with USED > 0, negative remaining, adjust to below zero refused, title cleared/max length, '.' to '_' names, case-insensitive IDs, 64-semester limit, accounting off/on, restart/config round trip); (2) for all other scheduler agent properties, a generic check that a client connected throughout ends with the same values as a client that connects afresh, run after the scenarios, so this bug class is caught for every property.",
+      "tokens": null
+    },
+    {
+      "event_id": "9da18f27-273d-4aa1-b625-47ad6537c146",
+      "event": "task/progress",
+      "at": "2026-12-30T08:59:41.383605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Driver fix done; building library and archives in the worktree"
+    },
+    {
+      "event_id": "8f88acf3-bec1-47a3-80a8-c9a8f8dca2ac",
+      "event": "task/progress",
+      "at": "2026-12-30T09:01:44.567918Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Running test_agent_scheduler with wire-faithful observer and fresh-client check"
+    },
+    {
+      "event_id": "219d51b7-1ac5-4c06-a432-7eb24482cb57",
+      "event": "ticket/note",
+      "at": "2026-12-30T09:19:01.545496Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and result (implementer): the test observer now keeps what a remote client receives (an update merges only the items the bus marked do_update, as the JSON/XML adapters send them) and every case ends with a check that a fresh client (enumerate to a second client) gets the same agent property values as the observer connected throughout. Without the fix 11 of 26 existing accounting_ cases failed that way (e.g. AGENT_SCHEDULER_PROJECT_M31.2026B '' received, '1' fresh; accounting_project_properties_follow_the_semesters timed out on the hours value). New cases accounting_project_values_reach_the_clients and accounting_semester_limit_and_end_now failed without the fix (hours never received); with set_project_values but refuse() not forcing items, the refusal update carried no items (rollback not received). With the fix the whole test_agent_scheduler suite (391 cases before the two new ones) passed with the fresh-client check; it found no other property of the agent whose update misses a change. Other audit: fill_semester_items, build_projects/build_current (set_item), update_selector (re-inits only before a redefine) and the persist/commands temporary properties already track changes; only fill_project_property in edit_project re-initialised items of a defined property.",
+      "tokens": null
+    },
+    {
+      "event_id": "ab96a441-dd9a-421f-b7a6-77cc99aa27ce",
+      "event": "task/progress",
+      "at": "2026-12-30T09:19:01.654943Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Running configured flow check"
+    },
+    {
+      "event_id": "adff37c2-368f-4610-994c-001441053cdb",
+      "event": "task/progress",
+      "at": "2026-12-30T09:19:05.573226Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8bce421a-41a0-412c-903a-bf1191557dc5",
+      "event": "task/progress",
+      "at": "2026-12-30T09:19:05.693513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "84ff6ae9-1210-47fb-b9ba-5f583bbb8cde",
+      "event": "check/passed",
+      "at": "2026-12-30T09:19:05.698542Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5e546e0f7c82ae39cbc2b60829c22d791c5e674a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8e0edd8e-6f46-45ff-a562-1dac87a0433f",
+      "event": "task/progress",
+      "at": "2026-12-30T09:19:12.651110Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Running flow check --command make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "c5b4ad5a-80bc-4e37-b82b-56a7133e2ad6",
+      "event": "task/progress",
+      "at": "2026-12-30T09:19:12.820977Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "d84da9e6-0ab3-4004-b004-42d3b4adcd26",
+      "event": "task/progress",
+      "at": "2026-12-30T09:31:33.492473Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77681bbc-3dff-40d1-9421-ffce46e26e34",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "23a2ea02-6600-4897-94f2-f1cd88fea15f",
+      "event": "check/passed",
+      "at": "2026-12-30T09:31:33.497899Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5e546e0f7c82ae39cbc2b60829c22d791c5e674a",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "7fcbe766-e60b-4a4e-b718-873ffbf457e0",
+      "event": "task/progress",
+      "at": "2026-12-30T09:34:43.883177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a6601e11-0630-4999-9e4a-5091ccbdb84f",
+      "event": "review/started",
+      "at": "2026-12-30T09:34:43.883728Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "68ebabb9-600a-402e-90da-6019bb94f7fe",
+      "event": "task/progress",
+      "at": "2026-12-30T09:34:48.662171Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "text": "Reviewer launched",
+      "attempt_id": "91e590e1-5fe8-495f-8a0a-9bd9f24e8861",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8c66feb1-db94-41eb-acaa-6010e80166e7",
+      "event": "task/progress",
+      "at": "2026-12-30T09:38:11.481610Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e653f652-5c42-49bb-8fd3-4f09f539446e",
+      "event": "review/passed",
+      "at": "2026-12-30T09:38:11.482241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "5e546e0f7c82ae39cbc2b60829c22d791c5e674a",
+      "returned": 0
+    },
+    {
+      "event_id": "f008b7fe-991b-4e85-83c9-6267d9126357",
+      "event": "task/progress",
+      "at": "2026-12-30T09:40:51.868204Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Review follow-up: reject()/ABORT_TASK/DATA_DIR refusals force items; observer ignores undefined updates"
+    },
+    {
+      "event_id": "ab229c51-9178-4eb8-836f-22aec91c0ecb",
+      "event": "task/progress",
+      "at": "2026-12-30T09:40:52.132628Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7d627360-b1e6-4514-bee7-3ae98c858bd1",
+      "event": "task/progress",
+      "at": "2026-12-30T09:40:52.258628Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8bebb2c1-07f0-4645-8003-6020a30bfca1",
+      "event": "check/passed",
+      "at": "2026-12-30T09:40:52.264405Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8cd43f220f30abf7932128b063ee0750018bcbde",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2e71e68b-5bbc-45c4-b9a8-13b22efcbb35",
+      "event": "task/progress",
+      "at": "2026-12-30T09:40:58.274928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running flow check --command make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "c766c09d-e67a-4fab-8147-b19c4f8df74c",
+      "event": "task/progress",
+      "at": "2026-12-30T09:40:58.445435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "48ecd190-d5b1-4137-8f64-ebf6ae1d4f67",
+      "event": "task/progress",
+      "at": "2026-12-30T09:52:53.480198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ebc20bda-d1d8-49e4-bbca-00d6b5c91359",
+      "event": "check/passed",
+      "at": "2026-12-30T09:52:53.485935Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8cd43f220f30abf7932128b063ee0750018bcbde",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "bc418671-6f1e-4de1-b3ec-bb224fbb0c35",
+      "event": "ticket/note",
+      "at": "2026-12-30T09:53:05.523456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review follow-up (implementer): reject() in indigo_agent_scheduler_commands.c, refuse_abort_task() and the DATA_DIR base refusal (now through reject()) force every item, so non-accounting refusals carry the kept values. New case refusals_carry_the_kept_values (SETTINGS, ADD_TASK, DELETE_TASK, DATA_DIR, PAUSE, ABORT_TASK) failed before the change (SETTINGS refusal carried no item) and passes after. The observer ignores updates of properties it has no definition for (as a client does) and every case fails when the agent sent such an update; the full suite found none. test-agent-scheduler: 394 run, 394 passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "d789144d-0d51-4bb4-bd53-20aecdb9f114",
+      "event": "task/progress",
+      "at": "2026-12-30T09:53:34.195300Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e02ada4e-d4f0-4b05-9061-b109f7ec28a7",
+      "event": "review/started",
+      "at": "2026-12-30T09:53:34.195906Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ad076b7f-2655-42f5-97a7-2ba17f7ae1b8",
+      "event": "task/progress",
+      "at": "2026-12-30T09:53:38.576219Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "text": "Reviewer round 2 launched",
+      "attempt_id": "6888b95a-901c-41a2-bee0-20e48e79f5c9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f032602a-6f06-40a1-b320-2d301a1e83b6",
+      "event": "task/progress",
+      "at": "2026-12-30T09:54:48.119597Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "71339fb7-3a9d-4be5-87d1-62156c2a2569",
+      "event": "review/passed",
+      "at": "2026-12-30T09:54:48.120288Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aeeff6e-317c-468d-a19d-d7ea2169173c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8cd43f220f30abf7932128b063ee0750018bcbde",
+      "returned": 0
+    },
+    {
+      "event_id": "38d154bb-fb83-4b8f-8f54-3db6c070b234",
+      "event": "task/progress",
+      "at": "2026-12-30T09:54:48.239567Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Round 2 review recorded: pass"
+    },
+    {
+      "event_id": "32325caf-eea1-4ca6-9a56-94e3018eba1c",
+      "event": "ticket/closed",
+      "at": "2026-12-30T12:00:28.319897Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-30T12:00:28.319872Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6ca853d4d2fc7529609a7192af053ea618cbecf4"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_accounting",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5e546e0f7c82ae39cbc2b60829c22d791c5e674a",
+        "tree": "ca7f5734ba27acddbdc30cc6e26f23e4770cf485",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T09:19:05.692760Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/3a1de041-ed75-40da-990d-0b877257a11b/ca7f5734ba27-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "5e546e0f7c82ae39cbc2b60829c22d791c5e674a",
+        "tree": "ca7f5734ba27acddbdc30cc6e26f23e4770cf485",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T09:31:33.491706Z",
+        "duration_s": 740.7,
+        "log": "/tmp/factory-flow/3a1de041-ed75-40da-990d-0b877257a11b/ca7f5734ba27-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8cd43f220f30abf7932128b063ee0750018bcbde",
+        "tree": "1e31e288a3885803dead11ffda359bb8ab3ecd10",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T09:40:52.257763Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/3a1de041-ed75-40da-990d-0b877257a11b/1e31e288a388-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "8cd43f220f30abf7932128b063ee0750018bcbde",
+        "tree": "1e31e288a3885803dead11ffda359bb8ab3ecd10",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-30T09:52:53.479245Z",
+        "duration_s": 715.0,
+        "log": "/tmp/factory-flow/3a1de041-ed75-40da-990d-0b877257a11b/1e31e288a388-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Read the full diff against scheduler_accounting; verified edit_project/set_project_values/refuse against indigo_update_property change detection, indigo_set_text_item_value and indigo_reject_change in indigo_libs/indigo_bus.c, and the JSON/XML adapters (indigo_json.c, indigo_xml.c send text/number/switch/light items by do_update; BLOBs ignore it and are not compared). The observer runs synchronously inside indigo_update_property before clear_previous_state, so do_update is exactly what the adapters see; lock order (client_mutex->cache_mutex, client_mutex->fresh_mutex, fresh_mutex->cache_mutex) has no cycle. Agent enumerate uses define_property_to_client, so the fresh-client enumeration does not refresh the observer. Audited item re-inits in indigo_drivers/agent_scheduler/*.c: only fill_project_property in edit_project re-initialised a defined property before an update. Did not rerun tests: make -C indigo_test test-agent-scheduler passed on this tree (command-1). Limits: observe_received still copies a whole property when an update arrives for an undefined/deleted entry, so an update-without-define defect would not be mimicked as a real client sees it; the fresh-client check compares only final state, not refusal rollbacks; reject() in indigo_agent_scheduler_commands.c still sends refusals without forcing items (outside this ticket's accounting scope).",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "5e546e0f7c82ae39cbc2b60829c22d791c5e674a",
+        "tree": "ca7f5734ba27acddbdc30cc6e26f23e4770cf485",
+        "at": "2026-12-30T09:38:11.481512Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Round 2 read the diff 5e546e0f7..8cd43f220 (commands.c, test_agent_scheduler.c) against the base. Checked every Alert path in indigo_agent_scheduler_commands.c and the other scheduler sources: all request refusals go through reject() (agents/selectors, SETTINGS, ADD/URGENT/DELETE/RESET_TASK, task edit, TASK_COMMAND, START, PAUSE, CLEAR_HISTORY, RESTORE_STATE, DATA_DIR) or refuse_abort_task(); the remaining Alerts (stop/abort outcomes, hook failures, script errors, hook validation after accepted values, CURRENT_SEMESTER state) are outcomes, not refusals. Forcing do_update only resends the stored items, which for switches already satisfy their rule and for request properties are the emptied kept values; BUSY handling is unchanged (reject() still writes Alert as before; refuse_abort_task keeps Busy). The DATA_DIR message keeps its %% escapes through vsnprintf. Observer: find() allocates an entry, so updates for never-defined and deleted AGENT properties are both counted and fail the case; stand-in devices are excluded. Not rerun: the recorded command-1/whitespace checks on 8cd43f220 (394/394) and the implementer's without-fix failure of refusals_carry_the_kept_values were relied on, not reproduced. Note (preference, not a finding): reject()/refuse() duplicate most of the framework's indigo_reject_change(), which differs only in sending a message for a Busy property.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "8cd43f220f30abf7932128b063ee0750018bcbde",
+        "tree": "1e31e288a3885803dead11ffda359bb8ab3ecd10",
+        "at": "2026-12-30T09:54:48.119499Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-30T08:58:24.672648Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner addition: add tests for all properties and for corner cases. Scope as passed to the implementer: (1) every accounting property (ACCOUNTING, CURRENT_SEMESTER, PROJECTS, ADD/DELETE_SEMESTER, ADD/DELETE_PROJECT, ADJUST, SEMESTER_<name>, PROJECT_<id>) checked through the values a connected client receives in updates, with corner cases (first/last semester, open END fixed by a later semester, END now, deleting the current semester, 0 hours vs cleared, refused clear with USED > 0, negative remaining, adjust to below zero refused, title cleared/max length, '.' to '_' names, case-insensitive IDs, 64-semester limit, accounting off/on, restart/config round trip); (2) for all other scheduler agent properties, a generic check that a client connected throughout ends with the same values as a client that connects afresh, run after the scenarios, so this bug class is caught for every property.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T09:19:01.544983Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and result (implementer): the test observer now keeps what a remote client receives (an update merges only the items the bus marked do_update, as the JSON/XML adapters send them) and every case ends with a check that a fresh client (enumerate to a second client) gets the same agent property values as the observer connected throughout. Without the fix 11 of 26 existing accounting_ cases failed that way (e.g. AGENT_SCHEDULER_PROJECT_M31.2026B '' received, '1' fresh; accounting_project_properties_follow_the_semesters timed out on the hours value). New cases accounting_project_values_reach_the_clients and accounting_semester_limit_and_end_now failed without the fix (hours never received); with set_project_values but refuse() not forcing items, the refusal update carried no items (rollback not received). With the fix the whole test_agent_scheduler suite (391 cases before the two new ones) passed with the fresh-client check; it found no other property of the agent whose update misses a change. Other audit: fill_semester_items, build_projects/build_current (set_item), update_selector (re-inits only before a redefine) and the persist/commands temporary properties already track changes; only fill_project_property in edit_project re-initialised items of a defined property.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-30T09:53:05.522832Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review follow-up (implementer): reject() in indigo_agent_scheduler_commands.c, refuse_abort_task() and the DATA_DIR base refusal (now through reject()) force every item, so non-accounting refusals carry the kept values. New case refusals_carry_the_kept_values (SETTINGS, ADD_TASK, DELETE_TASK, DATA_DIR, PAUSE, ABORT_TASK) failed before the change (SETTINGS refusal carried no item) and passes after. The observer ignores updates of properties it has no definition for (as a client does) and every case fails when the agent sent such an update; the full suite found none. test-agent-scheduler: 394 run, 394 passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6ca853d4d2fc7529609a7192af053ea618cbecf4",
+      "tree": "1e31e288a3885803dead11ffda359bb8ab3ecd10",
+      "base": "scheduler_accounting",
+      "at": "2026-12-30T12:00:28.224364Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-30T08:56:20.554838Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-30T08:56:49.454773Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2546159.632,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 44,
+    "sha256": "a29899a35dba9865574fc04a54a117e27a4f942a3dc446d36b5ec81188311ddd"
+  }
+}
