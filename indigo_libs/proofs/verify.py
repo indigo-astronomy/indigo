@@ -20,6 +20,7 @@ MODULES = {
 	"Timer": "Timer.lifecycle",
 	"Polar": "Polar.second",
 	"Kepler": "Kepler.initial",
+	"PolynomialMin": "PolynomialMin.correct",
 }
 
 # Ask Lean about all compiled declarations, including private helpers. Inspect
