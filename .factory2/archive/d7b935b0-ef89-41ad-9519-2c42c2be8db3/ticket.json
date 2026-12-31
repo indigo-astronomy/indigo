@@ -1,0 +1,501 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d7b935b0-ef89-41ad-9519-2c42c2be8db3",
+  "revision": 25,
+  "title": "Prove Planner urgent reservation merging in Lean 4",
+  "description": "Add indigo_drivers/agent_planner/proofs/UrgentReservationMerge.lean and register it in the Xcode proofs group as text only. Reuse EarliestStart.lean to prove that reserve_urgent merging of chronological nonoverlapping urgent runs across gaps strictly shorter than the shortest ordinary duration preserves exactly the feasible starts of every ordinary candidate and the earliest_start result, including NO_TIME, with the same fixed occupancy and RESUME inputs. Cover the exact-fit boundary and chained merges. Document C correspondence, assumptions and reproducible verification with Lean 4.37.1. No changes to production code.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T10:18:37.529893Z",
+  "status": "closed",
+  "branch": "ticket/d7b935b0-ef89-41ad-9519-2c42c2be8db3",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "73862874-cbb1-4ced-bf71-bccc6d82bbf4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T10:19:02.280863Z",
+          "last_activity_at": "2026-12-31T10:22:10.710438Z",
+          "ended_at": "2026-12-31T10:22:10.710438Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 188429.575,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T10:19:02.280863Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/d7b935b0-ef89-41ad-9519-2c42c2be8db3"
+        },
+        {
+          "at": "2026-12-31T10:22:10.710438Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 188429.575,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "f4d63b90-5367-427d-a087-2fdba98920b6",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "244b4208-78a4-43db-b860-907a49da73b0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T10:22:10.710555Z",
+          "last_activity_at": "2026-12-31T10:22:57.721947Z",
+          "ended_at": "2026-12-31T10:22:57.721947Z",
+          "outcome": {
+            "summary": "Reviewed UrgentReservationMerge.lean lines 15–202 against indigo_agent_planner_plan.c lines 136–152, 345–370 and 453–511 and the imported EarliestStart model. Covered chained and exact-fit gaps, sorted occupancy, RESUME, feasible starts, earliest placement and NO_TIME. Inspected text-only Xcode registration at project.pbxproj lines 6060 and 17456. Relied on recorded strict Lean 4.37.1, project lint and whitespace checks for 173400195c without reruns. This is a model proof for completed chronological forecasts under the stated duration, sentinel and arithmetic assumptions. It excludes forecast selection, memory management and direct verification of compiled C.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 47011.392,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T10:22:10.710555Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T10:22:57.721947Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed UrgentReservationMerge.lean lines 15–202 against indigo_agent_planner_plan.c lines 136–152, 345–370 and 453–511 and the imported EarliestStart model. Covered chained and exact-fit gaps, sorted occupancy, RESUME, feasible starts, earliest placement and NO_TIME. Inspected text-only Xcode registration at project.pbxproj lines 6060 and 17456. Relied on recorded strict Lean 4.37.1, project lint and whitespace checks for 173400195c without reruns. This is a model proof for completed chronological forecasts under the stated duration, sentinel and arithmetic assumptions. It excludes forecast selection, memory management and direct verification of compiled C."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed UrgentReservationMerge.lean lines 15–202 against indigo_agent_planner_plan.c lines 136–152, 345–370 and 453–511 and the imported EarliestStart model. Covered chained and exact-fit gaps, sorted occupancy, RESUME, feasible starts, earliest placement and NO_TIME. Inspected text-only Xcode registration at project.pbxproj lines 6060 and 17456. Relied on recorded strict Lean 4.37.1, project lint and whitespace checks for 173400195c without reruns. This is a model proof for completed chronological forecasts under the stated duration, sentinel and arithmetic assumptions. It excludes forecast selection, memory management and direct verification of compiled C.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 47011.392,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "9dc7f988-0664-46d6-9ec2-6a9f4c4fc417",
+      "event": "ticket/created",
+      "at": "2026-12-31T10:18:37.531606Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "03924e83-b7ad-43db-9a29-a821912989ff",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T10:18:56.368257Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "951fde76-2d5d-4821-871c-724e1c4007bb",
+      "event": "task/progress",
+      "at": "2026-12-31T10:19:02.281104Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Implementation started on branch ticket/d7b935b0-ef89-41ad-9519-2c42c2be8db3"
+    },
+    {
+      "event_id": "27a19430-26dc-4614-958f-49ce62570bbf",
+      "event": "ticket/started",
+      "at": "2026-12-31T10:19:02.282579Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/d7b935b0-ef89-41ad-9519-2c42c2be8db3",
+      "base": "master"
+    },
+    {
+      "event_id": "f7568ea5-c31a-4b7f-8075-36a34eb95b4e",
+      "event": "task/progress",
+      "at": "2026-12-31T10:19:22.221428Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Launched implementer. Preparing a separate C comparison of merged and original reservations.",
+      "attempt_id": "73862874-cbb1-4ced-bf71-bccc6d82bbf4",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d31d00a2-71a2-4299-b841-c7a470e1a381",
+      "event": "task/progress",
+      "at": "2026-12-31T10:19:29.935663Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Mapping the urgent reservation loop to EarliestStart and planning strict Lean checks",
+      "attempt_id": "73862874-cbb1-4ced-bf71-bccc6d82bbf4",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "83740c00-b6cd-4fe5-aa23-633485fb81d7",
+      "event": "task/progress",
+      "at": "2026-12-31T10:19:54.142457Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Proving short-gap and chained merge invariants, then checking them with Lean 4.37.1"
+    },
+    {
+      "event_id": "509072fd-2d1f-4c07-9523-acfc8101b919",
+      "event": "task/progress",
+      "at": "2026-12-31T10:20:05.837886Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "C comparison over 87,568 schedules passed 2,451,904 free-slot and 14,711,424 earliest_start checks."
+    },
+    {
+      "event_id": "bc0eecbe-7b20-40da-acb7-a010994e894d",
+      "event": "task/progress",
+      "at": "2026-12-31T10:20:28.796121Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Preparing direct comparison of C merge outputs with the Lean model on a ten-second grid."
+    },
+    {
+      "event_id": "63c6c899-b8b1-4baf-9aa8-8be7dd033491",
+      "event": "task/progress",
+      "at": "2026-12-31T10:20:45.554881Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Lifting Free to sorted occupancy, RESUME feasibility and the earliest result with Lean"
+    },
+    {
+      "event_id": "126098ca-be91-4400-a543-ccaa3ce9449d",
+      "event": "task/progress",
+      "at": "2026-12-31T10:20:50.369915Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "All 43,784 C merge outputs on the ten-second grid matched evaluation of Lean mergeUrgent."
+    },
+    {
+      "event_id": "148a653a-ff1f-4184-9e55-534e200c7420",
+      "event": "task/progress",
+      "at": "2026-12-31T10:21:39.123303Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Registering the proof as text in Xcode and checking Lean, project syntax and whitespace"
+    },
+    {
+      "event_id": "b692faa7-c95b-4792-8f9e-818f41ac632b",
+      "event": "task/progress",
+      "at": "2026-12-31T10:21:54.533203Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Check command-1 started: plutil -lint indigo.xcodeproj/project.pbxproj && cd indigo_drivers/agent_planner/proofs && out=$(mktemp -d) && leanbin=\"$HOME/.elan/toolchains/leanpro"
+    },
+    {
+      "event_id": "1f6cfa0e-37f6-4c47-9c17-6c6d39f265d8",
+      "event": "task/progress",
+      "at": "2026-12-31T10:21:55.430032Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "71567faa-ef83-49ad-8ab2-1ecd7ee32d5b",
+      "event": "check/passed",
+      "at": "2026-12-31T10:21:55.432368Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "173400195c4d6bae32224cee02701b63eed4e433",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3cc9846f-c6f9-4fd4-b065-a1e6376a4155",
+      "event": "task/progress",
+      "at": "2026-12-31T10:21:58.811949Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4532ef3c-e43e-4fd9-992f-774d7ff0e4c9",
+      "event": "task/progress",
+      "at": "2026-12-31T10:21:58.835559Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f1f4a894-8f71-4e3b-a13f-235d97d31c54",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "47ecabe5-111a-4ca4-8967-404c97774179",
+      "event": "check/passed",
+      "at": "2026-12-31T10:21:58.837786Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "173400195c4d6bae32224cee02701b63eed4e433",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "ce48be0a-2202-4c88-b700-84e82382cf72",
+      "event": "ticket/note",
+      "at": "2026-12-31T10:22:03.652501Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Lean 4.37.1 strict checks passed for EarliestStart and UrgentReservationMerge. Printed dependencies are limited to propext, Classical.choice and Quot.sound. The proof models completed chronological forecasts, positive durations, nonnegative forecast starts to distinguish the zero sentinel and representable time_t operations. Sorted membership models occupy. This does not verify C execution, forecast selection or storage. No production code, runtime or hardware changes. Xcode lint and whitespace passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "7124c91b-b9a2-4bc8-a274-8fa7d85a43b9",
+      "event": "task/progress",
+      "at": "2026-12-31T10:22:10.710620Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f4d63b90-5367-427d-a087-2fdba98920b6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2b8f5b9f-a0e0-4a00-84a8-f35188190241",
+      "event": "review/started",
+      "at": "2026-12-31T10:22:10.711825Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "7b222226-2849-46a4-b283-793fea173add",
+      "event": "task/progress",
+      "at": "2026-12-31T10:22:22.751037Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f4d63b90-5367-427d-a087-2fdba98920b6",
+      "text": "Launched independent review of proof, C correspondence and Xcode registration.",
+      "attempt_id": "244b4208-78a4-43db-b860-907a49da73b0",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "770ded94-3b49-4850-a1c9-b0d1b23bb446",
+      "event": "task/progress",
+      "at": "2026-12-31T10:22:27.487095Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f4d63b90-5367-427d-a087-2fdba98920b6",
+      "text": "Reviewing the candidate diff, C correspondence and recorded verification evidence.",
+      "attempt_id": "244b4208-78a4-43db-b860-907a49da73b0",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "34161102-9226-4db7-ac13-1229106f8ff1",
+      "event": "task/progress",
+      "at": "2026-12-31T10:22:52.299521Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f4d63b90-5367-427d-a087-2fdba98920b6",
+      "text": "Lean 4.37.1 log confirms standard axioms only. The proof covers completed forecasts under documented time bounds, excluding C execution and storage."
+    },
+    {
+      "event_id": "62060435-89a5-4958-abb3-01a025ce7bf7",
+      "event": "task/progress",
+      "at": "2026-12-31T10:22:57.722032Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f4d63b90-5367-427d-a087-2fdba98920b6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "871a9626-1f48-4db6-a825-5c4789c7c349",
+      "event": "review/passed",
+      "at": "2026-12-31T10:22:57.723227Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f4d63b90-5367-427d-a087-2fdba98920b6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "173400195c4d6bae32224cee02701b63eed4e433",
+      "returned": 0
+    },
+    {
+      "event_id": "53932c7f-1b0e-4fd2-8d65-ece29fcb85cc",
+      "event": "ticket/closed",
+      "at": "2026-12-31T10:23:07.769059Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T10:23:07.769029Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6fe3b4cb06051d6dc6b11eebfa394eb1c0b20d7b"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "plutil -lint indigo.xcodeproj/project.pbxproj && cd indigo_drivers/agent_planner/proofs && out=$(mktemp -d) && leanbin=\"$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean\" && \"$leanbin\" --version && \"$leanbin\" -DwarningAsError=true -o \"$out/EarliestStart.olean\" EarliestStart.lean && LEAN_PATH=\"$out\" \"$leanbin\" -DwarningAsError=true UrgentReservationMerge.lean",
+        "commit": "173400195c4d6bae32224cee02701b63eed4e433",
+        "tree": "f0613b5257fa4e22a17bcdc977a07cbd016ba9aa",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T10:21:55.429086Z",
+        "duration_s": 0.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d7b935b0-ef89-41ad-9519-2c42c2be8db3/f0613b5257fa-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "173400195c4d6bae32224cee02701b63eed4e433",
+        "tree": "f0613b5257fa4e22a17bcdc977a07cbd016ba9aa",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T10:21:58.834800Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d7b935b0-ef89-41ad-9519-2c42c2be8db3/f0613b5257fa-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed UrgentReservationMerge.lean lines 15–202 against indigo_agent_planner_plan.c lines 136–152, 345–370 and 453–511 and the imported EarliestStart model. Covered chained and exact-fit gaps, sorted occupancy, RESUME, feasible starts, earliest placement and NO_TIME. Inspected text-only Xcode registration at project.pbxproj lines 6060 and 17456. Relied on recorded strict Lean 4.37.1, project lint and whitespace checks for 173400195c without reruns. This is a model proof for completed chronological forecasts under the stated duration, sentinel and arithmetic assumptions. It excludes forecast selection, memory management and direct verification of compiled C.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "173400195c4d6bae32224cee02701b63eed4e433",
+        "tree": "f0613b5257fa4e22a17bcdc977a07cbd016ba9aa",
+        "at": "2026-12-31T10:22:57.721847Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T10:22:03.651255Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Lean 4.37.1 strict checks passed for EarliestStart and UrgentReservationMerge. Printed dependencies are limited to propext, Classical.choice and Quot.sound. The proof models completed chronological forecasts, positive durations, nonnegative forecast starts to distinguish the zero sentinel and representable time_t operations. Sorted membership models occupy. This does not verify C execution, forecast selection or storage. No production code, runtime or hardware changes. Xcode lint and whitespace passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6fe3b4cb06051d6dc6b11eebfa394eb1c0b20d7b",
+      "tree": "f0613b5257fa4e22a17bcdc977a07cbd016ba9aa",
+      "base": "master",
+      "at": "2026-12-31T10:23:07.696943Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T10:18:37.529893Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T10:18:56.368032Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 235440.967,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "6837e0be304c82c103825654ef57bdb560b9d827514c425ae99f53cc57fb5287"
+  }
+}
