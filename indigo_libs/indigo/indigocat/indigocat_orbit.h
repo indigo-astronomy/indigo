@@ -85,7 +85,8 @@ INDIGO_EXTERN bool indigocat_orbit_from_mean_anomaly(double a, double e, double 
 /* Validate (finite values, q > 0, 0 <= e < 100, 0 <= i <= 180) and precompute the orbit; false on invalid elements */
 INDIGO_EXTERN bool indigocat_orbit_prepare(const indigocat_orbit_elements_s *elements, indigocat_orbit_s *orbit);
 
-/* Heliocentric position, J2000 equatorial, AU, at JDE (TT) */
+/* Heliocentric position, J2000 equatorial, AU, at JDE (TT). All coordinates are NaN if the solver
+ * cannot obtain a finite bracket or usable residual, or reaches its 100-iteration limit without meeting a stopping test. */
 INDIGO_EXTERN void indigocat_orbit_heliocentric(const indigocat_orbit_s *orbit, double JDE, cartesian_coords_s *position);
 
 /* Geocentric position of an observer, J2000 equatorial, AU, at JD (UT) */

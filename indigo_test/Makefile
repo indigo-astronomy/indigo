@@ -4304,7 +4304,7 @@ test-agent-alpaca-mapping: check-lib $(INTEGRATION_BUILD)/test_agent_alpaca_mapp
 $(UNIT_BUILD)/test_indigocat_corrections: unit/test_indigocat_corrections.c test_runner.h ../indigo_libs/indigocat/indigocat_nutation.c ../indigo_libs/indigocat/indigocat_sun.c $(BUILD_LIB)/libindigocat.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(LDFLAGS) $(BUILD_LIB)/libindigocat.a -lm -lpthread
 
-$(UNIT_BUILD)/test_indigocat_orbit: unit/test_indigocat_orbit.c test_runner.h $(BUILD_LIB)/libindigocat.a | $(UNIT_BUILD)
+$(UNIT_BUILD)/test_indigocat_orbit: unit/test_indigocat_orbit.c test_runner.h ../indigo_libs/indigocat/indigocat_kepler.h $(BUILD_LIB)/libindigocat.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(LDFLAGS) $(BUILD_LIB)/libindigocat.a -lm
 
 $(UNIT_BUILD)/test_indigocat_corrections_sanitize: unit/test_indigocat_corrections.c test_runner.h ../indigo_libs/indigocat/indigocat_nutation.c ../indigo_libs/indigocat/indigocat_sun.c $(BUILD_LIB)/libindigocat.a | $(UNIT_BUILD)

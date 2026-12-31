@@ -39,6 +39,7 @@
 // at 0.0067 AU is checked to 15" (4e-7 AU seen from 0.0067 AU is 12"); its parallax is checked separately as the difference of the topocentric and the
 // geocentric positions, in which the error of the Earth cancels.
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -46,6 +47,7 @@
 #include <indigo/indigocat/indigocat_orbit.h>
 #include <indigo/indigocat/indigocat_solar_system.h>
 
+#include "../../indigo_libs/indigocat/indigocat_kepler.h"
 #include "../test_runner.h"
 
 #define GAUSS_K		0.01720209895
@@ -120,6 +122,65 @@ static bool make_orbit(double q, double e, double i, double node, double peri, d
 	elements.peri = peri;
 	elements.tp = tp;
 	return indigocat_orbit_prepare(&elements, orbit);
+}
+
+// The final coordinates can mask a one-ULP overshoot. Check the actual unsigned solver exit.
+static void kepler_closed_bracket(void) {
+	indigocat_orbit_s orbit;
+	ASSERT_TRUE(make_orbit(0.9, 0, 0, 0, 0, 2451545, &orbit));
+	double target = GAUSS_K * (2451572 - orbit.elements.tp), high = target / orbit.elements.q;
+	kepler_state s;
+	ASSERT_EQ_INT(KEPLER_TINY, kepler_solve(&s, orbit.elements.q, orbit.elements.e, orbit.alpha, target, high));
+	ASSERT_TRUE(s.low == high && s.high == high && s.x == high);
+	// The historical proposal crossed the collapsed bracket by one ULP.
+	double step = -6.1679056923619811e-17;
+	ASSERT_TRUE(high - step == nextafter(high, INFINITY));
+	ASSERT_EQ_INT(KEPLER_TINY, kepler_propose(&s, step));
+	ASSERT_TRUE(s.x == high);
+	// Rounding back to the same endpoint must not send a near-root estimate halfway to zero.
+	s = (kepler_state){ 0, 1, 1 };
+	ASSERT_EQ_INT(KEPLER_TINY, kepler_propose(&s, DBL_EPSILON / 8));
+	ASSERT_TRUE(s.x == 1);
+	ASSERT_EQ_INT(KEPLER_TINY, kepler_propose(&s, DBL_EPSILON));
+	ASSERT_TRUE(s.x == 1 - DBL_EPSILON);
+	s = (kepler_state){ 1, nextafter(1, INFINITY), 1 };
+	ASSERT_EQ_INT(KEPLER_TINY, kepler_propose(&s, -2 * DBL_EPSILON));
+	ASSERT_TRUE(s.x == s.high);
+	ASSERT_EQ_INT(KEPLER_NARROW, kepler_propose(&s, NAN));
+	ASSERT_TRUE(s.low <= s.x && s.x <= s.high);
+}
+
+static void kepler_nonfinite_fallbacks(void) {
+	// Invalid proposals bisect without overflowing the sum of the endpoints.
+	kepler_state s = { DBL_MAX / 2, DBL_MAX, DBL_MAX };
+	ASSERT_EQ_INT(KEPLER_CONTINUE, kepler_propose(&s, INFINITY));
+	ASSERT_TRUE(s.low < s.x && s.x < s.high);
+	s = (kepler_state){ 1, 3, 3 };
+	ASSERT_EQ_INT(KEPLER_CONTINUE, kepler_propose(&s, 4));
+	ASSERT_TRUE(s.x == 2);
+	// A nonfinite residual at an interior probe supplies no sign. Both bounds must survive.
+	s = (kepler_state){ 2, 1000, 800 };
+	ASSERT_EQ_INT(KEPLER_CONTINUE, kepler_iteration(&s, 1, 2, -1, 10));
+	ASSERT_TRUE(s.low == 2 && s.high == 1000 && s.x == 401);
+	s = (kepler_state){ nextafter(800, 0), 1000, 800 };
+	ASSERT_EQ_INT(KEPLER_INVALID, kepler_iteration(&s, 1, 2, -1, 10));
+	ASSERT_TRUE(s.low == nextafter(800, 0) && s.high == 1000 && s.x == 800);
+	// Extreme parabola. The first x^3 overflows but the root and its residual are representable.
+	double target = GAUSS_K * 1e308, q = 1e203;
+	kepler_result result = kepler_solve(&s, q, 1, 0, target, target / q);
+	ASSERT_TRUE(result == KEPLER_EXACT || result == KEPLER_NARROW);
+	ASSERT_TRUE(s.low <= s.x && s.x <= s.high);
+	ASSERT_NEAR(1, (q * s.x + s.x * s.x * s.x / 6) / target, 4e-15);
+	// With a much larger starting interval even 100 probes cannot reach a finite residual.
+	ASSERT_EQ_INT(KEPLER_EXHAUSTED, kepler_solve(&s, 1, 1, 0, target, target));
+	ASSERT_TRUE(s.low == 0 && s.high == target && s.x == ldexp(target, -100));
+	indigocat_orbit_s orbit;
+	cartesian_coords_s r;
+	ASSERT_TRUE(make_orbit(1, 1, 0, 0, 0, 0, &orbit));
+	indigocat_orbit_heliocentric(&orbit, 1e308, &r);
+	ASSERT_TRUE(isnan(r.X) && isnan(r.Y) && isnan(r.Z));
+	indigocat_orbit_heliocentric(&orbit, NAN, &r);
+	ASSERT_TRUE(isnan(r.X) && isnan(r.Y) && isnan(r.Z));
 }
 
 // the true anomaly and the radius of a position in the orbit plane, and its distance from the plane
@@ -738,6 +799,8 @@ int main(void) {
 	const indigo_test_case tests[] = {
 		{ "earth_j2000_matches_horizons_vectors", earth_j2000_matches_horizons_vectors },
 		{ "existing_earth_agrees_with_j2000_earth", existing_earth_agrees_with_j2000_earth },
+		{ "kepler_closed_bracket", kepler_closed_bracket },
+		{ "kepler_nonfinite_fallbacks", kepler_nonfinite_fallbacks },
 		{ "kepler_solver_round_trip", kepler_solver_round_trip },
 		{ "parabolic_matches_barker", parabolic_matches_barker },
 		{ "mean_anomaly_conversion", mean_anomaly_conversion },

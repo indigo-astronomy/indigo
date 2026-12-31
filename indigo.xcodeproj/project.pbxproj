@@ -1473,6 +1473,7 @@
 		59111CCE285F4DE900E57194 /* indigocat_dynamical_time.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigocat_dynamical_time.c; sourceTree = "<group>"; };
 		59111CCF285F4DE900E57194 /* indigocat_saturn.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigocat_saturn.c; sourceTree = "<group>"; };
 		59111CD0285F4DE900E57194 /* indigocat_sun.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigocat_sun.c; sourceTree = "<group>"; };
+		C0DE20261222000000000008 /* indigocat_kepler.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigocat_kepler.h; sourceTree = "<group>"; };
 		C0DE20261222000000000001 /* indigocat_orbit.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigocat_orbit.c; sourceTree = "<group>"; };
 		59111CD1285F4DE900E57194 /* indigocat_dynamical_time.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigocat_dynamical_time.h; sourceTree = "<group>"; };
 		59111CD2285F4DE900E57194 /* indigocat_transform.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigocat_transform.c; sourceTree = "<group>"; };
@@ -6612,6 +6613,7 @@
 				59111CD7285F4DE900E57194 /* indigocat_pluto.c */,
 				59111CCF285F4DE900E57194 /* indigocat_saturn.c */,
 				59111CD0285F4DE900E57194 /* indigocat_sun.c */,
+				C0DE20261222000000000008 /* indigocat_kepler.h */,
 				C0DE20261222000000000001 /* indigocat_orbit.c */,
 				59111CD8285F4DE900E57194 /* indigocat_uranus.c */,
 				59111CE0285F4DEA00E57194 /* indigocat_venus.c */,

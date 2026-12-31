@@ -23,7 +23,8 @@ MODULES = {
 	"PolynomialMin": "PolynomialMin.correct",
 }
 
-# Keep the historical failure and the new grid-specific obligations visible.
+# Require the repaired bracket obligations and both historical counterexamples.
+KEPLER_WITNESSES = ("historical_overshoot", "tiny_exit", "midpoint", "proposed", "retry_safe", "retry_failed", "computed_run", "bounded")
 POLYNOMIAL_WITNESSES = ("wrong_well", "repaired_well", "half_bound", "carry_bound", "span_bound")
 
 # Ask Lean about all compiled declarations, including private helpers. Inspect
@@ -69,6 +70,7 @@ def main():
 			check("-o", out / f"{module}.olean", f"{module}.lean")
 		imports = "".join(f"import {name}\n" for name in MODULES)
 		witnesses = list(MODULES.items())
+		witnesses.extend(("Kepler", f"Kepler.{name}") for name in KEPLER_WITNESSES)
 		witnesses.extend(("PolynomialMin", f"PolynomialMin.{name}") for name in POLYNOMIAL_WITNESSES)
 		required = ", ".join(f"(`{mod}, `{name})" for mod, name in witnesses)
 		audit = out / "Audit.lean"

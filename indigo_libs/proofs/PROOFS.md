@@ -265,7 +265,8 @@ See both inverse tests in `test_align_math.c`.
 
 ### 12. [Universal Kepler equation](Kepler.lean)
 
-`indigocat/indigocat_orbit.c` · `indigocat_orbit_heliocentric`
+`indigocat/indigocat_orbit.c` · `indigocat_orbit_heliocentric` ·
+[`indigocat_kepler.h`](../indigocat/indigocat_kepler.h) · `kepler_solve`
 
 Use an exact complete ordered real field with q > 0, e ≥ 0,
 α = (1−e)/q, T = k |dt| ≥ 0 and C(x) = x³ c₃(α x²). Products specify
@@ -292,23 +293,39 @@ sign by one-sided continuity. Uniqueness holds on the entire nonnegative
 axis. Real completeness, those continuity consequences, elementary function
 identities and increment inequalities are explicit inputs to Lean.
 
-`shrink` uses the residual sign to move one bracket endpoint.
-`Proposal` accepts a finite interior Laguerre–Conway candidate and models
-bisection for any other candidate. The safety result holds independently
-of how the proposal was computed. A nonfinite **residual** is different.
-The C loop sets high to x and continues at the midpoint. This preserves
-the bracket only if x is already an upper bound. `Iter.overflow` exposes
-that additional hypothesis. `bounded` covers up to 100 iterations.
-Zero elapsed time gives x = 0. A zero residual selects the unique root,
-and the narrow-bracket test bounds the absolute error by its width limit
-(1e−15 times max(1,x)). Exhausting the cap carries no accuracy guarantee.
-The sign of dt is restored after solving for its magnitude.
+**Computed enclosure.** The solver starts at a finite nonnegative high
+with low = 0. A finite nonzero residual replaces one endpoint by x.
+For a finite proposal with |step| < 1e−12 max(1,x), `tiny_exit` proves
+that clamping the already rounded candidate to the new closed bracket
+preserves any in-range value, including a rounded endpoint, and returns
+an in-range value even if the bounds coincide. No midpoint jump occurs.
+Other proposals must be finite and strictly interior. A rejected proposal
+(including an unusable denominator) uses low + (high − low)/2.
+`midpoint` assumes that the rounded half-width is between zero and the
+full width, and that final addition rounds monotonically and fixes both
+representable endpoints. The midpoint can round to an endpoint.
 
-**Confirmed limit of the C implementation.** The tiny-step exit subtracts
-the step **before** checking the proposed point against the new bracket.
-`tiny_exit` proves containment in the bracket expanded by the step tolerance
-(1e−12 times max(1,x)) in exact arithmetic. Unconditional containment of
-the final double is false. With q = 0.9, e = 0, perihelion JD 2451545,
+A **nonfinite residual** supplies no sign. The solver tries
+low + (x − low)/2 and keeps both endpoints. `retry_safe` uses the actual
+strict interior check to show that x decreases while the bracket stays
+unchanged. If no such probe is obtained, `retry_failed` gives failure.
+`computed_run` proves containment of the unsigned iterate after at most
+100 updates under the midpoint assumptions, without any accuracy
+assumption on residual signs. The model overapproximates the updates
+through the last one and does not prove convergence. An unusable initial
+target or bound, a failed retry or exhaustion without a stopping test
+returns three NaNs through the existing void API. Zero elapsed time
+bypasses iteration with x = 0. The sign of dt is restored after solving.
+
+**Mathematical root.** Given a valid initial root bracket and agreement
+of the finite signs with the strictly increasing exact residual, `shrink`
+and `bounded` preserve the root too. A retry needs no upper-bound
+hypothesis on x. An exact zero selects the unique root, and a narrow
+bracket bounds the error by its width limit (1e−15 times max(1,x)).
+A tiny correction by itself provides no such root error bound.
+
+**Historical counterexample.** The old tiny-step exit subtracted the
+step without checking the proposal. With q = 0.9, e = 0, perihelion JD 2451545,
 JDE 2451572 and the other elements zero, a diagnostic of the original
 prepare, Stumpff and solver code built with Clang -O2, also with contraction
 disabled, found at iteration zero
@@ -319,11 +336,16 @@ step = -6.1679056923619811e-17
 x - step = 0.51606296850000011
 ```
 
-This is one representable value above high. It does not by itself establish
-an inaccurate orbit. The exact proof leaves the short Stumpff polynomials,
-floating sign errors, overflow classification and final spatial coordinates
-outside its scope. See `kepler_solver_round_trip`, `parabolic_matches_barker`
-and the ephemeris comparisons in `test_indigocat_orbit.c`.
+This is one representable value above high. `historical_overshoot`
+compares the observed old and clamped exits in units of 2⁻⁵³.
+The repaired exit equals high. This discrepancy alone establishes no
+material position error. The proof does not verify binary64 rounding,
+the Stumpff approximations, libm, finite sign accuracy or spatial
+coordinates. The audit requires the counterexample, the proposal and
+retry guarantees and both run invariants. See `kepler_closed_bracket`,
+`kepler_nonfinite_fallbacks`, `kepler_solver_round_trip`,
+`parabolic_matches_barker` and the ephemeris comparisons in
+[`test_indigocat_orbit.c`](../../indigo_test/unit/test_indigocat_orbit.c).
 
 ### 13. [Polynomial minimum](PolynomialMin.lean)
 
