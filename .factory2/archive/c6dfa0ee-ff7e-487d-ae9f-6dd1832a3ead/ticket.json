@@ -1,0 +1,1163 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead",
+  "revision": 82,
+  "title": "Verify 16 Guider Agent algorithms with Lean 4 and resolve five findings",
+  "description": "One ticket for all 16 Lean 4 modules and the five findings from the Guider Agent analysis. Keep the proofs together in indigo_drivers/agent_guider/proofs/ following the Planner and Platesolver conventions. Map the definitions and theorems to indigo_agent_guider.c, indigo_libs/indigo_raw_utils.c and indigo_libs/indigo_gp_guider.c and to the relevant guider documentation.\n\nControllers and pulse generation\n1. PIController. Verify the proportional and finite-history integral contributions, startup, rejection of outliers, threshold and stability conditions for an explicitly idealized loop.\n2. Hysteresis. Prove the recurrence for the stored output, deadband behavior and bounds and convergence under stated gain and input assumptions.\n3. LinearTrend. Prove chronological history order, least-squares slope, sign guard, proportional fallback, outlier handling and reset after repeated rejections.\n4. ResistSwitch. Verify direction voting, threshold equality cases, worsening-trend requirement, fast switching and suppression of wrong-side pulses.\n5. PulseLimits. Verify signed conversion from pixels to seconds, axis limits, DEC modes, zero speed and sign reversal. Distinguish the limited correction from the actual pulse after DEC backlash in ordinary and AO guiding.\n6. GuideCycleTime. Verify the nominal lower bound, smoothing range, outlier rejection, reseeding after three consecutive rejections and handling of settings changes.\n\nGeometry and calibration\n7. AxisTransform. Prove orthogonality, inverse, norm and sign conventions for XY and RA/DEC, including known and unknown pier sides, meridian flip and optional DEC reversal.\n8. CalibrationStep. Prove ordering of target drift bounds, step selection and rounding, limits and finite termination of repeated pulse lengthening.\n9. MultistarReduction. Verify accepted samples, ordinary and sqrt(SNR)-weighted means, positive denominator assumptions, permutation invariance and recovery of a common displacement.\n10. DitherGeometry. Verify random and spiral bounds, quadrant order and period, zero amount, randomized variants and RA-only projection preserving magnitude with zero DEC component.\n\nStatistics and image processing\n11. DitherSettling. Verify post-dither sample count, paired residual history, RMSE window and denominator, thresholds by DEC mode and completion, abort and timeout transitions in guide and AO paths.\n12. CorrectionResponse. Verify circular-buffer order, median and MAD, clipping, low-variation handling and the [-1,1] bound for lag-one autocorrelation.\n13. DarkMedian. Verify Quickselect termination, order statistics, odd and even median conventions, histogram median, defect-neighbour selection and saturation for dark subtraction.\n\nAdaptive optics and predictive guiding\n14. AOQuantization. Verify rounding, residual bound and cumulative correction for positive quantum, resets, continuous mode and travel limits after quantization.\n15. AOOffload. Verify smoothing, trigger and release hysteresis, ordinary offload towards centre, urgent handling, and conditions for dispatching another pulse.\n16. PredictivePEC. Verify prediction weight bounds, single and multi-kernel stage gating, session retention and reset, and dither phase updates and settling.\n\nReproduce and resolve these five findings within the same ticket. Add deterministic regressions for confirmed defects and document intended behavior when a proposed unconditional property is false.\n1. DITHERING_LIMIT allows 1 to 50 but MAX_STACK is 20. Both paths can sum 20 squared residuals and divide by 50. For constant 1 px residuals the formula gives 0.632 px instead of 1. Test the 20/21 boundary and 50 and correct the window and denominator.\n2. Dither start clears sums without resetting rmse_count. The integral filter can reject X and Y independently, and zero rounded RMSE can clear the active flag before the minimum frame count. Ensure only paired post-dither measurements count and completion respects the requested minimum even for zero residuals and repeated dithers.\n3. Linear Trend at 150 percent gain returned -0.75 px for a final drift of 0.5 px in the existing library with samples 0.125, 0.25, 0.375, 0.5 and threshold 0.2. Reconcile the source comment with the supported gain range and documented fallback. Avoid silently restricting valid tuning.\n4. Independent caps of 0.9 times selection radius allow a displacement of (9,9) at radius 10, with norm 12.73. Check actual centroid window geometry, rotations and the intended selection guarantee before deciding whether the behavior or description needs correction.\n5. For RA-only dithering at angle zero a request of (3,4) becomes (5,0) while the GP notification projects the original request to 3. Check the effective signed movement and absolute versus incremental offsets over successive dithers in PPEC and MKGP. Correct any confirmed phase discrepancy.\n\nProvide a single reproducible Lean replay command, checked theorems without sorry or unjustified axioms, explicit assumptions and limits, and targeted C unit and simulator evidence. Reproduce failures before fixes and rerun the same cases afterward. Update relevant documentation, Xcode references and affected driver versions. Separate the exact models from floating-point and device behavior. Full physical mount convergence and numerical certification of Gaussian process regression are outside this scope.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T11:17:16.641356Z",
+  "status": "closed",
+  "branch": "ticket/c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "65d04e54-94b8-487c-9c33-8d1b2be2af41",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T11:17:54.091142Z",
+          "last_activity_at": "2026-12-31T12:27:01.996677Z",
+          "ended_at": "2026-12-31T12:27:01.996677Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 4147905.535,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4ab21cfb-ad65-48df-9cd2-45b4c2f2d050",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:29:04.747106Z",
+          "last_activity_at": "2026-12-31T12:59:30.309386Z",
+          "ended_at": "2026-12-31T12:59:30.309386Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1825562.28,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T11:17:54.091142Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead"
+        },
+        {
+          "at": "2026-12-31T12:27:01.996677Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-31T12:29:04.747106Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-31T12:59:30.309386Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 5973467.815,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "70b566b1-9f87-4eef-a4ec-f51b09a50092",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-31T12:27:01.996817Z",
+          "last_activity_at": "2026-12-31T12:29:04.747003Z",
+          "ended_at": "2026-12-31T12:29:04.747003Z",
+          "outcome": {
+            "summary": "1. High. The new signed GP increments (indigo_agent_guider.c:5781–5784) can move a timestamp backwards, including when a direct write replaces a positive offset with a negative one. update_gp sizes its grid from the last timestamp at indigo_gp_guider.c:1099, but regularize_dataset guards capacity only while dithering_active at line 1026. A prior timestamp can remain later than the new endpoint after settling clears that flag. This risks writing past the allocated grid on the next inference. Apply the existing capacity/failure path unconditionally or otherwise bound every output write independently of dithering_active. Cover a descending endpoint and transition out of proportional mode with a deterministic regression.\n2. PredictivePEC.lean:69–74 and INDIGO_GUIDER_CORRECTION_MODES.md:219 promise a further proportional response on every successful settlement. gp_result clears dithering_active on the 60th call, and indigo_gp_guider_dither_settle_done only sets dither_steps to 1 without reactivating it (indigo_gp_guider.c:1653–1663,1996–2002). A success on or after call 60 therefore has no further proportional call. Model the active state or an equivalent effective count, prove the early and late signal cases, and qualify the documentation.\n3. indigo_agent_guider.c:948–960 and 5771–5786. The timer polls a global marker without identifying its request. A direct replacement just before a trigger times out starts a fresh window, but the old timer then clears the new window and increments its generation. This bypasses its minimum frame count and can resume AO correction prematurely. An abort and restart between polls can also turn a previous trigger into apparent success. Associate trigger polling with its own operation/session and report a superseded trigger without clearing another window. Cover replacement before timeout.\n4. indigo_agent_guider.c:1564–1571,1821,4461. The streaming gate still compares unsynchronized X/Y values only. If the reference changes A to B to A bet",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 122750.186,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cab48e06-1295-4e7c-8e80-8780bd5b91a4",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:59:30.309672Z",
+          "last_activity_at": "2026-12-31T13:00:03.241142Z",
+          "ended_at": "2026-12-31T13:00:03.241142Z",
+          "outcome": {
+            "summary": "Reviewed all changes since 8d572d574, including GP resampling capacity and failure handling, early and late settlement, trigger replacement and restart, stream generation gating, new deterministic tests, model correspondence and documentation. Relied on recorded macOS arm64 evidence for 243 simulator cases, 15 sanitizer cases, Lean replay and axioms for 180 theorems, unit and whitespace checks. No independent reruns, physical hardware, Linux, Windows, general numerical GP or scheduler verification.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 32931.47,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:27:01.996817Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:29:04.747003Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "1. High. The new signed GP increments (indigo_agent_guider.c:5781–5784) can move a timestamp backwards, including when a direct write replaces a positive offset with a negative one. update_gp sizes its grid from the last timestamp at indigo_gp_guider.c:1099, but regularize_dataset guards capacity only while dithering_active at line 1026. A prior timestamp can remain later than the new endpoint after settling clears that flag. This risks writing past the allocated grid on the next inference. Apply the existing capacity/failure path unconditionally or otherwise bound every output write independently of dithering_active. Cover a descending endpoint and transition out of proportional mode with a deterministic regression.\n2. PredictivePEC.lean:69–74 and INDIGO_GUIDER_CORRECTION_MODES.md:219 promise a further proportional response on every successful settlement. gp_result clears dithering_active on the 60th call, and indigo_gp_guider_dither_settle_done only sets dither_steps to 1 without reactivating it (indigo_gp_guider.c:1653–1663,1996–2002). A success on or after call 60 therefore has no further proportional call. Model the active state or an equivalent effective count, prove the early and late signal cases, and qualify the documentation.\n3. indigo_agent_guider.c:948–960 and 5771–5786. The timer polls a global marker without identifying its request. A direct replacement just before a trigger times out starts a fresh window, but the old timer then clears the new window and increments its generation. This bypasses its minimum frame count and can resume AO correction prematurely. An abort and restart between polls can also turn a previous trigger into apparent success. Associate trigger polling with its own operation/session and report a superseded trigger without clearing another window. Cover replacement before timeout.\n4. indigo_agent_guider.c:1564–1571,1821,4461. The streaming gate still compares unsynchronized X/Y values only. If the reference changes A to B to A bet"
+        },
+        {
+          "at": "2026-12-31T12:59:30.309672Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T13:00:03.241142Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed all changes since 8d572d574, including GP resampling capacity and failure handling, early and late settlement, trigger replacement and restart, stream generation gating, new deterministic tests, model correspondence and documentation. Relied on recorded macOS arm64 evidence for 243 simulator cases, 15 sanitizer cases, Lean replay and axioms for 180 theorems, unit and whitespace checks. No independent reruns, physical hardware, Linux, Windows, general numerical GP or scheduler verification."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed all changes since 8d572d574, including GP resampling capacity and failure handling, early and late settlement, trigger replacement and restart, stream generation gating, new deterministic tests, model correspondence and documentation. Relied on recorded macOS arm64 evidence for 243 simulator cases, 15 sanitizer cases, Lean replay and axioms for 180 theorems, unit and whitespace checks. No independent reruns, physical hardware, Linux, Windows, general numerical GP or scheduler verification.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 155681.656,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ac536be5-11e9-47ad-9ea6-1c5bbc69b7c7",
+      "event": "ticket/created",
+      "at": "2026-12-31T11:17:16.642938Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9fe262bb-e661-45bd-a1d7-b373518b86da",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T11:17:42.786723Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "783ab6e2-2167-41a6-a43a-ebbc481d3934",
+      "event": "task/progress",
+      "at": "2026-12-31T11:17:54.091438Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Implementation started on branch ticket/c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead"
+    },
+    {
+      "event_id": "3fd3e560-8288-4df5-b5d7-d9fa4aef569e",
+      "event": "ticket/started",
+      "at": "2026-12-31T11:17:54.093085Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead",
+      "base": "master"
+    },
+    {
+      "event_id": "52fb0fac-1708-4eea-b84c-bb038a8cd943",
+      "event": "task/progress",
+      "at": "2026-12-31T11:18:13.295765Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Launched the implementer for the 16 Guider proofs and five findings.",
+      "attempt_id": "65d04e54-94b8-487c-9c33-8d1b2be2af41",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "62d862fb-a6ef-4169-aa28-a1b6a92095f0",
+      "event": "task/progress",
+      "at": "2026-12-31T11:18:18.966020Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Tracing guider control and planning deterministic C, simulator and Lean tests",
+      "attempt_id": "65d04e54-94b8-487c-9c33-8d1b2be2af41",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "13f74a66-636e-47c3-8cf6-cebd0300b272",
+      "event": "task/progress",
+      "at": "2026-12-31T11:18:30.424126Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Building native libraries, Guider Agent and CCD simulator and running baseline tests"
+    },
+    {
+      "event_id": "71af9853-cdc4-4ef7-81d9-fc29ded15cf3",
+      "event": "task/progress",
+      "at": "2026-12-31T11:19:41.818841Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Adding reproducible actual-function tests for paired residuals, offsets, gain and zero spiral"
+    },
+    {
+      "event_id": "8068eb37-3130-4dbf-9f2a-6e786c4d7cdf",
+      "event": "task/progress",
+      "at": "2026-12-31T11:20:14.295665Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Running baseline C probes through the real agent property and statistics handlers"
+    },
+    {
+      "event_id": "6616bd80-a47e-40e6-9489-d66d2f90d981",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:20:49.731366Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Specification, baseline and verification plan (macOS arm64, no hardware): Guider is a portable hand-written bus agent (no generated code or vendor protocol). Changes confined to existing reference offsets, statistics, GP timing and documentation. Current timer and capture workers race, both statistics paths read independently filtered PI history, selection is an inclusive XY square, trend has 0–150% gain. Baseline make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && INDIGO_TEST_CASE_FILTER=dither make -C indigo_test test-agent-guider passed 8/8 after retrying outside sandbox due to native dependency errors. Probes in test_agent_guider_cleanup via make -C indigo_test build/integration/test_agent_guider_cleanup: 20/21/50 unit residuals yielded 1/.976/.632, (5,7) ignored. Starting from count 2 gave 3 and inactive on first zero of five. Direct (3,4) applied (5,0) without GP notification, trigger (-1,1) projected to -1 rather than -sqrt(2) at rate 2. Randomized zero generated (.038,-.413). Per-axis cap (9,9) reached 12.728 along X after rotation. test_raw_image confirmed -.75 at 150%. Plan: unify paired settling, serialize resets and stale frame exclusion, notify GP using effective increments, preserve documented gains and heuristic limits, replay exact Std proofs and repeat native probes, simulator and configured checks. No transport, UI or property additions.",
+      "tokens": null
+    },
+    {
+      "event_id": "b70e3e4e-bd97-4853-89ba-05bcfefae1ee",
+      "event": "task/progress",
+      "at": "2026-12-31T11:20:56.205636Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Unifying guide and AO settling and handing signed offset changes to the GP worker"
+    },
+    {
+      "event_id": "86c3f9de-01bc-43d8-ba69-a70693984856",
+      "event": "task/progress",
+      "at": "2026-12-31T11:22:52.479956Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Replaying native regressions and simulator dither cases on corrected statistics"
+    },
+    {
+      "event_id": "3b3239dd-a321-46e4-a6d4-d4af46e53e17",
+      "event": "task/progress",
+      "at": "2026-12-31T11:23:08.862709Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Checking corrected max-axis expectations for 20, 21 and 50 sample windows"
+    },
+    {
+      "event_id": "43a6d0d3-452a-4d24-99a6-d0bdcd8c9af9",
+      "event": "task/progress",
+      "at": "2026-12-31T11:23:48.484932Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Diagnosing simulator timeout with direct traces of post-dither thresholds and measured residuals"
+    },
+    {
+      "event_id": "915eb8c0-9962-4075-b85e-163fd4ed133f",
+      "event": "task/progress",
+      "at": "2026-12-31T11:24:25.497592Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Restoring final window as the RMSE seed and running the recorded non-interactive simulator suite"
+    },
+    {
+      "event_id": "001ac24f-910b-4a4a-8770-b1ccf537b700",
+      "event": "task/progress",
+      "at": "2026-12-31T11:24:35.511874Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Writing and replaying exact Std models for PI, hysteresis, trend, voting, pulses and timing"
+    },
+    {
+      "event_id": "cd5c2d6e-8fa8-4ea0-b94b-2ac9da768187",
+      "event": "task/progress",
+      "at": "2026-12-31T11:27:09.782699Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Checking calibration, multistar reduction, geometry and dither transitions with Lean"
+    },
+    {
+      "event_id": "73675fde-fef3-4df0-ac0d-654aee42d3b3",
+      "event": "task/progress",
+      "at": "2026-12-31T11:29:45.615573Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Verifying AO residuals, offload hysteresis and GP stage and session rules"
+    },
+    {
+      "event_id": "223bc3c0-e531-4e05-a872-487941b59400",
+      "event": "task/progress",
+      "at": "2026-12-31T11:29:58.916627Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Retesting the logging simulator case with its local socket after sandbox bind denial"
+    },
+    {
+      "event_id": "c78635af-a0b3-4060-8cbe-4318175049aa",
+      "event": "task/progress",
+      "at": "2026-12-31T11:31:08.502825Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Proving the lag-one correlation bound and the Quickselect partition and median contracts"
+    },
+    {
+      "event_id": "7849b20f-9610-46a5-a43e-f46dfe79f421",
+      "event": "task/progress",
+      "at": "2026-12-31T11:31:22.678294Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Reproducing the AO half-tie travel overflow found by the exact quantization model"
+    },
+    {
+      "event_id": "f7c4e17e-62ca-40be-a9ec-518cbbc312b8",
+      "event": "task/progress",
+      "at": "2026-12-31T11:32:05.592541Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Fixing post-quantization AO travel and testing both signs, fractional limits and continuous mode"
+    },
+    {
+      "event_id": "6b5e21d1-3507-4143-8217-49eff964351b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:32:30.986208Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Checking consecutive simulator strategy changes after restoring the true final RMSE window"
+    },
+    {
+      "event_id": "f9c56ef3-b3f6-44f2-a293-6787fcaf1edb",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:32:44.323113Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Intermediate evidence: baseline native AO half-tie -0.5 followed by +1 at position 10 and quantum 1 ended at 11 rather than 10. Post-quantization clipping toward the interior grid now passes both signs and nonintegral/continuous travel stops. Native guider tests 8/8. One prototype with independent session RMSE lost the previous final-window seed. Its simulator trace showed a residual of .075/.055 below the effective minimum pulse but above .021/.03 thresholds. Restored final-window seeding in pixels and arcseconds from the true measured pairs. Initial simulator run interrupted after 106 passing cases and one sandbox-denied logging_file_served bind (EPERM). That case passed with socket permission but its filtered run omitted the unrelated cleanup binary cases and is not a recorded pass. No duplicate runner left.",
+      "tokens": null
+    },
+    {
+      "event_id": "b3df7b9f-3311-4c3a-bc51-998bc275b7e1",
+      "event": "task/progress",
+      "at": "2026-12-31T11:32:49.920381Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Running python3 tools/run_driver_test.py agent_guider on final C sources with local sockets"
+    },
+    {
+      "event_id": "f7bdf91e-6090-43d4-a352-02d0f6c496f6",
+      "event": "task/progress",
+      "at": "2026-12-31T11:33:25.023894Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Linking two-ended Quickselect scans, swaps and shrinking recursive calls to the rank proof"
+    },
+    {
+      "event_id": "8d7be653-fb79-48a7-a854-e9e5b14a9149",
+      "event": "task/progress",
+      "at": "2026-12-31T11:35:32.824571Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Strengthening control branch, history and exact post-rounding proofs before documentation"
+    },
+    {
+      "event_id": "f2717ce5-b7cf-4f35-880e-b74a34cf74ba",
+      "event": "task/progress",
+      "at": "2026-12-31T11:36:37.373108Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Documenting implemented guider behavior, proof-to-C mapping and single-command replay in Xcode"
+    },
+    {
+      "event_id": "b29ab318-0e30-481d-8bb6-48aa3ad3c45a",
+      "event": "task/progress",
+      "at": "2026-12-31T11:38:19.586047Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Replaying all 16 modules with Lean 4.37.1 and warnings as errors, and checking links"
+    },
+    {
+      "event_id": "6674b181-a8a1-48f8-adec-56183ab2bf54",
+      "event": "task/progress",
+      "at": "2026-12-31T11:38:51.025097Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Running sanitizer builds of the targeted agent and raw image regressions on macOS arm64"
+    },
+    {
+      "event_id": "329eed98-27ae-4379-a57d-be0ac5930219",
+      "event": "task/progress",
+      "at": "2026-12-31T11:39:38.369125Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Deriving repeated full-history PI stability and checking the idealized loop assumptions in Lean"
+    },
+    {
+      "event_id": "fb0ca649-6cf1-46be-a92e-c317543b912b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:43:33.175394Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Checking the final AO dispatch gate, calibration retries and nonempty multistar selection against actual C conditions in Lean"
+    },
+    {
+      "event_id": "b9dc939f-15af-4032-b255-f39abe195e12",
+      "event": "task/progress",
+      "at": "2026-12-31T11:44:53.267657Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Reproducing immediate offset write on first GUIDING notification with a synchronous bus client in the native agent suite"
+    },
+    {
+      "event_id": "bbff7026-3d6f-42c7-b9dc-f5a94943e3f5",
+      "event": "task/progress",
+      "at": "2026-12-31T11:45:10.196900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Moving session statistics and effective offset reset before GUIDING publication and rerunning the failing immediate-write native test, then native sanitizers"
+    },
+    {
+      "event_id": "48e04cde-a1ba-48ce-b3ac-1a3d3f82eda9",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:45:38.299341Z",
+      "actor": "human/Peter Polakovic",
+      "text": "A synchronous client writing X=3, Y=4 at the first GUIDING notification reproduced an additional initialization hazard, with the native test reporting expected 3, got 0. Both guide loops now clear offsets, thresholds, statistics and old GP state before publishing the phase. The same test now keeps (3,4), initializes the threshold to 0.5 and applies the correct 1.5 gear seconds at 2 px/s. Native and ASan/UBSan cleanup suites passed 8/8. The ongoing recorded simulator run predates this initialization adjustment. Focused simulator cases will exercise the revised sources following that run.",
+      "tokens": null
+    },
+    {
+      "event_id": "8ca93a84-a08b-4457-a9f1-e4d429eee043",
+      "event": "task/progress",
+      "at": "2026-12-31T11:45:58.695260Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Linking startup and rolling-window invariants with the completion threshold and phased GP application, then updating proof documentation"
+    },
+    {
+      "event_id": "5ad3c907-3fc5-4ca3-b7e0-c684c549fee5",
+      "event": "task/progress",
+      "at": "2026-12-31T11:46:43.955849Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Replaying all 16 proofs with warnings as errors, auditing theorem axioms and checking project references and links"
+    },
+    {
+      "event_id": "87b5b426-f103-45da-a4ce-f981c3be4616",
+      "event": "task/progress",
+      "at": "2026-12-31T11:47:35.611662Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Strengthening least-squares optimality for all alternative lines and vote tally across arbitrary Resist Switch histories"
+    },
+    {
+      "event_id": "da6bf334-d8e0-4f93-a2db-f11679028f43",
+      "event": "task/progress",
+      "at": "2026-12-31T11:48:15.443862Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Replaying the complete final Lean suite with strict warnings and checking theorem dependencies again after the least-squares and voting additions"
+    },
+    {
+      "event_id": "dcc348ca-868b-4bbb-afbe-f2e12ae004b5",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:48:37.234704Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final Lean audit on macOS arm64 with stock Lean 4.37.1 and Std only: for proof in indigo_drivers/agent_guider/proofs/*.lean; do lean -DwarningAsError=true \"$proof\" || exit 1; done passed 16 modules. A second replay with #print axioms for all 171 theorems found only Classical.choice, Quot.sound and propext. No placeholders, unsafe declarations or custom axioms. Xcode project plutil lint, file references, guide links and git diff --check passed. These exact models assume finite valid inputs and specified statistical or geometric identities, and exclude compiler and floating point, numerical GP inference, scheduling, physical hardware convergence and performance. The controller stability theorem is for a bounded aligned ideal plant and full accepted finite history.",
+      "tokens": null
+    },
+    {
+      "event_id": "48a515cf-4490-444f-9f77-357e60a077fc",
+      "event": "task/progress",
+      "at": "2026-12-31T11:57:41.543300Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Diagnosing the full-run failure in dark items restored during simulated camera reconnect and replaying that single case after a driver rebuild"
+    },
+    {
+      "event_id": "cdf5345b-a0ba-4e8e-a20f-ebd44319e9a9",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:58:20.754389Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Recorded run python3 tools/run_driver_test.py agent_guider returned 240/241. The sole failed case was dark items restored, integration/test_agent_guider.c:6923 in restart_agent(). Before guiding, the Guider Agent reported CCD Guider Simulator busy or in use, then the simulator camera and guider logged Disconnected, then FILTER_CCD_LIST timed out. The same case immediately passed 1/1 after the driver rebuild on current sources. The helper restarted before asynchronous detach finished. The test will wait for simulator device CONNECTION completion before reconnecting, retaining all persistence and connection assertions.",
+      "tokens": null
+    },
+    {
+      "event_id": "10305900-385d-45dc-82fc-15e6839fba2a",
+      "event": "task/progress",
+      "at": "2026-12-31T11:58:20.919383Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Synchronizing restart_agent with the actual camera, guider, imager and AO disconnect states, then replaying the failing restart case"
+    },
+    {
+      "event_id": "4470c183-ac47-4099-aac7-4887c5c05ab7",
+      "event": "task/progress",
+      "at": "2026-12-31T11:58:33.682330Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "The fixed restart reproduced both disconnect/reconnect cycles 1/1 successfully. Repeating python3 tools/run_driver_test.py agent_guider with all final sources and local simulated server sockets"
+    },
+    {
+      "event_id": "eee5ea16-63d9-40c9-9eb2-5bed7f453005",
+      "event": "task/progress",
+      "at": "2026-12-31T12:23:05.125833Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Final recorded run passed 241/241, with only the Guider Agent record updated. Running configured Factory checks"
+    },
+    {
+      "event_id": "cb895210-bb68-4bba-a693-f040e13a96e6",
+      "event": "task/progress",
+      "at": "2026-12-31T12:23:08.687412Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "98b45ede-5c50-463b-9d7d-6bdfd716270c",
+      "event": "task/progress",
+      "at": "2026-12-31T12:23:08.729589Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a21f2561-d1ac-4f39-96f0-a5d6229003f9",
+      "event": "task/progress",
+      "at": "2026-12-31T12:23:08.731957Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bb2a0460-6095-4c16-a685-8b5a1b5b004b",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:23:15.949495Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The final python3 tools/run_driver_test.py agent_guider run on macOS arm64 passed 241/241, with 8 lifecycle and algorithm cases plus all 233 integration cases. This clean run includes both restart cycles of dark items restored, dither timeout and abort, strategies and RA projection, PPEC, AO offload and travel, AO and streaming dither, and every final source change. README and TEST_SUMMARY now record 3.0.0.75, previously 3.0.0.74. The native raw image suite passed 24 cases. Address and undefined behavior sanitizers passed both cleanup and raw image executables with no reported errors, except that the optional heap accounting metric in an unrelated Bahtinov test is unavailable on macOS. No hardware was attached. No Linux or Windows run was performed.",
+      "tokens": null
+    },
+    {
+      "event_id": "e1f57773-9b23-4750-9f4a-164138c36f3a",
+      "event": "task/progress",
+      "at": "2026-12-31T12:26:48.965001Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "73755d99-3983-4976-adc4-55b5985333e8",
+      "event": "check/passed",
+      "at": "2026-12-31T12:26:48.967958Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8d572d5742782d29c636f2e2b036b8c8bc6ab2ab",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "cc695f30-7a0c-4d8f-a461-d5bc6bf2e9c4",
+      "event": "task/progress",
+      "at": "2026-12-31T12:26:54.304497Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Configured whitespace and unit checks both passed for 8d572d574. Implementation complete and ready for independent review."
+    },
+    {
+      "event_id": "ed821e91-827e-4522-b4c0-c2a90916f2c6",
+      "event": "task/progress",
+      "at": "2026-12-31T12:27:01.996893Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "98a9df51-630b-4411-98fa-7d47a430093e",
+      "event": "review/started",
+      "at": "2026-12-31T12:27:01.998309Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "3842ca11-67f9-4f58-b105-80cce0871266",
+      "event": "task/progress",
+      "at": "2026-12-31T12:27:15.540415Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Launched independent review of Guider proofs, corrections, tests and documentation.",
+      "attempt_id": "70b566b1-9f87-4eef-a4ec-f51b09a50092",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5080d807-2f21-4571-898f-50e87a51dd78",
+      "event": "task/progress",
+      "at": "2026-12-31T12:27:22.257255Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Reviewing candidate diff, guider control paths and ticket requirements.",
+      "attempt_id": "70b566b1-9f87-4eef-a4ec-f51b09a50092",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cf604148-0835-4531-9056-ec658102ee11",
+      "event": "task/progress",
+      "at": "2026-12-31T12:27:39.759415Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Checking Lean model correspondence to controllers, image reduction and settling."
+    },
+    {
+      "event_id": "6cb545e9-62a8-4415-8018-e42aac4c99ce",
+      "event": "task/progress",
+      "at": "2026-12-31T12:28:10.905224Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Tracing GP fallback and late settlement, trigger timeout and restart boundaries."
+    },
+    {
+      "event_id": "e614fd33-961e-4a67-a894-a5449e217288",
+      "event": "task/progress",
+      "at": "2026-12-31T12:29:04.529463Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Compared all 16 models with C. Late GP settlement disagrees with the active flag."
+    },
+    {
+      "event_id": "aa783733-69fd-4e5a-8d2d-762095d64cde",
+      "event": "task/progress",
+      "at": "2026-12-31T12:29:04.747101Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "665bec34-08c0-4780-8f6c-348c39562f05",
+      "event": "task/progress",
+      "at": "2026-12-31T12:29:04.747127Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "241381c8-9fd8-44f5-9918-fa2c55f77363",
+      "event": "review/changes_requested",
+      "at": "2026-12-31T12:29:04.748638Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "8d572d5742782d29c636f2e2b036b8c8bc6ab2ab",
+      "returned": 0
+    },
+    {
+      "event_id": "6cc4265f-5ded-480e-a766-658a07ed6b64",
+      "event": "task/progress",
+      "at": "2026-12-31T12:29:29.587045Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Reproducing four review findings on GP bounds, late settle, trigger identity and queued stream frames",
+      "attempt_id": "4ab21cfb-ad65-48df-9cd2-45b4c2f2d050",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6c52a06e-0d5c-4dbe-8a48-1a6173f4f629",
+      "event": "task/progress",
+      "at": "2026-12-31T12:30:39.629493Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Running canary-backed GP regularization, proportional mode counter, trigger replacement and queued frame reproductions on 8d572d574"
+    },
+    {
+      "event_id": "e39efd70-b99f-401e-8e33-e3ad0509c2dd",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:31:28.666323Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review reproduction on 8d572d574, via INDIGO_TEST_CASE_FILTER=dither with test_gp_guider_alloc and test_agent_guider_cleanup: timestamps [0,10,5] after the 60th response returned 3 cells against logical capacity 2, using padded sentinel arrays. Success during proportional operation left one active call. Success after the 60th call did not reactivate it. A synchronous replacement before timeout printed replacement active 0, old trigger alerted after restart 0. A queued stream frame survived A to B to A without a gate.",
+      "tokens": null
+    },
+    {
+      "event_id": "3df20369-713b-4868-bfd3-a64f6d27cee9",
+      "event": "task/progress",
+      "at": "2026-12-31T12:31:28.786269Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Bounding every GP grid write and the floating-to-integer capacity calculation, associating timers with the request generation, and gating stream frames by synchronized generation"
+    },
+    {
+      "event_id": "519fe48a-1d60-40af-86ca-526342a0add4",
+      "event": "task/progress",
+      "at": "2026-12-31T12:32:10.082734Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Exercising complete stream capture and update_gp failure paths, including a large negative endpoint, and rebuilding libindigo before final simulator run"
+    },
+    {
+      "event_id": "b7892665-f09e-49bf-bed3-f16aec3137da",
+      "event": "task/progress",
+      "at": "2026-12-31T12:32:20.198855Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "All four revised regressions pass with the rebuilt library. Running complete hardware-free recorded simulator on the final C sources, including the two new cases"
+    },
+    {
+      "event_id": "4abe66f8-fdcf-408e-9e65-76dea85c0079",
+      "event": "task/progress",
+      "at": "2026-12-31T12:33:06.097843Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Updating Lean models for effective proportional steps, bounded GP grid writes, request supersession and the generation-sensitive stream gate"
+    },
+    {
+      "event_id": "5493193b-ed79-4299-9e9f-998b95cd2293",
+      "event": "task/progress",
+      "at": "2026-12-31T12:33:43.358621Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Running ASan/UBSan on GP allocation and agent cleanup suites, including float-cast-overflow on GP, and replaying all proofs with theorem dependency audit"
+    },
+    {
+      "event_id": "c3405f4e-06d2-4755-a3ca-7200dbbbe2b0",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:34:40.785640Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review fixes on current tree: the same native filters passed. The GP grid returns -1 on [0,10,5] without touching any sentinel beyond capacity. update_gp also rejects a -1e40 endpoint without invalid integer conversion. Signal while active sets one effective step, signal after step 60 leaves the model inactive. A trigger replaced at its deadline alerts and preserves four zero-residual samples of five in the replacement window. Restart alerts the old trigger. Real stream_capture_frame rejects the queued frame on A to B to A, leaving stream_used_seq and dither_count zero. ASan/UBSan agent 10/10 and GP 5/5 passed, also testing GP float-cast-overflow. The documented Lean 4.37.1 strict replay and dependency audit passed 180 theorems across 16 modules, using only propext, Classical.choice and Quot.sound. The revised proofs cover all grid writes by induction on the regularization loop, early and late signal behavior, trigger ownership and the exposure gate without counter wrap. Project lint, links and git diff --check passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "9d0b1b3d-6915-4f18-8dba-3e2a9f254c36",
+      "event": "task/progress",
+      "at": "2026-12-31T12:56:40.062086Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "All 243 recorded simulator and native cases passed. Running final configured checks for the reviewed changes"
+    },
+    {
+      "event_id": "c08ae229-600c-490e-b7b9-ef3187782e85",
+      "event": "task/progress",
+      "at": "2026-12-31T12:56:43.463560Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ae388b7f-c15f-4dca-b8e2-348ffd22ed2c",
+      "event": "task/progress",
+      "at": "2026-12-31T12:56:43.506772Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "224a4795-6cd6-497c-aa3f-ff850d4b7d17",
+      "event": "task/progress",
+      "at": "2026-12-31T12:56:43.509206Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "cbbd8d5d-91a7-4401-a6fe-e44b60cefbdd",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:56:48.647495Z",
+      "actor": "human/Peter Polakovic",
+      "text": "After all four review fixes, python3 tools/run_driver_test.py agent_guider passed 243/243 on macOS arm64, all 233 integration cases and all 10 agent lifecycle and algorithm cases. This includes the new superseded-trigger and queued-frame tests, PPEC, dither timeout and abort, RA projection, combined AO, streaming dither, skip frames and hand-off. The generated README and TEST_SUMMARY report version 3.0.0.75. No hardware runs were attempted.",
+      "tokens": null
+    },
+    {
+      "event_id": "2daa9aa7-a3c9-4cdf-8605-dcf8a4ba2bd3",
+      "event": "task/progress",
+      "at": "2026-12-31T12:59:18.276738Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "adb94448-301d-40ce-bc08-f02d77a966f6",
+      "event": "check/passed",
+      "at": "2026-12-31T12:59:18.280833Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "0c187768c9965ba23fbc53cd607391dbffd68a9f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "4ab9f2ee-5700-46c0-a532-fb176704542a",
+      "event": "task/progress",
+      "at": "2026-12-31T12:59:22.344642Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8abed669-82af-4595-b7ea-12ad2e9eaadc",
+      "text": "Whitespace and configured unit checks passed for commit 0c187768c. All four review findings addressed and ready for independent re-review."
+    },
+    {
+      "event_id": "b2e3489d-8fc3-4fcc-9324-ebfeb627ebb2",
+      "event": "task/progress",
+      "at": "2026-12-31T12:59:30.309767Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "11c9cfa8-c49e-40ba-bb9a-91ade13954c0",
+      "event": "review/started",
+      "at": "2026-12-31T12:59:30.311661Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f0040e0e-3422-4e98-a83e-81597ea3614e",
+      "event": "task/progress",
+      "at": "2026-12-31T12:59:42.532634Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Rechecking all four fixes with the original independent reviewer.",
+      "attempt_id": "cab48e06-1295-4e7c-8e80-8780bd5b91a4",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9c80fa67-6fd9-432d-b975-72d596f18618",
+      "event": "task/progress",
+      "at": "2026-12-31T12:59:48.023569Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Reviewing revised GP grid, settlement, trigger ownership and streaming generation.",
+      "attempt_id": "cab48e06-1295-4e7c-8e80-8780bd5b91a4",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c22e359e-646e-4dff-a4c2-28ea072e4aa0",
+      "event": "task/progress",
+      "at": "2026-12-31T13:00:02.929731Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "All four fixes match their regressions and revised Lean contracts on 0c187768c."
+    },
+    {
+      "event_id": "39f77416-92eb-485f-8c65-75ddbf95691c",
+      "event": "task/progress",
+      "at": "2026-12-31T13:00:03.241279Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "51ab643d-4245-48ae-9b78-470420c5b49a",
+      "event": "review/passed",
+      "at": "2026-12-31T13:00:03.242949Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7dc3211d-7078-4720-89f2-60e04aad045c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0c187768c9965ba23fbc53cd607391dbffd68a9f",
+      "returned": 0
+    },
+    {
+      "event_id": "45012f64-f248-422c-81ab-e1b62b76f49f",
+      "event": "ticket/closed",
+      "at": "2026-12-31T13:00:18.130198Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T13:00:18.130167Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e3673a87021b0bec9fc5c43ffc7898427b8cc19a"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8d572d5742782d29c636f2e2b036b8c8bc6ab2ab",
+        "tree": "8ab9f40fd828d1525424b16c803e89a2c11b10fb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:23:08.728532Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead/8ab9f40fd828-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8d572d5742782d29c636f2e2b036b8c8bc6ab2ab",
+        "tree": "8ab9f40fd828d1525424b16c803e89a2c11b10fb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:26:48.963568Z",
+        "duration_s": 220.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead/8ab9f40fd828-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0c187768c9965ba23fbc53cd607391dbffd68a9f",
+        "tree": "86d6aae72a0aedaa1e6ac6d0048b5c568855f305",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:56:43.505654Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead/86d6aae72a0a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0c187768c9965ba23fbc53cd607391dbffd68a9f",
+        "tree": "86d6aae72a0aedaa1e6ac6d0048b5c568855f305",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:59:18.274547Z",
+        "duration_s": 154.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c6dfa0ee-ff7e-487d-ae9f-6dd1832a3ead/86d6aae72a0a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. High. The new signed GP increments (indigo_agent_guider.c:5781–5784) can move a timestamp backwards, including when a direct write replaces a positive offset with a negative one. update_gp sizes its grid from the last timestamp at indigo_gp_guider.c:1099, but regularize_dataset guards capacity only while dithering_active at line 1026. A prior timestamp can remain later than the new endpoint after settling clears that flag. This risks writing past the allocated grid on the next inference. Apply the existing capacity/failure path unconditionally or otherwise bound every output write independently of dithering_active. Cover a descending endpoint and transition out of proportional mode with a deterministic regression.\n2. PredictivePEC.lean:69–74 and INDIGO_GUIDER_CORRECTION_MODES.md:219 promise a further proportional response on every successful settlement. gp_result clears dithering_active on the 60th call, and indigo_gp_guider_dither_settle_done only sets dither_steps to 1 without reactivating it (indigo_gp_guider.c:1653–1663,1996–2002). A success on or after call 60 therefore has no further proportional call. Model the active state or an equivalent effective count, prove the early and late signal cases, and qualify the documentation.\n3. indigo_agent_guider.c:948–960 and 5771–5786. The timer polls a global marker without identifying its request. A direct replacement just before a trigger times out starts a fresh window, but the old timer then clears the new window and increments its generation. This bypasses its minimum frame count and can resume AO correction prematurely. An abort and restart between polls can also turn a previous trigger into apparent success. Associate trigger polling with its own operation/session and report a superseded trigger without clearing another window. Cover replacement before timeout.\n4. indigo_agent_guider.c:1564–1571,1821,4461. The streaming gate still compares unsynchronized X/Y values only. If the reference changes A to B to A between two stream captures, the new iteration snapshots the latest generation but stream_correction sees identical coordinates, so a frame already queued before the second change can count toward its fresh settling window. Track the synchronized generation in the stream fingerprint and gate on change, including equal final coordinates. Add a focused queued-frame test.",
+        "coverage": "Reviewed 8d572d574 against all 16 models, guider, raw utilities and GP paths, tests, documentation and Xcode references. Relied on the recorded Lean and axiom replay, native, sanitizer, simulator, unit and whitespace results. Findings are based on source and state-transition analysis. No reruns, hardware, other platforms or numerical GP validation.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "8d572d5742782d29c636f2e2b036b8c8bc6ab2ab",
+        "tree": "8ab9f40fd828d1525424b16c803e89a2c11b10fb",
+        "at": "2026-12-31T12:29:04.746883Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed all changes since 8d572d574, including GP resampling capacity and failure handling, early and late settlement, trigger replacement and restart, stream generation gating, new deterministic tests, model correspondence and documentation. Relied on recorded macOS arm64 evidence for 243 simulator cases, 15 sanitizer cases, Lean replay and axioms for 180 theorems, unit and whitespace checks. No independent reruns, physical hardware, Linux, Windows, general numerical GP or scheduler verification.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "0c187768c9965ba23fbc53cd607391dbffd68a9f",
+        "tree": "86d6aae72a0aedaa1e6ac6d0048b5c568855f305",
+        "at": "2026-12-31T13:00:03.241009Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T11:20:49.730057Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Specification, baseline and verification plan (macOS arm64, no hardware): Guider is a portable hand-written bus agent (no generated code or vendor protocol). Changes confined to existing reference offsets, statistics, GP timing and documentation. Current timer and capture workers race, both statistics paths read independently filtered PI history, selection is an inclusive XY square, trend has 0–150% gain. Baseline make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && INDIGO_TEST_CASE_FILTER=dither make -C indigo_test test-agent-guider passed 8/8 after retrying outside sandbox due to native dependency errors. Probes in test_agent_guider_cleanup via make -C indigo_test build/integration/test_agent_guider_cleanup: 20/21/50 unit residuals yielded 1/.976/.632, (5,7) ignored. Starting from count 2 gave 3 and inactive on first zero of five. Direct (3,4) applied (5,0) without GP notification, trigger (-1,1) projected to -1 rather than -sqrt(2) at rate 2. Randomized zero generated (.038,-.413). Per-axis cap (9,9) reached 12.728 along X after rotation. test_raw_image confirmed -.75 at 150%. Plan: unify paired settling, serialize resets and stale frame exclusion, notify GP using effective increments, preserve documented gains and heuristic limits, replay exact Std proofs and repeat native probes, simulator and configured checks. No transport, UI or property additions.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:32:44.321225Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Intermediate evidence: baseline native AO half-tie -0.5 followed by +1 at position 10 and quantum 1 ended at 11 rather than 10. Post-quantization clipping toward the interior grid now passes both signs and nonintegral/continuous travel stops. Native guider tests 8/8. One prototype with independent session RMSE lost the previous final-window seed. Its simulator trace showed a residual of .075/.055 below the effective minimum pulse but above .021/.03 thresholds. Restored final-window seeding in pixels and arcseconds from the true measured pairs. Initial simulator run interrupted after 106 passing cases and one sandbox-denied logging_file_served bind (EPERM). That case passed with socket permission but its filtered run omitted the unrelated cleanup binary cases and is not a recorded pass. No duplicate runner left.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:45:38.297430Z",
+        "actor": "human/Peter Polakovic",
+        "text": "A synchronous client writing X=3, Y=4 at the first GUIDING notification reproduced an additional initialization hazard, with the native test reporting expected 3, got 0. Both guide loops now clear offsets, thresholds, statistics and old GP state before publishing the phase. The same test now keeps (3,4), initializes the threshold to 0.5 and applies the correct 1.5 gear seconds at 2 px/s. Native and ASan/UBSan cleanup suites passed 8/8. The ongoing recorded simulator run predates this initialization adjustment. Focused simulator cases will exercise the revised sources following that run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:48:37.232942Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final Lean audit on macOS arm64 with stock Lean 4.37.1 and Std only: for proof in indigo_drivers/agent_guider/proofs/*.lean; do lean -DwarningAsError=true \"$proof\" || exit 1; done passed 16 modules. A second replay with #print axioms for all 171 theorems found only Classical.choice, Quot.sound and propext. No placeholders, unsafe declarations or custom axioms. Xcode project plutil lint, file references, guide links and git diff --check passed. These exact models assume finite valid inputs and specified statistical or geometric identities, and exclude compiler and floating point, numerical GP inference, scheduling, physical hardware convergence and performance. The controller stability theorem is for a bounded aligned ideal plant and full accepted finite history.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:58:20.752766Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Recorded run python3 tools/run_driver_test.py agent_guider returned 240/241. The sole failed case was dark items restored, integration/test_agent_guider.c:6923 in restart_agent(). Before guiding, the Guider Agent reported CCD Guider Simulator busy or in use, then the simulator camera and guider logged Disconnected, then FILTER_CCD_LIST timed out. The same case immediately passed 1/1 after the driver rebuild on current sources. The helper restarted before asynchronous detach finished. The test will wait for simulator device CONNECTION completion before reconnecting, retaining all persistence and connection assertions.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:23:15.948085Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The final python3 tools/run_driver_test.py agent_guider run on macOS arm64 passed 241/241, with 8 lifecycle and algorithm cases plus all 233 integration cases. This clean run includes both restart cycles of dark items restored, dither timeout and abort, strategies and RA projection, PPEC, AO offload and travel, AO and streaming dither, and every final source change. README and TEST_SUMMARY now record 3.0.0.75, previously 3.0.0.74. The native raw image suite passed 24 cases. Address and undefined behavior sanitizers passed both cleanup and raw image executables with no reported errors, except that the optional heap accounting metric in an unrelated Bahtinov test is unavailable on macOS. No hardware was attached. No Linux or Windows run was performed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:31:28.664952Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review reproduction on 8d572d574, via INDIGO_TEST_CASE_FILTER=dither with test_gp_guider_alloc and test_agent_guider_cleanup: timestamps [0,10,5] after the 60th response returned 3 cells against logical capacity 2, using padded sentinel arrays. Success during proportional operation left one active call. Success after the 60th call did not reactivate it. A synchronous replacement before timeout printed replacement active 0, old trigger alerted after restart 0. A queued stream frame survived A to B to A without a gate.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:34:40.783615Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review fixes on current tree: the same native filters passed. The GP grid returns -1 on [0,10,5] without touching any sentinel beyond capacity. update_gp also rejects a -1e40 endpoint without invalid integer conversion. Signal while active sets one effective step, signal after step 60 leaves the model inactive. A trigger replaced at its deadline alerts and preserves four zero-residual samples of five in the replacement window. Restart alerts the old trigger. Real stream_capture_frame rejects the queued frame on A to B to A, leaving stream_used_seq and dither_count zero. ASan/UBSan agent 10/10 and GP 5/5 passed, also testing GP float-cast-overflow. The documented Lean 4.37.1 strict replay and dependency audit passed 180 theorems across 16 modules, using only propext, Classical.choice and Quot.sound. The revised proofs cover all grid writes by induction on the regularization loop, early and late signal behavior, trigger ownership and the exposure gate without counter wrap. Project lint, links and git diff --check passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:56:48.646128Z",
+        "actor": "human/Peter Polakovic",
+        "text": "After all four review fixes, python3 tools/run_driver_test.py agent_guider passed 243/243 on macOS arm64, all 233 integration cases and all 10 agent lifecycle and algorithm cases. This includes the new superseded-trigger and queued-frame tests, PPEC, dither timeout and abort, RA projection, combined AO, streaming dither, skip frames and hand-off. The generated README and TEST_SUMMARY report version 3.0.0.75. No hardware runs were attempted.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e3673a87021b0bec9fc5c43ffc7898427b8cc19a",
+      "tree": "86d6aae72a0aedaa1e6ac6d0048b5c568855f305",
+      "base": "master",
+      "at": "2026-12-31T13:00:17.914319Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-31T11:17:16.641356Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T11:17:42.786615Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 6129149.471,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 95,
+    "sha256": "f5e3dfd3ab22f61753723a86be0ecdee4c9787f12ae03cc8af3ec2eb3b0a1fdf"
+  }
+}
