@@ -24,7 +24,7 @@
  \file indigo_agent_platesolver.c
  */
 
-#define DRIVER_VERSION 0x03000022
+#define DRIVER_VERSION 0x03000023
 #define DRIVER_NAME	"indigo_agent_platesolver"
 
 #include <stdio.h>

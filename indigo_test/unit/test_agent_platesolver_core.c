@@ -39,6 +39,7 @@
 #include <indigo/indigo_timer.h>
 
 #include "indigo_drivers/agent_platesolver/indigo_solver.h"
+#include "indigo_drivers/agent_platesolver/indigo_solver_healpix.h"
 #include "../test_runner.h"
 
 // deterministic pseudo random numbers, the tests never depend on the platform rand()
@@ -86,7 +87,7 @@ static void test_hash_components_roundtrip(void) {
 	ASSERT_EQ_INT(-INDIGO_SOLVER_CODE_QUANTUM, y4);
 }
 
-// the code of a quad must not change under translation, rotation, scaling and mirroring of the image
+// Check well-separated random quads and allow for ordering and rounding ambiguities.
 static void test_quad_code_invariance(void) {
 	int exact = 0;
 	for (int n = 0; n < 300; n++) {
@@ -149,6 +150,88 @@ static void test_quad_variants_canonical_first(void) {
 		ASSERT_TRUE(canonical.x3 >= -1e-5 && canonical.x3 <= 1 + 1e-5);
 		ASSERT_TRUE(canonical.x4 >= -1e-5 && canonical.x4 <= 1 + 1e-5);
 		ASSERT_TRUE(canonical.y3 >= -1e-5);
+	}
+}
+
+// The x tie is broken by y before applying the canonical reflection.
+static void test_quad_reflection_tie(void) {
+	indigo_solver_star s[4] = { { .x = 0 }, { .x = 8 }, { .x = 2, .y = 1 }, { .x = 2, .y = -2 } };
+	indigo_solver_quad variants[INDIGO_SOLVER_MAX_QUAD_VARIANTS];
+	uint64_t a = indigo_solver_quad_hash(250, 250, 250, -125);
+	uint64_t b = indigo_solver_quad_hash(250, 125, 250, -250);
+	for (int reflected = 0; reflected < 2; reflected++) {
+		ASSERT_EQ_INT(2, indigo_solver_make_quad_variants(variants, INDIGO_SOLVER_MAX_QUAD_VARIANTS, s, s + 1, s + 2, s + 3));
+		ASSERT_TRUE(variants[0].hash == (reflected ? b : a));
+		ASSERT_TRUE(variants[1].hash == (reflected ? a : b));
+		s[2].y = -s[2].y;
+		s[3].y = -s[3].y;
+	}
+}
+
+static void test_cone_full_sky(void) {
+	const double separation[] = { 0, 5, 90, 170, 176, 179 };
+	indigo_solver_index_star stars[6] = { 0 };
+	indigo_solver_catalog catalog = { .stars = stars, .star_count = 6 };
+	for (int i = 0; i < 6; i++) {
+		stars[i].ra = separation[i] * DEG_TO_RAD;
+	}
+	// The agent adds the field extent to a positive hint radius, which may itself reach 360 degrees.
+	const double hints[] = { 170, 175, 180, 360 };
+	int counts[4], masks[4] = { 0 };
+	for (int i = 0; i < 4; i++) {
+		indigo_solver_catalog cone;
+		counts[i] = indigo_solver_cone_catalog(&catalog, 0, 0, (hints[i] + 5) * DEG_TO_RAD, &cone);
+		for (int j = 0; j < 6; j++) {
+			if (cone.star_mask[j]) {
+				masks[i] |= 1 << j;
+			}
+		}
+		indigo_solver_free_catalog(&cone);
+	}
+	if (counts[1] != 6 || counts[2] != 6 || counts[3] != 6) {
+		fprintf(stderr, "Stars within 180, 185 and 365 degrees: %d, %d, %d\n", counts[1], counts[2], counts[3]);
+	}
+	ASSERT_EQ_INT(4, counts[0]);
+	ASSERT_EQ_INT(15, masks[0]);
+	for (int i = 1; i < 4; i++) {
+		ASSERT_EQ_INT(6, counts[i]);
+		ASSERT_EQ_INT(63, masks[i]);
+	}
+}
+
+static void test_healpix_ring(void) {
+	for (uint32_t nside = 4; nside <= 256; nside *= 2) {
+		int32_t cells = 12 * nside * nside;
+		int missing = 0;
+		for (int32_t p = 0; p < cells; p++) {
+			float ra, dec;
+			indigo_healpix_pix2ang_ring(nside, p, &ra, &dec);
+			ASSERT_EQ_INT(p, indigo_healpix_ang2pix_ring(nside, ra, dec));
+			int32_t neighbours[8];
+			indigo_healpix_neighbours_ring(nside, p, neighbours);
+			int absent = 0;
+			for (int i = 0; i < 8; i++) {
+				int32_t q = neighbours[i];
+				if (q == -1) {
+					absent++;
+					continue;
+				}
+				ASSERT_TRUE(q >= 0 && q < cells && q != p);
+				for (int j = 0; j < i; j++) {
+					ASSERT_TRUE(neighbours[j] != q);
+				}
+				int32_t reverse[8];
+				indigo_healpix_neighbours_ring(nside, q, reverse);
+				int back = 0;
+				for (int j = 0; j < 8; j++) {
+					back += reverse[j] == p;
+				}
+				ASSERT_EQ_INT(1, back);
+			}
+			ASSERT_TRUE(absent <= 1);
+			missing += absent;
+		}
+		ASSERT_EQ_INT(24, missing);
 	}
 }
 
@@ -1425,6 +1508,9 @@ int main(void) {
 		{ "tangent_plane_roundtrip", test_tangent_plane_roundtrip },
 		{ "hash_components_roundtrip", test_hash_components_roundtrip },
 		{ "quad_code_invariance", test_quad_code_invariance },
+		{ "quad_reflection_tie", test_quad_reflection_tie },
+		{ "cone_full_sky", test_cone_full_sky },
+		{ "healpix_ring", test_healpix_ring },
 		{ "quad_variants_canonical_first", test_quad_variants_canonical_first },
 		{ "index_file_roundtrip", test_index_file_roundtrip },
 		{ "catalog_rejects_invalid_star_references", test_catalog_rejects_invalid_star_references },

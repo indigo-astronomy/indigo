@@ -25,6 +25,7 @@ of the software.
 - [Quad construction and invariant codes](#quad-construction-and-invariant-codes)
 - [Search and correspondence verification](#search-and-correspondence-verification)
 - [Astrometric fit and outputs](#astrometric-fit-and-outputs)
+- [Formal verification](#formal-verification)
 - [Comparison with Astrometry.net and ASTAP](#comparison-with-astrometrynet-and-astap)
 - [Limits, concurrency and memory](#limits-concurrency-and-memory)
 - [Index generation](#index-generation)
@@ -169,16 +170,29 @@ y(P) = dot(P − P1, ey) / L
 ```
 
 P3 is the lexicographically smaller remaining `(x,y)` point (x first, then y).
-Reflect y when necessary so y3 is nonnegative, using y4 if y3 is effectively
-zero. Compute this canonical code for both baseline directions and choose the
-lexicographically smaller `(x3,y3,x4,y4)`. Translation, rotation, uniform scale
-and reflection therefore do not change the ideal code. Noise, distortion and
-tangent-plane changes can still perturb it. The P1…P4 correspondence order is
-preserved with the code and is essential for matching.
+With `eps = 1e-12`, reflect both y coordinates when `y3 < −eps` or when
+`abs(y3) ≤ eps` and `y4 < −eps`. Compute this canonical code for both
+baseline directions and choose the
+lexicographically smaller `(x3,y3,x4,y4)`. With a unique nonzero longest
+baseline, separated x comparisons for both the remaining points and the
+baseline directions, and an unambiguous sign anchor, translation, rotation,
+positive uniform scale, reflection and input permutation preserve the ideal
+code. The baseline length scales with the image. The proof requires the
+magnitude of y3 to exceed that epsilon,
+or y3 to be exactly zero with y4 outside the epsilon. Noise, distortion,
+rounding and tangent-plane changes can perturb the code. The P1…P4
+correspondence order is preserved with the code and is essential for matching.
+
+Tied longest pairs use the first pair visited. Even with a unique baseline,
+a tie in x is broken by y before reflection. For (0,0), (8,0), (2,1), (2,−2)
+the first two quantized codes are (250,250,250,−125) and (250,125,250,−250).
+Reflecting across the x axis exchanges them while preserving this variant set.
+There is no general guarantee that the first code survives an ambiguous
+ordering.
 
 The indexer emits up to eight ambiguity variants, with duplicate hashes removed:
 when the baseline-direction x3 comparison, P3/P4 x comparison, or the relevant
-y3 sign is within `INDIGO_SOLVER_CODE_AMBIGUITY = 0.005`, it also tries the
+y3 sign is strictly within `INDIGO_SOLVER_CODE_AMBIGUITY = 0.005`, it also tries the
 alternative choice. This does not enumerate alternative farthest pairs.
 Image quads keep only the first canonical code; extra index variants make nearby
 ordering changes more likely to match.
@@ -217,10 +231,12 @@ reverse direction to reuse the last mapping. It stops at the first accepted fit.
 
 ### Position and parity hints
 
-A positive radius selects catalogue stars near the hint. The cone radius is
+The agent accepts `RADIUS` from 0° to 360°. Zero disables the position hint
+before any field extent is added. For positive hints the cone radius is
 `hint_radius + 0.5 × sqrt(W² + H²) × s` when scale is known, or
 `hint_radius + index_scale` otherwise (degrees). JNow hints are converted to
-J2000 before selection. A declination bound followed by a spherical unit-vector
+J2000 before selection. An effective radius of 180° or more marks every
+star. For smaller radii a declination bound followed by a spherical unit-vector
 dot-product test builds one byte per catalogue star; no quad arrays are copied.
 A quad is eligible only when all four stars are marked, and fewer than four
 cone stars makes that index unusable for the attempt.
@@ -228,8 +244,8 @@ cone stars makes that index unusable for the attempt.
 The cone is a catalogue-selection hint, **not** a final bound on fitted centre
 separation. A wrong position/radius can exclude the real field; there is no
 subsequent blind retry outside that cone. Parity 0 accepts either orientation;
-±1 rejects an otherwise fitted solution of the opposite parity. Reflection
-invariance means parity does not narrow the hash search.
+±1 rejects an otherwise fitted solution of the opposite parity. The hash
+search itself tries matches independently of the parity hint.
 
 ### Hash matching, voting and conflict removal
 
@@ -240,13 +256,15 @@ invariance means parity does not narrow the hash search.
 2. For each match compute `ratio = image_baseline / catalogue_baseline`.
    Every pair of quad matches sharing at least one identical
    `(image star, catalogue star)` correspondence votes once for both matches.
-   The highest-voted quad supplies `best_ratio`; without positive votes no
-   scale is selected.
+   The first match with the highest positive vote count supplies `best_ratio`.
+   Without positive votes no scale is selected.
 3. Retain matches satisfying `abs(1 − ratio/best_ratio) < 0.01`.
    This is the fixed relative scale tolerance, independent of the user's hint.
 4. Accumulate votes for each unique image/catalogue star pair, up to 1,000
-   distinct pairs. Sort by decreasing votes and greedily retain pairs so each
-   image star and each catalogue star occurs at most once.
+   distinct pairs. Once full, keep counting known pairs until the first new
+   pair, then stop. Sort by decreasing votes and greedily retain pairs so each
+   image star and each catalogue star occurs at most once. Equal votes may
+   sort in either order.
 5. Pass those correspondences to the robust fit below. Hash agreement alone,
    a single matching quad or a high vote count is not a solved image.
 
@@ -296,7 +314,8 @@ the best-voted eight (or fewer) catalogue stars as a tangent point, and every
 triple among those candidates as a seed. Each seed is refitted and grown over
 all valid matches within `3 × pixel` tangent-plane distance. Iteration stops
 when the inlier set stabilizes, degenerates below three points, or reaches 20
-iterations. The largest inlier set wins; smaller RMS breaks equal-size ties.
+iterations. At the cap a final fit uses the last selected inliers. The
+largest inlier set wins, with smaller RMS breaking equal-size ties.
 
 At least **six inliers** are required (`FIT_MIN_INLIERS`). This prevents a lone
 four-star quad from certifying itself. A second fit reprojects around the first
@@ -351,6 +370,49 @@ CD = [ −s cos(theta)     s sin(theta) f ]
 The supplied image is not rewritten. JSON/XML output includes a failure result
 when unsolved; WCS mode emits nothing on stdout when unsolved. Progress from
 `-v` goes to stderr for JSON/XML/WCS and to stdout for text output. Solve exit codes are 0 solved, 1 unsolved, 2 argument error.
+
+## Formal verification
+
+The [Lean 4 models](../proofs/) are hand translations of selected algorithms.
+Replay all eight from the repository root with Lean 4.37.1 and its standard
+library. Each file is independent.
+
+```sh
+for proof in indigo_drivers/agent_platesolver/proofs/*.lean; do
+  lean -DwarningAsError=true "$proof" || exit 1
+done
+```
+
+The models use unbounded integers, exact rational algebra and explicit
+geometric hypotheses. They assume stable inputs, valid allocations and
+array dimensions, representable C counts and intermediates, distinct star
+objects for the four input points and finite positive baselines for ratios.
+They do not model compiler behaviour, floating-point error, libm accuracy,
+cancellation timing or corrupted files. Threshold and tie decisions in C
+can differ near a boundary. The C unit tests in
+[`test_agent_platesolver_core.c`](../../../indigo_test/unit/test_agent_platesolver_core.c)
+exercise the implementation separately.
+
+| Model | C correspondence and extent |
+| --- | --- |
+| [QuadBucketSearch](../proofs/QuadBucketSearch.lean) | `indigo_solver_quad_hash` and `_components` in `indigo_solver_utils.c` use four disjoint 16-bit lanes, with signed two’s-complement decoding. The model proves round trips after clamping, sorted bucket keys and the `catalog_finish` histogram recurrence in `indigo_solver.c`. For every occurrence in a consistently sorted index, exactly its own bucket can visit it. Including all four star references and mask bits, this gives the same pre-vote matches as exhaustive search. The capacity takes a prefix in scan order. A detected abort returns zero. Mapped files must supply valid bucket ranges and matching parallel arrays. |
+| [QuadVoting](../proofs/QuadVoting.lean) | `indigo_solver_match_quads` in `indigo_solver.c` gives one increment per other match sharing at least one pair. Distinct indices distinguish identical matches. The strict winner update keeps the first positive maximum. With zero votes the scale stays zero. The exact relative band excludes both endpoints. |
+| [StarMatching](../proofs/StarMatching.lean) | `indigo_solver_match_stars` in `indigo_solver.c` counts every occurrence up to the first unseen pair that cannot fit. Greedy selection is one-to-one and maximal on these keys for every descending vote sort, including arbitrary orders within ties. No maximum-weight claim follows. |
+| [QuadCanonicalization](../proofs/QuadCanonicalization.lean) | `indigo_solver_make_quad_variants` in `indigo_solver_utils.c`. The unique longest unordered edge persists under permutation because the six edges are the same up to orientation. The projection preserves x and transforms y by the parity sign. The ordering lemmas require separated comparisons as described above. The variant proof treats ambiguity tests and packed hashes as inputs, including collisions, and verifies the nested choices, first hash, deduplication and capacity. The rounding bound allows either nearest value at a half quantum. |
+| [ConeSelection](../proofs/ConeSelection.lean) | `indigo_solver_cone_catalog` in `indigo_solver.c` and the radius branch in `indigo_agent_platesolver.c`. Given the spherical cosine identities, physical declinations and cosine decreasing on [0°,180°], the declination gap is a safe lower bound. Selection is equivalent to angular distance within the radius and is monotone for enabled hints. |
+| [HEALPixRing](../proofs/HEALPixRing.lean) | `indigo_solver_healpix.c`. The model bounds the RING index for arbitrary sky positions in both branches, including the last polar row. The centre formulas use exact trigonometric cancellation, floor square roots and RING row decomposition. The proof covers centre recovery, every face-table entry, orientation, unique non-self neighbours and reverse steps. Transfer to RING IDs assumes `ring2xyf` inverts `xyf2ring` on valid cells. The C test checks the actual centre round trip, missing slots, range, uniqueness and reciprocity for all 1,048,512 cells of the seven NSIDEs in [Sampling parameters](#sky-sampling-parameters), including seams and poles. |
+| [TangentProjection](../proofs/TangentProjection.lean) | `indigo_radec_to_tangent` and `indigo_tangent_to_radec` in `indigo_solver_utils.c`. The round trips are in positive direction rays given a unit reference sine/cosine pair and the usual interpretation of atan2 and hypot. East and north signs, rejection at nonpositive depth and a normalized RA plus a principal offset are checked. At an exact celestial pole RA is indeterminate. |
+| [AffineFitWCS](../proofs/AffineFitWCS.lean) | `fit_2d_line`, `fit_affine` and `indigo_solver_compute_center` in `indigo_solver.c`. For exact normal sums with nonzero determinant the Cramer formulas solve the equations uniquely. For an ideal similarity of either parity the intercept gives the centre on the tangent plane, the column norms give scale, and the orientation arguments determine the angle modulo a turn. This assumes the usual positive square root and atan2. The robust inlier search has the stopping and fallback rules above, with no proof of convergence or global optimality. |
+
+For arbitrary positions, `HEALPixRing.angle_bounds` assumes exact normalized
+longitude `0 ≤ tt < 4` in quarter turns, `z = cos(theta)`, and floor conversion
+of nonnegative values. In the belt, `abs(z) ≤ 2/3` bounds the difference of
+the two floors by NSIDE. In the caps both radial formulas give the nonnegative
+`tmp = NSIDE × sqrt(3 × (1 − abs(z)))`. Although `tmp < NSIDE`, the computed
+ring can equal NSIDE. Either hemisphere and the belt give an index in
+`[0, 12 × NSIDE²)`. This argument uses exact arithmetic. The C centre sweep
+does not exhaust arbitrary floating-point inputs or certify rounding at
+branch and cell boundaries.
 
 ## Comparison with Astrometry.net and ASTAP
 

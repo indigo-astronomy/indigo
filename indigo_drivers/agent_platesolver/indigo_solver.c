@@ -1443,14 +1443,19 @@ int indigo_solver_cone_catalog(const indigo_solver_catalog *catalog, float ra, f
 	memset(cone->allocated, 0, sizeof(cone->allocated));
 	uint8_t *mask = cone->allocated[5] = indigo_safe_malloc(catalog->star_count > 0 ? catalog->star_count : 1);
 	cone->star_mask = mask;
-	// a star within the cone has the dot product of the unit vectors at least cos(radius), the declination rejects
-	// most of the stars before any trigonometry
-	double sin_dec = sin(dec), cos_dec = cos(dec), min_cos = cos(radius);
 	int count = 0;
-	for (uint32_t i = 0; i < catalog->star_count; i++) {
-		const indigo_solver_index_star *star = catalog->stars + i;
-		mask[i] = fabs(star->dec - dec) <= radius && sin(star->dec) * sin_dec + cos(star->dec) * cos_dec * cos(star->ra - ra) >= min_cos;
-		count += mask[i];
+	if (radius >= M_PI) {
+		// The field extent can push the hint past a half-turn, where cosine starts increasing again.
+		memset(mask, 1, catalog->star_count);
+		count = catalog->star_count;
+	} else {
+		// Reject by declination before evaluating the spherical dot product.
+		double sin_dec = sin(dec), cos_dec = cos(dec), min_cos = cos(radius);
+		for (uint32_t i = 0; i < catalog->star_count; i++) {
+			const indigo_solver_index_star *star = catalog->stars + i;
+			mask[i] = fabs(star->dec - dec) <= radius && sin(star->dec) * sin_dec + cos(star->dec) * cos_dec * cos(star->ra - ra) >= min_cos;
+			count += mask[i];
+		}
 	}
 	indigo_debug("%s: %d of %u catalog stars within %.2f° of RA %.3f° Dec %.3f°", __FUNCTION__, count, catalog->star_count, radius * RAD_TO_DEG, ra * RAD_TO_DEG, dec * RAD_TO_DEG);
 	return count;
