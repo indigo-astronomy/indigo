@@ -1,0 +1,845 @@
+{
+  "schema_version": 1,
+  "ticket_id": "87d28cb7-b18a-4939-8399-851eb1f0e431",
+  "revision": 46,
+  "title": "Fix incorrect global minima and nontermination in indigo_polynomial_min_x()",
+  "description": "Follow up on Lean 4 verification ticket 25068f03-f62f-45a3-9f95-63e50c1edc2d, commit 5e623e766, indigo_libs/proofs/PolynomialMin.lean and PROOFS.md section 13. Fix indigo_libs/indigo_polynomial_fit.c while preserving its public ABI. The Imager U-curve autofocus caller uses degree four with tolerance 1e-5. The evidence comes from synthetic inputs and formal verification.\n\nConfirmed failures\n- Ternary search assumes a single valley. For ascending coefficients [161,-372,265,-58,4] on [0,9] with tolerance 1e-5, the first comparison discards the unique global minimizer x=1 and C returns about 6. The Lean theorem wrong_well proves the loss even with exact arithmetic.\n- For f(x)=-x on [1,1+2^-52] at tolerance 2^-53, both probes round to the endpoints and the state repeats forever. Zero and negative tolerances can also hang. At tolerance 2^-52 the rounded midpoint misses the minimizing endpoint.\n- Rounded comparisons for 2^55+x on [0,3], overflowing evaluations of 2^1023*x^2 on [1,4], and width overflow for x on [-1e308,1e308] lose endpoint minima or produce NaN.\n\nAcceptance\n1. Find a global minimum on the closed interval for supported polynomials, including multiple local minima and both endpoints. Preserve the existing general polynomial interface. Document the algorithm, supported inputs, absolute x tolerance, tie behavior, representability limits and failure handling in indigo_libs/indigo/indigo_polynomial_fit.h. Do not mask the defect by requiring unimodality.\n2. Ensure bounded termination, including when no representable interior point remains. Handle invalid intervals, nonpositive or nonfinite tolerance, nonfinite inputs and arithmetic overflow deterministically. Avoid false comparisons and spurious nonfinite results on the confirmed finite examples. Check compatibility with existing callers, including autofocus.\n3. Reproduce the original failures with bounded diagnostics before the fix. Add permanent regression tests in indigo_test/unit/test_polynomial_fit.c or the appropriate harness with a timeout for hangs. Cover the above cases, the existing quadratic, constant and monotone functions, equal and repeated minima, short and degenerate intervals. Verify the same cases after the fix and record before/after evidence in the ticket.\n4. Update the Lean 4 model, documentation and proof audit to match the repaired algorithm. Preserve the old counterexample as historical evidence. Prove the new guarantees under explicit assumptions and distinguish exact arithmetic from binary64 behavior. Replay python3 indigo_libs/proofs/verify.py, run the configured Factory checks and obtain independent review.",
+  "type": "bug",
+  "discovered_at": "2026-12-31T11:19:12.523804Z",
+  "created_at": "2026-12-31T11:38:32.770234Z",
+  "status": "closed",
+  "branch": "ticket/87d28cb7-b18a-4939-8399-851eb1f0e431",
+  "related_ticket_id": "25068f03-f62f-45a3-9f95-63e50c1edc2d",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2834b3ca-10d6-4fb9-97c2-04450748490a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T11:50:03.968112Z",
+          "last_activity_at": "2026-12-31T12:03:15.558058Z",
+          "ended_at": "2026-12-31T12:03:15.558058Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 791589.946,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3748434e-ceb1-4cfb-a1dc-857bae5414a9",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:04:27.648216Z",
+          "last_activity_at": "2026-12-31T12:08:46.865619Z",
+          "ended_at": "2026-12-31T12:08:46.865619Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 259217.403,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T11:50:03.968112Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/87d28cb7-b18a-4939-8399-851eb1f0e431"
+        },
+        {
+          "at": "2026-12-31T12:03:15.558058Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-31T12:04:27.648216Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-31T12:08:46.865619Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1050807.349,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b207281d-8a1a-4f2e-adb8-eda01408687f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-31T12:03:15.558440Z",
+          "last_activity_at": "2026-12-31T12:04:27.648097Z",
+          "ended_at": "2026-12-31T12:04:27.648097Z",
+          "outcome": {
+            "summary": "PROOFS.md:370-372 and PolynomialMin.lean:299 overstate the justification for NoPlateau. Equal values throughout a nonempty subinterval do not imply a constant polynomial: p(x) = -x is constant on [1,1]. Ordered alone permits keys 0,1,1 at ranks 0,1,2. Then this polynomial is decreasing and ranks 1 and 2 tie, but rank 0 differs, violating NoPlateau. Clarify in both places that a positive-length real subinterval is required. Distinct finite C ranks have strictly increasing coordinates after merging signed zeros, so j < b gives such an interval, and monotonicity plus equal endpoint values forces constancy there. The conditional Lean theorem and C algorithm need no change.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 72089.657,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4d40431f-84b8-4be4-8ea2-bb2c313bd709",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:08:46.865733Z",
+          "last_activity_at": "2026-12-31T12:09:05.211095Z",
+          "ended_at": "2026-12-31T12:09:05.211095Z",
+          "outcome": {
+            "summary": "Reviewed both revised NoPlateau explanations against the conditional Lean theorem and finite-rank mapping. Only those documentation passages changed since c06ebded77. Relied on the recorded checks and Lean audit for 0b39a5ce17. No additional runs, Windows or Linux runtime verification, or hardware testing.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 18345.362,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:03:15.558440Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:04:27.648097Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "PROOFS.md:370-372 and PolynomialMin.lean:299 overstate the justification for NoPlateau. Equal values throughout a nonempty subinterval do not imply a constant polynomial: p(x) = -x is constant on [1,1]. Ordered alone permits keys 0,1,1 at ranks 0,1,2. Then this polynomial is decreasing and ranks 1 and 2 tie, but rank 0 differs, violating NoPlateau. Clarify in both places that a positive-length real subinterval is required. Distinct finite C ranks have strictly increasing coordinates after merging signed zeros, so j < b gives such an interval, and monotonicity plus equal endpoint values forces constancy there. The conditional Lean theorem and C algorithm need no change."
+        },
+        {
+          "at": "2026-12-31T12:08:46.865733Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:09:05.211095Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed both revised NoPlateau explanations against the conditional Lean theorem and finite-rank mapping. Only those documentation passages changed since c06ebded77. Relied on the recorded checks and Lean audit for 0b39a5ce17. No additional runs, Windows or Linux runtime verification, or hardware testing."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed both revised NoPlateau explanations against the conditional Lean theorem and finite-rank mapping. Only those documentation passages changed since c06ebded77. Relied on the recorded checks and Lean audit for 0b39a5ce17. No additional runs, Windows or Linux runtime verification, or hardware testing.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 90435.019,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "6d8cc994-2f96-43e7-9212-567e5e7131b2",
+      "event": "ticket/created",
+      "at": "2026-12-31T11:38:32.771714Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4da42bff-4b43-47c4-888a-abe504b307b1",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T11:49:49.682656Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "c49edcc3-3d0a-46d7-a3b1-40db44c5fbeb",
+      "event": "task/progress",
+      "at": "2026-12-31T11:50:03.968450Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Implementation started on branch ticket/87d28cb7-b18a-4939-8399-851eb1f0e431"
+    },
+    {
+      "event_id": "d9debbc3-0d35-41db-a441-e0bf9f142dcd",
+      "event": "ticket/started",
+      "at": "2026-12-31T11:50:03.970581Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/87d28cb7-b18a-4939-8399-851eb1f0e431",
+      "base": "master"
+    },
+    {
+      "event_id": "5082e3fc-3a14-42c7-b97d-00980278af49",
+      "event": "task/progress",
+      "at": "2026-12-31T11:50:25.483029Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Reading polynomial fit contracts, callers, Lean proofs and unit harness",
+      "attempt_id": "2834b3ca-10d6-4fb9-97c2-04450748490a",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "49ecf5b5-b780-4324-b354-25135590bd60",
+      "event": "task/progress",
+      "at": "2026-12-31T11:50:41.564786Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Replaying all nine bounded native diagnostics from PROOFS.md before changing the search"
+    },
+    {
+      "event_id": "6363773a-4246-401c-8d0a-c751abcb6a1f",
+      "event": "task/progress",
+      "at": "2026-12-31T11:50:52.094635Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Measuring baseline C results on shifted quartics with known minimizers at tolerance 1e-5."
+    },
+    {
+      "event_id": "c28de3e5-52dd-41b2-a28f-15bd336b0b3e",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:50:56.702480Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before fix, replayed PROOFS.md section 13 from commit 5e623e766 with cc -O2 -ffp-contract=off, one second per call. Quadratic returned 3.0000000933994535, quartic 5.999998924876449, rounded linear 2.9414723365340647, overflowing quadratic 3.9414723365340647, wide linear NaN, adjacent -x at u returned 1. Adjacent -x at u/2 or zero and degenerate -x at -1 all timed out (u = 2^-52). Plan permanent unit watchdog and known minima including shifted quartic, same nine diagnostic calls, Lean proof replay and Factory checks.",
+      "tokens": null
+    },
+    {
+      "event_id": "9f08e68a-fdef-4c9b-861d-7aa9dcc7d080",
+      "event": "task/progress",
+      "at": "2026-12-31T11:51:53.800604Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Adding unit regressions for global selection, exact ties, invalid arguments and termination"
+    },
+    {
+      "event_id": "f58ec45e-fdfc-4a63-92d3-c0acac228c78",
+      "event": "task/progress",
+      "at": "2026-12-31T11:52:34.558818Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Implementing exact Horner comparisons and bounded derivative partitioning on binary64 points"
+    },
+    {
+      "event_id": "d69af55f-63a1-4471-b811-440c6597a9d8",
+      "event": "task/progress",
+      "at": "2026-12-31T11:53:32.072897Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Replaying all 336 shifted-quartic probes against the repaired C search."
+    },
+    {
+      "event_id": "2fb6186d-864d-4f4a-a307-9098b275df27",
+      "event": "task/progress",
+      "at": "2026-12-31T11:53:33.410550Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Replaying the original probes and the eight polynomial unit cases against the new library"
+    },
+    {
+      "event_id": "d04b5b8c-1e19-44ed-9024-afc7059bde33",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:53:49.764833Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Repeated the same temporary diagnostic against the original and updated C function (macOS arm64, cc -O2 -ffp-contract=off). Of 336 synthetic quartics with known minimizer m, 245 missed the requested absolute tolerance 1e-5 before the change and 0 missed after. Family (x-m)^2 ((x-m-d)^2+c), expanded into ascending binary64 coefficients. m in {0,1,100,1000,8192,10000,50000,100000}, d in {0,6,-6,32,100,-100,500}, c in {0,1,20} for d=0 and {1,32,1000} otherwise. For D=max(12,2 abs(d)), intervals [m-D,m+D] and [m-D/2,m+D+1]. All nonconstant coefficients were exactly representable. This checks shifted quartics and flat minima independently of hardware or the fitting step.",
+      "tokens": null
+    },
+    {
+      "event_id": "ae05e1ba-8d0f-49ee-b65c-2dbf89b6e989",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:53:51.615396Z",
+      "actor": "human/Peter Polakovic",
+      "text": "After fix, same nine PROOFS.md probes at 5e623e766 completed within the one-second limits. Results in the same order: 3, 1, 0, 1, -1e308, 1+u, 1+u, NaN and NaN. Both Imager U-curve orientations pass ordered bounds and tolerance 1e-5. Its reduce_ucurve_best_focus rejects each nonfinite position. The caller checks finite aggregate and motion before any movement.",
+      "tokens": null
+    },
+    {
+      "event_id": "f02c5d92-e394-435c-a890-050f2c9792c8",
+      "event": "task/progress",
+      "at": "2026-12-31T11:53:51.800461Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Checking high-degree edge cases under sanitizers and comparing exact signs against Fraction"
+    },
+    {
+      "event_id": "9a6637e5-9119-48f0-ae89-f23bb5c3b39f",
+      "event": "task/progress",
+      "at": "2026-12-31T11:54:19.611587Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Comparing 800 small binary64 intervals to exhaustive exact rational minimization."
+    },
+    {
+      "event_id": "dd73eebc-7d8f-4f54-bee5-09ca8b459d3a",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:54:30.658797Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Independent diagnostic on 800 deterministic short binary64 intervals (Python random seed 27733, C compiled at -O2). Enumerated every representable x in each interval and ranked the exact polynomial values using integer and rational arithmetic, taking the leftmost minimizer. Inputs included signed values across zero, subnormals, large exponents, shifted quadratics, quartics, and random coefficients up to degree 32. All 800 C results matched the exact discrete minima.",
+      "tokens": null
+    },
+    {
+      "event_id": "03fae13a-f59b-4dd7-b385-d3d29fe18b8b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:55:32.145874Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Modeling derivative partition refinement, bisection and global selection in Lean 4"
+    },
+    {
+      "event_id": "d961e882-1480-488a-8cc5-10b6f4c487b6",
+      "event": "task/progress",
+      "at": "2026-12-31T11:58:11.472061Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Documenting the grid contract, proof assumptions and historical replay, and updating the audit"
+    },
+    {
+      "event_id": "6fb5b820-b158-4720-8787-640cb622eb42",
+      "event": "task/progress",
+      "at": "2026-12-31T11:58:52.193843Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Running the updated 13-module proof audit and final polynomial unit binary"
+    },
+    {
+      "event_id": "a1518e97-76a7-47a9-b633-1f1c0166f310",
+      "event": "task/progress",
+      "at": "2026-12-31T11:59:22.894761Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d9adba96-d060-49d1-a910-3c257ffea4b5",
+      "event": "task/progress",
+      "at": "2026-12-31T11:59:22.938560Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "93d96249-44fc-4752-8704-2f5dc72950f2",
+      "event": "task/progress",
+      "at": "2026-12-31T11:59:22.940571Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "478f08a5-8962-4f2a-9339-0f2011ea45d1",
+      "event": "task/progress",
+      "at": "2026-12-31T11:59:31.313595Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Confirming the documented bounded replay still matches the final candidate"
+    },
+    {
+      "event_id": "56d09a36-71b3-48e4-b4e0-506f41d24d03",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:59:55.519617Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementation and limits: compare exact values on the closed binary64 grid, refine even beyond positive tolerance to adjacent points, break ties toward low. No general distance bound to an unrepresentable real minimizer when a different well wins on the grid. Effective degree through 32 (last one with all binomial weights below 2^30), after trimming zero high terms. This covers all library fits up to degree 20. Requires IEEE binary64, gradual underflow and matching integer byte order. No ABI or driver changes. C correspondence, calculus hypotheses and exact sign arithmetic are inspected assumptions in the Lean model, which proves partition, selection, termination and local bounds. The installed Lean 4.37.1 verify.py replay verified 13 modules and all axiom dependencies.",
+      "tokens": null
+    },
+    {
+      "event_id": "ec9d47d7-c5b0-45be-9fa2-c5ac5f83a1f0",
+      "event": "task/progress",
+      "at": "2026-12-31T12:02:55.499610Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "cc51f654-9320-44b8-8682-d29361ebecd1",
+      "event": "check/passed",
+      "at": "2026-12-31T12:02:55.502908Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c06ebded7764422215ce6e0e5ce01ef3b46df740",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0125faa7-c5c7-43f4-a425-118a9651b873",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:03:05.863900Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final candidate c06ebded7: Factory whitespace and unit passed, with 1,022 PASS lines in native unit output including all 8 polynomial cases. Final nine-case bounded C replay matched the after-fix values. Additional diagnostics passed: 500 narrow exhaustive comparisons to Python Fraction over 17 doubles per case and degree-32 extreme probes under ASan/UBSan. Initial sandbox build could not mount bundled FTDI image and link libusb; outside the sandbox both built and the configured check passed. Native run on macOS arm64, no Windows/Linux runtime or hardware verification. Removed diagnostic artifacts and ran make -C indigo_test test-clean.",
+      "tokens": null
+    },
+    {
+      "event_id": "3c11fa35-0a27-4d1a-bb1c-79fa49991301",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:15.558641Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Review started"
+    },
+    {
+      "event_id": "558352e6-7692-47e6-a10d-6523d7b856d4",
+      "event": "review/started",
+      "at": "2026-12-31T12:03:15.562088Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "d91e5788-0cc4-4e41-b682-9710ffb0bb32",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:36.367488Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Reviewing binary64 arithmetic, interval search and public contract",
+      "attempt_id": "b207281d-8a1a-4f2e-adb8-eda01408687f",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "411fb722-1772-4874-9457-ecaaa1f1cda6",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:46.570078Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Checking Lean partition and selection proofs against the C loops and bounds"
+    },
+    {
+      "event_id": "2fa9fee6-c142-4134-bf1b-0bc82c9cf2f7",
+      "event": "task/progress",
+      "at": "2026-12-31T12:04:14.424120Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Checking regression coverage, proof replay evidence and the Imager autofocus call paths"
+    },
+    {
+      "event_id": "02521d16-e676-407a-b3f3-259314ad3c2f",
+      "event": "task/progress",
+      "at": "2026-12-31T12:04:27.395903Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Lean assumes NoPlateau. Its justification needs distinct coordinates, not just ordered keys."
+    },
+    {
+      "event_id": "8d2cbde8-8850-423f-b670-a6778897dff4",
+      "event": "task/progress",
+      "at": "2026-12-31T12:04:27.648211Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f76f793d-0449-4818-aa5b-0a1490a158f0",
+      "event": "task/progress",
+      "at": "2026-12-31T12:04:27.648238Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "2dfe05fa-f539-4eb1-b2d4-a51ccbdbb3fa",
+      "event": "review/changes_requested",
+      "at": "2026-12-31T12:04:27.649768Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "c06ebded7764422215ce6e0e5ce01ef3b46df740",
+      "returned": 0
+    },
+    {
+      "event_id": "ee5693e0-f852-450f-bb0a-e9e188f16f62",
+      "event": "task/progress",
+      "at": "2026-12-31T12:04:50.457507Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Clarifying the positive-length assumption behind the proof of leftmost ties",
+      "attempt_id": "3748434e-ceb1-4cfb-a1dc-857bae5414a9",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f11d3be0-2487-4ad5-9e11-8667636140e4",
+      "event": "task/progress",
+      "at": "2026-12-31T12:05:05.519481Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Replaying all 13 Lean modules and the axiom audit after the review clarification"
+    },
+    {
+      "event_id": "78412794-fd4a-4101-a658-f54864326de0",
+      "event": "task/progress",
+      "at": "2026-12-31T12:05:12.877502Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "be0c6cca-df7a-4886-a65d-e2c69763f351",
+      "event": "task/progress",
+      "at": "2026-12-31T12:05:12.918952Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "81e8733a-5111-4952-8f49-9a29ad44916b",
+      "event": "task/progress",
+      "at": "2026-12-31T12:05:12.921652Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "6473ece5-fbf5-4da6-883e-97ed40177fdb",
+      "event": "task/progress",
+      "at": "2026-12-31T12:08:34.611529Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a312e0c0-5c69-433e-b52e-b72bb7546522",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "be048ab6-4214-4146-acb0-835aba58f5f8",
+      "event": "check/passed",
+      "at": "2026-12-31T12:08:34.614868Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "0b39a5ce17f09e76298a6de52ecb593e5765186e",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "36eed330-3c1e-4467-8b27-064b71b4e2eb",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:08:40.702425Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review correction on 0b39a5ce1: clarified in both proof documents that NoPlateau is separate from weak ordering. Distinct finite C ranks span a positive-length interval after merging signed zeros. Only documentation changed. Replayed verify.py with Lean 4.37.1, all 13 modules and their axiom dependencies passed. Refreshed Factory whitespace and unit checks both passed, including all eight polynomial cases.",
+      "tokens": null
+    },
+    {
+      "event_id": "78b3df8b-6cf0-4b50-8fd5-87b0757492f0",
+      "event": "task/progress",
+      "at": "2026-12-31T12:08:46.865822Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Review started"
+    },
+    {
+      "event_id": "454f4ebf-539c-41ca-affb-1824c9b2fba0",
+      "event": "review/started",
+      "at": "2026-12-31T12:08:46.867225Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "44c4f467-5881-4f54-bad3-d342068eff1f",
+      "event": "task/progress",
+      "at": "2026-12-31T12:09:01.590155Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Rechecking the NoPlateau explanation and all changes since c06ebded77",
+      "attempt_id": "4d40431f-84b8-4be4-8ea2-bb2c313bd709",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "96120753-98e5-4984-9a65-9e1ba5c1570f",
+      "event": "task/progress",
+      "at": "2026-12-31T12:09:05.211193Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f4f4896e-7a6d-4c58-8e6b-617acd34b1f9",
+      "event": "review/passed",
+      "at": "2026-12-31T12:09:05.212579Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2814f808-2ae3-42a8-b49a-92b4808f1a78",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0b39a5ce17f09e76298a6de52ecb593e5765186e",
+      "returned": 0
+    },
+    {
+      "event_id": "ebeb2fb6-acad-4aa0-9de3-6ef79c583077",
+      "event": "ticket/closed",
+      "at": "2026-12-31T12:12:52.522103Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T12:12:52.522073Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ae30493ec79a2635fa9092f4ebcc39b3d9dbdbff"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c06ebded7764422215ce6e0e5ce01ef3b46df740",
+        "tree": "580ef2a2146eda6e2c9f469b0ddad2c0ae73974e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T11:59:22.937758Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/87d28cb7-b18a-4939-8399-851eb1f0e431/580ef2a2146e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c06ebded7764422215ce6e0e5ce01ef3b46df740",
+        "tree": "580ef2a2146eda6e2c9f469b0ddad2c0ae73974e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:02:55.497871Z",
+        "duration_s": 212.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/87d28cb7-b18a-4939-8399-851eb1f0e431/580ef2a2146e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0b39a5ce17f09e76298a6de52ecb593e5765186e",
+        "tree": "fbc3c65e804f97951f3615404d5c4a91f03ba633",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:05:12.917784Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/87d28cb7-b18a-4939-8399-851eb1f0e431/fbc3c65e804f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0b39a5ce17f09e76298a6de52ecb593e5765186e",
+        "tree": "fbc3c65e804f97951f3615404d5c4a91f03ba633",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:08:34.609877Z",
+        "duration_s": 201.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/87d28cb7-b18a-4939-8399-851eb1f0e431/fbc3c65e804f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "PROOFS.md:370-372 and PolynomialMin.lean:299 overstate the justification for NoPlateau. Equal values throughout a nonempty subinterval do not imply a constant polynomial: p(x) = -x is constant on [1,1]. Ordered alone permits keys 0,1,1 at ranks 0,1,2. Then this polynomial is decreasing and ranks 1 and 2 tie, but rank 0 differs, violating NoPlateau. Clarify in both places that a positive-length real subinterval is required. Distinct finite C ranks have strictly increasing coordinates after merging signed zeros, so j < b gives such an interval, and monotonicity plus equal endpoint values forces constancy there. The conditional Lean theorem and C algorithm need no change.",
+        "coverage": "Reviewed c06ebded77, including exact radix and carry bounds, finite rank mapping, cut capacity, termination, tie handling, Imager calls, degree limit, unit watchdog and Lean proof and audit correspondence. Relied on recorded native checks, proof replay and synthetic diagnostics. No additional executions, Windows or Linux runtime, or device testing.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c06ebded7764422215ce6e0e5ce01ef3b46df740",
+        "tree": "580ef2a2146eda6e2c9f469b0ddad2c0ae73974e",
+        "at": "2026-12-31T12:04:27.647961Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed both revised NoPlateau explanations against the conditional Lean theorem and finite-rank mapping. Only those documentation passages changed since c06ebded77. Relied on the recorded checks and Lean audit for 0b39a5ce17. No additional runs, Windows or Linux runtime verification, or hardware testing.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "0b39a5ce17f09e76298a6de52ecb593e5765186e",
+        "tree": "fbc3c65e804f97951f3615404d5c4a91f03ba633",
+        "at": "2026-12-31T12:09:05.210989Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T11:50:56.700793Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Before fix, replayed PROOFS.md section 13 from commit 5e623e766 with cc -O2 -ffp-contract=off, one second per call. Quadratic returned 3.0000000933994535, quartic 5.999998924876449, rounded linear 2.9414723365340647, overflowing quadratic 3.9414723365340647, wide linear NaN, adjacent -x at u returned 1. Adjacent -x at u/2 or zero and degenerate -x at -1 all timed out (u = 2^-52). Plan permanent unit watchdog and known minima including shifted quartic, same nine diagnostic calls, Lean proof replay and Factory checks.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:53:49.762711Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Repeated the same temporary diagnostic against the original and updated C function (macOS arm64, cc -O2 -ffp-contract=off). Of 336 synthetic quartics with known minimizer m, 245 missed the requested absolute tolerance 1e-5 before the change and 0 missed after. Family (x-m)^2 ((x-m-d)^2+c), expanded into ascending binary64 coefficients. m in {0,1,100,1000,8192,10000,50000,100000}, d in {0,6,-6,32,100,-100,500}, c in {0,1,20} for d=0 and {1,32,1000} otherwise. For D=max(12,2 abs(d)), intervals [m-D,m+D] and [m-D/2,m+D+1]. All nonconstant coefficients were exactly representable. This checks shifted quartics and flat minima independently of hardware or the fitting step.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:53:51.612694Z",
+        "actor": "human/Peter Polakovic",
+        "text": "After fix, same nine PROOFS.md probes at 5e623e766 completed within the one-second limits. Results in the same order: 3, 1, 0, 1, -1e308, 1+u, 1+u, NaN and NaN. Both Imager U-curve orientations pass ordered bounds and tolerance 1e-5. Its reduce_ucurve_best_focus rejects each nonfinite position. The caller checks finite aggregate and motion before any movement.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:54:30.657246Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Independent diagnostic on 800 deterministic short binary64 intervals (Python random seed 27733, C compiled at -O2). Enumerated every representable x in each interval and ranked the exact polynomial values using integer and rational arithmetic, taking the leftmost minimizer. Inputs included signed values across zero, subnormals, large exponents, shifted quadratics, quartics, and random coefficients up to degree 32. All 800 C results matched the exact discrete minima.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T11:59:55.517924Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementation and limits: compare exact values on the closed binary64 grid, refine even beyond positive tolerance to adjacent points, break ties toward low. No general distance bound to an unrepresentable real minimizer when a different well wins on the grid. Effective degree through 32 (last one with all binomial weights below 2^30), after trimming zero high terms. This covers all library fits up to degree 20. Requires IEEE binary64, gradual underflow and matching integer byte order. No ABI or driver changes. C correspondence, calculus hypotheses and exact sign arithmetic are inspected assumptions in the Lean model, which proves partition, selection, termination and local bounds. The installed Lean 4.37.1 verify.py replay verified 13 modules and all axiom dependencies.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:03:05.858849Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final candidate c06ebded7: Factory whitespace and unit passed, with 1,022 PASS lines in native unit output including all 8 polynomial cases. Final nine-case bounded C replay matched the after-fix values. Additional diagnostics passed: 500 narrow exhaustive comparisons to Python Fraction over 17 doubles per case and degree-32 extreme probes under ASan/UBSan. Initial sandbox build could not mount bundled FTDI image and link libusb; outside the sandbox both built and the configured check passed. Native run on macOS arm64, no Windows/Linux runtime or hardware verification. Removed diagnostic artifacts and ran make -C indigo_test test-clean.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:08:40.700919Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review correction on 0b39a5ce1: clarified in both proof documents that NoPlateau is separate from weak ordering. Distinct finite C ranks span a positive-length interval after merging signed zeros. Only documentation changed. Replayed verify.py with Lean 4.37.1, all 13 modules and their axiom dependencies passed. Refreshed Factory whitespace and unit checks both passed, including all eight polynomial cases.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ae30493ec79a2635fa9092f4ebcc39b3d9dbdbff",
+      "tree": "fbc3c65e804f97951f3615404d5c4a91f03ba633",
+      "base": "master",
+      "at": "2026-12-31T12:12:52.338773Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-31T11:38:32.770234Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T11:49:49.682542Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1141242.368,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 59,
+    "sha256": "21f803ee35bd55fd8da6d8179757cd3b49f99687f46045553ce74110363ef82d"
+  }
+}
