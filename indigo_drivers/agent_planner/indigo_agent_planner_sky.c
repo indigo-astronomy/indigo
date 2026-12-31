@@ -79,15 +79,20 @@ static double separation(double ra1, double dec1, double ra2, double dec2) {
 	return degrees(acos(cosine));
 }
 
-static double altitude_of(const planner_site *site, double ra, double dec, time_t time) {
-	double altitude, azimuth;
-	indigo_radec_to_altaz(ra, dec, &time, site->latitude, site->longitude, site->elevation, &altitude, &azimuth);
+static double altitude_of(const planner_site *site, double ra, double dec, time_t time, double *azimuth) {
+	double altitude, unused;
+	indigo_radec_to_altaz(ra, dec, &time, site->latitude, site->longitude, site->elevation, &altitude, azimuth != NULL ? azimuth : &unused);
+	if (isnan(altitude)) {
+		// At zenith or nadir roundoff can take the asin argument outside [-1, 1].
+		// The zenith has RA = LST and Dec = latitude. separation() clamps its cosine.
+		return 90.0 - separation(ra, dec, indigo_lst(&time, site->longitude), site->latitude);
+	}
 	return altitude;
 }
 
 // The Moon altitude, elongation, illumination and age from the Sun and Moon positions of date.
 static void finish_moon(const planner_site *site, planner_sky_state *state) {
-	state->moon_altitude = altitude_of(site, state->moon_ra, state->moon_dec, state->time);
+	state->moon_altitude = altitude_of(site, state->moon_ra, state->moon_dec, state->time, NULL);
 	state->elongation = separation(state->sun_ra, state->sun_dec, state->moon_ra, state->moon_dec);
 	state->illumination = (1.0 - cos(radians(state->elongation))) / 2.0;
 	state->moon_age = PLANNER_SKY_SYNODIC_MONTH * (180.0 - state->elongation) / 360.0;
@@ -106,7 +111,7 @@ static void compute_state(const planner_site *site, time_t time, bool sun, bool 
 	equatorial_coords_s position;
 	indigocat_sun_equatorial_coords(jd, &position);
 	precess_to_date(position.ra / 15.0, position.dec, jd, &state->sun_ra, &state->sun_dec);
-	state->sun_altitude = altitude_of(site, state->sun_ra, state->sun_dec, time);
+	state->sun_altitude = altitude_of(site, state->sun_ra, state->sun_dec, time, NULL);
 	if (!moon) {
 		return;
 	}
@@ -144,7 +149,7 @@ static void interpolated_state(const planner_sky_grid *grid, int k, time_t time,
 	}
 	state->sun_ra = interpolate_hours(before->sun_ra, after->sun_ra, f);
 	state->sun_dec = before->sun_dec + f * (after->sun_dec - before->sun_dec);
-	state->sun_altitude = altitude_of(&grid->site, state->sun_ra, state->sun_dec, time);
+	state->sun_altitude = altitude_of(&grid->site, state->sun_ra, state->sun_dec, time, NULL);
 	if (!moon) {
 		return;
 	}
@@ -338,8 +343,7 @@ void planner_sky_target_prepare(const planner_task *task, const planner_site *si
 }
 
 void planner_sky_sample_at(const planner_site *site, const planner_sky_target *target, const planner_sky_state *state, planner_sky_sample *sample) {
-	time_t time = state->time;
-	indigo_radec_to_altaz(target->ra, target->dec, &time, site->latitude, site->longitude, site->elevation, &sample->altitude, &sample->azimuth);
+	sample->altitude = altitude_of(site, target->ra, target->dec, state->time, &sample->azimuth);
 	sample->airmass = indigo_airmass(sample->altitude);
 	double hour_angle = fmod(state->lst - target->ra, 24.0);
 	if (hour_angle > 12.0) {
@@ -358,6 +362,14 @@ bool planner_sky_in_nightly_window(const planner_task *task, time_t time) {
 		return second >= start && second <= end;
 	}
 	return second >= start || second <= end;
+}
+
+static double minimum_altitude(const planner_task *task, const planner_sky_settings *settings) {
+	return task->has_altitude ? fmax(settings->min_altitude, task->altitude_min) : settings->min_altitude;
+}
+
+static double maximum_altitude(const planner_task *task, const planner_sky_settings *settings) {
+	return task->has_altitude_max ? fmin(settings->max_altitude, task->altitude_max) : settings->max_altitude;
 }
 
 planner_sky_check planner_sky_check_point(const planner_task *task, const planner_sky_settings *settings, const planner_sky_state *state, const planner_sky_sample *sample) {
@@ -383,17 +395,11 @@ planner_sky_check planner_sky_check_point(const planner_task *task, const planne
 		if (sample->altitude <= 0) {
 			return PLANNER_SKY_BELOW_HORIZON;
 		}
-		double minimum = settings->min_altitude;
-		if (task->has_altitude && task->altitude_min > minimum) {
-			minimum = task->altitude_min;
-		}
+		double minimum = minimum_altitude(task, settings);
 		if (sample->altitude < minimum) {
 			return PLANNER_SKY_BELOW_ALTITUDE;
 		}
-		double maximum = settings->max_altitude;
-		if (task->has_altitude_max && task->altitude_max < maximum) {
-			maximum = task->altitude_max;
-		}
+		double maximum = maximum_altitude(task, settings);
 		if (sample->altitude > maximum) {
 			return PLANNER_SKY_ABOVE_ALTITUDE;
 		}
@@ -492,14 +498,8 @@ bool planner_sky_reachable(const planner_task *task, const planner_sky_target *t
 	if (!planner_task_has_position(task) || target == NULL || !target->valid) {
 		return true;
 	}
-	double minimum = settings->min_altitude;
-	if (task->has_altitude && task->altitude_min > minimum) {
-		minimum = task->altitude_min;
-	}
-	double maximum = settings->max_altitude;
-	if (task->has_altitude_max && task->altitude_max < maximum) {
-		maximum = task->altitude_max;
-	}
+	double minimum = minimum_altitude(task, settings);
+	double maximum = maximum_altitude(task, settings);
 	// An orbit has the highest upper and the lowest lower culmination of its horizon.
 	double upper = task->has_orbit ? target->transit_altitude : 90.0 - fabs(latitude - target->dec);
 	double lower = task->has_orbit ? target->lower_altitude : fabs(latitude + target->dec) - 90.0;
@@ -841,8 +841,14 @@ static planner_sky_check track_check_at(const planner_sky_track *track, time_t t
 	return planner_sky_check_point(track->task, &track->settings, &state, track->target.valid ? &sample : NULL);
 }
 
-// A window or hour-angle limit can open and close within a single grid cell. Inspect every second of such
-// cells, including the other constraints there. Anchor the decision to the grid even for off-grid run starts.
+// The angular distance along a linear RA/Dec interpolation is bounded by the sum of its
+// shorter RA arc and its Dec change. Allow for roundoff in separations near 0 and 180 degrees.
+static double angular_travel(double ra1, double dec1, double ra2, double dec2) {
+	return 15.0 * fabs(remainder(ra2 - ra1, 24.0)) + fabs(dec2 - dec1) + 0.00001;
+}
+
+// Even equal checks at both ends can hide a gap or an opening. Skip the interior only if
+// no active constraint can change, using the same left grid point for off-grid run starts.
 static bool refine_cell(const planner_sky_track *track, time_t base) {
 	const planner_task *task = track->task;
 	if (task->window_nightly) {
@@ -855,16 +861,66 @@ static bool refine_cell(const planner_sky_track *track, time_t base) {
 	} else if ((task->has_window_start && base < task->window_start && task->window_start <= base + PLANNER_SKY_STEP) || (task->has_window_end && base <= task->window_end && task->window_end < base + PLANNER_SKY_STEP)) {
 		return true;
 	}
-	if (task->has_hour_angle && track->sample != NULL) {
-		// LST advances less than 1.01 h per hour. The hourly interpolation takes the shorter RA arc,
-		// at most 12 h per hour. Outside the interpolation grid there is no such bound for an orbit.
-		time_t k = (base - track->grid->start) / PLANNER_SKY_STEP;
-		if (k >= track->grid->count || (task->has_orbit && k + 1 >= track->grid->count)) {
+	const planner_sky_grid *grid = track->grid;
+	time_t k = (base - grid->start) / PLANNER_SKY_STEP;
+	if (k + 1 >= grid->count) {
+		// Direct ephemerides outside the grid have no interpolation bound.
+		return true;
+	}
+	// LST advances less than 1.01 hours per hour. Altitude can change by at most
+	// this rotation plus the motion of the body itself, even at culmination.
+	const double rotation = 15.0 * 1.01 * PLANNER_SKY_STEP / 3600.0;
+	double motion = 0;
+	if (task->has_orbit) {
+		// Each minute lies wholly within one hourly interpolation segment.
+		time_t i = (base - grid->start) / PLANNER_SKY_ORBIT_STEP;
+		motion = angular_travel(track->orbit_ra[i], track->orbit_dec[i], track->orbit_ra[i + 1], track->orbit_dec[i + 1]) * PLANNER_SKY_STEP / PLANNER_SKY_ORBIT_STEP;
+	}
+	const planner_sky_sample *sample = track->sample != NULL ? track->sample + k : NULL;
+	if (sample != NULL) {
+		double reach = rotation + motion;
+		double altitude = sample->altitude;
+		if (fabs(altitude) <= reach || fabs(altitude - minimum_altitude(task, &track->settings)) <= reach || fabs(altitude - maximum_altitude(task, &track->settings)) <= reach) {
 			return true;
 		}
-		double reach = 1.01 * PLANNER_SKY_STEP / 3600.0 + (task->has_orbit ? 12.0 * PLANNER_SKY_STEP / PLANNER_SKY_ORBIT_STEP : 0);
-		double angle = track->sample[k].hour_angle;
-		return fabs(remainder(angle - task->hour_angle_from, 24.0)) <= reach || fabs(remainder(angle - task->hour_angle_to, 24.0)) <= reach;
+		// Airmass decreases on [0, 90]. A cell below the horizon fails regardless of airmass.
+		if (task->has_airmass && altitude > 0 && indigo_airmass(fmin(90, altitude + reach)) <= task->airmass && task->airmass <= indigo_airmass(altitude - reach)) {
+			return true;
+		}
+		if (task->has_hour_angle && (fabs(remainder(sample->hour_angle - task->hour_angle_from, 24.0)) <= reach / 15.0 || fabs(remainder(sample->hour_angle - task->hour_angle_to, 24.0)) <= reach / 15.0)) {
+			return true;
+		}
+	}
+	const planner_sky_state *left = grid->state + k, *right = left + 1;
+	double limit;
+	bool twilight = planner_sky_twilight_limit(task, &limit);
+	if (!twilight && !track_needs_moon(track)) {
+		return false;
+	}
+	double sun = angular_travel(left->sun_ra, left->sun_dec, right->sun_ra, right->sun_dec);
+	if (twilight && fabs(left->sun_altitude - limit) <= rotation + sun) {
+		return true;
+	}
+	if (track_needs_moon(track)) {
+		double moon = angular_travel(left->moon_ra, left->moon_dec, right->moon_ra, right->moon_dec);
+		if (fabs(left->moon_altitude) <= rotation + moon) {
+			return true;
+		}
+		if (left->moon_altitude <= 0) {
+			return false;
+		}
+		// Elongation changes by at most both motions combined. Illumination changes
+		// by at most 50 percentage points per radian and the separation limit falls with age.
+		double elongation = sun + moon;
+		if (task->has_moon_illumination && fabs(100.0 * left->illumination - task->moon_illumination) <= 50.0 * radians(elongation)) {
+			return true;
+		}
+		if (sample != NULL && task->has_moon_separation) {
+			double age = PLANNER_SKY_SYNODIC_MONTH * elongation / 360.0;
+			double low = planner_sky_moon_limit(task->moon_separation, task->has_moon_width, task->moon_width, left->moon_age + age);
+			double high = planner_sky_moon_limit(task->moon_separation, task->has_moon_width, task->moon_width, fmax(0, left->moon_age - age));
+			return sample->moon_separation + moon + motion >= low && sample->moon_separation - moon - motion <= high;
+		}
 	}
 	return false;
 }
@@ -910,27 +966,13 @@ planner_sky_check planner_sky_check_run(const planner_sky_track *track, time_t s
 	return check;
 }
 
-// The first second after before at which the point check equals its value at after; the check differs at the two times.
-static time_t track_crossing(const planner_sky_track *track, time_t before, time_t after) {
-	bool good = track_check_at(track, after, NULL) == PLANNER_SKY_OK;
-	while (after - before > 1) {
-		time_t middle = before + (after - before) / 2;
-		if ((track_check_at(track, middle, NULL) == PLANNER_SKY_OK) == good) {
-			after = middle;
-		} else {
-			before = middle;
-		}
-	}
-	return after;
-}
-
 // Extend the known feasible run to its first failing second. Probing disjoint short runs could skip a gap.
 time_t planner_sky_latest_start(const planner_sky_track *track, time_t start, time_t duration, time_t horizon_end) {
 	time_t end = start + duration;
 	while (end < horizon_end) {
 		time_t next = next_sample(track, end, horizon_end);
 		if (track_check_at(track, next, NULL) != PLANNER_SKY_OK) {
-			return track_crossing(track, end, next) - 1 - duration;
+			return next - 1 - duration;
 		}
 		end = next;
 	}
@@ -945,8 +987,7 @@ static void append_span(planner_sky_span **spans, int *count, int *allocated, ti
 	(*spans)[(*count)++] = (planner_sky_span){ start, end };
 }
 
-// Use the same samples as the run check through the inclusive horizon. Only unrefined cells need the
-// assumption of at most one change between adjacent samples for bisection and span coverage.
+// Use the same samples as the run check. In any cell that can change, the samples are one second apart.
 int planner_sky_track_spans(const planner_sky_track *track, time_t horizon_end, planner_sky_span **spans) {
 	time_t time = track->grid->start;
 	*spans = NULL;
@@ -957,15 +998,13 @@ int planner_sky_track_spans(const planner_sky_track *track, time_t horizon_end, 
 	bool inside = track->check[0] == PLANNER_SKY_OK;
 	time_t start = time;
 	while (time < horizon_end) {
-		time_t before = time;
 		time = next_sample(track, time, horizon_end);
 		bool good = track_check_at(track, time, NULL) == PLANNER_SKY_OK;
 		if (good != inside) {
-			time_t crossing = track_crossing(track, before, time);
 			if (good) {
-				start = crossing;
+				start = time;
 			} else {
-				append_span(spans, &count, &allocated, start, crossing - 1);
+				append_span(spans, &count, &allocated, start, time - 1);
 			}
 			inside = good;
 		}

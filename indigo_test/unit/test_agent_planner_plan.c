@@ -447,6 +447,71 @@ static void subminute_hour_angle_gap(void) {
 	planner_store_clear(&store);
 }
 
+// Each trace has either a gap before the first feasible execution or a single short opening.
+// Times are inclusive seconds from the grid origin, also used in FeasibleSpans.lean.
+static void subminute_sky_constraints(void) {
+	static const struct {
+		const char *origin, *header;
+		int gap, first, last;
+	} cases[] = {
+		{ "20:16:45", "// @target 02:00:00 +43:01:15\n// @altitude 20 85\n// @duration 00:05:30\n", 311, 348, 26685 },
+		{ "20:16:45", "// @target 02:00:00 +48:01:00\n// @altitude 20 89.95\n// @duration 00:05:30\n", 315, 351, 28708 },
+		{ "20:16:45", "// @target 02:00:00 +48:01:00\n// @altitude 20 89.95\n// @duration 00:10:00\n", 315, 351, 28708 },
+		{ "16:53:00", "// @target 21:22:20 -10:00:00\n// @altitude 30\n// @twilight astronomical\n// @duration 00:00:10\n", 0, 24, 44 },
+		{ "16:53:00", "// @target 20:51:15 -10:00:00\n// @airmass 2\n// @twilight astronomical\n// @duration 00:00:10\n", 0, 24, 47 },
+		{ "19:10:25", "// @target 05:29:00 +20:00:00\n// @airmass 2\n// @moon_illumination 50\n// @duration 00:00:10\n", 0, 18, 36 },
+		{ "19:10:25", "// @target 05:29:00 +20:00:00\n// @airmass 2\n// @moon_separation 50\n// @duration 00:00:10\n", 0, 18, 36 },
+		{ "19:10:25", "// @target 05:29:00 +20:00:00\n// @airmass 2\n// @moon_separation 60 width 20\n// @duration 00:00:10\n", 0, 18, 36 }
+	};
+	planner_plan_settings settings = settings_of(&bratislava);
+	for (int i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
+		char stamp[32];
+		snprintf(stamp, sizeof(stamp), "2026-11-28T%sZ", cases[i].origin);
+		time_t t0 = at(stamp), gap = t0 + cases[i].gap, first = t0 + cases[i].first, last = t0 + cases[i].last;
+		planner_store store = { 0 };
+		planner_task *task = make_task(&store, 1, "2026-11-01T00:00:00Z", cases[i].header);
+		ASSERT_TRUE(task != NULL);
+		time_t duration = (time_t)task->duration_set;
+		planner_plan_result result;
+		ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+		ASSERT_EQ_INT(1, result.placed);
+		ASSERT_EQ_INT(1, task->execution_count);
+		const planner_execution *execution = task->execution;
+		ASSERT_EQ_INT(PLANNER_PLANNED, execution->state);
+		ASSERT_EQ_TIME(first, execution->start);
+		ASSERT_EQ_TIME(first + duration, execution->end);
+		ASSERT_EQ_TIME(last - duration, execution->latest);
+		ASSERT_FALSE(planner_exec_runnable(task, &bratislava, &settings.sky, t0));
+		ASSERT_TRUE(planner_exec_runnable(task, &bratislava, &settings.sky, first));
+		time_t horizon = result.horizon.end;
+		planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, horizon + duration);
+		planner_sky_track *track = planner_sky_track_new(grid, task, &settings.sky);
+		planner_sky_span *spans;
+		int n = planner_sky_track_spans(track, horizon, &spans);
+		ASSERT_EQ_INT(gap > t0 ? 2 : 1, n);
+		ASSERT_EQ_TIME(first, spans[n - 1].start);
+		ASSERT_EQ_TIME(last, spans[n - 1].end);
+		for (time_t t = t0; t <= horizon; t++) {
+			ASSERT_EQ_INT(t < gap || (first <= t && t <= last), planner_sky_check_run(track, t, t, horizon, NULL) == PLANNER_SKY_OK);
+		}
+		ASSERT_EQ_INT(PLANNER_SKY_OK, planner_sky_check_run(track, first, first + duration, horizon, NULL));
+		ASSERT_EQ_TIME(last - duration, planner_sky_latest_start(track, first, duration, horizon));
+		if (gap > t0) {
+			ASSERT_EQ_TIME(t0, spans[0].start);
+			ASSERT_EQ_TIME(gap - 1, spans[0].end);
+			bool later = false;
+			ASSERT_EQ_INT(PLANNER_SKY_ABOVE_ALTITUDE, planner_sky_check_run(track, t0 + 301, t0 + 359, horizon, &later));
+			ASSERT_TRUE(later);
+			ASSERT_EQ_TIME(gap - 11, planner_sky_latest_start(track, t0, 10, horizon));
+		}
+		indigo_safe_free(spans);
+		planner_sky_track_free(track);
+		planner_sky_grid_free(grid);
+		planner_plan_result_free(&result);
+		planner_store_clear(&store);
+	}
+}
+
 static void reserved_night_hook_time(void) {
 	planner_store store = { 0 };
 	planner_night night = fixture_night();
@@ -1636,6 +1701,7 @@ int main(void) {
 		{ "spacing_and_retry_delay", spacing_and_retry_delay },
 		{ "subminute_absolute_window", subminute_absolute_window },
 		{ "subminute_hour_angle_gap", subminute_hour_angle_gap },
+		{ "subminute_sky_constraints", subminute_sky_constraints },
 		{ "latest_start_is_the_end_of_the_feasible_run", latest_start_is_the_end_of_the_feasible_run },
 		{ "reserved_night_hook_time", reserved_night_hook_time },
 		{ "reserved_night_hook_time_follows_the_executor", reserved_night_hook_time_follows_the_executor },

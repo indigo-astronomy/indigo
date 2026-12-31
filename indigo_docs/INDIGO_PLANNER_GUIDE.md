@@ -305,7 +305,7 @@ Whether a task is enabled, unreachable or has a script error is not a state. It 
 
 ### Constraints
 
-A constraint must hold for the **whole run** of an execution. The planner checks both ends and samples the run every minute. Near a time-window boundary or an hour-angle limit it checks every second, so it can find short openings and avoid brief gaps. Elsewhere, a constraint that changes twice between samples can still be missed.
+A constraint must hold for the **whole run** of an execution, including both ends. The planner uses a one-minute grid and checks every second in any interval where a limit could be crossed. This catches brief gaps near a target’s highest altitude and short openings between twilight and target setting or before moonrise. The time resolution is one second.
 
 | Key | Example | Meaning |
 | --- | --- | --- |
