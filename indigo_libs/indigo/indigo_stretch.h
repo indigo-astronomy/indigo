@@ -47,6 +47,8 @@ INDIGO_EXTERN void indigo_compute_stretch_params_16(const uint16_t *buffer, int 
 INDIGO_EXTERN void indigo_compute_stretch_params_24(const uint8_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C);
 INDIGO_EXTERN void indigo_compute_stretch_params_48(const uint16_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C);
 
+// All Bayer entry points require positive dimensions and 3*width*height <= INT_MAX.
+// Sampling requires 1 <= sample_by <= INT_MAX/2. Invalid geometry leaves outputs untouched.
 INDIGO_EXTERN void indigo_compute_stretch_params_8_rggb(const uint8_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C);
 INDIGO_EXTERN void indigo_compute_stretch_params_8_gbrg(const uint8_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C);
 INDIGO_EXTERN void indigo_compute_stretch_params_8_grbg(const uint8_t *buffer, int width, int height, int sample_by, double *shadows, double *midtones, double *highlights, unsigned long **histogram, unsigned long *totals, double B, double C);

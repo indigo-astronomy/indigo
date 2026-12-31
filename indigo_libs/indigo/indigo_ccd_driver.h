@@ -638,7 +638,10 @@ INDIGO_EXTERN void indigo_raw_to_jpeg(indigo_device *device, void *data_in, int 
  */
 INDIGO_EXTERN void indigo_raw_to_jpeg_with_quality(indigo_device *device, void *data_in, int frame_width, int frame_height, int bpp, const char *bayerpat, void **data_out, unsigned long *size_out, void **histogram_data, unsigned long *histogram_size, double B, double C, int reference_channel, int quality);
 
-/** Process raw image in image buffer (starting on data + FITS_HEADER_SIZE offset).
+/** Process an 8/16-bit mono or 24/48-bit RGB image starting at data + FITS_HEADER_SIZE.
+ * Supply the full frame buffer including space for output padding or metadata.
+ * Invalid frame sizes and failed primary JPEG encodes alert the selected outputs.
+ * A failed optional preview leaves primary image processing enabled.
  */
 INDIGO_EXTERN void indigo_process_image(indigo_device *device, void *data, int frame_width, int frame_height, int bpp, bool little_endian, bool byte_order_rgb, indigo_fits_keyword *keywords, bool streaming);
 

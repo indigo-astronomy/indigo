@@ -23,8 +23,21 @@
 #include "../test_runner.h"
 #include <stdlib.h>
 #include <string.h>
-// compiled in, so that the decoder of camera RAW files can be replaced below
+
+static size_t fail_allocation_size;
+
+static void *ccd_test_malloc(size_t size) {
+	if (size && size == fail_allocation_size) {
+		fail_allocation_size = 0;
+		return NULL;
+	}
+	return malloc(size);
+}
+
+// Compile in the base driver to replace the RAW decoder and fail one JPEG scratch allocation.
+#define malloc ccd_test_malloc
 #include "../../indigo_libs/indigo_ccd_driver.c"
+#undef malloc
 
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); indigo_test_failures++; goto cleanup; } } while (0)
 
@@ -366,11 +379,103 @@ static void published_dslr_previews_stay_readable(void) {
 	check_previews(true);
 }
 
+static void checked_payload_size(void) {
+	unsigned long pixels = 0, bytes = 0;
+	const unsigned long limit = LONG_MAX < SIZE_MAX ? LONG_MAX : SIZE_MAX;
+	const unsigned long max_pixels = (limit - FITS_HEADER_SIZE - (FITS_LOGICAL_RECORD_LENGTH - 1)) / 6;
+	int width = max_pixels < INT_MAX ? (int)max_pixels : INT_MAX;
+	ASSERT_TRUE(frame_size(width, 1, 48, &pixels, &bytes));
+	ASSERT_TRUE(pixels == (unsigned long)width && bytes == 6UL * pixels);
+	if (width < INT_MAX) {
+		ASSERT_TRUE(!frame_size(width + 1, 1, 48, &pixels, &bytes));
+	}
+	ASSERT_TRUE(!frame_size(1, 1, 0, &pixels, &bytes));
+	ASSERT_TRUE(!frame_size(46341, 46341, 8, &pixels, &bytes));
+}
+
+static void reject_invalid_frame_sizes(void) {
+	uint16_t frame[FITS_HEADER_SIZE / 2 + 1] = { 0 };
+	frame[FITS_HEADER_SIZE / 2] = 0x1234;
+	indigo_fits_keyword keys[] = { { .type = INDIGO_FITS_STRING, .name = "BAYERPAT", .string = "RGGB" }, { 0 } };
+	indigo_device *device = start_camera();
+	CHECK(device != NULL);
+	indigo_set_switch(CCD_UPLOAD_MODE_PROPERTY, CCD_UPLOAD_MODE_CLIENT_ITEM, true);
+	indigo_set_switch(CCD_IMAGE_FORMAT_PROPERTY, CCD_IMAGE_FORMAT_JPEG_ITEM, true);
+	int dimensions[][2] = { { 65536, 65536 }, { 0, 1 }, { 1, -1 }, { 46341, 46341 }, { 32768, 32768 } };
+	for (size_t i = 0; i < sizeof(dimensions) / sizeof(dimensions[0]); i++) {
+		CCD_IMAGE_PROPERTY->state = INDIGO_BUSY_STATE;
+		indigo_process_image_with_binning(device, frame, dimensions[i][0], dimensions[i][1], 16, 1, 1, false, true, keys, false);
+		CHECK(CCD_IMAGE_PROPERTY->state == INDIGO_ALERT_STATE);
+		CHECK(frame[FITS_HEADER_SIZE / 2] == 0x1234);
+		CHECK(CCD_IMAGE_ITEM->blob.value == NULL && CCD_IMAGE_ITEM->blob.size == 0);
+	}
+cleanup:
+	stop_camera(device);
+}
+
+static void reject_missing_jpeg(void) {
+	unsigned char frame[FITS_HEADER_SIZE + WIDTH * HEIGHT] = { 0 };
+	indigo_fits_keyword keys[] = { { .type = INDIGO_FITS_STRING, .name = "BAYERPAT", .string = "BAD!" }, { 0 } };
+	indigo_device *device = start_camera();
+	CHECK(device != NULL);
+	indigo_set_switch(CCD_UPLOAD_MODE_PROPERTY, CCD_UPLOAD_MODE_BOTH_ITEM, true);
+	indigo_set_switch(CCD_PREVIEW_PROPERTY, CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM, true);
+	for (int avi = 0; avi < 2; avi++) {
+		indigo_set_switch(CCD_IMAGE_FORMAT_PROPERTY, avi ? CCD_IMAGE_FORMAT_JPEG_AVI_ITEM : CCD_IMAGE_FORMAT_JPEG_ITEM, true);
+		CCD_IMAGE_PROPERTY->state = CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
+		CCD_PREVIEW_IMAGE_PROPERTY->state = CCD_PREVIEW_HISTOGRAM_PROPERTY->state = INDIGO_BUSY_STATE;
+		CCD_IMAGE_ITEM->blob.value = frame;
+		CCD_IMAGE_ITEM->blob.size = 10;
+		*CCD_IMAGE_FILE_ITEM->text.value = 0;
+		if (avi) {
+			keys[0].string = "RGGB";
+			fail_allocation_size = WIDTH * HEIGHT * 3;
+		}
+		indigo_process_image(device, frame, WIDTH, HEIGHT, 8, true, true, keys, avi);
+		CHECK(fail_allocation_size == 0);
+		CHECK(CCD_IMAGE_PROPERTY->state == INDIGO_ALERT_STATE && CCD_IMAGE_FILE_PROPERTY->state == INDIGO_ALERT_STATE);
+		CHECK(CCD_PREVIEW_IMAGE_PROPERTY->state == INDIGO_ALERT_STATE && CCD_PREVIEW_HISTOGRAM_PROPERTY->state == INDIGO_ALERT_STATE);
+		CHECK(CCD_IMAGE_ITEM->blob.value == NULL && CCD_IMAGE_ITEM->blob.size == 0);
+		CHECK(!*CCD_IMAGE_FILE_ITEM->text.value && !CCD_CONTEXT->video_stream);
+	}
+cleanup:
+	fail_allocation_size = 0;
+	if (device && CCD_CONTEXT->video_stream) {
+		indigo_finalize_video_stream(device);
+	}
+	stop_camera(device);
+}
+
+static void keep_raw_without_preview(void) {
+	const int width = JPEG_MAX_DIMENSION + 1;
+	unsigned char *frame = calloc(1, FITS_HEADER_SIZE + width + 64);
+	indigo_fits_keyword keys[] = { { .type = INDIGO_FITS_STRING, .name = "BAYERPAT", .string = "RGGB" }, { 0 } };
+	indigo_device *device = start_camera();
+	CHECK(device && frame);
+	frame[FITS_HEADER_SIZE] = 75;
+	indigo_set_switch(CCD_UPLOAD_MODE_PROPERTY, CCD_UPLOAD_MODE_CLIENT_ITEM, true);
+	indigo_set_switch(CCD_IMAGE_FORMAT_PROPERTY, CCD_IMAGE_FORMAT_RAW_ITEM, true);
+	indigo_set_switch(CCD_PREVIEW_PROPERTY, CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM, true);
+	indigo_process_image(device, frame, width, 1, 8, true, true, keys, false);
+	CHECK(CCD_PREVIEW_IMAGE_PROPERTY->state == INDIGO_ALERT_STATE && CCD_PREVIEW_HISTOGRAM_PROPERTY->state == INDIGO_ALERT_STATE);
+	CHECK(CCD_IMAGE_PROPERTY->state == INDIGO_OK_STATE && !strcmp(CCD_IMAGE_ITEM->blob.format, ".raw"));
+	indigo_raw_header *header = CCD_IMAGE_ITEM->blob.value;
+	CHECK(header && header->signature == INDIGO_RAW_MONO8 && header->width == width && header->height == 1);
+	CHECK(*(unsigned char *)(header + 1) == 75);
+cleanup:
+	stop_camera(device);
+	free(frame);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
 	}
 	const indigo_test_case tests[] = {
+		{ "checked_payload_size", checked_payload_size },
+		{ "reject_invalid_frame_sizes", reject_invalid_frame_sizes },
+		{ "reject_missing_jpeg", reject_missing_jpeg },
+		{ "keep_raw_without_preview", keep_raw_without_preview },
 		{ "grayscale_jpeg_is_saved_as_mono8", grayscale_jpeg_is_saved_as_mono8 },
 		{ "rgb_jpeg_is_saved_as_rgb24", rgb_jpeg_is_saved_as_rgb24 },
 		{ "published_jpeg_conversion_stays_readable", published_jpeg_conversion_stays_readable },

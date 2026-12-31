@@ -91,6 +91,14 @@ typedef struct indigo_timer_worker {
 	struct indigo_timer_worker *next;
 } indigo_timer_worker;
 
+// A running callback can have at most one active synchronous wait.
+// Records live on waiting threads' stacks, protected by the scheduler mutex.
+typedef struct timer_wait {
+	indigo_timer *caller;
+	indigo_timer *target;
+	struct timer_wait *next;
+} timer_wait;
+
 typedef struct {
 	pthread_mutex_t mutex;
 	pthread_cond_t cond;
@@ -99,6 +107,7 @@ typedef struct {
 	indigo_timer *pending;
 	indigo_timer *timers;
 	indigo_timer_worker *finished_workers;
+	timer_wait *waits;
 #if !defined(INDIGO_WINDOWS)
 	pid_t pid;
 #endif
@@ -201,6 +210,7 @@ static void init_timer_scheduler_once(void) {
 	init_timer_cond(&timer_scheduler.cond);
 	timer_scheduler.pending = NULL;
 	timer_scheduler.timers = NULL;
+	timer_scheduler.waits = NULL;
 	timer_scheduler.finished_workers = NULL;
 	timer_scheduler.ready = false;
 	timer_scheduler.start_failed = false;
@@ -271,6 +281,7 @@ static void reset_timer_scheduler_after_fork_child(void) {
 	}
 	timer_scheduler.pending = NULL;
 	timer_scheduler.timers = NULL;
+	timer_scheduler.waits = NULL;
 	timer_scheduler.finished_workers = NULL;
 	// The parent's scheduler thread was waiting on the condition when fork() was called. The inherited
 	// condition still counts that waiter, which does not exist in the child, and pthread_cond_signal()
@@ -684,6 +695,49 @@ bool indigo_cancel_timer(indigo_device *device, indigo_timer **timer) {
 	return result;
 }
 
+// A callback holds its optional timer_mutex throughout user code. Treat
+// callbacks serialized by the same mutex as a single dependency node.
+static bool same_callback_or_mutex(indigo_timer *a, indigo_timer *b) {
+	return a == b || (a->timer_mutex && a->timer_mutex == b->timer_mutex);
+}
+
+// The caller has pinned target with a waiter. Never add an edge that
+// closes a cycle. External callers have no callback edge and always wait.
+static bool wait_for_callback_locked(indigo_timer *target) {
+	if (target->completed) {
+		return true;
+	}
+	timer_wait wait = { current_timer, target, timer_scheduler.waits };
+	if (current_timer) {
+		indigo_timer *dependency = target;
+		while (!dependency->completed) {
+			if (same_callback_or_mutex(current_timer, dependency)) {
+				return false;
+			}
+			timer_wait *edge = timer_scheduler.waits;
+			while (edge && !same_callback_or_mutex(edge->caller, dependency)) {
+				edge = edge->next;
+			}
+			if (!edge) {
+				break;
+			}
+			dependency = edge->target;
+		}
+		timer_scheduler.waits = &wait;
+	}
+	while (!target->completed) {
+		pthread_cond_wait(&target->completed_cond, &timer_scheduler.mutex);
+	}
+	if (current_timer) {
+		timer_wait **link = &timer_scheduler.waits;
+		while (*link != &wait) {
+			link = &(*link)->next;
+		}
+		*link = wait.next;
+	}
+	return true;
+}
+
 bool indigo_cancel_timer_sync(indigo_device *device, indigo_timer **timer) {
 	(void)device;
 	bool result = false;
@@ -711,9 +765,7 @@ bool indigo_cancel_timer_sync(indigo_device *device, indigo_timer **timer) {
 				clear_timer_reference_locked(t);
 			} else {
 				t->waiters++;
-				while (!t->completed) {
-					pthread_cond_wait(&t->completed_cond, &timer_scheduler.mutex);
-				}
+				result = wait_for_callback_locked(t);
 				t->waiters--;
 				free_timer_if_unused_locked(t);
 			}
@@ -762,9 +814,7 @@ void indigo_cancel_all_timers(indigo_device *device) {
 	}
 	for (size_t i = 0; i < running_timer_count; i++) {
 		indigo_timer *running_timer = running_timers[i];
-		while (!running_timer->completed) {
-			pthread_cond_wait(&running_timer->completed_cond, &timer_scheduler.mutex);
-		}
+		wait_for_callback_locked(running_timer);
 		running_timer->waiters--;
 		free_timer_if_unused_locked(running_timer);
 	}

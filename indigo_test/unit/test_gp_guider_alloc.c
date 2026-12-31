@@ -108,6 +108,49 @@ static void inference_never_keeps_unsolved_results(void) {
 	indigo_gp_guider_destroy(g);
 }
 
+static void circular_history_and_reset(void) {
+	indigo_gp_guider *g = indigo_gp_guider_create();
+	ASSERT_TRUE(g != NULL);
+	ASSERT_EQ_INT(8192, g->buf_capacity);
+	ASSERT_EQ_INT(1, g->buf_size);
+	ASSERT_TRUE(isfinite(indigo_gp_guider_response(g, 1, 10, 1)));
+	ASSERT_TRUE(isfinite(indigo_gp_guider_deduce(g, 1)));
+	ASSERT_EQ_INT(3, g->buf_size);
+	cb_clear(g);
+	ASSERT_EQ_INT(0, g->buf_size);
+	ASSERT_TRUE(update_gp(g, 0));
+	for (int n = 1; n <= 4 * 8192 + 3; n++) {
+		cb_push(g);
+		ASSERT_EQ_INT(n < 8192 ? n : 8192, g->buf_size);
+		data_point *last = cb_last(g);
+		ASSERT_NEAR(0, last->timestamp, 0);
+		ASSERT_NEAR(0, last->measurement, 0);
+		ASSERT_NEAR(0, last->variance, 0);
+		ASSERT_NEAR(0, last->control, 0);
+		last->timestamp = n;
+		last->measurement = -n;
+		last->variance = n;
+		last->control = n;
+		if (n > 1) {
+			ASSERT_NEAR(n - 1, cb_second_last(g)->control, 0);
+		}
+		ASSERT_NEAR(n - g->buf_size + 1, cb_at(g, 0)->timestamp, 0);
+		if (n % 8192 <= 3 || n == 8191) {
+			for (int i = 0; i < g->buf_size; i++) {
+				ASSERT_NEAR(-(n - g->buf_size + i + 1), cb_at(g, i)->measurement, 0);
+			}
+		}
+	}
+	indigo_gp_guider_reset(g);
+	ASSERT_EQ_INT(0, g->buf_tail);
+	ASSERT_EQ_INT(1, g->buf_size);
+	ASSERT_NEAR(0, cb_last(g)->control, 0);
+	ASSERT_TRUE(update_gp(g, 0));
+	ASSERT_TRUE(isfinite(indigo_gp_guider_deduce(g, 1)));
+	ASSERT_EQ_INT(2, g->buf_size);
+	indigo_gp_guider_destroy(g);
+}
+
 static void prediction_stays_finite_when_allocation_fails(void) {
 	indigo_gp_guider *g = indigo_gp_guider_create();
 	ASSERT_TRUE(g != NULL);
@@ -194,6 +237,7 @@ int main(void) {
 		{ "dither grid and proportional limits", dither_grid_and_limits },
 		{ "solve_reports_allocation_failure", solve_reports_allocation_failure },
 		{ "inference_never_keeps_unsolved_results", inference_never_keeps_unsolved_results },
+		{ "circular_history_and_reset", circular_history_and_reset },
 		{ "prediction_stays_finite_when_allocation_fails", prediction_stays_finite_when_allocation_fails },
 		{ "peak_interpolation_is_skipped_when_allocation_fails", peak_interpolation_is_skipped_when_allocation_fails }
 	};

@@ -1,7 +1,7 @@
 import Std
 
 /-! Common cell loops in indigo_raw_utils.c. Histograms are functions of
-absolute intensity (chist[v - c_min]) or absolute deviation (dev_hist[d]).
+absolute intensity (hist[v - low]) or absolute deviation (deviations[d]).
 Each histogram increment adds one count for exactly one filtered sample. -/
 namespace Cells
 
@@ -120,12 +120,12 @@ theorem mad (xs : List Nat) (lo hi m : Nat) (hm : lo ≤ m ∧ m ≤ hi)
   grind
 
 inductive Path where
-  | empty | moments | noSamples | histogram
+  | empty | moments | histogram
 
 def branch (size m : Nat) (histOK devOK : Bool) :=
   if size = 0 then Path.empty
-  else if !histOK || m < size / 10 || !devOK then Path.moments
-  else if m = 0 then Path.noSamples else Path.histogram
+  else if m = 0 ∨ m < size / 10 ∨ !histOK ∨ !devOK then Path.moments
+  else Path.histogram
 
 theorem filtered (cell : List Nat) (sat x : Nat) :
     x ∈ cell.filter (· < sat) ↔ x ∈ cell ∧ x < sat := by simp
@@ -134,15 +134,8 @@ theorem bins {lo hi : Nat} (h : lo ≤ hi) (max : hi ≤ 65535) :
     0 < hi-lo+1 ∧ hi-lo+1 ≤ 65536 := by omega
 
 theorem saturated (size : Nat) (h : 0 < size) :
-    branch size 0 true true = (if size < 10 then Path.noSamples else Path.moments) := by
+    branch size 0 true true = Path.moments := by
   simp [branch, Nat.ne_of_gt h]
-  split <;> split <;> first | rfl | omega
-
-theorem defaults (n lo : Nat) :
-    scan (fun _ => 0) 0 lo lo 0 n = lo ∧ scan (fun _ => 0) 0 0 0 0 n = 0 := by
-  have all (v fallback : Nat) : scan (fun _ => 0) 0 fallback v 0 n = fallback := by
-    induction n generalizing v <;> simp_all [scan]
-  exact ⟨all _ _, all _ _⟩
 
 theorem histogram {cell : List Nat} {lo hi sat : Nat}
     (range : ∀ x ∈ cell, lo ≤ x ∧ x ≤ hi)
@@ -168,7 +161,7 @@ theorem histogram {cell : List Nat} {lo hi sat : Nat}
 theorem fallback (size m : Nat) (histOK devOK : Bool) :
     (branch size m histOK devOK = Path.empty ↔ size = 0) ∧
     (branch size m histOK devOK = Path.moments ↔
-      0 < size ∧ (histOK = false ∨ m < size / 10 ∨ devOK = false)) ∧
+      0 < size ∧ (m = 0 ∨ histOK = false ∨ m < size / 10 ∨ devOK = false)) ∧
     (branch size m histOK devOK = Path.histogram ↔
       0 < size ∧ histOK ∧ devOK ∧ size / 10 ≤ m ∧ 0 < m) := by
   unfold branch

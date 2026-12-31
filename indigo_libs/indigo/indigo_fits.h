@@ -59,7 +59,9 @@ typedef struct {
 
 /** Convert a complete RAW1/RAW2/RAW3/RAW6 image to record-aligned FITS.
  * Input and output allocations must be distinct. Metadata can span header records;
- * keyword names must fit eight characters and each formatted card must fit 80 bytes.
+ * names use 1–8 uppercase letters, digits, hyphens or underscores. Image layout
+ * keywords and END are reserved. Each printable ASCII card must fit 80 bytes
+ * after escaping quotes. Embedded SIMPLE=T; fields end with a semicolon.
  * Invalid input or metadata returns INDIGO_FAILED with errno set, preserving the
  * existing output allocation and size, including on allocation failure.
  */

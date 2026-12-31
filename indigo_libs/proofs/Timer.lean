@@ -54,6 +54,8 @@ inductive Step : State → State → Prop where
       Step s {s with cancel := true, again := false, ref := false, linked := false}
   | syncOther {s} : s.phase = running → s.ref ∨ s.linked →
       Step s {s with cancel := true, again := false, waiters := s.waiters+1}
+  | defer {s} : s.cancel → 0 < s.waiters → s.phase = running →
+      Step s {s with waiters := s.waiters-1}
   | callback {s} : s.phase = running → Step s (returned s)
   | wake {s} : s.phase = completed → 0 < s.waiters →
       Step s (release {s with waiters := s.waiters-1})
@@ -107,5 +109,55 @@ theorem sync_self {s : State} (h : s.phase = running) (attached : s.ref ∨ s.li
     ∃ t, Step s t ∧ t.phase = running ∧ t.ref = false ∧ t.linked = false ∧
       t.waiters = s.waiters ∧ (returned t).phase ≠ pending :=
   ⟨_, .syncSelf h attached, h, rfl, rfl, rfl, by simp [returned,finish,release]; split <;> simp⟩
+
+/-- Refusing a cyclic wait drops only this caller's pin. The target
+remains live until completion even if no other waiter remains. -/
+theorem deferred {s : State} (h : safe s) (c : s.cancel) (pin : 0 < s.waiters)
+    (running : s.phase = .running) :
+    ∃ t, Step s t ∧ t.waiters + 1 = s.waiters ∧ t.registered ∧ t.cancel ∧
+      (returned t).phase ≠ pending := by
+  refine ⟨_, .defer c pin running, by simp; omega, ?_, c, ?_⟩
+  · simp [safe, running] at h
+    grind
+  · simp [returned, finish, release, c]
+    grind
+
+/-- A node denotes the callback's mutex when present, otherwise the
+callback itself. A path may be empty, to detect direct self-dependency. -/
+abbrev Edge := Nat → Nat → Prop
+inductive Reaches (e : Edge) : Nat → Nat → Prop where
+  | here (a) : Reaches e a a
+  | step {a b c} : Reaches e a b → e b c → Reaches e a c
+
+def acyclic (e : Edge) := ∀ a b, e a b → ¬ Reaches e b a
+def add (e : Edge) (u v : Nat) : Edge := fun a b => e a b ∨ (a = u ∧ b = v)
+
+theorem join {e : Edge} {a b c : Nat} (p : Reaches e a b) (q : Reaches e b c) :
+    Reaches e a c := by
+  induction q with
+  | here => exact p
+  | step _ edge ih => exact .step ih edge
+
+theorem path_split {e : Edge} {u v a b : Nat} (path : Reaches (add e u v) a b) :
+    Reaches e a b ∨ (Reaches e a u ∧ Reaches e v b) := by
+  induction path with
+  | here => exact .inl (.here _)
+  | step _ edge ih =>
+    rcases edge with old | ⟨rfl, rfl⟩
+    · rcases ih with prev | ⟨first,last⟩
+      · exact .inl (.step prev old)
+      · exact .inr ⟨first, .step last old⟩
+    · exact .inr ⟨ih.elim id And.left, .here _⟩
+
+/-- Adding caller → target only after a negative reachability test
+preserves the absence of wait cycles. Removing edges cannot create paths. -/
+theorem wait_acyclic {e : Edge} {u v : Nat} (ok : acyclic e) (guard : ¬ Reaches e v u) :
+    acyclic (add e u v) := by
+  intro a b edge path
+  rcases edge with old | ⟨rfl, rfl⟩
+  · rcases path_split path with prior | ⟨first,last⟩
+    · exact ok a b old prior
+    · exact guard (join (.step last old) first)
+  · exact guard ((path_split path).elim id And.left)
 
 end Timer

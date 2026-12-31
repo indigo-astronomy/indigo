@@ -24,6 +24,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <errno.h>
+#include <math.h>
 
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_fits.h>
@@ -44,6 +45,12 @@ static bool raw_fits_append(raw_fits_header *header, const char *format, ...) {
 		errno = EINVAL;
 		return false;
 	}
+	for (int i = 0; i < length; i++) {
+		if (card[i] < ' ' || card[i] > '~') {
+			errno = EINVAL;
+			return false;
+		}
+	}
 	if (header->used == header->size) {
 		if (header->size > INT_MAX - FITS_RECORD_SIZE) {
 			errno = EOVERFLOW;
@@ -51,6 +58,7 @@ static bool raw_fits_append(raw_fits_header *header, const char *format, ...) {
 		}
 		char *data = realloc(header->data, header->size + FITS_RECORD_SIZE);
 		if (data == NULL) {
+			errno = ENOMEM;
 			return false;
 		}
 		header->data = data;
@@ -62,9 +70,26 @@ static bool raw_fits_append(raw_fits_header *header, const char *format, ...) {
 	return true;
 }
 
+// The converter owns the image layout and the terminating END card.
+static bool raw_fits_name(const char *name) {
+	if (!name || !*name || strlen(name) > 8 || name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")]) {
+		return false;
+	}
+	static const char *const reserved[] = { "SIMPLE", "BITPIX", "EXTEND", "BZERO", "BSCALE", "ROWORDER", "END" };
+	for (size_t i = 0; i < sizeof(reserved) / sizeof(*reserved); i++) {
+		if (!strcmp(name, reserved[i])) {
+			return false;
+		}
+	}
+	if (!strncmp(name, "NAXIS", 5) && !name[5 + strspn(name + 5, "0123456789")]) {
+		return false;
+	}
+	return true;
+}
+
 static bool raw_fits_keywords(raw_fits_header *header, const indigo_fits_keyword *keywords) {
 	for (; keywords && keywords->type; keywords++) {
-		if (keywords->name == NULL || keywords->name[0] == '\0' || strlen(keywords->name) > 8) {
+		if (!raw_fits_name(keywords->name)) {
 			errno = EINVAL;
 			return false;
 		}
@@ -73,7 +98,7 @@ static bool raw_fits_keywords(raw_fits_header *header, const indigo_fits_keyword
 			case INDIGO_FITS_NUMBER: {
 				char number[81];
 				int length = snprintf(number, sizeof(number), "%20f", keywords->number);
-				if (length < 0 || length > 70) {
+				if (!isfinite(keywords->number) || length < 0 || length > 70) {
 					errno = EINVAL;
 					return false;
 				}
@@ -83,15 +108,29 @@ static bool raw_fits_keywords(raw_fits_header *header, const indigo_fits_keyword
 				}
 				break;
 			}
-			case INDIGO_FITS_STRING:
-				if (keywords->string == NULL || strlen(keywords->string) > 68) {
+			case INDIGO_FITS_STRING: {
+				char quoted[69];
+				int used = 0;
+				if (!keywords->string) {
 					errno = EINVAL;
 					return false;
 				}
-				if (!raw_fits_append(header, "%-8s= '%s'%*s%s%s", keywords->name, keywords->string, (int)(strlen(keywords->string) < 18 ? 18 - strlen(keywords->string) : 0), "", comment[0] ? " / " : "", comment)) {
+				for (const char *p = keywords->string; *p; p++) {
+					if (used + 1 + (*p == '\'') > 68) {
+						errno = EINVAL;
+						return false;
+					}
+					quoted[used++] = *p;
+					if (*p == '\'') {
+						quoted[used++] = *p;
+					}
+				}
+				quoted[used] = 0;
+				if (!raw_fits_append(header, "%-8s= '%s'%*s%s%s", keywords->name, quoted, used < 18 ? 18 - used : 0, "", comment[0] ? " / " : "", comment)) {
 					return false;
 				}
 				break;
+			}
 			case INDIGO_FITS_LOGICAL:
 				if (!raw_fits_append(header, "%-8s= %20c / %s", keywords->name, keywords->logical ? 'T' : 'F', comment)) {
 					return false;
@@ -105,65 +144,147 @@ static bool raw_fits_keywords(raw_fits_header *header, const indigo_fits_keyword
 	return true;
 }
 
+static const char *skip_spaces(const char *p, const char *end) {
+	while (p < end && *p == ' ') {
+		p++;
+	}
+	return p;
+}
+
+// A complex value contains two decimal components, with optional exponents.
+static const char *decimal_end(const char *p, const char *end) {
+	const char *start = p;
+	if (p < end && (*p == '+' || *p == '-')) {
+		p++;
+	}
+	bool dot = false, digit = false;
+	while (p < end) {
+		if (*p >= '0' && *p <= '9') {
+			digit = true;
+		} else if (*p == '.' && !dot) {
+			dot = true;
+		} else {
+			break;
+		}
+		p++;
+	}
+	if (!digit) {
+		return start;
+	}
+	if (p < end && (*p == 'E' || *p == 'D' || *p == 'e')) {
+		p++;
+		if (p < end && (*p == '+' || *p == '-')) {
+			p++;
+		}
+		const char *exponent = p;
+		while (p < end && *p >= '0' && *p <= '9') {
+			p++;
+		}
+		if (p == exponent) {
+			return start;
+		}
+	}
+	return p;
+}
+
+static const char *raw_value_end(const char *p, const char *end) {
+	if (p == end) {
+		return NULL;
+	}
+	if (*p == '\'') {
+		while (++p < end) {
+			if (*p == '\'') {
+				p++;
+				if (p == end || *p != '\'') {
+					return p;
+				}
+			}
+		}
+		return NULL;
+	}
+	if (*p == '(') {
+		for (int i = 0; i < 2; i++) {
+			const char *component = skip_spaces(p + 1, end);
+			p = decimal_end(component, end);
+			if (p == component) {
+				return NULL;
+			}
+			p = skip_spaces(p, end);
+			if (p == end || *p != (i ? ')' : ',')) {
+				return NULL;
+			}
+		}
+		return p + 1;
+	}
+	// Preserve legacy unquoted tokens in addition to numeric and logical values.
+	while (p < end && *p != ' ' && *p != '/' && *p != ';') {
+		if (*p == '\'' || *p == '(' || *p == ')' || *p == '=') {
+			return NULL;
+		}
+		p++;
+	}
+	return p;
+}
+
 static bool raw_fits_extension(raw_fits_header *header, const char *extension, size_t length) {
-	if (length < 9 || memcmp(extension, "SIMPLE=T;", 9)) {
+	// Ignore unrelated trailers, but reject a truncated or broken metadata marker.
+	if (!length || memcmp(extension, "SIMPLE=", length < 7 ? length : 7)) {
 		return true;
 	}
-	extension += 9;
-	length -= 9;
-	while (length && *extension) {
-		const char *end = memchr(extension, ';', length);
-		if (end == NULL) {
-			errno = EINVAL;
+	while (length && extension[length - 1] == 0) {
+		length--;
+	}
+	if (length < 9 || memcmp(extension, "SIMPLE=T;", 9)) {
+		goto invalid;
+	}
+	const char *end = extension + length;
+	for (const char *p = extension + 9; p < end; p++) {
+		if (*p < ' ' || *p > '~') {
+			goto invalid;
+		}
+	}
+	const char *field = extension + 9;
+	while (field < end) {
+		const char *equals = field;
+		while (equals < end && *equals != '=' && *equals != ';') {
+			equals++;
+		}
+		if (equals == end || *equals != '=') {
+			goto invalid;
+		}
+		size_t n = equals - field;
+		while (n && field[n - 1] == ' ') {
+			n--;
+		}
+		if (n > 8) {
+			goto invalid;
+		}
+		char name[9] = { 0 };
+		memcpy(name, field, n);
+		if (!raw_fits_name(name)) {
+			goto invalid;
+		}
+		const char *value = skip_spaces(equals + 1, end);
+		const char *after = raw_value_end(value, end);
+		if (!after || after == value || after - value > 70) {
+			goto invalid;
+		}
+		const char *separator = skip_spaces(after, end);
+		if (separator < end && *separator == '/') {
+			separator = memchr(separator, ';', end - separator);
+		}
+		if (!separator || separator == end || *separator != ';') {
+			goto invalid;
+		}
+		if (!raw_fits_append(header, "%-8s= %.*s", name, (int)(after - value), value)) {
 			return false;
 		}
-		size_t field_size = end - extension;
-		const char *equals = memchr(extension, '=', field_size);
-		if (equals == NULL) {
-			errno = EINVAL;
-			return false;
-		}
-		size_t name_size = equals - extension;
-		while (name_size && extension[name_size - 1] == ' ') {
-			name_size--;
-		}
-		if (name_size == 0 || name_size > 8) {
-			errno = EINVAL;
-			return false;
-		}
-		char name[9];
-		memcpy(name, extension, name_size);
-		name[name_size] = '\0';
-		const char *value = equals + 1;
-		while (value < end && *value == ' ') {
-			value++;
-		}
-		const char *value_end = value;
-		if (value < end && (*value == '\'' || *value == '(')) {
-			char closing = *value == '\'' ? '\'' : ')';
-			value_end = memchr(value + 1, closing, end - value - 1);
-			if (value_end == NULL) {
-				errno = EINVAL;
-				return false;
-			}
-			value_end++;
-		} else {
-			while (value_end < end && *value_end != ' ' && *value_end != '/') {
-				value_end++;
-			}
-		}
-		size_t value_size = value_end - value;
-		if (value_size == 0 || value_size > 70 || memchr(value, '\0', value_size)) {
-			errno = EINVAL;
-			return false;
-		}
-		if (!raw_fits_append(header, "%-8s= %.*s", name, (int)value_size, value)) {
-			return false;
-		}
-		length -= field_size + 1;
-		extension = end + 1;
+		field = separator + 1;
 	}
 	return true;
+invalid:
+	errno = EINVAL;
+	return false;
 }
 
 indigo_result indigo_raw_to_fits(char *image, int in_size, char **fits, int *fits_size, indigo_fits_keyword *keywords) {
@@ -233,6 +354,7 @@ indigo_result indigo_raw_to_fits(char *image, int in_size, char **fits, int *fit
 	size_t image_size = header.size + padded_data_size;
 	char *buffer = realloc(*fits, image_size);
 	if (buffer == NULL) {
+		errno = ENOMEM;
 		goto failure;
 	}
 	memcpy(buffer, header.data, header.size);
@@ -258,6 +380,10 @@ indigo_result indigo_raw_to_fits(char *image, int in_size, char **fits, int *fit
 	*fits_size = (int)image_size;
 	return INDIGO_OK;
 failure:
-	free(header.data);
-	return INDIGO_FAILED;
+	{
+		int error = errno;
+		free(header.data);
+		errno = error;
+		return INDIGO_FAILED;
+	}
 }

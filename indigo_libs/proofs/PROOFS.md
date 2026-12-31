@@ -85,17 +85,34 @@ alignment and bounds after each valid formatted length and growth guard.
 `card` models copying the text over the space-filled record. `output` proves
 the minimal padding range, record alignment and final signed size bound.
 The header is copied before the payload and the padding interval is zeroed.
-Assume successful, independent allocations. Formatting errors, allocation
-failure and parsing extension keywords are outside this contract.
-See `test_raw_to_fits.c`.
+Input, metadata and output allocations must be independent. The keyword
+array ends at a zero type. Names contain 1–8 uppercase ASCII letters,
+digits, underscores or hyphens. The converter reserves its structural
+cards, axis lengths, scaling, row order and END. Typed strings double
+apostrophes. `escaped` bounds each write, the terminator and the delimiters.
+The formatter rejects nonfinite numbers, nonprintable text, negative
+formatting results and cards longer than 80 bytes.
+
+A `SIMPLE=T;` trailer contains semicolon-terminated fields with optional
+space padding and slash comments. Quoted values can contain delimiters
+and doubled quotes. Complex values have two decimal components. Legacy
+bare tokens remain opaque. A trailing NUL run is allowed. Unrelated
+trailers are ignored. `extension` proves cursor progress and the value
+length bound given the parser guards. Parsing and libc are checked by
+inspection and [native tests](../../indigo_test/unit/test_raw_to_fits.c).
+The temporary header owns each successful growth. Its cleanup preserves
+errno. The output reallocation is the last fallible step, so earlier
+failures and a failed reallocation preserve the caller's pointer, bytes
+and size. Fault injection checks each allocation and card position across
+three header records. This does not claim general FITS conformance.
 
 ### 4. [Cell statistics](Cells.lean)
 
-`indigo_raw_utils.c` · the identical histogram loops in
+`indigo_raw_utils.c` · `star_cell` and `star_background` shared by
 `indigo_find_stars_precise_threshold` and `indigo_find_stars_fast_threshold`
 
 The cell list contains all converted luminances, with bounds given by the
-min/max pass. Only values strictly below max_luminance enter chist.
+min/max pass. Only values strictly below max_luminance enter the histogram.
 Each increment contributes one count. The first bin with cumulative count
 strictly greater than m/2 is the sorted upper middle (`crossing`).
 `partial_bucket` tracks the counts contributed to a deviation bucket
@@ -105,15 +122,17 @@ arguments leaves their distance unchanged. `histogram` proves both sorted
 results together, including ties. The C scale factor 1.4826 follows the
 integer MAD computation.
 
-`fallback` classifies empty cells (zero outputs), failed allocations and
-too few unsaturated pixels (mean and population spread of **all** cell
-samples). The 65536-bin bound follows from the sample width. If all samples
-are saturated and the cell has 1–9 entries, integer division gives a cutoff
-of zero. Both successful histogram allocations then leave the initialized
-indices at zero, returning the cell minimum and zero deviation
-(`saturated`, `defaults`). There is no sorted median of an empty sample
-set. The fallback's floating arithmetic is outside the proof.
-See `test_raw_image.c` and `test_star_detection.c`.
+`fallback` classifies empty cells (both outputs zero), failed allocations
+and insufficient unsaturated samples. The histogram path requires a
+positive count **and** at least floor(cell size / 10) samples. Thus
+`saturated` applies even to 1–9 pixels. No histogram is allocated for
+these cells. The fallback uses all samples, including saturated pixels,
+and accumulates squared differences from their mean in a second pass.
+This avoids cancellation near a bright constant background. The sample
+width limits the histogram to 65536 bins. Floating rounding is outside
+the proof. [Direct cell and detector cases](../../indigo_test/unit/test_raw_numerics.c)
+cover empty, mixed and saturated cells, both allocation failures and the
+cutoffs at 9, 10, 19 and 20 pixels.
 
 ### 5. [Debayer](Bayer.lean)
 
@@ -133,8 +152,32 @@ for every pattern, center parity, displacement and channel against
 Both paths use the center on an empty result. Every address is in range.
 Sums of at most four 8- or 16-bit samples are exact in double. The
 positive integer quotient models truncation, followed for 16-bit data by
-dropping the low byte. Assume representable int index calculations.
-Stretch, threading and wrapper allocation are outside the model.
+dropping the low byte.
+
+`geometry` proves that positive dimensions satisfying
+width ≤ INT_MAX / 3 / height give representable signed RGB indices and
+room in size_t for both sample widths. Sampling requires a positive step
+≤ INT_MAX / 2. The inner loop increments a size_t column and forms row
+pointers only for visited rows. `partition` bounds the 64-bit products
+and row endpoints for each worker. The end of one range starts the next,
+so short images can have empty ranges without out-of-frame offsets.
+
+Invalid geometry leaves Bayer outputs untouched. The JPEG preview checks
+the library dimension limit and input size, and allocates one byte per
+output component. Before swapping any pixels, the CCD caller checks
+the signed pixel range and the payload size. `payload` proves that the
+bytes plus the 8640-byte header and up to 2879 bytes of padding fit
+both size_t and the signed long BLOB length. A required JPEG or JPEG AVI
+frame must pass the geometry check and produce a nonempty JPEG within
+the buffer. A failure alerts the selected consumers and skips file,
+stream and client output. An optional preview failure still permits the
+primary image. The [CCD cases](../../indigo_test/unit/test_ccd_dslr_raw.c)
+exercise these paths including scratch allocation failure.
+Callers must still supply the full buffers and metadata space. Assume
+available C++ vector and worker resources. The stretch transfer function,
+thread execution and JPEG codec are outside Lean. See
+[test_image_math.c](../../indigo_test/unit/test_image_math.c) for both
+widths, all patterns, exact guard boundaries and parallel thin images.
 
 ### 6. [GP guider buffer](Buffer.lean)
 
@@ -147,8 +190,16 @@ All older records remain in order except the single oldest record evicted
 on a full push. Modulo arithmetic covers wraparound. Reading requires
 0 ≤ n < size. For the last two accessors this requires size ≥ 1 and ≥ 2
 respectively. `address` also covers the write cursor at size.
-Caller updates to fields use the same physical slot. `test_gp_guider_alloc.c`
-exercises the enclosing guider, with no direct exhaustive wraparound test.
+`reset` models the only clear site, immediately followed by a push.
+Creation also runs that reset. Under serialized access, all frame,
+timestamp and control writers therefore have a last slot. The two
+progress calculations and dark-frame inference require size > 10.
+`update_gp` returns early below two records and iterates through size−2,
+omitting the last slot. `gp_result` reads the previous control only above
+one record. `update` proves the resulting accessor bounds. Subsequent
+writes use the same physical slot. [The direct test](../../indigo_test/unit/test_gp_guider_alloc.c)
+checks empty and short histories, zeroed records, eviction, ordered reads
+over repeated wraps and public reset.
 
 ### 7. [Detector geometry](Geometry.lean)
 
@@ -166,9 +217,29 @@ at most 66049 samples. At most one candidate is considered per pixel.
 `candidate` proves the append and doubling step while a pixel remains.
 A failed realloc skips the write. `compact` covers the fast path's in-place
 filter and `evaluation` its saturating fourfold limit. Assume valid source
-format, initial allocations and caller-provided star list. Arbitrary
-floating threshold conversions, centroid routines and photometry are
-outside these index proofs. See `test_star_detection.c`.
+format, initial allocations and caller-provided star list.
+
+`lookup` also proves that ((coordinate + 1) × 12 − 1) / length selects
+the interval containing that pixel when both cell boundaries round down.
+Both scans and the fast evaluation pass use this inverse. Rounding down
+coordinate × 12 / length instead can select the previous, brighter cell.
+
+Threshold factors must be finite and nonnegative. Strict comparisons with
+double cutoffs preserve integer decisions for nonnegative representable
+cutoffs. A local spread contribution above 65535 can reject every sample
+before multiplication overflows. A zero spread leaves the local background
+unchanged. [Numerical cases](../../indigo_test/unit/test_raw_numerics.c)
+bracket the exact neighbor threshold and include DBL_MAX and invalid factors.
+
+The [detector tests](../../indigo_test/unit/test_star_detection.c) use a
+3×3 source with shoulders s and central excess 2s on a flat 15×15 window.
+The border has zero spread, giving digest luminance 10s(1−9/225) after
+subtracting the window mean. Symmetry fixes the centroid at pixel center.
+The tolerances of 1e−8 ADU and 1e−10 pixel cover subtraction and moment
+rounding, including s = 1 on a 65000 background. Separate tests check
+saturation, clipping, flat images and a Gaussian across uneven grid
+boundaries. These are fixture bounds. No general photometric accuracy or
+completeness guarantee follows from the index proof.
 
 ### 8. [Resist switch](Resist.lean)
 
@@ -179,17 +250,29 @@ For a zero-initialized history and side, `history` and `invariant` preserve
 the ten-entry sliding window bound and side in {−1,0,1}. Use exact rational
 samples, nonnegative min_move and gain in [0,1]. An empty history or
 subminimum drift returns zero. `count_votes` subtracts negative from
-positive strict votes. A side change needs at least three net votes and a
-strict increase in the magnitude of the newest three-sample sum over the
-oldest. For at most three samples the two sums agree in exact arithmetic.
-A strict fast switch resets the side, zeros older entries and fills up to
-three final entries with the drift. For drift above min_move this establishes
-the new side immediately at lengths 4–10, while shorter histories fail the
-trend check. Equality with min_move casts no vote but can still yield a
-correction on the established side. Equality with the fast threshold
-does not reset. `direction` proves every nonzero response agrees with the
-chosen drift side and acts against the drift. Rounded sums in opposite
-orders may differ near a tie. No direct resist-switch unit case was found.
+positive strict votes. Ordinary side changes require three net votes
+and a strictly larger magnitude of the newest triple sum than of the
+oldest. The triples coincide at length three. Equality with min_move
+casts no vote but permits correction. A positive fast threshold must be
+strictly exceeded, with eligible drift opposite an established side.
+`immediate` proves this bypasses both votes and trend for every nonempty
+length, including |drift| = min_move > fast threshold > 0. Older
+entries become zero and up to three final entries become
+the drift. Zero disables the override. `direction` proves that a nonzero
+correction acts against the drift on the selected side.
+
+`trend_signs` rewrites |new| > |old| as matching nonzero signs of
+new − old and new + old. C builds each sign from a six-component
+floating expansion. TwoSum returns a rounded sum and its exact residual.
+Growing a nonoverlapping expansion from low to high and dropping zeros
+leaves the sign in the highest surviving component. This assumes ordinary
+binary64 round-to-nearest, gradual underflow, no reassociation or excess
+precision, and finite pixel drifts small enough to avoid intermediate
+overflow. The guarantee concerns the supplied binary64 values. It cannot
+recover information lost before the call. Lean assumes the expansion signs
+are exact. [Native tests](../../indigo_test/unit/test_raw_numerics.c) cover
+ties in both directions, cancellation, a one-ulp input change, short and
+full histories, sliding, reset, gains and strict threshold boundaries.
 
 ### 9. [FFT](FFT.lean)
 
@@ -211,6 +294,23 @@ each output frequency. `reversal` and `normalized` show that the two fixed
 bins and the i,N−i swaps give the reciprocal twiddle at every bin and the
 inverse DFT sum scaled by 1/N. The proof does not quantify approximation
 of π or trig functions. `test_image_math.c` exercises the DONUTS caller.
+
+[Direct tests](../../indigo_test/unit/test_raw_numerics.c) compare both
+directions to a compensated DFT with reduced phase and long double math
+(which may have binary64 precision). All bins through N = 256 and seven
+bins at each larger power of two through 65536 are checked. Every sample
+is checked on the round trip, and a strided recursion checks untouched
+slots. Signal scales span 2⁻⁵⁰⁰ to 2⁵⁰⁰ with impulses, complex sequences
+and nearly cancelling alternating terms.
+
+Use absolute tolerance 16 ε log₂(N) times the input component scale,
+multiplied by N for the unnormalized forward transform or by two for a
+round trip. Here ε = DBL_EPSILON. Each stage adds bounded-angle twiddle
+rounding, two products and additions per component. The factor 16 allows
+several ulps for phase, libm and reference error per stage. The forward
+scale covers coherent addition and remains meaningful at zero bins.
+This is an empirical budget for normal, finite intermediates. It does
+not certify every size, signal, compiler or libm.
 
 ### 10. [Timer lifecycle](Timer.lean)
 
@@ -237,9 +337,29 @@ a waiter before releasing the mutex, including each running timer in the
 cancel-all snapshot. Completion clears links. `reclamation` shows freeing
 can only occur on pending cancellation, creation failure, a completing
 worker without waiters or the final waiter departure. Freed is absorbing.
-This is a safety result. Scheduling fairness, callback termination, fork,
-thread joining and arbitrary user code are outside the model. See
-`test_timer.c`, including simultaneous cancellation and callback tests.
+
+`wait_acyclic` proves that adding a directed wait edge preserves
+acyclicity when the target cannot reach the caller, including a zero-step
+path. A node is a callback or its shared callback mutex. Each callback
+holds that mutex throughout user code and has at most one active wait.
+The scheduler lock serializes the chain scan, insertion and removal.
+A completed target ends the chain. For cancel-all the edges are considered
+one at a time, while the snapshot pins all selected allocations.
+`deferred` covers dropping the pin when a cycle prevents waiting.
+Cancellation still suppresses requeue. A cyclic sync call returns false,
+and cancel-all skips that wait. Such targets may still execute.
+An external caller without callback locks waits for the selected running
+callbacks only. The snapshot excludes already detached callbacks and
+timers added later. Before freeing shared state, stop new submissions
+and separately ensure any detached callbacks have completed.
+
+The [watchdog tests](../../indigo_test/unit/test_timer.c) exercise a
+three-callback cycle after rescheduling, same-mutex cancellation through
+both APIs and a low-priority task behind a finite higher-priority burst.
+Progress requires eventual worker scheduling and lock acquisition,
+terminating callbacks and no hidden lock, queue, join or other user
+dependencies. Endless higher-priority arrivals may starve a queued task.
+Lean does not verify the C list traversal, OS fairness or thread lifecycle.
 
 ### 11. [Polar correction](Polar.lean)
 
@@ -261,7 +381,14 @@ atan2 and hypot. At a pole the horizontal radius is zero and `pole`
 makes longitude immaterial. The C conversion returns radius one and
 assigns longitude zero at a pole. Inversion is stated on unit directions,
 with no equality claim for raw angle representations or arbitrary radii.
-See both inverse tests in `test_align_math.c`.
+[The direction tests](../../indigo_test/unit/test_align_math.c)
+compare both operations and both inverse orders in Cartesian space.
+They use independent plane rotations, conjugating the zenith rotation
+by the clamped latitude, and direct chord differences instead of acos.
+Inputs include both exact poles, offsets down to 2⁻⁵² radians and each
+neighbor of both clamp limits. Empirical tolerances are 4e−15 for chord
+error and 1e−15 for unit norm, allowing several binary64 rounding steps
+in a small sequence of rotations. Longitude recovery at a pole is excluded.
 
 ### 12. [Universal Kepler equation](Kepler.lean)
 

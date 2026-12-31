@@ -100,4 +100,21 @@ theorem card (data : List UInt8) (h : data.length ≤ 80) :
   simp
   grind
 
+/-- Each string character needs one or two output bytes and the working
+array must retain a final terminator. The FITS card needs two delimiters. -/
+theorem escaped {used : Nat} (quote : Bool)
+    (guard : used + 1 + (if quote then 1 else 0) ≤ 68) :
+    let next := used + 1 + (if quote then 1 else 0)
+    used < next ∧ (quote → used+1 < next) ∧ next < 69 ∧ 10+2+next ≤ 80 := by
+  split at guard <;> simp_all <;> omega
+
+/-- Successful field consumption never passes the supplied extent. The
+next field has strictly fewer bytes remaining, even for an empty comment. -/
+theorem extension {start equals value after separator stop : Nat}
+    (name : start < equals) (prefixValue : equals < value)
+    (present : value < after) (size : after-value ≤ 70)
+    (parsed : after ≤ separator) (terminated : separator < stop) :
+    value + (after-value) ≤ stop ∧ 10 + (after-value) ≤ 80 ∧
+    separator+1 ≤ stop ∧ stop-(separator+1) < stop-start := by omega
+
 end Fits

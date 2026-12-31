@@ -24,6 +24,8 @@
 #include <string.h>
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_stretch.h>
+#include <indigo/indigo_ccd_driver.h>
+#include "../../indigo_libs/indigo_bayer.h"
 #include <indigo/indigo_raw_utils.h>
 #include <indigo/indigo_align.h>
 
@@ -248,8 +250,75 @@ static void debayer_single_pixel_uses_exact_input_allocation(void) {
 	free(input16);
 }
 
+static void debayer_representability(void) {
+	ASSERT_TRUE(bayer_geometry(INT_MAX / 3, 1));
+	ASSERT_TRUE(bayer_geometry(1, INT_MAX / 3));
+	ASSERT_TRUE(bayer_geometry(32768, INT_MAX / 3 / 32768));
+	ASSERT_TRUE(bayer_sampling(1, 1, INT_MAX / 2));
+	const int invalid[][2] = { { 0, 1 }, { -1, 1 }, { 1, INT_MIN }, { 1, INT_MAX / 3 + 1 }, { INT_MAX / 3 + 1, 1 }, { 32768, INT_MAX / 3 / 32768 + 1 }, { INT_MAX, 2 }, { 65536, 65536 } };
+	uint8_t mono8 = 10, output[3] = { 7, 7, 7 };
+	uint16_t mono16 = 2570;
+	double a[3] = { 0 };
+	for (unsigned i = 0; i < sizeof(invalid) / sizeof(*invalid); i++) {
+		int w = invalid[i][0], h = invalid[i][1];
+		ASSERT_FALSE(bayer_geometry(w, h));
+		for (int p = 0; p < 4; p++) {
+			debayer_patterns[p].debayer_8(&mono8, w, h, output);
+			debayer_patterns[p].debayer_16(&mono16, w, h, output);
+			debayer_patterns[p].stretch_8(&mono8, w, h, output, a, a, a, NULL);
+			debayer_patterns[p].stretch_16(&mono16, w, h, output, a, a, a, NULL);
+			ASSERT_TRUE(output[0] == 7 && output[1] == 7 && output[2] == 7);
+			void *jpeg = NULL;
+			unsigned long size = 0;
+			indigo_raw_to_jpeg(NULL, &mono16, w, h, 16, debayer_patterns[p].pattern, &jpeg, &size, NULL, NULL, 0, 0, 0);
+			ASSERT_TRUE(!jpeg && !size);
+		}
+	}
+	unsigned long *hist[3] = { 0 }, totals[3] = { 0 };
+	const int invalid_steps[] = { -1, 0, INT_MAX / 2 + 1, INT_MAX };
+	for (int i = 0; i < 4; i++) {
+		indigo_compute_stretch_params_8_rggb(&mono8, 1, 1, invalid_steps[i], a, a, a, hist, totals, 0.25, -2.8);
+		ASSERT_TRUE(!hist[0] && !hist[1] && !hist[2]);
+	}
+	double shadows[3], midtones[3], highlights[3];
+	indigo_compute_stretch_params_16_bggr(&mono16, 1, 1, INT_MAX / 2, shadows, midtones, highlights, hist, totals, 0.25, -2.8);
+	ASSERT_EQ_INT(2570, totals[2]);
+	for (int i = 0; i < 3; i++) {
+		free(hist[i]);
+	}
+	for (int p = 0; p < 4; p++) {
+		for (int bits = 8; bits <= 16; bits += 8) {
+			void *jpeg = NULL, *histogram = NULL;
+			unsigned long size = 0, histogram_size = 0;
+			indigo_raw_to_jpeg(NULL, bits == 8 ? (void *)&mono8 : (void *)&mono16, 1, 1, bits, debayer_patterns[p].pattern, &jpeg, &size, &histogram, &histogram_size, 0.25, -2.8, 0);
+			ASSERT_TRUE(jpeg != NULL && size > 0);
+			ASSERT_TRUE(histogram != NULL && histogram_size > 0);
+			free(histogram);
+			free(jpeg);
+		}
+	}
+}
+
+static void debayer_parallel_thin_frame(void) {
+	const int n = 262147;
+	uint8_t *input = malloc(n), *output = malloc(3 * n);
+	ASSERT_TRUE(input && output);
+	memset(input, 42, n);
+	for (int direction = 0; direction < 2; direction++) {
+		memset(output, 0, 3 * n);
+		indigo_debayer_8_gbrg(input, direction ? n : 1, direction ? 1 : n, output);
+		for (int j = 0; j < 3 * n; j++) {
+			ASSERT_EQ_INT(42, output[j]);
+		}
+	}
+	free(output);
+	free(input);
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
+		{ "debayer_representability", debayer_representability },
+		{ "debayer_parallel_thin_frame", debayer_parallel_thin_frame },
 		{ "debayer_single_pixel_uses_exact_input_allocation", debayer_single_pixel_uses_exact_input_allocation },
 		{ "stretch_identity_and_limits", stretch_identity_and_limits },
 		{ "stretch_white_balance_ties_and_black", stretch_white_balance_ties_and_black },

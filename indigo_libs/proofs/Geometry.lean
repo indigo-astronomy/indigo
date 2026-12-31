@@ -33,9 +33,19 @@ theorem grid {w g : Nat} (hw : w ≤ limit / 12) (hg : g < 12) :
   omega
 
 theorem lookup {w i : Nat} (hw : w ≤ limit / 12) (hi : i < w) :
-    i * 12 ≤ limit ∧ i * 12 / w < 12 := by
+    let n := (i+1)*12 - 1
+    let g := n / w
+    (i+1)*12 ≤ limit ∧ g < 12 ∧ w*g/12 ≤ i ∧ i < w*(g+1)/12 := by
   unfold limit at *
-  rw [Nat.div_lt_iff_lt_mul (by omega : w > 0)]
+  dsimp
+  have pos : 0 < w := by omega
+  let n := (i+1)*12 - 1
+  have lo : w*(n/w) ≤ n := Nat.mul_div_le n w
+  have hi' : n < w*(n/w+1) := by
+    rw [Nat.mul_comm, ← Nat.div_lt_iff_lt_mul pos]
+    omega
+  unfold n at *
+  rw [Nat.div_lt_iff_lt_mul pos]
   omega
 
 theorem cell {w h x y x' y' : Nat} (hx : x' ≤ w) (hy : y' ≤ h) :

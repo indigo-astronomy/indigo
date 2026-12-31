@@ -124,4 +124,38 @@ theorem debayer (f : Frame) (c : Channel) (raw : Nat → Nat) (sixteen : Bool) :
     result f c true raw (windowAt f) sixteen = result f c false raw (windowAt f) sixteen :=
   ⟨fun q h => (address f q ((window_spec f q).mp h)).1,
    equivalence f c raw _ (fun q => (window_spec f q).mp) sixteen⟩
+
+/-- A checked RGB byte count covers both sample widths, every interleaved
+channel, row strides, and an extra sampling step even in 32-bit size_t. -/
+theorem geometry {w h i step : Nat} (hw : 0 < w) (hh : 0 < h)
+    (guard : w ≤ 2147483647 / 3 / h) (pixel : i < h*w) (stride : step ≤ 2147483647 / 2) :
+    3*i+2 < 3*(h*w) ∧ 3*(h*w) ≤ 2147483647 ∧ 2*(h*w) ≤ 4294967295 ∧
+    2*step ≤ 2147483647 ∧ w+2*step ≤ 4294967295 ∧ h+2 ≤ 2147483647 := by
+  rw [Nat.le_div_iff_mul_le hh, Nat.mul_comm] at guard
+  have := Nat.le_mul_of_pos_right h hw
+  have := Nat.le_mul_of_pos_left w hh
+  omega
+
+/-- frame_size in the CCD caller checks pixels before multiplication and
+reserves the FITS header and at most one record minus one byte of padding.
+limit is the smaller of LONG_MAX and SIZE_MAX. -/
+theorem payload {w h bytes limit pad : Nat} (hh : 0 < h) (step : 0 < bytes)
+    (room : 8640 + 2879 ≤ limit) (padding : pad ≤ 2879)
+    (pixels : w ≤ 2147483647 / h) (guard : w*h ≤ (limit - 8640 - 2879) / bytes) :
+    w*h ≤ 2147483647 ∧ w*h*bytes + 8640 + pad ≤ limit := by
+  rw [Nat.le_div_iff_mul_le hh] at pixels
+  rw [Nat.le_div_iff_mul_le step] at guard
+  omega
+
+theorem partition {h threads rank : Nat} (rows : h ≤ 2147483647)
+    (workers : threads ≤ 2147483647) (index : rank < threads) :
+    h*rank/threads ≤ h*(rank+1)/threads ∧ h*(rank+1)/threads ≤ h ∧
+      h*(rank+1) ≤ 9223372036854775807 := by
+  have order := Nat.mul_le_mul_left h (show rank + 1 ≤ threads from index)
+  have bound := Nat.mul_le_mul rows workers
+  refine ⟨Nat.div_le_div_right (Nat.mul_le_mul_left h (by omega)), ?_, by omega⟩
+  have : h*(rank+1)/threads ≤ h*threads/threads := Nat.div_le_div_right order
+  rw [Nat.mul_div_cancel _ (by omega : 0 < threads)] at this
+  exact this
+
 end Bayer

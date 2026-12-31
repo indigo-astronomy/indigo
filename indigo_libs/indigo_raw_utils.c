@@ -331,15 +331,20 @@ static void tuckey_window(double (*data)[2], int len, double alpha) {
 }
 */
 
-static void _fft(const int n, const int offset, const int delta, const double (*x)[2], double (*X)[2], double (*_X)[2]);
+// The numerical test object also exercises these private routines directly.
+#ifndef INDIGO_RAW_LOCAL
+#define INDIGO_RAW_LOCAL static
+#endif
 
-static void fft(const int n, const double (*x)[2], double (*X)[2]) {
+INDIGO_RAW_LOCAL void _fft(const int n, const int offset, const int delta, const double (*x)[2], double (*X)[2], double (*_X)[2]);
+
+INDIGO_RAW_LOCAL void fft(const int n, const double (*x)[2], double (*X)[2]) {
 	double (*_X)[2] = indigo_safe_malloc(2 * n * sizeof(double));
 	_fft(n, 0, 1, x, X, _X);
 	free(_X);
 }
 
-static void _fft(const int n, const int offset, const int delta, const double (*x)[2], double (*X)[2], double (*_X)[2]) {
+INDIGO_RAW_LOCAL void _fft(const int n, const int offset, const int delta, const double (*x)[2], double (*X)[2], double (*_X)[2]) {
 	int n2 = n / 2;
 	int k;
 	double ccos, csin;
@@ -372,7 +377,7 @@ static void _fft(const int n, const int offset, const int delta, const double (*
 	}
 }
 
-static void ifft(const int n, const double (*X)[2], double (*x)[2]) {
+INDIGO_RAW_LOCAL void ifft(const int n, const double (*X)[2], double (*x)[2]) {
 	int n2 = n / 2;
 	int i;
 	double tmp0, tmp1;
@@ -2404,6 +2409,33 @@ void indigo_guider_resist_switch_push(double drift, indigo_resist_switch_history
 	}
 }
 
+/* Grow an exact, nonoverlapping expansion of the six signed samples with
+   TwoSum. The highest nonzero component determines the sign even after
+   severe cancellation. Pixel drifts are finite and far below overflow. */
+static int resist_sum_sign(const double *newest, const double *oldest, int sign) {
+	double parts[6];
+	int count = 0;
+	for (int i = 0; i < 6; i++) {
+		double sum = i < 3 ? newest[i] : sign * oldest[i - 3];
+		int used = 0;
+		for (int j = 0; j < count; j++) {
+			double x = parts[j];
+			double next = sum + x;
+			double rounded_x = next - sum;
+			double error = (sum - (next - rounded_x)) + (x - rounded_x);
+			if (error != 0) {
+				parts[used++] = error;
+			}
+			sum = next;
+		}
+		if (sum != 0) {
+			parts[used++] = sum;
+		}
+		count = used;
+	}
+	return count == 0 ? 0 : (parts[count - 1] > 0 ? 1 : -1);
+}
+
 /* Parameters for indigo_guider_resist_switch_response():
  *   aggressiveness        - overall gain factor (0..1)
  *   fast_switch_threshold - if |drift| exceeds this AND the sign disagrees with the
@@ -2429,7 +2461,7 @@ double indigo_guider_resist_switch_response(double aggressiveness, double fast_s
 	}
 
 	if (fast_switch_threshold > 0.0 && history->current_side != 0 && drift_sign != history->current_side && fabs(drift) > fast_switch_threshold) {
-		history->current_side = 0;
+		history->current_side = drift_sign;
 		int keep = (n >= 3) ? 3 : n;
 		int clear = n - keep;
 		for (int i = 0; i < clear; i++) {
@@ -2438,6 +2470,7 @@ double indigo_guider_resist_switch_response(double aggressiveness, double fast_s
 		for (int i = clear; i < n; i++) {
 			history->buf[i] = drift;
 		}
+		goto done;
 	}
 
 	for (int i = 0; i < n; i++) {
@@ -2455,19 +2488,14 @@ double indigo_guider_resist_switch_response(double aggressiveness, double fast_s
 			goto done;
 		}
 
-		/* The trend must be worsening to consider a side change */
-		double oldest = 0.0, newest = 0.0;
-		int check = (n >= 3) ? 3 : n;
-		for (int i = 0; i < check; i++) {
-			oldest += history->buf[i];
-			newest += history->buf[n - 1 - i];
-		}
-
-		if (fabs(newest) <= fabs(oldest)) {
+		/* |new| > |old| iff new - old and new + old have the same nonzero sign.
+		   Three net votes guarantee at least three samples. */
+		const double *newest = history->buf + n - 3;
+		int difference = resist_sum_sign(newest, history->buf, -1);
+		if (!difference || difference != resist_sum_sign(newest, history->buf, 1)) {
 			result = 0.0;
 			goto done;
 		}
-
 		history->current_side = (direction_votes > 0) ? 1 : -1;
 	}
 
@@ -2672,6 +2700,94 @@ static int local_maximum_comparator(const void *a, const void *b) {
 	return 0;
 }
 
+static int histogram_middle(const uint32_t *hist, int bins, int count) {
+	int cumulative = 0;
+	for (int i = 0; i < bins; i++) {
+		cumulative += hist[i];
+		if (cumulative > count / 2) {
+			return i;
+		}
+	}
+	assert(false);
+	return 0;
+}
+
+INDIGO_RAW_LOCAL void star_cell(const uint16_t *buf, int width, int x0, int x1, int y0, int y1, uint16_t saturation, double *background, double *spread) {
+	int size = (x1 - x0) * (y1 - y0);
+	*background = *spread = 0;
+	if (!size) {
+		return;
+	}
+	int low = UINT16_MAX, high = 0, count = 0;
+	double sum = 0;
+	for (int y = y0; y < y1; y++) {
+		for (int x = x0; x < x1; x++) {
+			int v = buf[y * width + x];
+			low = MIN(low, v);
+			high = MAX(high, v);
+			sum += v;
+			count += v < saturation;
+		}
+	}
+	if (count > 0 && count >= size / 10) {
+		int bins = high - low + 1;
+		uint32_t *hist = calloc(bins, sizeof(*hist));
+		uint32_t *deviations = hist ? calloc(bins, sizeof(*deviations)) : NULL;
+		if (deviations) {
+			for (int y = y0; y < y1; y++) {
+				for (int x = x0; x < x1; x++) {
+					int v = buf[y * width + x];
+					if (v < saturation) {
+						hist[v - low]++;
+					}
+				}
+			}
+			int middle = histogram_middle(hist, bins, count);
+			for (int i = 0; i < bins; i++) {
+				deviations[abs(i - middle)] += hist[i];
+			}
+			*background = low + middle;
+			*spread = 1.4826 * histogram_middle(deviations, bins, count);
+			free(deviations);
+			free(hist);
+			return;
+		}
+		free(hist);
+	}
+	/* Too few unsaturated pixels or allocation failure. Accumulate centered
+	   deviations to avoid subtracting two nearly equal squared means. */
+	*background = sum / size;
+	double squares = 0;
+	for (int y = y0; y < y1; y++) {
+		for (int x = x0; x < x1; x++) {
+			double delta = buf[y * width + x] - *background;
+			squares += delta * delta;
+		}
+	}
+	*spread = sqrt(squares / size);
+}
+
+static void star_background(const uint16_t *buf, int width, int height, uint16_t saturation, double medians[][FIND_STAR_GRID], double spreads[][FIND_STAR_GRID]) {
+	for (int gy = 0; gy < FIND_STAR_GRID; gy++) {
+		for (int gx = 0; gx < FIND_STAR_GRID; gx++) {
+			star_cell(buf, width, width * gx / FIND_STAR_GRID, width * (gx + 1) / FIND_STAR_GRID, height * gy / FIND_STAR_GRID, height * (gy + 1) / FIND_STAR_GRID, saturation, &medians[gy][gx], &spreads[gy][gx]);
+		}
+	}
+}
+
+/* Invert the rounded-down grid boundaries even for a partial or empty cell. */
+static int star_grid_index(int coordinate, int length) {
+	return ((coordinate + 1) * FIND_STAR_GRID - 1) / length;
+}
+
+// All samples are at most UINT16_MAX. Saturate larger cutoffs before
+// multiplying by a possibly very large finite threshold factor.
+static double star_local_threshold(double background, double spread, double factor) {
+	if (spread > 0 && factor > UINT16_MAX / spread) {
+		return UINT16_MAX;
+	}
+	return spread * factor + background;
+}
 
 indigo_result indigo_find_stars_precise(indigo_raw_type raw_type, const void *data, const int radius, const int width, const int height, const int stars_max, indigo_star_detection star_list[], int *stars_found) {
 	return indigo_find_stars_precise_threshold(raw_type, data, radius, FIND_STAR_MEDIAN_THRESHOLD_FACTOR, width, height, stars_max, star_list, stars_found);
@@ -2681,7 +2797,7 @@ indigo_result indigo_find_stars_precise(indigo_raw_type raw_type, const void *da
 indigo_result indigo_find_stars_precise_threshold(indigo_raw_type raw_type, const void *data, const int radius, const double stddev_threshold_factor, const int width, const int height, const int stars_max, indigo_star_detection star_list[], int *stars_found) {
 	if (data == NULL || star_list == NULL || stars_found == NULL) return INDIGO_FAILED;
 	size_t local_pixels_bytes;
-	if (!star_detection_geometry(radius, width, height, stars_max, &local_pixels_bytes)) {
+	if (!isfinite(stddev_threshold_factor) || stddev_threshold_factor < 0 || !star_detection_geometry(radius, width, height, stars_max, &local_pixels_bytes)) {
 		return INDIGO_FAILED;
 	}
 
@@ -2750,128 +2866,9 @@ indigo_result indigo_find_stars_precise_threshold(indigo_raw_type raw_type, cons
 		return INDIGO_FAILED;
 	}
 
-	/* Build per-cell robust background estimates to handle gradients.
-	   Divide image into a NxN grid and compute median + MAD-based stddev
-	   for each cell. These are used as local median/stddev when
-	   evaluating star candidates. */
-
 	double cell_medians[FIND_STAR_GRID][FIND_STAR_GRID];
 	double cell_stddevs[FIND_STAR_GRID][FIND_STAR_GRID];
-	for (int gy = 0; gy < FIND_STAR_GRID; gy++) {
-		for (int gx = 0; gx < FIND_STAR_GRID; gx++) {
-			int x0 = (width * gx) / FIND_STAR_GRID;
-			int x1 = (width * (gx + 1)) / FIND_STAR_GRID;
-			int y0 = (height * gy) / FIND_STAR_GRID;
-			int y1 = (height * (gy + 1)) / FIND_STAR_GRID;
-			if (x1 > width) x1 = width;
-			if (y1 > height) y1 = height;
-
-			int cell_size = (x1 - x0) * (y1 - y0);
-			if (cell_size <= 0) {
-				cell_medians[gy][gx] = 0.0;
-				cell_stddevs[gy][gx] = 0.0;
-				continue;
-			}
-
-			/* find min/max in cell and sum/count for fallback */
-			uint16_t c_min = UINT16_MAX, c_max = 0;
-			double c_sum = 0, c_sum_sq = 0;
-			int c_count = 0;
-			for (int yy = y0; yy < y1; yy++) {
-				int off = yy * width + x0;
-				for (int xx = x0; xx < x1; xx++, off++) {
-					uint16_t v = buf[off];
-					if (v < c_min) c_min = v;
-					if (v > c_max) c_max = v;
-					c_sum += v;
-					c_sum_sq += (double)v * (double)v;
-					c_count++;
-				}
-			}
-
-			if (c_count == 0) {
-				cell_medians[gy][gx] = 0.0;
-				cell_stddevs[gy][gx] = 0.0;
-				continue;
-			}
-
-			size_t c_bins = (size_t)c_max - (size_t)c_min + 1;
-			double c_stddev = 0;
-			double c_median = c_sum / c_count;
-			if (c_bins > 65536) {
-				c_stddev = sqrt(fabs(c_sum_sq / c_count - c_median * c_median));
-				cell_medians[gy][gx] = c_median;
-				cell_stddevs[gy][gx] = c_stddev;
-			} else {
-				uint32_t *chist = (uint32_t *)calloc(c_bins, sizeof(uint32_t));
-				if (!chist) {
-					c_stddev = sqrt(fabs(c_sum_sq / c_count - c_median * c_median));
-					cell_medians[gy][gx] = c_median;
-					cell_stddevs[gy][gx] = c_stddev;
-				} else {
-					int m = 0;
-					for (int yy = y0; yy < y1; yy++) {
-						int off = yy * width + x0;
-						for (int xx = x0; xx < x1; xx++, off++) {
-							uint16_t v = buf[off];
-							if (v < max_luminance) {
-								size_t idx = (size_t)v - (size_t)c_min;
-								chist[idx]++;
-								m++;
-							}
-						}
-					}
-					if (m < cell_size / 10) {
-						c_stddev = sqrt(fabs(c_sum_sq / c_count - c_median * c_median));
-						cell_medians[gy][gx] = c_median;
-						cell_stddevs[gy][gx] = c_stddev;
-						free(chist);
-					} else {
-						int target = m / 2;
-						int cum = 0;
-						int median_idx = 0;
-						for (size_t v = 0; v < c_bins; v++) {
-							cum += chist[v];
-							if (cum > target) {
-								median_idx = (int)v;
-								break;
-							}
-						}
-						int median_value = (int)c_min + median_idx;
-
-						uint32_t *dev_hist = (uint32_t *)calloc(c_bins, sizeof(uint32_t));
-						if (!dev_hist) {
-							c_stddev = sqrt(fabs(c_sum_sq / c_count - c_median * c_median));
-							cell_medians[gy][gx] = c_median;
-							cell_stddevs[gy][gx] = c_stddev;
-							free(chist);
-						} else {
-							for (size_t v = 0; v < c_bins; v++) {
-								uint32_t c = chist[v];
-								if (c == 0) continue;
-								size_t d = (v > (size_t)median_idx) ? (v - (size_t)median_idx) : ((size_t)median_idx - v);
-								if (d < c_bins) dev_hist[d] += c;
-							}
-							cum = 0;
-							int mad = 0;
-							for (size_t d = 0; d < c_bins; d++) {
-								cum += dev_hist[d];
-								if (cum > target) {
-									mad = (int)d;
-									break;
-								}
-							}
-							c_stddev = mad * 1.4826;
-							cell_medians[gy][gx] = (double)median_value;
-							cell_stddevs[gy][gx] = c_stddev;
-							free(dev_hist);
-							free(chist);
-						}
-					}
-				}
-			}
-		}
-	}
+	star_background(buf, width, height, max_luminance, cell_medians, cell_stddevs);
 
 	int candidates_cap = stars_max > STAR_CANDIDATE_BUFFER_CAP ? (stars_max) : STAR_CANDIDATE_BUFFER_CAP;
 	local_maximum *candidates = indigo_safe_malloc(candidates_cap * sizeof(local_maximum));
@@ -2886,15 +2883,13 @@ indigo_result indigo_find_stars_precise_threshold(indigo_raw_type raw_type, cons
 			uint16_t center = buf[off];
 
 			/* determine cell for this pixel and use cell-specific threshold */
-			int cell_x = (i * FIND_STAR_GRID) / width;
-			int cell_y = (j * FIND_STAR_GRID) / height;
-			if (cell_x >= FIND_STAR_GRID) cell_x = FIND_STAR_GRID - 1;
-			if (cell_y >= FIND_STAR_GRID) cell_y = FIND_STAR_GRID - 1;
+			int cell_x = star_grid_index(i, width);
+			int cell_y = star_grid_index(j, height);
 
 			double cell_median = cell_medians[cell_y][cell_x];
 			double cell_stddev = cell_stddevs[cell_y][cell_x];
 
-			uint32_t cell_threshold = (uint32_t)(FIND_STAR_MEAN_THRESHOLD_FACTOR * cell_stddev + cell_median);
+			double cell_threshold = FIND_STAR_MEAN_THRESHOLD_FACTOR * cell_stddev + cell_median;
 			if (center > cell_threshold) {
 				/* Check if this is a local maximum (brighter than all 8 neighbors) */
 				bool is_local_max = true;
@@ -2924,7 +2919,7 @@ indigo_result indigo_find_stars_precise_threshold(indigo_raw_type raw_type, cons
 					uint16_t local_background = uint16_median(local_pixels, local_pixel_count);
 
 					/* use per-cell stddev for local thresholding to handle gradients */
-					uint32_t local_threshold = (uint32_t)(cell_stddev * stddev_threshold_factor + local_background);
+					double local_threshold = star_local_threshold(local_background, cell_stddev, stddev_threshold_factor);
 
 					/* Count how many neighbors are above local threshold to reject hot pixels */
 					int neighbors_above = 0;
@@ -3099,7 +3094,7 @@ indigo_result indigo_find_stars_precise_threshold(indigo_raw_type raw_type, cons
 indigo_result indigo_find_stars_fast_threshold(indigo_raw_type raw_type, const void *data, const int radius, const double stddev_threshold_factor, const int width, const int height, const int stars_max, indigo_star_detection star_list[], int *stars_found) {
 	if (data == NULL || star_list == NULL || stars_found == NULL) return INDIGO_FAILED;
 	size_t local_pixels_bytes;
-	if (!star_detection_geometry(radius, width, height, stars_max, &local_pixels_bytes)) {
+	if (!isfinite(stddev_threshold_factor) || stddev_threshold_factor < 0 || !star_detection_geometry(radius, width, height, stars_max, &local_pixels_bytes)) {
 		return INDIGO_FAILED;
 	}
 
@@ -3168,128 +3163,9 @@ indigo_result indigo_find_stars_fast_threshold(indigo_raw_type raw_type, const v
 		return INDIGO_FAILED;
 	}
 
-	/* Build per-cell robust background estimates to handle gradients.
-	   Divide image into a NxN grid and compute median + MAD-based stddev
-	   for each cell. These are used as local median/stddev when
-	   evaluating star candidates. */
-
 	double cell_medians[FIND_STAR_GRID][FIND_STAR_GRID];
 	double cell_stddevs[FIND_STAR_GRID][FIND_STAR_GRID];
-	for (int gy = 0; gy < FIND_STAR_GRID; gy++) {
-		for (int gx = 0; gx < FIND_STAR_GRID; gx++) {
-			int x0 = (width * gx) / FIND_STAR_GRID;
-			int x1 = (width * (gx + 1)) / FIND_STAR_GRID;
-			int y0 = (height * gy) / FIND_STAR_GRID;
-			int y1 = (height * (gy + 1)) / FIND_STAR_GRID;
-			if (x1 > width) x1 = width;
-			if (y1 > height) y1 = height;
-
-			int cell_size = (x1 - x0) * (y1 - y0);
-			if (cell_size <= 0) {
-				cell_medians[gy][gx] = 0.0;
-				cell_stddevs[gy][gx] = 0.0;
-				continue;
-			}
-
-			/* find min/max in cell and sum/count for fallback */
-			uint16_t c_min = UINT16_MAX, c_max = 0;
-			double c_sum = 0, c_sum_sq = 0;
-			int c_count = 0;
-			for (int yy = y0; yy < y1; yy++) {
-				int off = yy * width + x0;
-				for (int xx = x0; xx < x1; xx++, off++) {
-					uint16_t v = buf[off];
-					if (v < c_min) c_min = v;
-					if (v > c_max) c_max = v;
-					c_sum += v;
-					c_sum_sq += (double)v * (double)v;
-					c_count++;
-				}
-			}
-
-			if (c_count == 0) {
-				cell_medians[gy][gx] = 0.0;
-				cell_stddevs[gy][gx] = 0.0;
-				continue;
-			}
-
-			size_t c_bins = (size_t)c_max - (size_t)c_min + 1;
-			double c_stddev = 0;
-			double c_median = c_sum / c_count;
-			if (c_bins > 65536) {
-				c_stddev = sqrt(fabs(c_sum_sq / c_count - c_median * c_median));
-				cell_medians[gy][gx] = c_median;
-				cell_stddevs[gy][gx] = c_stddev;
-			} else {
-				uint32_t *chist = (uint32_t *)calloc(c_bins, sizeof(uint32_t));
-				if (!chist) {
-					c_stddev = sqrt(fabs(c_sum_sq / c_count - c_median * c_median));
-					cell_medians[gy][gx] = c_median;
-					cell_stddevs[gy][gx] = c_stddev;
-				} else {
-					int m = 0;
-					for (int yy = y0; yy < y1; yy++) {
-						int off = yy * width + x0;
-						for (int xx = x0; xx < x1; xx++, off++) {
-							uint16_t v = buf[off];
-							if (v < max_luminance) {
-								size_t idx = (size_t)v - (size_t)c_min;
-								chist[idx]++;
-								m++;
-							}
-						}
-					}
-					if (m < cell_size / 10) {
-						c_stddev = sqrt(fabs(c_sum_sq / c_count - c_median * c_median));
-						cell_medians[gy][gx] = c_median;
-						cell_stddevs[gy][gx] = c_stddev;
-						free(chist);
-					} else {
-						int target = m / 2;
-						int cum = 0;
-						int median_idx = 0;
-						for (size_t v = 0; v < c_bins; v++) {
-							cum += chist[v];
-							if (cum > target) {
-								median_idx = (int)v;
-								break;
-							}
-						}
-						int median_value = (int)c_min + median_idx;
-
-						uint32_t *dev_hist = (uint32_t *)calloc(c_bins, sizeof(uint32_t));
-						if (!dev_hist) {
-							c_stddev = sqrt(fabs(c_sum_sq / c_count - c_median * c_median));
-							cell_medians[gy][gx] = c_median;
-							cell_stddevs[gy][gx] = c_stddev;
-							free(chist);
-						} else {
-							for (size_t v = 0; v < c_bins; v++) {
-								uint32_t c = chist[v];
-								if (c == 0) continue;
-								size_t d = (v > (size_t)median_idx) ? (v - (size_t)median_idx) : ((size_t)median_idx - v);
-								if (d < c_bins) dev_hist[d] += c;
-							}
-							cum = 0;
-							int mad = 0;
-							for (size_t d = 0; d < c_bins; d++) {
-								cum += dev_hist[d];
-								if (cum > target) {
-									mad = (int)d;
-									break;
-								}
-							}
-							c_stddev = mad * 1.4826;
-							cell_medians[gy][gx] = (double)median_value;
-							cell_stddevs[gy][gx] = c_stddev;
-							free(dev_hist);
-							free(chist);
-						}
-					}
-				}
-			}
-		}
-	}
+	star_background(buf, width, height, max_luminance, cell_medians, cell_stddevs);
 
 	int candidates_cap = stars_max > STAR_CANDIDATE_BUFFER_CAP ? (stars_max) : STAR_CANDIDATE_BUFFER_CAP;
 	local_maximum *candidates = indigo_safe_malloc(candidates_cap * sizeof(local_maximum));
@@ -3304,15 +3180,13 @@ indigo_result indigo_find_stars_fast_threshold(indigo_raw_type raw_type, const v
 			uint16_t center = buf[off];
 
 			/* determine cell for this pixel and use cell-specific threshold */
-			int cell_x = (i * FIND_STAR_GRID) / width;
-			int cell_y = (j * FIND_STAR_GRID) / height;
-			if (cell_x >= FIND_STAR_GRID) cell_x = FIND_STAR_GRID - 1;
-			if (cell_y >= FIND_STAR_GRID) cell_y = FIND_STAR_GRID - 1;
+			int cell_x = star_grid_index(i, width);
+			int cell_y = star_grid_index(j, height);
 
 			double cell_median = cell_medians[cell_y][cell_x];
 			double cell_stddev = cell_stddevs[cell_y][cell_x];
 
-			uint32_t cell_threshold = (uint32_t)(FIND_STAR_MEAN_THRESHOLD_FACTOR * cell_stddev + cell_median);
+			double cell_threshold = FIND_STAR_MEAN_THRESHOLD_FACTOR * cell_stddev + cell_median;
 			if (center > cell_threshold) {
 				/* Check if this is a local maximum (brighter than all 8 neighbors) */
 				bool is_local_max = true;
@@ -3360,10 +3234,8 @@ indigo_result indigo_find_stars_fast_threshold(indigo_raw_type raw_type, const v
 		int i = candidates[c].x;
 		int j = candidates[c].y;
 		int off = j * width + i;
-		int cell_x = (i * FIND_STAR_GRID) / width;
-		int cell_y = (j * FIND_STAR_GRID) / height;
-		if (cell_x >= FIND_STAR_GRID) cell_x = FIND_STAR_GRID - 1;
-		if (cell_y >= FIND_STAR_GRID) cell_y = FIND_STAR_GRID - 1;
+		int cell_x = star_grid_index(i, width);
+		int cell_y = star_grid_index(j, height);
 		double cell_stddev = cell_stddevs[cell_y][cell_x];
 
 		/* Calculate local background as median of pixels in a square with side 2*radius+1 */
@@ -3382,7 +3254,7 @@ indigo_result indigo_find_stars_fast_threshold(indigo_raw_type raw_type, const v
 		uint16_t local_background = uint16_median(local_pixels, local_pixel_count);
 
 		/* use per-cell stddev for local thresholding to handle gradients */
-		uint32_t local_threshold = (uint32_t)(cell_stddev * stddev_threshold_factor + local_background);
+		double local_threshold = star_local_threshold(local_background, cell_stddev, stddev_threshold_factor);
 
 		/* Count how many neighbors are above local threshold to reject hot pixels */
 		int neighbors_above = 0;

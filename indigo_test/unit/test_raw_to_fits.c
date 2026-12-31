@@ -25,6 +25,38 @@
 #include <indigo/indigo_fits.h>
 #include "../test_runner.h"
 
+// Instrument only the production converter. Test allocations are independent.
+static int alloc_calls, fail_alloc, format_calls, fail_format, live_headers;
+
+void *fits_realloc(void *ptr, size_t size) {
+	if (++alloc_calls == fail_alloc) {
+		errno = ENOMEM;
+		return NULL;
+	}
+	bool initial = ptr == NULL;
+	void *result = realloc(ptr, size);
+	if (result && initial && (fail_alloc || fail_format)) {
+		live_headers++;
+	}
+	return result;
+}
+
+void fits_free(void *ptr) {
+	if (ptr && (fail_alloc || fail_format)) {
+		live_headers--;
+	}
+	free(ptr);
+}
+
+int fits_format(char *dest, size_t size, const char *format, va_list args) {
+	if (++format_calls == fail_format) {
+		return -1;
+	}
+	return vsnprintf(dest, size, format, args);
+}
+
+extern indigo_result fault_raw_to_fits(char *, int, char **, int *, indigo_fits_keyword *);
+
 static char *raw_image(const char *signature, uint32_t width, uint32_t height, size_t payload, const char *extension, size_t extension_size) {
 	char *raw = malloc(sizeof(indigo_raw_header) + payload + extension_size);
 	indigo_raw_header header = { 0, width, height };
@@ -251,8 +283,94 @@ static void combined_metadata_and_keyword_types_are_preserved(void) {
 	free(fits);
 }
 
+static void failures_leave_output_intact(void) {
+	indigo_fits_keyword keys[81] = { 0 };
+	for (int i = 0; i < 80; i++) {
+		keys[i] = (indigo_fits_keyword){ .type = INDIGO_FITS_NUMBER, .name = "GAIN", .number = 1 };
+	}
+	char *raw = raw_image("RAW1", 1, 1, 1, NULL, 0);
+	char *fits = malloc(4);
+	memcpy(fits, "old", 4);
+	int size = 4;
+	char *old = fits;
+	for (int mode = 0; mode < 2; mode++) {
+		// 91 cards need three header records, followed by one output allocation.
+		for (int k = 1; k <= (mode ? 91 : 4); k++) {
+			alloc_calls = format_calls = 0;
+			fail_alloc = mode ? 0 : k;
+			fail_format = mode ? k : 0;
+			errno = 0;
+			indigo_result result = fault_raw_to_fits(raw, 13, &fits, &size, keys);
+			int error = errno;
+			fail_alloc = fail_format = 0;
+			ASSERT_EQ_INT(INDIGO_FAILED, result);
+			ASSERT_EQ_INT(mode ? EINVAL : ENOMEM, error);
+			ASSERT_TRUE(fits == old && size == 4 && !memcmp(fits, "old", 4));
+			ASSERT_EQ_INT(0, live_headers);
+		}
+	}
+	ASSERT_EQ_INT(INDIGO_OK, indigo_raw_to_fits(raw, 13, &fits, &size, keys));
+	ASSERT_EQ_INT(4 * FITS_RECORD_SIZE, size);
+	ASSERT_EQ_INT(42, fits[3 * FITS_RECORD_SIZE]);
+	free(fits);
+	free(raw);
+}
+
+static void embedded_metadata_boundaries(void) {
+	const char text[] = "SIMPLE=T;OBJECT  = 'O''Brien; M/31' / note;Z=(1, -2);GAIN=2 / units;";
+	char *raw = raw_image("RAW1", 1, 1, 1, text, sizeof(text));
+	char *fits = NULL;
+	int size = 0;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_raw_to_fits(raw, 13 + sizeof(text), &fits, &size, NULL));
+	const char *cards[] = { "OBJECT  = 'O''Brien; M/31'", "Z       = (1, -2)", "GAIN    = 2" };
+	for (int i = 0; i < 3; i++) {
+		ASSERT_TRUE(!memcmp(fits + 80 * (6 + i), cards[i], strlen(cards[i])));
+	}
+	free(raw);
+	char *old = fits;
+	const char *bad[] = { "SIMPLE=T", "SIMPLE=T;A='ok'tail;", "SIMPLE=T;A=(1,2)tail;", "SIMPLE=T;A='a'';", "SIMPLE=T;A=1 2;", "SIMPLE=T;A='x\ny';", "SIMPLE=T;A= / comment;", "SIMPLE=T;A=foo'bar;", "SIMPLE=T;A=(1,);", "SIMPLE=T;END=1;", "SIMPLE=T;NAXIS1=2;", "SIMPLE=T;BITPIX=16;", "SIMPLE=T;BZERO=100;", "SIMPLE=T;A B=3;" };
+	for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); i++) {
+		raw = raw_image("RAW1", 1, 1, 1, bad[i], strlen(bad[i]));
+		ASSERT_EQ_INT(INDIGO_FAILED, indigo_raw_to_fits(raw, 13 + strlen(bad[i]), &fits, &size, NULL));
+		ASSERT_EQ_INT(EINVAL, errno);
+		ASSERT_TRUE(fits == old && size == 2 * FITS_RECORD_SIZE && fits[FITS_RECORD_SIZE] == 42);
+		free(raw);
+	}
+	const char embedded[] = "SIMPLE=T;ABC=3;DEF=4;";
+	for (int i = 9; i < (int)sizeof(embedded) - 1; i++) {
+		raw = raw_image("RAW1", 1, 1, 1, embedded, sizeof(embedded));
+		raw[13 + i] = 0;
+		ASSERT_EQ_INT(INDIGO_FAILED, indigo_raw_to_fits(raw, 13 + sizeof(embedded), &fits, &size, NULL));
+		free(raw);
+	}
+	free(fits);
+}
+
+static void explicit_keyword_integrity(void) {
+	char *raw = raw_image("RAW1", 1, 1, 1, NULL, 0);
+	char *fits = NULL;
+	int size = 0;
+	indigo_fits_keyword keys[] = { { .type = INDIGO_FITS_STRING, .name = "OBJECT", .string = "O'Brien" }, { 0 } };
+	ASSERT_EQ_INT(INDIGO_OK, indigo_raw_to_fits(raw, 13, &fits, &size, keys));
+	ASSERT_TRUE(!memcmp(fits + 6 * 80, "OBJECT  = 'O''Brien'", 20));
+	keys[0].comment = "line\nbreak";
+	ASSERT_EQ_INT(INDIGO_FAILED, indigo_raw_to_fits(raw, 13, &fits, &size, keys));
+	keys[0] = (indigo_fits_keyword){ .type = INDIGO_FITS_NUMBER, .name = "PIXSIZE", .number = NAN };
+	ASSERT_EQ_INT(INDIGO_FAILED, indigo_raw_to_fits(raw, 13, &fits, &size, keys));
+	keys[0].number = 1e100;
+	ASSERT_EQ_INT(INDIGO_FAILED, indigo_raw_to_fits(raw, 13, &fits, &size, keys));
+	keys[0].number = 1;
+	keys[0].name = "END";
+	ASSERT_EQ_INT(INDIGO_FAILED, indigo_raw_to_fits(raw, 13, &fits, &size, keys));
+	free(fits);
+	free(raw);
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
+		{ "failures_leave_output_intact", failures_leave_output_intact },
+		{ "embedded_metadata_boundaries", embedded_metadata_boundaries },
+		{ "explicit_keyword_integrity", explicit_keyword_integrity },
 		{ "exact_card_capacity_and_padding_are_preserved", exact_card_capacity_and_padding_are_preserved },
 		{ "combined_metadata_and_keyword_types_are_preserved", combined_metadata_and_keyword_types_are_preserved },
 		{ "short_headers_are_rejected", short_headers_are_rejected },

@@ -145,8 +145,67 @@ static void maximum_supported_radius_detects_a_star(void) {
 	}
 }
 
+static void stars_on_grid_boundaries(void) {
+	for (int axis = 0; axis < 2; axis++) {
+		for (int length = 384; length <= 385; length++) {
+			int width = axis ? 384 : length, height = axis ? length : 384;
+			uint8_t *pixels = malloc(width * height);
+			ASSERT_TRUE(pixels != NULL);
+			for (int y = 0; y < 384; y++) {
+				for (int x = 0; x < length; x++) {
+					double r2 = (x - 160) * (x - 160) + (y - 176) * (y - 176);
+					pixels[axis ? x * width + y : y * width + x] = (x >= 128 && x < 149 ? 200 : 10) + round(130 * exp(-r2 / (2 * 1.6 * 1.6)));
+				}
+			}
+			for (int d = 0; d < 2; d++) {
+				indigo_star_detection stars[32];
+				int count;
+				ASSERT_EQ_INT(INDIGO_OK, detectors[d](INDIGO_RAW_MONO8, pixels, 7, 3, width, height, 32, stars, &count));
+				ASSERT_EQ_INT(1, count);
+				ASSERT_NEAR(axis ? 176.5 : 160.5, stars[0].x, 0.02);
+				ASSERT_NEAR(axis ? 160.5 : 176.5, stars[0].y, 0.02);
+			}
+			free(pixels);
+		}
+	}
+}
+
+// A flat border makes the digest threshold exactly the window mean.
+// The 3x3 shoulders and brighter center have known excess flux and centroid.
+static void known_flux_and_centroid(void) {
+	const struct { int base, step; } levels[] = { { 100, 0 }, { 65000, 1 }, { 0, 30000 }, { 535, 32500 } };
+	uint16_t pixels[192 * 192];
+	for (int l = 0; l < 4; l++) {
+		int base = levels[l].base, step = levels[l].step;
+		for (int i = 0; i < 192 * 192; i++) {
+			pixels[i] = base;
+		}
+		for (int y = -1; y <= 1; y++) {
+			for (int x = -1; x <= 1; x++) {
+				int excess = x || y ? step : 2 * step;
+				pixels[(88 + y) * 192 + 104 + x] += excess;
+				pixels[(2 + y) * 192 + 2 + x] += excess;
+			}
+		}
+		for (int d = 0; d < 2; d++) {
+			indigo_star_detection stars[8];
+			int count;
+			ASSERT_EQ_INT(INDIGO_OK, detectors[d](INDIGO_RAW_MONO16, pixels, 7, 5, 192, 192, 8, stars, &count));
+			ASSERT_EQ_INT(step > 0, count);
+			if (count) {
+				ASSERT_NEAR(104.5, stars[0].x, 1e-10);
+				ASSERT_NEAR(88.5, stars[0].y, 1e-10);
+				ASSERT_NEAR(10 * step * (1 - 9.0 / 225), stars[0].luminance, 1e-8);
+				ASSERT_EQ_INT(base + 2 * step == UINT16_MAX, stars[0].oversaturated);
+			}
+		}
+	}
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
+		{ "stars_on_grid_boundaries", stars_on_grid_boundaries },
+		{ "known_flux_and_centroid", known_flux_and_centroid },
 		{ "small_images_have_safe_neighbor_scans", small_images_have_safe_neighbor_scans },
 		{ "invalid_radius_and_geometry_fail_before_reading", invalid_radius_and_geometry_fail_before_reading },
 		{ "ordinary_stars_and_zero_radius_keep_their_behavior", ordinary_stars_and_zero_radius_keep_their_behavior },

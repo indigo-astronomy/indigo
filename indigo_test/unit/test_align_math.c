@@ -567,8 +567,82 @@ static void azimuth_away_from_north_is_unchanged(void) {
 	ASSERT_TRUE(strcmp(published, "359.9999999") == 0);
 }
 
+static void reference_direction(indigo_spherical_point_t p, long double vector[3]) {
+	vector[0] = p.r * cosl(p.d) * cosl(p.a);
+	vector[1] = -p.r * cosl(p.d) * sinl(p.a);
+	vector[2] = p.r * sinl(p.d);
+}
+
+static void rotate_plane(long double p[3], int i, int j, long double angle) {
+	long double x = p[i], y = p[j];
+	p[i] = x * cosl(angle) - y * sinl(angle);
+	p[j] = y * cosl(angle) + x * sinl(angle);
+}
+
+// At a pole the longitude is arbitrary. Measure chord length directly, avoiding acos near one.
+static double direction_error(indigo_spherical_point_t p, const long double reference[3]) {
+	long double q[3];
+	reference_direction(p, q);
+	return hypotl(hypotl(q[0] - reference[0], q[1] - reference[1]), q[2] - reference[2]);
+}
+
+static void polar_direction_near_poles(void) {
+	const double limit = 89 * DEG2RAD;
+	const double sites[] = { 0, nextafter(limit, 0), limit, nextafter(limit, M_PI), M_PI / 2 };
+	const double offsets[] = { 0, 0x1p-52, 1e-10, 1e-4, 0.8 };
+	const double u = 0.023, v = -0.035;
+	for (int side = -1; side <= 1; side += 2) {
+		for (int d = 0; d < 5; d++) {
+			for (int a = 0; a < 4; a++) {
+				indigo_spherical_point_t start = { 1.7 * a, side * (M_PI / 2 - offsets[d]), 1 };
+				for (int site = -5; site <= 5; site++) {
+					double latitude = site ? copysign(sites[abs(site) - 1], site) : 0;
+					long double lat = fmin(limit, fmax(-limit, latitude));
+					for (int sign = -1; sign <= 1; sign += 2) {
+						long double original[3], ref[3], actual[3];
+						reference_direction(start, original);
+						reference_direction(start, ref);
+						if (sign < 0) {
+							rotate_plane(ref, 0, 2, -u);
+						}
+						if (site) {
+							rotate_plane(ref, 0, 2, -lat);
+							rotate_plane(ref, 1, 2, sign * v / cosl(lat));
+							rotate_plane(ref, 0, 2, lat);
+						} else {
+							if (sign > 0) {
+								rotate_plane(ref, 0, 1, v);
+							}
+							rotate_plane(ref, 1, 2, sign * v);
+							if (sign < 0) {
+								rotate_plane(ref, 0, 1, -v);
+							}
+						}
+						if (sign > 0) {
+							rotate_plane(ref, 0, 2, u);
+						}
+						indigo_spherical_point_t out, back;
+						if (site) {
+							out = sign > 0 ? indigo_apply_polar_error2(&start, latitude, u, v) : indigo_correct_polar_error2(&start, latitude, u, v);
+							back = sign > 0 ? indigo_correct_polar_error2(&out, latitude, u, v) : indigo_apply_polar_error2(&out, latitude, u, v);
+						} else {
+							out = sign > 0 ? indigo_apply_polar_error(&start, u, v) : indigo_correct_polar_error(&start, u, v);
+							back = sign > 0 ? indigo_correct_polar_error(&out, u, v) : indigo_apply_polar_error(&out, u, v);
+						}
+						reference_direction(out, actual);
+						ASSERT_NEAR(1, hypotl(hypotl(actual[0], actual[1]), actual[2]), 1e-15);
+						ASSERT_NEAR(0, direction_error(out, ref), 4e-15);
+						ASSERT_NEAR(0, direction_error(back, original), 4e-15);
+					}
+				}
+			}
+		}
+	}
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
+		{ "polar_direction_near_poles", polar_direction_near_poles },
 		{ "azimuth_of_the_north_pole_is_zero", azimuth_of_the_north_pole_is_zero },
 		{ "azimuth_near_the_pole_on_the_meridian_is_zero", azimuth_near_the_pole_on_the_meridian_is_zero },
 		{ "azimuth_of_the_poles_from_a_southern_site", azimuth_of_the_poles_from_a_southern_site },
