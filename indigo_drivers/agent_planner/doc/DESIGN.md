@@ -676,6 +676,8 @@ The process state is not persisted: after a restart the agent is `IDLE`, `EXECUT
 
 ## 14. Tests
 
+The [Planner Agent Lean proofs](../proofs/PROOFS.md) cover discrete planning, time, record and executor models. The guide maps each theorem to its C functions, lists assumptions and explains how to replay the suite.
+
 | Suite | Scope |
 | --- | --- |
 | `indigo_test/unit/test_agent_planner_task.c` | parser, serializer, store form, edit merge, counts and state, retries, cancelled executions, expiry, `@motion`, the forms of `@orbit`, `@position` lines |
