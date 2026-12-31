@@ -60,11 +60,24 @@ static void observe_free(void *pointer) {
 	indigo_safe_free(pointer);
 }
 
+#include <indigo/indigo_gp_guider.h>
+
+static double phase_seconds;
+static int phase_changes;
+
+static void observe_dither(indigo_gp_guider *model, double amount, double rate) {
+	phase_changes++;
+	phase_seconds += amount / rate;
+	indigo_gp_guider_dithered(model, amount, rate);
+}
+
+#define indigo_gp_guider_dithered observe_dither
 // Use real agent initialization, callback shutdown and detach; count its actual property ownership.
 #define indigo_init_switch_property observe_switch_allocation
 #define indigo_release_property observe_release
 #define indigo_safe_free observe_free
 #include "../../indigo_drivers/agent_guider/indigo_agent_guider.c"
+#undef indigo_gp_guider_dithered
 #undef indigo_safe_free
 #undef indigo_release_property
 #undef indigo_init_switch_property
@@ -172,6 +185,247 @@ static void ao_axis_angle_boundaries(void) {
 	}
 }
 
+static void change_offset(indigo_device *device, double x, double y) {
+	const char *names[] = { "X", "Y" };
+	double values[] = { x, y };
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_number_property(NULL, device->name, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY_NAME, 2, names, values));
+}
+
+static void check_dither_window(indigo_device *device) {
+	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = 10;
+	AGENT_GUIDER_SETTINGS_MIN_ERR_ITEM->number.value = 1;
+	AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value = true;
+	DEVICE_PRIVATE_DATA->rmse_count = 2;
+	int limits[] = { 20, 21, 50 };
+	for (int k = 0; k < 3; k++) {
+		int limit = limits[k];
+		AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value = limit;
+		change_offset(device, k + 1, 0);
+		unsigned long generation = dither_generation(device);
+		for (int i = 0; i < limit; i++) {
+			update_guiding_statistics(device, generation, 1, 0, 1, 0);
+			ASSERT_NEAR(1, AGENT_GUIDER_STATS_DITHERING_ITEM->number.value, 1e-12);
+		}
+		// The PI history is empty. The next pair replaces exactly one unit residual.
+		update_guiding_statistics(device, generation, 5, 7, 5, 7);
+		ASSERT_NEAR(round(1000 * sqrt(fmax(limit + 24.0, 49.0) / limit)) / 1000, AGENT_GUIDER_STATS_DITHERING_ITEM->number.value, 1e-12);
+		for (int i = 1; i < limit; i++) {
+			update_guiding_statistics(device, generation, 0, 0, 0, 0);
+		}
+		ASSERT_NEAR(round(1000 * sqrt(49.0 / limit)) / 1000, AGENT_GUIDER_STATS_DITHERING_ITEM->number.value, 1e-12);
+		update_guiding_statistics(device, generation, 0, 0, 0, 0);
+		ASSERT_TRUE(NOT_DITHERING);
+	}
+	AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value = 5;
+	for (int k = 1; k <= 2; k++) {
+		unsigned long previous = dither_generation(device);
+		change_offset(device, 0, k);
+		ASSERT_EQ_INT(0, DEVICE_PRIVATE_DATA->rmse_count);
+		update_guiding_statistics(device, previous, 10, 10, 10, 10);
+		ASSERT_EQ_INT(0, DEVICE_PRIVATE_DATA->dither_count);
+		for (int i = 0; i < 5; i++) {
+			update_guiding_statistics(device, dither_generation(device), 0.0001, 0, 0, 0);
+			ASSERT_EQ_INT(i < 4, IS_DITHERING);
+		}
+	}
+	ASSERT_EQ_INT(5, DEVICE_PRIVATE_DATA->rmse_count);
+	ASSERT_EQ_INT(0, DEVICE_PRIVATE_DATA->corr_resp_count);
+}
+
+static void check_gp_phase(indigo_device *device) {
+	DEVICE_PRIVATE_DATA->outputs = OUTPUT_GUIDER;
+	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = 10;
+	AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value = 2;
+	AGENT_GUIDER_SETTINGS_ANGLE_ITEM->number.value = 0;
+	AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value = 1;
+	DEVICE_PRIVATE_DATA->cos_dec = 1;
+	for (int multi = 0; multi <= 1; multi++) {
+		AGENT_GUIDER_CORRECTION_MODE_RA_PPEC_ITEM->sw.value = !multi;
+		AGENT_GUIDER_CORRECTION_MODE_RA_MKGP_ITEM->sw.value = multi;
+		guider_gp_state *gp = active_gp(device);
+		gp->model = indigo_gp_guider_create();
+		ASSERT_TRUE(gp->model != NULL);
+		phase_changes = 0;
+		phase_seconds = 0;
+		AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value = false;
+		change_offset(device, 3, 4);
+		apply_gp_dither(device, gp);
+		ASSERT_NEAR(5, AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value, 1e-12);
+		ASSERT_NEAR(2.5, phase_seconds, 1e-12);
+		update_guiding_statistics(device, dither_generation(device), 0, 100, 0, 100);
+		ASSERT_TRUE(NOT_DITHERING);
+		change_offset(device, -3, 4);
+		apply_gp_dither(device, gp);
+		ASSERT_NEAR(-2.5, phase_seconds, 1e-12);
+		change_offset(device, -3, 4);
+		apply_gp_dither(device, gp);
+		ASSERT_EQ_INT(2, phase_changes);
+		AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value = true;
+		change_offset(device, 2, 1);
+		change_offset(device, 1, 2);
+		apply_gp_dither(device, gp);
+		ASSERT_NEAR(0.5, phase_seconds, 1e-12);
+		change_offset(device, 0, 0);
+		apply_gp_dither(device, gp);
+		ASSERT_NEAR(0, phase_seconds, 1e-12);
+	}
+}
+
+static bool wrote_offset;
+
+static indigo_result offset_on_start(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!wrote_offset && device == agent_device && property == AGENT_GUIDER_STATS_PROPERTY && AGENT_GUIDER_STATS_PHASE_ITEM->number.value == INDIGO_GUIDER_PHASE_GUIDING) {
+		wrote_offset = true;
+		change_offset(device, 3, 4);
+	}
+	return INDIGO_OK;
+}
+
+static void check_immediate_offset(indigo_device *device) {
+	// A synchronous client can change offsets on the first GUIDING publication, before the first exposure.
+	static indigo_client client = { .name = "Immediate offset", .update_property = offset_on_start };
+	change_offset(device, 1, 0);
+	DEVICE_PRIVATE_DATA->gp_dither_seconds = 42;
+	DEVICE_PRIVATE_DATA->gp_dither_pending = true;
+	wrote_offset = false;
+	phase_seconds = 0;
+	phase_changes = 0;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_attach_client(&client));
+	AGENT_ABORT_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
+	ASSERT_TRUE(guide(device));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_detach_client(&client));
+	ASSERT_TRUE(wrote_offset);
+	ASSERT_NEAR(3, AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value, 1e-12);
+	ASSERT_NEAR(4, AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value, 1e-12);
+	ASSERT_NEAR(0.5, DEVICE_PRIVATE_DATA->rmse_ra_threshold, 1e-12);
+	ASSERT_EQ_INT(1, phase_changes);
+	ASSERT_NEAR(1.5, phase_seconds, 1e-12);
+}
+
+static void dither_statistics(void) {
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_INIT, NULL));
+	indigo_device *device = agent_device;
+	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_GUIDING;
+	check_dither_window(device);
+	change_offset(device, 0, 0);
+	check_gp_phase(device);
+	check_immediate_offset(device);
+	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_DONE;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
+static int replacement;
+
+static indigo_result replace_trigger(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (replacement && device == agent_device && property == AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY) {
+		int action = replacement;
+		replacement = 0;
+		if (action == 1) {
+			change_offset(device, 7, 8);
+		} else {
+			start_guiding_statistics(device);
+		}
+	}
+	return INDIGO_OK;
+}
+
+static void dither_replacement(void) {
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_INIT, NULL));
+	indigo_device *device = agent_device;
+	static indigo_client client = { .name = "Replace offset", .update_property = replace_trigger };
+	ASSERT_EQ_INT(INDIGO_OK, indigo_attach_client(&client));
+	DEVICE_PRIVATE_DATA->outputs = OUTPUT_GUIDER;
+	AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value = true;
+	AGENT_GUIDER_DITHERING_STRATEGY_SPIRAL_ITEM->sw.value = true;
+	AGENT_GUIDER_SETTINGS_DITHERING_TIME_LIMIT_ITEM->number.value = 0;
+	start_guiding_statistics(device);
+	AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value = 5;
+	replacement = 1;
+	DEVICE_PRIVATE_DATA->dither_trigger_generation = dither_generation(device);
+	do_dither(device);
+	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = 10;
+	for (int i = 0; i < 4; i++) {
+		update_guiding_statistics(device, dither_generation(device), 0, 0, 0, 0);
+	}
+	bool kept = IS_DITHERING && DEVICE_PRIVATE_DATA->dither_count == 4;
+	ASSERT_EQ_INT(0, replacement);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, AGENT_GUIDER_DITHER_PROPERTY->state);
+	ASSERT_NEAR(7, AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value, 0);
+	replacement = 2;
+	DEVICE_PRIVATE_DATA->dither_trigger_generation = dither_generation(device);
+	do_dither(device);
+	bool restarted = AGENT_GUIDER_DITHER_PROPERTY->state == INDIGO_ALERT_STATE;
+	ASSERT_EQ_INT(0, replacement);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_detach_client(&client));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+	ASSERT_TRUE(kept);
+	ASSERT_TRUE(restarted);
+}
+
+static void dither_queued_frame(void) {
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_INIT, NULL));
+	indigo_device *device = agent_device;
+	DEVICE_PRIVATE_DATA->outputs = OUTPUT_BOTH;
+	start_guiding_statistics(device);
+	stream_correction(device);
+	DEVICE_PRIVATE_DATA->stream_active = true;
+	indigo_property *image = indigo_init_blob_property(NULL, "Camera", CCD_IMAGE_PROPERTY_NAME, NULL, NULL, INDIGO_OK_STATE, 1);
+	image->items->blob.value = indigo_safe_malloc(16);
+	image->items->blob.size = 16;
+	ASSERT_TRUE(stream_store_frame(device, image));
+	indigo_release_property(image);
+	change_offset(device, 5, 1);
+	change_offset(device, 0, 0);
+	// The capture must discard the queued frame. No camera is present to deliver the next one.
+	DEVICE_PRIVATE_DATA->stream_exposure = AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM->number.target;
+	stream_geometry(device, DEVICE_PRIVATE_DATA->stream_frame, &DEVICE_PRIVATE_DATA->stream_bin_x, &DEVICE_PRIVATE_DATA->stream_bin_y, DEVICE_PRIVATE_DATA->stream_mode);
+	ASSERT_FALSE(stream_capture_frame(device));
+	bool gated = DEVICE_PRIVATE_DATA->stream_gate_time > 0 && DEVICE_PRIVATE_DATA->stream_gate_seq == 0;
+	ASSERT_EQ_INT(0, DEVICE_PRIVATE_DATA->stream_used_seq);
+	ASSERT_EQ_INT(0, DEVICE_PRIVATE_DATA->dither_count);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+	ASSERT_TRUE(gated);
+}
+
+static void ao_quantization_limits(void) {
+	for (int sign = -1; sign <= 1; sign += 2) {
+		bool exhausted = false;
+		double remainder = 0;
+		double position = sign * 10;
+		position += ao_quantize(-sign * 0.5, 1, &remainder, -10 - position, 10 - position, &exhausted);
+		ASSERT_NEAR(sign * 9, position, 0);
+		ASSERT_NEAR(sign * 0.5, remainder, 0);
+		ASSERT_FALSE(exhausted);
+		position += ao_quantize(sign, 1, &remainder, -10 - position, 10 - position, &exhausted);
+		ASSERT_NEAR(sign * 10, position, 0);
+		ASSERT_NEAR(0, remainder, 0);
+		ASSERT_TRUE(exhausted);
+		exhausted = false;
+		ASSERT_NEAR(sign * 2, ao_quantize(sign * 2.8, 1, &remainder, -2.8, 2.8, &exhausted), 0);
+		ASSERT_TRUE(exhausted);
+		exhausted = false;
+		ASSERT_NEAR(sign * 0.001, ao_quantize(sign * 0.0019, 0, &remainder, -0.0019, 0.0019, &exhausted), 1e-12);
+		ASSERT_TRUE(exhausted);
+	}
+}
+
+static void dither_geometry(void) {
+	double x, y;
+	spiral_dither_values(0, 0, true, &x, &y);
+	ASSERT_NEAR(0, x, 0);
+	ASSERT_NEAR(0, y, 0);
+	double cap = 10 * SAFE_RADIUS_FACTOR;
+	ASSERT_NEAR(9, cap, 1e-12);
+	ASSERT_TRUE(hypot(cap, cap) > 10);
+	ASSERT_TRUE(cap * cos(M_PI / 4) + cap * sin(M_PI / 4) > 10);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) return 1;
 	indigo_test_case cases[] = {
@@ -179,6 +433,11 @@ int main(void) {
 		{ "AO fitted axes accept inclusive perpendicular boundaries", ao_axis_angle_boundaries },
 		{ "detach releases the master dark and its defect map", detach_releases_dark_master },
 		{ "detach releases a pending stream frame", detach_releases_stream_frame },
+		{ "paired dither statistics and incremental PPEC and MKGP phase", dither_statistics },
+		{ "dither trigger replacement and restart", dither_replacement },
+		{ "dither queued stream frame", dither_queued_frame },
+		{ "AO respects travel after rounding", ao_quantization_limits },
+		{ "zero spiral and rotated selection margin", dither_geometry },
 		{ "master dark median, defect map and file name", dark_master_analysis_and_file_name }
 	};
 	int result = indigo_run_tests("Guider Agent lifecycle and calibration", cases, sizeof(cases) / sizeof(cases[0]));

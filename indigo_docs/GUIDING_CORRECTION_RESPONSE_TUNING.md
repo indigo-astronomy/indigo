@@ -41,8 +41,10 @@ A few practical notes about how it is computed:
 * It is evaluated over a sliding window of the last **200** guiding frames and it is **not** published until at
   least **100** frames have been collected. Until then both items read **0**. So give the guider a couple of
   minutes to settle before trusting the numbers.
-* The series is **median-centred** and each sample is limited (winsorised) to about 4 robust sigmas, so a single
-  bad frame, a cloud, or a lost star cannot flip the sign or dominate the result.
+* The series is **median-centred**. The guider estimates scale as 1.4826 times the median absolute deviation.
+  When the scale exceeds `1e-12`, it clips deviations at four times that scale to reduce the influence of outliers.
+  For smaller scales it skips clipping. If the sum of squared deviations is below `1e-12`, the result is undefined
+  and the item reads zero.
 * **Dithering frames are excluded** - a dithering move is an intentional offset, not a tracking error, so it is
   not fed into the metric.
 * The value is reported rounded to three decimals. Reading exactly `0.000` for a long time usually means there are

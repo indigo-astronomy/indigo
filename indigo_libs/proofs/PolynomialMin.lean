@@ -1,7 +1,7 @@
 import Std
 
-/-! Exact ternary search in indigo_polynomial_fit.c. The ordered field and
-Archimedean property are explicit so the results also apply to real inputs. -/
+/-! Global minimization on an ordered grid. First retain the historical
+ternary search counterexample, then model the current derivative search. -/
 namespace PolynomialMin
 open Lean.Grind OrderedRing
 
@@ -33,7 +33,7 @@ variable [DecidableLT R]
 def step (f : R → R) (i : Interval R) : Interval R :=
   if f i.mid1 < f i.mid2 then ⟨i.low, i.mid2⟩ else ⟨i.mid1, i.high⟩
 
-/-- Finite executions, with exactly the C guard and return expression. -/
+/-- Finite executions, with the former C guard and return expression. -/
 inductive Run (f : R → R) (tol : R) : Interval R → R → Prop
   | stop {i} : ¬ tol < i.width → Run f tol i i.midpoint
   | next {i x} : tol < i.width → Run f tol (step f i) x → Run f tol i x
@@ -87,116 +87,6 @@ theorem termination (arch : Archimedean R) (f : R → R) (i : Interval R)
       exact ⟨x, .next h run⟩
     exact ⟨_, .stop h⟩
 
-theorem nonpositive (ht : tol ≤ 0) (hi : 0 < i.width) : ¬ ∃ x, Run f tol i x := by
-  rintro ⟨x, run⟩
-  induction run with
-  | stop => grind
-  | @next i x _ _ ih =>
-    have := contraction f i
-    exact ih (by grind)
-
-/-- Strict on either side, with m allowed at either endpoint. -/
-structure Valley (f : R → R) (i : Interval R) (m : R) : Prop where
-  inside : i.Contains m
-  left : ∀ a b, i.low ≤ a → a < b → b ≤ m → f b < f a
-  right : ∀ a b, m ≤ a → a < b → b ≤ i.high → f a < f b
-
-def Minimum (f : R → R) (i : Interval R) (m : R) :=
-  i.Contains m ∧ ∀ x, i.Contains x → f m ≤ f x
-
-def Accurate (tol m x : R) := - (tol / 2) ≤ x - m ∧ x - m ≤ tol / 2
-
-omit [DecidableLT R] in
-theorem minimum (v : Valley f i m) : Minimum f i m := by
-  refine ⟨v.inside, ?_⟩
-  intro x hx
-  have := v.left x m hx.1
-  have := v.right m x
-  have := hx.2
-  grind
-
-/-- On a tie both probes cannot be to the right of m, so raising low is safe. -/
-theorem retention (v : Valley f i m) (hi : 0 < i.width) :
-    Valley f (step f i) m := by
-  have lo : i.low ≤ i.mid1 := by unfold mid1; grind
-  have hi' : i.mid2 ≤ i.high := by unfold mid2; grind
-  have order : i.mid1 < i.mid2 := by unfold mid1 mid2; unfold width at *; grind
-  obtain ⟨a, b⟩ := nested f (show 0 ≤ i.width by grind)
-  refine ⟨?_, ?_, ?_⟩
-  · have := v.left i.mid1 i.mid2 lo order
-    have := v.right i.mid1 i.mid2
-    have := v.inside
-    unfold Contains step at *
-    split <;> grind
-  · intro l r hl
-    exact v.left l r (by grind)
-  · intro l r hl lr hr
-    exact v.right l r hl lr (by grind)
-
-theorem accuracy (ht : 0 < tol) (v : Valley f i m) (run : Run f tol i x) :
-    Accurate tol m x := by
-  induction run with
-  | stop =>
-    obtain ⟨a, b⟩ := v.inside
-    unfold Accurate midpoint
-    unfold width at *
-    grind
-  | next _ _ ih => exact ih (retention v (by grind))
-
-theorem correct (arch : Archimedean R) (ht : 0 < tol) (v : Valley f i m) :
-    Minimum f i m ∧ ∃ x, Run f tol i x ∧ i.Contains x ∧ Accurate tol m x := by
-  obtain ⟨x, run⟩ := termination arch f i ht
-  obtain ⟨a, b⟩ := v.inside
-  exact ⟨minimum v, x, run, contained run (by unfold width; grind), accuracy ht v run⟩
-
-theorem constant (arch : Archimedean R) (ht : 0 < tol) (hi : 0 ≤ i.width)
-    (k : R) : ∃ x, Run (value [k]) tol i x ∧ Minimum (value [k]) i x ∧ Accurate tol x x := by
-  obtain ⟨x, run⟩ := termination arch (value [k]) i ht
-  refine ⟨x, run, ⟨contained run hi, ?_⟩, ?_⟩
-  · intro y _
-    simp only [value, List.foldl]
-    grind
-  · unfold Accurate
-    grind
-
-theorem short (hi : 0 ≤ i.width) (hs : i.width ≤ tol) :
-    Run f tol i i.midpoint ∧ i.Contains i.midpoint ∧ ∀ y, i.Contains y → Accurate tol y i.midpoint := by
-  refine ⟨.stop (by grind), ?_, ?_⟩
-  · unfold Contains midpoint; unfold width at *; grind
-  intro y hy
-  unfold Contains at hy
-  unfold Accurate midpoint
-  unfold width at *
-  grind
-
-omit [DecidableLT R] in
-/-- Conditional bound for a rounded return. Retention and error budgets
-for the guard subtraction and final expression must be supplied separately. -/
-theorem rounded (hm : i.Contains m) {d e : R} (widthBound : i.width ≤ tol + d)
-    (lower : -e ≤ x - i.midpoint) (upper : x - i.midpoint ≤ e) :
-    -((tol + d) / 2 + e) ≤ x - m ∧ x - m ≤ (tol + d) / 2 + e := by
-  unfold Contains at hm
-  unfold midpoint at *
-  unfold width at *
-  grind
-
-/-- The native quadratic case, with its input tolerance represented exactly. -/
-theorem quadratic (arch : Archimedean R) :
-    Minimum (value [9, -6, 1]) ⟨-10, 10⟩ (3 : R) ∧
-    ∃ x : R, Run (value [9, -6, 1]) (1 / 1000000) ⟨-10, 10⟩ x ∧
-      (Interval.mk (-10) 10).Contains x ∧ Accurate (1 / 1000000) 3 x := by
-  apply correct arch (by grind)
-  constructor
-  · unfold Contains; grind
-  · intro a b _ hab hb
-    have := mul_pos (show 0 < b - a by grind) (show 0 < 6 - a - b by grind)
-    simp only [value, List.foldl]
-    grind
-  · intro a b ha hab _
-    have := mul_pos (show 0 < b - a by grind) (show 0 < a + b - 6 by grind)
-    simp only [value, List.foldl]
-    grind
-
 /-- Two distinct strict minima, the second one local to [3,9]. -/
 def quartic (x : R) := value [161, -372, 265, -58, 4] x
 
@@ -244,5 +134,274 @@ theorem wrong_well (arch : Archimedean R) (ht : 0 < tol) (small : tol ≤ 1) :
     rw [first] at rest
     have lo : 3 ≤ y := (contained rest (by unfold width; grind)).1
     exact ⟨lo, by grind, global_well (by grind)⟩
+
+/-! The current algorithm. A key is the rank of a representable coordinate.
+The exact ordered field includes off-grid points between those coordinates. -/
+
+variable [DecidableLE R]
+
+def Same (u v : R) : Prop := (0 ≤ u ∧ 0 ≤ v) ∨ (u ≤ 0 ∧ v ≤ 0)
+
+instance (u v : R) : Decidable (Same u v) := by unfold Same; infer_instance
+
+/-- On opposite signs, isolate an exact zero or two consecutive keys. -/
+def bisect (g : Nat → R) (a b : Nat) : Nat × Nat :=
+  if b ≤ a + 1 then (a, b) else
+  let k := a + (b - a) / 2
+  if Same (g a) (g k) then
+    if Same (g k) (g b) then (k, k) else bisect g k b
+  else bisect g a k
+termination_by b - a
+decreasing_by all_goals omega
+
+omit [DecidableLT R] in
+theorem bracket (g : Nat → R) (a b : Nat) (ab : a ≤ b) (h : ¬ Same (g a) (g b)) :
+    let (l, r) := bisect g a b
+    a ≤ l ∧ l ≤ r ∧ r ≤ b ∧ r ≤ l + 1 ∧ Same (g a) (g l) ∧ Same (g r) (g b) := by
+  fun_induction bisect g a b
+  · simp only; unfold Same; grind
+  · simp only; grind
+  · rename_i a b h' k ak kb ih
+    obtain ⟨hl, hm, hr, adj, sl, sr⟩ := ih (by unfold k; omega) kb
+    simp only
+    unfold Same at *
+    grind
+  · rename_i a b h' k ak ih
+    obtain ⟨hl, hm, hr, adj, sl, sr⟩ := ih (by unfold k; omega) ak
+    simp only
+    unfold Same at *
+    grind
+
+variable (key : Nat → R)
+
+/-- An interval on which the function is monotone, in either direction. -/
+def Mono (f : R → R) (a b : Nat) :=
+  (∀ x y, key a ≤ x → x ≤ y → y ≤ key b → f x ≤ f y) ∨
+  (∀ x y, key a ≤ x → x ≤ y → y ≤ key b → f y ≤ f x)
+
+def Piece (f : R → R) (a b : Nat) := b ≤ a + 1 ∨ Mono key f a b
+
+/-- The calculus hypothesis for two consecutive levels. The upper function
+is a positive multiple of the derivative of the lower one. Only the ordinary
+mean value theorem consequence below is needed. -/
+def Link (upper lower : R → R) :=
+  ∀ a b, ((∀ x, key a ≤ x → x ≤ key b → 0 ≤ upper x) ∨
+          (∀ x, key a ≤ x → x ≤ key b → upper x ≤ 0)) → Mono key lower a b
+
+variable {key} {upper lower : R → R} {a b l r : Nat}
+def Ordered (key : Nat → R) := ∀ i j, i ≤ j → key i ≤ key j
+
+omit [DecidableLT R] [DecidableLE R] in
+theorem descend (ord : Ordered key) (link : Link key upper lower) (p : Piece key upper a b)
+    (al : a ≤ l) (lr : l ≤ r) (rb : r ≤ b) (s : Same (upper (key l)) (upper (key r))) :
+    Piece key lower l r := by
+  rcases p with h | h
+  · left; omega
+  right
+  apply link
+  have xl := ord a l al
+  have xr := ord r b rb
+  have ll := ord l r lr
+  rcases h with inc | dec <;> rcases s with s | s
+  · left; intro x h j
+    have := inc (key l) x xl h (by grind)
+    grind
+  · right; intro x h j
+    have := inc x (key r) (by grind) j xr
+    grind
+  · left; intro x h j
+    have := dec x (key r) (by grind) j xr
+    grind
+  · right; intro x h j
+    have := dec (key l) x xl h (by grind)
+    grind
+
+/-- The lower endpoint is separate. The list includes the upper endpoint. -/
+inductive Partition (key : Nat → R) (f : R → R) : Nat → List Nat → Nat → Prop
+  | done {a : Nat} : Partition key f a [] a
+  | cut {a b z : Nat} {tail : List Nat} : a ≤ b → Piece key f a b → Partition key f b tail z →
+      Partition key f a (b :: tail) z
+
+def refineCuts (g : Nat → R) : Nat → List Nat → List Nat
+  | _, [] => []
+  | a, b :: tail =>
+    let rest := b :: refineCuts g b tail
+    if b ≤ a + 1 ∨ Same (g a) (g b) then rest else
+    let (l, r) := bisect g a b
+    let rest := if l < r ∧ r < b then r :: rest else rest
+    if a < l then l :: rest else rest
+
+omit [DecidableLT R] in
+theorem refine_partition (ord : Ordered key) (link : Link key upper lower) {cuts : List Nat}
+    (p : Partition key upper a cuts b) :
+    Partition key lower a (refineCuts (fun k => upper (key k)) a cuts) b := by
+  induction p with
+  | done => exact .done
+  | @cut a b z tail ab mono _ ih =>
+    simp only [refineCuts]
+    split
+    · rename_i h
+      rcases h with adj | s
+      · exact .cut ab (.inl adj) ih
+      exact .cut ab (descend ord link mono (by omega) ab (by omega) s) ih
+    rename_i h
+    have := bracket (fun k => upper (key k)) a b ab (by grind)
+    generalize bisect (fun k => upper (key k)) a b = result at *
+    rcases result with ⟨l, r⟩
+    obtain ⟨al, lr, rb, adj, sl, sr⟩ := this
+    have left := descend ord link mono (by exact Nat.le_refl a) al (by omega) sl
+    have mid : Piece key lower l r := .inl adj
+    have right := descend ord link mono (by omega) rb (Nat.le_refl b) sr
+    simp only
+    split
+    · apply Partition.cut al left
+      split
+      · exact .cut lr mid (.cut rb right ih)
+      by_cases e : l = r
+      · subst r; exact .cut rb right ih
+      have e : r = b := by omega
+      subst r; exact .cut lr mid ih
+    · have e : a = l := by omega
+      subst l
+      split
+      · exact .cut lr mid (.cut rb right ih)
+      have e : a = r := by omega
+      subst r; exact .cut rb right ih
+
+/-- Derivatives are supplied highest first, ending in the polynomial. -/
+inductive Levels (key : Nat → R) (f : R → R) : (R → R) → List (R → R) → Prop
+  | last : Levels key f f []
+  | next {g h rest} : Link key g h → Levels key f h rest → Levels key f g (h :: rest)
+
+def partitionCuts (key : Nat → R) (a : Nat) : (R → R) → List (R → R) → List Nat → List Nat
+  | _, [], cuts => cuts
+  | g, h :: rest, cuts => partitionCuts key a h rest (refineCuts (fun i => g (key i)) a cuts)
+
+omit [DecidableLT R] in
+theorem partitioned (ord : Ordered key) {g : R → R} {rest : List (R → R)} {cuts : List Nat}
+    (chain : Levels key f g rest) (p : Partition key g a cuts b) :
+    Partition key f a (partitionCuts key a g rest cuts) b := by
+  induction chain generalizing cuts with
+  | last => exact p
+  | next link _ ih => exact ih (refine_partition ord link p)
+
+/-- The scan replaces the current best only on strict improvement. -/
+def scan (g : Nat → R) : Nat → List Nat → Nat
+  | best, [] => best
+  | best, x :: tail => scan g (if g x < g best then x else best) tail
+
+def Wins (g : Nat → R) (u v : Nat) := g u ≤ g v ∧ (g u = g v → u ≤ v)
+
+omit [DecidableLT R] [DecidableLE R] in
+theorem wins_trans {g : Nat → R} {u v w : Nat} (uv : Wins g u v) (vw : Wins g v w) :
+    Wins g u w := by unfold Wins at *; grind
+
+/-- For the leftmost tie policy, assume this separately because Ordered allows
+repeated coordinates. After the C mapping merges signed zeros, distinct finite
+ranks have strictly increasing coordinates. Thus j < b gives a positive-length
+real interval. Monotonicity and equal endpoint values force constancy there,
+so the polynomial is constant everywhere. A singleton would not suffice. -/
+def NoPlateau (key : Nat → R) (f : R → R) :=
+  ∀ a b, (∀ x y, key a ≤ x → x ≤ y → y ≤ key b → f y ≤ f x) →
+    ∀ j, a ≤ j → j < b → f (key j) = f (key b) → f (key a) = f (key b)
+
+omit [DecidableLT R] [DecidableLE R] in
+theorem endpoints (ord : Ordered key) (flat : NoPlateau key f) (p : Piece key f a b)
+    {j : Nat} (aj : a ≤ j) (jb : j ≤ b) :
+    Wins (fun i => f (key i)) a j ∨ Wins (fun i => f (key i)) b j := by
+  unfold Wins
+  have xa := ord a j aj
+  have xb := ord j b jb
+  rcases p with adj | inc | dec
+  · have : a = j ∨ b = j := by omega
+    grind
+  · have := inc (key a) (key j) (by grind) xa xb
+    grind
+  · have := dec (key j) (key b) xa xb (by grind)
+    have := flat a b dec j aj
+    grind
+
+omit [DecidableLE R] in
+theorem scanned (ord : Ordered key) (flat : NoPlateau key f) {cuts : List Nat}
+    (p : Partition key f a cuts b) {best : Nat} (ba : best ≤ a)
+    (win : Wins (fun i => f (key i)) best a) :
+    let g := fun i => f (key i)
+    let w := scan g best cuts
+    best ≤ w ∧ w ≤ b ∧ Wins g w best ∧ ∀ j, a ≤ j → j ≤ b → Wins g w j := by
+  induction p generalizing best with
+  | done =>
+    simp only [scan]
+    unfold Wins at *
+    grind
+  | @cut a m b tail am piece _ ih =>
+    let g := fun i => f (key i)
+    let x := if g m < g best then m else best
+    have bounds : best ≤ x ∧ x ≤ m := by unfold x; split <;> omega
+    have hb : Wins g x best := by unfold x Wins; split <;> grind
+    have hm : Wins g x m := by unfold x Wins; split <;> grind
+    obtain ⟨le, hi, hx, all⟩ := ih bounds.2 hm
+    have prior := wins_trans hx hb
+    refine ⟨Nat.le_trans bounds.1 le, hi, prior, ?_⟩
+    intro j aj jb
+    by_cases h : m ≤ j
+    · exact all j h jb
+    rcases endpoints ord flat piece aj (by omega : j ≤ m) with l | r
+    · exact wins_trans (wins_trans prior win) l
+    exact wins_trans (wins_trans hx hm) r
+
+/-- With the linear (or constant) top level and successive derivative links,
+the algorithm returns the leftmost global minimizer over every key in range. -/
+theorem correct (ord : Ordered key) (flat : NoPlateau key f)
+    {g : R → R} {rest : List (R → R)} (chain : Levels key f g rest)
+    (ab : a ≤ b) (top : Mono key g a b) :
+    let w := scan (fun i => f (key i)) a (partitionCuts key a g rest [b])
+    a ≤ w ∧ w ≤ b ∧ ∀ j, a ≤ j → j ≤ b → Wins (fun i => f (key i)) w j := by
+  have p := partitioned ord chain (Partition.cut ab (.inr top) .done)
+  obtain ⟨lo, hi, _, all⟩ := scanned ord flat p (Nat.le_refl a) (by unfold Wins; grind)
+  exact ⟨lo, hi, all⟩
+
+/-- If the original quartic's real minimizer is on the grid, it wins. -/
+theorem repaired_well (ord : Ordered key) (flat : NoPlateau key quartic)
+    {g : R → R} {rest : List (R → R)} (chain : Levels key quartic g rest)
+    (top : Mono key g a b) {j : Nat} (aj : a ≤ j) (jb : j ≤ b) (one : key j = 1) :
+    key (scan (fun i => quartic (key i)) a (partitionCuts key a g rest [b])) = 1 := by
+  let w := scan (fun i => quartic (key i)) a (partitionCuts key a g rest [b])
+  have bound : quartic (key w) ≤ quartic (key j) :=
+    ((correct ord flat chain (Nat.le_trans aj jb) top).2.2 j aj jb).1
+  rw [one] at bound
+  show key w = 1
+  by_cases h : key w = 1
+  · exact h
+  have := global_well h
+  grind
+
+/-- Each strict midpoint step at most halves the ceiling on key distance.
+Start at n = 63 for a distance below 2^64. -/
+theorem half_bound (n a b : Nat) (ab : a + 1 < b) (h : b - a ≤ 2 ^ (n + 1)) :
+    let k := a + (b - a) / 2
+    a < k ∧ k < b ∧ k - a ≤ 2 ^ n ∧ b - k ≤ 2 ^ n := by
+  rw [Nat.pow_succ] at h
+  omega
+
+/-- Bounds for the signed Horner accumulator. Each of the four digit
+products is smaller in magnitude than base². The same bound covers every
+partial sum by taking the unused products as zero. -/
+theorem carry_bound (carry p q s t : Int)
+    (hc : -4 * 2^30 ≤ carry ∧ carry ≤ 4 * 2^30)
+    (hp : -(2^30 - 1)^2 ≤ p ∧ p ≤ (2^30 - 1)^2)
+    (hq : -(2^30 - 1)^2 ≤ q ∧ q ≤ (2^30 - 1)^2)
+    (hs : -(2^30 - 1)^2 ≤ s ∧ s ≤ (2^30 - 1)^2)
+    (ht : -(2^30 - 1)^2 ≤ t ∧ t ≤ (2^30 - 1)^2) :
+    let v := carry + p + q + s + t;
+    -(2^63) ≤ v ∧ v < 2^63 ∧ -(4 * 2^60) ≤ v ∧ v ≤ 4 * 2^60 := by
+  omega
+
+/-- The nonempty input range after n Horner steps is inside [-38n,38n).
+A split factor spans offsets in [-38,34], plus up to two carry digits. -/
+theorem span_bound (n first stop : Int) (hn : 0 ≤ n ∧ n ≤ 32)
+    (a : -38 * n ≤ first) (b : stop ≤ 38 * n) :
+    -38 * (n + 1) ≤ first - 38 ∧ stop + 34 + 2 ≤ 38 * (n + 1) ∧
+    0 ≤ first - 38 + 1254 ∧ stop + 34 + 2 + 1254 ≤ 2508 := by
+  omega
 
 end PolynomialMin

@@ -6492,6 +6492,14 @@ static bool hide_camera_property(const char *name) {
 static bool restart_agent(void) {
 	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL) == INDIGO_OK);
 	agent_started = false;
+	// Agent detach requests asynchronous simulator disconnects. Do not select a device still owned by the previous instance.
+	const char *devices[] = { CAMERA, GUIDER, IMAGER, AO };
+	for (int i = 0; i < ARRAY_SIZE(devices); i++) {
+		if (value(devices[i], "CONNECTION", "CONNECTED") == 1 || state(devices[i], "CONNECTION") == INDIGO_BUSY_STATE) {
+			REQUIRE(wait_value(devices[i], "CONNECTION", "DISCONNECTED", 1, 5));
+			REQUIRE(wait_state(devices[i], "CONNECTION", 0, INDIGO_OK_STATE));
+		}
+	}
 	REQUIRE(indigo_agent_guider(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
 	agent_started = true;
 	REQUIRE(wait_state(AGENT, "AGENT_START_PROCESS", 0, INDIGO_OK_STATE));

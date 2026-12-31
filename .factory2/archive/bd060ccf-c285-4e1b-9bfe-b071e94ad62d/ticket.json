@@ -1,0 +1,782 @@
+{
+  "schema_version": 1,
+  "ticket_id": "bd060ccf-c285-4e1b-9bfe-b071e94ad62d",
+  "revision": 48,
+  "title": "Planner misses two constraint transitions inside a minute and can schedule an invalid run",
+  "description": "Confirmed on Planner 0x0300001A at 19c99a469 using planner_plan with one enabled ordinary task, COMPACT, no other work, Bratislava 48.15 N 17.11 E 140 m, altitude 20 to 90 and nautical night. All times below are UTC on 2026-11-28. Case 1. At t0 20:16:37 use @target 02:00:00 +30:00:00, @hour_angle 0.003 -0.003, @duration 00:05:30. Both +300 and +360 pass but +320 through +341 fail. The PLANNED record ends at +330. planner_sky_check_run rejects it with PLANNER_SKY_HOUR_ANGLE and planner_exec_runnable is false. Starting at +360 passes both checks. Case 2. At 19:00:00 use @window 2026-11-28T19:00:10Z 2026-11-28T19:00:50Z and @duration 00:00:10. No span or execution is placed although +10 to +20 passes both checks. The span scan sees identical endpoint results and skips both changes. Lean 4.37.1 counterexamples using Sky.spans and earliestStart establish the two failure modes for the observed checks when the single-change hypothesis is false. The issue occurs in full cells and is distinct from the fixed final partial horizon bug. Preserve these cases as regressions when fixing.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-31T11:57:44.029349Z",
+  "status": "closed",
+  "branch": "ticket/bd060ccf-c285-4e1b-9bfe-b071e94ad62d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a3fb7699-d2cc-4ba0-8b17-a3fffd475153",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T11:59:17.440167Z",
+          "last_activity_at": "2026-12-31T12:10:21.084398Z",
+          "ended_at": "2026-12-31T12:10:21.084398Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 663644.231,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T11:59:17.440167Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/bd060ccf-c285-4e1b-9bfe-b071e94ad62d"
+        },
+        {
+          "at": "2026-12-31T12:10:21.084398Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 663644.231,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "e1cdc3c1-df1e-4c28-9949-34459291891d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "016bd58f-7d98-413e-9bf1-30b467f84bbf",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:10:21.084553Z",
+          "last_activity_at": "2026-12-31T12:11:29.832599Z",
+          "ended_at": "2026-12-31T12:11:29.832599Z",
+          "outcome": {
+            "summary": "Reviewed all nine changed files at a8cf5e9b31, including grid selection and cost, inclusive span and run semantics, latest feasible start, both COMPACT counterexamples, two sky regressions, version and documentation. Checked the Lean model against the C logic and reused the recorded before/after results, native unit, whitespace and 24-module Lean audit logs. The model assumes at most one combined change per unrefined cell and a bound on circular motion. It does not establish floating-point astronomy or compiled C correctness. No additional runs, hardware or cross-platform validation.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 68748.046,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:10:21.084553Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:11:29.832599Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed all nine changed files at a8cf5e9b31, including grid selection and cost, inclusive span and run semantics, latest feasible start, both COMPACT counterexamples, two sky regressions, version and documentation. Checked the Lean model against the C logic and reused the recorded before/after results, native unit, whitespace and 24-module Lean audit logs. The model assumes at most one combined change per unrefined cell and a bound on circular motion. It does not establish floating-point astronomy or compiled C correctness. No additional runs, hardware or cross-platform validation."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed all nine changed files at a8cf5e9b31, including grid selection and cost, inclusive span and run semantics, latest feasible start, both COMPACT counterexamples, two sky regressions, version and documentation. Checked the Lean model against the C logic and reused the recorded before/after results, native unit, whitespace and 24-module Lean audit logs. The model assumes at most one combined change per unrefined cell and a bound on circular motion. It does not establish floating-point astronomy or compiled C correctness. No additional runs, hardware or cross-platform validation.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 68748.046,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "cb70267f-a30a-4a4a-913e-b567166f5269",
+      "event": "ticket/created",
+      "at": "2026-12-31T11:57:44.031649Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b39d0df0-375d-4dce-ad62-7c757d5c3380",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T11:59:00.453241Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d55f110f-00d7-46ab-9524-0fdca1cf7487",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:59:07.204839Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner authorized fixing both reported cases, updating the Lean proof and merging and pushing to origin/master after checks and independent review. Preserve both as full planner regressions with before and after evidence. Maintain efficient grid planning for unrelated tasks and update the Planner version and related documentation.",
+      "tokens": null
+    },
+    {
+      "event_id": "3d26b216-c17b-4f9d-8d4f-e50757f9fc8e",
+      "event": "task/progress",
+      "at": "2026-12-31T11:59:17.440429Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Implementation started on branch ticket/bd060ccf-c285-4e1b-9bfe-b071e94ad62d"
+    },
+    {
+      "event_id": "802908cd-d847-44b6-a5cb-f9d94b542982",
+      "event": "ticket/started",
+      "at": "2026-12-31T11:59:17.442494Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/bd060ccf-c285-4e1b-9bfe-b071e94ad62d",
+      "base": "master"
+    },
+    {
+      "event_id": "7fc9e9f4-9277-4986-b7b4-36b03f73ab1a",
+      "event": "task/progress",
+      "at": "2026-12-31T11:59:39.516104Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Launched implementer for both sampling failures, full planner regressions and formal proof updates.",
+      "attempt_id": "a3fb7699-d2cc-4ba0-8b17-a3fffd475153",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4f7c7780-2b18-4f8d-8302-a0009cddd15c",
+      "event": "task/progress",
+      "at": "2026-12-31T11:59:48.266412Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Reading planner sampling logic and defining regression criteria.",
+      "attempt_id": "a3fb7699-d2cc-4ba0-8b17-a3fffd475153",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6ba43e1a-be99-44b8-b202-4a9441e81175",
+      "event": "task/progress",
+      "at": "2026-12-31T12:00:08.471367Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Compare original and corrected span selection to a per-second oracle, including short and wrapped windows and hour-angle bands."
+    },
+    {
+      "event_id": "8551a00b-39f5-4b9f-b5e2-65bdbbadbb87",
+      "event": "task/progress",
+      "at": "2026-12-31T12:00:30.003322Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Adding COMPACT regressions for the invalid run and the missed short window."
+    },
+    {
+      "event_id": "e3b4d1b9-0fc0-4d40-b38c-051f0472881a",
+      "event": "task/progress",
+      "at": "2026-12-31T12:01:05.427446Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check command-1 started: mkdir -p indigo_test/build/unit && cc -O2 -I. -Iindigo_libs -I/Users/polakovic/Development/indigo/build/include indigo_test/unit/test_agent_planner_pl"
+    },
+    {
+      "event_id": "6333e90c-212b-4433-8164-0b224abc6ab9",
+      "event": "task/progress",
+      "at": "2026-12-31T12:01:07.107712Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check command-1 failed: exit code 1"
+    },
+    {
+      "event_id": "6374bdba-9209-41b1-a98d-469cabdfe041",
+      "event": "check/failed",
+      "at": "2026-12-31T12:01:07.109634Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "117ece38fa1a6b36ec36d423ad147474a805bfd6",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "3b998fdc-5bc9-4679-95e6-0669c9dd93db",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:01:21.439306Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before the fix, Factory check 117ece38f on Planner 0x0300001A built the new full COMPACT regressions from the worktree against installed local build libraries. Both failed. subminute_absolute_window placed 0 instead of 1 and subminute_hour_angle_gap produced a PLANNED execution whose run check returned PLANNER_SKY_HOUR_ANGLE (10) instead of OK. This is hardware-free planning logic.",
+      "tokens": null
+    },
+    {
+      "event_id": "4291d094-5fbd-4baa-aea4-67affea822b3",
+      "event": "task/progress",
+      "at": "2026-12-31T12:01:21.572906Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Sharing a refined grid across spans, run validation and latest-start lookup."
+    },
+    {
+      "event_id": "fa4a9fbb-6253-4888-84f2-9470c17dc733",
+      "event": "task/progress",
+      "at": "2026-12-31T12:01:57.835631Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check command-1 started: mkdir -p indigo_test/build/unit && cc -O2 -I. -Iindigo_libs -I/Users/polakovic/Development/indigo/build/include indigo_test/unit/test_agent_planner_pl"
+    },
+    {
+      "event_id": "9626a081-cb78-458c-a4c4-c7186b46dc7b",
+      "event": "task/progress",
+      "at": "2026-12-31T12:01:59.634269Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "58c2f920-22f0-41ab-81ab-d4a6ea04eafa",
+      "event": "check/passed",
+      "at": "2026-12-31T12:01:59.636790Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "85a8dc9e253ce9e7788cc54a72a8a40883419306",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3c7d97ba-091b-4bd3-9d7a-d44f616c7769",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:02:44.756576Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Independent before/after comparison using a temporary harness, in-memory on macOS arm64 with the Planner sources, Apple clang and prebuilt INDIGO libraries. In 120 full COMPACT plans with the two reported tasks shifted across all 60 possible grid phases, the baseline failed 57 and the fix passed 120. The window now places [10,20] and the hour angle case [342,672], both passing planner_sky_check_run and planner_exec_runnable. A separate 21600-track sweep compared all emitted inclusive intervals against every individual second, also checking full-track run acceptance, ordering and non-overlap. This included 14520 absolute windows, 6720 bands around the meridian and the +/-12 hour wrap with partial horizons and window combinations, and 360 nightly boundaries. Before correction 11689 tracks had span errors and 1530 had run-check errors. With the fix both error counts are zero. No device or hardware involved.",
+      "tokens": null
+    },
+    {
+      "event_id": "d1177b0c-bf0d-4208-b606-284b1cd16c85",
+      "event": "task/progress",
+      "at": "2026-12-31T12:02:56.021209Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Checking off-centre one-second openings, nightly gaps and truncated cells."
+    },
+    {
+      "event_id": "d38885c7-605e-42e7-ae64-3f4f5eefc9c1",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:01.772417Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7b155f86-5618-49d4-832e-95bf25410ecb",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:01.797630Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f6f65546-a1bc-4b21-9e59-41d2a4ab9596",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:01.799741Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "38ac9052-2d31-4d88-9ac5-d3d8eca110e5",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:06.828640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check the latest valid start and replay C sampling traces through FeasibleSpans.lean."
+    },
+    {
+      "event_id": "fa246422-5c27-4378-b7fb-033fad0ea809",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:15.598812Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Proving refined grid coverage and the guards for window and hour-angle boundaries."
+    },
+    {
+      "event_id": "8114d4de-b6a2-412d-8b83-a6b776d5d28e",
+      "event": "task/progress",
+      "at": "2026-12-31T12:03:21.886601Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Compiling EarliestStart and FeasibleSpans locally with Lean 4.37.1 and warnings as errors."
+    },
+    {
+      "event_id": "5acba18f-1dbf-4b89-96cc-df97255b9c11",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:05:10.827591Z",
+      "actor": "human/Peter Polakovic",
+      "text": "On the revised C implementation including the 1.01 h/h sidereal bound, all 120 COMPACT scenarios and all 21600 span cases still pass, along with 23806 latest-start comparisons. Instrumented a temporary copy of the sky translation unit to capture the actual refine_cell and next_sample decisions. Lean 4.37.1 agreed on all 21600 traces for windowRisk, nightlyRisk, angleRisk, refineGrid and spans with the observed point values. Fixed-target angle inputs were rounded to micro-hours with a conservative reach of 16834. These checks do not prove floating point accuracy or complete sky coverage for unrefined cells.",
+      "tokens": null
+    },
+    {
+      "event_id": "14da32a3-c8f9-4c00-9841-4bb02eecade5",
+      "event": "task/progress",
+      "at": "2026-12-31T12:05:11.275585Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Reading the fixed target grid angles for the concrete Lean placement witness."
+    },
+    {
+      "event_id": "7b26adc0-c1fc-4c19-86aa-cd5f329ff9a7",
+      "event": "task/progress",
+      "at": "2026-12-31T12:06:16.380695Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Documenting exact short-window placement, guard assumptions and proof coverage."
+    },
+    {
+      "event_id": "741def52-b8bf-43b7-a4a0-bc7c6d64b9c1",
+      "event": "task/progress",
+      "at": "2026-12-31T12:07:14.373609Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2b7862a6-caa8-40f9-8da9-0cea0fac1812",
+      "event": "check/passed",
+      "at": "2026-12-31T12:07:14.375659Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "91363ba48ae16e54468b4009b00eee8dbf3f1953",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "129c9554-4323-4187-8f68-6526a263d69c",
+      "event": "task/progress",
+      "at": "2026-12-31T12:07:20.960303Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check command-1 started: LEAN=$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean python3 indigo_drivers/agent_planner/proofs/verify.py"
+    },
+    {
+      "event_id": "cfa4ec8d-49ed-43e0-8737-24775b908a09",
+      "event": "task/progress",
+      "at": "2026-12-31T12:07:35.835009Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "be1e69ed-f1df-43ea-9b97-68c0f25fccda",
+      "event": "check/passed",
+      "at": "2026-12-31T12:07:35.837359Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "a8cf5e9b31bdee2fe28e1eb68b5a3371f61df59f",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "0d78495d-078a-4025-94c0-ae53d7696c3c",
+      "event": "task/progress",
+      "at": "2026-12-31T12:07:36.132485Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8092ab0a-87a1-4b6b-884a-7cef5cd2cf08",
+      "event": "task/progress",
+      "at": "2026-12-31T12:07:36.175716Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "51b65e56-6cdd-40ca-9003-4107ebb9c7a8",
+      "event": "task/progress",
+      "at": "2026-12-31T12:07:36.178325Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7f6b16de-cb8a-48de-9812-9b926546e6b3",
+      "event": "task/progress",
+      "at": "2026-12-31T12:07:40.957466Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Verify the packaged comparison runner from a clean extraction against the finished proof tree."
+    },
+    {
+      "event_id": "d2922ccc-1e20-405d-82dc-a12ead8841d0",
+      "event": "task/progress",
+      "at": "2026-12-31T12:07:51.973564Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Checking final documentation links and the driver version against the base checkout."
+    },
+    {
+      "event_id": "1ed46786-9403-45a0-b742-98883888e958",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:08:00.640390Z",
+      "actor": "human/Peter Polakovic",
+      "text": "After the fix, the same two COMPACT regressions passed in Factory check 85a8dc9e2. At 19:00 UTC the span is [10, 50] seconds, the execution [10, 20], and the latest start +40. At 20:16:37 the first span ends at +319, then the run is [342, 672]. Both planned runs pass planner_sky_check_run and planner_exec_runnable. A run crossing the whole angle gap fails even with valid endpoints. The one-second ordinary opening in a partial cell and the nightly gap across [0, 60] also passed in the configured native unit suite. Planner version is 0x0300001B. No device or hardware test was needed for this pure planning computation.",
+      "tokens": null
+    },
+    {
+      "event_id": "319535f6-9e8f-4cd3-b0bd-883997fdca1e",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:08:00.758282Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Lean 4.37.1 verified 24 Planner modules and their axiom dependencies on a8cf5e9b3. The refined grid covers arbitrary point predicates in selected cells and requires the single-change assumption only in unrefined cells. Separate theorems establish constancy of skipped window and hour-angle checks given a circular displacement bound. The floating-point ephemeris and the C motion bound remain outside the proof. Two computed earliest-start theorems use the reported point traces and the second uses measured grid angles rounded to micro-hours. Outside refined cells, other constraints changing twice within a minute may still escape detection.",
+      "tokens": null
+    },
+    {
+      "event_id": "dab50ce4-1255-45bd-9365-84d862349ccf",
+      "event": "task/progress",
+      "at": "2026-12-31T12:10:09.634704Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ccf5feea-d6d6-4dec-82c6-76b3d8647884",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2b77e734-fe45-4962-90b3-1612f6b5d189",
+      "event": "check/passed",
+      "at": "2026-12-31T12:10:09.637044Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "a8cf5e9b31bdee2fe28e1eb68b5a3371f61df59f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8c09753e-4145-4a95-a876-21cb33f7ad25",
+      "event": "task/progress",
+      "at": "2026-12-31T12:10:21.084636Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e1cdc3c1-df1e-4c28-9949-34459291891d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "87126854-7f1b-46ca-87f8-ea1fb66ffaab",
+      "event": "review/started",
+      "at": "2026-12-31T12:10:21.086281Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "bc6818b0-9543-4f86-a69d-1a012a9c7afc",
+      "event": "task/progress",
+      "at": "2026-12-31T12:10:32.932334Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e1cdc3c1-df1e-4c28-9949-34459291891d",
+      "text": "Launched independent review of sampling decisions, span and run agreement, revised proof, tests and documentation.",
+      "attempt_id": "016bd58f-7d98-413e-9bf1-30b467f84bbf",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "970067b4-ddc5-446b-80ff-9788b81a6490",
+      "event": "task/progress",
+      "at": "2026-12-31T12:10:44.639571Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e1cdc3c1-df1e-4c28-9949-34459291891d",
+      "text": "Checking the recorded candidate and tests, C sampling and boundary semantics, and the Lean correspondence and assumptions."
+    },
+    {
+      "event_id": "40785a7a-d7f8-4fa8-99b3-88e186bdc566",
+      "event": "task/progress",
+      "at": "2026-12-31T12:11:25.221650Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e1cdc3c1-df1e-4c28-9949-34459291891d",
+      "text": "Reviewed C and Lean correspondence for inclusive openings, gap rejection, wrapped limits and partial horizons. The refined-grid proof covers arbitrary checks in selected cells. Unselected cells still require at most one transition, and numerical sky motion is outside the proof. Baseline failures a …"
+    },
+    {
+      "event_id": "c089647c-0bf3-44d4-9f4e-d6f751402ca1",
+      "event": "task/progress",
+      "at": "2026-12-31T12:11:29.832695Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e1cdc3c1-df1e-4c28-9949-34459291891d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "75eacdba-0470-4a83-bda7-e8fce223f1cb",
+      "event": "review/passed",
+      "at": "2026-12-31T12:11:29.834050Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e1cdc3c1-df1e-4c28-9949-34459291891d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a8cf5e9b31bdee2fe28e1eb68b5a3371f61df59f",
+      "returned": 0
+    },
+    {
+      "event_id": "a1e4f667-ed72-47c2-b410-8fe8e4d7f593",
+      "event": "ticket/closed",
+      "at": "2026-12-31T12:11:43.725245Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T12:11:43.725214Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "2a177878e45141e93051194abffa859255ec1425"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "mkdir -p indigo_test/build/unit && cc -O2 -I. -Iindigo_libs -I/Users/polakovic/Development/indigo/build/include indigo_test/unit/test_agent_planner_plan.c indigo_drivers/agent_planner/indigo_agent_planner_{sky,task,exec,plan}.c -L/Users/polakovic/Development/indigo/build/lib -lindigo -lindigocat -o indigo_test/build/unit/subminute && env DYLD_LIBRARY_PATH=/Users/polakovic/Development/indigo/build/lib INDIGO_TEST_CASE_FILTER=subminute indigo_test/build/unit/subminute",
+        "commit": "117ece38fa1a6b36ec36d423ad147474a805bfd6",
+        "tree": "0f1549ad19c01f51f82a44ae01b73ef8821dd73d",
+        "exit_code": 1,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-31T12:01:07.106873Z",
+        "duration_s": 1.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bd060ccf-c285-4e1b-9bfe-b071e94ad62d/0f1549ad19c0-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "mkdir -p indigo_test/build/unit && cc -O2 -I. -Iindigo_libs -I/Users/polakovic/Development/indigo/build/include indigo_test/unit/test_agent_planner_plan.c indigo_drivers/agent_planner/indigo_agent_planner_{sky,task,exec,plan}.c -L/Users/polakovic/Development/indigo/build/lib -lindigo -lindigocat -o indigo_test/build/unit/subminute && env DYLD_LIBRARY_PATH=/Users/polakovic/Development/indigo/build/lib INDIGO_TEST_CASE_FILTER=subminute indigo_test/build/unit/subminute",
+        "commit": "85a8dc9e253ce9e7788cc54a72a8a40883419306",
+        "tree": "8bbc77ac5ff5a7ed4d400374afe0aafcdc887c77",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:01:59.633360Z",
+        "duration_s": 1.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bd060ccf-c285-4e1b-9bfe-b071e94ad62d/8bbc77ac5ff5-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "91363ba48ae16e54468b4009b00eee8dbf3f1953",
+        "tree": "cc5c2e5efd6eb72c2d0ce01cf8713d741b259da5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:03:01.796777Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bd060ccf-c285-4e1b-9bfe-b071e94ad62d/cc5c2e5efd6e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "91363ba48ae16e54468b4009b00eee8dbf3f1953",
+        "tree": "cc5c2e5efd6eb72c2d0ce01cf8713d741b259da5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:07:14.372381Z",
+        "duration_s": 252.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bd060ccf-c285-4e1b-9bfe-b071e94ad62d/cc5c2e5efd6e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "LEAN=$HOME/.elan/toolchains/leanprover--lean4---v4.37.1/bin/lean python3 indigo_drivers/agent_planner/proofs/verify.py",
+        "commit": "a8cf5e9b31bdee2fe28e1eb68b5a3371f61df59f",
+        "tree": "0ac0153fffcd9dbd6df4d4f41fe9d4892ac11a34",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:07:35.833648Z",
+        "duration_s": 14.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bd060ccf-c285-4e1b-9bfe-b071e94ad62d/0ac0153fffcd-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a8cf5e9b31bdee2fe28e1eb68b5a3371f61df59f",
+        "tree": "0ac0153fffcd9dbd6df4d4f41fe9d4892ac11a34",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:07:36.174790Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bd060ccf-c285-4e1b-9bfe-b071e94ad62d/0ac0153fffcd-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a8cf5e9b31bdee2fe28e1eb68b5a3371f61df59f",
+        "tree": "0ac0153fffcd9dbd6df4d4f41fe9d4892ac11a34",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:10:09.633375Z",
+        "duration_s": 153.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bd060ccf-c285-4e1b-9bfe-b071e94ad62d/0ac0153fffcd-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed all nine changed files at a8cf5e9b31, including grid selection and cost, inclusive span and run semantics, latest feasible start, both COMPACT counterexamples, two sky regressions, version and documentation. Checked the Lean model against the C logic and reused the recorded before/after results, native unit, whitespace and 24-module Lean audit logs. The model assumes at most one combined change per unrefined cell and a bound on circular motion. It does not establish floating-point astronomy or compiled C correctness. No additional runs, hardware or cross-platform validation.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "a8cf5e9b31bdee2fe28e1eb68b5a3371f61df59f",
+        "tree": "0ac0153fffcd9dbd6df4d4f41fe9d4892ac11a34",
+        "at": "2026-12-31T12:11:29.832475Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T11:59:07.202980Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner authorized fixing both reported cases, updating the Lean proof and merging and pushing to origin/master after checks and independent review. Preserve both as full planner regressions with before and after evidence. Maintain efficient grid planning for unrelated tasks and update the Planner version and related documentation.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:01:21.437801Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Before the fix, Factory check 117ece38f on Planner 0x0300001A built the new full COMPACT regressions from the worktree against installed local build libraries. Both failed. subminute_absolute_window placed 0 instead of 1 and subminute_hour_angle_gap produced a PLANNED execution whose run check returned PLANNER_SKY_HOUR_ANGLE (10) instead of OK. This is hardware-free planning logic.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:02:44.754949Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Independent before/after comparison using a temporary harness, in-memory on macOS arm64 with the Planner sources, Apple clang and prebuilt INDIGO libraries. In 120 full COMPACT plans with the two reported tasks shifted across all 60 possible grid phases, the baseline failed 57 and the fix passed 120. The window now places [10,20] and the hour angle case [342,672], both passing planner_sky_check_run and planner_exec_runnable. A separate 21600-track sweep compared all emitted inclusive intervals against every individual second, also checking full-track run acceptance, ordering and non-overlap. This included 14520 absolute windows, 6720 bands around the meridian and the +/-12 hour wrap with partial horizons and window combinations, and 360 nightly boundaries. Before correction 11689 tracks had span errors and 1530 had run-check errors. With the fix both error counts are zero. No device or hardware involved.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:05:10.826145Z",
+        "actor": "human/Peter Polakovic",
+        "text": "On the revised C implementation including the 1.01 h/h sidereal bound, all 120 COMPACT scenarios and all 21600 span cases still pass, along with 23806 latest-start comparisons. Instrumented a temporary copy of the sky translation unit to capture the actual refine_cell and next_sample decisions. Lean 4.37.1 agreed on all 21600 traces for windowRisk, nightlyRisk, angleRisk, refineGrid and spans with the observed point values. Fixed-target angle inputs were rounded to micro-hours with a conservative reach of 16834. These checks do not prove floating point accuracy or complete sky coverage for unrefined cells.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:08:00.639055Z",
+        "actor": "human/Peter Polakovic",
+        "text": "After the fix, the same two COMPACT regressions passed in Factory check 85a8dc9e2. At 19:00 UTC the span is [10, 50] seconds, the execution [10, 20], and the latest start +40. At 20:16:37 the first span ends at +319, then the run is [342, 672]. Both planned runs pass planner_sky_check_run and planner_exec_runnable. A run crossing the whole angle gap fails even with valid endpoints. The one-second ordinary opening in a partial cell and the nightly gap across [0, 60] also passed in the configured native unit suite. Planner version is 0x0300001B. No device or hardware test was needed for this pure planning computation.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:08:00.756876Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Lean 4.37.1 verified 24 Planner modules and their axiom dependencies on a8cf5e9b3. The refined grid covers arbitrary point predicates in selected cells and requires the single-change assumption only in unrefined cells. Separate theorems establish constancy of skipped window and hour-angle checks given a circular displacement bound. The floating-point ephemeris and the C motion bound remain outside the proof. Two computed earliest-start theorems use the reported point traces and the second uses measured grid angles rounded to micro-hours. Outside refined cells, other constraints changing twice within a minute may still escape detection.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "2a177878e45141e93051194abffa859255ec1425",
+      "tree": "0ac0153fffcd9dbd6df4d4f41fe9d4892ac11a34",
+      "base": "master",
+      "at": "2026-12-31T12:11:43.633808Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-31T11:57:44.029349Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T11:59:00.453022Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 732392.277,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 54,
+    "sha256": "52d2fe11d50ceb49d7dbf8d21bc15018abd49794a81357017684baf7dbef3f76"
+  }
+}

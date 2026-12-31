@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x0300004A
+#define DRIVER_VERSION 0x0300004B
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -58,7 +58,8 @@
 
 #define MIN_COS_DEC (0.017)       /* DEC = ~89 degrees */
 
-#define SAFE_RADIUS_FACTOR (0.9)   /* factor to multiply SELECTION_RADIUS in which the star will not be lost */
+#define SAFE_RADIUS_FACTOR (0.9)   /* per-axis margin, not a bound on the rotated displacement */
+#define MAX_DITHER_FRAMES 50
 
 #define GP_RETAIN_MODEL_PCT (40.0)     /* max worm rotation (% of period) to retain the Predictive PEC / Multi Kernel GP model on restart */
 
@@ -437,6 +438,14 @@ typedef struct {
 	double rmse_ra_sum, rmse_dec_sum;
 	double rmse_ra_s_sum, rmse_dec_s_sum;
 	double rmse_ra_threshold, rmse_dec_threshold;
+	pthread_mutex_t dither_mutex;
+	unsigned long dither_generation, dither_trigger_generation;
+	int dither_count;
+	struct {
+		double ra, dec, ra_s, dec_s;
+	} dither_samples[MAX_DITHER_FRAMES];
+	double gp_dither_seconds;
+	bool gp_dither_pending;
 	double cos_dec;                                      /* cos of the mount declination, never below MIN_COS_DEC: guiding goes on when the mount passes 89 degrees */
 	unsigned long rmse_count;
 	double corr_resp_ra[INDIGO_CORR_RESPONSE_WINDOW];    /* ring buffer of RA residuals (px) for the correction-response and short-term RMSE estimates */
@@ -524,7 +533,8 @@ typedef struct {
 	double stream_saved_limit;
 	bool stream_enabled;                                 /* USE_STREAMING as the running process read it at its start */
 	bool stream_fallback;                                /* the camera has no CCD_STREAMING, the process uses single exposures */
-	double stream_fp_ao_ra, stream_fp_ao_dec, stream_fp_dither_x, stream_fp_dither_y, stream_fp_bump_end; /* correction fingerprint, see stream_correction() */
+	double stream_fp_ao_ra, stream_fp_ao_dec, stream_fp_bump_end; /* correction fingerprint, see stream_correction() */
+	unsigned long stream_fp_generation;
 	bool stream_fp_bump_active;
 } guider_agent_private_data;
 
@@ -896,10 +906,73 @@ static void spiral_dither_values(unsigned int dither_number, double amount, bool
 		*dither_x = (double)(dx * dither_num % amount2 + dx);
 		*dither_y = (double)(dy * dither_num % amount2 + dy);
 	}
-	if (randomize) {
+	if (randomize && amount2 != 0) {
 		*dither_x = *dither_x - dx * (drand48()/1.1);
 		*dither_y = *dither_y - dy * (drand48()/1.1);
 	}
+}
+
+static unsigned long dither_generation(indigo_device *device) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
+	unsigned long generation = DEVICE_PRIVATE_DATA->dither_generation;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
+	return generation;
+}
+
+// A trigger supplies the generation observed when accepted. Claim its window before publishing any synchronous callbacks.
+static bool set_dither_offsets(indigo_device *device, indigo_property *property, unsigned long *generation) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
+	if (generation && (*generation != DEVICE_PRIVATE_DATA->dither_generation || AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE || (int)AGENT_GUIDER_STATS_PHASE_ITEM->number.value != INDIGO_GUIDER_PHASE_GUIDING)) {
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
+		return false;
+	}
+	double old_x = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value;
+	double old_y = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value;
+	double target_x = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target;
+	double target_y = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target;
+	indigo_property_copy_values(AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, property, false);
+	double x = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target;
+	double y = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target;
+	double angle = -PI * get_rotation_angle(device) / 180;
+	if (!AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value) {
+		double amount = copysign(1.0, x) * copysign(1.0, y) * hypot(x, y);
+		AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = amount * cos(angle);
+		AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = amount * sin(angle);
+	}
+	bool update_stats = false;
+	if (DEVICE_PRIVATE_DATA->reference->algorithm == centroid) {
+		AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = DEVICE_PRIVATE_DATA->reference->centroid_x + AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value;
+		AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = DEVICE_PRIVATE_DATA->reference->centroid_y + AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value;
+		update_stats = true;
+	}
+	double dx = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value - old_x;
+	double dy = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value - old_y;
+	if ((int)AGENT_GUIDER_STATS_PHASE_ITEM->number.value == INDIGO_GUIDER_PHASE_GUIDING && (target_x != x || target_y != y || dx != 0 || dy != 0)) {
+		DEVICE_PRIVATE_DATA->dither_generation++;
+		DEVICE_PRIVATE_DATA->dither_count = 0;
+		DEVICE_PRIVATE_DATA->rmse_count = 0;
+		DEVICE_PRIVATE_DATA->rmse_ra_sum = DEVICE_PRIVATE_DATA->rmse_dec_sum = DEVICE_PRIVATE_DATA->rmse_ra_s_sum = DEVICE_PRIVATE_DATA->rmse_dec_s_sum = 0;
+		DEVICE_PRIVATE_DATA->rmse_ra_threshold = 1.5 * AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value + AGENT_GUIDER_SETTINGS_MIN_ERR_ITEM->number.value / 2;
+		DEVICE_PRIVATE_DATA->rmse_dec_threshold = 1.5 * AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value + AGENT_GUIDER_SETTINGS_MIN_ERR_ITEM->number.value / 2;
+		AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = fmax(0.001, round(1000 * fmax(fabs(dx), fabs(dy))) / 1000);
+		// The GP adds gear time. Accumulate signed increments of the applied offset, including direct writes.
+		double rate = AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * DEVICE_PRIVATE_DATA->cos_dec;
+		if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_GUIDER && active_gp(device) && rate != 0) {
+			DEVICE_PRIVATE_DATA->gp_dither_seconds += (dx * cos(angle) + dy * sin(angle)) / rate;
+			DEVICE_PRIVATE_DATA->gp_dither_pending = true;
+		}
+		update_stats = true;
+	}
+	if (generation) {
+		*generation = DEVICE_PRIVATE_DATA->dither_generation;
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
+	if (update_stats) {
+		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+	}
+	AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, NULL);
+	return true;
 }
 
 static void do_dither(indigo_device *device) {
@@ -934,63 +1007,42 @@ static void do_dither(indigo_device *device) {
 		random_dither_values(AGENT_GUIDER_SETTINGS_DITHERING_AMOUNT_ITEM->number.target * 2, &x_value, &y_value);
 		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dithering RANDOM x_value = %.4f y_value = %.4f", x_value, y_value);
 	}
-	static const char *names[] = { AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM_NAME, AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM_NAME };
-	double item_values[] = { x_value, y_value };
-	indigo_change_number_property(NULL, device->name, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY_NAME, 2, names, item_values);
-	/* Tell the Predictive PEC / Multi Kernel GP model a dither was applied. Until
-	   the dither settles it corrects proportionally only. */
-	guider_gp_state *gp = active_gp(device);
-	if (gp != NULL && gp->model != NULL) {
-		double angle = -PI * get_rotation_angle(device) / 180;
-		double dither_ra = x_value * cos(angle) + y_value * sin(angle);
-		double ra_rate = AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * DEVICE_PRIVATE_DATA->cos_dec;
-		indigo_gp_guider_dithered(gp->model, dither_ra, ra_rate);
-	}
-	for (int i = 0; i < 15; i++) { // wait up to 3s to start dithering
-		if (IS_DITHERING) {
+	unsigned long generation = DEVICE_PRIVATE_DATA->dither_trigger_generation;
+	indigo_property *offsets = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY_NAME, NULL, NULL, INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+	indigo_init_number_item(offsets->items, AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM_NAME, NULL, 0, 0, 0, x_value);
+	indigo_init_number_item(offsets->items + 1, AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM_NAME, NULL, 0, 0, 0, y_value);
+	bool applied = set_dither_offsets(device, offsets, &generation);
+	indigo_release_property(offsets);
+	double time_limit = AGENT_GUIDER_SETTINGS_DITHERING_TIME_LIMIT_ITEM->number.value * 5;
+	for (int i = 0; ; i++) {
+		pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
+		bool superseded = !applied || generation != DEVICE_PRIVATE_DATA->dither_generation;
+		bool aborted = AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE || (int)AGENT_GUIDER_STATS_PHASE_ITEM->number.value != INDIGO_GUIDER_PHASE_GUIDING;
+		bool settled = NOT_DITHERING;
+		bool timeout = !settled && i >= time_limit;
+		if (!superseded && (aborted || timeout)) {
+			DEVICE_PRIVATE_DATA->dither_generation++;
+			AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+		}
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
+		if (superseded || aborted || timeout) {
+			AGENT_GUIDER_DITHER_TRIGGER_ITEM->sw.value = false;
+			AGENT_GUIDER_DITHER_RESET_ITEM->sw.value = false;
+			if (!superseded) {
+				indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+			}
+			AGENT_GUIDER_DITHER_PROPERTY->state = INDIGO_ALERT_STATE;
+			indigo_update_property(device, AGENT_GUIDER_DITHER_PROPERTY, superseded ? "Dithering superseded" : NULL);
+			if (!superseded && !aborted) {
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "Dithering failed");
+				indigo_send_message(device, BUSY_PROPERTY, "Dithering failed to settle down, maybe the timeout is too short");
+			}
+			return;
+		}
+		if (settled) {
 			break;
 		}
-		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
-			AGENT_GUIDER_DITHER_PROPERTY->state = INDIGO_ALERT_STATE;
-			AGENT_GUIDER_DITHER_TRIGGER_ITEM->sw.value = false;
-			AGENT_GUIDER_DITHER_RESET_ITEM->sw.value = false;
-			indigo_update_property(device, AGENT_GUIDER_DITHER_PROPERTY, NULL);
-			return;
-		}
 		indigo_usleep(200000);
-	}
-	if (IS_DITHERING) {
-		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dithering started");
-		double time_limit = AGENT_GUIDER_SETTINGS_DITHERING_TIME_LIMIT_ITEM->number.value * 5;
-		for (int i = 0; i < time_limit; i++) { // wait up to time limit to finish dithering
-			if (NOT_DITHERING) {
-				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dithering finished");
-				if (gp != NULL && gp->model != NULL) {
-					indigo_gp_guider_dither_settle_done(gp->model, true);
-				}
-				break;
-			}
-			if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
-				AGENT_GUIDER_DITHER_PROPERTY->state = INDIGO_ALERT_STATE;
-				AGENT_GUIDER_DITHER_TRIGGER_ITEM->sw.value = false;
-				AGENT_GUIDER_DITHER_RESET_ITEM->sw.value = false;
-				indigo_update_property(device, AGENT_GUIDER_DITHER_PROPERTY, NULL);
-				return;
-			}
-			indigo_usleep(200000);
-		}
-		if (IS_DITHERING) {
-			AGENT_GUIDER_DITHER_PROPERTY->state = INDIGO_ALERT_STATE;
-			AGENT_GUIDER_DITHER_TRIGGER_ITEM->sw.value = false;
-			AGENT_GUIDER_DITHER_RESET_ITEM->sw.value = false;
-			AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
-			indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
-			indigo_update_property(device, AGENT_GUIDER_DITHER_PROPERTY, NULL);
-			INDIGO_DRIVER_ERROR(DRIVER_NAME, "Dithering failed");
-			indigo_send_message(device, BUSY_PROPERTY, "Dithering failed to settle down, maybe the timeout is too short");
-			indigo_usleep(200000);
-			return;
-		}
 	}
 	AGENT_GUIDER_DITHER_PROPERTY->state = INDIGO_OK_STATE;
 	AGENT_GUIDER_DITHER_TRIGGER_ITEM->sw.value = false;
@@ -1576,16 +1628,16 @@ static bool stream_geometry_changed(indigo_device *device) {
 }
 
 /* Reads the state the guiding code keeps about its corrections: the confirmed AO displacement, the dithering target and the
-   mount offload pulse. True when a correction completed since the previous call; AO moves are synchronous, so it is complete
+   mount offload pulse. A dither generation also detects a return to the same target between frames. True when a correction completed since the previous call; AO moves are synchronous, so it is complete
    when the next frame is requested. */
 static bool stream_correction(indigo_device *device) {
 	bool correction = DEVICE_PRIVATE_DATA->stream_fp_ao_ra != DEVICE_PRIVATE_DATA->ao_offset_ra || DEVICE_PRIVATE_DATA->stream_fp_ao_dec != DEVICE_PRIVATE_DATA->ao_offset_dec;
-	correction = correction || DEVICE_PRIVATE_DATA->stream_fp_dither_x != AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value || DEVICE_PRIVATE_DATA->stream_fp_dither_y != AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value;
+	unsigned long generation = dither_generation(device);
+	correction = correction || DEVICE_PRIVATE_DATA->stream_fp_generation != generation;
 	correction = correction || (DEVICE_PRIVATE_DATA->stream_fp_bump_active && !DEVICE_PRIVATE_DATA->bump_active) || (!DEVICE_PRIVATE_DATA->bump_active && DEVICE_PRIVATE_DATA->stream_fp_bump_end != DEVICE_PRIVATE_DATA->bump_end);
 	DEVICE_PRIVATE_DATA->stream_fp_ao_ra = DEVICE_PRIVATE_DATA->ao_offset_ra;
 	DEVICE_PRIVATE_DATA->stream_fp_ao_dec = DEVICE_PRIVATE_DATA->ao_offset_dec;
-	DEVICE_PRIVATE_DATA->stream_fp_dither_x = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value;
-	DEVICE_PRIVATE_DATA->stream_fp_dither_y = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value;
+	DEVICE_PRIVATE_DATA->stream_fp_generation = generation;
 	DEVICE_PRIVATE_DATA->stream_fp_bump_active = DEVICE_PRIVATE_DATA->bump_active;
 	DEVICE_PRIVATE_DATA->stream_fp_bump_end = DEVICE_PRIVATE_DATA->bump_end;
 	return correction;
@@ -1657,6 +1709,7 @@ static stream_start_result stream_start(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->stream_state = -1;
 	DEVICE_PRIVATE_DATA->stream_used_seq = DEVICE_PRIVATE_DATA->stream_seq;
 	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	stream_correction(device);
 	stream_set_gate(device, 0);
 	static const char *names[] = { CCD_STREAMING_EXPOSURE_ITEM_NAME, CCD_STREAMING_COUNT_ITEM_NAME };
 	double values[] = { DEVICE_PRIVATE_DATA->stream_exposure, -1 };
@@ -1674,7 +1727,6 @@ static stream_start_result stream_start(indigo_device *device) {
 		}
 		return STREAM_FAILED;
 	}
-	stream_correction(device);
 	return STREAM_STARTED;
 }
 
@@ -2264,8 +2316,10 @@ static bool capture_and_process_frame(indigo_device *device) {
 			indigo_send_message(device, BUSY_PROPERTY, "Can't calculate drift");
 			return false;
 		}
+		pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
 		DEVICE_PRIVATE_DATA->drift_x = drift_x - AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value;
 		DEVICE_PRIVATE_DATA->drift_y = drift_y - AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value;
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
 		int count = (int)fmin(AGENT_GUIDER_SETTINGS_STACK_ITEM->number.value, DEVICE_PRIVATE_DATA->stack_size);
 		double stddev_x = indigo_stddev(DEVICE_PRIVATE_DATA->stack_x, count);
 		double stddev_y = indigo_stddev(DEVICE_PRIVATE_DATA->stack_y, count);
@@ -2664,7 +2718,12 @@ static void ao_request_center(indigo_device *device) {
 
 /* Command for a whole-step device (quantum > 0) or one with fractional moves (quantum 0, 0.001 units resolution).
    The part a whole-step command leaves out is carried to the next one in *remainder. */
-static double ao_quantize(double units, double quantum, double *remainder) {
+static double ao_quantize(double units, double quantum, double *remainder, double low, double high, bool *exhausted) {
+	if (units > high || units < low) {
+		units = fmax(low, fmin(high, units));
+		*remainder = 0;
+		*exhausted = true;
+	}
 	double command = units + *remainder;
 	double sent;
 	if (quantum > 0) {
@@ -2673,6 +2732,13 @@ static double ao_quantize(double units, double quantum, double *remainder) {
 	} else {
 		sent = round(1000 * command) / 1000;
 		*remainder = 0;
+	}
+	// A half-step remainder or a travel limit between steps can put the rounded command beyond the stop.
+	if (sent > high || sent < low) {
+		double step = quantum > 0 ? quantum : 0.001;
+		sent = sent > high ? floor(high / step) * step : ceil(low / step) * step;
+		*remainder = 0;
+		*exhausted = true;
 	}
 	return sent;
 }
@@ -3799,6 +3865,121 @@ static double get_guide_cycle_time(indigo_device *device) {
 	return measured > nominal ? measured : nominal;
 }
 
+// A change during exposure or pulse dispatch invalidates the frame for settling, even on a return to the same offset.
+// Apply the queued gear time only on the guiding thread, never concurrently with GP prediction.
+static void apply_gp_dither(indigo_device *device, guider_gp_state *gp) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
+	if (DEVICE_PRIVATE_DATA->gp_dither_pending) {
+		indigo_gp_guider_dithered(gp->model, DEVICE_PRIVATE_DATA->gp_dither_seconds, 1);
+		DEVICE_PRIVATE_DATA->gp_dither_seconds = 0;
+		DEVICE_PRIVATE_DATA->gp_dither_pending = false;
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
+}
+
+// Called under dither_mutex with a measured pair. PI independently rejects each image axis and cannot supply this history.
+static void update_dither(indigo_device *device, double ra, double dec, double ra_s, double dec_s) {
+	guider_agent_private_data *data = DEVICE_PRIVATE_DATA;
+	if (data->dither_count < MAX_DITHER_FRAMES) {
+		data->dither_count++;
+	}
+	memmove(data->dither_samples + 1, data->dither_samples, (data->dither_count - 1) * sizeof(data->dither_samples[0]));
+	data->dither_samples[0].ra = ra;
+	data->dither_samples[0].dec = dec;
+	data->dither_samples[0].ra_s = ra_s;
+	data->dither_samples[0].dec_s = dec_s;
+	int limit = (int)AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value;
+	int count = data->dither_count < limit ? data->dither_count : limit;
+	// As before, the final window seeds subsequent long-term statistics in both pixels and arcseconds.
+	data->rmse_ra_sum = data->rmse_dec_sum = data->rmse_ra_s_sum = data->rmse_dec_s_sum = 0;
+	for (int i = 0; i < count; i++) {
+		data->rmse_ra_sum += data->dither_samples[i].ra * data->dither_samples[i].ra;
+		data->rmse_dec_sum += data->dither_samples[i].dec * data->dither_samples[i].dec;
+		data->rmse_ra_s_sum += data->dither_samples[i].ra_s * data->dither_samples[i].ra_s;
+		data->rmse_dec_s_sum += data->dither_samples[i].dec_s * data->dither_samples[i].dec_s;
+	}
+	data->rmse_count = count;
+	double rmse_ra = round(1000 * sqrt(data->rmse_ra_sum / count)) / 1000;
+	double rmse_dec = round(1000 * sqrt(data->rmse_dec_sum / count)) / 1000;
+	bool both = AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value;
+	bool thresholds = data->rmse_ra_threshold > 0 && (!both || data->rmse_dec_threshold > 0);
+	bool below = rmse_ra < data->rmse_ra_threshold && (!both || rmse_dec < data->rmse_dec_threshold);
+	if (count == limit && (!thresholds || below)) {
+		AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+		guider_gp_state *gp = active_gp(device);
+		if (data->outputs == OUTPUT_GUIDER && gp && gp->model) {
+			indigo_gp_guider_dither_settle_done(gp->model, true);
+		}
+	} else {
+		// Zero is the public completion signal, even if both residuals round to zero before the window fills.
+		AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = fmax(0.001, fmax(rmse_ra, rmse_dec));
+	}
+}
+
+static void update_guiding_statistics(indigo_device *device, unsigned long generation, double drift_ra, double drift_dec, double drift_ra_s, double drift_dec_s) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
+	if (generation != DEVICE_PRIVATE_DATA->dither_generation || IS_DITHERING) {
+		if (generation == DEVICE_PRIVATE_DATA->dither_generation && AGENT_GUIDER_STATS_FRAME_ITEM->number.value > 1) {
+			update_dither(device, drift_ra, drift_dec, drift_ra_s, drift_dec_s);
+		}
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
+		return;
+	}
+	DEVICE_PRIVATE_DATA->rmse_ra_sum += drift_ra * drift_ra;
+	DEVICE_PRIVATE_DATA->rmse_dec_sum += drift_dec * drift_dec;
+	DEVICE_PRIVATE_DATA->rmse_ra_s_sum += drift_ra_s * drift_ra_s;
+	DEVICE_PRIVATE_DATA->rmse_dec_s_sum += drift_dec_s * drift_dec_s;
+	DEVICE_PRIVATE_DATA->rmse_count++;
+	/* Feed the correction-response ring buffers with this frame's residual, in pixels and
+	   arcsec (dithering frames are intentional offsets, so they are excluded). */
+	DEVICE_PRIVATE_DATA->corr_resp_ra[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_ra;
+	DEVICE_PRIVATE_DATA->corr_resp_dec[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_dec;
+	DEVICE_PRIVATE_DATA->corr_resp_ra_s[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_ra_s;
+	DEVICE_PRIVATE_DATA->corr_resp_dec_s[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_dec_s;
+	DEVICE_PRIVATE_DATA->corr_resp_head = (DEVICE_PRIVATE_DATA->corr_resp_head + 1) % INDIGO_CORR_RESPONSE_WINDOW;
+	if (DEVICE_PRIVATE_DATA->corr_resp_count < INDIGO_CORR_RESPONSE_WINDOW) {
+		DEVICE_PRIVATE_DATA->corr_resp_count++;
+	}
+	/* Long-term RMSE since start or last dither, in pixels and arcsec. */
+	AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
+	AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
+	AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_s_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
+	AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_s_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
+	/* Short-term RMSE: sliding-window RMSE over the last (up to INDIGO_CORR_RESPONSE_WINDOW)
+	   non-dithering residuals held in the correction-response ring buffers (unfiltered), in
+	   pixels and arcsec. More sensitive to recent guiding changes than the long-term
+	   RMSE above. */
+	AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_ra, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
+	AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_dec, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
+	AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_ra_s, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
+	AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_dec_s, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
+	/* Correction response: robust lag-1 autocorrelation of the residual. Published
+	   once at least INDIGO_CORR_RESPONSE_MIN samples are collected; 0 until then. */
+	bool corr_ra_ok = false, corr_dec_ok = false;
+	double corr_resp_ra = indigo_guider_correction_response(DEVICE_PRIVATE_DATA->corr_resp_ra, DEVICE_PRIVATE_DATA->corr_resp_count, DEVICE_PRIVATE_DATA->corr_resp_head, &corr_ra_ok);
+	double corr_resp_dec = indigo_guider_correction_response(DEVICE_PRIVATE_DATA->corr_resp_dec, DEVICE_PRIVATE_DATA->corr_resp_count, DEVICE_PRIVATE_DATA->corr_resp_head, &corr_dec_ok);
+	AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM->number.value = corr_ra_ok ? round(1000 * corr_resp_ra) / 1000 : 0;
+	AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM->number.value = corr_dec_ok ? round(1000 * corr_resp_dec) / 1000 : 0;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
+}
+
+// Clients can synchronously write a new offset as soon as the guiding phase is published.
+static void start_guiding_statistics(indigo_device *device) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
+	DEVICE_PRIVATE_DATA->gp_dither_pending = false;
+	DEVICE_PRIVATE_DATA->gp_dither_seconds = 0;
+	DEVICE_PRIVATE_DATA->dither_count = 0;
+	DEVICE_PRIVATE_DATA->dither_generation++;
+	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_SNR_ITEM->number.value = AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	DEVICE_PRIVATE_DATA->rmse_ra_threshold = DEVICE_PRIVATE_DATA->rmse_dec_threshold = 0;
+	AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target = 0;
+	DEVICE_PRIVATE_DATA->rmse_ra_sum = DEVICE_PRIVATE_DATA->rmse_dec_sum = DEVICE_PRIVATE_DATA->rmse_ra_s_sum = DEVICE_PRIVATE_DATA->rmse_dec_s_sum = DEVICE_PRIVATE_DATA->rmse_count = 0;
+	DEVICE_PRIVATE_DATA->corr_resp_count = DEVICE_PRIVATE_DATA->corr_resp_head = 0;
+	AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM->number.value = 0;
+	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_GUIDING;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
+}
+
 static bool guide(indigo_device *device) {
 	if (AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value == 0 || fabs(AGENT_GUIDER_MOUNT_COORDINATES_DEC_ITEM->number.value) > 89) {
 		AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -3813,10 +3994,8 @@ static bool guide(indigo_device *device) {
 	}
 	indigo_send_message(device, IDLE_PROPERTY, "Guiding started");
 	DEVICE_PRIVATE_DATA->silence_warnings = false;
-	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_GUIDING;
-	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_SNR_ITEM->number.value = AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	start_guiding_statistics(device);
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
-	DEVICE_PRIVATE_DATA->rmse_ra_threshold = DEVICE_PRIVATE_DATA->rmse_dec_threshold = 0;
 	allow_abort_by_mount_agent(device, true);
 	int upload_mode = indigo_save_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, CCD_UPLOAD_MODE_CLIENT_ITEM_NAME);
 	int image_format = indigo_save_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME);
@@ -3826,13 +4005,9 @@ static bool guide(indigo_device *device) {
 	}
 	double prev_correction_dec = 0;
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
-	AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target = 0;
 	indigo_update_property(device, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, NULL);
-	DEVICE_PRIVATE_DATA->rmse_ra_sum = DEVICE_PRIVATE_DATA->rmse_dec_sum = DEVICE_PRIVATE_DATA->rmse_ra_s_sum = DEVICE_PRIVATE_DATA->rmse_dec_s_sum = DEVICE_PRIVATE_DATA->rmse_count = 0;
-	DEVICE_PRIVATE_DATA->corr_resp_count = DEVICE_PRIVATE_DATA->corr_resp_head = 0;
 	DEVICE_PRIVATE_DATA->guide_cycle_time = DEVICE_PRIVATE_DATA->guide_cycle_nominal = 0;
 	DEVICE_PRIVATE_DATA->guide_cycle_rejects = 0;
-	AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM->number.value = 0;
 	DEVICE_PRIVATE_DATA->hysteresis_prev_drift_ra = DEVICE_PRIVATE_DATA->hysteresis_prev_drift_dec = 0;
 	memset(&DEVICE_PRIVATE_DATA->trend_ra, 0, sizeof(DEVICE_PRIVATE_DATA->trend_ra));
 	memset(&DEVICE_PRIVATE_DATA->trend_dec, 0, sizeof(DEVICE_PRIVATE_DATA->trend_dec));
@@ -3869,6 +4044,7 @@ static bool guide(indigo_device *device) {
 			break;
 		}
 		double cycle_start = indigo_monotonic_time();
+		unsigned long generation = dither_generation(device);
 		if (!capture_and_process_frame(device)) {
 			if (DEVICE_PRIVATE_DATA->no_guiding_star) {
 				if (DEVICE_PRIVATE_DATA->first_frame) {
@@ -4013,6 +4189,7 @@ static bool guide(indigo_device *device) {
 			indigo_gp_guider_set_stage(gp->model, 1, mkgp, period2 <= 0 || !period2_fixed, mkgp ? period2 : 0);
 			/* The horizon the feed-forward term must cover is the real guiding period, not the nominal exposure + delay. */
 			double time_step = get_guide_cycle_time(device);
+			apply_gp_dither(device, gp);
 			correction_ra = indigo_gp_guider_response(gp->model, drift_ra, AGENT_GUIDER_STATS_SNR_ITEM->number.value, time_step);
 			update_gp_stats(device);
 		} else {
@@ -4020,9 +4197,9 @@ static bool guide(indigo_device *device) {
 			correction_ra = indigo_guider_pi_response(AGENT_GUIDER_SETTINGS_AGG_RA_ITEM->number.value / 100, AGENT_GUIDER_SETTINGS_I_GAIN_RA_ITEM->number.value, get_guide_cycle_time(device), min_error, drift_ra, avg_drift_ra);
 		}
 		if (correction_ra != 0) {
-			/* Limit correction_ra, so that we will not lose the stars in the selection if we apply it and let the next cycle complete it */
+			/* Limit each mount axis independently. Rotation can still move a star outside the square image window. */
 			if ((AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value) && (fabs(correction_ra) > max_safe_correction)) {
-				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "RA correction = %.4fpx will lose stars with radius = %.2fpx, reduced RA correction = %.4fpx", correction_ra, AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value, copysign(1.0, correction_ra) * max_safe_correction);
+				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "RA correction = %.4fpx exceeds axis margin for radius = %.2fpx, reduced RA correction = %.4fpx", correction_ra, AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value, copysign(1.0, correction_ra) * max_safe_correction);
 				correction_ra = copysign(1.0, correction_ra) * max_safe_correction;
 			}
 			correction_ra = correction_ra / (AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * DEVICE_PRIVATE_DATA->cos_dec);
@@ -4050,9 +4227,8 @@ static bool guide(indigo_device *device) {
 			correction_dec = indigo_guider_pi_response(AGENT_GUIDER_SETTINGS_AGG_DEC_ITEM->number.value / 100, AGENT_GUIDER_SETTINGS_I_GAIN_DEC_ITEM->number.value, get_guide_cycle_time(device), min_error, drift_dec, avg_drift_dec);
 		}
 		if (correction_dec != 0) {
-			/* Limit correction_dec, so that we will not lose the stars in the selection if we apply it and let the next cycle complete it */
 			if ((AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value) && (fabs(correction_dec) > max_safe_correction)) {
-				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dec correction = %.4fpx will lose stars with radius = %.2fpx, reduced Dec correction = %.4fpx", correction_dec, AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value, copysign(1.0, correction_dec) * max_safe_correction);
+				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dec correction = %.4fpx exceeds axis margin for radius = %.2fpx, reduced Dec correction = %.4fpx", correction_dec, AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value, copysign(1.0, correction_dec) * max_safe_correction);
 				correction_dec = copysign(1.0, correction_dec) * max_safe_correction;
 			}
 			if (speed_dec == 0) {
@@ -4118,100 +4294,7 @@ static bool guide(indigo_device *device) {
 			AGENT_START_PROCESS_PROPERTY->state = AGENT_START_PROCESS_PROPERTY->state == INDIGO_OK_STATE ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
 			break;
 		}
-		/* Snapshot once so both the branch selection and the settle check below
-		   see the same value within a single frame iteration. Fixes race with the timer-thread
-		   property handler that sets DITHERING concurrently.
-		*/
-		int dithering_active = IS_DITHERING;
-		if (dithering_active == 0) {
-			DEVICE_PRIVATE_DATA->rmse_ra_sum += drift_ra * drift_ra;
-			DEVICE_PRIVATE_DATA->rmse_dec_sum += drift_dec * drift_dec;
-			DEVICE_PRIVATE_DATA->rmse_ra_s_sum += drift_ra_s * drift_ra_s;
-			DEVICE_PRIVATE_DATA->rmse_dec_s_sum += drift_dec_s * drift_dec_s;
-			DEVICE_PRIVATE_DATA->rmse_count++;
-			/* Feed the correction-response ring buffers with this frame's residual, in pixels and
-			   arcsec (dithering frames are intentional offsets, so they are excluded). */
-			DEVICE_PRIVATE_DATA->corr_resp_ra[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_ra;
-			DEVICE_PRIVATE_DATA->corr_resp_dec[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_dec;
-			DEVICE_PRIVATE_DATA->corr_resp_ra_s[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_ra_s;
-			DEVICE_PRIVATE_DATA->corr_resp_dec_s[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_dec_s;
-			DEVICE_PRIVATE_DATA->corr_resp_head = (DEVICE_PRIVATE_DATA->corr_resp_head + 1) % INDIGO_CORR_RESPONSE_WINDOW;
-			if (DEVICE_PRIVATE_DATA->corr_resp_count < INDIGO_CORR_RESPONSE_WINDOW) {
-				DEVICE_PRIVATE_DATA->corr_resp_count++;
-			}
-		} else {
-			DEVICE_PRIVATE_DATA->rmse_ra_sum = DEVICE_PRIVATE_DATA->rmse_dec_sum = DEVICE_PRIVATE_DATA->rmse_ra_s_sum = DEVICE_PRIVATE_DATA->rmse_dec_s_sum = 0;
-			/* We use RMSE moving average during dithering over the last AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM frames to determine
-			   when it settles.
-			   NB: We need a moving average because the first frames after dithering starts have large deviations and it will take
-			   a lot of frames for RMSE to drop below the threshold. Way more than the timeout.
-			*/
-			if (DEVICE_PRIVATE_DATA->rmse_count > (unsigned long)AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value) {
-				DEVICE_PRIVATE_DATA->rmse_count = 0;
-			}
-			if (DEVICE_PRIVATE_DATA->rmse_count < AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value) {
-				DEVICE_PRIVATE_DATA->rmse_count++;
-			}
-			int count = (int)DEVICE_PRIVATE_DATA->rmse_count;
-			if (count > MAX_STACK) {
-				count = MAX_STACK;
-			}
-			for (int i = 0; i < count; i++) {
-				double drift_ra_i =  DEVICE_PRIVATE_DATA->stack_x[i] * cos_angle + DEVICE_PRIVATE_DATA->stack_y[i] * sin_angle;
-				double drift_dec_i = DEVICE_PRIVATE_DATA->stack_x[i] * sin_angle - DEVICE_PRIVATE_DATA->stack_y[i] * cos_angle;
-				DEVICE_PRIVATE_DATA->rmse_ra_sum += drift_ra_i * drift_ra_i;
-				DEVICE_PRIVATE_DATA->rmse_dec_sum += drift_dec_i * drift_dec_i;
-				double drift_ra_s_i = DEVICE_PRIVATE_DATA->stack_x[i] * cos_angle * pix_scale_x + DEVICE_PRIVATE_DATA->stack_y[i] * sin_angle * pix_scale_y;
-				double drift_dec_s_i = DEVICE_PRIVATE_DATA->stack_x[i] * sin_angle * pix_scale_x - DEVICE_PRIVATE_DATA->stack_y[i] * cos_angle * pix_scale_y;
-				DEVICE_PRIVATE_DATA->rmse_ra_s_sum += drift_ra_s_i * drift_ra_s_i;
-				DEVICE_PRIVATE_DATA->rmse_dec_s_sum += drift_dec_s_i * drift_dec_s_i;
-			}
-			INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dithering frames in stack = %lu, stack size = %d", DEVICE_PRIVATE_DATA->rmse_count, (int)AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value);
-		}
-		double rmse_ra = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
-		double rmse_dec = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
-		if (dithering_active != 0) { /* During dithering, RMSE values are used to determine when it settles. Do not show them to the user. */
-			bool dithering_finished = false;
-			if (AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value) {
-				if (DEVICE_PRIVATE_DATA->rmse_ra_threshold > 0 && DEVICE_PRIVATE_DATA->rmse_dec_threshold > 0) {
-					dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value && rmse_ra < DEVICE_PRIVATE_DATA->rmse_ra_threshold && rmse_dec < DEVICE_PRIVATE_DATA->rmse_dec_threshold;
-				} else {
-					dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value;
-				}
-			} else {
-				if (DEVICE_PRIVATE_DATA->rmse_ra_threshold > 0) {
-					dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value && rmse_ra < DEVICE_PRIVATE_DATA->rmse_ra_threshold;
-				} else {
-					dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value;
-				}
-			}
-			if (dithering_finished) {
-				AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
-			} else {
-				AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = fmax(rmse_ra, rmse_dec);
-			}
-		} else { /* Not dithering, just update RMSE values as usual. */
-			/* Long-term (session-cumulative) RMSE in pixels and arcsec. */
-			AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = rmse_ra;
-			AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = rmse_dec;
-			AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_s_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
-			AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_s_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
-			/* Short-term RMSE: sliding-window RMSE over the last (up to INDIGO_CORR_RESPONSE_WINDOW)
-			   non-dithering residuals held in the correction-response ring buffers (unfiltered), in
-			   pixels and arcsec. More sensitive to recent guiding changes than the session-cumulative
-			   RMSE above. */
-			AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_ra, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
-			AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_dec, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
-			AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_ra_s, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
-			AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_dec_s, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
-			/* Correction response: robust lag-1 autocorrelation of the residual. Published
-			   once at least INDIGO_CORR_RESPONSE_MIN samples are collected; 0 until then. */
-			bool corr_ra_ok = false, corr_dec_ok = false;
-			double corr_resp_ra = indigo_guider_correction_response(DEVICE_PRIVATE_DATA->corr_resp_ra, DEVICE_PRIVATE_DATA->corr_resp_count, DEVICE_PRIVATE_DATA->corr_resp_head, &corr_ra_ok);
-			double corr_resp_dec = indigo_guider_correction_response(DEVICE_PRIVATE_DATA->corr_resp_dec, DEVICE_PRIVATE_DATA->corr_resp_count, DEVICE_PRIVATE_DATA->corr_resp_head, &corr_dec_ok);
-			AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM->number.value = corr_ra_ok ? round(1000 * corr_resp_ra) / 1000 : 0;
-			AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM->number.value = corr_dec_ok ? round(1000 * corr_resp_dec) / 1000 : 0;
-		}
+		update_guiding_statistics(device, generation, drift_ra, drift_dec, drift_ra_s, drift_dec_s);
 		double reported_delay_time = AGENT_GUIDER_SETTINGS_DELAY_ITEM->number.target;
 		if (reported_delay_time > 0) {
 			AGENT_GUIDER_STATS_DELAY_ITEM->number.value = reported_delay_time;
@@ -4243,6 +4326,7 @@ static bool guide(indigo_device *device) {
 	/* record stop time so the Predictive PEC / Multi Kernel GP model can decide
 	   whether it may be retained on the next guiding start */
 	if (gp != NULL && gp->model != NULL) {
+		apply_gp_dither(device, gp);
 		indigo_gp_guider_session_stop(gp->model);
 	}
 	close_log(device);
@@ -4266,7 +4350,9 @@ static bool guide(indigo_device *device) {
 		indigo_send_message(device, ALERT_PROPERTY, "Guiding failed");
 		result = false;
 	}
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
 	AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
 	AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = false;
 	indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
@@ -4357,100 +4443,6 @@ static ao_frame_result ao_capture_guiding_frame(indigo_device *device) {
 	return AO_FRAME_OK;
 }
 
-/* AO-side copy of the RMSE, correction response and dither settling statistics of guide(); the caller takes the
-   IS_DITHERING snapshot and the projection angle. */
-static void ao_update_guiding_statistics(indigo_device *device, int dithering_active, double drift_ra, double drift_dec, double drift_ra_s, double drift_dec_s, double cos_angle, double sin_angle, double pix_scale_x, double pix_scale_y) {
-	if (dithering_active == 0) {
-		DEVICE_PRIVATE_DATA->rmse_ra_sum += drift_ra * drift_ra;
-		DEVICE_PRIVATE_DATA->rmse_dec_sum += drift_dec * drift_dec;
-		DEVICE_PRIVATE_DATA->rmse_ra_s_sum += drift_ra_s * drift_ra_s;
-		DEVICE_PRIVATE_DATA->rmse_dec_s_sum += drift_dec_s * drift_dec_s;
-		DEVICE_PRIVATE_DATA->rmse_count++;
-		/* Feed the correction-response ring buffers with this frame's residual, in pixels and
-		   arcsec (dithering frames are intentional offsets, so they are excluded). */
-		DEVICE_PRIVATE_DATA->corr_resp_ra[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_ra;
-		DEVICE_PRIVATE_DATA->corr_resp_dec[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_dec;
-		DEVICE_PRIVATE_DATA->corr_resp_ra_s[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_ra_s;
-		DEVICE_PRIVATE_DATA->corr_resp_dec_s[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_dec_s;
-		DEVICE_PRIVATE_DATA->corr_resp_head = (DEVICE_PRIVATE_DATA->corr_resp_head + 1) % INDIGO_CORR_RESPONSE_WINDOW;
-		if (DEVICE_PRIVATE_DATA->corr_resp_count < INDIGO_CORR_RESPONSE_WINDOW) {
-			DEVICE_PRIVATE_DATA->corr_resp_count++;
-		}
-	} else {
-		DEVICE_PRIVATE_DATA->rmse_ra_sum = DEVICE_PRIVATE_DATA->rmse_dec_sum = DEVICE_PRIVATE_DATA->rmse_ra_s_sum = DEVICE_PRIVATE_DATA->rmse_dec_s_sum = 0;
-		/* We use RMSE moving average during dithering over the last AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM frames to determine
-		   when it settles.
-		   NB: We need a moving average because the first frames after dithering starts have large deviations and it will take
-		   a lot of frames for RMSE to drop below the threshold. Way more than the timeout.
-		*/
-		if (DEVICE_PRIVATE_DATA->rmse_count > (unsigned long)AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value) {
-			DEVICE_PRIVATE_DATA->rmse_count = 0;
-		}
-		if (DEVICE_PRIVATE_DATA->rmse_count < AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value) {
-			DEVICE_PRIVATE_DATA->rmse_count++;
-		}
-		int count = (int)DEVICE_PRIVATE_DATA->rmse_count;
-		if (count > MAX_STACK) {
-			count = MAX_STACK;
-		}
-		for (int i = 0; i < count; i++) {
-			double drift_ra_i =  DEVICE_PRIVATE_DATA->stack_x[i] * cos_angle + DEVICE_PRIVATE_DATA->stack_y[i] * sin_angle;
-			double drift_dec_i = DEVICE_PRIVATE_DATA->stack_x[i] * sin_angle - DEVICE_PRIVATE_DATA->stack_y[i] * cos_angle;
-			DEVICE_PRIVATE_DATA->rmse_ra_sum += drift_ra_i * drift_ra_i;
-			DEVICE_PRIVATE_DATA->rmse_dec_sum += drift_dec_i * drift_dec_i;
-			double drift_ra_s_i = DEVICE_PRIVATE_DATA->stack_x[i] * cos_angle * pix_scale_x + DEVICE_PRIVATE_DATA->stack_y[i] * sin_angle * pix_scale_y;
-			double drift_dec_s_i = DEVICE_PRIVATE_DATA->stack_x[i] * sin_angle * pix_scale_x - DEVICE_PRIVATE_DATA->stack_y[i] * cos_angle * pix_scale_y;
-			DEVICE_PRIVATE_DATA->rmse_ra_s_sum += drift_ra_s_i * drift_ra_s_i;
-			DEVICE_PRIVATE_DATA->rmse_dec_s_sum += drift_dec_s_i * drift_dec_s_i;
-		}
-		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dithering frames in stack = %lu, stack size = %d", DEVICE_PRIVATE_DATA->rmse_count, (int)AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value);
-	}
-	double rmse_ra = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
-	double rmse_dec = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
-	if (dithering_active != 0) { /* During dithering, RMSE values are used to determine when it settles. Do not show them to the user. */
-		bool dithering_finished = false;
-		if (AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value) {
-			if (DEVICE_PRIVATE_DATA->rmse_ra_threshold > 0 && DEVICE_PRIVATE_DATA->rmse_dec_threshold > 0) {
-				dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value && rmse_ra < DEVICE_PRIVATE_DATA->rmse_ra_threshold && rmse_dec < DEVICE_PRIVATE_DATA->rmse_dec_threshold;
-			} else {
-				dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value;
-			}
-		} else {
-			if (DEVICE_PRIVATE_DATA->rmse_ra_threshold > 0) {
-				dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value && rmse_ra < DEVICE_PRIVATE_DATA->rmse_ra_threshold;
-			} else {
-				dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value;
-			}
-		}
-		if (dithering_finished) {
-			AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
-		} else {
-			AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = fmax(rmse_ra, rmse_dec);
-		}
-	} else { /* Not dithering, just update RMSE values as usual. */
-		/* Long-term (session-cumulative) RMSE in pixels and arcsec. */
-		AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = rmse_ra;
-		AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = rmse_dec;
-		AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_s_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
-		AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_s_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
-		/* Short-term RMSE: sliding-window RMSE over the last (up to INDIGO_CORR_RESPONSE_WINDOW)
-		   non-dithering residuals held in the correction-response ring buffers (unfiltered), in
-		   pixels and arcsec. More sensitive to recent guiding changes than the session-cumulative
-		   RMSE above. */
-		AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_ra, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
-		AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_dec, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
-		AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_ra_s, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
-		AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_dec_s, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
-		/* Correction response: robust lag-1 autocorrelation of the residual. Published
-		   once at least INDIGO_CORR_RESPONSE_MIN samples are collected; 0 until then. */
-		bool corr_ra_ok = false, corr_dec_ok = false;
-		double corr_resp_ra = indigo_guider_correction_response(DEVICE_PRIVATE_DATA->corr_resp_ra, DEVICE_PRIVATE_DATA->corr_resp_count, DEVICE_PRIVATE_DATA->corr_resp_head, &corr_ra_ok);
-		double corr_resp_dec = indigo_guider_correction_response(DEVICE_PRIVATE_DATA->corr_resp_dec, DEVICE_PRIVATE_DATA->corr_resp_count, DEVICE_PRIVATE_DATA->corr_resp_head, &corr_dec_ok);
-		AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM->number.value = corr_ra_ok ? round(1000 * corr_resp_ra) / 1000 : 0;
-		AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM->number.value = corr_dec_ok ? round(1000 * corr_resp_dec) / 1000 : 0;
-	}
-}
-
 /* AO-side copy of the guiding delay countdown of guide(). */
 static void ao_wait_guiding_delay(indigo_device *device) {
 	double reported_delay_time = AGENT_GUIDER_SETTINGS_DELAY_ITEM->number.target;
@@ -4495,11 +4487,9 @@ static bool guide_ao(indigo_device *device) {
 	}
 	indigo_send_message(device, IDLE_PROPERTY, "Guiding started");
 	DEVICE_PRIVATE_DATA->silence_warnings = false;
-	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_GUIDING;
-	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_SNR_ITEM->number.value = AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	start_guiding_statistics(device);
 	reset_ao_stats(device);
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
-	DEVICE_PRIVATE_DATA->rmse_ra_threshold = DEVICE_PRIVATE_DATA->rmse_dec_threshold = 0;
 	allow_abort_by_mount_agent(device, true);
 	int upload_mode = indigo_save_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, CCD_UPLOAD_MODE_CLIENT_ITEM_NAME);
 	int image_format = indigo_save_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME);
@@ -4519,11 +4509,7 @@ static bool guide_ao(indigo_device *device) {
 		DEVICE_PRIVATE_DATA->stars_used_at_start = usable_star_count(device);
 	}
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
-	AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target = 0;
 	indigo_update_property(device, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, NULL);
-	DEVICE_PRIVATE_DATA->rmse_ra_sum = DEVICE_PRIVATE_DATA->rmse_dec_sum = DEVICE_PRIVATE_DATA->rmse_ra_s_sum = DEVICE_PRIVATE_DATA->rmse_dec_s_sum = DEVICE_PRIVATE_DATA->rmse_count = 0;
-	DEVICE_PRIVATE_DATA->corr_resp_count = DEVICE_PRIVATE_DATA->corr_resp_head = 0;
-	AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM->number.value = 0;
 	if (AGENT_GUIDER_ENABLE_LOGGING_FEATURE_ITEM->sw.value) {
 		open_log(device);
 		write_log_header(device, "Guiding");
@@ -4534,6 +4520,7 @@ static bool guide_ao(indigo_device *device) {
 		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
 			break;
 		}
+		unsigned long generation = dither_generation(device);
 		ao_frame_result frame = ao_capture_guiding_frame(device);
 		if (frame == AO_FRAME_STOP) {
 			break;
@@ -4603,8 +4590,9 @@ static bool guide_ao(indigo_device *device) {
 		AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = round(1000 * drift_dec_s) / 1000;
 		bool selection = AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value;
 		double max_safe_correction = AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value * SAFE_RADIUS_FACTOR;
-		/* Snapshot once, so the same value holds the AO and decides the dither settling of this frame. */
-		int dithering_active = IS_DITHERING;
+		pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
+		bool dithering_active = IS_DITHERING;
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
 		double ao_x, ao_y; // image displacement of the AO before this frame's correction
 		ao_image_offset(device, DEVICE_PRIVATE_DATA->ao_offset_ra, DEVICE_PRIVATE_DATA->ao_offset_dec, &ao_x, &ao_y);
 		double pulse_ra = 0, pulse_dec = 0;
@@ -4632,16 +4620,7 @@ static bool guide_ao(indigo_device *device) {
 					correction = correction_px / (ra ? AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM : AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM)->number.value;
 					double high = (ra ? AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM : AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM)->number.value;
 					double low = -(ra ? AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM : AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM)->number.value;
-					if (*offset + correction > high) {
-						correction = high - *offset;
-						*remainder = 0;
-						exhausted = true;
-					} else if (*offset + correction < low) {
-						correction = low - *offset;
-						*remainder = 0;
-						exhausted = true;
-					}
-					correction = ao_quantize(correction, ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec, remainder);
+					correction = ao_quantize(correction, ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec, remainder, low - *offset, high - *offset, &exhausted);
 				}
 				if (correction != 0) {
 					if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
@@ -4794,7 +4773,7 @@ static bool guide_ao(indigo_device *device) {
 		}
 		AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = pulse_ra;
 		AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = pulse_dec;
-		ao_update_guiding_statistics(device, dithering_active, drift_ra, drift_dec, drift_ra_s, drift_dec_s, cos_angle, sin_angle, pix_scale_x, pix_scale_y);
+		update_guiding_statistics(device, generation, drift_ra, drift_dec, drift_ra_s, drift_dec_s);
 		ao_wait_guiding_delay(device);
 		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
 		write_log_record(device);
@@ -4822,7 +4801,9 @@ static bool guide_ao(indigo_device *device) {
 		indigo_send_message(device, ALERT_PROPERTY, "Guiding failed");
 		result = false;
 	}
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->dither_mutex);
 	AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->dither_mutex);
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
 	AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = false;
 	indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
@@ -5491,7 +5472,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_RESIST_SWITCH_FAST_THRSH_DEC_ITEM, AGENT_GUIDER_SETTINGS_RESIST_SWITCH_FAST_THRSH_DEC_ITEM_NAME, "Dec Resist Switch fast-switch threshold (px, 0=disabled)", 0, 20, 0.1, 0.6);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_DITHERING_AMOUNT_ITEM, AGENT_GUIDER_SETTINGS_DITHERING_AMOUNT_ITEM_NAME, "Dithering max amount (px)", 0, 15, 1, 1);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_DITHERING_TIME_LIMIT_ITEM, AGENT_GUIDER_SETTINGS_DITHERING_TIME_LIMIT_ITEM_NAME, "Dithering Settle time limit (s)", 0, 300, 1, 60);
-		indigo_init_number_item(AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM, AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM_NAME, "Dithering min settling limit (frames)", 1, 50, 1, 5);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM, AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM_NAME, "Dithering min settling limit (frames)", 1, MAX_DITHER_FRAMES, 1, 5);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_PPEC_REACTIVE_GAIN_RA_ITEM, AGENT_GUIDER_SETTINGS_PPEC_REACTIVE_GAIN_RA_ITEM_NAME, "RA PPEC reactive gain (%)", 0, 100, 5, 60);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_PPEC_PRED_GAIN_RA_ITEM, AGENT_GUIDER_SETTINGS_PPEC_PRED_GAIN_RA_ITEM_NAME, "RA PPEC predictive gain (%)", 0, 100, 5, 50);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_PPEC_PERIOD_RA_ITEM, AGENT_GUIDER_SETTINGS_PPEC_PERIOD_RA_ITEM_NAME, "RA PPEC period (s, 0=auto)", 0, 2000, 10, 0);
@@ -5650,6 +5631,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->last_image_mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->dark_mutex, NULL);
+		pthread_mutex_init(&DEVICE_PRIVATE_DATA->dither_mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->stream_process_mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->stream_control_mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->stream_mutex, NULL);
@@ -5826,64 +5808,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		return INDIGO_OK;
 	} else if (indigo_property_match(AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, property)) {
 // -------------------------------------------------------------------------------- AGENT_GUIDER_DITHERING_OFFSETS
-		double dith_x = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target;
-		double dith_y = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target;
-		indigo_property_copy_values(AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, property, false);
-		if (!AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value) {
-			/* If Dec guiding is not "North and South" do not dither in Dec.
-			   Note: we preserve the requested amount of dithering but we do it in RA only.
-			*/
-			double angle = -PI * get_rotation_angle(device) / 180;
-			double sign = copysign(1.0, AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target) * copysign(1.0, AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target);
-			double dith_total = sign * sqrt(AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target * AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target + AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target * AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target);
-			AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = dith_total * cos(angle);
-			AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = dith_total * sin(angle);
-			if (dith_x != AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target || dith_y != AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target) {
-				INDIGO_DRIVER_DEBUG(DRIVER_NAME,
-					"Dithering request altered as Dec dithering is disabled, requested X/Y: %.3f/%.3f calculated X/Y: %.3f/%.3f",
-					AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target,
-					AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target,
-					AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value,
-					AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value
-				);
-			}
-		} else {
-			if (dith_x != AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target || dith_y != AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target) {
-				INDIGO_DRIVER_DEBUG(DRIVER_NAME,
-					"Dithering requested X/Y: %.3f/%.3f",
-					AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value,
-					AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value
-				);
-			}
-		}
-		bool update_stats = false;
-		if (DEVICE_PRIVATE_DATA->reference->algorithm == centroid) {
-			AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = DEVICE_PRIVATE_DATA->reference->centroid_x + AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value;
-			AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = DEVICE_PRIVATE_DATA->reference->centroid_y + AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value;
-			update_stats = true;
-		}
-		/* Important: We compare dithering X and Y targets because values will be changed in case we dither in RA only and in this case
-		   every guider settings item update (not only dithering related) will trigger dithering. Changing guider settings may happen in
-		   the middle of the exposure.
-		*/
-		if ((int)AGENT_GUIDER_STATS_PHASE_ITEM->number.value == INDIGO_GUIDER_PHASE_GUIDING && (dith_x != AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target || dith_y != AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target)) {
-			double diff_x = fabs(AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value - dith_x);
-			double diff_y = fabs(AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value - dith_y);
-			DEVICE_PRIVATE_DATA->rmse_ra_sum =
-			DEVICE_PRIVATE_DATA->rmse_dec_sum =
-			DEVICE_PRIVATE_DATA->rmse_ra_s_sum =
-			DEVICE_PRIVATE_DATA->rmse_dec_s_sum = 0;
-			DEVICE_PRIVATE_DATA->rmse_ra_threshold = 1.5 * AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value + AGENT_GUIDER_SETTINGS_MIN_ERR_ITEM->number.value/2.0;
-			DEVICE_PRIVATE_DATA->rmse_dec_threshold = 1.5 * AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value + AGENT_GUIDER_SETTINGS_MIN_ERR_ITEM->number.value/2.0;
-			INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dithering RMSE RA threshold = %g, RMSE DEC threshold = %g ", DEVICE_PRIVATE_DATA->rmse_ra_threshold, DEVICE_PRIVATE_DATA->rmse_dec_threshold);
-			AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = round(1000 * fmax(fabs(diff_x), fabs(diff_y))) / 1000;
-			update_stats = true;
-		}
-		if (update_stats) {
-			indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
-		}
-		AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, NULL);
+		set_dither_offsets(device, property, NULL);
 		return INDIGO_OK;
 	} else if (indigo_property_match(AGENT_GUIDER_SETTINGS_PROPERTY, property)) {
 // -------------------------------------------------------------------------------- AGENT_GUIDER_SETTINGS
@@ -6047,6 +5972,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		if (AGENT_GUIDER_DITHER_PROPERTY->state != INDIGO_BUSY_STATE) {
 			indigo_property_copy_values(AGENT_GUIDER_DITHER_PROPERTY, property, false);
 			if (AGENT_GUIDER_DITHER_TRIGGER_ITEM->sw.value) {
+				DEVICE_PRIVATE_DATA->dither_trigger_generation = dither_generation(device);
 				AGENT_GUIDER_DITHER_PROPERTY->state = INDIGO_BUSY_STATE;
 				indigo_update_property(device, AGENT_GUIDER_DITHER_PROPERTY, NULL);
 				indigo_set_timer(device, 0, do_dither, NULL);
@@ -6211,6 +6137,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->received_image_size = 0;
 	dark_free(&DEVICE_PRIVATE_DATA->dark);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->dark_mutex);
+	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->dither_mutex);
 	indigo_safe_free(DEVICE_PRIVATE_DATA->stream_image);
 	DEVICE_PRIVATE_DATA->stream_image = NULL;
 	pthread_cond_destroy(&DEVICE_PRIVATE_DATA->stream_cond);

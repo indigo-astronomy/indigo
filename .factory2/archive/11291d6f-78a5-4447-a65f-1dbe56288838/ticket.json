@@ -1,0 +1,588 @@
+{
+  "schema_version": 1,
+  "ticket_id": "11291d6f-78a5-4447-a65f-1dbe56288838",
+  "revision": 33,
+  "title": "Preserve the Kepler solver bracket in indigocat_orbit_heliocentric()",
+  "description": "Follow up on the Lean 4 verification in ticket 3367b70d-01b7-429f-8dc8-41bba5d2d3de, indigo_libs/proofs/Kepler.lean and PROOFS.md section 12. Repair the universal Kepler iteration in indigo_libs/indigocat/indigocat_orbit.c without changing the public API or ABI.\n\nConfirmed defect\nThe tiny-step branch applies x -= step and exits before the ordinary proposal checks. A macOS arm64 diagnostic of the original C functions with Clang -O2 and also with -ffp-contract=off reproduced a one-ULP overshoot. Set q=0.9 AU, e=0, tp=2451545, JDE=2451572 and the other elements to zero. At iteration zero low=high=x=0.5160629685, step=-6.1679056923619811e-17 and x-step=0.51606296850000011. This violates containment in the computed bracket. No material position error was established.\n\nRelated proof limitation\nFor a nonfinite residual the loop assigns high=x without a reliable sign. Iter.overflow assumes the root is already at or below x. This is a conditional guarantee and no separate orbit error has been demonstrated.\n\nAcceptance\n1. Keep the finite unsigned anomaly inside the updated closed bracket on every successful iteration and exit, including tiny steps, collapsed or adjacent bounds and invalid proposals. Preserve accuracy near convergence. Avoid a large midpoint jump when a tiny update rounds to an endpoint. Keep the iteration bounded and distinguish exhaustion from proven convergence.\n2. Handle nonfinite residuals separately from nonfinite proposed steps. Only discard part of a bracket when justified. Establish the missing upper-bound condition or use a safe bounded fallback or documented failure behavior when a reliable sign cannot be recovered. Preserve period reduction, zero elapsed time, signed propagation and supported conic regimes.\n3. Reproduce the original failure before editing, record the same diagnostic after the fix and add a permanent regression in indigo_test/unit/test_indigocat_orbit.c or the appropriate harness. Observe the actual solver bracket and exit decision so the test detects the original failure even if final coordinates round identically. Cover nonfinite handling and run existing elliptic, parabolic, near-parabolic, hyperbolic, round-trip and reference ephemeris tests. Record results in the ticket.\n4. Update Kepler.lean and PROOFS.md section 12 to match the repaired C branches. Prove the strengthened tiny-step containment and revised fallback guarantees under explicit assumptions. Preserve the historical counterexample. Distinguish containment of a computed iterate from containment of the mathematical root and from binary64 position accuracy. Include the repaired obligations in the proof audit, replay python3 indigo_libs/proofs/verify.py, run configured Factory checks and obtain independent review.",
+  "type": "bug",
+  "discovered_at": "2026-12-31T11:01:43.902165Z",
+  "created_at": "2026-12-31T12:14:31.250052Z",
+  "status": "closed",
+  "branch": "ticket/11291d6f-78a5-4447-a65f-1dbe56288838",
+  "related_ticket_id": "3367b70d-01b7-429f-8dc8-41bba5d2d3de",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "463d5437-6572-492f-a787-03f79bcc026d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:19:12.859772Z",
+          "last_activity_at": "2026-12-31T12:29:46.326496Z",
+          "ended_at": "2026-12-31T12:29:46.326496Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 633466.724,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:19:12.859772Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/11291d6f-78a5-4447-a65f-1dbe56288838"
+        },
+        {
+          "at": "2026-12-31T12:29:46.326496Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 633466.724,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "670265d9-e606-49bd-9740-6e5e3e113e26",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "109819a2-a472-4879-a50b-5448ccca9bdb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:29:46.326596Z",
+          "last_activity_at": "2026-12-31T12:30:49.306549Z",
+          "ended_at": "2026-12-31T12:30:49.306549Z",
+          "outcome": {
+            "summary": "Reviewed all nine changed files at b5f7bb5223 against the ticket, including the unsigned bracket and stopping paths, nonfinite recovery, public API and ABI, test dependencies and assertions, and the Lean model, documentation and audit. Relied on the recorded macOS arm64 checks, diagnostic comparisons and Lean replay without rerunning them. No Linux, Windows or integration run. The proof assumes midpoint rounding properties, and mathematical root containment additionally requires a valid initial bracket and reliable finite signs. Binary64 positional accuracy remains outside the proof.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 62979.953,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:29:46.326596Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:30:49.306549Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed all nine changed files at b5f7bb5223 against the ticket, including the unsigned bracket and stopping paths, nonfinite recovery, public API and ABI, test dependencies and assertions, and the Lean model, documentation and audit. Relied on the recorded macOS arm64 checks, diagnostic comparisons and Lean replay without rerunning them. No Linux, Windows or integration run. The proof assumes midpoint rounding properties, and mathematical root containment additionally requires a valid initial bracket and reliable finite signs. Binary64 positional accuracy remains outside the proof."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed all nine changed files at b5f7bb5223 against the ticket, including the unsigned bracket and stopping paths, nonfinite recovery, public API and ABI, test dependencies and assertions, and the Lean model, documentation and audit. Relied on the recorded macOS arm64 checks, diagnostic comparisons and Lean replay without rerunning them. No Linux, Windows or integration run. The proof assumes midpoint rounding properties, and mathematical root containment additionally requires a valid initial bracket and reliable finite signs. Binary64 positional accuracy remains outside the proof.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 62979.953,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "33433c91-2fde-4f13-87d4-9784ad81b661",
+      "event": "ticket/created",
+      "at": "2026-12-31T12:14:31.251075Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "41a3acf4-35d5-460d-9498-8b04522f247c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T12:18:59.807913Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "1d24175e-6a79-4384-86a1-b87781a8c7cd",
+      "event": "task/progress",
+      "at": "2026-12-31T12:19:12.860066Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Implementation started on branch ticket/11291d6f-78a5-4447-a65f-1dbe56288838"
+    },
+    {
+      "event_id": "92ee2401-28e3-45f4-b242-395b2dd25587",
+      "event": "ticket/started",
+      "at": "2026-12-31T12:19:12.861694Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/11291d6f-78a5-4447-a65f-1dbe56288838",
+      "base": "master"
+    },
+    {
+      "event_id": "3b2feda8-bd8b-4ed2-9ca3-dc3713643aa7",
+      "event": "task/progress",
+      "at": "2026-12-31T12:19:35.527292Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Inspecting the Kepler C implementation, tests and Lean invariants before reproduction.",
+      "attempt_id": "463d5437-6572-492f-a787-03f79bcc026d",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "44ccd3ee-22f7-4fac-a36e-4477379e33d1",
+      "event": "task/progress",
+      "at": "2026-12-31T12:20:04.602170Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Reproducing the tiny-step overshoot on original C with Clang -O2 and -ffp-contract=off."
+    },
+    {
+      "event_id": "f0e9a2b9-f69a-409f-8b59-f251a3a29951",
+      "event": "task/progress",
+      "at": "2026-12-31T12:20:05.878898Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Measuring baseline orbit positions on 112,140 synthetic epochs and conic elements."
+    },
+    {
+      "event_id": "b8481b68-be83-435c-ac7b-515b5e465522",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:20:27.274214Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before editing, a diagnostic instrumenting the original prepare, Stumpff and heliocentric functions on macOS arm64 with Clang -O2 and again with -ffp-contract=off reproduced the defect for q=0.9, e=0, tp=2451545, JDE=2451572. Both runs reported iteration 0, low=high=x=0.5160629685, step=-6.1679056923619811e-17, exit=0.51606296850000011, inside=0. Plan: repeat the diagnostic, exercise the actual iteration in the unit harness, check public orbit references, replay Lean proofs and run the configured Factory checks.",
+      "tokens": null
+    },
+    {
+      "event_id": "43fdb5d1-22a1-4352-b59b-a977ca71e3ba",
+      "event": "task/progress",
+      "at": "2026-12-31T12:20:48.714018Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Implementing closed-bracket steps, sign-free probes and explicit solver outcomes."
+    },
+    {
+      "event_id": "0f21f7ab-0d0a-4977-b882-6cb5122f3d6e",
+      "event": "task/progress",
+      "at": "2026-12-31T12:21:32.241104Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Comparing revised and original positions on the same 112,140-case orbit grid."
+    },
+    {
+      "event_id": "9bde94ac-2396-46b0-820c-0db0f85c4480",
+      "event": "task/progress",
+      "at": "2026-12-31T12:21:39.555878Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Repeating the instrumented C diagnostic and checking recovery and exhaustion fixtures."
+    },
+    {
+      "event_id": "592c46cd-ee12-4843-94d1-0f8f6645fe53",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:21:47.806997Z",
+      "actor": "human/Peter Polakovic",
+      "text": "After the repair, the same Clang diagnostic with both flag sets reported iteration 0, low=high=x=0.5160629685, step=-6.1679056923619811e-17, proposal=0.51606296850000011, exit=0.5160629685, inside=1. X changed from 0.77009093908794557 AU to 0.77009093908794568 AU. Y and Z were unchanged. This demonstrates enclosure of the computed iterate, not a material orbit error.",
+      "tokens": null
+    },
+    {
+      "event_id": "cf1a2c40-490b-408c-8f5e-dbb203b3af69",
+      "event": "task/progress",
+      "at": "2026-12-31T12:21:47.940725Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Building libindigocat for the focused orbit tests and adding white-box branch coverage."
+    },
+    {
+      "event_id": "723e44f7-e8dc-47c8-93da-cf6997b6c044",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:21:50.138671Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Compared candidate public C positions with the original iteration from b99ff92f2 on macOS arm64, cc -O2 with default contraction and with -ffp-contract=off. Tested 112,140 cases per build across 10 perihelion distances from 0.01 to 30 AU, 14 eccentricities from 0 to 10 including 1 and 1 ± 1e-12, and 801 epochs around JD 2451545 covering signed offsets to about 49 years. All positions were finite. Each build changed 114 positions with largest relative position difference 1.88e-15 and largest absolute difference 5.64e-15 AU. Maximum relative conic residual remained 1.38e-12 or 1.54e-12 respectively. Across 8,010 circular cases the maximum relative difference against the analytic circular position was below 2e-15. These sampled comparisons do not prove an absolute accuracy guarantee.",
+      "tokens": null
+    },
+    {
+      "event_id": "103dce82-b31d-4b59-9a3d-2014e28237a1",
+      "event": "task/progress",
+      "at": "2026-12-31T12:23:07.227440Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Running the focused orbit tests and checking that the historical tiny-step mutation fails."
+    },
+    {
+      "event_id": "7297fac2-aead-48e3-b141-2a7f91e784a9",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:23:20.165997Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Native focused run passed 21/21 cases including both new regressions, elliptic, parabolic, near-parabolic, hyperbolic, signed round-trip, Barker and Horizons references. Compiling a temporary variant with the historical unguarded tiny assignment failed kepler_closed_bracket at its first state assertion. An initial sandboxed libusb dependency build failed after configure could not read the sysctl command-line limit. The approved unsandboxed rebuild passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "9345230e-6025-42a0-893f-39dffb0486c6",
+      "event": "task/progress",
+      "at": "2026-12-31T12:23:20.299363Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Modeling computed containment, sign-conditional root preservation and safe retries in Lean."
+    },
+    {
+      "event_id": "c078c31d-f21f-4807-8d3e-161970c2e337",
+      "event": "task/progress",
+      "at": "2026-12-31T12:24:13.174664Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Checking Kepler.lean with Lean 4.37.1 and warnings as errors."
+    },
+    {
+      "event_id": "d3c7b3f1-fd77-437d-a613-d967c216f1dd",
+      "event": "task/progress",
+      "at": "2026-12-31T12:24:48.096359Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Updating section 12 and auditing all Lean modules including the new Kepler witnesses."
+    },
+    {
+      "event_id": "c75a1737-6597-4175-a94e-a443303b0620",
+      "event": "task/progress",
+      "at": "2026-12-31T12:25:08.710600Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5d88c112-2bca-457b-839f-715ae8cee25e",
+      "event": "task/progress",
+      "at": "2026-12-31T12:25:08.755377Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5c2a24fb-d911-4829-b02d-875ff08d15aa",
+      "event": "task/progress",
+      "at": "2026-12-31T12:25:08.757933Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "756b41f8-d7e5-4312-bfe1-055ac88f0718",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:25:37.217144Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The iteration now lives in a noninstalled static-inline header shared by the library and unit test, keeping the public ABI unchanged. The solver clamps tiny updates, bisects other rejected proposals and probes toward low without cutting either bound on a nonfinite residual. Invalid inputs to the solver, stalled recovery and exhaustion produce NaN coordinates. No convergence is inferred from exhausting 100 iterations. Lean 4.37.1 replay via python3 indigo_libs/proofs/verify.py passed all 13 modules and their axiom dependencies, including eight additional required Kepler witnesses. Computed enclosure assumes the stated midpoint rounding properties. Mathematical root preservation also requires initial enclosure and reliable finite signs. No proof of binary64 positional accuracy is claimed. Xcode project syntax passed plutil -lint.",
+      "tokens": null
+    },
+    {
+      "event_id": "e2a09637-28c0-48a5-9943-1a2fe2205cc0",
+      "event": "task/progress",
+      "at": "2026-12-31T12:29:19.956373Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5d22d496-0e48-46f0-a372-3b02bec18676",
+      "event": "check/passed",
+      "at": "2026-12-31T12:29:19.959918Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b5f7bb52234f66cc305e708e28f8d3c3c6024c0b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7fd127cd-3db5-4c72-b7c5-e4cf78c9f67b",
+      "event": "task/progress",
+      "at": "2026-12-31T12:29:31.961854Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ea8ebe46-af13-4e02-b6eb-f0f247e953bf",
+      "text": "Confirmed 1,075 PASS lines in the unit log. Cleaning temporary diagnostics and test binaries."
+    },
+    {
+      "event_id": "dd1d70c1-02f7-4da0-8cae-a37d6d1df96a",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:29:38.387787Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Configured flow check passed whitespace and unit on tree 585ebe27c7d07d9f880a3d1692122fa31591bbd0. The native log includes 1,075 PASS lines, both new Kepler regressions, round-trip, Barker and all orbit reference tests. The test target and temporary diagnostic files were cleaned and the worktree is clean. Tested on macOS arm64. No Linux, Windows, hardware or full integration run was performed.",
+      "tokens": null
+    },
+    {
+      "event_id": "71e63922-eae3-4554-af1b-d8e5130c712f",
+      "event": "task/progress",
+      "at": "2026-12-31T12:29:46.326657Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "670265d9-e606-49bd-9740-6e5e3e113e26",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6fd2a778-b1a0-4f94-882b-3f7a924e0da8",
+      "event": "review/started",
+      "at": "2026-12-31T12:29:46.327976Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "6ec500ec-a791-490e-a8ab-20803b983295",
+      "event": "task/progress",
+      "at": "2026-12-31T12:30:07.551443Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "670265d9-e606-49bd-9740-6e5e3e113e26",
+      "text": "Reviewing the Kepler iteration, finite guard branches and API compatibility.",
+      "attempt_id": "109819a2-a472-4879-a50b-5448ccca9bdb",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "976fbd54-cfff-48b2-a070-1cb687a5d653",
+      "event": "task/progress",
+      "at": "2026-12-31T12:30:21.915123Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "670265d9-e606-49bd-9740-6e5e3e113e26",
+      "text": "Matching the regression assertions and Lean invariants against each branch of the C solver."
+    },
+    {
+      "event_id": "8f7189ad-e11d-4269-b949-02ab23fff98a",
+      "event": "task/progress",
+      "at": "2026-12-31T12:30:44.814394Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "670265d9-e606-49bd-9740-6e5e3e113e26",
+      "text": "Lean models the repaired branches. Root enclosure assumes a valid bracket and reliable signs."
+    },
+    {
+      "event_id": "9095cb0f-510b-4206-915a-6d6959352bb3",
+      "event": "task/progress",
+      "at": "2026-12-31T12:30:49.306658Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "670265d9-e606-49bd-9740-6e5e3e113e26",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e2971877-ad65-4b0c-b504-bf8041bb74e4",
+      "event": "review/passed",
+      "at": "2026-12-31T12:30:49.308119Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "670265d9-e606-49bd-9740-6e5e3e113e26",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b5f7bb52234f66cc305e708e28f8d3c3c6024c0b",
+      "returned": 0
+    },
+    {
+      "event_id": "8d7091aa-9344-4def-8eb6-1cbd6e1159db",
+      "event": "ticket/closed",
+      "at": "2026-12-31T12:37:10.269206Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T12:37:10.269175Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "231e7e71e495f574ba258af778f5022a97ce737d"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b5f7bb52234f66cc305e708e28f8d3c3c6024c0b",
+        "tree": "585ebe27c7d07d9f880a3d1692122fa31591bbd0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:25:08.754502Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/11291d6f-78a5-4447-a65f-1dbe56288838/585ebe27c7d0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b5f7bb52234f66cc305e708e28f8d3c3c6024c0b",
+        "tree": "585ebe27c7d07d9f880a3d1692122fa31591bbd0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:29:19.954110Z",
+        "duration_s": 251.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/11291d6f-78a5-4447-a65f-1dbe56288838/585ebe27c7d0-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed all nine changed files at b5f7bb5223 against the ticket, including the unsigned bracket and stopping paths, nonfinite recovery, public API and ABI, test dependencies and assertions, and the Lean model, documentation and audit. Relied on the recorded macOS arm64 checks, diagnostic comparisons and Lean replay without rerunning them. No Linux, Windows or integration run. The proof assumes midpoint rounding properties, and mathematical root containment additionally requires a valid initial bracket and reliable finite signs. Binary64 positional accuracy remains outside the proof.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "b5f7bb52234f66cc305e708e28f8d3c3c6024c0b",
+        "tree": "585ebe27c7d07d9f880a3d1692122fa31591bbd0",
+        "at": "2026-12-31T12:30:49.306423Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T12:20:27.272923Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Before editing, a diagnostic instrumenting the original prepare, Stumpff and heliocentric functions on macOS arm64 with Clang -O2 and again with -ffp-contract=off reproduced the defect for q=0.9, e=0, tp=2451545, JDE=2451572. Both runs reported iteration 0, low=high=x=0.5160629685, step=-6.1679056923619811e-17, exit=0.51606296850000011, inside=0. Plan: repeat the diagnostic, exercise the actual iteration in the unit harness, check public orbit references, replay Lean proofs and run the configured Factory checks.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:21:47.805190Z",
+        "actor": "human/Peter Polakovic",
+        "text": "After the repair, the same Clang diagnostic with both flag sets reported iteration 0, low=high=x=0.5160629685, step=-6.1679056923619811e-17, proposal=0.51606296850000011, exit=0.5160629685, inside=1. X changed from 0.77009093908794557 AU to 0.77009093908794568 AU. Y and Z were unchanged. This demonstrates enclosure of the computed iterate, not a material orbit error.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:21:50.137194Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Compared candidate public C positions with the original iteration from b99ff92f2 on macOS arm64, cc -O2 with default contraction and with -ffp-contract=off. Tested 112,140 cases per build across 10 perihelion distances from 0.01 to 30 AU, 14 eccentricities from 0 to 10 including 1 and 1 ± 1e-12, and 801 epochs around JD 2451545 covering signed offsets to about 49 years. All positions were finite. Each build changed 114 positions with largest relative position difference 1.88e-15 and largest absolute difference 5.64e-15 AU. Maximum relative conic residual remained 1.38e-12 or 1.54e-12 respectively. Across 8,010 circular cases the maximum relative difference against the analytic circular position was below 2e-15. These sampled comparisons do not prove an absolute accuracy guarantee.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:23:20.164426Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Native focused run passed 21/21 cases including both new regressions, elliptic, parabolic, near-parabolic, hyperbolic, signed round-trip, Barker and Horizons references. Compiling a temporary variant with the historical unguarded tiny assignment failed kepler_closed_bracket at its first state assertion. An initial sandboxed libusb dependency build failed after configure could not read the sysctl command-line limit. The approved unsandboxed rebuild passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:25:37.214929Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The iteration now lives in a noninstalled static-inline header shared by the library and unit test, keeping the public ABI unchanged. The solver clamps tiny updates, bisects other rejected proposals and probes toward low without cutting either bound on a nonfinite residual. Invalid inputs to the solver, stalled recovery and exhaustion produce NaN coordinates. No convergence is inferred from exhausting 100 iterations. Lean 4.37.1 replay via python3 indigo_libs/proofs/verify.py passed all 13 modules and their axiom dependencies, including eight additional required Kepler witnesses. Computed enclosure assumes the stated midpoint rounding properties. Mathematical root preservation also requires initial enclosure and reliable finite signs. No proof of binary64 positional accuracy is claimed. Xcode project syntax passed plutil -lint.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:29:38.386123Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Configured flow check passed whitespace and unit on tree 585ebe27c7d07d9f880a3d1692122fa31591bbd0. The native log includes 1,075 PASS lines, both new Kepler regressions, round-trip, Barker and all orbit reference tests. The test target and temporary diagnostic files were cleaned and the worktree is clean. Tested on macOS arm64. No Linux, Windows, hardware or full integration run was performed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "231e7e71e495f574ba258af778f5022a97ce737d",
+      "tree": "585ebe27c7d07d9f880a3d1692122fa31591bbd0",
+      "base": "master",
+      "at": "2026-12-31T12:37:10.141442Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T12:14:31.250052Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T12:18:59.807785Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 696446.677,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 39,
+    "sha256": "e79acae071731fd84370fd1832efba9be6e9a3b87dc5f44dff99b075a4b49451"
+  }
+}

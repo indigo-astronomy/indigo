@@ -1012,6 +1012,68 @@ static planner_sky_check exact_check(const planner_task *task, const planner_sky
 	return planner_sky_check_point(task, settings, &state, target->valid ? &sample : NULL);
 }
 
+// At this site the first sample is at the zenith to within 0.0000001°.
+// Rounding the sine of the altitude outside [-1, 1] used to hide the altitude violation.
+static void zenith_altitude_gap(void) {
+	const planner_site site = { 47.1311227, 18.4952153, 140 };
+	const planner_site opposite = { -47.1311227, -161.5047847, 140 };
+	time_t t0 = at("2026-11-28T20:16:45Z");
+	planner_task *task = parse("// @target 02:00:00 +47:00:06\n// @altitude 20 89.95\n// @duration 00:01:00\n// @twilight none\n");
+	ASSERT_TRUE(task != NULL);
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_sky_grid *grid = planner_sky_grid_new(&site, t0, t0 + 120);
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	ASSERT_NEAR(90, track->sample[0].altitude, 0.00001);
+	ASSERT_EQ_INT(PLANNER_SKY_ABOVE_ALTITUDE, planner_sky_check_run(track, t0, t0 + 60, t0 + 120, NULL));
+	ASSERT_FALSE(planner_exec_runnable(task, &site, &settings, t0));
+	planner_sky_span *spans;
+	ASSERT_EQ_INT(1, planner_sky_track_spans(track, t0 + 120, &spans));
+	ASSERT_EQ_TIME(t0 + 18, spans[0].start);
+	ASSERT_EQ_TIME(t0 + 120, spans[0].end);
+	ASSERT_TRUE(planner_exec_runnable(task, &site, &settings, spans[0].start));
+	planner_sky_state state;
+	planner_sky_sample sample;
+	planner_sky_state_at(&opposite, t0, &state);
+	planner_sky_sample_at(&opposite, &track->target, &state, &sample);
+	ASSERT_NEAR(-90, sample.altitude, 0.00001);
+	ASSERT_EQ_INT(PLANNER_SKY_BELOW_HORIZON, planner_sky_check_point(task, &settings, &state, &sample));
+	indigo_safe_free(spans);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
+// The Moon stays up. Each limit alone opens the interval in the middle of
+// the minute, with either interpolated or directly computed ephemerides.
+static void subminute_moon_limits(void) {
+	const char *headers[] = {
+		"// @moon_illumination 75.904\n",
+		"// @target 02:00:00 +43:01:15\n// @moon_separation 81.55\n",
+		"// @target 02:00:00 +43:01:15\n// @moon_separation 120.263 width 7\n"
+	};
+	time_t t0 = at("2026-11-28T20:16:45Z");
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	for (int i = 0; i < (int)(sizeof(headers) / sizeof(headers[0])); i++) {
+		planner_task *task = parse(headers[i]);
+		ASSERT_TRUE(task != NULL);
+		for (int length = 59; length <= 60; length++) {
+			planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, t0 + length);
+			planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+			planner_sky_span *spans;
+			ASSERT_EQ_INT(1, planner_sky_track_spans(track, t0 + length, &spans));
+			ASSERT_TRUE(t0 < spans[0].start && spans[0].start < t0 + length);
+			ASSERT_EQ_TIME(t0 + length, spans[0].end);
+			for (time_t t = t0; t <= t0 + length; t++) {
+				ASSERT_EQ_INT(t >= spans[0].start, exact_check(task, &settings, &track->target, t) == PLANNER_SKY_OK);
+			}
+			indigo_safe_free(spans);
+			planner_sky_track_free(track);
+			planner_sky_grid_free(grid);
+		}
+		planner_task_free(task);
+	}
+}
+
 static void span_opens_in_final_partial_interval(void) {
 	time_t t0 = at("2026-11-28T19:00:00Z");
 	planner_task *task = parse("// @twilight none\n// @window 2026-11-28T19:00:30Z -\n");
@@ -1025,6 +1087,53 @@ static void span_opens_in_final_partial_interval(void) {
 	ASSERT_EQ_INT(1, planner_sky_track_spans(track, t0 + 45, &spans));
 	ASSERT_EQ_TIME(t0 + 30, spans[0].start);
 	ASSERT_EQ_TIME(t0 + 45, spans[0].end);
+	indigo_safe_free(spans);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
+static void subminute_nightly_gap(void) {
+	// Both grid points pass, with 59 excluded seconds between them.
+	time_t t0 = at("2026-11-29T00:00:00Z");
+	planner_task *task = parse("// @twilight none\n// @window 00:01 00:00\n");
+	ASSERT_TRUE(task != NULL);
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, t0 + 60);
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	ASSERT_EQ_INT(PLANNER_SKY_OUTSIDE_NIGHTLY_WINDOW, planner_sky_check_run(track, t0, t0 + 60, t0 + 60, NULL));
+	planner_sky_span *spans;
+	ASSERT_EQ_INT(2, planner_sky_track_spans(track, t0 + 60, &spans));
+	ASSERT_EQ_TIME(t0, spans[0].start);
+	ASSERT_EQ_TIME(t0, spans[0].end);
+	ASSERT_EQ_TIME(t0 + 60, spans[1].start);
+	ASSERT_EQ_TIME(t0 + 60, spans[1].end);
+	indigo_safe_free(spans);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
+static void subminute_opening_in_partial_cell(void) {
+	// Place a very narrow ordinary hour-angle interval around the fifth second, far from the midpoint.
+	time_t t0 = at("2026-11-28T20:21:37Z");
+	planner_task *task = parse("// @target 02:00:00 +30:00:00\n// @hour_angle -1 1\n");
+	ASSERT_TRUE(task != NULL);
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, t0 + 45);
+	planner_sky_target target;
+	planner_sky_target_prepare(task, &bratislava, t0, &target);
+	planner_sky_state state;
+	planner_sky_state_at(&bratislava, t0 + 5, &state);
+	planner_sky_sample sample;
+	planner_sky_sample_at(&bratislava, &target, &state, &sample);
+	task->hour_angle_from = sample.hour_angle - 0.00005;
+	task->hour_angle_to = sample.hour_angle + 0.00005;
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	planner_sky_span *spans;
+	ASSERT_EQ_INT(1, planner_sky_track_spans(track, t0 + 45, &spans));
+	ASSERT_EQ_TIME(t0 + 5, spans[0].start);
+	ASSERT_EQ_TIME(t0 + 5, spans[0].end);
 	indigo_safe_free(spans);
 	planner_sky_track_free(track);
 	planner_sky_grid_free(grid);
@@ -1359,6 +1468,10 @@ int main(void) {
 		{ "target_geometry_on_the_grid", target_geometry_on_the_grid },
 		{ "runs_hold_every_constraint_for_the_whole_run", runs_hold_every_constraint_for_the_whole_run },
 		{ "spans_match_runs_and_the_series", spans_match_runs_and_the_series },
+		{ "zenith_altitude_gap", zenith_altitude_gap },
+		{ "subminute_moon_limits", subminute_moon_limits },
+		{ "subminute_nightly_gap", subminute_nightly_gap },
+		{ "subminute_opening_in_partial_cell", subminute_opening_in_partial_cell },
 		{ "span_opens_in_final_partial_interval", span_opens_in_final_partial_interval },
 		{ "results_do_not_depend_on_the_time_zone", results_do_not_depend_on_the_time_zone },
 		{ "orbit_positions_and_rates_match_horizons", orbit_positions_and_rates_match_horizons },

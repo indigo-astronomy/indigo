@@ -1,0 +1,931 @@
+{
+  "schema_version": 1,
+  "ticket_id": "29fa41ec-e3d7-4861-91fb-e4666b81b918",
+  "revision": 56,
+  "title": "Planner can accept a run above the altitude limit and miss valid intervals at dusk or moonrise",
+  "description": "Reproduced on Planner 0x0300001B (2a177878e) with planner_plan, planner_exec_runnable and point checks at every integer second through the horizon. Site 48.15 N 17.11 E 140 m, global altitude 20..90, nautical night, zero offsets, ordinary single COMPACT task, UTC 2026-11-28, no window or hour angle.\n\nAt t0 20:16:45, @target 02:00:00 +48:01:00, @altitude 20 89.95, @duration 00:10:00, the plan starts immediately and the execution gate accepts it. The target exceeds the limit at +315..+350 inclusive, reaching 89.9926319 degrees at +330. First valid start +351. With duration 00:05:30 the same start is planned but rejected by the gate. Also reproduced with 00:05:30, @target 02:00:00 +43:01:15 and @altitude 20 85 (fails +311..+347, first valid +348).\n\nFive skipped 10-second tasks with runnable alternatives. At 16:53:00 with @twilight astronomical, @target 21:22:20 -10:00:00 and @altitude 30 are valid at +24..+44. @target 20:51:15 -10:00:00 and @airmass 2 are valid at +24..+47. At 19:10:25, @target 05:29:00 +20:00:00 and @airmass 2 are valid at +18..+36 for each of @moon_illumination 50, @moon_separation 50 and @moon_separation 60 width 20 separately.\n\nIn all eight cases refine_cell leaves two changes within one minute undetected. A standalone Lean 4.37.1 check using the measured traces with FeasibleSpans and EarliestStart confirms the invalid or missing placement and the earliest per-second alternatives. Investigate correcting both span construction and execution checks, cover these cases with regression tests and update the Lean proof and its assumptions. No hardware run.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-31T12:23:37.630340Z",
+  "status": "closed",
+  "branch": "ticket/29fa41ec-e3d7-4861-91fb-e4666b81b918",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a0a78e7d-ff25-4936-b686-8e9b7f2f416b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:37:34.812856Z",
+          "last_activity_at": "2026-12-31T12:49:35.742666Z",
+          "ended_at": "2026-12-31T12:49:35.742666Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 720929.81,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a31b3dd8-d042-4538-be14-2954d2b684d8",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:51:32.656160Z",
+          "last_activity_at": "2026-12-31T12:55:55.953595Z",
+          "ended_at": "2026-12-31T12:55:55.953595Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 263297.435,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:37:34.812856Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/29fa41ec-e3d7-4861-91fb-e4666b81b918"
+        },
+        {
+          "at": "2026-12-31T12:49:35.742666Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-31T12:51:32.656160Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-31T12:55:55.953595Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 984227.245,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4522d155-30d6-4ce8-9725-ce1b9902c551",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-31T12:49:35.742819Z",
+          "last_activity_at": "2026-12-31T12:51:32.656070Z",
+          "ended_at": "2026-12-31T12:51:32.656070Z",
+          "outcome": {
+            "summary": "indigo_agent_planner_sky.c (planner_sky_sample_at, refine_cell near line 881): A zenith sample can be NaN from roundoff in the asin input of indigo_equatorial_to_hotizontal. This makes all altitude comparisons and the new reach test false. A targeted probe on 8f1277ac7 at UTC 2026-11-28 20:16:45, site 47.1311227 N 18.4952153 E 140 m, global altitude 20..90, @target 02:00:00 +47:00:06, @altitude 20 89.95, @twilight none, @duration 00:01:00, gives altitude NaN at +0 and 89.8295 at +60. The +1 point fails the altitude limit but spans returns [0,120], check_run [0,60] passes and planner_exec_runnable accepts the run. Ensure altitude is finite at zenith and nadir before both point and refinement checks for valid positions, for example by a bounded altitude fallback in Planner, and cover this with a regression checking the gap and gate. Probe source in /private/tmp/sky-review-29fa.17JZdd5s/zenith.c.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 116913.251,
+          "tokens": null
+        },
+        {
+          "attempt_id": "859d08bd-76d8-44be-8044-3163937971c6",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:55:55.953684Z",
+          "last_activity_at": "2026-12-31T12:56:21.884849Z",
+          "ended_at": "2026-12-31T12:56:21.884849Z",
+          "outcome": {
+            "summary": "Reviewed the full candidate and rechecked the delta from 8f1277ac7, including the clamped zenith distance fallback for target, Sun and Moon, the zenith and nadir regression and design notes. Reviewed timing evidence, the eight placements, execution gates, span and latest-start logic, and Lean coverage assumptions. Reused the recorded whitespace and unit results, probe evidence and Lean verification for 27de56016. Numerical bounds and ephemeris accuracy lie outside the discrete proof. Evidence is limited to macOS arm64 with no hardware.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 25931.165,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:49:35.742819Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:51:32.656070Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "indigo_agent_planner_sky.c (planner_sky_sample_at, refine_cell near line 881): A zenith sample can be NaN from roundoff in the asin input of indigo_equatorial_to_hotizontal. This makes all altitude comparisons and the new reach test false. A targeted probe on 8f1277ac7 at UTC 2026-11-28 20:16:45, site 47.1311227 N 18.4952153 E 140 m, global altitude 20..90, @target 02:00:00 +47:00:06, @altitude 20 89.95, @twilight none, @duration 00:01:00, gives altitude NaN at +0 and 89.8295 at +60. The +1 point fails the altitude limit but spans returns [0,120], check_run [0,60] passes and planner_exec_runnable accepts the run. Ensure altitude is finite at zenith and nadir before both point and refinement checks for valid positions, for example by a bounded altitude fallback in Planner, and cover this with a regression checking the gap and gate. Probe source in /private/tmp/sky-review-29fa.17JZdd5s/zenith.c."
+        },
+        {
+          "at": "2026-12-31T12:55:55.953684Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:56:21.884849Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed the full candidate and rechecked the delta from 8f1277ac7, including the clamped zenith distance fallback for target, Sun and Moon, the zenith and nadir regression and design notes. Reviewed timing evidence, the eight placements, execution gates, span and latest-start logic, and Lean coverage assumptions. Reused the recorded whitespace and unit results, probe evidence and Lean verification for 27de56016. Numerical bounds and ephemeris accuracy lie outside the discrete proof. Evidence is limited to macOS arm64 with no hardware."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed the full candidate and rechecked the delta from 8f1277ac7, including the clamped zenith distance fallback for target, Sun and Moon, the zenith and nadir regression and design notes. Reviewed timing evidence, the eight placements, execution gates, span and latest-start logic, and Lean coverage assumptions. Reused the recorded whitespace and unit results, probe evidence and Lean verification for 27de56016. Numerical bounds and ephemeris accuracy lie outside the discrete proof. Evidence is limited to macOS arm64 with no hardware.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 142844.416,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "77bb7098-6a0d-4cc4-8521-3cbf414aa945",
+      "event": "ticket/created",
+      "at": "2026-12-31T12:23:37.631207Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1a12d779-1f69-4d6f-8e9f-7bd0d1988a86",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T12:37:19.794403Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b7452b91-3f56-457a-94cf-f466addfc4eb",
+      "event": "task/progress",
+      "at": "2026-12-31T12:37:34.813373Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Implementation started on branch ticket/29fa41ec-e3d7-4861-91fb-e4666b81b918"
+    },
+    {
+      "event_id": "c345192b-8187-4d70-8610-7a1fdb242382",
+      "event": "ticket/started",
+      "at": "2026-12-31T12:37:34.816115Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/29fa41ec-e3d7-4861-91fb-e4666b81b918",
+      "base": "master"
+    },
+    {
+      "event_id": "791d2625-16d6-4468-ad0a-84a9269a35ec",
+      "event": "task/progress",
+      "at": "2026-12-31T12:37:42.661191Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Launching implementer for the eight astronomical sampling regressions and Lean verification.",
+      "attempt_id": "a0a78e7d-ff25-4936-b686-8e9b7f2f416b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c67fc764-cecb-40ba-ba92-67bc608f8842",
+      "event": "task/progress",
+      "at": "2026-12-31T12:38:10.207107Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Inspecting feasibility, proof contracts and the eight regression traces",
+      "attempt_id": "a0a78e7d-ff25-4936-b686-8e9b7f2f416b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e50780b9-7302-4d21-8937-21c85d0c20a6",
+      "event": "task/progress",
+      "at": "2026-12-31T12:38:20.352394Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Replaying the baseline C and Lean traces for all eight cases on macOS arm64"
+    },
+    {
+      "event_id": "eda12895-c7d0-474d-a1f8-c53956ad316e",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:39:05.912765Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduced all eight failures and earliest alternatives on macOS arm64 with a temporary copy of replay.sh using the primary build/lib and Lean 4.37.1. Two immediate placements fail the gate, one passes across a 36-second altitude violation, and five tasks have no placement. Plan: check real plans, spans, off-grid run checks, execution and latest starts against the second-by-second traces, bound each point constraint over each cell, update the Lean coverage proof and guides, then run unit and proof checks. No hardware run.",
+      "tokens": null
+    },
+    {
+      "event_id": "0ca06c06-8fc6-4ea2-9025-9d4a34645f22",
+      "event": "task/progress",
+      "at": "2026-12-31T12:39:17.406822Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Building the ticket library and running the baseline Planner unit tests"
+    },
+    {
+      "event_id": "28a49e5a-bf7f-4a23-ab4c-494b57e041e6",
+      "event": "task/progress",
+      "at": "2026-12-31T12:40:03.874631Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Adding COMPACT, point trace, run gate and latest-start assertions for the eight cases"
+    },
+    {
+      "event_id": "91edfb2c-89f7-4d27-98b1-b6e7bf381731",
+      "event": "task/progress",
+      "at": "2026-12-31T12:40:50.046212Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Checking that the new COMPACT regression fails against the original planner"
+    },
+    {
+      "event_id": "1a5c9b9b-241f-4dde-ac89-b7e73162a018",
+      "event": "task/progress",
+      "at": "2026-12-31T12:41:41.177757Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Bounding the sky constraints in each cell and removing the single-transition bisection"
+    },
+    {
+      "event_id": "b52fb192-bac4-4424-b9b6-a6adb30bb2ae",
+      "event": "task/progress",
+      "at": "2026-12-31T12:41:46.763559Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Running the fixed Planner unit binary against all eight cases and timing budgets"
+    },
+    {
+      "event_id": "eba49f1b-35df-4f7d-90c1-dfcf51232a89",
+      "event": "task/progress",
+      "at": "2026-12-31T12:42:29.696696Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Updating FeasibleSpans to prove exact run and span coverage without bisection"
+    },
+    {
+      "event_id": "3c6cd42e-e70b-426d-bd9f-c306e3f777aa",
+      "event": "task/progress",
+      "at": "2026-12-31T12:42:29.835286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Checking the revised model with Lean 4.37.1 and warnings as errors"
+    },
+    {
+      "event_id": "0027c44c-2637-4b04-bf59-ce26a741036e",
+      "event": "task/progress",
+      "at": "2026-12-31T12:43:57.699447Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Measuring isolated Moon limit transitions and the refined intervals for the Lean trace fixtures"
+    },
+    {
+      "event_id": "15c1ac97-16da-4d94-9389-fb2f0e0d5e86",
+      "event": "task/progress",
+      "at": "2026-12-31T12:44:18.100191Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Adding isolated illumination and separation tests with and without interpolation"
+    },
+    {
+      "event_id": "eeb340aa-c321-4225-b468-fa3dd8ede639",
+      "event": "task/progress",
+      "at": "2026-12-31T12:44:18.927809Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Running sky unit cases and comparing isolated Moon transitions with direct series values"
+    },
+    {
+      "event_id": "dc7c3ce5-cd6a-4007-80f4-ab846f647f9b",
+      "event": "task/progress",
+      "at": "2026-12-31T12:44:41.202798Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Checking corrected COMPACT starts and original run rejections on the measured Lean traces"
+    },
+    {
+      "event_id": "fa351c43-fd77-466a-9e9d-1629d0597d49",
+      "event": "task/progress",
+      "at": "2026-12-31T12:45:34.264120Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Updating the guide, design limitations and Lean assumptions for whole-run sampling"
+    },
+    {
+      "event_id": "ff9c92e0-e531-4666-8380-a038690df489",
+      "event": "task/progress",
+      "at": "2026-12-31T12:45:40.287636Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Running all 24 Planner proof modules and their axiom audit with Lean 4.37.1"
+    },
+    {
+      "event_id": "b06e7b3c-af2b-4455-b121-7d24cf074a58",
+      "event": "task/progress",
+      "at": "2026-12-31T12:45:52.229641Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6d0b6e93-81df-4617-97f5-5959b4861920",
+      "event": "task/progress",
+      "at": "2026-12-31T12:45:52.253672Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "7994308b-ea64-4139-b4df-87e729a9c97e",
+      "event": "task/progress",
+      "at": "2026-12-31T12:45:52.255745Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5746897b-d6e7-4ed4-9d38-0fb7dbd50ef9",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:46:14.885185Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before the fix, the new subminute_sky_constraints test failed on the first placement (+0 instead of +348). With Planner 3.0.0.28 the planning and sky unit binaries passed. All eight real COMPACT plans start at +348/+351/+351/+24/+24/+18/+18/+18 s. The gate rejects the original starts and accepts the corrected ones. Every second of the full horizons agrees with the recorded traces. The separate Moon-only boundaries match direct series checks in both 59 and 60 s cells. Mixed 128-task test 126.0 ms (1.89 times reference, limit 4), polar COMPACT/ALTITUDE 160.1/163.4 ms (69.1 ms reference, limit 10 times). Lean 4.37.1 verify.py passed all 24 modules and the axiom audit, including revised FeasibleSpans. Proof assumes conservative numerical envelopes and measured traces, with integer seconds only. macOS arm64, no other OS or hardware validation. Sandboxed libusb configuration and Git index writes required rerunning outside the sandbox.",
+      "tokens": null
+    },
+    {
+      "event_id": "7aac5908-ffd0-40aa-8e1a-b927468a018e",
+      "event": "task/progress",
+      "at": "2026-12-31T12:49:24.555362Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8ab5ea11-707c-41ce-b7f9-28f170a2e665",
+      "event": "check/passed",
+      "at": "2026-12-31T12:49:24.559437Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8f1277ac7f0a1ab2664771102f3ce833e4dc9f35",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "9c75bd99-9b92-444a-b805-6a17ff4d151a",
+      "event": "task/progress",
+      "at": "2026-12-31T12:49:35.742906Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "348cc54d-dee5-4c95-8c41-0ec431ae0235",
+      "event": "review/started",
+      "at": "2026-12-31T12:49:35.744428Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "689d620e-3233-4c11-b56d-aab4ae823a31",
+      "event": "task/progress",
+      "at": "2026-12-31T12:49:38.604404Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Launching independent review of the tested Planner implementation and Lean proof.",
+      "attempt_id": "4522d155-30d6-4ce8-9725-ce1b9902c551",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "04d59185-b06b-4afc-b4f5-61b8ff7c3034",
+      "event": "task/progress",
+      "at": "2026-12-31T12:50:02.579654Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Reviewing Planner cell bounds, point predicates and execution checks",
+      "attempt_id": "4522d155-30d6-4ce8-9725-ce1b9902c551",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e0383659-6c4e-4dd4-bf5b-27e053405075",
+      "event": "task/progress",
+      "at": "2026-12-31T12:50:28.748332Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Comparing the discrete Lean model and traces with the eight C cases and guides"
+    },
+    {
+      "event_id": "7f3ac371-4247-4b52-b0bf-82ee3da42e7a",
+      "event": "task/progress",
+      "at": "2026-12-31T12:50:48.535505Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Probing a new exact-zenith case for a possible nonfinite altitude in the cell test"
+    },
+    {
+      "event_id": "5bde7945-c832-454c-a186-82ccdc7f5fa4",
+      "event": "task/progress",
+      "at": "2026-12-31T12:51:09.718598Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Check command-1 started: cc -I. -Iindigo_libs -Ibuild/include /private/tmp/sky-review-29fa.17JZdd5s/zenith.c build/drivers/indigo_agent_planner.a -Lbuild/lib -lindigo -lindigo"
+    },
+    {
+      "event_id": "51e2aa09-8b82-4332-81f8-82f0bb9badf7",
+      "event": "task/progress",
+      "at": "2026-12-31T12:51:10.123265Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Check command-1 failed: exit code 1"
+    },
+    {
+      "event_id": "fb0d8a60-9d5c-41f6-b147-0767560f5dea",
+      "event": "check/failed",
+      "at": "2026-12-31T12:51:10.127252Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8f1277ac7f0a1ab2664771102f3ce833e4dc9f35",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "652591cb-e75e-4420-8a08-08567a989a0c",
+      "event": "task/progress",
+      "at": "2026-12-31T12:51:23.136457Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Confirmed a NaN at zenith skips the cap despite a failed +1 s check. Lean assumes finite bounds."
+    },
+    {
+      "event_id": "c3d59176-8718-414b-aa3d-7b3a28351868",
+      "event": "task/progress",
+      "at": "2026-12-31T12:51:32.656155Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "28472e39-275a-42ab-9d6a-3050e36ce9ce",
+      "event": "task/progress",
+      "at": "2026-12-31T12:51:32.656180Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "3ee41a06-c3c4-460b-9a42-1fa1eabdb02d",
+      "event": "review/changes_requested",
+      "at": "2026-12-31T12:51:32.657430Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "8f1277ac7f0a1ab2664771102f3ce833e4dc9f35",
+      "returned": 0
+    },
+    {
+      "event_id": "6b70af3e-11b8-48ba-8ded-77ce08350b19",
+      "event": "task/progress",
+      "at": "2026-12-31T12:52:04.520515Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Reproducing the reviewer's exact zenith failure and checking shared altitude calculations",
+      "attempt_id": "a31b3dd8-d042-4538-be14-2954d2b684d8",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b0afb7a2-a174-4126-a3ea-ef398114c9ca",
+      "event": "task/progress",
+      "at": "2026-12-31T12:52:35.544694Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Adding a regression for the zenith gate failure and its opposite-site nadir"
+    },
+    {
+      "event_id": "48c665d6-3918-4e0f-a1ad-906eb3c79c44",
+      "event": "task/progress",
+      "at": "2026-12-31T12:52:40.727903Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Checking the new exact zenith regression against the reviewed candidate"
+    },
+    {
+      "event_id": "1768d1aa-89b2-40b9-a502-82ea31b01516",
+      "event": "task/progress",
+      "at": "2026-12-31T12:52:56.288526Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Sharing a clamped zenith-distance fallback across Planner target, Moon and Sun altitudes"
+    },
+    {
+      "event_id": "a136dc45-9c60-4cf0-90e6-7a0a0786337d",
+      "event": "task/progress",
+      "at": "2026-12-31T12:53:00.524251Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Rerunning the exact zenith and nadir regression and the independent review probe"
+    },
+    {
+      "event_id": "3358cc82-735d-40af-afc1-55f6a2463d2b",
+      "event": "task/progress",
+      "at": "2026-12-31T12:53:08.205656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "018d1303-f0a3-4339-b82c-4f7ed6f90f75",
+      "event": "task/progress",
+      "at": "2026-12-31T12:53:08.229578Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8428d855-4b18-4a4e-b77d-9c994e59bddf",
+      "event": "task/progress",
+      "at": "2026-12-31T12:53:08.231991Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9dace8b8-d464-420f-b6b8-268dc8770568",
+      "event": "task/progress",
+      "at": "2026-12-31T12:53:08.383517Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Rechecking the unchanged Lean modules alongside the final Factory candidate"
+    },
+    {
+      "event_id": "d760b605-93d8-4fc1-88b9-9cae788033fa",
+      "event": "task/progress",
+      "at": "2026-12-31T12:53:30.625138Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Checking shared Sun and Moon altitude fallback at both zenith and nadir with direct ephemerides"
+    },
+    {
+      "event_id": "b2055095-6fa7-4ad2-80d9-c9cd96bcbddd",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:54:00.937143Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review follow-up on 27de56016. On 8f1277ac7 the supplied zenith probe reproduced NaN altitude, a false [0,120] span and accepted [0,60] run. The new zenith_altitude_gap test also failed on NaN. Planner now uses its clamped distance from the zenith only if the existing conversion returns NaN. The unchanged probe reports 90 degrees, span [18,120] and rejected run and gate. The regression also verifies that the +18 s start is executable and the opposite site gives −90 degrees and fails below the horizon. A temporary direct-Sun/Moon probe verified 720 finite samples at zenith and nadir, including 34 NaNs from the underlying shared conversion (Sun 6+6, Moon 11+11). All 24 Lean modules and axiom checks passed again. The fallback is confined to Planner. Other callers of the shared conversion are unchanged.",
+      "tokens": null
+    },
+    {
+      "event_id": "48a5169c-f819-498d-bc30-1ff277e92d70",
+      "event": "task/progress",
+      "at": "2026-12-31T12:55:44.791944Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5eebf374-99f1-44af-aaf8-ed269f59bf57",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d9ca143e-7d94-4fa0-87ef-3d2945419d90",
+      "event": "check/passed",
+      "at": "2026-12-31T12:55:44.794644Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "27de56016231432d9ce7db04833dd49fd1d93159",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5e5070cd-57c1-467f-9113-7eaa938d9f6b",
+      "event": "task/progress",
+      "at": "2026-12-31T12:55:55.953760Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f6e16116-6f17-4bf5-96e2-e361e43f4ba2",
+      "event": "review/started",
+      "at": "2026-12-31T12:55:55.955012Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "6f3a7580-6a32-4d7b-a715-b7b58946c263",
+      "event": "task/progress",
+      "at": "2026-12-31T12:55:56.110934Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Returning the tested zenith fix to the independent reviewer for recheck.",
+      "attempt_id": "859d08bd-76d8-44be-8044-3163937971c6",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "288227cd-05f7-42cb-8813-3e87898fe3ec",
+      "event": "task/progress",
+      "at": "2026-12-31T12:56:13.266989Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Rechecking the zenith and nadir fix and its regression against the previous failure",
+      "attempt_id": "859d08bd-76d8-44be-8044-3163937971c6",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9d7d957a-f37c-4d20-ad62-31b5ee9938e8",
+      "event": "task/progress",
+      "at": "2026-12-31T12:56:21.680433Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Verified the bounded fallback covers all Planner altitudes and the regression checks both poles"
+    },
+    {
+      "event_id": "424e0e6d-3085-4fdc-b4b3-73bb040b0af6",
+      "event": "task/progress",
+      "at": "2026-12-31T12:56:21.884936Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "1b24dd34-fec7-4932-b11f-7c5775a7295a",
+      "event": "review/passed",
+      "at": "2026-12-31T12:56:21.886310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2ab21e94-232a-4e43-8283-a602459749c1",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "27de56016231432d9ce7db04833dd49fd1d93159",
+      "returned": 0
+    },
+    {
+      "event_id": "3083b235-0bef-46ed-adab-4173a0688c0d",
+      "event": "ticket/closed",
+      "at": "2026-12-31T12:56:36.081255Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T12:56:36.081231Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "c810d929a9d8cd4ce51676429af9839ef3f568cc"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8f1277ac7f0a1ab2664771102f3ce833e4dc9f35",
+        "tree": "0b07019793156f0ef39b3b06d38f99664847b786",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:45:52.252811Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/29fa41ec-e3d7-4861-91fb-e4666b81b918/0b0701979315-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8f1277ac7f0a1ab2664771102f3ce833e4dc9f35",
+        "tree": "0b07019793156f0ef39b3b06d38f99664847b786",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:49:24.552929Z",
+        "duration_s": 212.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/29fa41ec-e3d7-4861-91fb-e4666b81b918/0b0701979315-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "cc -I. -Iindigo_libs -Ibuild/include /private/tmp/sky-review-29fa.17JZdd5s/zenith.c build/drivers/indigo_agent_planner.a -Lbuild/lib -lindigo -lindigocat -lm -o /private/tmp/sky-review-29fa.17JZdd5s/zenith && env DYLD_LIBRARY_PATH=\"$PWD/build/lib\" /private/tmp/sky-review-29fa.17JZdd5s/zenith",
+        "commit": "8f1277ac7f0a1ab2664771102f3ce833e4dc9f35",
+        "tree": "0b07019793156f0ef39b3b06d38f99664847b786",
+        "exit_code": 1,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-31T12:51:10.121557Z",
+        "duration_s": 0.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/29fa41ec-e3d7-4861-91fb-e4666b81b918/0b0701979315-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "27de56016231432d9ce7db04833dd49fd1d93159",
+        "tree": "0843592ed223bb6c14d132803e80151e5863edfd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:53:08.228640Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/29fa41ec-e3d7-4861-91fb-e4666b81b918/0843592ed223-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "27de56016231432d9ce7db04833dd49fd1d93159",
+        "tree": "0843592ed223bb6c14d132803e80151e5863edfd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:55:44.790680Z",
+        "duration_s": 156.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/29fa41ec-e3d7-4861-91fb-e4666b81b918/0843592ed223-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_agent_planner_sky.c (planner_sky_sample_at, refine_cell near line 881): A zenith sample can be NaN from roundoff in the asin input of indigo_equatorial_to_hotizontal. This makes all altitude comparisons and the new reach test false. A targeted probe on 8f1277ac7 at UTC 2026-11-28 20:16:45, site 47.1311227 N 18.4952153 E 140 m, global altitude 20..90, @target 02:00:00 +47:00:06, @altitude 20 89.95, @twilight none, @duration 00:01:00, gives altitude NaN at +0 and 89.8295 at +60. The +1 point fails the altitude limit but spans returns [0,120], check_run [0,60] passes and planner_exec_runnable accepts the run. Ensure altitude is finite at zenith and nadir before both point and refinement checks for valid positions, for example by a bounded altitude fallback in Planner, and cover this with a regression checking the gap and gate. Probe source in /private/tmp/sky-review-29fa.17JZdd5s/zenith.c.",
+        "coverage": "Reviewed C point predicates and cell bounds, inclusive spans, latest starts, dispatch, all eight C and Lean traces, proof assumptions, guides and performance evidence. Reused the recorded unit, whitespace and Lean results. Only the new exact-zenith probe was run, on macOS arm64. No hardware or cross-platform validation. The Lean model assumes conservative bounds and does not model nonfinite floating-point values.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "8f1277ac7f0a1ab2664771102f3ce833e4dc9f35",
+        "tree": "0b07019793156f0ef39b3b06d38f99664847b786",
+        "at": "2026-12-31T12:51:32.655972Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed the full candidate and rechecked the delta from 8f1277ac7, including the clamped zenith distance fallback for target, Sun and Moon, the zenith and nadir regression and design notes. Reviewed timing evidence, the eight placements, execution gates, span and latest-start logic, and Lean coverage assumptions. Reused the recorded whitespace and unit results, probe evidence and Lean verification for 27de56016. Numerical bounds and ephemeris accuracy lie outside the discrete proof. Evidence is limited to macOS arm64 with no hardware.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "27de56016231432d9ce7db04833dd49fd1d93159",
+        "tree": "0843592ed223bb6c14d132803e80151e5863edfd",
+        "at": "2026-12-31T12:56:21.884750Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T12:39:05.910278Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduced all eight failures and earliest alternatives on macOS arm64 with a temporary copy of replay.sh using the primary build/lib and Lean 4.37.1. Two immediate placements fail the gate, one passes across a 36-second altitude violation, and five tasks have no placement. Plan: check real plans, spans, off-grid run checks, execution and latest starts against the second-by-second traces, bound each point constraint over each cell, update the Lean coverage proof and guides, then run unit and proof checks. No hardware run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:46:14.882998Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Before the fix, the new subminute_sky_constraints test failed on the first placement (+0 instead of +348). With Planner 3.0.0.28 the planning and sky unit binaries passed. All eight real COMPACT plans start at +348/+351/+351/+24/+24/+18/+18/+18 s. The gate rejects the original starts and accepts the corrected ones. Every second of the full horizons agrees with the recorded traces. The separate Moon-only boundaries match direct series checks in both 59 and 60 s cells. Mixed 128-task test 126.0 ms (1.89 times reference, limit 4), polar COMPACT/ALTITUDE 160.1/163.4 ms (69.1 ms reference, limit 10 times). Lean 4.37.1 verify.py passed all 24 modules and the axiom audit, including revised FeasibleSpans. Proof assumes conservative numerical envelopes and measured traces, with integer seconds only. macOS arm64, no other OS or hardware validation. Sandboxed libusb configuration and Git index writes required rerunning outside the sandbox.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-31T12:54:00.935835Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review follow-up on 27de56016. On 8f1277ac7 the supplied zenith probe reproduced NaN altitude, a false [0,120] span and accepted [0,60] run. The new zenith_altitude_gap test also failed on NaN. Planner now uses its clamped distance from the zenith only if the existing conversion returns NaN. The unchanged probe reports 90 degrees, span [18,120] and rejected run and gate. The regression also verifies that the +18 s start is executable and the opposite site gives −90 degrees and fails below the horizon. A temporary direct-Sun/Moon probe verified 720 finite samples at zenith and nadir, including 34 NaNs from the underlying shared conversion (Sun 6+6, Moon 11+11). All 24 Lean modules and axiom checks passed again. The fallback is confined to Planner. Other callers of the shared conversion are unchanged.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "c810d929a9d8cd4ce51676429af9839ef3f568cc",
+      "tree": "0843592ed223bb6c14d132803e80151e5863edfd",
+      "base": "master",
+      "at": "2026-12-31T12:56:35.973104Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-31T12:23:37.630340Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T12:37:19.794271Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1127071.661,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 69,
+    "sha256": "2217393764b7a55d30e13146765c2dbaaacdad1157668502a419dc694cc4fa0b"
+  }
+}

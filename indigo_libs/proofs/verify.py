@@ -23,6 +23,10 @@ MODULES = {
 	"PolynomialMin": "PolynomialMin.correct",
 }
 
+# Require the repaired bracket obligations and both historical counterexamples.
+KEPLER_WITNESSES = ("historical_overshoot", "tiny_exit", "midpoint", "proposed", "retry_safe", "retry_failed", "computed_run", "bounded")
+POLYNOMIAL_WITNESSES = ("wrong_well", "repaired_well", "half_bound", "carry_bound", "span_bound")
+
 # Ask Lean about all compiled declarations, including private helpers. Inspect
 # dependencies directly instead of parsing #print output or scanning comments.
 AUDIT = """
@@ -32,11 +36,14 @@ run_cmd do
   let env ← getEnv
   let allowed := [`propext, `Classical.choice, `Quot.sound]
   let required : List (Name × Name) := [REQUIRED]
+  let mut checked := #[]
   for (mod, witness) in required do
     let some idx := env.getModuleIdx? mod | throwError "missing module {mod}"
     let decls := env.header.moduleData[idx.toNat]!.constants
     unless decls.any (fun d => d.name == witness && d.isTheorem) do
       throwError "missing theorem {witness} in {mod}"
+    if checked.contains mod then continue
+    checked := checked.push mod
     for d in decls do
       for ax in (← collectAxioms d.name) do
         unless allowed.contains ax do
@@ -62,7 +69,10 @@ def main():
 			print(f"Checking {module}", flush=True)
 			check("-o", out / f"{module}.olean", f"{module}.lean")
 		imports = "".join(f"import {name}\n" for name in MODULES)
-		required = ", ".join(f"(`{mod}, `{name})" for mod, name in MODULES.items())
+		witnesses = list(MODULES.items())
+		witnesses.extend(("Kepler", f"Kepler.{name}") for name in KEPLER_WITNESSES)
+		witnesses.extend(("PolynomialMin", f"PolynomialMin.{name}") for name in POLYNOMIAL_WITNESSES)
+		required = ", ".join(f"(`{mod}, `{name})" for mod, name in witnesses)
 		audit = out / "Audit.lean"
 		audit.write_text("import Lean\n" + imports + AUDIT.replace("REQUIRED", required), encoding="utf-8")
 		check(audit)

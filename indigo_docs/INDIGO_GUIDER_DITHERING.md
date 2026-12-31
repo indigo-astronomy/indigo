@@ -135,14 +135,14 @@ where $A$ is the **Dithering max amount (px)**. There is no memory of previous p
 
 ### How It Works
 
-Spiral visits a fixed, deterministic sequence of positions. The pattern cycles through four quadrants and spirals outward monotonically:
+For a positive integer amount $A$, Spiral visits four corners at each distance from 1 to $A$ pixels per image axis, starting at $k=0$.
 
 ```math
-x_k = d_x \cdot \left( \lfloor k/4 \rfloor \bmod \lfloor A/2 \rfloor + 1 \right), \qquad
-y_k = d_y \cdot \left( \lfloor k/4 \rfloor \bmod \lfloor A/2 \rfloor + 1 \right)
+x_k = d_x \cdot \left( \lfloor k/4 \rfloor \bmod A + 1 \right), \qquad
+y_k = d_y \cdot \left( \lfloor k/4 \rfloor \bmod A + 1 \right)
 ```
 
-where $d_x, d_y \in \{-1, +1\}$ cycle through the four quadrant sign combinations as $k \bmod 4$ changes. The sequence never repeats within one full spiral revolution and covers positions systematically from the center outward.
+The signs $(d_x,d_y)$ repeat in the order $(-,+),(+,+),(+,-),(-,-)$. The position repeats after $4A$ triggers. Randomized Spiral uses the same base positions with independent inward jitter. At zero amount all three strategies request the origin, without jitter.
 
 ### When to Use
 
@@ -167,6 +167,12 @@ where $d_x, d_y \in \{-1, +1\}$ cycle through the four quadrant sign combination
 
 ---
 
+## Applied offsets and predictive guiding
+
+Offsets are absolute positions relative to the guiding reference. Each guiding session resets them to zero before announcing the guiding phase. With bidirectional Dec guiding, the requested image coordinates become the applied offset. In other Dec modes the agent keeps the length of the requested vector and places it on the calibrated RA axis. Equal coordinate signs give positive RA and opposite signs give negative RA. The axis includes the current meridian-flip adjustment.
+
+In mount-only guiding, Predictive PEC and Multi Kernel GP shift gear time by the **change** in applied RA position divided by the signed RA guide rate at the current declination. This applies to triggered dithers and direct offset changes. At camera angle zero, RA-only requests of $(3,4)$ then $(-3,4)$ move the reference to $+5$ then $-5$ pixels. At 2 px/s the model adds 2.5 s then subtracts 5 s. A repeated unchanged offset adds nothing. These are commanded reference changes. The agent cannot measure physical gear phase directly.
+
 ## Settle Detection
 
 After the telescope is moved to the new dither position, the guider must bring the guide star back to that new reference and confirm the image has stabilized before signalling the imager to take the next frame.
@@ -182,21 +188,17 @@ INDIGO Guider Agent settle detection works as follows:
 
 where $\sigma_{\text{RA}}, \sigma_{\text{Dec}}$ are the pre-dither RMSE values and $e_{\min}$ is **Min error**.
 
-2. **During settling**, RMSE is accumulated starting from zero over the post-dither frames.
+2. **During settling**, each change starts a fresh window of up to **Dithering settling limit** paired RA and Dec residuals. Mount and combined AO guiding use the same calculation. Reference-only frames and measurements spanning another offset change are excluded. Both axes come from the same measured frame, independent of the PI outlier filter. Each RMSE uses the number of samples in its window, up to 50.
+3. **Completion** requires a full window even if every residual is zero. With bidirectional Dec guiding both RMSE values must be strictly below their respective thresholds. Other Dec modes test RA alone. If any required threshold is nonpositive, only the frame count is required. RMSE is rounded to 0.001 px for comparison. The public `DITHERING` value remains at least 0.001 while settling, reserving zero for inactive status.
+4. **Trigger status** returns OK after settling and ALERT on abort, loss of guiding or timeout. Direct reference changes have no separate trigger timer. A trigger that leaves the reference unchanged need not start a new window. A replacement offset or a new guiding session supersedes the pending trigger. It returns ALERT and leaves the new settling window intact.
 
-3. **Settle is declared** when both conditions hold:
-   * at least **Dithering settling limit (frames)** frames have been accumulated, *and*
-   * the accumulated RMSE (RA and/or Dec as appropriate) is below the threshold captured in step 1.
-
-4. **Settle timeout**: If settle has not been declared within **Dithering settle time limit (s)**, the settle attempt is declared failed and an error message is sent to the client. The imager may choose to abort or skip the frame.
-
-If the pre-dither RMSE was zero (e.g., first dither of the session), no RMSE threshold is applied and settle is declared purely on the frame count.
+The final window seeds subsequent long-term RMSE in pixels and arcseconds. The short-term RMSE and correction-response histories exclude dithering frames.
 
 ---
 
 ## Parameters
 
-* **Dithering max amount (px)** — Maximum offset from the reference in pixels. The actual applied offset depends on the strategy (see above). Range: 0–15 px. Default: 1 px.
+* **Dithering max amount (px)** — Maximum requested offset per image axis in guider pixels. The vector length can reach $A\sqrt{2}$, including after RA-only projection. Range: 0–15 px. Default: 1 px.
 * **Dithering settle time limit (s)** — Maximum time allowed for the guide star to settle after a dither before reporting a failure. Range: 0–300 s. Default: 60 s.
 * **Dithering settling limit (frames)** — Minimum number of guide frames that must be accumulated post-dither before settle can be declared, regardless of RMSE. Range: 1–50 frames. Default: 5 frames.
 

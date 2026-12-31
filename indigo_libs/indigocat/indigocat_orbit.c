@@ -27,6 +27,8 @@
 #include <indigo/indigocat/indigocat_solar_system.h>
 #include <indigo/indigocat/indigocat_dynamical_time.h>
 
+#include "indigocat_kepler.h"
+
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -276,22 +278,6 @@ bool indigocat_orbit_prepare(const indigocat_orbit_elements_s *elements, indigoc
 	return true;
 }
 
-/* Stumpff functions c2 and c3, from their series near z = 0 where the closed forms cancel */
-static void stumpff(double z, double *c2, double *c3) {
-	if (fabs(z) < 1e-3) {
-		*c2 = 1.0 / 2 - z * (1.0 / 24 - z * (1.0 / 720 - z * (1.0 / 40320 - z * (1.0 / 3628800 - z / 479001600))));
-		*c3 = 1.0 / 6 - z * (1.0 / 120 - z * (1.0 / 5040 - z * (1.0 / 362880 - z * (1.0 / 39916800 - z / 6227020800.0))));
-	} else if (z > 0) {
-		double s = sqrt(z);
-		*c2 = (1 - cos(s)) / z;
-		*c3 = (s - sin(s)) / (z * s);
-	} else {
-		double s = sqrt(-z);
-		*c2 = (cosh(s) - 1) / -z;
-		*c3 = (sinh(s) - s) / (-z * s);
-	}
-}
-
 void indigocat_orbit_heliocentric(const indigocat_orbit_s *orbit, double JDE, cartesian_coords_s *position) {
 	double q = orbit->elements.q, e = orbit->elements.e, alpha = orbit->alpha;
 	double dt = JDE - orbit->elements.tp;
@@ -305,9 +291,9 @@ void indigocat_orbit_heliocentric(const indigocat_orbit_s *orbit, double JDE, ca
 		}
 	}
 	/* the universal Kepler equation from the perihelion (r0 = q, r0 . v0 = 0): F(x) = e x^3 c3(alpha x^2) + q x - k |dt| = 0, F' = r > 0, so the root is bracketed by 0 and k |dt| / q,
-	   and for an ellipse by the aphelion at pi / sqrt(alpha); Laguerre-Conway steps that leave the bracket are replaced by bisection */
+	   and for an ellipse by the aphelion at pi / sqrt(alpha). Clamp tiny Laguerre-Conway corrections to the closed bracket and bisect for other rejected proposals. */
 	double target = GAUSS_K * fabs(dt);
-	double low = 0, high = target / q;
+	double high = target / q;
 	if (alpha > 0 && M_PI / sqrt(alpha) < high) {
 		high = M_PI / sqrt(alpha);
 	}
@@ -320,45 +306,16 @@ void indigocat_orbit_heliocentric(const indigocat_orbit_s *orbit, double JDE, ca
 			high = bound;
 		}
 	}
-	double x = high, z = 0, c2 = 0.5, c3 = 1.0 / 6;
-	if (target > 0) {
-		for (int iteration = 0; iteration < 100; iteration++) {
-			z = alpha * x * x;
-			stumpff(z, &c2, &c3);
-			double f = e * x * x * x * c3 + q * x - target;
-			if (!isfinite(f)) {
-				high = x;
-				x = (low + high) / 2;
-				continue;
-			}
-			if (f == 0) {
-				break;
-			}
-			if (f > 0) {
-				high = x;
-			} else {
-				low = x;
-			}
-			double f1 = e * x * x * c2 + q;
-			double f2 = e * x * (1 - z * c3);
-			double step = 5 * f / (f1 + sqrt(fabs(16 * f1 * f1 - 20 * f * f2)));
-			if (fabs(step) < 1e-12 * (x > 1 ? x : 1)) {
-				x -= step;
-				break;
-			}
-			double next = x - step;
-			if (!isfinite(next) || next <= low || next >= high) {
-				next = (low + high) / 2;
-			}
-			x = next;
-			if (high - low < 1e-15 * (x > 1 ? x : 1)) {
-				break;
-			}
+	double x = 0, c2 = 0.5, c3 = 1.0 / 6;
+	if (target != 0) {
+		kepler_state state;
+		kepler_result result = kepler_solve(&state, q, e, alpha, target, high);
+		if (result == KEPLER_INVALID || result == KEPLER_EXHAUSTED) {
+			position->X = position->Y = position->Z = NAN;
+			return;
 		}
-		z = alpha * x * x;
-		stumpff(z, &c2, &c3);
-	} else {
-		x = 0;
+		x = state.x;
+		kepler_stumpff(alpha * x * x, &c2, &c3);
 	}
 	if (dt < 0) {
 		x = -x;
