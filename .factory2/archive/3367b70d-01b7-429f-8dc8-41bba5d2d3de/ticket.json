@@ -1,0 +1,590 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3367b70d-01b7-429f-8dc8-41bba5d2d3de",
+  "revision": 37,
+  "title": "Verify 12 indigo_libs algorithms with Lean 4",
+  "description": "Use one shared ticket to formally verify all twelve indigo_libs candidates identified by the owner. Store the Lean 4 proof sources and replay instructions under indigo_libs/proofs/. Follow the existing Planner Agent proof style where useful. Keep production C/C++ behavior unchanged. The separate polynomial minimum investigation is outside this set.\n\nVerification targets\n1. indigo_raw_utils.c, uint16_median. For nonempty input prove termination, index bounds, preservation of multiplicities and selection of the sorted element at zero-based index count / 2, including ties and even lengths.\n2. indigo_timer.c, enqueue_task_locked, peek_task_at_locked, dequeue_runnable_task_locked and remove_tasks_locked. Prove time ordering, selection of the first highest-priority runnable task, stability for equal times and priorities, peek agreement at fixed time, correct filtering and pending counts.\n3. indigo_fits.c, raw_fits_append and indigo_raw_to_fits. Prove payload bounds and the interleaved-to-planar bijection for RAW1/2/3/6, 16-bit value and byte conversion, 80-byte card layout, 2880-byte padding and representable output sizes.\n4. indigo_raw_utils.c, precise and fast star detection cell statistics. Prove histogram median and median absolute deviation agree with sorted filtered samples in the applicable branches. Account for empty cells, saturation, ties and fallback paths.\n5. indigo_stretch.cpp, debayer. Prove in-bounds sampling and equivalence to bayer_reference in indigo_test/unit/test_image_math.c for all four Bayer patterns, both sample widths, edges, corners and single-row or single-column images.\n6. indigo_gp_guider.c, cb_clear, cb_push, cb_at, cb_last and cb_second_last. Prove capacity, index and logical ordering invariants under wraparound and eviction, including access preconditions.\n7. indigo_raw_utils.c, star_detection_geometry and both star detection paths. Verify integer and allocation bounds for grid calculations, neighbor accesses, local windows and candidate growth, including the nonempty median input.\n8. indigo_raw_utils.c, indigo_guider_resist_switch_push and indigo_guider_resist_switch_response. Verify history and side invariants, voting, trend, minimum movement, fast switching and correction direction, including threshold equalities and short histories.\n9. indigo_raw_utils.c, fft, _fft and ifft. For supported powers of two prove termination, index coverage and bounds, agreement with the discrete Fourier transform and inverse normalization in exact arithmetic.\n10. indigo_timer.c, timer scheduler, callback, reschedule, cancellation and completion. Model permitted interleavings, including self-cancellation and waiters. Prove lifecycle invariants, cancellation versus requeue behavior and safe reclamation conditions.\n11. indigo_align.c, both apply/correct polar error pairs. Prove norm preservation of the Cartesian rotations and inverse action on unit directions, accounting for latitude clamping and undefined longitude at the poles.\n12. indigocat/indigocat_orbit.c, indigocat_orbit_heliocentric. Verify existence and uniqueness of the universal Kepler root, initial bounds and bracket preservation for elliptic, parabolic and hyperbolic cases. Address period reduction, fallback and exit conditions.\n\nAcceptance\nProvide replayable Lean 4 proofs for each target with an English mapping to the corresponding source functions, contracts, edge cases and assumptions. Distinguish exact mathematics from floating-point and machine-integer guarantees and state any concurrency assumptions. Check correspondence against current code and applicable tests. If a property fails, document the counterexample, confirm it against the implementation and report the gap explicitly. Do not silently weaken claims or mark incomplete targets verified.\nRecord toolchain, dependencies, reproducible commands, results and limitations per target. Replay all proof files with warnings treated as errors, without sorry, admitted goals or unjustified axioms. Run the configured Factory checks and obtain independent review of proof coverage and fidelity.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T10:48:52.107410Z",
+  "status": "closed",
+  "branch": "ticket/3367b70d-01b7-429f-8dc8-41bba5d2d3de",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "21bb3261-800f-4041-a237-64afc69b3984",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T10:50:01.011836Z",
+          "last_activity_at": "2026-12-31T11:11:44.908220Z",
+          "ended_at": "2026-12-31T11:11:44.908220Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1303896.384,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T10:50:01.011836Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/3367b70d-01b7-429f-8dc8-41bba5d2d3de"
+        },
+        {
+          "at": "2026-12-31T11:11:44.908220Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1303896.384,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "427d52b0-79a4-4c29-b3b9-6d62b3a727ab",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "957df085-415e-4fa2-8dbb-e6f2d361df41",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6.3-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T11:11:44.908333Z",
+          "last_activity_at": "2026-12-31T11:13:10.067335Z",
+          "ended_at": "2026-12-31T11:13:10.067335Z",
+          "outcome": {
+            "summary": "Reviewed all 12 Lean modules at 950f8a557, their English contracts, verify.py and the Xcode group. Compared each model with its C/C++ functions and relevant unit cases, including Bayer boundary branches, queue ties, callback ownership and the Kepler tiny-step counterexample. Relied on the recorded warning-as-error Lean replay, axiom audit, Xcode validation, whitespace and unit results on this tree. Correspondence is by inspection. Exact arithmetic uses stated chart, twiddle and analytic assumptions. Native floating-point error, arbitrary callback behavior and an unconditional final Kepler bracket are outside these guarantees.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 85159.002,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T11:11:44.908333Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T11:13:10.067335Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed all 12 Lean modules at 950f8a557, their English contracts, verify.py and the Xcode group. Compared each model with its C/C++ functions and relevant unit cases, including Bayer boundary branches, queue ties, callback ownership and the Kepler tiny-step counterexample. Relied on the recorded warning-as-error Lean replay, axiom audit, Xcode validation, whitespace and unit results on this tree. Correspondence is by inspection. Exact arithmetic uses stated chart, twiddle and analytic assumptions. Native floating-point error, arbitrary callback behavior and an unconditional final Kepler bracket are outside these guarantees."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed all 12 Lean modules at 950f8a557, their English contracts, verify.py and the Xcode group. Compared each model with its C/C++ functions and relevant unit cases, including Bayer boundary branches, queue ties, callback ownership and the Kepler tiny-step counterexample. Relied on the recorded warning-as-error Lean replay, axiom audit, Xcode validation, whitespace and unit results on this tree. Correspondence is by inspection. Exact arithmetic uses stated chart, twiddle and analytic assumptions. Native floating-point error, arbitrary callback behavior and an unconditional final Kepler bracket are outside these guarantees.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 85159.002,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ddbd5d6c-f9ef-4c0c-8b83-50e052cf334c",
+      "event": "ticket/created",
+      "at": "2026-12-31T10:48:52.108585Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ec14da9a-614b-4bd6-8a65-bf17bc9fcaa4",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T10:49:49.118514Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d178d3bd-7570-4470-b618-047ebfada7b9",
+      "event": "task/progress",
+      "at": "2026-12-31T10:50:01.012243Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Implementation started on branch ticket/3367b70d-01b7-429f-8dc8-41bba5d2d3de"
+    },
+    {
+      "event_id": "a076fc40-400f-4d54-94a9-c62d9e55def2",
+      "event": "ticket/started",
+      "at": "2026-12-31T10:50:01.014142Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/3367b70d-01b7-429f-8dc8-41bba5d2d3de",
+      "base": "master"
+    },
+    {
+      "event_id": "b9b24c7f-ae40-4cf2-9944-07125ca1ba93",
+      "event": "task/progress",
+      "at": "2026-12-31T10:50:30.817303Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Mapping 12 targets to C paths and tests before writing warning-clean Lean proofs",
+      "attempt_id": "21bb3261-800f-4041-a237-64afc69b3984",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4e5a4686-16fe-4a03-a0ca-594e455eeac4",
+      "event": "task/progress",
+      "at": "2026-12-31T10:51:09.540859Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Writing and replaying circular buffer and RAW/FITS layout proofs with Lean 4.37.1"
+    },
+    {
+      "event_id": "2f1b6570-7168-4e26-af96-2d1da4672d64",
+      "event": "task/progress",
+      "at": "2026-12-31T10:52:49.930310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Implementing uint16_median as a total certified program, checking scans and swaps in Lean"
+    },
+    {
+      "event_id": "6f2964d8-baea-44f2-a7b0-113af00dbf49",
+      "event": "task/progress",
+      "at": "2026-12-31T10:54:48.377269Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking cumulative histograms, MAD rebinning, saturation and fallback paths in Lean"
+    },
+    {
+      "event_id": "b49ad2c5-0c17-4b25-8526-4de3917ff251",
+      "event": "task/progress",
+      "at": "2026-12-31T10:55:29.140060Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking star scan clipping, grid arithmetic, local pixels and candidate growth"
+    },
+    {
+      "event_id": "562a72c8-03c6-4685-a6d1-d1f0df8177b7",
+      "event": "task/progress",
+      "at": "2026-12-31T10:56:03.968197Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Comparing all Bayer interpolation stencils with the unit reference in Lean"
+    },
+    {
+      "event_id": "336d3901-4342-402a-b755-605f4d43ed44",
+      "event": "task/progress",
+      "at": "2026-12-31T10:56:43.152800Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking stable time insertion, queue scan, unlinking and pending counts"
+    },
+    {
+      "event_id": "64e396d9-a155-4c52-bf81-54097c4b105d",
+      "event": "task/progress",
+      "at": "2026-12-31T10:57:28.493865Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking timer interleavings, cancellation precedence and reclamation in Lean"
+    },
+    {
+      "event_id": "a4a21899-5e84-42a9-b7f0-799e86693fe6",
+      "event": "task/progress",
+      "at": "2026-12-31T10:58:43.710040Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking resist-switch voting, short histories and exact correction signs"
+    },
+    {
+      "event_id": "34283f15-a1fb-49e3-b178-d89c4e2fce12",
+      "event": "task/progress",
+      "at": "2026-12-31T10:59:22.915715Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking polar rotations, zenith conjugation, inverse order and clamp in Lean"
+    },
+    {
+      "event_id": "49659982-f330-4846-a4a5-fc9357121b19",
+      "event": "task/progress",
+      "at": "2026-12-31T11:00:20.780547Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking radix-two recursion against direct DFT, strided indexing and inverse normalization"
+    },
+    {
+      "event_id": "a81881f0-3f18-47f3-a93b-12d89a5a280a",
+      "event": "task/progress",
+      "at": "2026-12-31T11:01:13.242726Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking the small-step Kepler exit against the C loop with a temporary diagnostic"
+    },
+    {
+      "event_id": "ea4b0e25-287b-4f66-ba3a-979f13aa59ec",
+      "event": "ticket/note",
+      "at": "2026-12-31T11:01:43.903936Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Kepler boundary check on macOS arm64. A temporary C harness extracted the current orbit_prepare, stumpff and orbit_heliocentric functions and printed values immediately before x -= step. With clang -O2 both with default contraction and -ffp-contract=off, q=0.9 e=0 tp=2451545 JDE=2451572 other elements zero, iteration 0 gave low=high=x=0.5160629685, step=-6.1679056923619811e-17 and x-step=0.51606296850000011. This one-ULP overshoot disproves unconditional containment of the final double iterate. It does not imply a material orbit error. Keep production code unchanged and separate the analytic bracket proof from return-path guarantees.",
+      "tokens": null
+    },
+    {
+      "event_id": "9ee66a47-8bcc-42f3-9a83-049429d51e74",
+      "event": "task/progress",
+      "at": "2026-12-31T11:01:44.137571Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Deriving conic monotonicity, existence, initial bounds and period reduction in Lean"
+    },
+    {
+      "event_id": "c3935a9c-a30e-471a-8816-caed7067825b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:02:55.215456Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Checking bracket steps, nonfinite assumptions, tiny-step and iteration exits"
+    },
+    {
+      "event_id": "59069ceb-e84b-4d4f-ae27-501a0139fbba",
+      "event": "task/progress",
+      "at": "2026-12-31T11:03:29.811953Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Combining cell medians with their MAD proofs and proving default branch selection"
+    },
+    {
+      "event_id": "8bfe26ee-7e3b-412a-a710-6bcc52c6b818",
+      "event": "task/progress",
+      "at": "2026-12-31T11:03:53.251788Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Replaying all modules with a Lean axiom audit and checking Xcode group references"
+    },
+    {
+      "event_id": "683a2f57-fe2e-4e03-a474-e87a67a962a0",
+      "event": "task/progress",
+      "at": "2026-12-31T11:04:27.941683Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Replacing native bv_decide dependencies found by audit with kernel-checked arithmetic"
+    },
+    {
+      "event_id": "05a18dab-1157-4aa7-b182-3b6cc11136b0",
+      "event": "task/progress",
+      "at": "2026-12-31T11:05:04.428610Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Strengthening spherical chart and equality cases before documenting final contracts"
+    },
+    {
+      "event_id": "a876ddcf-d297-4cf9-ae69-7159e0321ca3",
+      "event": "task/progress",
+      "at": "2026-12-31T11:06:14.505006Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Writing source mappings, replay instructions and numerical limitations in PROOFS.md"
+    },
+    {
+      "event_id": "c7597b60-48dd-46db-b277-011db3e9a5c5",
+      "event": "task/progress",
+      "at": "2026-12-31T11:07:02.931874Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Running final Lean replay, full axiom check, proof inventory and Xcode validation"
+    },
+    {
+      "event_id": "ae2275cb-d010-4b93-a34b-85447acaeccb",
+      "event": "task/progress",
+      "at": "2026-12-31T11:07:23.624165Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f07f8ba3-9b06-4321-8bc3-24f947b123a0",
+      "event": "task/progress",
+      "at": "2026-12-31T11:07:23.668827Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8a17b043-09b8-4fe6-be34-ab0b192548b0",
+      "event": "task/progress",
+      "at": "2026-12-31T11:07:23.670935Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f5df3ea8-3c7c-4ee9-bc30-7c9928807e0f",
+      "event": "task/progress",
+      "at": "2026-12-31T11:07:27.582695Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "All 12 final Lean modules and axiom checks passed, as did proof links and Xcode lint"
+    },
+    {
+      "event_id": "a6f50dc4-d8e0-45b8-ba3e-c41c1378eb76",
+      "event": "task/progress",
+      "at": "2026-12-31T11:11:29.782126Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b7fcff9b-5188-4101-aa23-bcb1718ffe21",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "3fbf5a3e-2427-47a6-80a5-93de7fc9bfcb",
+      "event": "check/passed",
+      "at": "2026-12-31T11:11:29.785973Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "950f8a55717d2ca587a0f8a2684a32b18765327b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "fa29cd24-d609-46c4-8d82-416fd4190915",
+      "event": "task/progress",
+      "at": "2026-12-31T11:11:44.908408Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "427d52b0-79a4-4c29-b3b9-6d62b3a727ab",
+      "text": "Review started"
+    },
+    {
+      "event_id": "90513796-5479-4ae1-b903-51bd9eee1242",
+      "event": "review/started",
+      "at": "2026-12-31T11:11:44.909672Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ebd5be83-7a33-4f8c-bc3c-f3fea82eced8",
+      "event": "task/progress",
+      "at": "2026-12-31T11:12:05.699064Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "427d52b0-79a4-4c29-b3b9-6d62b3a727ab",
+      "text": "Reviewing all twelve proof contracts, replay evidence and C source mappings",
+      "attempt_id": "957df085-415e-4fa2-8dbb-e6f2d361df41",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c4f2c7a8-af19-460f-a28c-47a85eea7a4f",
+      "event": "task/progress",
+      "at": "2026-12-31T11:12:27.940600Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "427d52b0-79a4-4c29-b3b9-6d62b3a727ab",
+      "text": "Comparing Bayer, timer, queue and orbital state models to code and native tests"
+    },
+    {
+      "event_id": "68d89d8f-3e30-4280-b11b-f0238183a24b",
+      "event": "task/progress",
+      "at": "2026-12-31T11:13:09.844210Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "427d52b0-79a4-4c29-b3b9-6d62b3a727ab",
+      "text": "All 12 mappings checked, including conditional exact arithmetic and the Kepler exit limit"
+    },
+    {
+      "event_id": "604102b5-1409-4e0f-9fa9-1524e7b57907",
+      "event": "task/progress",
+      "at": "2026-12-31T11:13:10.067430Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "427d52b0-79a4-4c29-b3b9-6d62b3a727ab",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "47ecf398-7c67-4162-ab06-2eab3f75a1e2",
+      "event": "review/passed",
+      "at": "2026-12-31T11:13:10.068713Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "427d52b0-79a4-4c29-b3b9-6d62b3a727ab",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "950f8a55717d2ca587a0f8a2684a32b18765327b",
+      "returned": 0
+    },
+    {
+      "event_id": "cf808bbd-b605-4d3c-97ab-a11f1161bc7e",
+      "event": "ticket/closed",
+      "at": "2026-12-31T11:14:18.274601Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-31T11:14:18.274572Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "dfe84c4dc7a812a523faac2d65d787b91c3b3563"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "950f8a55717d2ca587a0f8a2684a32b18765327b",
+        "tree": "d428f38ffc34ffa1a2ce7955ff40461de16e51bc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T11:07:23.667945Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3367b70d-01b7-429f-8dc8-41bba5d2d3de/d428f38ffc34-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "950f8a55717d2ca587a0f8a2684a32b18765327b",
+        "tree": "d428f38ffc34ffa1a2ce7955ff40461de16e51bc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T11:11:29.780298Z",
+        "duration_s": 246.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3367b70d-01b7-429f-8dc8-41bba5d2d3de/d428f38ffc34-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Reviewed all 12 Lean modules at 950f8a557, their English contracts, verify.py and the Xcode group. Compared each model with its C/C++ functions and relevant unit cases, including Bayer boundary branches, queue ties, callback ownership and the Kepler tiny-step counterexample. Relied on the recorded warning-as-error Lean replay, axiom audit, Xcode validation, whitespace and unit results on this tree. Correspondence is by inspection. Exact arithmetic uses stated chart, twiddle and analytic assumptions. Native floating-point error, arbitrary callback behavior and an unconditional final Kepler bracket are outside these guarantees.",
+        "returned": [],
+        "reviewer": "human/Peter Polakovic",
+        "commit": "950f8a55717d2ca587a0f8a2684a32b18765327b",
+        "tree": "d428f38ffc34ffa1a2ce7955ff40461de16e51bc",
+        "at": "2026-12-31T11:13:10.067228Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T11:01:43.902165Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Kepler boundary check on macOS arm64. A temporary C harness extracted the current orbit_prepare, stumpff and orbit_heliocentric functions and printed values immediately before x -= step. With clang -O2 both with default contraction and -ffp-contract=off, q=0.9 e=0 tp=2451545 JDE=2451572 other elements zero, iteration 0 gave low=high=x=0.5160629685, step=-6.1679056923619811e-17 and x-step=0.51606296850000011. This one-ULP overshoot disproves unconditional containment of the final double iterate. It does not imply a material orbit error. Keep production code unchanged and separate the analytic bracket proof from return-path guarantees.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "dfe84c4dc7a812a523faac2d65d787b91c3b3563",
+      "tree": "d428f38ffc34ffa1a2ce7955ff40461de16e51bc",
+      "base": "master",
+      "at": "2026-12-31T11:14:18.169132Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T10:48:52.107410Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-31T10:49:49.118353Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1389055.386,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 43,
+    "sha256": "1ab38d80abbb941fd88b2f552b0bbc55cd4eb15ff034f3ff4dde9085dc90b9eb"
+  }
+}
