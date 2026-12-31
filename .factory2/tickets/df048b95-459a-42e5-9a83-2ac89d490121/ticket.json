@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "df048b95-459a-42e5-9a83-2ac89d490121",
+  "revision": 1,
+  "title": "Preserve the Scheduler COMPACT prefix proof in Lean 4",
+  "description": "Store the standalone, replayable Lean 4 proof of the first-pass COMPACT optimization proposed in 198a508c-b101-4df5-9125-7cb39cb19a44 with the driver sources. Document the C mapping, assumptions, guard conditions, counterexamples and verification command. The source algorithm is in agent_scheduler. Confirm placement with the owner, who mentioned agent_planner. Scope is the proof only, without implementing the optimization or changing runtime behavior.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T10:03:21.937562Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "d720698f-95e0-44ec-87e3-778a83326136",
+      "event": "ticket/created",
+      "at": "2026-12-31T10:03:21.949647Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T10:03:21.937562Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "5c74d77e118b49aff0ec7976bb9333898ec557321028921febc1e2074b74a4ef"
+  }
+}
