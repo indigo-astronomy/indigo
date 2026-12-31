@@ -84,13 +84,28 @@ INDIGO_EXTERN void indigo_polynomial_derivative(int coefficient_count, double *p
 INDIGO_EXTERN int indigo_polynomial_extremums(int coefficient_count, double *polynomial_coefficients, double *extremums);
 
 /**
- * Return x at polinomial minimum in the range [low, high] with a given tolerance
+ * Return the smallest representable x minimizing the polynomial on the
+ * closed binary64 grid [low, high]. A constant polynomial returns low.
+ * Coefficients in ascending powers are interpreted exactly as supplied,
+ * including any rounding already introduced by fitting. The effective
+ * degree after trimming high zero coefficients must be at most 32.
  *
- * \param coefficient_count - number of coefficients (order + 1)
- * \param polynomial_coefficients - array of coefficients (order + 1)
- * \param low - low limit
- * \param high - high limit
- * \param tolerance - tolerance
+ * Successive derivatives partition the interval into monotone pieces.
+ * Bisection preserves both neighbors of a zero between grid points. Exact
+ * radix arithmetic compares signs and candidate values even when evaluating
+ * with indigo_polynomial_value() would overflow or round to a tie.
+ *
+ * tolerance is an absolute x resolution, finite and strictly positive.
+ * To compare distinct wells the search always refines through that target
+ * to adjacent doubles, even for an interval shorter than tolerance.
+ * A representable real global minimizer is therefore found exactly. When
+ * the real optimum lies between doubles, grid spacing can exceed tolerance
+ * and a different well can win on the grid. In that case there is no
+ * general distance bound to the real minimizer.
+ *
+ * Requires IEEE binary64 with gradual underflow and the same byte order
+ * as uint64_t. Returns NaN for null coefficients, nonpositive count,
+ * unsupported degree, nonfinite inputs, low > high or invalid tolerance.
  */
 INDIGO_EXTERN double indigo_polynomial_min_x(int coefficient_count, double* polynomial_coefficients, double low, double high, double tolerance);
 

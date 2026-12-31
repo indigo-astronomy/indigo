@@ -329,76 +329,101 @@ and the ephemeris comparisons in `test_indigocat_orbit.c`.
 
 `indigo_polynomial_fit.c` · `indigo_polynomial_value`, `indigo_polynomial_min_x` · `PolynomialMin.correct`
 
-[The header](../indigo/indigo_polynomial_fit.h) promises an x at a minimum in
-[low, high] with a given tolerance. It gives no shape restriction or precise
-meaning of tolerance. The global interpretation fails even in exact arithmetic.
+[The API](../indigo/indigo_polynomial_fit.h) returns the leftmost global
+minimum over the finite binary64 points of the closed interval. Values are
+compared as exact polynomials in the supplied coefficients. Leading zero
+terms are discarded. The effective degree limit is 32, covering all fits
+produced here (degree at most 20), including Imager's degree-four U-curve.
+The inputs must be finite, ordered, with positive count, readable
+coefficients and positive absolute x tolerance. Invalid arguments and
+unsupported degrees return NaN. Imager rejects nonfinite results before
+computing a move.
 
-**Exact contract.** Use an ordered field with exact comparisons and arithmetic.
-`value` folds a readable array of `coefficient_count` coefficients (a positive
-count) in ascending power order, starting with (sum, power) = (0, 1).
-Apply the search to this function on an ordered closed interval.
-Assume tol > 0 and a point m in the interval with strict decrease up to m
-and strict increase after m (`Valley`).
-Either side can be empty, allowing endpoint minima.
+**Partition proof.** A key is the rank of a representable coordinate.
+`Ordered` maps keys monotonically to an exact ordered field. The model
+includes the real interval between consecutive coordinates. The C search
+orders finite IEEE bit patterns as unsigned integers, reversing negative
+magnitudes and merging the two zeros. The model assumes this mapping
+and exact comparisons of the polynomial and its scaled derivatives.
 
-* `minimum` proves m is global. For width w > tol the probes are a = low + w/3
-  and b = high − w/3. If f(a) < f(b), m cannot lie beyond b. Otherwise m
-  cannot lie before a. Thus `step` preserves m even when equality raises low
-  to a. `retention` also preserves the shape on the new interval.
-* `Run` describes a finite execution of the deterministic loop. Regardless
-  of shape, each update nests the interval and multiplies w by 2/3.
-  `termination` uses the Archimedean property, proved for rationals in
-  `rational` and an explicit hypothesis for reals. Take n with n·tol ≥ 3w.
-  Each step subtracts more than tol from 3w, so induction on n suffices.
-  With positive initial width and tol ≤ 0 no finite exact run exists.
-* `accuracy` bounds every returned midpoint by |x − m| ≤ tol/2.
-  `short` covers w ≤ tol, including w = 0, without a shape assumption.
-  For a constant polynomial every x in the interval minimizes it.
-  `constant` chooses the returned x itself, giving zero distance to the
-  minimizer set. There is no proximity guarantee to a preselected minimizer.
-* `quadratic` proves the shape and result for (x − 3)² on [−10, 10] with
-  tol = 10⁻⁶. The exact x error is at most 5·10⁻⁷. The corresponding
-  [unit test](../../indigo_test/unit/test_polynomial_fit.c) allows 10⁻⁵
-  for the double result.
+* Start with both endpoints. For degree d > 0 the highest level used
+  is p⁽ᵈ⁻¹⁾/(d−1)!, a linear function. `Piece` means the current function
+  is monotone on a whole interval or that its keys are adjacent.
+  `Levels` supplies the derivatives in descending order, ending in p.
+  The calculus hypothesis `Link` states that if the upper function has
+  one weak sign throughout, the next is monotone. For real polynomials
+  this follows by the mean value theorem, since the derivative of
+  p⁽ᵏ⁻¹⁾/(k−1)! is k times p⁽ᵏ⁾/k!.
+* On a monotone piece, endpoints of the same weak sign suffice to apply
+  `Link` (`descend`). Opposite signs require a split. `bracket` proves
+  integer bisection returns either an exact root or two adjacent keys,
+  with the required signs on both outer pieces. Its termination measure
+  is key distance. `half_bound` halves a power-of-two bound at each step,
+  hence at most 64 iterations, even where subtracting doubles overflows.
+* `refine_partition` retains old cuts and inserts only the new interior
+  ones. If roots cluster inside one grid gap the algorithm need not
+  separate them. There is no eligible point inside it. `partitioned`
+  proves the invariant down to p. A constant or singleton needs only
+  the lower endpoint in C.
+* `endpoints` shows that one endpoint of each final piece precedes
+  or matches every grid point there in value, breaking ties by lower
+  key. `NoPlateau` is a separate hypothesis because `Ordered` allows
+  repeated coordinates. After merging signed zeros, the C mapping gives
+  strictly increasing coordinates for distinct finite ranks. Thus j < b
+  yields a real interval of positive length. On a nonincreasing piece,
+  equal values at these endpoints force the polynomial to be constant
+  throughout that interval and hence everywhere. A singleton gives no
+  such conclusion. `scanned` proves the strict-improvement scan, and
+  `correct` combines these results for all keys in range.
 
-**Multiple minima.** For p(x) = (x − 1)²(4x² − 50x + 161) the second factor
-is positive since four times it is (4x − 25)² + 19. Thus 1 is the unique
-global minimizer (`global_well`). Also p(x) − p(6) = (x − 6)²(4x² − 10x + 1),
-so 6 strictly minimizes p on [3, 9] (`other_well`). Starting on [0, 9],
-p(3) = 188 > p(6) = 125. The first update drops 1. For 0 < tol ≤ 1,
-`wrong_well` proves every returned x is at least 3 and misses 1 by more
-than tol. The C probe below returns about 5.999999 for tol = 10⁻⁵.
+**Numerical limits.** The binary64 search always refines sign changes
+to exact roots or adjacent doubles, even if the absolute x tolerance
+would allow stopping earlier. A representable real global minimizer
+wins exactly. If no such point is representable, a different well can
+win on the grid, even with arbitrarily small requested tolerance.
+Neither the proof nor the API bounds distance to an unrepresentable
+real minimizer in that case. No error estimate for polynomial fitting
+or the separate `indigo_polynomial_value` function is implied.
 
-**Double arithmetic.** With finite ordered endpoints, finite probes inside
-the current interval and strict inward movement of the chosen endpoint
-at every taken step, the finite number of double values implies termination.
-Retaining m also needs safe comparisons, for instance strictly ordered
-interior probes and the correct less-than decision for the exact values at
-those probes on a strict valley. If the final interval contains m, its
-true width is at most tol + d and the returned x differs from its exact
-midpoint by at most e, `rounded` gives |x − m| ≤ (tol + d)/2 + e.
-Lean does not establish these hypotheses or numerical d and e for C.
+**C correspondence.** The search uses Horner evaluation with signed
+digits in base B = 2³⁰. Each binary64 number splits into at most three
+digits after power-of-two alignment. This assumes ordinary IEEE storage
+with the byte order of uint64_t and gradual underflow. Scaling derivatives
+by 1/k! gives weights binomial(i,k). The largest through degree 32 is
+601080390 < B. Four digit products and the incoming carry fit int64_t
+(`carry_bound`), so truncating division by B leaves the next carry
+bounded by 4B and a remainder of magnitude below B. The highest nonzero
+digit determines the sign since all lower digits sum to less than its
+place value in magnitude. The scan subtracts two expansions before
+taking this sign. `span_bound` checks the per-step array offsets,
+including zero padding and two carry positions. Each derivative of
+degree j has at most j distinct real roots, so the two cut buffers
+each need at most 2 + 2(1 + … + 31) = 994 entries.
 
-Binary64 examples below assume round-to-nearest ties-to-even and nontrapping
-IEEE operations. They illustrate independent ways these conditions can fail.
+Lean checks the search and these local integer bounds. The calculus
+hypotheses, root count, bit mapping, coefficient splitting, digit
+arithmetic equivalence, buffer usage and C correspondence are justified
+by inspection. The [native tests](../../indigo_test/unit/test_polynomial_fit.c)
+exercise these paths with a watchdog. The proof audit also requires the
+historical counterexample, its repaired counterpart and the three
+integer-bound theorems.
 
-* With f(x) = 2⁵⁵ + x on [0, 3], the values at 1 and 2 both round to
-  2⁵⁵. The false tie discards 0 and the result is about 2.94.
-* With f(x) = 2¹⁰²³·x² on [1, 4], both first evaluations overflow to
-  +∞, losing the minimum at 1. Even for f(x) = x, subtracting −10³⁰⁸
-  from 10³⁰⁸ overflows. The probes become +∞ and −∞, low becomes +∞
-  and the return expression produces NaN.
-* Let u = 2⁻⁵² and f(x) = −x on adjacent doubles [1, 1 + u]. At tol = u
-  the loop is skipped and the midpoint rounds to 1, missing the minimizing
-  high endpoint by u. At tol = u/2 or 0, a and b round to the endpoints.
-  Raising low to a repeats the same state forever. A negative tolerance
-  even keeps [1, 1] active with unchanged endpoints.
+**Historical counterexample.** For p(x) = (x − 1)²(4x² − 50x + 161)
+the second factor is positive since four times it is (4x − 25)² + 19.
+Thus 1 is the unique global minimizer (`global_well`), while 6 strictly
+minimizes p on [3, 9] (`other_well`). The former ternary search on [0, 9]
+discarded 1 because p(3) = 188 > p(6) = 125. For 0 < tol ≤ 1,
+`wrong_well` proves the loss even in exact arithmetic. `repaired_well`
+applies the new theorem when the grid contains 1.
 
-**Bounded C replay.** From the repository root, run the following Python 3
-snippet with a C compiler and POSIX process support. It prints the first
-probes and calls the unmodified function in a subprocess for each row
-(low, high, tolerance, coefficients...). The last three calls should time
-out. The fixed states above explain the stalls independently of timing.
+**Bounded C replay.** From the repository root with Python 3 and a C
+compiler, the diagnostic below prints the former ternary probes for
+comparison and invokes the current minimizer in a subprocess. Expect
+3, 1, 0, 1, −10³⁰⁸, 1 + u twice and NaN twice, with no timeouts.
+The former code lost the minimum to a false tie in 2⁵⁵ + x and to
+infinite evaluations of 2¹⁰²³·x², overflowed the wide interval, rounded
+away the adjacent high endpoint at tolerance u, and stalled on the
+last three calls.
 
 ```python
 import subprocess, tempfile

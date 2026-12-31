@@ -25,6 +25,7 @@
 
 #include <math.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -178,24 +179,217 @@ int indigo_polynomial_extremums(int coefficient_count, double *polynomial_coeffi
 	return 1;
 }
 
-/**
- Calculate polynomial minimum at x in [min_x, max_x]
-*/
-double indigo_polynomial_min_x(int coefficient_count, double* polynomial_coefficients, double low, double high, double tolerance) {
-	while (high - low > tolerance) {
-		double mid1 = low + (high - low) / 3;
-		double mid2 = high - (high - low) / 3;
+// All binomial coefficients through degree 32 fit in one radix-2^30 digit.
+// frexp exponents -1073..1024 give digit offsets -38..34, including
+// padding zeros. Each Horner step extends the range by at most 38 below
+// or 34 above plus two carry digits. There are at most degree + 1 steps.
+enum { polynomial_degree_limit = 32, radix = 1 << 30, span = 38 * (polynomial_degree_limit + 1) };
 
-		double f_mid1 = indigo_polynomial_value(mid1, coefficient_count, polynomial_coefficients);
-		double f_mid2 = indigo_polynomial_value(mid2, coefficient_count, polynomial_coefficients);
+typedef struct {
+	int first;
+	int32_t digit[3];
+} polynomial_factor;
 
-		if (f_mid1 < f_mid2) {
-			high = mid2;
-		} else {
-			low = mid1;
+typedef struct {
+	int first, end;
+	int32_t digit[2 * span];
+} polynomial_sum;
+
+// Align the 53 significand bits to a multiple of 30, then extract signed
+// digits, most significant first. Scaling by powers of two is exact.
+static polynomial_factor split_factor(double x) {
+	int exponent;
+	double fraction = frexp(x, &exponent);
+	int top = exponent > 0 ? (exponent + 29) / 30 : exponent / 30;
+	polynomial_factor factor = { .first = top - 3 };
+	double part = ldexp(fraction, exponent - 30 * (top - 1));
+	for (int j = 2; j >= 0; j--) {
+		factor.digit[j] = (int32_t)part;
+		part = (part - factor.digit[j]) * radix;
+	}
+	return factor;
+}
+
+static int32_t sum_digit(const polynomial_sum *sum, int i) {
+	return i >= sum->first && i < sum->end ? sum->digit[i + span] : 0;
+}
+
+// Exact Horner step: out = in * x + weight * c. At most four products
+// of signed digits plus carry fit in int64_t. Truncating division leaves
+// signed remainders, so the highest nonzero digit determines the sign.
+static void horner_step(polynomial_sum *out, const polynomial_sum *in, polynomial_factor x, int weight, polynomial_factor c) {
+	int first = in->first + x.first;
+	int end = in->end + x.first + 2;
+	if (first > c.first || in->first == in->end) {
+		first = c.first;
+	}
+	if (end < c.first + 3 || in->first == in->end) {
+		end = c.first + 3;
+	}
+	int64_t carry = 0;
+	int i = first;
+	for (; i < end || carry; i++) {
+		for (int j = 0; j < 3; j++) {
+			carry += (int64_t)x.digit[j] * sum_digit(in, i - x.first - j);
+		}
+		if (i >= c.first && i < c.first + 3) {
+			carry += (int64_t)weight * c.digit[i - c.first];
+		}
+		out->digit[i + span] = carry % radix;
+		carry /= radix;
+	}
+	while (first < i && !out->digit[first + span]) {
+		first++;
+	}
+	while (first < i && !out->digit[i - 1 + span]) {
+		i--;
+	}
+	out->first = first;
+	out->end = i;
+}
+
+// Evaluate p^(order) / order! at x. The coefficient of x^(i - order)
+// is binomial(i, order) * c[i]. No floating point products or sums.
+static int polynomial_sign(const polynomial_factor *c, int degree, int order, double x, polynomial_sum *result) {
+	polynomial_factor factor = split_factor(x);
+	int weight[polynomial_degree_limit + 1];
+	weight[order] = 1;
+	for (int i = order + 1; i <= degree; i++) {
+		weight[i] = (int64_t)weight[i - 1] * i / (i - order);
+	}
+	polynomial_sum scratch;
+	polynomial_sum *in = &scratch, *out = result;
+	if ((degree - order) % 2) {
+		in = result;
+		out = &scratch;
+	}
+	in->first = in->end = 0;
+	for (int i = degree; i >= order; i--) {
+		horner_step(out, in, factor, weight[i], c[i]);
+		polynomial_sum *swap = in;
+		in = out;
+		out = swap;
+	}
+	int32_t top = sum_digit(result, result->end - 1);
+	return (top > 0) - (top < 0);
+}
+
+static bool polynomial_less(const polynomial_sum *a, const polynomial_sum *b) {
+	int first = a->first < b->first ? a->first : b->first;
+	int end = a->end > b->end ? a->end : b->end;
+	int64_t carry = 0;
+	bool negative = false;
+	for (int i = first; i < end || carry; i++) {
+		carry += sum_digit(a, i) - sum_digit(b, i);
+		int32_t digit = carry % radix;
+		carry /= radix;
+		if (digit) {
+			negative = digit < 0;
 		}
 	}
-	return low + (high - low) / 2;
+	return negative;
+}
+
+// Consecutive keys in increasing numerical order, with a single zero.
+// Midpoint subtraction is unsigned even across the full binary64 range.
+static uint64_t point_key(double x) {
+	uint64_t bits;
+	memcpy(&bits, &x, sizeof(bits));
+	uint64_t sign = UINT64_C(1) << 63;
+	return bits & sign ? 0 - bits : bits + sign;
+}
+
+static double point_value(uint64_t key) {
+	uint64_t sign = UINT64_C(1) << 63;
+	uint64_t bits = key < sign ? 0 - key : key - sign;
+	double x;
+	memcpy(&x, &bits, sizeof(x));
+	return x;
+}
+
+double indigo_polynomial_min_x(int coefficient_count, double *polynomial_coefficients, double low, double high, double tolerance) {
+	if (coefficient_count <= 0 || !polynomial_coefficients || !isfinite(low) || !isfinite(high) || low > high || !isfinite(tolerance) || tolerance <= 0) {
+		return NAN;
+	}
+	int degree = coefficient_count - 1;
+	while (degree && polynomial_coefficients[degree] == 0) {
+		degree--;
+	}
+	if (degree > polynomial_degree_limit) {
+		return NAN;
+	}
+	polynomial_factor c[polynomial_degree_limit + 1];
+	for (int i = 0; i <= degree; i++) {
+		if (!isfinite(polynomial_coefficients[i])) {
+			return NAN;
+		}
+		c[i] = split_factor(polynomial_coefficients[i]);
+	}
+	if (degree == 0 || low == high) {
+		return low;
+	}
+	// Keep every cut. Each derivative of degree d adds at most 2d points.
+	// Between cuts it is monotone, or there is no representable interior.
+	enum { capacity = polynomial_degree_limit * (polynomial_degree_limit - 1) + 2 };
+	uint64_t points[2][capacity];
+	uint64_t *cuts = points[0], *next = points[1];
+	cuts[0] = point_key(low);
+	cuts[1] = point_key(high);
+	int count = 2;
+	polynomial_sum a, b;
+	for (int order = degree - 1; order > 0; order--) {
+		int n = 0;
+		for (int i = 1; i < count; i++) {
+			uint64_t l = cuts[i - 1], r = cuts[i];
+			next[n++] = l;
+			if (r - l <= 1) {
+				continue;
+			}
+			int left = polynomial_sign(c, degree, order, point_value(l), &a);
+			int right = polynomial_sign(c, degree, order, point_value(r), &a);
+			if (left * right >= 0) {
+				continue;
+			}
+			// Refine past the requested tolerance to avoid comparing
+			// different wells at unequal accuracy. At most 64 halvings.
+			while (r - l > 1) {
+				uint64_t mid = l + (r - l) / 2;
+				int sign = polynomial_sign(c, degree, order, point_value(mid), &a);
+				if (!sign) {
+					l = r = mid;
+				} else if (sign == left) {
+					l = mid;
+				} else {
+					r = mid;
+				}
+			}
+			if (l > cuts[i - 1]) {
+				next[n++] = l;
+			}
+			if (r > l && r < cuts[i]) {
+				next[n++] = r;
+			}
+		}
+		next[n++] = cuts[count - 1];
+		count = n;
+		uint64_t *swap = cuts;
+		cuts = next;
+		next = swap;
+	}
+	polynomial_sum *best = &a, *current = &b;
+	double result = low;
+	polynomial_sign(c, degree, 0, low, best);
+	for (int i = 1; i < count; i++) {
+		double x = point_value(cuts[i]);
+		polynomial_sign(c, degree, 0, x, current);
+		if (polynomial_less(current, best)) {
+			result = x;
+			polynomial_sum *swap = best;
+			best = current;
+			current = swap;
+		}
+	}
+	return result;
 }
 
 /**
