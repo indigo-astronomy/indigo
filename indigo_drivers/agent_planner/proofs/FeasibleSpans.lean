@@ -2,8 +2,8 @@ import EarliestStart
 
 /-! track_crossing and planner_sky_track_spans (DESIGN §§7.3–7.4).
 The sampled model has at most one change between adjacent samples. The
-stream of changes has one entry for each pair of unequal checks. The C
-tail after the last grid point can close a span but cannot open one. -/
+stream of changes has one entry for each pair of unequal checks,
+including the last grid point and the horizon. -/
 
 namespace Planner.Sky
 
@@ -38,7 +38,7 @@ theorem crossing_exact (ok : Int → Bool) (lo hi cut : Int) (bracket : lo < cut
 /-- Compress consecutive equal checks. The last partial interval follows
 the separate final branch of planner_sky_track_spans. -/
 def changes (ok : Int → Bool) (horizon prev : Int) : List Int → List Int
-  | [] => if prev < horizon ∧ ok prev ∧ !ok horizon then [crossing ok prev horizon] else []
+  | [] => if prev < horizon ∧ ok prev ≠ ok horizon then [crossing ok prev horizon] else []
   | t :: ts =>
     let tail := changes ok horizon t ts
     if ok prev = ok t then tail else crossing ok prev t :: tail
@@ -135,7 +135,7 @@ def cell (ok : Int → Bool) (a b : Int) : Prop :=
   else ∃ cut, (a < cut ∧ cut ≤ b) ∧ ∀ x, a ≤ x → x ≤ b → (ok x = ok b ↔ cut ≤ x)
 
 def regular (ok : Int → Bool) (a b : Int) : List Int → Prop
-  | [] => cell ok a b ∧ (ok b → ok a)
+  | [] => cell ok a b
   | t :: ts => cell ok a t ∧ regular ok t b ts
 
 private theorem before (a b x : Int) (g : Bool) (ts : List Int) (h : ordered a b ts)
@@ -152,19 +152,15 @@ private theorem points (ok : Int → Bool) (a b x : Int) (grid : List Int)
   induction grid generalizing a with
   | nil =>
     rw [regular] at cells
-    obtain ⟨single, tail⟩ := cells
     by_cases same : ok a = ok b
-    · simp [cell, same] at single
-      simp [changes, same, check, single x lower upper]
-    · rw [ordered] at order
-      have ha : ok a = true := by grind
-      have hb : ok b = false := by grind
-      simp only [cell, ite_eq_right same] at single
-      obtain ⟨cut, h, spec⟩ := single
+    · simp [cell, same] at cells
+      simp [changes, same, check, cells x lower upper]
+    · simp only [cell, ite_eq_right same] at cells
+      obtain ⟨cut, h, spec⟩ := cells
       have eq := crossing_exact ok a b cut h spec
       have atX := spec x lower upper
-      simp [changes, ha, hb, eq, show a < b by omega, check]
-      grind
+      simp only [changes, ite_eq_left (And.intro (show a < b by omega) same), eq, check]
+      cases ha : ok a <;> cases hb : ok b <;> cases hx : ok x <;> simp [ha, hb, hx] at atX same ⊢ <;> omega
   | cons t ts ih =>
     rw [ordered] at order
     rw [regular] at cells
@@ -226,7 +222,7 @@ private theorem constant_run (a b x y : Int) (ts : List Int) (g : Bool) (order :
         have later := (limits b t ts order.2).2 u hu
         omega
 
-/-- Exact discrete coverage when a final partial cell has no missed opening.
+/-- Exact discrete coverage including the final partial cell.
 No inference about real-valued instants or astronomical accuracy is needed. -/
 theorem spans_iff (ok : Int → Bool) (a b x y : Int) (grid : List Int)
     (order : ordered a b grid) (cells : regular ok a b grid)
@@ -244,9 +240,11 @@ theorem spans_iff (ok : Int → Bool) (a b x y : Int) (grid : List Int)
     rw [points ok a b z grid order cells (by omega) (by omega)]
     exact h z l u
 
-/-- A partial last cell with only a late opening is not represented by C. -/
-theorem missed_tail (start horizon cut : Int) (late : start < cut ∧ cut ≤ horizon) :
-    spans (fun t => decide (cut ≤ t)) start horizon [] = [] := by
-  simp [spans, changes, emit, show ¬horizon < start by omega, show ¬cut ≤ start by omega]
+/-- An opening in the final partial cell includes both the cut and the horizon. -/
+theorem final_opening (start horizon cut : Int) (late : start < cut ∧ cut ≤ horizon) :
+    spans (fun t => decide (cut ≤ t)) start horizon [] = [⟨cut, horizon⟩] := by
+  have eq := crossing_exact (fun t => decide (cut ≤ t)) start horizon cut late (by simp [late.2])
+  simp [spans, changes, emit, eq, late.2, show start < horizon by omega,
+    show ¬horizon < start by omega, show ¬cut ≤ start by omega]
 
 end Planner.Sky

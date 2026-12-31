@@ -1012,6 +1012,25 @@ static planner_sky_check exact_check(const planner_task *task, const planner_sky
 	return planner_sky_check_point(task, settings, &state, target->valid ? &sample : NULL);
 }
 
+static void span_opens_in_final_partial_interval(void) {
+	time_t t0 = at("2026-11-28T19:00:00Z");
+	planner_task *task = parse("// @twilight none\n// @window 2026-11-28T19:00:30Z -\n");
+	ASSERT_TRUE(task != NULL);
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_sky_grid *grid = planner_sky_grid_new(&bratislava, t0, t0 + PLANNER_SKY_STEP);
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	ASSERT_EQ_INT(PLANNER_SKY_WINDOW_NOT_OPEN, planner_sky_check_run(track, t0 + 29, t0 + 45, t0 + 45, NULL));
+	ASSERT_EQ_INT(PLANNER_SKY_OK, planner_sky_check_run(track, t0 + 30, t0 + 45, t0 + 45, NULL));
+	planner_sky_span *spans;
+	ASSERT_EQ_INT(1, planner_sky_track_spans(track, t0 + 45, &spans));
+	ASSERT_EQ_TIME(t0 + 30, spans[0].start);
+	ASSERT_EQ_TIME(t0 + 45, spans[0].end);
+	indigo_safe_free(spans);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
 // The feasible spans: their ends are the exact crossings of the series to the second, a run lies in a span exactly when
 // planner_sky_check_run() accepts it, and the end of the span gives the latest start of planner_sky_latest_start().
 static void spans_match_runs_and_the_series(void) {
@@ -1340,6 +1359,7 @@ int main(void) {
 		{ "target_geometry_on_the_grid", target_geometry_on_the_grid },
 		{ "runs_hold_every_constraint_for_the_whole_run", runs_hold_every_constraint_for_the_whole_run },
 		{ "spans_match_runs_and_the_series", spans_match_runs_and_the_series },
+		{ "span_opens_in_final_partial_interval", span_opens_in_final_partial_interval },
 		{ "results_do_not_depend_on_the_time_zone", results_do_not_depend_on_the_time_zone },
 		{ "orbit_positions_and_rates_match_horizons", orbit_positions_and_rates_match_horizons },
 		{ "header_positions_and_rates", header_positions_and_rates },

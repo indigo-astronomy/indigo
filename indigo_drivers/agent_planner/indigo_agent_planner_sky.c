@@ -951,12 +951,18 @@ int planner_sky_track_spans(const planner_sky_track *track, time_t horizon_end, 
 			(*spans)[count++] = span;
 		}
 	}
-	if (inside) {
-		time_t time = grid->start + (time_t)last * PLANNER_SKY_STEP;
-		span.end = time;
-		if (horizon_end > time) {
-			span.end = track_check_at(track, horizon_end, NULL) == PLANNER_SKY_OK ? horizon_end : track_crossing(track, time, horizon_end) - 1;
+	time_t time = grid->start + (time_t)last * PLANNER_SKY_STEP;
+	span.end = horizon_end;
+	if (horizon_end > time) {
+		bool good = track_check_at(track, horizon_end, NULL) == PLANNER_SKY_OK;
+		if (good && !inside) {
+			span.start = track_crossing(track, time, horizon_end);
+			inside = true;
+		} else if (!good && inside) {
+			span.end = track_crossing(track, time, horizon_end) - 1;
 		}
+	}
+	if (inside) {
 		if (count == allocated) {
 			allocated = allocated ? 2 * allocated : 8;
 			*spans = indigo_safe_realloc(*spans, allocated * sizeof(planner_sky_span));

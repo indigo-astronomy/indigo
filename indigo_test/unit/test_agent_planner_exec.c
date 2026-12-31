@@ -649,6 +649,20 @@ static void urgent_next_start(void) {
 	planner_store_clear(&store);
 }
 
+// The ordinary run ends at +35 s. Its forecast horizon including the urgent duration is only +45 s.
+static void urgent_start_in_final_partial_interval(void) {
+	const planner_site site = { 48.15, 17.11, 140 };
+	planner_sky_settings settings = { 20, 90, PLANNER_SKY_NAUTICAL, 0, 0 };
+	planner_store store = { 0 };
+	time_t now = at("2026-11-28T19:00:00Z"), start = 0;
+	planner_task *task = parse("// @kind urgent\n// @twilight none\n// @duration 00:00:10\n// @window 2026-11-28T19:00:30Z -\n" BODY);
+	ASSERT_TRUE(task != NULL && planner_store_insert(&store, task));
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now, now + 30, &start) == NULL);
+	ASSERT_TRUE(planner_urgent_next(&store, &site, &settings, now, now + 35, &start) == task);
+	ASSERT_EQ_INT(30, (int)(start - now));
+	planner_store_clear(&store);
+}
+
 // 6.8, 7.2 step 10: the task named as held and the due record that still fits before an urgent start.
 static void held_and_fitting_tasks(void) {
 	const planner_site site = { 48.15, 17.11, 140 };
@@ -1237,6 +1251,7 @@ int main(void) {
 		{ "dispatch_check_uses_fresh_constraints", dispatch_check_uses_fresh_constraints },
 		{ "urgent_eligibility", urgent_eligibility },
 		{ "urgent_next_start", urgent_next_start },
+		{ "urgent_start_in_final_partial_interval", urgent_start_in_final_partial_interval },
 		{ "held_and_fitting_tasks", held_and_fitting_tasks },
 		{ "urgent_order", urgent_order },
 		{ "urgent_selection_matches_full_checks", urgent_selection_matches_full_checks },

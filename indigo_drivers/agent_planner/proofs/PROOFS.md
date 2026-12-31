@@ -36,12 +36,12 @@ Forecast recomputes offers in each round. `reuse` proves that a cached miss or s
 
 | Module and theorem | C correspondence and claim |
 | --- | --- |
-| [FeasibleSpans](FeasibleSpans.lean) · `crossing_exact`, `spans_iff`, `missed_tail` | [Sky](../indigo_agent_planner_sky.c) `track_crossing`, `planner_sky_track_spans`, §§7.3–7.4. Under the cell conditions below, an inclusive interval lies inside an emitted span exactly when every integer second passes the point check. |
+| [FeasibleSpans](FeasibleSpans.lean) · `crossing_exact`, `spans_iff`, `final_opening` | [Sky](../indigo_agent_planner_sky.c) `track_crossing`, `planner_sky_track_spans`, §§7.3–7.4. Under the cell conditions below, an inclusive interval lies inside an emitted span exactly when every integer second passes the point check. |
 | [NightWindow](NightWindow.lean) · `normalized`, `cyclic`, `endpoints` | Sky `planner_sky_in_nightly_window`, §7.4. C remainder normalization, including negative epochs, gives a periodic inclusive window through midnight for distinct valid endpoints. |
 | [SpacingAndRetry](SpacingAndRetry.lean) · `least` | Plan `planner_plan_earliest`, §§5.5, 7.4. The fold gives the least bound satisfying all applicable actual-start and retried-failure delays. An enabled small setting can round to zero. |
 | [MeridianFlip](MeridianFlip.lean) · `flips`, `loss`, `boundary` | Plan `flip_pause`, `run_flip`, §7.5. Exact decision and pause in rounded micro-hours, including the RA change and equality at the offset. The rate calculation and conversion to total loss are external. |
 
-For spans, grid times increase and the point predicate is constant or switches once per cell. The final partial cell needs an extra condition. When the last grid check fails, C does not open a new span before the horizon even if the horizon passes. For example, with just the grid point at second 0, horizon 45 and the check passing from second 30, the result is empty. `missed_tail` proves the omission for any such single cell. `spans_iff` excludes this case. No runtime change is made.
+For spans, grid times increase and the point predicate is constant or switches once per cell, including the final partial cell. The horizon is the last sample. A change to passing opens a span at the first passing second, and a change to failing closes it one second before the first failure. For example, with a single grid point at second 0, horizon 45 and the check passing from second 30, the result is [30, 45]. `final_opening` proves this result for any such opening through the horizon, including one at the horizon itself.
 
 ### Records and lifecycle
 

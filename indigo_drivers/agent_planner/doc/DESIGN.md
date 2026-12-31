@@ -360,6 +360,8 @@ Urgent tasks and hooks are never planned, they only occupy time. `RESCHEDULE_PLA
 
 A start `s` for duration `d` is feasible when `[s, s + d]` lies in the horizon and the window, every constraint holds at all grid points inside and at both ends (`planner_sky_check_run()`), and `s` is at or after the retry delay and the previous start plus the spacing. Feasible starts form runs (`planner_sky_track_spans()`); the latest admissible start of `s` is the last start of its run, found by bisection to 1 s (`planner_sky_latest_start()`).
 
+The span search treats the horizon end as the last sample even when it falls between grid points. It assumes at most one change between adjacent samples. Bisection locates the first passing second of an opening and the first failing second of a closing. A span still open at the horizon includes its last second.
+
 **Quality** of a run (`planner_sky_quality()`): the mean over its grid points of `100 × max(0, alt) / alt_transit`, clamped to 0..100, with `alt_transit = 90° − |φ − δ|`, for an `@orbit` the highest culmination from `t0` to the end of the horizon; 0 without a position.
 
 **Reachability** (`planner_sky_reachable()`): unreachable when the upper culmination `90° − |φ − δ|` is at or below 0 or below the effective minimum, when the lower culmination `|φ + δ| − 90°` is above the effective maximum, or when the maximum is not above the minimum. The reason gives the numbers (`unreachable: culminates at 15.3°, below the minimum altitude 20°`, `unreachable: lower culmination at ...`, `unreachable: the maximum altitude ... is not above the minimum altitude ...`), and a message `Task <uuid> is <reason>` is sent when it appears or changes.
