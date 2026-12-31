@@ -549,6 +549,82 @@ static void switch_target_is_not_written_for_read_only_or_empty_requests(void) {
 	indigo_release_property(property);
 }
 
+static void (*write_value)(indigo_property *property, int step);
+static int write_while_sending;
+static bool update_received;
+
+static void write_text(indigo_property *property, int step) {
+	indigo_set_text_item_value(property->items, step % 2 ? "odd" : "even");
+}
+
+static void write_number(indigo_property *property, int step) {
+	property->items[0].number.value = step;
+}
+
+static void write_switch(indigo_property *property, int step) {
+	property->items[0].sw.value = step % 2;
+}
+
+static void write_light(indigo_property *property, int step) {
+	property->items[0].light.value = step % 2 ? INDIGO_OK_STATE : INDIGO_BUSY_STATE;
+}
+
+static void write_state(indigo_property *property, int step) {
+	property->state = step % 2 ? INDIGO_OK_STATE : INDIGO_BUSY_STATE;
+}
+
+// Stands for a driver thread that writes to its property while the bus is still sending the previous update.
+static indigo_result writing_client_update(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	update_received = write_value == write_state || property->items[0].do_update;
+	if (write_while_sending) {
+		write_value(property, write_while_sending);
+		write_while_sending = 0;
+	}
+	return INDIGO_OK;
+}
+
+static void assert_write_while_sending_is_not_lost(indigo_device *device, indigo_property *property, void (*write)(indigo_property *property, int step)) {
+	write_value = write;
+	write_value(property, 1);
+	indigo_define_property(device, property, NULL);
+	write_value(property, 2);
+	write_while_sending = 3;
+	indigo_update_property(device, property, NULL);
+	ASSERT_EQ_INT(0, write_while_sending);
+	update_received = false;
+	indigo_update_property(device, property, NULL);
+	ASSERT_TRUE(update_received);
+	update_received = false;
+	indigo_update_property(device, property, NULL);
+	ASSERT_FALSE(update_received);
+	indigo_delete_property(device, property, NULL);
+	indigo_release_property(property);
+}
+
+static void value_written_while_an_update_is_sent_goes_out_with_the_next_one(void) {
+	static indigo_device device = INDIGO_DEVICE_INITIALIZER("Unit Device", NULL, NULL, NULL, NULL, NULL);
+	static indigo_client client = { .name = "Unit Client", .version = INDIGO_VERSION_CURRENT, .update_property = writing_client_update };
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_attach_client(&client));
+	indigo_property *property = indigo_init_text_property(NULL, "Unit Device", "UNIT_TEXT", "", "", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
+	indigo_init_text_item(property->items, "ITEM", "", "");
+	assert_write_while_sending_is_not_lost(&device, property, write_text);
+	property = indigo_init_number_property(NULL, "Unit Device", "UNIT_NUMBER", "", "", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
+	indigo_init_number_item(property->items, "ITEM", "", 0, 10, 0, 0);
+	assert_write_while_sending_is_not_lost(&device, property, write_number);
+	property = indigo_init_switch_property(NULL, "Unit Device", "UNIT_SWITCH", "", "", INDIGO_OK_STATE, INDIGO_RO_PERM, INDIGO_ANY_OF_MANY_RULE, 1);
+	indigo_init_switch_item(property->items, "ITEM", "", false);
+	assert_write_while_sending_is_not_lost(&device, property, write_switch);
+	property = indigo_init_light_property(NULL, "Unit Device", "UNIT_LIGHT", "", "", INDIGO_OK_STATE, 1);
+	indigo_init_light_item(property->items, "ITEM", "", INDIGO_OK_STATE);
+	assert_write_while_sending_is_not_lost(&device, property, write_light);
+	property = indigo_init_light_property(NULL, "Unit Device", "UNIT_STATE", "", "", INDIGO_OK_STATE, 1);
+	indigo_init_light_item(property->items, "ITEM", "", INDIGO_OK_STATE);
+	assert_write_while_sending_is_not_lost(&device, property, write_state);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_detach_client(&client));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
 		{ "properties_are_initialized_for_all_vector_types", properties_are_initialized_for_all_vector_types },
@@ -567,7 +643,8 @@ int main(void) {
 		{ "switch_target_survives_a_poll_overwriting_the_value", switch_target_survives_a_poll_overwriting_the_value },
 		{ "switch_targets_are_applied_after_a_poll_overwrote_the_values", switch_targets_are_applied_after_a_poll_overwrote_the_values },
 		{ "switch_target_keeps_unnamed_items_for_any_of_many", switch_target_keeps_unnamed_items_for_any_of_many },
-		{ "switch_target_is_not_written_for_read_only_or_empty_requests", switch_target_is_not_written_for_read_only_or_empty_requests }
+		{ "switch_target_is_not_written_for_read_only_or_empty_requests", switch_target_is_not_written_for_read_only_or_empty_requests },
+		{ "value_written_while_an_update_is_sent_goes_out_with_the_next_one", value_written_while_an_update_is_sent_goes_out_with_the_next_one }
 	};
 	return indigo_run_tests("bus property unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 }
