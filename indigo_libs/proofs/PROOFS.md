@@ -14,7 +14,7 @@ standard library. The runner compiles each file with `-DwarningAsError=true`
 in a temporary output directory, checks the module inventory and a public
 theorem per module, and asks Lean for the transitive axiom dependencies of
 **every declaration**. Only `propext`, `Quot.sound` and `Classical.choice`
-are allowed. A successful replay reports 12 verified modules. A single
+are allowed. A successful replay reports 13 verified modules. A single
 file can also be checked with e.g.
 `lean -DwarningAsError=true indigo_libs/proofs/Median.lean`.
 
@@ -324,3 +324,127 @@ an inaccurate orbit. The exact proof leaves the short Stumpff polynomials,
 floating sign errors, overflow classification and final spatial coordinates
 outside its scope. See `kepler_solver_round_trip`, `parabolic_matches_barker`
 and the ephemeris comparisons in `test_indigocat_orbit.c`.
+
+### 13. [Polynomial minimum](PolynomialMin.lean)
+
+`indigo_polynomial_fit.c` · `indigo_polynomial_value`, `indigo_polynomial_min_x` · `PolynomialMin.correct`
+
+[The header](../indigo/indigo_polynomial_fit.h) promises an x at a minimum in
+[low, high] with a given tolerance. It gives no shape restriction or precise
+meaning of tolerance. The global interpretation fails even in exact arithmetic.
+
+**Exact contract.** Use an ordered field with exact comparisons and arithmetic.
+`value` folds a readable array of `coefficient_count` coefficients (a positive
+count) in ascending power order, starting with (sum, power) = (0, 1).
+Apply the search to this function on an ordered closed interval.
+Assume tol > 0 and a point m in the interval with strict decrease up to m
+and strict increase after m (`Valley`).
+Either side can be empty, allowing endpoint minima.
+
+* `minimum` proves m is global. For width w > tol the probes are a = low + w/3
+  and b = high − w/3. If f(a) < f(b), m cannot lie beyond b. Otherwise m
+  cannot lie before a. Thus `step` preserves m even when equality raises low
+  to a. `retention` also preserves the shape on the new interval.
+* `Run` describes a finite execution of the deterministic loop. Regardless
+  of shape, each update nests the interval and multiplies w by 2/3.
+  `termination` uses the Archimedean property, proved for rationals in
+  `rational` and an explicit hypothesis for reals. Take n with n·tol ≥ 3w.
+  Each step subtracts more than tol from 3w, so induction on n suffices.
+  With positive initial width and tol ≤ 0 no finite exact run exists.
+* `accuracy` bounds every returned midpoint by |x − m| ≤ tol/2.
+  `short` covers w ≤ tol, including w = 0, without a shape assumption.
+  For a constant polynomial every x in the interval minimizes it.
+  `constant` chooses the returned x itself, giving zero distance to the
+  minimizer set. There is no proximity guarantee to a preselected minimizer.
+* `quadratic` proves the shape and result for (x − 3)² on [−10, 10] with
+  tol = 10⁻⁶. The exact x error is at most 5·10⁻⁷. The corresponding
+  [unit test](../../indigo_test/unit/test_polynomial_fit.c) allows 10⁻⁵
+  for the double result.
+
+**Multiple minima.** For p(x) = (x − 1)²(4x² − 50x + 161) the second factor
+is positive since four times it is (4x − 25)² + 19. Thus 1 is the unique
+global minimizer (`global_well`). Also p(x) − p(6) = (x − 6)²(4x² − 10x + 1),
+so 6 strictly minimizes p on [3, 9] (`other_well`). Starting on [0, 9],
+p(3) = 188 > p(6) = 125. The first update drops 1. For 0 < tol ≤ 1,
+`wrong_well` proves every returned x is at least 3 and misses 1 by more
+than tol. The C probe below returns about 5.999999 for tol = 10⁻⁵.
+
+**Double arithmetic.** With finite ordered endpoints, finite probes inside
+the current interval and strict inward movement of the chosen endpoint
+at every taken step, the finite number of double values implies termination.
+Retaining m also needs safe comparisons, for instance strictly ordered
+interior probes and the correct less-than decision for the exact values at
+those probes on a strict valley. If the final interval contains m, its
+true width is at most tol + d and the returned x differs from its exact
+midpoint by at most e, `rounded` gives |x − m| ≤ (tol + d)/2 + e.
+Lean does not establish these hypotheses or numerical d and e for C.
+
+Binary64 examples below assume round-to-nearest ties-to-even and nontrapping
+IEEE operations. They illustrate independent ways these conditions can fail.
+
+* With f(x) = 2⁵⁵ + x on [0, 3], the values at 1 and 2 both round to
+  2⁵⁵. The false tie discards 0 and the result is about 2.94.
+* With f(x) = 2¹⁰²³·x² on [1, 4], both first evaluations overflow to
+  +∞, losing the minimum at 1. Even for f(x) = x, subtracting −10³⁰⁸
+  from 10³⁰⁸ overflows. The probes become +∞ and −∞, low becomes +∞
+  and the return expression produces NaN.
+* Let u = 2⁻⁵² and f(x) = −x on adjacent doubles [1, 1 + u]. At tol = u
+  the loop is skipped and the midpoint rounds to 1, missing the minimizing
+  high endpoint by u. At tol = u/2 or 0, a and b round to the endpoints.
+  Raising low to a repeats the same state forever. A negative tolerance
+  even keeps [1, 1] active with unchanged endpoints.
+
+**Bounded C replay.** From the repository root, run the following Python 3
+snippet with a C compiler and POSIX process support. It prints the first
+probes and calls the unmodified function in a subprocess for each row
+(low, high, tolerance, coefficients...). The last three calls should time
+out. The fixed states above explain the stalls independently of timing.
+
+```python
+import subprocess, tempfile
+from pathlib import Path
+
+with tempfile.TemporaryDirectory() as d:
+    exe = Path(d) / "probe"
+    subprocess.run(["cc", "-O2", "-ffp-contract=off", "-Iindigo_libs",
+                    "indigo_libs/indigo_polynomial_fit.c", "-x", "c", "-",
+                    "-lm", "-o", exe], text=True, check=True, input=r"""
+#include <indigo/indigo_polynomial_fit.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int argc, char **argv) {
+	if (argc < 5 || argc > 9) {
+		return 1;
+	}
+	double c[5], l = atof(argv[1]), h = atof(argv[2]), t = atof(argv[3]);
+	int n = argc - 4;
+	for (int i = 0; i < n; i++) {
+		c[i] = atof(argv[i + 4]);
+	}
+	if (h - l > t) {
+		double a = l + (h - l) / 3, b = h - (h - l) / 3;
+		printf("a=%a b=%a f(a)=%a f(b)=%a\n", a, b, indigo_polynomial_value(a, n, c), indigo_polynomial_value(b, n, c));
+		fflush(stdout);
+	}
+	printf("x=%.17g\n", indigo_polynomial_min_x(n, c, l, h, t));
+}
+""")
+    u = 2.0**-52
+    for args in [
+        (-10, 10, 1e-6, 9, -6, 1),
+        (0, 9, 1e-5, 161, -372, 265, -58, 4),
+        (0, 3, 0.125, 2**55, 1),
+        (1, 4, 0.125, 0, 0, 2.0**1023),
+        (-1e308, 1e308, 1, 0, 1),
+        (1, 1+u, u, 0, -1),
+        (1, 1+u, u/2, 0, -1),
+        (1, 1+u, 0, 0, -1),
+        (1, 1, -1, 0, -1),
+    ]:
+        print(args, flush=True)
+        try:
+            subprocess.run([exe, *map(str, args)], check=True, timeout=1)
+        except subprocess.TimeoutExpired:
+            print("timeout")
+```
