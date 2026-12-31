@@ -1750,7 +1750,8 @@ static void test_visibility_window_off_sky_grid(void) {
 	ASSERT_EQ_INT((int)opens, (int)starts[0]);
 	scheduler_plan_info info;
 	int count = indigo_scheduler_plan_visibility(&sky, tasks, 1, NULL, 0, T_VISIBILITY_NOON, end, 1, 1, NULL, NULL, 0, runs, 512, &info);
-	ASSERT_EQ_INT(SCHEDULER_VISIBILITY_PLANNED, info.result);
+	// COMPACT finds the same start, so its plan is the plan
+	ASSERT_EQ_INT(SCHEDULER_VISIBILITY_NOT_BETTER, info.result);
 	ASSERT_EQ_INT(1, count);
 	ASSERT_EQ_INT(0, runs[0].task);
 	ASSERT_EQ_INT((int)opens, (int)runs[0].start);
@@ -1759,6 +1760,75 @@ static void test_visibility_window_off_sky_grid(void) {
 	build_task(0);
 	ASSERT_TRUE(indigo_scheduler_plan_order(&sky, tasks, 1, NULL, 0, T_VISIBILITY_NOON, end, order, 1, starts) >= 0);
 	ASSERT_EQ_INT((int)opens, (int)starts[0]);
+}
+
+// a task that is not urgent is planned at the opening of its nightly window between two grid points, by both strategies: at once when the window has time left, and also when the run fits only before the next grid point
+static void test_nightly_window_off_grid(void) {
+	indigo_scheduler_sky_build(&sky, T_VISIBILITY_NOON, LATITUDE, LONGITUDE, 140);
+	time_t end = indigo_scheduler_night_end(&sky, T_VISIBILITY_NOON), opens = T_VISIBILITY_NOON + 10 * 3600 + 60;
+	const int minutes[] = { 30, 56, 57, 60 };
+	for (int i = 0; i < 4; i++) {
+		add_task(0, "off grid", SCHEDULER_PRIORITY_NORMAL, 50, minutes[i]);
+		headers[0].window_kind = SCHEDULER_WINDOW_NIGHTLY;
+		headers[0].has_window_start = headers[0].has_window_end = true;
+		headers[0].window_start_minute = 22 * 60 + 1;
+		headers[0].window_end_minute = 23 * 60 + 1;
+		build_task(0);
+		ASSERT_EQ_INT(1, indigo_scheduler_plan(&sky, tasks, 1, T_VISIBILITY_NOON, end, 0, 0, runs, 512));
+		ASSERT_EQ_INT((int)opens, (int)runs[0].start);
+		ASSERT_EQ_INT((int)(opens + minutes[i] * 60), (int)runs[0].end);
+		ASSERT_EQ_INT(1, indigo_scheduler_plan_visibility(&sky, tasks, 1, NULL, 0, T_VISIBILITY_NOON, end, 1, 1, NULL, NULL, 0, runs, 512, NULL));
+		ASSERT_EQ_INT((int)opens, (int)runs[0].start);
+	}
+	// a window longer than the run by less than a grid step, behind a task by day that ends in it
+	add_task(1, "before", SCHEDULER_PRIORITY_HIGH, 50, 10 * 60 + 3);
+	headers[1].twilight = SCHEDULER_TWILIGHT_NONE;
+	build_task(1);
+	tasks[0].duration = 57 * 60;
+	ASSERT_EQ_INT(2, indigo_scheduler_plan(&sky, tasks, 2, T_VISIBILITY_NOON, end, 0, 0, runs, 512));
+	ASSERT_EQ_INT(1, runs[0].task);
+	ASSERT_EQ_INT(0, runs[1].task);
+	ASSERT_EQ_INT((int)(opens + 120), (int)runs[1].start);
+}
+
+// another task that waits only for its seeing is tried again at every step, the opening of a window between two steps is not stepped over; the seeing is never good enough, or becomes so after the window
+static void test_window_off_grid_behind_a_seeing_limit(void) {
+	indigo_scheduler_sky_build(&sky, T_VISIBILITY_NOON, LATITUDE, LONGITUDE, 140);
+	time_t end = indigo_scheduler_night_end(&sky, T_VISIBILITY_NOON), opens = T_VISIBILITY_NOON + 10 * 3600 + 60;
+	const int minutes[] = { 30, 60 };
+	for (int absolute = 0; absolute < 2; absolute++) {
+		for (int never = 0; never < 2; never++) {
+			for (int i = 0; i < 2; i++) {
+				add_task(0, "off grid", SCHEDULER_PRIORITY_NORMAL, 50, minutes[i]);
+				headers[0].window_kind = absolute ? SCHEDULER_WINDOW_ABSOLUTE : SCHEDULER_WINDOW_NIGHTLY;
+				headers[0].has_window_start = headers[0].has_window_end = true;
+				headers[0].window_start_minute = 22 * 60 + 1;
+				headers[0].window_end_minute = 23 * 60 + 1;
+				headers[0].window_start = opens;
+				headers[0].window_end = opens + 3600;
+				build_task(0);
+				// a target rising to its transit at 02:00 UTC
+				add_task(1, "seeing", SCHEDULER_PRIORITY_NORMAL, 50, 20);
+				headers[1].has_target = true;
+				headers[1].ra = sky.lst[14 * 12];
+				headers[1].dec = 20;
+				build_task(1);
+				time_t good = opens + 2 * 3600;
+				tasks[1].seeing_airmass = never ? 0.9 : scheduler_conditions_airmass(&sky, &targets[1], &headers[1], good);
+				int count = indigo_scheduler_plan(&sky, tasks, 2, T_VISIBILITY_NOON, end, 0, 0, runs, 512);
+				ASSERT_EQ_INT(never ? 1 : 2, count);
+				ASSERT_EQ_INT(0, runs[0].task);
+				ASSERT_EQ_INT((int)opens, (int)runs[0].start);
+				if (!never) {
+					ASSERT_EQ_INT(1, runs[1].task);
+					ASSERT_TRUE(runs[1].start >= good - 1 && runs[1].start < good + SCHEDULER_GRID_STEP);
+				}
+				count = indigo_scheduler_plan_visibility(&sky, tasks, 2, NULL, 0, T_VISIBILITY_NOON, end, 1, 1, NULL, NULL, 0, runs, 512, NULL);
+				ASSERT_EQ_INT(never ? 1 : 2, count);
+				ASSERT_EQ_INT((int)opens, (int)runs[find_run(runs, count, 0)].start);
+			}
+		}
+	}
 }
 
 // the cost stays within the work budget: 64 runs of 5 minutes with and without windows, 128 tasks and the random queues
@@ -3226,6 +3296,8 @@ int main(void) {
 		{ "run_interrupted_rule", test_run_interrupted_rule },
 		{ "urgent_target_rises", test_urgent_target_rises },
 		{ "urgent_repeat_delay", test_urgent_repeat_delay },
+		{ "nightly_window_off_grid", test_nightly_window_off_grid },
+		{ "window_off_grid_behind_a_seeing_limit", test_window_off_grid_behind_a_seeing_limit },
 		{ "urgent_nightly_window_off_grid", test_urgent_nightly_window_off_grid },
 		{ "urgent_with_hooks", test_urgent_with_hooks },
 		{ "urgent_late_filler", test_urgent_late_filler },

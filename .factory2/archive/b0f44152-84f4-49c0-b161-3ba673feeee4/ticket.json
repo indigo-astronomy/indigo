@@ -1,0 +1,589 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b0f44152-84f4-49c0-b161-3ba673feeee4",
+  "revision": 23,
+  "title": "indigo_agent_scheduler: add Lean 4 proofs of the start search and the sampled sky conditions",
+  "description": "Owner request: proofs for the Scheduler of the two problems reported for the Planner (a start missed in the last incomplete step of the search; conditions changing between two samples), with everything needed to run them.\n\nAdd indigo_drivers/agent_scheduler/proofs/ with NightlyWindow.lean, SampledConditions.lean, EarliestStart.lean, verify.py and PROOFS.md, the Xcode group entries and a reference in doc/SCHEDULER.md. The proofs must state the real behaviour, including the limits of the five-minute sampling (short changes between two points are not seen). No change of the agent, so DRIVER_VERSION stays.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-31T12:11:45.484108Z",
+  "status": "closed",
+  "branch": "ticket/b0f44152-84f4-49c0-b161-3ba673feeee4",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4e44fd69-f0c5-4eb8-8385-bf2f644aee45",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f3bf3ba4-3ea7-429d-be14-d7a5fd60536e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:11:56.680195Z",
+          "last_activity_at": "2026-12-31T12:12:29.368642Z",
+          "ended_at": "2026-12-31T12:12:29.368642Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 32688.447,
+          "tokens": null
+        },
+        {
+          "attempt_id": "dea60472-0ee5-4dbb-bb5c-539227123d4a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:16:20.606620Z",
+          "last_activity_at": "2026-12-31T12:17:42.465609Z",
+          "ended_at": "2026-12-31T12:17:42.465609Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 81858.989,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:11:56.680195Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/b0f44152-84f4-49c0-b161-3ba673feeee4"
+        },
+        {
+          "at": "2026-12-31T12:12:29.368642Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-31T12:16:20.606620Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-31T12:17:42.465609Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 114547.436,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "908d0229-12f4-4577-a517-7a258cb5ae4b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-31T12:12:29.368696Z",
+          "last_activity_at": "2026-12-31T12:16:20.606536Z",
+          "ended_at": "2026-12-31T12:16:20.606536Z",
+          "outcome": {
+            "summary": "1. PROOFS.md:23-25 states the nightly result too widely. next_points_start() is reached only through indigo_scheduler_next_start(), whose two callers (plan.c:281, select.c:185) are both for urgent tasks. The night plan of a task that is not urgent calls indigo_scheduler_points_next() directly (plan.c:496; also publish.c:438, 584 and 591), so for a nightly window the missed start is still there. Probe with the compiled C: window 22:01 .. 23:01, run of 57 minutes, all points good: points_next = 0 and indigo_scheduler_plan() gives 0 runs; next_start gives 22:01, and the same task as @priority urgent gives 1 run. \"This closes the gap\" and, in line 23, \"When the search finds nothing, no start up to the limit passes the check\" are therefore false for this case as written. Limit line 23 to tasks with no window or an absolute one, and say in line 25 that nightly_least covers the forecast of urgent tasks only and that the plan of other tasks can miss such a start or place it up to one step late. No proof has to change.\n2. PROOFS.md:25,29 and EarliestStart.lean:272: a nightly window with only an end (\".. 06:00\", has_window_start false) is not covered by a theorem and this is not named. The C loop over the openings is skipped for it (plan.c:190), while nightlyStart always runs it, and search_least does not apply. The results agree (436 of 532 random cases with a start, no difference), because the opening is midnight, a grid point. Name the case as not proved, or add the short theorem.\n",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 231237.84,
+          "tokens": null
+        },
+        {
+          "attempt_id": "28f8b48b-6954-4865-a97b-5b1da26ba629",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:17:42.465628Z",
+          "last_activity_at": "2026-12-31T12:17:56.156934Z",
+          "ended_at": "2026-12-31T12:17:56.156934Z",
+          "outcome": {
+            "summary": "Second round: read the changes since tree 744a47f9 and reran verify.py, which passes. The models of the C functions are unchanged since the first round, which compared them with the compiled C on 3000 random inputs without a difference. The Xcode entries were read, not opened in Xcode.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 13691.306,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:12:29.368696Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:16:20.606536Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1. PROOFS.md:23-25 states the nightly result too widely. next_points_start() is reached only through indigo_scheduler_next_start(), whose two callers (plan.c:281, select.c:185) are both for urgent tasks. The night plan of a task that is not urgent calls indigo_scheduler_points_next() directly (plan.c:496; also publish.c:438, 584 and 591), so for a nightly window the missed start is still there. Probe with the compiled C: window 22:01 .. 23:01, run of 57 minutes, all points good: points_next = 0 and indigo_scheduler_plan() gives 0 runs; next_start gives 22:01, and the same task as @priority urgent gives 1 run. \"This closes the gap\" and, in line 23, \"When the search finds nothing, no start up to the limit passes the check\" are therefore false for this case as written. Limit line 23 to tasks with no window or an absolute one, and say in line 25 that nightly_least covers the forecast of urgent tasks only and that the plan of other tasks can miss such a start or place it up to one step late. No proof has to change.\n2. PROOFS.md:25,29 and EarliestStart.lean:272: a nightly window with only an end (\".. 06:00\", has_window_start false) is not covered by a theorem and this is not named. The C loop over the openings is skipped for it (plan.c:190), while nightlyStart always runs it, and search_least does not apply. The results agree (436 of 532 random cases with a start, no difference), because the opening is midnight, a grid point. Name the case as not proved, or add the short theorem.\n"
+        },
+        {
+          "at": "2026-12-31T12:17:42.465628Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:17:56.156934Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second round: read the changes since tree 744a47f9 and reran verify.py, which passes. The models of the C functions are unchanged since the first round, which compared them with the compiled C on 3000 random inputs without a difference. The Xcode entries were read, not opened in Xcode."
+        }
+      ],
+      "result": {
+        "summary": "Second round: read the changes since tree 744a47f9 and reran verify.py, which passes. The models of the C functions are unchanged since the first round, which compared them with the compiled C on 3000 random inputs without a difference. The Xcode entries were read, not opened in Xcode.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 244929.146,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ae03f00e-6a90-47ce-b533-292624ebf90f",
+      "event": "ticket/created",
+      "at": "2026-12-31T12:11:45.485219Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "7d5c5dba-7207-4540-9048-1f42d8383214",
+      "event": "task/progress",
+      "at": "2026-12-31T12:11:56.680372Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4e44fd69-f0c5-4eb8-8385-bf2f644aee45",
+      "text": "Implementation started on branch ticket/b0f44152-84f4-49c0-b161-3ba673feeee4"
+    },
+    {
+      "event_id": "33898a96-0877-4d80-9617-2cde85834840",
+      "event": "ticket/started",
+      "at": "2026-12-31T12:11:56.683383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/b0f44152-84f4-49c0-b161-3ba673feeee4",
+      "base": "master"
+    },
+    {
+      "event_id": "2f9cbfb1-866f-4792-b94b-3620191eb714",
+      "event": "task/progress",
+      "at": "2026-12-31T12:11:56.927291Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4e44fd69-f0c5-4eb8-8385-bf2f644aee45",
+      "text": "Adding the proofs, their runner and documentation",
+      "attempt_id": "f3bf3ba4-3ea7-429d-be14-d7a5fd60536e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "4e4e4cdb-7ec2-42e5-b9c1-c80381e2697a",
+      "event": "task/progress",
+      "at": "2026-12-31T12:12:17.418482Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4e44fd69-f0c5-4eb8-8385-bf2f644aee45",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a52a1d5f-0c08-4c97-bf50-40525cd0c861",
+      "event": "task/progress",
+      "at": "2026-12-31T12:12:17.459854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4e44fd69-f0c5-4eb8-8385-bf2f644aee45",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d28991ed-d143-4031-b4c8-665e71440896",
+      "event": "check/passed",
+      "at": "2026-12-31T12:12:17.468856Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2ef5f705b72ce55c90acbf2f42a38e678b5c13f1",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1c889ea2-7c77-4ab4-8371-44d7cc44fe36",
+      "event": "task/progress",
+      "at": "2026-12-31T12:12:29.368785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a04db679-4a21-4e8a-86ae-1a05264e0330",
+      "event": "review/started",
+      "at": "2026-12-31T12:12:29.369634Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "5e85fc2a-acd3-45ae-9074-27a654f82747",
+      "event": "task/progress",
+      "at": "2026-12-31T12:12:45.205651Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7a87c3bb-bcc3-4ff9-a053-a7ceed3cb36f",
+      "event": "task/progress",
+      "at": "2026-12-31T12:12:45.246670Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4475df2b-9011-4c01-8b19-2f139ff57b4e",
+      "event": "check/passed",
+      "at": "2026-12-31T12:12:45.253965Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e08efc5002a68288a7138e3b66d84745898ebdf5",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "882d0d8a-0f16-4d90-a6cc-4214b90d2cdf",
+      "event": "task/progress",
+      "at": "2026-12-31T12:13:33.883024Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Reviewer launched, reading the diff",
+      "attempt_id": "908d0229-12f4-4577-a517-7a258cb5ae4b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "cbb9aa4a-d77a-4769-b529-89952d72c0e1",
+      "event": "task/progress",
+      "at": "2026-12-31T12:14:20.248671Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Comparing the models with the C functions and callers"
+    },
+    {
+      "event_id": "8b85d95f-6232-48e4-933e-3a20127965b2",
+      "event": "task/progress",
+      "at": "2026-12-31T12:15:23.858438Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Differential test of the Lean models against the compiled C on random inputs"
+    },
+    {
+      "event_id": "d30955d4-a1c9-45e5-9fd1-3332d9ff50e8",
+      "event": "task/progress",
+      "at": "2026-12-31T12:16:20.606611Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "8c87ca35-67e1-48b6-ba96-b565722d8f5b",
+      "event": "task/progress",
+      "at": "2026-12-31T12:16:20.606649Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4e44fd69-f0c5-4eb8-8385-bf2f644aee45",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "e90d9a26-d279-4c4a-ae2d-af60f90b9718",
+      "event": "review/changes_requested",
+      "at": "2026-12-31T12:16:20.607262Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "e08efc5002a68288a7138e3b66d84745898ebdf5",
+      "returned": 0
+    },
+    {
+      "event_id": "65177507-adaf-46a4-9565-43264a7570f8",
+      "event": "task/progress",
+      "at": "2026-12-31T12:17:39.067336Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4e44fd69-f0c5-4eb8-8385-bf2f644aee45",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "42a5b580-5874-4e82-aab7-2897a7d9b2b7",
+      "event": "task/progress",
+      "at": "2026-12-31T12:17:39.105793Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4e44fd69-f0c5-4eb8-8385-bf2f644aee45",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "821cc19d-935e-41ac-aee4-5923e1f0d28e",
+      "event": "check/passed",
+      "at": "2026-12-31T12:17:39.111944Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "249000d28e2e7a9f81fb5af25cfbce9564f032c1",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "0d2aeddf-55e5-49be-8002-c0c891f4dc28",
+      "event": "task/progress",
+      "at": "2026-12-31T12:17:42.465700Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3c48e1fe-cad7-4af2-9869-6077c1c7951d",
+      "event": "review/started",
+      "at": "2026-12-31T12:17:42.466311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "3555f158-46f1-48bc-a131-ba375d05110c",
+      "event": "task/progress",
+      "at": "2026-12-31T12:17:42.624196Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Second review: reading the changes since the first verdict",
+      "attempt_id": "28f8b48b-6954-4865-a97b-5b1da26ba629",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "e21e3a42-59c3-402e-b279-da0b2046db5c",
+      "event": "task/progress",
+      "at": "2026-12-31T12:17:56.157010Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a3bbd6d0-7c0f-4044-8a3a-14ffaee166d3",
+      "event": "review/passed",
+      "at": "2026-12-31T12:17:56.157671Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b38c4dea-973c-4750-9c79-03d59e7e908a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "249000d28e2e7a9f81fb5af25cfbce9564f032c1",
+      "returned": 0
+    },
+    {
+      "event_id": "f9428901-6022-4a67-95ac-1be4aad604dd",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T12:22:10.318948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "10fe9558-9fb5-4d1f-a27c-18dcd6d43a5c",
+      "event": "ticket/closed",
+      "at": "2026-12-31T12:22:10.714563Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-31T12:22:10.714524Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "53aea8503f12146961e4c525609e711161401419"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2ef5f705b72ce55c90acbf2f42a38e678b5c13f1",
+        "tree": "d9b4df613d12cdc5820c2a08e264696efa2378a8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:12:17.459009Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b0f44152-84f4-49c0-b161-3ba673feeee4/d9b4df613d12-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e08efc5002a68288a7138e3b66d84745898ebdf5",
+        "tree": "744a47f9ecb2dbda777faabc7342a2b109b908be",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:12:45.245739Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b0f44152-84f4-49c0-b161-3ba673feeee4/744a47f9ecb2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "249000d28e2e7a9f81fb5af25cfbce9564f032c1",
+        "tree": "52b23be726ac9daa74a7b29979ee5e6e79b69def",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:17:39.104899Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b0f44152-84f4-49c0-b161-3ba673feeee4/52b23be726ac-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1. PROOFS.md:23-25 states the nightly result too widely. next_points_start() is reached only through indigo_scheduler_next_start(), whose two callers (plan.c:281, select.c:185) are both for urgent tasks. The night plan of a task that is not urgent calls indigo_scheduler_points_next() directly (plan.c:496; also publish.c:438, 584 and 591), so for a nightly window the missed start is still there. Probe with the compiled C: window 22:01 .. 23:01, run of 57 minutes, all points good: points_next = 0 and indigo_scheduler_plan() gives 0 runs; next_start gives 22:01, and the same task as @priority urgent gives 1 run. \"This closes the gap\" and, in line 23, \"When the search finds nothing, no start up to the limit passes the check\" are therefore false for this case as written. Limit line 23 to tasks with no window or an absolute one, and say in line 25 that nightly_least covers the forecast of urgent tasks only and that the plan of other tasks can miss such a start or place it up to one step late. No proof has to change.\n2. PROOFS.md:25,29 and EarliestStart.lean:272: a nightly window with only an end (\".. 06:00\", has_window_start false) is not covered by a theorem and this is not named. The C loop over the openings is skipped for it (plan.c:190), while nightlyStart always runs it, and search_least does not apply. The results agree (436 of 532 random cases with a start, no difference), because the opening is midnight, a grid point. Name the case as not proved, or add the short theorem.\n",
+        "coverage": "Models compared with the compiled C on 3000 random inputs (check, points_next, next_points_start, nightly_occurrence): no difference. verify.py passes and rejects sorry, an axiom, native_decide, disabled warningAsError, an unlisted file and a missing theorem. Xcode entries read by eye, not opened in Xcode.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e08efc5002a68288a7138e3b66d84745898ebdf5",
+        "tree": "744a47f9ecb2dbda777faabc7342a2b109b908be",
+        "at": "2026-12-31T12:16:20.606511Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Second round: read the changes since tree 744a47f9 and reran verify.py, which passes. The models of the C functions are unchanged since the first round, which compared them with the compiled C on 3000 random inputs without a difference. The Xcode entries were read, not opened in Xcode.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "249000d28e2e7a9f81fb5af25cfbce9564f032c1",
+        "tree": "52b23be726ac9daa74a7b29979ee5e6e79b69def",
+        "at": "2026-12-31T12:17:56.156908Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "53aea8503f12146961e4c525609e711161401419",
+      "tree": "52b23be726ac9daa74a7b29979ee5e6e79b69def",
+      "base": "master",
+      "at": "2026-12-31T12:22:10.532424Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-31T12:11:45.484108Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-31T12:22:10.318909Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 359476.582,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 36,
+    "sha256": "dbe1cfdfbd4e3a87a48290c1e890b1396d8fda61a20233e3bb83fae32efdb75a"
+  }
+}

@@ -1,0 +1,774 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b58f7042-278e-4c6c-966f-f7e4b6478df5",
+  "revision": 35,
+  "title": "indigo_agent_scheduler: fix the night plan missing an ordinary task whose nightly window opens between two grid points",
+  "description": "Found by the review of the Lean proofs (ticket b0f44152), confirmed with the C code.\n\nDEFECT\nA nightly @window may open on any minute. indigo_scheduler_points_next() tries only the five-minute grid points for it. The forecast of urgent tasks adds the openings in next_points_start() (indigo_agent_scheduler_plan.c), but the simulation of the night plan calls indigo_scheduler_points_next() directly for a task that is not urgent, and so do the callers in indigo_agent_scheduler_publish.c. Window 22:01-23:01: a run of 30 or 56 minutes is planned at 22:05 instead of 22:01, a run of 57 to 60 minutes is not planned at all although 22:01 is allowed. The plan also decides whether a night has work, so NIGHT_START can be skipped ('No task can run tonight') and the idle hook can run.\n\nFIX\nEvery search for the next start (the plan simulation, vis_first_start and publish.c) finds an opening between two grid points, with the given limit respected. Prefer one shared place over a copy per caller. Keep the speed of the plan. Check VISIBILITY too.\n\nTESTS\nUnit tests of the plan (both strategies) and of the search, compared with a check of every minute; an agent case that NIGHT_START runs for a night whose only task has such a window. They must fail before the fix. Update the plan reference of the differential test if it has the same gap.\n\nPROOFS AND DOCUMENTATION\nUpdate proofs/EarliestStart.lean and PROOFS.md to the new code (the nightly case is then proved for every caller, grid_points_alone_miss goes), and SCHEDULER.md where it describes the search. Raise DRIVER_VERSION.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-31T12:22:11.738649Z",
+  "status": "closed",
+  "branch": "ticket/b58f7042-278e-4c6c-966f-f7e4b6478df5",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "48d9add6-2692-4b36-a457-d9b8a1813251",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:22:21.684254Z",
+          "last_activity_at": "2026-12-31T12:38:07.633111Z",
+          "ended_at": "2026-12-31T12:38:07.633111Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 945948.857,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1d7b9df0-384c-4a93-ac9c-3f981c259059",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-31T12:45:25.034392Z",
+          "last_activity_at": "2026-12-31T13:54:17.812343Z",
+          "ended_at": "2026-12-31T13:54:17.812343Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4132777.951,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:22:21.684254Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/b58f7042-278e-4c6c-966f-f7e4b6478df5"
+        },
+        {
+          "at": "2026-12-31T12:38:07.633111Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-31T12:45:25.034392Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-31T13:54:17.812343Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 5078726.808,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "0d8c586d-347d-48b3-bf29-056cb449d487",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6b7b5a03-2c90-4538-9916-212badd631aa",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-6",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-31T12:38:07.633147Z",
+          "last_activity_at": "2026-12-31T12:45:25.034307Z",
+          "ended_at": "2026-12-31T12:45:25.034307Z",
+          "outcome": {
+            "summary": "indigo_agent_scheduler_plan.c simulate(), the 'nothing can start now' step (search near line 486, advance 'state->t = next > t ? next : t + SCHEDULER_GRID_STEP' near line 505): the plan still misses an ordinary task at an opening between two grid points while another task passes its sky constraints but not its measured seeing. For that task the search returns t itself, so next == t and the opening found for the first task is discarded; the simulation steps 5 minutes over it. Reproduced: window 22:01-23:01 (nightly or absolute) and a second task waiting for its @seeing airmass: a 30 min run is planned at 22:05, a 60 min run is not planned at all. If the second task never meets its seeing, the COMPACT plan is empty, so the night counts as without work and NIGHT_START is skipped, the defect of this ticket. Let such a task contribute the next grid point instead of t, e.g. 'if (start == t) start = t - t % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP;' (tried: both runs start at 22:01), and add a unit test with a seeing-limited second task. Also (comment only): indigo_agent_scheduler_plan.h:137 and indigo_agent_scheduler_sky.h:170,190 still say the search ends with the sky grid, now it is two days from the start for a task without sky constraints.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 437401.16,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d142e102-2f34-4f8f-81c6-eb62d245961d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-31T13:54:17.812355Z",
+          "last_activity_at": "2026-12-31T13:54:17.812378Z",
+          "ended_at": "2026-12-31T13:54:17.812378Z",
+          "outcome": {
+            "summary": "Whole diff and all callers. Both round 1 findings are resolved; the new seeing test fails on the round 1 code and passes now. Random plans against a minute-by-minute simulation: 2500 with seeing limits and 2000 without, 0 differences; 4000 random searches against a second-by-second check, 0 mismatches (round 1, search code unchanged). Unit tests plan, plan_differential and sky pass in a separate build; Lean suite verified in round 1, proofs unchanged since. Since c1bd8ed62 only the README.md and TEST_SUMMARY.md test records differ. Not covered: the integration suite was not run by the reviewer (recorded run 442/442); urgent tasks with a seeing limit were not in the random plans.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T12:38:07.633147Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T12:45:25.034307Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_agent_scheduler_plan.c simulate(), the 'nothing can start now' step (search near line 486, advance 'state->t = next > t ? next : t + SCHEDULER_GRID_STEP' near line 505): the plan still misses an ordinary task at an opening between two grid points while another task passes its sky constraints but not its measured seeing. For that task the search returns t itself, so next == t and the opening found for the first task is discarded; the simulation steps 5 minutes over it. Reproduced: window 22:01-23:01 (nightly or absolute) and a second task waiting for its @seeing airmass: a 30 min run is planned at 22:05, a 60 min run is not planned at all. If the second task never meets its seeing, the COMPACT plan is empty, so the night counts as without work and NIGHT_START is skipped, the defect of this ticket. Let such a task contribute the next grid point instead of t, e.g. 'if (start == t) start = t - t % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP;' (tried: both runs start at 22:01), and add a unit test with a seeing-limited second task. Also (comment only): indigo_agent_scheduler_plan.h:137 and indigo_agent_scheduler_sky.h:170,190 still say the search ends with the sky grid, now it is two days from the start for a task without sky constraints."
+        },
+        {
+          "at": "2026-12-31T13:54:17.812355Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-31T13:54:17.812378Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Whole diff and all callers. Both round 1 findings are resolved; the new seeing test fails on the round 1 code and passes now. Random plans against a minute-by-minute simulation: 2500 with seeing limits and 2000 without, 0 differences; 4000 random searches against a second-by-second check, 0 mismatches (round 1, search code unchanged). Unit tests plan, plan_differential and sky pass in a separate build; Lean suite verified in round 1, proofs unchanged since. Since c1bd8ed62 only the README.md and TEST_SUMMARY.md test records differ. Not covered: the integration suite was not run by the reviewer (recorded run 442/442); urgent tasks with a seeing limit were not in the random plans."
+        }
+      ],
+      "result": {
+        "summary": "Whole diff and all callers. Both round 1 findings are resolved; the new seeing test fails on the round 1 code and passes now. Random plans against a minute-by-minute simulation: 2500 with seeing limits and 2000 without, 0 differences; 4000 random searches against a second-by-second check, 0 mismatches (round 1, search code unchanged). Unit tests plan, plan_differential and sky pass in a separate build; Lean suite verified in round 1, proofs unchanged since. Since c1bd8ed62 only the README.md and TEST_SUMMARY.md test records differ. Not covered: the integration suite was not run by the reviewer (recorded run 442/442); urgent tasks with a seeing limit were not in the random plans.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 437401.183,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e17233a5-78c7-4793-b7b4-69cf6b7f452b",
+      "event": "ticket/created",
+      "at": "2026-12-31T12:22:11.740001Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e114c195-8975-402a-94a8-67ee79c1fd52",
+      "event": "ticket/confirmed",
+      "at": "2026-12-31T12:22:11.987338Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "61604079-a0b4-4879-8206-be6dbdcd2dbb",
+      "event": "task/progress",
+      "at": "2026-12-31T12:22:21.684389Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Implementation started on branch ticket/b58f7042-278e-4c6c-966f-f7e4b6478df5"
+    },
+    {
+      "event_id": "c3c6d6f3-6d4f-4533-bf02-2549356292f5",
+      "event": "ticket/started",
+      "at": "2026-12-31T12:22:21.685038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/b58f7042-278e-4c6c-966f-f7e4b6478df5",
+      "base": "master"
+    },
+    {
+      "event_id": "5901bf9d-92ff-4224-98f0-3e7e35edd2b8",
+      "event": "task/progress",
+      "at": "2026-12-31T12:22:54.897496Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Making the shared start search visit nightly openings",
+      "attempt_id": "48d9add6-2692-4b36-a457-d9b8a1813251",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "449891e6-eec0-4cef-83f0-33357a881045",
+      "event": "task/progress",
+      "at": "2026-12-31T12:24:18.336870Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "8bb76cc8-65d4-4887-a4ed-7d175ce7e4cf",
+      "event": "task/progress",
+      "at": "2026-12-31T12:26:40.604072Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "69d305b1-94a5-4598-8bf3-5510c66aa3a1",
+      "event": "check/failed",
+      "at": "2026-12-31T12:26:40.609074Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c37ce6203cea4f21ccb66bcb403a852ef052b581",
+      "checks": "unit FAILED"
+    },
+    {
+      "event_id": "96fce9bd-a4cf-4925-a609-7f5c854f4915",
+      "event": "task/progress",
+      "at": "2026-12-31T12:30:18.144186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5f7fc462-4832-487c-8304-c939e5ef16b4",
+      "event": "task/progress",
+      "at": "2026-12-31T12:30:18.182250Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "044339f2-01b3-4dd2-b606-297011ac89e2",
+      "event": "task/progress",
+      "at": "2026-12-31T12:30:18.188521Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7b2a6b03-6f22-4627-8eb4-1691b213f186",
+      "event": "task/progress",
+      "at": "2026-12-31T12:37:50.039825Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ef3bd63e-e406-4689-9ba8-166d4efe9072",
+      "event": "check/passed",
+      "at": "2026-12-31T12:37:50.045417Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ed6b21905b4c5a8c401424962a2ddb3f5cb76a6c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2fa94a32-086c-4ea7-ba6a-bc365fd70a60",
+      "event": "ticket/note",
+      "at": "2026-12-31T12:37:55.152749Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Fail-before on the code of master (3.0.0.111): unit next_start_is_the_first_one and nightly_window_off_grid fail; integration night_with_a_window_between_grid_points_runs_the_start_hook fails with 'No task can run tonight, the night start hook is skipped'. The older test visibility_window_off_sky_grid now expects NOT_BETTER, because COMPACT finds the same start. Tasks without sky constraints are no longer limited by the end of the sky grid in the search (two days from its start instead), as next_points_start() did for urgent tasks with a nightly window.",
+      "tokens": null
+    },
+    {
+      "event_id": "9bd96970-d5c6-455d-9e65-ebed94e115a0",
+      "event": "task/progress",
+      "at": "2026-12-31T12:38:07.633214Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0d8c586d-347d-48b3-bf29-056cb449d487",
+      "text": "Review started"
+    },
+    {
+      "event_id": "60ea88ec-df55-4631-9f3c-4e78ddd23111",
+      "event": "review/started",
+      "at": "2026-12-31T12:38:07.633795Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "59eb56cb-0b4b-40a0-9cab-d1f626b8070e",
+      "event": "task/progress",
+      "at": "2026-12-31T12:38:07.798465Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0d8c586d-347d-48b3-bf29-056cb449d487",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "6b7b5a03-2c90-4538-9916-212badd631aa",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-6",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "faf1afda-0c9e-4683-91c7-ac891b82bdaf",
+      "event": "task/progress",
+      "at": "2026-12-31T12:39:55.669897Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0d8c586d-347d-48b3-bf29-056cb449d487",
+      "text": "Comparing the plan simulation with a minute-by-minute brute force"
+    },
+    {
+      "event_id": "ca1f98ba-c0f0-40b8-bdf0-8b199bc6a342",
+      "event": "task/progress",
+      "at": "2026-12-31T12:45:25.034384Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0d8c586d-347d-48b3-bf29-056cb449d487",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "79ef04ff-88a9-46b7-91e5-64719c1f31b1",
+      "event": "task/progress",
+      "at": "2026-12-31T12:45:25.034422Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "f70bb783-9f7c-4d9f-ae64-80e6f0176fb0",
+      "event": "review/changes_requested",
+      "at": "2026-12-31T12:45:25.035053Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0d8c586d-347d-48b3-bf29-056cb449d487",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ed6b21905b4c5a8c401424962a2ddb3f5cb76a6c",
+      "returned": 0
+    },
+    {
+      "event_id": "5cb8f397-022b-4168-ad75-cc0b9d54fe2f",
+      "event": "task/progress",
+      "at": "2026-12-31T12:47:29.202520Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4855ab6c-f7e3-4203-bafb-79154047194c",
+      "event": "task/progress",
+      "at": "2026-12-31T12:47:29.247111Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "409e86e2-573a-49c6-aafd-6a73ef017cdd",
+      "event": "task/progress",
+      "at": "2026-12-31T12:47:29.265035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7b5ed7eb-d61e-47bb-81c9-2c5a3aab2e42",
+      "event": "task/progress",
+      "at": "2026-12-31T12:54:49.984003Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0b45e1d0-5c09-42ef-a591-4afc94c8790a",
+      "event": "check/passed",
+      "at": "2026-12-31T12:54:49.990540Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c1bd8ed628167a938d06b5d12fc84515324b55a4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "af4a856a-8568-450c-b661-23867a74e775",
+      "event": "task/progress",
+      "at": "2026-12-31T13:15:30.053705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "59c6661b-d90f-44da-a383-f199a4cbd4a4",
+      "event": "task/progress",
+      "at": "2026-12-31T13:15:30.092213Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b7fe644e-bfa8-4049-b972-d01f0293e95b",
+      "event": "task/progress",
+      "at": "2026-12-31T13:15:30.098160Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "8d5658ba-1998-44cc-834b-368e850fb7fa",
+      "event": "task/progress",
+      "at": "2026-12-31T13:22:24.262195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "73ac33b0-6b34-4135-b74a-a62a81063191",
+      "event": "check/passed",
+      "at": "2026-12-31T13:22:24.268108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4a636fd6ed67ada340b6e5f02c13b3cf55389a34",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1ede492f-9b6b-4f51-be00-b81921d4150c",
+      "event": "task/progress",
+      "at": "2026-12-31T13:47:14.361845Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6e748e36-921f-41fb-a46e-9301582556e6",
+      "event": "task/progress",
+      "at": "2026-12-31T13:47:14.400315Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "02409fae-d310-4411-ae5c-949d743347e7",
+      "event": "task/progress",
+      "at": "2026-12-31T13:47:14.405724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0febf872-b795-44a7-914e-80e8aac8d110",
+      "event": "task/progress",
+      "at": "2026-12-31T13:54:06.264827Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "395efa74-8f01-4e43-bbe7-95ca96a5de0f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5d9e8842-e3a4-4272-afce-e35013580d02",
+      "event": "check/passed",
+      "at": "2026-12-31T13:54:06.270547Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7d252e964ed47714e44abe8b2ad7295fb5818653",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "54bfee47-39c1-4d10-a490-ff4731023884",
+      "event": "task/progress",
+      "at": "2026-12-31T13:54:17.812442Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0d8c586d-347d-48b3-bf29-056cb449d487",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3fef5fc2-4f8c-411b-a212-b19171e42960",
+      "event": "review/passed",
+      "at": "2026-12-31T13:54:17.813147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0d8c586d-347d-48b3-bf29-056cb449d487",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "7d252e964ed47714e44abe8b2ad7295fb5818653",
+      "returned": 0
+    },
+    {
+      "event_id": "a664d795-69c4-41c6-b0c7-9848a1de9e62",
+      "event": "ticket/closed",
+      "at": "2026-12-31T14:35:47.927447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved",
+      "open_reservations": 0
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-31T14:35:47.927405Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "876d8ed4f505a30780c4c4d296a0b781c8e09d4c"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c37ce6203cea4f21ccb66bcb403a852ef052b581",
+        "tree": "c5e6e340a923336a3f8ad67bf6d05aa6c57c5deb",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-31T12:26:40.603340Z",
+        "duration_s": 142.3,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/c5e6e340a923-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ed6b21905b4c5a8c401424962a2ddb3f5cb76a6c",
+        "tree": "4bc6632cc30c563e0e18fe90b027ea2f6ec115e8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:30:18.181411Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/4bc6632cc30c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ed6b21905b4c5a8c401424962a2ddb3f5cb76a6c",
+        "tree": "4bc6632cc30c563e0e18fe90b027ea2f6ec115e8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:37:50.039024Z",
+        "duration_s": 451.9,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/4bc6632cc30c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c1bd8ed628167a938d06b5d12fc84515324b55a4",
+        "tree": "6ddaecfe4f299e5d6eb31afea5d4c786cc9319a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:47:29.242922Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/6ddaecfe4f29-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c1bd8ed628167a938d06b5d12fc84515324b55a4",
+        "tree": "6ddaecfe4f299e5d6eb31afea5d4c786cc9319a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T12:54:49.982898Z",
+        "duration_s": 440.7,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/6ddaecfe4f29-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4a636fd6ed67ada340b6e5f02c13b3cf55389a34",
+        "tree": "ac93db6b1a29350ef9bfd4e877aed124a4bdd4a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T13:15:30.091181Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/ac93db6b1a29-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4a636fd6ed67ada340b6e5f02c13b3cf55389a34",
+        "tree": "ac93db6b1a29350ef9bfd4e877aed124a4bdd4a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T13:22:24.261224Z",
+        "duration_s": 414.2,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/ac93db6b1a29-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7d252e964ed47714e44abe8b2ad7295fb5818653",
+        "tree": "a9c68f03ccd930486016512cad572172a3e1df4f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T13:47:14.399242Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/a9c68f03ccd9-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "7d252e964ed47714e44abe8b2ad7295fb5818653",
+        "tree": "a9c68f03ccd930486016512cad572172a3e1df4f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-31T13:54:06.263842Z",
+        "duration_s": 411.9,
+        "log": "/tmp/factory-flow/b58f7042-278e-4c6c-966f-f7e4b6478df5/a9c68f03ccd9-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_agent_scheduler_plan.c simulate(), the 'nothing can start now' step (search near line 486, advance 'state->t = next > t ? next : t + SCHEDULER_GRID_STEP' near line 505): the plan still misses an ordinary task at an opening between two grid points while another task passes its sky constraints but not its measured seeing. For that task the search returns t itself, so next == t and the opening found for the first task is discarded; the simulation steps 5 minutes over it. Reproduced: window 22:01-23:01 (nightly or absolute) and a second task waiting for its @seeing airmass: a 30 min run is planned at 22:05, a 60 min run is not planned at all. If the second task never meets its seeing, the COMPACT plan is empty, so the night counts as without work and NIGHT_START is skipped, the defect of this ticket. Let such a task contribute the next grid point instead of t, e.g. 'if (start == t) start = t - t % SCHEDULER_GRID_STEP + SCHEDULER_GRID_STEP;' (tried: both runs start at 22:01), and add a unit test with a seeing-limited second task. Also (comment only): indigo_agent_scheduler_plan.h:137 and indigo_agent_scheduler_sky.h:170,190 still say the search ends with the sky grid, now it is two days from the start for a task without sky constraints.",
+        "coverage": "Diff, all callers, Lean suite run (3 modules verified). Brute force: 6000 random plans (nightly/absolute windows, urgent, repeats, delays, hooks) identical to a minute-by-minute simulation, master differs in 890; 4000 random searches identical to a second-by-second check. Integration case read, not run.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ed6b21905b4c5a8c401424962a2ddb3f5cb76a6c",
+        "tree": "4bc6632cc30c563e0e18fe90b027ea2f6ec115e8",
+        "at": "2026-12-31T12:45:25.034280Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "",
+        "coverage": "Whole diff and all callers. Both round 1 findings are resolved; the new seeing test fails on the round 1 code and passes now. Random plans against a minute-by-minute simulation: 2500 with seeing limits and 2000 without, 0 differences; 4000 random searches against a second-by-second check, 0 mismatches (round 1, search code unchanged). Unit tests plan, plan_differential and sky pass in a separate build; Lean suite verified in round 1, proofs unchanged since. Since c1bd8ed62 only the README.md and TEST_SUMMARY.md test records differ. Not covered: the integration suite was not run by the reviewer (recorded run 442/442); urgent tasks with a seeing limit were not in the random plans.",
+        "returned": [],
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "7d252e964ed47714e44abe8b2ad7295fb5818653",
+        "tree": "a9c68f03ccd930486016512cad572172a3e1df4f",
+        "at": "2026-12-31T13:54:17.812323Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-31T12:37:55.152183Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Fail-before on the code of master (3.0.0.111): unit next_start_is_the_first_one and nightly_window_off_grid fail; integration night_with_a_window_between_grid_points_runs_the_start_hook fails with 'No task can run tonight, the night start hook is skipped'. The older test visibility_window_off_sky_grid now expects NOT_BETTER, because COMPACT finds the same start. Tasks without sky constraints are no longer limited by the end of the sky grid in the search (two days from its start instead), as next_points_start() did for urgent tasks with a nightly window.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "876d8ed4f505a30780c4c4d296a0b781c8e09d4c",
+      "tree": "a9c68f03ccd930486016512cad572172a3e1df4f",
+      "base": "master",
+      "at": "2026-12-31T14:35:47.792239Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-31T12:22:11.738649Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-31T12:22:11.987259Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5516127.991,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 46,
+    "sha256": "89950860dc1b1ab3900f56a9ca7b90a67d071a5103bb65368367557d3288dc11"
+  }
+}
