@@ -6203,6 +6203,20 @@
 		C0DE20261224000000000010 /* mount_nyx_test_common.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = mount_nyx_test_common.h; sourceTree = "<group>"; };
 		C0DE20261224000000000011 /* test_mount_nyx_hw.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = test_mount_nyx_hw.c; sourceTree = "<group>"; };
 		C0DE20261224000000000032 /* serial-commands.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "serial-commands.md"; sourceTree = "<group>"; };
+		D8FA20261231C10800000001 /* Bayer.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Bayer.lean; sourceTree = "<group>"; };
+		D8FA20261231C10800000002 /* Buffer.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Buffer.lean; sourceTree = "<group>"; };
+		D8FA20261231C10800000003 /* Cells.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Cells.lean; sourceTree = "<group>"; };
+		D8FA20261231C10800000004 /* FFT.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = FFT.lean; sourceTree = "<group>"; };
+		D8FA20261231C10800000005 /* Fits.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Fits.lean; sourceTree = "<group>"; };
+		D8FA20261231C10800000006 /* Geometry.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Geometry.lean; sourceTree = "<group>"; };
+		D8FA20261231C10800000007 /* Kepler.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Kepler.lean; sourceTree = "<group>"; };
+		D8FA20261231C10800000008 /* Median.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Median.lean; sourceTree = "<group>"; };
+		D8FA20261231C10800000009 /* PROOFS.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = PROOFS.md; sourceTree = "<group>"; };
+		D8FA20261231C1080000000A /* Polar.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Polar.lean; sourceTree = "<group>"; };
+		D8FA20261231C1080000000B /* Queue.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Queue.lean; sourceTree = "<group>"; };
+		D8FA20261231C1080000000C /* Resist.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resist.lean; sourceTree = "<group>"; };
+		D8FA20261231C1080000000D /* Timer.lean */ = {isa = PBXFileReference; lastKnownFileType = text; path = Timer.lean; sourceTree = "<group>"; };
+		D8FA20261231C1080000000E /* verify.py */ = {isa = PBXFileReference; lastKnownFileType = text; path = verify.py; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11718,6 +11732,27 @@
 			path = docs;
 			sourceTree = "<group>";
 		};
+		D8FA20261231C10800000000 /* proofs */ = {
+			isa = PBXGroup;
+			children = (
+				D8FA20261231C10800000001 /* Bayer.lean */,
+				D8FA20261231C10800000002 /* Buffer.lean */,
+				D8FA20261231C10800000003 /* Cells.lean */,
+				D8FA20261231C10800000004 /* FFT.lean */,
+				D8FA20261231C10800000005 /* Fits.lean */,
+				D8FA20261231C10800000006 /* Geometry.lean */,
+				D8FA20261231C10800000007 /* Kepler.lean */,
+				D8FA20261231C10800000008 /* Median.lean */,
+				D8FA20261231C10800000009 /* PROOFS.md */,
+				D8FA20261231C1080000000A /* Polar.lean */,
+				D8FA20261231C1080000000B /* Queue.lean */,
+				D8FA20261231C1080000000C /* Resist.lean */,
+				D8FA20261231C1080000000D /* Timer.lean */,
+				D8FA20261231C1080000000E /* verify.py */,
+			);
+			path = proofs;
+			sourceTree = "<group>";
+		};
 		59D381A61D9590EA00E87393 /* indigo_libs */ = {
 			isa = PBXGroup;
 			children = (
@@ -11728,6 +11763,7 @@
 				59111CCD285F4DCE00E57194 /* indigocat */,
 				9DCB034622E9B9DE00A7A2E5 /* indigo */,
 				59E2DA0D263837BB00D3D4B5 /* libjpeg */,
+				D8FA20261231C10800000000 /* proofs */,
 				59D967EE21A2EA930069A64C /* Makefile */,
 				9DD01BE6298A63A50044FB3B /* indigo_build.c */,
 				59D381A81D9592A400E87393 /* indigo_bus.c */,
