@@ -690,6 +690,154 @@ static void test_log_without_target_type(void) {
 	scheduler_records_free(&records);
 }
 
+// a log saved with CRLF line ends, whole or in parts: every header line is found as with LF, so the rows of both layouts keep their own columns, and the next row of the same layout gets no new header line
+static void test_log_with_crlf_line_ends(void) {
+	const char *lines[] = {
+		"# " SCHEDULER_RECORD_HEADER,
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.1 | Base | task | high 50 | SUCCEEDED | 1/1 | 80% | - | - | a | b",
+		"# " SCHEDULER_RECORD_ACCOUNTING_HEADER,
+		"2026-11-12 | 2026-11-12T23:10:00Z | 2026-11-12T23:20:00Z | #6.1 | Charged | task | high 50 | SUCCEEDED | 1/1 | 80% | - | - | Comets | 0h10 | -",
+		"2026-11-12 | 2026-11-12T23:20:00Z | 2026-11-12T23:30:00Z | #7.1 | Again | task | high 50 | FAILED | 0/1 | 80% | - | - | Comets | - | c | d",
+		"# " SCHEDULER_RECORD_HEADER,
+		"2026-11-12 | 2026-11-12T23:30:00Z | 2026-11-12T23:40:00Z | E9 | - | hold | - | ENDED | - | - | - | - | unsafe conditions",
+		"# " SCHEDULER_RECORD_ACCOUNTING_HEADER,
+		"2026-11-12 | 2026-11-12T23:40:00Z | 2026-11-12T23:50:00Z | #8.1 | Last | task | high 50 | SUCCEEDED | 1/1 | 80% | - | - | Moons | 0h20 | -"
+	};
+	const int count = sizeof(lines) / sizeof(lines[0]);
+	static char content[65536];
+	scheduler_records records = { 0 };
+	// every combination of the two line ends
+	for (int mask = 0; mask < 1 << count; mask++) {
+		size_t used = 0;
+		for (int i = 0; i < count; i++) {
+			used += snprintf(content + used, sizeof(content) - used, "%s%s\n", lines[i], mask & 1 << i ? "\r" : "");
+		}
+		write_file(log_path, content, "wb");
+		ASSERT_EQ_INT(5, scheduler_log_read_newest(log_path, &records));
+		ASSERT_STREQ("Base", records.finished[0].name);
+		ASSERT_STREQ("", records.finished[0].project);
+		ASSERT_STREQ("a | b", records.finished[0].reason);
+		ASSERT_STREQ("Comets", records.finished[1].project);
+		ASSERT_TRUE(records.finished[1].charged && records.finished[1].charge == 600);
+		ASSERT_STREQ("", records.finished[1].reason);
+		ASSERT_STREQ("Comets", records.finished[2].project);
+		ASSERT_FALSE(records.finished[2].charged);
+		ASSERT_STREQ("c | d", records.finished[2].reason);
+		ASSERT_STREQ("", records.finished[3].project);
+		ASSERT_STREQ("unsafe conditions", records.finished[3].reason);
+		ASSERT_STREQ("Moons", records.finished[4].project);
+		ASSERT_TRUE(records.finished[4].charged && records.finished[4].charge == 1200);
+		int task_id, event_id;
+		scheduler_log_max_ids(log_path, &task_id, &event_id);
+		ASSERT_EQ_INT(8, task_id);
+		ASSERT_EQ_INT(9, event_id);
+	}
+	// the log with CRLF everywhere is left as it is, the row of its last layout follows without a header line
+	static char after[65536];
+	scheduler_record next = make(10, 1, RECORD_KIND_TASK, "Next", T_NIGHT + 3600, T_NIGHT + 4200, RECORD_SUCCEEDED, "");
+	strcpy(next.project, "Comets");
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &next, true));
+	read_file(log_path, after, sizeof(after));
+	ASSERT_TRUE(!strncmp(after, content, strlen(content)));
+	ASSERT_TRUE(!strncmp(after + strlen(content), "2026-11-12 | ", 13));
+	ASSERT_EQ_INT(6, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Comets", records.finished[5].project);
+	// only header lines with CRLF: nothing to keep at a clear
+	write_file(log_path, "# " SCHEDULER_RECORD_HEADER "\r\n\r\n# " SCHEDULER_RECORD_ACCOUNTING_HEADER "\r\n", "wb");
+	ASSERT_EQ_INT(0, scheduler_log_read_newest(log_path, &records));
+	char archive[512];
+	ASSERT_TRUE(scheduler_log_archive(log_path, false, T_NIGHT, archive, sizeof(archive)));
+	ASSERT_STREQ("", archive);
+	scheduler_records_free(&records);
+}
+
+// a log of an accounting switched on and off 20 times: every row is read by its own header line, also those beyond the first layouts of the reader
+static void test_log_with_many_header_lines(void) {
+	remove(log_path);
+	for (int i = 0; i < 40; i++) {
+		scheduler_record run = make(i + 1, 1, RECORD_KIND_TASK, "Run", T_NIGHT + i * 60, T_NIGHT + i * 60 + 60, RECORD_FAILED, "a | b");
+		strcpy(run.project, "Comets");
+		run.charged = true;
+		run.charge = (i + 1) * 60;
+		ASSERT_TRUE(scheduler_log_append_mode(log_path, &run, i % 2 == 1));
+	}
+	static char content[65536];
+	read_file(log_path, content, sizeof(content));
+	int headers = 0;
+	for (const char *line = content; *line; line = strchr(line, '\n') + 1) {
+		headers += *line == '#';
+	}
+	ASSERT_EQ_INT(40, headers);
+	scheduler_records records = { 0 };
+	ASSERT_EQ_INT(40, scheduler_log_read_newest(log_path, &records));
+	for (int i = 0; i < 40; i++) {
+		scheduler_record *record = records.finished + i;
+		ASSERT_EQ_INT(i + 1, record->task);
+		ASSERT_STREQ(i % 2 == 1 ? "Comets" : "", record->project);
+		ASSERT_EQ_INT(i % 2 == 1 ? (i + 1) * 60 : 0, (int)record->charge);
+		ASSERT_STREQ("a | b", record->reason);
+	}
+	scheduler_records_free(&records);
+}
+
+// random bytes in the log, zeros and lines longer than any row included: they are no rows, the rows before and after them are read, the last with the layout of the header line before the bytes
+static void test_log_with_random_bytes(void) {
+	remove(log_path);
+	scheduler_record first = make(3, 1, RECORD_KIND_TASK, "First", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
+	strcpy(first.project, "Comets");
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &first, true));
+	FILE *file = fopen(log_path, "ab");
+	ASSERT_TRUE(file != NULL);
+	// a fixed sequence, the same bytes in every run
+	unsigned value = 1;
+	for (int i = 0; i < 1 << 20; i++) {
+		value = value * 1103515245u + 12345u;
+		int byte = value >> 16 & 0xFF;
+		// no line feed in the second half: one line of 512 KB
+		fputc(byte == '\n' && i >= 1 << 19 ? 0 : byte, file);
+	}
+	fclose(file);
+	scheduler_record last = make(4, 1, RECORD_KIND_TASK, "Last", T_NIGHT + 600, T_NIGHT + 660, RECORD_FAILED, "x | y");
+	strcpy(last.project, "Moons");
+	ASSERT_TRUE(scheduler_log_append_mode(log_path, &last, true));
+	scheduler_records records = { 0 };
+	ASSERT_EQ_INT(2, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("First", records.finished[0].name);
+	ASSERT_STREQ("Comets", records.finished[0].project);
+	ASSERT_STREQ("Last", records.finished[1].name);
+	ASSERT_STREQ("Moons", records.finished[1].project);
+	ASSERT_STREQ("x | y", records.finished[1].reason);
+	int task_id, event_id;
+	scheduler_log_max_ids(log_path, &task_id, &event_id);
+	ASSERT_EQ_INT(4, task_id);
+	ASSERT_EQ_INT(0, event_id);
+	remove(log_path);
+	scheduler_records_free(&records);
+}
+
+// a log of 100000 rows, about nine years of 30 runs a night: the newest rows of the longest history and the highest IDs of the whole file, one of them in the first row
+static void test_log_with_many_rows(void) {
+	const int rows = 100000;
+	FILE *file = fopen(log_path, "wb");
+	ASSERT_TRUE(file != NULL);
+	fprintf(file, "# %s\n", SCHEDULER_RECORD_HEADER);
+	for (int i = 0; i < rows; i++) {
+		fprintf(file, "2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #%d.%d | Many | task | high 50 | SUCCEEDED | 1/1 | 80%% | - | - | -\n", i == 0 ? 777 : 5, i + 1);
+	}
+	fclose(file);
+	scheduler_records records = { 0 };
+	scheduler_records_limit(&records, 1024);
+	ASSERT_EQ_INT(1024, scheduler_log_read_newest(log_path, &records));
+	for (int i = 0; i < 1024; i++) {
+		ASSERT_EQ_INT(rows - 1024 + i + 1, records.finished[i].number);
+	}
+	int task_id, event_id;
+	scheduler_log_max_ids(log_path, &task_id, &event_id);
+	ASSERT_EQ_INT(777, task_id);
+	remove(log_path);
+	scheduler_records_free(&records);
+}
+
 // the log is emptied to its header line at once; the next row follows the header
 static void test_log_clear(void) {
 	remove(log_path);
@@ -1025,6 +1173,10 @@ int main(void) {
 		{ "log_of_an_earlier_version", test_log_of_an_earlier_version },
 		{ "log_without_target", test_log_without_target },
 		{ "log_without_target_type", test_log_without_target_type },
+		{ "log_with_crlf_line_ends", test_log_with_crlf_line_ends },
+		{ "log_with_many_header_lines", test_log_with_many_header_lines },
+		{ "log_with_random_bytes", test_log_with_random_bytes },
+		{ "log_with_many_rows", test_log_with_many_rows },
 		{ "log_clear", test_log_clear },
 		{ "log_archive", test_log_archive },
 	};

@@ -753,10 +753,12 @@ static bool open_log(const char *path, bool accounting, log_text *log) {
 		const char *line = log->data + offset;
 		const char *end = memchr(line, '\n', size - offset);
 		size_t length = (size_t)(end - line);
-		if (length > 2 && line[0] == '#' && line[1] == ' ' && length - 2 < SCHEDULER_ROW_SIZE) {
+		// the CR of a CRLF line end is not a part of the header, as in log_record()
+		size_t text = length > 0 && line[length - 1] == '\r' ? length - 1 : length;
+		if (text > 2 && line[0] == '#' && line[1] == ' ' && text - 2 < SCHEDULER_ROW_SIZE) {
 			char header[SCHEDULER_ROW_SIZE];
-			memcpy(header, line + 2, length - 2);
-			header[length - 2] = 0;
+			memcpy(header, line + 2, text - 2);
+			header[text - 2] = 0;
 			int columns[SCHEDULER_RECORD_FIELDS], count;
 			if (scheduler_record_fields(header, columns, &count)) {
 				if (log->layout_count == capacity) {

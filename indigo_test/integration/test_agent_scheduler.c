@@ -34,6 +34,8 @@
 #include <time.h>
 #include <ftw.h>
 #include <dirent.h>
+#include <signal.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 
 #include <indigo/indigo_driver.h>
@@ -71,6 +73,20 @@
 #define IMAGER_RESTORED		"LOCAL DIR=" IMAGER_DIR " SUBDIR= OBJECT=" IMAGER_OBJECT
 
 #define BODY_WAIT(seconds) "var sequence = new Sequence(scheduler_task.name);\nsequence.wait(" #seconds ");\nsequence.start();\n"
+
+// the seconds the server clock is ahead of the real one
+static atomic_long clock_offset;
+
+// replaces time() of the C library for the process, so for the agents linked into it, as in unit/test_ccd_local_subdir.c: a case steps the clock of the server by clock_offset
+time_t time(time_t *result) {
+	struct timespec now;
+	clock_gettime(CLOCK_REALTIME, &now);
+	time_t value = now.tv_sec + atomic_load(&clock_offset);
+	if (result != NULL) {
+		*result = value;
+	}
+	return value;
+}
 
 typedef struct {
 	char device[INDIGO_NAME_SIZE], name[INDIGO_NAME_SIZE];
@@ -6293,6 +6309,69 @@ static void clear_history_keeps_ids_unique(void) {
 	ASSERT_TRUE(strstr(content, " | #60.1 | Next | ") != NULL && strstr(content, " | #59.1 | ") == NULL);
 }
 
+// a row that cannot be written to the history log is told, stays in the history and does not stop the scheduler; the next row is written again once the log can be
+static void history_log_that_cannot_be_written_is_told(void) {
+	char path[512];
+	history_log_path(path, sizeof(path), "");
+	remove(path);
+	// a directory in place of the file makes the append fail
+	REQUIRE(mkdir(path, 0700) == 0);
+	REQUIRE(upload("// @task Lost\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(3)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Lost' completed", 1, 30));
+	ASSERT_EQ_INT(1, count_messages("The history log could not be written"));
+	ASSERT_TRUE(history_matches("Lost #1", 0, "STATE=SUCCEEDED"));
+	REQUIRE(rmdir(path) == 0);
+	ASSERT_TRUE(wait_message("Task 'Next' completed", 1, 30));
+	ASSERT_EQ_INT(1, count_messages("The history log could not be written"));
+	ASSERT_TRUE(wait_history_count(2, 5));
+	static char content[65536];
+	history_log_text(content, sizeof(content));
+	ASSERT_TRUE(!strncmp(content, LOG_HEADER, strlen(LOG_HEADER)));
+	ASSERT_TRUE(strstr(content, " | Next | ") != NULL && strstr(content, " | Lost | ") == NULL);
+}
+
+// CLEAR_HISTORY while no file can be written: refused with Alert and a message, the history, the log and the switch stay as they were; the next clear works
+static void clear_history_that_fails_keeps_the_history(void) {
+	stop_scheduler();
+	REQUIRE(write_eleven_rows());
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_history_count(11, 5));
+	static char before_text[65536], content[65536];
+	history_log_text(before_text, sizeof(before_text));
+	// the settings of start_scheduler() are saved before the writes fail
+	indigo_usleep(3000000);
+	char message[INDIGO_VALUE_SIZE] = "";
+	struct rlimit limit, none;
+	REQUIRE(getrlimit(RLIMIT_FSIZE, &limit) == 0);
+	none = limit;
+	none.rlim_cur = 0;
+	void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+	unsigned before = revision(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
+	REQUIRE(setrlimit(RLIMIT_FSIZE, &none) == 0);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, true);
+	bool refused = wait_property_state(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, before, INDIGO_ALERT_STATE, message);
+	REQUIRE(setrlimit(RLIMIT_FSIZE, &limit) == 0);
+	signal(SIGXFSZ, handler);
+	ASSERT_TRUE(refused);
+	ASSERT_STREQ("The history log could not be cleared, the history is kept", message);
+	indigo_property *clear = snapshot(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
+	REQUIRE(clear != NULL);
+	ASSERT_FALSE(clear->items[0].sw.value);
+	indigo_release_property(clear);
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(11, history_count());
+	history_log_text(content, sizeof(content));
+	ASSERT_STREQ(before_text, content);
+	ASSERT_EQ_INT(0, config_files("Scheduler_Agent.history."));
+	before = revision(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, true);
+	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_history_count(0, 5));
+	ASSERT_EQ_INT(1, config_files("Scheduler_Agent.history."));
+}
+
 // the timeline: the history entries, then the running run and the planned runs of the plan, in start order
 static void timeline_lists_history_then_plan(void) {
 	site_at_evening();
@@ -10612,6 +10691,74 @@ static void hook_waits_for_a_sequence_started_ahead_of_its_wrapper(void) {
 	ASSERT_TRUE(wait_history_count(2, 5));
 }
 
+// the unsafe hook refused by the wrapper: it is not failed and has no history row, and runs in the same hold after the other sequence
+static void unsafe_hook_waits_for_a_sequence_started_ahead_of_its_wrapper(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
+	REQUIRE(set_safety_hooks("Secure", ""));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(start_with_work_running());
+	start_another_sequence_on("Starting hook 'Secure'");
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Hook 'Secure' not started, another sequence is running", 1, 20));
+	// the run of Work only
+	ASSERT_EQ_INT(1, history_count());
+	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 30));
+	ASSERT_EQ_INT(2, count_messages("Starting hook 'Secure'"));
+	ASSERT_EQ_INT(0, count_messages("Hook 'Secure' failed"));
+	ASSERT_EQ_INT(0, count_scripting_messages("Other sequence is executed"));
+	ASSERT_TRUE(history_matches("Secure #1", 0, "KIND=hook;STATE=SUCCEEDED"));
+	// once in the hold, and nothing else starts in it
+	indigo_usleep(2500000);
+	ASSERT_EQ_INT(2, count_messages("Starting hook 'Secure'"));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// the night start hook refused by the wrapper runs after the other sequence, before the first task
+static void night_start_hook_waits_for_a_sequence_started_ahead_of_its_wrapper(void) {
+	REQUIRE(upload("// @task Evening\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_night_hooks("Evening", "", ""));
+	site_in_night();
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_2"));
+	start_another_sequence_on("Starting hook 'Evening'");
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Evening' not started, another sequence is running", 1, 15));
+	ASSERT_TRUE(wait_reason("another sequence is running", 5));
+	ASSERT_EQ_INT(0, history_count());
+	ASSERT_TRUE(wait_message("Hook 'Evening' completed", 1, 30));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	ASSERT_EQ_INT(2, count_messages("Starting hook 'Evening'"));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
+	ASSERT_EQ_INT(0, count_messages("Hook 'Evening' failed"));
+	ASSERT_EQ_INT(0, count_scripting_messages("Other sequence is executed"));
+	ASSERT_TRUE(message_position("Hook 'Evening' completed") < message_position("Starting task 'Work'"));
+	ASSERT_TRUE(history_matches("Evening #1", 0, "PRIORITY=hook night start;STATE=SUCCEEDED"));
+	ASSERT_TRUE(wait_history_count(2, 5));
+}
+
+// the night end hook refused by the wrapper runs after the other sequence, once
+static void night_end_hook_waits_for_a_sequence_started_ahead_of_its_wrapper(void) {
+	REQUIRE(upload("// @task Morning\n" BODY_WAIT(1)));
+	REQUIRE(start_in_night("Morning", ""));
+	start_another_sequence_on("Starting hook 'Morning'");
+	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 3, true));
+	ASSERT_TRUE(wait_message("Hook 'Morning' not started, another sequence is running", 1, 30));
+	ASSERT_TRUE(wait_reason("another sequence is running", 5));
+	// the run of Work only
+	ASSERT_EQ_INT(1, history_count());
+	ASSERT_TRUE(wait_message("Hook 'Morning' completed", 1, 30));
+	indigo_usleep(2500000);
+	ASSERT_EQ_INT(2, count_messages("Starting hook 'Morning'"));
+	ASSERT_EQ_INT(0, count_messages("Hook 'Morning' failed"));
+	ASSERT_EQ_INT(0, count_scripting_messages("Other sequence is executed"));
+	ASSERT_TRUE(history_matches("Morning #1", 0, "PRIORITY=hook night end;STATE=SUCCEEDED"));
+	ASSERT_TRUE(wait_history_count(2, 5));
+}
+
 static void request_abort(void) {
 	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
 }
@@ -13940,6 +14087,90 @@ static void accounting_configuration_is_saved_and_restored(void) {
 	ASSERT_TRUE(off != NULL && strstr(off, " | Plain | task | ") != NULL);
 }
 
+// a history log an editor saved with CRLF line ends while the agent was stopped: PROJECT and CHARGE of its rows are read, and the balances of the projects, which come from the configuration, are unchanged
+static void accounting_log_with_crlf_keeps_projects_and_balances(void) {
+	const char *projects[] = { "M31=2" };
+	REQUIRE(upload("// @task Plain\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Plain' completed", 1, 15));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 10));
+	REQUIRE(accounting_with(projects, 1));
+	REQUIRE(adjust("M31", "", "0.5", "clouds", INDIGO_OK_STATE, NULL));
+	REQUIRE(upload("// @task Work\n// @project M31\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	ASSERT_TRUE(wait_message("All tasks finished", 2, 10));
+	ASSERT_TRUE(wait_saved_runs("M31", "2026B", 0.5, 60, 5));
+	double hours, runs, adjusted, hours_after, runs_after, adjusted_after;
+	REQUIRE(saved_allocation("M31", "2026B", &hours, &runs, &adjusted));
+	static char row[ROW_SIZE], log[65536], crlf[131072];
+	ASSERT_TRUE(wait_project("M31", "M31 | - | 2h00 | 0h00 | +0h30 | 0h30 | ", 5));
+	REQUIRE(project_row("M31", row));
+	stop_scheduler();
+	history_log_text(log, sizeof(log));
+	size_t used = 0;
+	for (const char *c = log; *c; c++) {
+		if (*c == '\n') {
+			crlf[used++] = '\r';
+		}
+		crlf[used++] = *c;
+	}
+	crlf[used] = 0;
+	REQUIRE(write_history_log_with_header("", crlf));
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_project("M31", row, 10));
+	REQUIRE(saved_allocation("M31", "2026B", &hours_after, &runs_after, &adjusted_after));
+	ASSERT_TRUE(hours == hours_after && runs == runs_after && adjusted == adjusted_after);
+	ASSERT_TRUE(history_matches("Work", 0, "PROJECT=M31;CHARGE=0h00;REASON=-"));
+	ASSERT_TRUE(history_matches("Plain", 0, "PROJECT=-;CHARGE=-;REASON=-"));
+	ASSERT_TRUE(history_kind_matches("adjust", 0, "PROJECT=M31;CHARGE=+0h30"));
+	// a further run is charged on top of the balance and its row needs no new header line
+	REQUIRE(upload("// @task More\n// @project M31\n" BODY_WAIT(2)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'More' completed", 1, 15));
+	ASSERT_TRUE(wait_saved_runs("M31", "2026B", runs + 1.5, runs + 60, 5));
+	history_log_text(log, sizeof(log));
+	ASSERT_TRUE(!strncmp(log, crlf, strlen(crlf)));
+	ASSERT_TRUE(strstr(log + strlen(crlf), " | More | ") != NULL && strstr(log + strlen(crlf), "# NIGHT") == NULL);
+}
+
+// the clock of the server steps back by two hours while a task of a project runs: the run ends as usual and nothing negative is charged, the next task without sky constraints starts at once, and the history keeps the order in which the runs ended, also after a restart
+static void clock_stepping_back_during_a_run(void) {
+	const char *projects[] = { "M31=2" };
+	REQUIRE(accounting_with(projects, 1));
+	REQUIRE(upload("// @task Work\n// @project M31\n" BODY_WAIT(4)));
+	REQUIRE(upload("// @task Next\n// @priority low\n// @project M31\n" BODY_WAIT(3)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	indigo_usleep(1500000);
+	atomic_store(&clock_offset, -7200);
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	ASSERT_TRUE(wait_message("Task 'Next' completed", 1, 20));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 10));
+	REQUIRE(wait_history_matches_last("NAME=Next;STATE=SUCCEEDED", 5));
+	ASSERT_TRUE(history_matches("Work", 0, "STATE=SUCCEEDED;CHARGE=0h00"));
+	// the row has the times of the clock, so the run ends before its start
+	time_t start, end;
+	REQUIRE(history_row_times("Work", 0, &start, &end));
+	ASSERT_TRUE(end < start - 7000);
+	REQUIRE(history_row_times("Next", 0, &start, &end));
+	ASSERT_TRUE(end - start >= 2 && end - start < 60);
+	// Work is charged nothing, Next its time
+	ASSERT_TRUE(wait_saved_runs("M31", "2026B", 2, 60, 5));
+	static char lines[16][ROW_SIZE], again[16][ROW_SIZE];
+	int count = history_lines(lines, 16);
+	REQUIRE(count >= 2 && count < 16);
+	// the end of the stopped period follows them at the shutdown
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	REQUIRE(wait_history_count(count + 1, 5));
+	REQUIRE(history_lines(again, 16) == count + 1);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, again[count - 2], "NAME=Work"));
+	ASSERT_STREQ(lines[count - 2], again[count - 2]);
+	ASSERT_STREQ(lines[count - 1], again[count - 1]);
+	atomic_store(&clock_offset, 0);
+}
+
 // SCHEDULER.md "Persistence": a charge and an adjustment are saved at the end of their pass, not SAVE_DELAY (2 s) after the last change, also when the same pass makes other changes
 static void accounting_charge_is_saved_at_once(void) {
 	const char *projects[] = { "P=1" };
@@ -14444,6 +14675,8 @@ static const indigo_test_case cases[] = {
 	{ "history_from_the_log", history_from_the_log },
 	{ "history_length_limits_the_history", history_length_limits_the_history },
 	{ "clear_history_keeps_ids_unique", clear_history_keeps_ids_unique },
+	{ "clear_history_that_fails_keeps_the_history", clear_history_that_fails_keeps_the_history },
+	{ "history_log_that_cannot_be_written_is_told", history_log_that_cannot_be_written_is_told },
 	{ "history_survives_delete_and_rename", history_survives_delete_and_rename },
 	{ "clean_shutdown_writes_the_running_run_aborted", clean_shutdown_writes_the_running_run_aborted },
 	{ "target_column_names_the_run_positions", target_column_names_the_run_positions },
@@ -14684,6 +14917,9 @@ static const indigo_test_case cases[] = {
 	{ "shutdown_hook_that_cannot_run_is_reported", shutdown_hook_that_cannot_run_is_reported },
 	{ "task_waits_for_a_sequence_started_ahead_of_its_wrapper", task_waits_for_a_sequence_started_ahead_of_its_wrapper },
 	{ "hook_waits_for_a_sequence_started_ahead_of_its_wrapper", hook_waits_for_a_sequence_started_ahead_of_its_wrapper },
+	{ "unsafe_hook_waits_for_a_sequence_started_ahead_of_its_wrapper", unsafe_hook_waits_for_a_sequence_started_ahead_of_its_wrapper },
+	{ "night_start_hook_waits_for_a_sequence_started_ahead_of_its_wrapper", night_start_hook_waits_for_a_sequence_started_ahead_of_its_wrapper },
+	{ "night_end_hook_waits_for_a_sequence_started_ahead_of_its_wrapper", night_end_hook_waits_for_a_sequence_started_ahead_of_its_wrapper },
 	{ "abort_of_a_refused_start_records_no_run", abort_of_a_refused_start_records_no_run },
 	{ "delete_of_a_refused_start_records_no_run", delete_of_a_refused_start_records_no_run },
 	{ "unsafe_hold_during_a_refused_start_records_no_run", unsafe_hold_during_a_refused_start_records_no_run },
@@ -14772,6 +15008,8 @@ static const indigo_test_case cases[] = {
 	{ "accounting_delete_project_defers_its_tasks", accounting_delete_project_defers_its_tasks },
 	{ "accounting_deleted_project_is_not_charged", accounting_deleted_project_is_not_charged },
 	{ "accounting_configuration_is_saved_and_restored", accounting_configuration_is_saved_and_restored },
+	{ "accounting_log_with_crlf_keeps_projects_and_balances", accounting_log_with_crlf_keeps_projects_and_balances },
+	{ "clock_stepping_back_during_a_run", clock_stepping_back_during_a_run },
 	{ "accounting_charge_is_saved_at_once", accounting_charge_is_saved_at_once },
 	{ "accounting_balances_after_restart_for_a_semester_that_ended_while_down", accounting_balances_after_restart_for_a_semester_that_ended_while_down },
 	{ "accounting_current_semester_follows_the_clock", accounting_current_semester_follows_the_clock },
